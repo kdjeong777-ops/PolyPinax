@@ -531,17 +531,20 @@ def save(data: dict, name: str = "settings.json") -> None:
 # ── 명함 창과 본 뷰어가 함께 바꾸는 값 (명함찾기 SOT §5.24.9, 261120-17) ──
 #   명함 프로그램(따로 뜬 프로세스)이 이 값만 설정 파일에 쓰고, 본 뷰어는 저장할 때 자기가 바꾸지 않은 이 값을 파일 쪽으로 따른다.
 SHARED_PICTURE_KEYS = ("bizcard_folder", "phone_country")
+SHARED_TOP_KEYS = ("theme",)                   # preferences 바로 아래 값 — 명함 환경설정 '테마'(261128-28, 본 뷰어와 같은 키)
 
 
 def shared_picture(prefs: dict) -> dict:
     """prefs 의 picture 묶음에서 공유 값만(기준값으로 기억해 둔다)."""
     pic = (prefs or {}).get("picture") if isinstance(prefs, dict) else None
     pic = pic if isinstance(pic, dict) else {}
-    return {k: pic.get(k) for k in SHARED_PICTURE_KEYS}
+    out = {k: pic.get(k) for k in SHARED_PICTURE_KEYS}
+    out.update({k: (prefs or {}).get(k) if isinstance(prefs, dict) else None for k in SHARED_TOP_KEYS})
+    return out
 
 
 def set_picture_prefs(values: dict, name: str = "settings.json") -> None:
-    """설정 파일의 picture 묶음에서 공유 값만 바꾼다(다른 값은 파일 그대로) — 명함 환경설정 창."""
+    """설정 파일의 picture 묶음에서 공유 값만 바꾼다(다른 값은 파일 그대로) — 명함 환경설정 창. 테마는 preferences 바로 아래(SHARED_TOP_KEYS)."""
     data = load(name)
     pr = data.get("preferences")
     if not isinstance(pr, dict):
@@ -552,6 +555,8 @@ def set_picture_prefs(values: dict, name: str = "settings.json") -> None:
     for k, v in values.items():
         if k in SHARED_PICTURE_KEYS:
             pic[k] = v
+        elif k in SHARED_TOP_KEYS:
+            pr[k] = v
     save(data, name)
 
 
@@ -567,6 +572,10 @@ def merge_shared_picture(prefs: dict, base: dict, name: str = "settings.json") -
     for k in SHARED_PICTURE_KEYS:
         if k in disk and disk.get(k) != base.get(k) and pic.get(k) == base.get(k):
             pic[k] = disk.get(k)
+    for k in SHARED_TOP_KEYS:                        # 테마 — 같은 규칙(261128-28)
+        dv = peek_pref(k, name)
+        if dv is not None and dv != base.get(k) and prefs.get(k) == base.get(k):
+            prefs[k] = dv
     return shared_picture(prefs)
 
 

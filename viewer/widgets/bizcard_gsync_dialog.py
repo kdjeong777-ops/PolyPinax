@@ -26,7 +26,11 @@ KIND_LABELS = {G.NEW_CARD: tr_noop("구글에서 가져옴(새 명함)"), G.NEW_
                G.KAKAO_DOWN: tr_noop("카톡 친구추가 방지 표시를 구글 이름대로"),
                G.GONE_VALUE: tr_noop("구글에서 지운 값 — 명함에서도 지울까요(안 고르면 구글로 다시)"),
                G.PHOTO_GONE: tr_noop("명함에서 지운 인물 사진 — 구글 연락처 사진도 지울까요"),
-               G.LABELS: tr_noop("라벨·해시태그 맞춤"), G.LABEL_GONE: tr_noop("고른 목록에서 뺀 구글 라벨 — 지울까요(연락처는 그대로)")}
+               G.LABELS: tr_noop("라벨·해시태그 맞춤"), G.LABEL_GONE: tr_noop("고른 목록에서 뺀 구글 라벨 — 지울까요(연락처는 그대로)"),
+               G.TAB_LABEL: tr_noop("탭 ↔ 구글 라벨"), G.TAB_GONE: tr_noop("지운 탭 — 구글 라벨도 지움(연락처는 그대로)"),
+               G.TAB_G_GONE: tr_noop("구글에서 라벨 지워짐 — 탭은 남기고 연결 끊음"),
+               G.DRIVE_DOWN: tr_noop("드라이브에서 인물 사진 받기(다른 PC 가 올림)"),
+               G.LINK_MOVE: tr_noop("메모의 사진 링크를 웹사이트 칸으로 옮김(메모에서 뺌)")}
 FIELD_LABELS = {"name": tr_noop("이름"), "company": tr_noop("회사"), "dept": tr_noop("부서"), "title": tr_noop("직함"),
                 "phones": tr_noop("전화"), "emails": tr_noop("메일"), "address": tr_noop("주소"), "urls": tr_noop("누리집"),
                 "memo": tr_noop("메모"), "extra": tr_noop("추가 칸")}
@@ -115,8 +119,16 @@ class PlanWorker(QObject):
             st = BizcardStore(db)
             api = _api(st)
             people = api.list_people()
-            groups = api.list_groups() if (G.label_tags(st) or st.meta_get(G.META_LABEL_GROUPS, {})) else None   # 라벨(261120-61)
-            rows = G.plan(st, people, folder, photos=photos, drive=drive, card_first=self._card_first, groups=groups)
+            # 라벨 — 탭 라벨(261128-31)은 늘, 해시태그 라벨(261120-61)은 고른 해시태그·앱이 쓴 라벨이 있을 때만(종전 그대로)
+            tags = bool(G.label_tags(st) or st.meta_get(G.META_LABEL_GROUPS, {}))
+            if tags:
+                groups = api.list_groups()
+            else:
+                try:
+                    groups = api.list_groups()
+                except Exception:                                # 탭 라벨만 — 라벨을 못 받아도 다른 싱크는 한다(이번엔 탭 줄 없음)
+                    groups = None
+            rows = G.plan(st, people, folder, photos=photos, drive=drive, card_first=self._card_first, groups=groups, tag_labels=tags)
             self.done.emit(rows, people, "")
         except Exception as e:
             self.done.emit([], [], str(e) if str(e).startswith("http") else type(e).__name__)
@@ -276,6 +288,22 @@ class GSyncDialog(QDialog):
                 if sd:                                            # 드라이브 줄 — 무엇을 올리는지(§5.29 '드라이브')
                     txt += "  — " + (tr("명함 앞면") if sd == "front" else tr("명함 뒷면") if sd == "back"
                                      else tr("인물 사진 {n}").format(n=sd[5:]))
+                if r["kind"] == G.TAB_LABEL:                      # 탭 줄 — 만듦·이름 바뀜·구성원(261128-31, 이름은 데이터)
+                    bits = [tr("라벨 만듦")] if r.get("create") else []
+                    if r.get("rename_g"):
+                        bits.append(tr("구글 라벨 이름 → {n}").format(n=r["rename_g"]))
+                    if r.get("rename_t"):
+                        bits.append(tr("탭 이름 → {n}").format(n=r["rename_t"]))
+                    if r.get("add_g") or r.get("rm_g"):
+                        bits.append(tr("구글 +{a} −{r}").format(a=len(r.get("add_g") or []), r=len(r.get("rm_g") or [])))
+                    if r.get("add_t") or r.get("rm_t"):
+                        bits.append(tr("탭 +{a} −{r}").format(a=len(r.get("add_t") or []), r=len(r.get("rm_t") or [])))
+                    if bits:
+                        txt += "  — " + " · ".join(bits)
+                if r.get("conflict"):                             # 드라이브 받기 — 두 PC 에서 따로 바뀜(261128-32)
+                    txt += "  — " + tr("충돌 — 두 PC 에서 바뀜, 받으면 새 사진으로 더함")
+                if r.get("recrop"):                               # 얼굴 잘라 다시 올림(261128-30)
+                    txt += "  — " + tr("얼굴 잘라 다시")
                 if r.get("new"):                                  # 새 연락처와 같은 [적용] 에서(261120-70)
                     txt += "  — " + tr("새 연락처와 함께")
                 if r.get("retry"):                                # 지난번 못 올림(§5.29 '못 올렸을 때')

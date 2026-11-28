@@ -7033,8 +7033,7 @@ msgstr "Signatures are not saved into the original file — choose another name.
 
 #: viewer/sign_draft_controller.py viewer/toc_page_flow.py
 #: viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/bizcard_import_dialog.py
-#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/sign_dialogs.py
+#: viewer/widgets/bizcard_import_dialog.py viewer/widgets/sign_dialogs.py
 msgid "바꾸기"
 msgstr "Replace"
 
@@ -9414,6 +9413,26 @@ msgid "고른 목록에서 뺀 구글 라벨 — 지울까요(연락처는 그�
 msgstr "Google labels removed from the chosen list — delete them? (contacts stay)"
 
 #: viewer/widgets/bizcard_gsync_dialog.py
+msgid "탭 ↔ 구글 라벨"
+msgstr "Tabs ↔ Google labels"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "지운 탭 — 구글 라벨도 지움(연락처는 그대로)"
+msgstr "Deleted tab — also delete the Google label (contacts are kept)"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "구글에서 라벨 지워짐 — 탭은 남기고 연결 끊음"
+msgstr "Label deleted in Google — keep the tab and unlink it"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "드라이브에서 인물 사진 받기(다른 PC 가 올림)"
+msgstr "Download person photos from Drive (uploaded by another PC)"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "메모의 사진 링크를 웹사이트 칸으로 옮김(메모에서 뺌)"
+msgstr "Move photo links from the notes to the website field (remove from notes)"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
 msgid "구글에서 가져온 명함"
 msgstr "card imported from Google"
 
@@ -9526,6 +9545,14 @@ msgid "구글에 이미 있을 수 있음"
 msgstr "may already be in Google"
 
 #: viewer/widgets/bizcard_gsync_dialog.py
+msgid "충돌 — 두 PC 에서 바뀜, 받으면 새 사진으로 더함"
+msgstr "Conflict — changed on both PCs; downloading adds it as a new photo"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "얼굴 잘라 다시"
+msgstr "re-upload cropped to the face"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
 msgid "새 연락처와 함께"
 msgstr "with the new contact"
 
@@ -9548,6 +9575,10 @@ msgid "# 붙임"
 msgstr "adds #"
 
 #: viewer/widgets/bizcard_gsync_dialog.py
+msgid "라벨 만듦"
+msgstr "create label"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
 #, python-brace-format
 msgid "글 자료 {n}건을 적용했습니다. 사진·명함 그림 {m}건은 명함찾기 아래 줄에서 이어 올립니다 — 창을 닫아도 다음에 열 때 이어서 올립니다."
 msgstr "Applied {n} text changes. {m} photos and card images are now uploading (shown at the bottom of Find Business Card) — if you close it, uploading continues the next time it opens."
@@ -9556,6 +9587,26 @@ msgstr "Applied {n} text changes. {m} photos and card images are now uploading (
 #, python-brace-format
 msgid "# 없음 — {why}"
 msgstr "no # — {why}"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "구글 라벨 이름 → {n}"
+msgstr "Google label name → {n}"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "탭 이름 → {n}"
+msgstr "tab name → {n}"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "구글 +{a} −{r}"
+msgstr "Google +{a} −{r}"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "탭 +{a} −{r}"
+msgstr "tab +{a} −{r}"
 
 #: viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
@@ -10223,6 +10274,14 @@ msgstr "Business Card Folder"
 msgid "지정하지 않음 — '명함 읽기' 는 열린 폴더"
 msgstr "Not set — 'Read Cards' uses the open folder"
 
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "생성·변경"
+msgstr "Create/Change"
+
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "명함 폴더를 고르거나, 고르는 창에서 새 폴더를 만듭니다"
+msgstr "Choose the business card folder, or create a new folder in the picker"
+
 #: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/settings_dialog.py
 msgid "다른 폴더로 이전"
 msgstr "Move to Another Folder"
@@ -10347,6 +10406,10 @@ msgstr "When on, card text fields (and the chosen photos) are exchanged only wit
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "브라우저에서 구글 로그인을 마치세요…"
 msgstr "Finish signing in to Google in the browser…"
+
+#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/settings_dialog.py
+msgid "테마:"
+msgstr "Theme:"
 
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "전화번호 기본 국가:"
@@ -14806,10 +14869,6 @@ msgstr "Display language (after restart):"
 #: viewer/widgets/settings_dialog.py
 msgid "테마"
 msgstr "Theme"
-
-#: viewer/widgets/settings_dialog.py
-msgid "테마:"
-msgstr "Theme:"
 
 #: viewer/widgets/settings_dialog.py
 msgid "마지막에 열었던 폴더·파일 열기 (기본)"

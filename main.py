@@ -578,6 +578,11 @@ def _run_bizcard(app) -> int:
         app.setWindowIcon(QIcon(_ico))
     _install_excepthook()
     _install_language(app)
+    try:                                       # 261128-29(명함찾기 SOT §5.24.9 '테마 적용'): 창을 만들기 전에 본 뷰어와 같은 테마
+        from viewer import settings_store, theme
+        theme.apply_app(str(settings_store.peek_pref("theme") or "auto"))
+    except Exception:
+        pass
     from viewer.bizcard import standalone
     import getpass
     name = app.applicationName() + standalone.SERVER_SUFFIX + "-" + "".join(ch for ch in getpass.getuser() if ch.isalnum())

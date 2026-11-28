@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """명함 환경설정 창 (명함찾기 SOT §5.24.9, 261120-17·-18).
 
-명함찾기 찾기 줄 오른쪽 끝 톱니 단추가 연다. 명함 폴더·전화번호 기본 국가(본 뷰어 환경설정과 같은 값 — 설정 파일)와
+명함찾기 찾기 줄 오른쪽 끝 톱니 단추가 연다. 테마·명함 폴더·전화번호 기본 국가(본 뷰어 환경설정과 같은 값 — 설정 파일, 테마 261128-28)와
 '최근' 항목 제한·메일 보내기·메모·구글 주소록(§5.29)(명함 DB meta)을 고친다.
 """
 from __future__ import annotations
@@ -58,8 +58,24 @@ class BizcardSettingsDialog(QDialog):
         if not isinstance(pic, dict):
             pic = settings_store.peek_pref("picture") or {}
         self.setWindowTitle(tr("명함 환경설정"))
-        self.resize(520, 460)
+        self.resize(520, 490)
         v = QVBoxLayout(self)
+
+        # 테마 — 본 뷰어 환경설정 '테마' 와 같은 칸·같은 키(preferences.theme), PolyCardex 로 처음 쓰는 사람도 고르게(§5.24.9, 261128-28)
+        from viewer.widgets.settings_dialog import THEME_LABELS
+        rt = QHBoxLayout()
+        rt.addWidget(QLabel(tr("테마:")))
+        self.cmb_theme = QComboBox()
+        for _val, _lbl in THEME_LABELS:
+            self.cmb_theme.addItem(tr(_lbl), _val)
+        cur_t = (prefs or {}).get("theme") if isinstance(prefs, dict) else None
+        if cur_t is None:
+            cur_t = settings_store.peek_pref("theme")
+        self._theme0 = str(cur_t or "auto")
+        self.cmb_theme.setCurrentIndex(max(0, self.cmb_theme.findData(self._theme0)))
+        rt.addWidget(self.cmb_theme)
+        rt.addStretch(1)
+        v.addLayout(rt)
 
         g1 = QGroupBox(tr("명함 폴더"))
         r1 = QHBoxLayout(g1)
@@ -67,7 +83,9 @@ class BizcardSettingsDialog(QDialog):
         self.ed_folder.setReadOnly(True)
         self.ed_folder.setPlaceholderText(tr("지정하지 않음 — '명함 읽기' 는 열린 폴더"))
         r1.addWidget(self.ed_folder, 1)
-        b_pick = QPushButton(tr("바꾸기"))
+        b_pick = QPushButton(tr("생성·변경"))            # 폴더 고르기 창 — 거기서 새 폴더도 만든다(261128-28, 종전 '바꾸기')
+        b_pick.setToolTip(tr("명함 폴더를 고르거나, 고르는 창에서 새 폴더를 만듭니다"))
+        self.btn_pick = b_pick
         b_pick.clicked.connect(lambda _c=False: self._pick())
         r1.addWidget(b_pick)
         self.btn_move = QPushButton(tr("다른 폴더로 이전"))
@@ -192,18 +210,25 @@ class BizcardSettingsDialog(QDialog):
         """두 값은 설정 파일(본 뷰어 안이면 본 뷰어 기억도 함께), '최근' 제한은 명함 DB."""
         from viewer import settings_store
         vals = {"bizcard_folder": self.ed_folder.text().strip(), "phone_country": self.cmb_country.currentData() or ""}
+        theme_v = self.cmb_theme.currentData() or "auto"            # 261128-28 — 본 뷰어와 같은 키
         prefs = getattr(self._host, "_prefs", None)
         if isinstance(prefs, dict) and callable(getattr(self._host, "_save_settings_now", None)):
             pic = prefs.get("picture")
             if not isinstance(pic, dict):
                 pic = prefs["picture"] = {}
             pic.update(vals)
+            prefs["theme"] = theme_v
             self._host._save_settings_now()
             gate = getattr(self._host, "_gate_api_dependent_ui", None)
             if callable(gate):
                 gate(prefs)                            # 명함 아이콘 숨김 판정(§5.24.6)
+            if theme_v != self._theme0 and callable(getattr(self._host, "apply_theme", None)):
+                self._host.apply_theme(theme_v)        # 본 뷰어 안 — 본 창 위젯까지 다시 칠함
         else:
-            settings_store.set_picture_prefs(vals)
+            settings_store.set_picture_prefs(dict(vals, theme=theme_v))
+            if theme_v != self._theme0:
+                from viewer import theme as _theme
+                _theme.apply_app(theme_v, repolish=True)   # PolyCardex — 곧바로(§5.24.9 '저장')
         from viewer.bizcard import phone as PH
         PH.reload()
         if self._st is not None:

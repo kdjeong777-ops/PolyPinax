@@ -41,8 +41,14 @@ PHOTO_GONE_KEY = "gsync_photo_gone"             # meta — 그런 명함 id 들
 GONE_VALUE = "gone_value"                       # 구글에서만 빠진 칸 값 — 명함에서도 지울까요(처음 꺼짐, 안 고르면 구글로 다시, 261120-62)
 LABELS, LABEL_GONE = "labels", "label_gone"     # 고른 해시태그 ↔ 구글 라벨 맞춤 · 고른 목록에서 뺀 라벨 — 지울까요(§5.29 '라벨', 261120-61)
 GOOGLE_EXTRA = "google_extra"                   # 명함 기준 — 구글에만 있는 연락처(명함에 없음) — 구글에서 지울까요(기본 체크, 남기면 구글에만 둠, 261122-17)
+TAB_LABEL, TAB_GONE, TAB_G_GONE = "tab_label", "tab_gone", "tab_g_gone"   # 탭 ↔ 구글 라벨 · 지운 탭의 라벨 지움 · 구글에서 지운 라벨 — 탭 연결 끊음(§5.29 '탭 라벨', 261128-31)
+DRIVE_DOWN = "drive_down"                        # 다른 PC 가 드라이브에 올린 인물 사진 받기(§5.29 '드라이브 사진 받기', 261128-32)
+LINK_MOVE = "link_move"                          # 메모의 옛 드라이브 링크 줄 → 웹사이트 칸(이름표), 메모에서 뺌(§5.29 '드라이브', 261128-33)
+META_TAB_GROUPS = "gsync_tab_groups"             # meta — {탭 id: {rn, name, members}} 지난 싱크 때
+TAB_OFF_KEY = "gsync_tab_off"                    # meta — 구글에서 라벨을 지워 연결을 끊은 탭 id(다시 라벨을 만들지 않음)
+PHOTO_CROP_VER = 1                               # 연락처 사진 얼굴 자르기 판 — 지문 'c<판>:' (§5.29 '사진', 261128-30)
 KINDS = (NEW_CARD, NEW_GOOGLE, TO_CARD, GONE_VALUE, TO_GOOGLE, GONE_GOOGLE, GONE_CARD, MERGED_GOOGLE, GOOGLE_EXTRA, PHOTO_UP, PHOTO_DOWN, DRIVE_UP,
-         KAKAO_UP, KAKAO_FIX, KAKAO_DOWN, LABELS, LABEL_GONE, PHOTO_GONE)
+         DRIVE_DOWN, LINK_MOVE, KAKAO_UP, KAKAO_FIX, KAKAO_DOWN, LABELS, LABEL_GONE, TAB_LABEL, TAB_GONE, TAB_G_GONE, PHOTO_GONE)
 OPT_LABELS = "gsync_label_tags"                  # meta — 구글 라벨로 올릴 해시태그(명함 환경설정)
 OPT_LABELS_OFF = "gsync_label_off"               # meta — 환경설정에서 끈 것(구글 라벨이어도 다시 넣지 않음)
 META_LABEL_GROUPS = "gsync_label_groups"         # meta — 앱이 쓴 라벨 {이름: contactGroups/…}
@@ -51,7 +57,7 @@ KAKAO_MARK = "#"
 DEFAULT_ON = {k: k not in (GONE_GOOGLE, GONE_CARD, LABEL_GONE, GONE_VALUE, PHOTO_GONE) for k in KINDS}
 UNLINK_IF_KEPT = (GONE_GOOGLE, GONE_CARD, MERGED_GOOGLE, GOOGLE_EXTRA)   # 체크하지 않으면(남김) 짝만 풀림(§5.29 '지운 것', 261120-62)    # 지워짐은 기본 '남김'(§5.29 '지운 것'), 합쳐져 남음은 켬(사용자 결정 261121)
 GOOGLE_WRITES = (NEW_GOOGLE, TO_GOOGLE, GONE_CARD, MERGED_GOOGLE, GOOGLE_EXTRA, KAKAO_UP, KAKAO_FIX, PHOTO_UP, DRIVE_UP, LABELS, LABEL_GONE,
-                 PHOTO_GONE)   # 구글 쪽을 바꾸는 갈래 — 미리보기의 백업 권함(261122-18: 구글에만 있음 지우기도)
+                 TAB_LABEL, TAB_GONE, LINK_MOVE, PHOTO_GONE)   # 구글 쪽을 바꾸는 갈래 — 미리보기의 백업 권함(261122-18: 구글에만 있음 지우기도)
 
 
 def drive_on(store) -> bool:
@@ -373,7 +379,7 @@ def card_person(c: dict, etag: str = "", kakao: bool = False) -> dict:
          "phoneNumbers": [{"value": google_phone(n), "type": _C2G.get(k, "work")} for k, n in c.get("phones") or [] if n],
          "emailAddresses": [{"value": e} for e in c.get("emails") or [] if e],
          "addresses": [{"formattedValue": c.get("address") or ""}] if c.get("address") else [],
-         "urls": [{"value": u} for u in c.get("urls") or [] if u],
+         "urls": [dict({"value": u}, **({"type": url_label(u)} if url_label(u) else {})) for u in c.get("urls") or [] if u],   # 드라이브 링크엔 이름표(261128-33)
          "biographies": [{"value": c.get("memo") or "", "contentType": "TEXT_PLAIN"}] if c.get("memo") else []}
     if extra_known(c):                                  # 추가 칸(261122-25) — 받은 적 없으면 싣지 않는다(고칠 칸에서도 빠짐)
         g = extra_person(c.get("extra"))
@@ -536,6 +542,132 @@ def _sig(path: str) -> str:
         return ""
 
 
+def _psig(path: str) -> str:
+    """연락처 사진으로 올린 것의 지문 — 자르는 판을 섞는다(판이 바뀌면 다시 올림, §5.29 '사진', 261128-30)."""
+    s = _sig(path)
+    return ("c%d:%s" % (PHOTO_CROP_VER, s)) if s else ""
+
+
+def _face_square(im):
+    """연락처 사진 — 명함찾기 얼굴 썸네일과 같은 자르기(가장 큰 얼굴 + 머리 위 여백, 없으면 중요 부분 정사각)를 원본에서(261128-30)."""
+    from viewer.bizcard import face_thumb as FT
+    fs = FT.faces(im)
+    return im.crop(FT.face_box(im, fs) if fs else FT.salient_box(im))
+
+
+MEMO_PHOTO_RE = re.compile(r"^%s: https://drive\.google\.com/file/d/([^/\s?]+)/view(?:\?v=([0-9a-f]+))?\s*$"
+                           % MEMO_LINK_PHOTO.replace("{n}", r"(\d+)"))
+
+
+DRIVE_URL_RE = re.compile(r"^https://drive\.google\.com/file/d/([^/\s?#]+)/view(?:\?([^\s#]*))?$")
+LINK_LABEL_FRONT, LINK_LABEL_BACK = "명함 앞면", "명함 뒷면"   # 웹사이트 칸 이름표 — 인물 사진은 MEMO_LINK_PHOTO 꼴(데이터라 번역하지 않음, 261128-33)
+
+
+def side_link(fid: str, side: str, ver: str = "") -> str:
+    """드라이브 링크 — 웹사이트 칸에 면마다 한 줄(261128-33). 끝 `?s=<면>&v=<내용 지문>`: 면(front·back·photo<n>)으로 이름표를,
+    지문(올린 JPG md5 앞 12자)으로 같은 파일 id 의 내용 바뀜을 다른 PC 가 알아챈다(261128-32)."""
+    from viewer.bizcard.gsync_api import drive_link
+    return drive_link(fid) + "?s=" + side + ("&v=" + ver if ver else "")
+
+
+def parse_drive_url(u: str):
+    """드라이브 링크 → (파일 id, 면, 지문) — 아니면 None. 옛 링크(물음표 없음)는 면·지문이 ''."""
+    m = DRIVE_URL_RE.match((u or "").strip())
+    if not m:
+        return None
+    qs = dict(x.split("=", 1) for x in (m.group(2) or "").split("&") if "=" in x)
+    return m.group(1), qs.get("s", ""), qs.get("v", "")
+
+
+def url_label(u: str) -> str:
+    """웹사이트 칸 이름표 — '명함 앞면'·'명함 뒷면'·'인물 사진 n'(이 앱이 적은 드라이브 링크만, 아니면 '')."""
+    d = parse_drive_url(u)
+    s = d[1] if d else ""
+    if s == "front":
+        return LINK_LABEL_FRONT
+    if s == "back":
+        return LINK_LABEL_BACK
+    m = re.fullmatch(r"photo(\d+)", s)
+    return MEMO_LINK_PHOTO.format(n=m.group(1)) if m else ""
+
+
+def memo_photo_links(memo: str) -> list:
+    """메모 끝 '인물 사진 n: <드라이브 링크>' 줄(옛 꼴) → [(n, 파일 id, 내용 지문)]."""
+    out = []
+    for ln in (memo or "").splitlines():
+        m = MEMO_PHOTO_RE.match(ln.strip())
+        if m:
+            out.append((int(m.group(1)), m.group(2), m.group(3) or ""))
+    return out
+
+
+def photo_links(urls, memo: str = "") -> list:
+    """인물 사진 드라이브 링크 [(n, 파일 id, 지문)] — 웹사이트 칸(`?s=photo<n>`, 261128-33) + 메모의 옛 줄(§5.29 '드라이브 사진 받기')."""
+    out = []
+    for u in urls or []:
+        d = parse_drive_url(u)
+        m = re.fullmatch(r"photo(\d+)", d[1]) if d else None
+        if m:
+            out.append((int(m.group(1)), d[0], d[2]))
+    return out + memo_photo_links(memo)
+
+
+def _is_link_line(ln: str) -> bool:
+    s = ln.strip()
+    return bool(MEMO_PHOTO_RE.match(s)) or (s.startswith(MEMO_LINK_BACK + ": ") and bool(DRIVE_URL_RE.match(s[len(MEMO_LINK_BACK) + 2:])))
+
+
+def link_moves(c: dict, dr: dict) -> dict:
+    """옛 링크를 웹사이트 칸으로(261128-33, 사용자 결정 '옮기고 메모에서 지움'·'뒷면도') — 메모의 '명함 뒷면:'·'인물 사진 n:' 줄은
+    빼서 이름표 붙는 링크로 웹사이트에, 웹사이트의 옛 앞면 링크(물음표 없음, 이 PC 가 올린 앞면)는 '?s=front' 꼴로. 바꿀 것 {memo, urls} 또는 {}."""
+    memo = c.get("memo") or ""
+    urls = list(c.get("urls") or [])
+    have = {(parse_drive_url(u) or ("",))[0] for u in urls}
+    keep, add = [], []
+    for ln in memo.splitlines():
+        if not _is_link_line(ln):
+            keep.append(ln)
+            continue
+        s = ln.strip()
+        m = MEMO_PHOTO_RE.match(s)
+        if m:
+            fid, side, ver = m.group(2), "photo" + m.group(1), m.group(3) or ""
+        else:
+            fid, _s, ver = parse_drive_url(s[len(MEMO_LINK_BACK) + 2:])
+            side = "back"
+        if fid not in have:
+            add.append(side_link(fid, side, ver))
+            have.add(fid)
+    front = (dr.get("front") or {}) if isinstance(dr.get("front"), dict) else {}
+    new_urls = []
+    for u in urls:
+        d = parse_drive_url(u)
+        if d and not d[1] and front.get("id") == d[0]:
+            u = side_link(d[0], "front", front.get("v", ""))
+        new_urls.append(u)
+    new_urls += add
+    new_memo = "\n".join(keep).strip("\n")
+    out = {}
+    if new_memo != memo.strip("\n") and len(keep) != len(memo.splitlines()):
+        out["memo"] = new_memo
+    if new_urls != urls:
+        out["urls"] = new_urls
+    return out
+
+
+def _shrunk_md5(path) -> str:
+    """드라이브에 올릴 꼴로 줄인 JPG 의 md5 — 받은 드라이브 파일과 이 PC 사진이 같은지(드라이브엔 줄인 것만 있다)."""
+    import os
+    try:
+        tmp = _shrunk(path)
+    except Exception:
+        return ""
+    try:
+        return _md5(tmp)
+    finally:
+        os.unlink(tmp)
+
+
 def first_photo(card: dict, folder: str) -> str:
     pf = P.photo_front(card, folder)
     ps = P.person_photos(pf) if pf else []
@@ -576,7 +708,7 @@ def person_labels(p: dict, gmap: dict) -> list:
 
 
 def plan(store, people: list, folder: str = "", photos: bool = False, drive: bool = False, card_first: bool = False,
-         groups=None) -> list:
+         groups=None, tag_labels: bool = True) -> list:
     """계획 줄 [{kind, card_id, rn, name, fields, ...}] — 네트워크 없이. 반영 전에는 아무것도 바꾸지 않는다.
     card_first = '명함 기준으로 올리기'(§5.29, 261120-59) — 명함 값이 이김: 구글에서 지워진 짝은 새 연락처로 다시, 구글 → 명함 줄 없음."""
     init(store)
@@ -642,13 +774,20 @@ def plan(store, people: list, folder: str = "", photos: bool = False, drive: boo
     m = match(free_cards, free_people)
     use_labels = groups is not None
     photo_gone = photo_gone_ids(store) if photos else set()
-    gmap = _user_groups(groups) if use_labels else {}
+    gmap_all = _user_groups(groups) if use_labels else {}
+    # 탭 라벨(§5.29 '탭 라벨', 261128-31)은 해시태그로 오가지 않는다 — 탭에 짝지은 라벨·탭과 이름이 같은 라벨·해시태그는 뺀다
+    tabs = _tabs(store) if use_labels else []
+    tmap = {str(k): v for k, v in (store.meta_get(META_TAB_GROUPS, {}) or {}).items()} if use_labels else {}
+    toff = {str(x) for x in (store.meta_get(TAB_OFF_KEY, []) or [])} if use_labels else set()
+    tab_keys = {P._tagkey(n) for g, n in tabs if str(g) not in toff}
+    tab_rns = {v.get("rn") for v in tmap.values() if v.get("rn")}
+    gmap = {rn: n for rn, n in gmap_all.items() if rn not in tab_rns and P._tagkey(n) not in tab_keys} if tag_labels else {}
     ch = {}
-    if use_labels:                                         # 고른 해시태그 + 구글 라벨(끈 것 빼고, 사용자 지시 261121 '구글의 라벨을 해시태그로')
+    if use_labels and tag_labels:                          # 고른 해시태그 + 구글 라벨(끈 것 빼고, 사용자 지시 261121 '구글의 라벨을 해시태그로')
         off = label_off(store)
         for t in label_tags(store) + sorted(gmap.values()):
             k = P._tagkey(t)
-            if k and k not in off:
+            if k and k not in off and k not in tab_keys:
                 ch.setdefault(k, t)
 
     def _keys(names):
@@ -761,18 +900,29 @@ def plan(store, people: list, folder: str = "", photos: bool = False, drive: boo
             if mine and not gp:
                 rows.append({"kind": PHOTO_UP, "card_id": c["id"], "rn": p["resourceName"], "name": c.get("name") or "",
                              "path": mine})
+            elif mine and gp and l.get("photo_sig") and l["photo_sig"] == _sig(mine):
+                # 이 PC 의 그 사진을 자르지 않고 올렸던 짝 — 얼굴 잘라 한 번 다시(§5.29 '사진', 261128-30)
+                rows.append({"kind": PHOTO_UP, "card_id": c["id"], "rn": p["resourceName"], "name": c.get("name") or "",
+                             "path": mine, "recrop": True})
             elif gp and not mine and c["id"] in photo_gone:   # 명함에서 지운 사진 — 다시 받지 않고 구글 사진도 지울까(261120-65)
                 rows.append({"kind": PHOTO_GONE, "card_id": c["id"], "rn": p["resourceName"], "name": c.get("name") or ""})
             elif gp and not mine and not card_first:
                 rows.append({"kind": PHOTO_DOWN, "card_id": c["id"], "rn": p["resourceName"], "name": c.get("name") or "",
                              "url": gp})
         if drive:
+            mv = link_moves(c, l.get("drive") or {}) if not l.get("new") else {}
+            if mv:                                                # 옛 메모 링크 줄 → 웹사이트(261128-33)
+                rows.append({"kind": LINK_MOVE, "card_id": c["id"], "rn": p["resourceName"], "name": c.get("name") or "",
+                             "fields": sorted(mv), "etag": p.get("etag") or "",
+                             "changes": [(f, show(c, f), show(mv, f)) for f in sorted(mv)]})
+            rows += _drive_down_rows(c, p, l, folder)             # 다른 PC 가 올린 인물 사진(261128-32)
             rows += _drive_rows(c, p["resourceName"], l.get("drive") or {}, folder)
     if use_labels:                                           # 앱이 쓰던 라벨을 고른 목록에서 뺐으면 — 지울까요(기본 남김)
         used = store.meta_get(META_LABEL_GROUPS, {}) or {}
         for name, grn in sorted(used.items()):
             if P._tagkey(name) not in ch and grn in gmap:
                 rows.append({"kind": LABEL_GONE, "card_id": 0, "rn": grn, "name": name})
+        rows += _tab_rows(store, tabs, tmap, toff, gmap_all, people, pairs, card_first)
     queued = {_fail_key(x) for x in (store.meta_get(QUEUE_KEY, []) or [])}
     rows = [r for r in rows if _fail_key(r) not in queued]   # 대기열에서 올리는 중 — 다시 내지 않음(§5.29 '단계')
     failed = set(store.meta_get(FAILED_KEY, []) or [])
@@ -791,13 +941,99 @@ def _drive_rows(c, rn, have, folder, new=False) -> list:
         sides += [("front", c.get("front") or ""), ("back", c.get("back") or "")]
     pf = P.photo_front(c, folder)
     sides += [("photo%d" % (i + 1), p) for i, p in enumerate(P.person_photos(pf) if pf else [])]
+    known = {v.get("sig") for v in have.values() if isinstance(v, dict) and v.get("sig")}   # 드라이브에 이미 있는 내용(받은 것 'dl:…' 도, 261128-32)
     for side, path in sides:
-        if path and _sig(path) and (have.get(side) or {}).get("sig") != _sig(path):
+        if path and _sig(path) and (have.get(side) or {}).get("sig") != _sig(path) and _sig(path) not in known:
             r = {"kind": DRIVE_UP, "card_id": c["id"], "rn": rn, "name": c.get("name") or "", "side": side, "path": path}
             if new:
                 r["new"] = True
             out.append(r)
     return out
+
+
+def _tabs(store) -> list:
+    """탭 (id, 이름) 전부 — 탭 표가 아직 없는 명함 DB(탭을 연 적 없음)면 []."""
+    import sqlite3
+    try:
+        return P.fav_groups(store)
+    except sqlite3.OperationalError:
+        return []
+
+
+def _drive_down_rows(c, p, l, folder) -> list:
+    """다른 PC 가 올린 인물 사진 받기 줄(§5.29 '드라이브 사진 받기', 261128-32) — 구글 연락처 메모의 '인물 사진 n: <링크>' 가운데
+    이 PC 짝 기록(`drive` 의 어느 면·받은 것 'dl:<id>')에 없는 파일 id 만. 이 PC 의 n 번째 사진도 기록 뒤 바뀌었으면 충돌(처음 꺼짐)."""
+    have = l.get("drive") or {}
+    recs = [v for v in have.values() if isinstance(v, dict) and v.get("id")]
+    pf = P.photo_front(c, folder)
+    local_sigs = {_sig(x) for x in (P.person_photos(pf) if pf else [])}
+    out, seen = [], set()
+    pv = person_values(p)
+    for n, fid, ver in photo_links(pv.get("urls"), pv.get("memo") or ""):
+        mine = [v for v in recs if v["id"] == fid]
+        if not fid or fid in seen or any(not ver or v.get("v", "") == ver for v in mine):
+            continue                                       # 이 PC 가 올렸거나 이미 받은 그 판
+        seen.add(fid)
+        rec = mine[0] if mine else {}
+        conflict = bool(rec.get("sig") and rec["sig"] not in local_sigs)   # 이 PC 의 그 사진도 받은 뒤(올린 뒤) 바뀜
+        out.append({"kind": DRIVE_DOWN, "card_id": c["id"], "rn": p["resourceName"], "name": c.get("name") or "",
+                    "side": "photo%d" % n, "file_id": fid, "ver": ver, "path": "", "conflict": conflict, "default_on": not conflict})
+    return out
+
+
+def _tab_rows(store, tabs, tmap, toff, gmap_all, people, pairs, card_first) -> list:
+    """탭 ↔ 구글 라벨 줄(§5.29 '탭 라벨', 261128-31) — 탭마다 한 줄: 라벨 만들기·이름 바꿈·구성원 더함/뺌(짝지은 사람만).
+    지난 싱크 때 기록(meta gsync_tab_groups)과 견줘 한쪽에서 바뀐 것만 다른 쪽으로, 처음엔 양쪽을 합친다."""
+    rows = []
+    rn2cid = {p["resourceName"]: c["id"] for c, p, _l in pairs}
+    cid2rn = {v: k for k, v in rn2cid.items()}
+    by_key = {}
+    for rn, n in gmap_all.items():
+        by_key.setdefault(P._tagkey(n), rn)
+    gm = {}                                                  # 라벨 → 짝지은 명함 id
+    for p in people:
+        cid = rn2cid.get(p["resourceName"])
+        if cid is None:
+            continue
+        for m in p.get("memberships") or []:
+            g = (m.get("contactGroupMembership") or {}).get("contactGroupResourceName")
+            if g:
+                gm.setdefault(g, set()).add(cid)
+    live = {str(g) for g, _n in tabs}
+    for gid, name in tabs:
+        if str(gid) in toff or not str(name or "").strip():
+            continue
+        rec = tmap.get(str(gid)) or {}
+        if rec.get("rn") and rec["rn"] not in gmap_all and not card_first:
+            rows.append({"kind": TAB_G_GONE, "card_id": 0, "rn": rec["rn"], "gid": gid, "name": name})
+            continue
+        grn = rec.get("rn") if rec.get("rn") in gmap_all else by_key.get(P._tagkey(name), "")
+        first = not rec.get("rn") or rec.get("rn") != grn
+        M = {c["id"] for c in P.fav_members(store, gid) if c["id"] in cid2rn}
+        G_ = set(gm.get(grn, set())) if grn else set()
+        L = (M & G_) if first else {int(x) for x in rec.get("members") or []}
+        if card_first:
+            add_g, rm_g, add_t, rm_t = M - G_, G_ - M, set(), set()
+        else:
+            add_g, rm_g = (M - L) - G_, (L - M) & G_
+            add_t, rm_t = (G_ - L) - M, (L - G_) & M
+        gname, old = gmap_all.get(grn, ""), rec.get("name") or ""
+        ren_g = ren_t = ""
+        if grn and gname != name:
+            if card_first or first or old != name:            # 탭 이름이 바뀜(또는 처음) — 구글 라벨이 탭을 따름
+                ren_g = name
+            else:                                             # 탭은 그대로, 구글에서 라벨 이름을 바꿈 — 탭이 따름
+                ren_t = gname
+        final = sorted((M | add_t) - rm_t)
+        if not (not grn or first or add_g or rm_g or add_t or rm_t or ren_g or ren_t or final != sorted(L)):
+            continue
+        rows.append({"kind": TAB_LABEL, "card_id": 0, "rn": grn, "gid": gid, "name": name, "create": not grn,
+                     "add_g": sorted(cid2rn[x] for x in add_g), "rm_g": sorted(cid2rn[x] for x in rm_g),
+                     "add_t": sorted(add_t), "rm_t": sorted(rm_t), "rename_g": ren_g, "rename_t": ren_t, "members": final})
+    for gid_s, rec in sorted(tmap.items()):
+        if gid_s not in live and rec.get("rn") in gmap_all:   # 탭을 지웠다 — 라벨도 지움(처음 체크, 사용자 결정 261128)
+            rows.append({"kind": TAB_GONE, "card_id": 0, "rn": rec["rn"], "gid": int(gid_s), "name": rec.get("name") or ""})
+    return rows
 
 
 def _fail_key(r) -> str:
@@ -832,17 +1068,6 @@ def _shrunk(path) -> str:
     return tmp
 
 
-def _memo_link(memo: str, head: str, link: str) -> str:
-    """메모 끝 링크 줄 `head: link` — 같은 머리 줄이 있으면 바꿔 쓰고, 없으면 끝에 더한다."""
-    lines = [ln for ln in (memo or "").splitlines()]
-    new = "%s: %s" % (head, link)
-    for i, ln in enumerate(lines):
-        if ln.startswith(head + ": "):
-            lines[i] = new
-            return "\n".join(lines)
-    return "\n".join([ln for ln in lines] + [new]).strip("\n")
-
-
 def counts(rows: list) -> dict:
     out = {}
     for r in rows:
@@ -868,8 +1093,8 @@ def _apply(store, api, rows: list, folder: str = "", drive_folder: str = DRIVE_F
     done = failed = 0
     delete_cards = []
     reasons = {}
-    media = [r for r in rows if r["kind"] in (PHOTO_UP, DRIVE_UP)]
-    rows = [r for r in rows if r["kind"] not in (PHOTO_UP, DRIVE_UP)]
+    media = [r for r in rows if r["kind"] in (PHOTO_UP, DRIVE_UP, DRIVE_DOWN)]
+    rows = [r for r in rows if r["kind"] not in (PHOTO_UP, DRIVE_UP, DRIVE_DOWN)]
     by_rn = {p["resourceName"]: p for p in people or []}     # 계획 때 받은 목록(없으면 처음 필요할 때 한 번 받는다)
     n = len(rows)
     label_add = {}                                          # 새 연락처의 라벨 — 라벨마다 한 번에(261120-71)
@@ -929,7 +1154,7 @@ def _apply(store, api, rows: list, folder: str = "", drive_folder: str = DRIVE_F
             store.con.commit()
     gcache = {}                                             # 라벨 이름(열쇠) → contactGroups/… — 처음 필요할 때 한 번 받는다
 
-    def group_of(name, make=True):
+    def group_of(name, make=True, remember=True):
         if not gcache:
             for g in api.list_groups():
                 if g.get("groupType", "USER_CONTACT_GROUP") == "USER_CONTACT_GROUP":
@@ -939,7 +1164,7 @@ def _apply(store, api, rows: list, folder: str = "", drive_folder: str = DRIVE_F
         if not rn and make:
             rn = api.create_group(name)["resourceName"]
             gcache[P._tagkey(name)] = rn
-        if rn:
+        if rn and remember:                                  # 해시태그 라벨만 기억(탭 라벨은 meta gsync_tab_groups — 261128-31)
             used = dict(store.meta_get(META_LABEL_GROUPS, {}) or {})
             if used.get(name) != rn:
                 used[name] = rn
@@ -1022,6 +1247,48 @@ def _apply(store, api, rows: list, folder: str = "", drive_folder: str = DRIVE_F
                 used = dict(store.meta_get(META_LABEL_GROUPS, {}) or {})
                 used.pop(r["name"], None)
                 store.meta_set(META_LABEL_GROUPS, used)
+            elif k == LINK_MOVE:                                 # 옛 메모 링크 → 웹사이트(261128-33) — 지금 명함으로 다시 셈
+                from viewer.bizcard import history as H
+                mv = link_moves(P.card_by_id(store, r["card_id"]), (links(store).get(r["card_id"]) or {}).get("drive") or {})
+                if mv:
+                    with H.source(store, "sync"):
+                        P.update_card(store, r["card_id"], mv, commit=False)
+                c2 = P.card_by_id(store, r["card_id"])
+                p = _fetch(api, r["rn"], by_rn)
+                p2 = _api_update(api, r["rn"], card_person(c2, p.get("etag") or "", kakao=r["card_id"] in blocked_ids(store)), c2)
+                by_rn[r["rn"]] = p2
+                _link_put(store, r["card_id"], r["rn"], p2.get("etag") or "")
+            elif k == TAB_LABEL:                                 # 탭 ↔ 구글 라벨(§5.29 '탭 라벨', 261128-31)
+                grn = r.get("rn") or group_of(r["name"], remember=False)
+                if r.get("rename_g"):
+                    api.rename_group(grn, r["rename_g"])
+                if r.get("rename_t"):
+                    P.fav_rename_group(store, r["gid"], r["rename_t"])
+                if r.get("add_g"):
+                    api.modify_members(grn, add=list(r["add_g"]))
+                if r.get("rm_g"):
+                    api.modify_members(grn, remove=list(r["rm_g"]))
+                if r.get("add_t"):
+                    P.fav_add(store, r["gid"], list(r["add_t"]))
+                if r.get("rm_t"):
+                    P.fav_remove(store, r["gid"], list(r["rm_t"]))
+                touched = list(r.get("add_g") or []) + list(r.get("rm_g") or [])
+                if touched:                                      # 라벨을 바꾸면 구글 고친 시각이 늦어진다 — 짝 기록도(라벨 줄과 같은 까닭)
+                    now = time.time()
+                    store.con.executemany("UPDATE google_link SET synced=? WHERE resource_name=?", [(now, x) for x in touched])
+                tm = dict(store.meta_get(META_TAB_GROUPS, {}) or {})
+                tm[str(r["gid"])] = {"rn": grn, "name": r.get("rename_t") or r["name"], "members": list(r.get("members") or [])}
+                store.meta_set(META_TAB_GROUPS, tm)
+            elif k in (TAB_GONE, TAB_G_GONE):                    # 지운 탭의 라벨 지움 · 구글에서 지운 라벨 — 탭 연결 끊음
+                if k == TAB_GONE:
+                    api.delete_group(r["rn"])                    # 라벨만 — 연락처는 그대로
+                else:
+                    off = [str(x) for x in (store.meta_get(TAB_OFF_KEY, []) or [])]
+                    if str(r["gid"]) not in off:
+                        store.meta_set(TAB_OFF_KEY, off + [str(r["gid"])])
+                tm = dict(store.meta_get(META_TAB_GROUPS, {}) or {})
+                tm.pop(str(r["gid"]), None)
+                store.meta_set(META_TAB_GROUPS, tm)
             elif k == GONE_GOOGLE:
                 delete_cards.append(r["card_id"])
                 store.con.execute("DELETE FROM google_link WHERE card_id=?", (r["card_id"],))
@@ -1047,7 +1314,7 @@ def _apply(store, api, rows: list, folder: str = "", drive_folder: str = DRIVE_F
                     P.save_person_photo(tmp, dst)
                 finally:
                     os.unlink(tmp)
-                _link_put(store, r["card_id"], r["rn"], "", photo_sig=_sig(str(dst)))
+                _link_put(store, r["card_id"], r["rn"], "", photo_sig="d:" + _sig(str(dst)))   # 받은 사진 — 다시 올리지 않게(261128-30)
             done += 1
         except Exception as e:                                # 값·토큰은 싣지 않는다 — 개수·까닭 갈래만
             failed += 1
@@ -1085,7 +1352,8 @@ def enqueue_media(store, rows) -> int:
             continue
         have.add(key)
         q.append({"kind": r["kind"], "card_id": r["card_id"], "rn": r.get("rn") or "", "side": r.get("side") or "",
-                  "path": r.get("path") or "", "name": r.get("name") or "", "tries": 0})
+                  "path": r.get("path") or "", "name": r.get("name") or "", "tries": 0,
+                  **({"file_id": r["file_id"], "ver": r.get("ver") or ""} if r.get("file_id") else {})})   # 드라이브 받기(261128-32)
         n += 1
     store.meta_set(QUEUE_KEY, q)
     return n
@@ -1131,11 +1399,11 @@ def _reuse(listing: dict, name: str, path: str, taken=()):
 
 
 def _photo_bytes(path) -> bytes:
-    """연락처 사진 — 긴 변 PHOTO_MAX_PX 로 줄인 JPG 바이트(구글이 어차피 작게 보관, 261120-71)."""
+    """연락처 사진 — 얼굴 정사각으로 잘라(261128-30) 긴 변 PHOTO_MAX_PX 로 줄인 JPG 바이트(구글이 어차피 작게 보관, 261120-71)."""
     from PIL import Image, ImageOps
     import io
     with Image.open(path) as im:
-        im = ImageOps.exif_transpose(im).convert("RGB")
+        im = _face_square(ImageOps.exif_transpose(im).convert("RGB"))
         im.thumbnail((PHOTO_MAX_PX, PHOTO_MAX_PX))
         buf = io.BytesIO()
         im.save(buf, "JPEG", quality=DRIVE_QUALITY)
@@ -1181,17 +1449,22 @@ def run_media(store, api, folder: str = "", drive_folder: str = DRIVE_FOLDER_DEF
         ch = {}
         for it in mine:
             try:
+                if it["kind"] == DRIVE_DOWN:                          # 다른 PC 가 올린 인물 사진 받기(261128-32)
+                    _drive_down(api, c, folder, it, dr)
+                    ok.append(it)
+                    continue
                 if not it["path"] or not os.path.exists(it["path"]):
                     ok.append(it)                                     # 그 사이 파일이 없어졌다 — 올릴 것 없음
                     continue
                 if it["kind"] == PHOTO_UP:
                     res = api.update_photo(rn, _photo_bytes(it["path"])) or {}
                     etag = ((res.get("person") or {}).get("etag")) or etag
-                    _link_put(store, cid, rn, "", photo_sig=_sig(it["path"]))
+                    _link_put(store, cid, rn, "", photo_sig=_psig(it["path"]))   # 얼굴 잘라 올린 판(261128-30)
                 else:
                     if not folder_id:
                         folder_id = api.ensure_folder(drive_folder or DRIVE_FOLDER_DEFAULT)
                     tmp = _shrunk(it["path"])
+                    ver = _md5(tmp)[:12]                              # 내용 지문 — 인물 사진 링크 끝 ?v=(261128-32)
                     try:
                         name = os.path.splitext(os.path.basename(it["path"]))[0] + ".jpg"
                         fid = (dr.get(it["side"]) or {}).get("id", "")
@@ -1209,17 +1482,21 @@ def run_media(store, api, folder: str = "", drive_folder: str = DRIVE_FOLDER_DEF
                         claimed.add(fid)
                     finally:
                         os.unlink(tmp)
-                    dr[it["side"]] = {"id": fid, "sig": _sig(it["path"])}
-                    link = drive_link(fid)
-                    if it["side"] == "front":                         # 대표 명함 = 누리집 칸(§5.29 '드라이브')
-                        urls = ch.get("urls", list(c.get("urls") or []))
-                        if link not in urls:
-                            ch["urls"] = urls + [link]
-                    else:                                             # 뒷면·인물 사진 = 메모 끝 링크 줄(261120-70)
-                        head = MEMO_LINK_BACK if it["side"] == "back" else MEMO_LINK_PHOTO.format(n=it["side"][5:])
-                        memo = _memo_link(ch.get("memo", c.get("memo") or ""), head, link)
-                        if memo != (c.get("memo") or ""):
-                            ch["memo"] = memo
+                    dr[it["side"]] = {"id": fid, "sig": _sig(it["path"]), "v": ver}
+                    # 앞면·뒷면·인물 사진 모두 웹사이트 칸에 면마다 한 줄, 이름표는 면에서(261128-33 — 종전 뒷면·사진은 메모 끝 줄)
+                    urls = ch.get("urls", list(c.get("urls") or []))
+                    cur = ch.get("memo", c.get("memo") or "")
+                    side = it["side"]
+                    if side.startswith("photo"):
+                        side = "photo%d" % _photo_line_no(photo_links(urls, cur), int(side[5:]), fid, dr)
+                    link = side_link(fid, side, ver)
+                    new_urls = [u for u in urls if (parse_drive_url(u) or ("",))[0] != fid] + [link]
+                    if new_urls != list(c.get("urls") or []):
+                        ch["urls"] = new_urls
+                    lines = cur.splitlines()                          # 같은 파일의 옛 메모 줄은 뺀다
+                    kept = [ln for ln in lines if not (_is_link_line(ln) and fid in ln)]
+                    if len(kept) != len(lines):
+                        ch["memo"] = "\n".join(kept).strip("\n")
                 ok.append(it)
             except Exception as e:
                 why = _why(e)
@@ -1271,6 +1548,42 @@ def run_media(store, api, folder: str = "", drive_folder: str = DRIVE_FOLDER_DEF
         if bad and all(x["card_id"] == cid for x in nq) and nq:
             break                                                     # 남은 것이 이 사람의 실패뿐 — 이번엔 여기까지
     return {"done": done, "failed": failed, "reasons": reasons, "left": media_left(store), "stopped": stopped}
+
+
+def _photo_line_no(links: list, n: int, fid: str, dr: dict) -> int:
+    """'인물 사진 n' 번호 — 그 번호가 다른 PC 가 올린 다른 파일이면 겹치지 않게 빈 번호로(261128-32). links = photo_links(...)."""
+    lines = {no: f for no, f, _v in links}
+    mine = {v.get("id") for k, v in dr.items() if isinstance(v, dict) and not str(k).startswith("dl:")}
+    if n not in lines or lines[n] == fid or lines[n] in mine:
+        return n
+    for no, f in sorted(lines.items()):
+        if f == fid:
+            return no
+    return max(lines) + 1
+
+
+def _drive_down(api, c, folder, it, dr) -> str:
+    """드라이브 인물 사진 하나 받기 — 이 PC 사진(줄인 꼴 md5)과 같으면 기록만, 다르면 새 인물 사진으로 더함(옛 것은 그대로).
+    짝 기록 dr 에 'dl:<id>' = {id, sig}. 반환 = 이 PC 의 그 사진 경로(§5.29 '드라이브 사진 받기', 261128-32)."""
+    import os
+    import tempfile
+    pf = P.photo_front(c, folder)
+    if not pf:
+        raise ValueError("no folder")
+    data = api.download(it["file_id"])
+    md = hashlib.md5(data).hexdigest()
+    path = next((x for x in P.person_photos(pf) if _shrunk_md5(x) == md), "")
+    if not path:
+        fd, tmp = tempfile.mkstemp(suffix=".jpg")
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        try:
+            path = str(P.next_photo_path(pf))
+            P.save_person_photo(tmp, path)
+        finally:
+            os.unlink(tmp)
+    dr["dl:" + it["file_id"]] = {"id": it["file_id"], "sig": _sig(path), "v": it.get("ver") or ""}
+    return path
 
 
 def _fetch(api, rn: str, cache: dict) -> dict:

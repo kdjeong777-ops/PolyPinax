@@ -13,6 +13,107 @@ def is_dark() -> bool:
     return _DARK
 
 
+THEME_MODES = ("auto", "light", "dark")       # 설정 파일 preferences.theme 값(본 뷰어·명함 환경설정 같은 키)
+
+
+def apply_app(mode: str, repolish: bool = False) -> bool:
+    """앱 전체 테마 한 곳(디자인 SOT §2.1·§4.1, 261128-29) — light/dark/auto(시스템). Fusion+팔레트, set_dark. 반환 = 다크 여부.
+    본 뷰어 `MainWindow.apply_theme` 이 부른 뒤 자기 위젯을 다시 칠하고, PolyCardex(`--bizcard`)는 창을 만들기 전에 부른다.
+    repolish = 모든 위젯 다시 폴리시·그리기(본 뷰어 밖에서 창이 떠 있을 때 바꾸면)."""
+    from PyQt6.QtWidgets import QApplication
+    from PyQt6.QtGui import QPalette, QColor
+    from PyQt6.QtCore import Qt as _Qt
+    app = QApplication.instance()
+    if app is None:
+        return _DARK
+    mode = (mode or "auto").lower()
+    if mode == "auto":
+        try:
+            dark = app.styleHints().colorScheme() == _Qt.ColorScheme.Dark
+        except Exception:
+            dark = False
+    else:
+        dark = (mode == "dark")
+    set_dark(dark)
+    from viewer.widgets.keycaps import app_style as _keycap_style   # 261107-4(디자인 SOT §2.9.2): 메뉴 단축키 칸은 키캡 그림
+    # 261115-2 덧붙임(디자인 SOT §4.1 함정): setStyle 은 위젯 목록을 복사해 둔 채 위젯마다 polish·StyleChange 를 보낸다 —
+    #   그 사이 파이썬 GC 가 순환 참조로 남은 부모 없는 위젯을 지우면 끊어진 포인터를 만져 0xC0000005. 모아 지운 뒤 GC 를 멈추고 바꾼다.
+    import gc as _gc
+    _style = _keycap_style("Fusion")
+    _gc_on = _gc.isenabled()
+    _gc.collect()
+    _gc.disable()
+    try:
+        app.setStyle(_style)
+    finally:
+        if _gc_on:
+            _gc.enable()
+    if not dark:
+        # 260618-16: Qt6.5+ 에서 시스템이 다크면 standardPalette() 가 다크를 반환 →
+        #   '밝게'를 골라도 대부분 검게 보이던 문제. 라이트는 **명시적 라이트 팔레트** 강제.
+        try:
+            app.styleHints().setColorScheme(_Qt.ColorScheme.Light)   # Qt6.8+(있으면)
+        except Exception:
+            pass
+        lp = QPalette()
+        win = QColor(240, 240, 240); base = QColor(255, 255, 255)
+        txt = QColor(26, 26, 26); hl = QColor(38, 110, 200)
+        lp.setColor(QPalette.ColorRole.Window, win)
+        lp.setColor(QPalette.ColorRole.WindowText, txt)
+        lp.setColor(QPalette.ColorRole.Base, base)
+        lp.setColor(QPalette.ColorRole.AlternateBase, QColor(245, 245, 245))
+        lp.setColor(QPalette.ColorRole.Text, txt)
+        lp.setColor(QPalette.ColorRole.Button, win)
+        lp.setColor(QPalette.ColorRole.ButtonText, txt)
+        lp.setColor(QPalette.ColorRole.ToolTipBase, QColor(255, 255, 225))
+        lp.setColor(QPalette.ColorRole.ToolTipText, txt)
+        lp.setColor(QPalette.ColorRole.PlaceholderText, QColor(120, 120, 120))
+        lp.setColor(QPalette.ColorRole.Highlight, hl)
+        lp.setColor(QPalette.ColorRole.HighlightedText, QColor(255, 255, 255))
+        lp.setColor(QPalette.ColorRole.Link, QColor(20, 90, 200))
+        dis = QColor(150, 150, 150)
+        for r in (QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText, QPalette.ColorRole.WindowText):
+            lp.setColor(QPalette.ColorGroup.Disabled, r, dis)
+        app.setPalette(lp)
+        app.setStyleSheet("")
+    else:
+        try:
+            app.styleHints().setColorScheme(_Qt.ColorScheme.Dark)
+        except Exception:
+            pass
+        p = QPalette()
+        bg = QColor(45, 45, 48); base = QColor(30, 30, 32)
+        txt = QColor(230, 230, 230); hl = QColor(38, 110, 200)
+        p.setColor(QPalette.ColorRole.Window, bg)
+        p.setColor(QPalette.ColorRole.WindowText, txt)
+        p.setColor(QPalette.ColorRole.Base, base)
+        p.setColor(QPalette.ColorRole.AlternateBase, bg)
+        p.setColor(QPalette.ColorRole.Text, txt)
+        p.setColor(QPalette.ColorRole.Button, bg)
+        p.setColor(QPalette.ColorRole.ButtonText, txt)
+        p.setColor(QPalette.ColorRole.ToolTipBase, base)
+        p.setColor(QPalette.ColorRole.ToolTipText, txt)
+        # 261011-6(디자인 SOT §2.5): 안내 글자 — 빠져 있어 Qt 기본값(바탕과 거의 같은 색)이 들어가 안 보였다
+        p.setColor(QPalette.ColorRole.PlaceholderText, QColor(150, 150, 150))
+        p.setColor(QPalette.ColorRole.Highlight, hl)
+        p.setColor(QPalette.ColorRole.HighlightedText, QColor(255, 255, 255))
+        p.setColor(QPalette.ColorRole.Link, QColor(90, 160, 255))
+        dis = QColor(130, 130, 130)
+        for r in (QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText, QPalette.ColorRole.WindowText):
+            p.setColor(QPalette.ColorGroup.Disabled, r, dis)
+        app.setPalette(p)
+    if repolish:                                    # 260611-10 과 같은 까닭 — 팔레트만으론 일부 위젯이 옛 색으로 남는다
+        for w in app.allWidgets():
+            try:
+                st = w.style()
+                st.unpolish(w)
+                st.polish(w)
+                w.update()
+            except Exception:
+                pass
+    return dark
+
+
 # 디자인 SOT §2.5 '태그 켜짐' — `#` 거르기 단추(주 창 파일 목록·명함찾기, §2.7) 켜졌을 때 (바탕, 글자). 키 = 다크 여부
 TAG_ACTIVE = {False: ("#e3efff", "#1456c4"), True: ("#1456c4", "#ffffff")}
 

@@ -156,6 +156,12 @@ class Api:
             body["resourceNamesToRemove"] = list(remove)
         return self._json("POST", PEOPLE_BASE + "/v1/%s/members:modify" % group, body)
 
+    def rename_group(self, group: str, name: str) -> dict:
+        """라벨 이름 바꾸기 — 탭 이름을 따라(구글 싱크 SOT §5.29 '탭 라벨', 261128-31). etag 를 먼저 받아 함께 보낸다."""
+        cur = self._json("GET", PEOPLE_BASE + "/v1/%s?groupFields=name" % group)
+        return self._json("PUT", PEOPLE_BASE + "/v1/%s" % group,
+                          {"contactGroup": {"name": name, "etag": cur.get("etag") or ""}, "updateGroupFields": "name"})
+
     def delete_group(self, group: str) -> None:
         self._req("DELETE", PEOPLE_BASE + "/v1/%s?deleteContacts=false" % group)   # 라벨만 — 연락처는 그대로
 
@@ -187,6 +193,10 @@ class Api:
             token = d.get("nextPageToken") or ""
             if not token:
                 return out
+
+    def download(self, file_id: str) -> bytes:
+        """드라이브 파일 내용 — 다른 PC 가 올린 인물 사진 받기(§5.29 '드라이브 사진 받기', 261128-32). drive.file 은 같은 클라이언트 ID 로 만든 파일만."""
+        return self._req("GET", DRIVE_BASE + "/drive/v3/files/%s?alt=media" % urllib.parse.quote(file_id, safe=""))
 
     def upload(self, path: str, name: str, folder_id: str, file_id: str = "") -> str:
         """파일 올리기(있으면 내용만 바꿈) — 반환 = 파일 id."""

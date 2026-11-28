@@ -6836,8 +6836,7 @@ msgstr ""
 
 #: viewer/sign_draft_controller.py viewer/toc_page_flow.py
 #: viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/bizcard_import_dialog.py
-#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/sign_dialogs.py
+#: viewer/widgets/bizcard_import_dialog.py viewer/widgets/sign_dialogs.py
 msgid "바꾸기"
 msgstr ""
 
@@ -9152,6 +9151,26 @@ msgid "고른 목록에서 뺀 구글 라벨 — 지울까요(연락처는 그�
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
+msgid "탭 ↔ 구글 라벨"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "지운 탭 — 구글 라벨도 지움(연락처는 그대로)"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "구글에서 라벨 지워짐 — 탭은 남기고 연결 끊음"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "드라이브에서 인물 사진 받기(다른 PC 가 올림)"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "메모의 사진 링크를 웹사이트 칸으로 옮김(메모에서 뺌)"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
 msgid "구글에서 가져온 명함"
 msgstr ""
 
@@ -9263,6 +9282,14 @@ msgid "구글에 이미 있을 수 있음"
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
+msgid "충돌 — 두 PC 에서 바뀜, 받으면 새 사진으로 더함"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "얼굴 잘라 다시"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
 msgid "새 연락처와 함께"
 msgstr ""
 
@@ -9285,6 +9312,10 @@ msgid "# 붙임"
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
+msgid "라벨 만듦"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
 #, python-brace-format
 msgid "글 자료 {n}건을 적용했습니다. 사진·명함 그림 {m}건은 명함찾기 아래 줄에서 이어 올립니다 — 창을 닫아도 다음에 열 때 이어서 올립니다."
 msgstr ""
@@ -9292,6 +9323,26 @@ msgstr ""
 #: viewer/widgets/bizcard_gsync_dialog.py
 #, python-brace-format
 msgid "# 없음 — {why}"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "구글 라벨 이름 → {n}"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "탭 이름 → {n}"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "구글 +{a} −{r}"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "탭 +{a} −{r}"
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
@@ -9927,6 +9978,14 @@ msgstr ""
 msgid "지정하지 않음 — '명함 읽기' 는 열린 폴더"
 msgstr ""
 
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "생성·변경"
+msgstr ""
+
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "명함 폴더를 고르거나, 고르는 창에서 새 폴더를 만듭니다"
+msgstr ""
+
 #: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/settings_dialog.py
 msgid "다른 폴더로 이전"
 msgstr ""
@@ -10049,6 +10108,10 @@ msgstr ""
 
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "브라우저에서 구글 로그인을 마치세요…"
+msgstr ""
+
+#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/settings_dialog.py
+msgid "테마:"
 msgstr ""
 
 #: viewer/widgets/bizcard_settings_dialog.py
@@ -14425,10 +14488,6 @@ msgstr ""
 
 #: viewer/widgets/settings_dialog.py
 msgid "테마"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "테마:"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py

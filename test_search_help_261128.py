@@ -81,6 +81,7 @@ try:
     rx_part = txt[i_rx:]
     chk(rx_part.find(".*") >= 0 and rx_part.find(".*") < rx_part.find("\\d"), "C 정규식 절은 .* 가 먼저")
     chk("[Aa]" not in txt, "C ko: Aa 절은 없다")
+    chk("(?-i:ASTM)" in rx_part, "C 정규식 절에 (?-i:…) 대소문자 가리기 줄(261128-38 — 한국어 화면엔 Aa 가 없다)")
     d1.close(); host.close()
 
     # ── en ──
@@ -108,6 +109,23 @@ try:
     mw.toolbar_search.setFocus(); QTest.qWait(50)
     QTest.keyClick(mw.toolbar_search, Qt.Key.Key_F1); QTest.qWait(150)
     chk(search_help._dlg is not None and search_help._dlg.isVisible(), "E 탭 줄 검색창에서 F1 → 도움말 창")
+    # 261128-38(결정 '검색칸에서는 도움말이 이김'): 단축키 창에서 F1 을 다른 명령에 준 것과 같은 창 단축키가 있어도
+    #   검색칸 F1 은 도움말(종전 칸 QShortcut 은 겹쳐 둘 다 듣지 않았다), 다른 곳의 F1 은 그 명령
+    from PyQt6.QtGui import QAction, QKeySequence
+    hits = []
+    ua = QAction("user F1", mw); ua.setShortcut(QKeySequence("F1")); ua.triggered.connect(lambda: hits.append(1)); mw.addAction(ua)
+    search_help._dlg.close(); search_help._dlg = None
+    mw.activateWindow(); QTest.qWaitForWindowActive(mw)
+    mw.toolbar_search.setFocus(); QTest.qWait(50)
+    QTest.keyClick(mw.toolbar_search, Qt.Key.Key_F1); QTest.qWait(150)
+    chk(search_help._dlg is not None and search_help._dlg.isVisible() and not hits,
+        "E 사용자가 F1 을 다른 명령에 줘도 검색칸 F1 은 도움말", str(hits))
+    if search_help._dlg:
+        search_help._dlg.close()
+    mw.activateWindow(); QTest.qWaitForWindowActive(mw)
+    mw.main_view.setFocus(); QTest.qWait(50)
+    QTest.keyClick(mw.main_view, Qt.Key.Key_F1); QTest.qWait(150)
+    chk(hits == [1], "E 검색칸 밖의 F1 은 사용자 명령", str(hits))
 except SystemExit as e:
     print("멈춤 -", e)
 except Exception:

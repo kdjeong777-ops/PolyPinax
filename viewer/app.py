@@ -74,7 +74,7 @@ from viewer.history import HistoryItem
 
 
 from viewer.workers import (
-    IndexWorker, SearchWorker, BookmarkerWorker, StudyBuildWorker, run_in_thread)
+    IndexWorker, SearchWorker, SearchFilesWorker, BookmarkerWorker, StudyBuildWorker, run_in_thread)
 from viewer.widgets.bookmark_tree import BookmarkTree
 from viewer.widgets.thumbs_list import PageThumbs
 from viewer.widgets.main_view import MainView
@@ -8732,12 +8732,81 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 self._search_scope_file = cur
             else:
                 self.status.showMessage(tr('연 파일이 없어 폴더 전체에서 찾습니다: {query!r}').format(query=query))
-        worker = SearchWorker(self._db_path, query, paths=scope_paths, mode=mode)
-        worker.finished.connect(self._on_search_finished)
-        worker.error.connect(lambda e: self.status.showMessage(tr('검색 오류: {e}').format(e=e)))
+        # 261129-1(검색창 SOT §4.5, 사용자 결정): 파일 차례로 찾아 찾은 것부터 묶음으로 — 새 검색은 앞 검색을 멈춘다
+        self._search_token = getattr(self, "_search_token", 0) + 1
+        old = getattr(self, "_search_stream", None)
+        if old is not None:
+            try:
+                old.cancel()
+            except RuntimeError:
+                pass
+        self._search_stream = None
+        self._search_picked = False
+        order = self._search_walk_order(scope_paths)
+        if order is None:                                   # 범위를 모름(책갈피창이 비었다) — 종전처럼 색인 전체를 한 번에
+            worker = SearchWorker(self._db_path, query, paths=scope_paths, mode=mode)
+            worker.finished.connect(self._on_search_finished)
+        else:
+            worker = SearchFilesWorker(self._db_path, query, order, mode=mode, token=self._search_token)
+            worker.batch.connect(self._on_search_batch)
+            worker.finished.connect(self._on_search_stream_done)
+            self._search_stream = worker
+            self.search_results.begin_results(query)
+            self.status.showMessage(tr('찾는 중 {n}/{total} 파일').format(n=0, total=len(order)))
+        worker.error.connect(self._on_search_error)
         worker.error.connect(self._on_index_db_error)       # 261009-14: 손상이면 복구(위 메시지를 덮는다)
         run_in_thread(worker, self._thread_keep)
         self.main_view.set_query(query)
+
+    def _search_walk_order(self, scope_paths):
+        """261129-1(검색창 SOT §4.5): 찾는 차례 = 결과 목록 차례 — 이름순이면 파일 이름, 그 밖(책갈피 순·개수순)은 책갈피창 차례.
+        범위를 모르면 None(종전 한 번에 찾기)."""
+        if not scope_paths:
+            return None
+        import os as _os
+        if self.search_results.sort_combo.currentData() == "name":
+            return sorted(scope_paths, key=lambda p: _os.path.basename(str(p)).lower())
+        try:
+            files = self.bookmark_tree.ordered_pdf_files() or []
+        except Exception:
+            files = []
+        want = {self._norm_path(p): p for p in scope_paths}
+        out, seen = [], set()
+        for p in files:
+            k = self._norm_path(p)
+            if k in want and k not in seen:
+                out.append(want[k]); seen.add(k)
+        out += [p for k, p in want.items() if k not in seen]
+        return out
+
+    def _search_keep(self, results: list) -> list:
+        """범위로 거른다 — `_on_search_finished` 와 같은 규칙(261128-8 '파일' 범위 · 260616-3 책갈피 목록)."""
+        sf = getattr(self, "_search_scope_file", None)
+        if sf:
+            nsf = self._norm_path(sf)
+            return [r for r in results if self._norm_path(r.file_path) == nsf]
+        if self._search_scope is not None:
+            scope = self._search_scope
+            return [r for r in results if self._norm_path(r.file_path) in scope]
+        return list(results)
+
+    def _on_search_batch(self, token: int, query: str, results: list, done: int, total: int) -> None:
+        """261129-1(검색창 SOT §4.5): 묶음 — 목록 끝에 붙이고 상태줄에 진행. 옛 검색의 늦은 묶음은 버린다."""
+        if token != getattr(self, "_search_token", 0):
+            return
+        self.search_results.append_results(self._search_keep(results))
+        self.status.showMessage(tr('찾는 중 {n}/{total} 파일').format(n=done, total=total))
+
+    def _on_search_stream_done(self, token: int, query: str, results: list) -> None:
+        if token != getattr(self, "_search_token", 0):
+            return
+        self._search_stream = None
+        self._on_search_finished(query, results, streamed=True)
+
+    def _on_search_error(self, e: str) -> None:
+        self._search_token = getattr(self, "_search_token", 0) + 1      # 뒤따르는 빈 '끝' 을 버린다
+        self._search_stream = None
+        self.status.showMessage(tr('검색 오류: {e}').format(e=e))
 
     def _on_search_mode_changed(self) -> None:
         """Aa·.* 를 바꾸면 검색어가 있을 때 다시 검색한다(검색창 SOT §9)."""
@@ -8747,16 +8816,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         else:
             self.search_bar.set_invalid("")
 
-    def _on_search_finished(self, query: str, results: list):
-        # 260616-3: 검색 결과를 현재 책갈피 목록(파일)으로 한정.
-        sf = getattr(self, "_search_scope_file", None)
-        if sf:                                   # 261128-8(§5.2): '파일' 범위 — 그 파일 것만(책갈피창 목록 밖 파일이어도)
-            nsf = self._norm_path(sf)
-            results = [r for r in results if self._norm_path(r.file_path) == nsf]
-        elif self._search_scope is not None:
-            scope = self._search_scope
-            results = [r for r in results
-                       if self._norm_path(r.file_path) in scope]
+    def _on_search_finished(self, query: str, results: list, streamed: bool = False):
+        # 260616-3: 검색 결과를 현재 책갈피 목록(파일)으로 한정. 261128-8(§5.2): '파일' 범위 — 그 파일 것만(책갈피창 목록 밖 파일이어도)
+        results = self._search_keep(results)
         self._last_results = list(results)
         # 260827: 책갈피창 파일 시각 순서를 검색 결과 '책갈피 순' 정렬에 반영(폴더모드 포함)
         try:
@@ -8769,12 +8831,17 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         cur = self._search_current_pdf()
         ncur = self._norm_path(cur) if cur else None
         empty = cur if (cur and not any(self._norm_path(r.file_path) == ncur for r in results)) else None
-        self.search_results.set_results(query, results, empty_file=empty)
+        if streamed:                             # 261129-1(§4.5): 묶음으로 붙여 왔다 — 같으면 그대로, 다르면 한 번 다시 그림
+            self.search_results.finish_results(query, results, empty_file=empty)
+        else:
+            self.search_results.set_results(query, results, empty_file=empty)
         self.status.showMessage(tr('검색 완료: {n}개 페이지').format(n=len(results)), 3000)
         no_move = getattr(self, "_search_no_move", False)
         self._search_no_move = False
         if no_move or empty:
             return                               # 파일을 열어 다시 찾음·지금 파일에 결과 없음 — 본문은 그대로
+        if streamed and getattr(self, "_search_picked", False):
+            return                               # 261129-1: 찾는 동안 사용자가 결과를 이미 눌렀다 — 자동 이동하지 않는다
         # 260827: 현재 파일의 현재 페이지 기준 '앞(이전 페이지)에서 가장 가까운' 결과를 선택·이동
         self._auto_select_search_result(results)
 
@@ -9719,6 +9786,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             QMessageBox.warning(self, tr("오류"), tr("링크를 여는 중 문제가 발생했습니다."))
 
     def _on_search_result_activated(self, file_path: str, page_index: int, query: str):
+        if getattr(self, "_search_stream", None) is not None:
+            self._search_picked = True               # 261129-1(검색창 SOT §4.5): 찾는 동안 고름 — 끝난 뒤 자동 이동하지 않는다
         # 260616-4: 이미 같은 파일이 열려 있으면 재오픈(문서 open + 전체검색 +
         #   썸네일/단어장 재적재) 없이 페이지·매치로만 이동 → 결과 클릭이 즉시 반응.
         mv = self.main_view

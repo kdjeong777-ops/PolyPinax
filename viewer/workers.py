@@ -1187,6 +1187,65 @@ class BookmarkerWorker(QObject):
             self.error.emit(str(e))
 
 
+class SearchFilesWorker(QObject):
+    """261129-1(검색창 SOT §4.5): 파일 차례 검색 — 찾은 것부터 묶음으로 보낸다.
+
+    첫 결과가 나온 파일은 바로, 그 뒤는 `BATCH_S`(0.2초)마다 모은 것을 `batch` 로 보낸다(결과가 없어도 진행 수는 그때 보낸다).
+    `token` 은 부르는 쪽의 세대 — 새 검색이 앞 것을 `cancel()` 하고 늦게 온 신호는 부르는 쪽이 버린다."""
+    BATCH_S = 0.2
+    batch = pyqtSignal(int, str, list, int, int)      # token, query, results, 끝낸 파일 수, 전체 파일 수
+    finished = pyqtSignal(int, str, list)             # token, query, 모든 결과
+    error = pyqtSignal(str)
+
+    def __init__(self, db_path: Path, query: str, paths: list, mode=None, token: int = 0):
+        super().__init__()
+        self.db_path = db_path
+        self.query = query
+        self.paths = list(paths or [])
+        self.mode = mode
+        self.token = token
+        self._cancel = False
+
+    def cancel(self):
+        self._cancel = True
+
+    def run(self):
+        import time as _t
+        try:
+            idx = PdfIndex(self.db_path)
+            try:
+                allr: list = []
+                pend: list = []
+                sent_first = False
+                last = _t.monotonic()
+                n = len(self.paths)
+                done = 0
+                for k, _p, rs in idx.search_files(self.query, self.paths, mode=self.mode, should_cancel=lambda: self._cancel):
+                    done = k + 1
+                    if rs:
+                        allr.extend(rs)
+                        pend.extend(rs)
+                    now = _t.monotonic()
+                    if (pend and not sent_first) or now - last >= self.BATCH_S:
+                        self.batch.emit(self.token, self.query, pend, done, n)
+                        sent_first = sent_first or bool(pend)
+                        pend = []
+                        last = now
+                if self._cancel:
+                    return
+                if pend:
+                    self.batch.emit(self.token, self.query, pend, done, n)
+            finally:
+                idx.close()
+            self._done = True
+            self.finished.emit(self.token, self.query, allr)
+        except Exception as e:
+            self.error.emit(str(e))
+        finally:
+            if not getattr(self, "_done", False):
+                self.finished.emit(self.token, self.query, [])       # 취소·오류에도 스레드를 끝낸다 — 부르는 쪽은 옛 토큰·오류로 안다
+
+
 class SearchWorker(QObject):
     """검색을 백그라운드에서 수행."""
     finished = pyqtSignal(str, list)   # query, results

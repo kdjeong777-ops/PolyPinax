@@ -46,7 +46,6 @@ SELECT EXISTS(SELECT 1 FROM pragma_compile_options WHERE compile_options = 'ENAB
 # 261117-30(검색창 SOT §4.2): 정의는 검색 연산자 해석기와 한 곳(`viewer/query.py`) — 여기는 다시 내보내기만(종전 import 그대로 된다).
 from viewer.query import FLAT_SKIP, flat_text, flat_pattern, like_escape, parse as parse_query   # noqa: E402,F401
 
-
 def _apply_text_fixes(file_path, page: int, text: str) -> str:
     """260908-3: 텍스트 창 교정을 색인 본문에 반영(텍스트 창 SOT §5.3).
 
@@ -255,6 +254,8 @@ class PdfIndex:
     # 261102-1(검색창 SOT §3.1): 배경에서 이어 하는 이전의 자리 — 이름별 마지막으로 끝낸 rowid
     _MIGRATE_STATE = "CREATE TABLE IF NOT EXISTS migrate_state(name TEXT PRIMARY KEY, pos INTEGER NOT NULL)"
     FLAT_REDO = "flat6"      # `flat` 을 원문에서 다시 만들기(스키마 5→6)
+    ROW_RANGE = "rowrange"   # 261129-1(검색창 SOT §4.5): 있던 색인의 files.row_lo·row_hi 채우기
+    ROW_RANGE_CHUNK = 4096   # 한 번에 읽는 pages2 행 수(읽기만 — 쓰기는 끝에 한 트랜잭션)
     FLAT_CHUNK = 512         # 한 쓰기 트랜잭션에 보는 행 수(잠금 시간 상한 — WRITE_CHUNK 와 같은 생각)
 
     def _init_schema(self):
@@ -274,6 +275,15 @@ class PdfIndex:
         cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(files)")}
         if "size" not in cols:
             self.conn.execute("ALTER TABLE files ADD COLUMN size INTEGER")
+        # 261129-1(검색창 SOT §4.5): 그 파일 쪽의 pages2 rowid 처음·끝 — 파일 하나만 찾을 때 그 범위만 본다.
+        #   값이 없으면(옛 색인·다른 쓰기가 끼었음) 종전 꼴로 찾는다. 있던 색인은 `fill_row_ranges` 가 배경에서 채운다.
+        for _c in ("row_lo", "row_hi"):
+            if _c not in cols:
+                self.conn.execute("ALTER TABLE files ADD COLUMN %s INTEGER" % _c)
+                if _c == "row_lo" and self.conn.execute("SELECT 1 FROM files LIMIT 1").fetchone() is not None:
+                    # 있던 색인(파일 행이 있음) — 배경 색인 일감이 채운다(`finish_migration`). 새 DB 는 넣을 때 적으므로 표식 없음
+                    self.conn.execute(self._MIGRATE_STATE)
+                    self.conn.execute("INSERT OR REPLACE INTO migrate_state(name, pos) VALUES(?, 0)", (self.ROW_RANGE,))
         # 260906-4: 책갈피창 '목록 조사'(암호화·내부 책갈피 유무) 결과의 영구 캐시.
         #   ★ `files` 와 **별도 테이블**이다 — files 에 얹으면 인덱싱되지 않은 폴더에서는
         #   적을 자리가 없고, 조사만 하고 행을 만들면 `needs_reindex` 가 False 가 되어
@@ -676,7 +686,7 @@ class PdfIndex:
         except sqlite3.OperationalError:
             return True                        # 표가 없다 = 이전할 것이 없던 DB
         if row is None:
-            return True
+            return self.fill_row_ranges(should_cancel)
         pos = int(row[0])
         while True:
             if should_cancel and should_cancel():
@@ -699,6 +709,40 @@ class PdfIndex:
             self._pace()
         with self.conn:
             self.conn.execute("DELETE FROM migrate_state WHERE name=?", (self.FLAT_REDO,))
+        return self.fill_row_ranges(should_cancel)
+
+    def fill_row_ranges(self, should_cancel: Callable[[], bool] | None = None) -> bool:
+        """261129-1(검색창 SOT §4.5): 있던 색인의 `files.row_lo`·`row_hi` 를 채운다 — rowid 차례로 `ROW_RANGE_CHUNK` 행씩 읽어
+        파일마다 처음·끝·행 수를 모으고, 이어 붙은(끝-처음+1 = 행 수) 파일만 끝에 한 트랜잭션으로 적는다.
+        취소되면 False(다음에 처음부터 — 읽기만 하므로 이어 하기 자리는 두지 않는다). 할 일이 없거나 끝나면 True."""
+        try:
+            row = self.conn.execute("SELECT pos FROM migrate_state WHERE name=?", (self.ROW_RANGE,)).fetchone()
+        except sqlite3.OperationalError:
+            return True
+        if row is None:
+            return True
+        span: dict = {}
+        pos = 0
+        while True:
+            if should_cancel and should_cancel():
+                return False
+            rows = self.conn.execute("SELECT rowid, file_id FROM pages2 WHERE rowid > ? ORDER BY rowid LIMIT ?",
+                                     (pos, self.ROW_RANGE_CHUNK)).fetchall()
+            if not rows:
+                break
+            for rid, fid in rows:
+                s = span.get(fid)
+                if s is None:
+                    span[fid] = [rid, rid, 1]
+                else:
+                    s[1] = rid
+                    s[2] += 1
+            pos = int(rows[-1][0])
+            self._pace()
+        upd = [(lo, hi, fid) for fid, (lo, hi, n) in span.items() if hi - lo + 1 == n]
+        with self.conn:
+            self.conn.executemany("UPDATE files SET row_lo=?, row_hi=? WHERE id=? AND page_count >= 0", upd)
+            self.conn.execute("DELETE FROM migrate_state WHERE name=?", (self.ROW_RANGE,))
         return True
 
     def index_file(self, file_path: Path):
@@ -740,6 +784,7 @@ class PdfIndex:
                 )
                 file_id = cur.lastrowid
             rows = []
+            rng = [None, None, 0]          # 261129-1(검색창 SOT §4.5): 넣은 pages2 rowid 처음·끝·행 수
 
             def _flush():
                 if not rows:
@@ -748,6 +793,14 @@ class PdfIndex:
                     self.conn.executemany(
                         "INSERT INTO pages2(flat, text, file_id, page_index) VALUES(?, ?, ?, ?)",
                         rows)
+                    last = self.conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+                first = last - len(rows) + 1
+                if rng[0] is None:
+                    rng[0] = first
+                elif rng[1] is not None and first != rng[1] + 1:
+                    rng[0] = -1                # 다른 쓰기가 끼었다 — 자리를 적지 않는다(찾을 때 종전 꼴)
+                rng[1] = last
+                rng[2] += len(rows)
                 rows.clear()
 
             # 261019-4(검색창 SOT §3.2): 스캔 쪽은 **저장한 우리 OCR** 을 색인한다 — 텍스트 창과 같은 원천 규칙
@@ -788,9 +841,12 @@ class PdfIndex:
             # ★ 쪽을 다 적은 **뒤에야** 진짜 쪽수를 넣는다 — 중간에 끊기면 `page_count` 가
             #   `PAGES_PENDING` 으로 남아 `needs_reindex` 가 다시 읽게 한다(검색이 조용히
             #   비는 것을 막는 표식).
+            lo, hi = rng[0], rng[1]
+            if lo is None or lo < 0 or hi is None or hi - lo + 1 != rng[2]:
+                lo = hi = None
             with self.conn:
-                self.conn.execute("UPDATE files SET page_count=? WHERE id=?",
-                                  (doc.page_count, file_id))
+                self.conn.execute("UPDATE files SET page_count=?, row_lo=?, row_hi=? WHERE id=?",
+                                  (doc.page_count, lo, hi, file_id))
             # 조사 캐시도 같이 채운다 — 목록이 이 파일을 다시 열지 않게(260906-4).
             try:
                 from viewer.sign_core import probe_signed      # 261010-27(보안 SOT §4): 서명 표식도 같이
@@ -925,6 +981,126 @@ class PdfIndex:
                 )
             )
         return results
+
+    # --- 261129-1(검색창 SOT §4.5): 파일 차례 검색 — 결과를 파일마다 먼저 낸다 -------------------------
+    def _row_eval(self, q: str, mode):
+        """질의 하나의 판정 — (pages2 WHERE, 인자, 옛 표 WHERE, 인자, 쪽 글 → (개수, 조각 글) 또는 None).
+        `search` 와 같은 함수(`Query.sql`·`Query.test`·`Matcher`)를 쓴다 — 같은 질의에 같은 결과. 찾을 낱말이 없으면 None."""
+        from viewer.search_match import Matcher
+        esc = lambda s: s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+        def by_matcher(m):
+            hint = m.like_hint()
+            if hint:
+                w2, a2 = "flat LIKE ? ESCAPE '\\'", ["%" + esc(flat_text(hint)) + "%"]
+                w1, a1 = "text LIKE ? ESCAPE '\\'", ["%" + esc(hint) + "%"]
+            else:
+                w2 = w1 = "1"
+                a2, a1 = [], []
+
+            def ev(text):
+                cnt = m.count(text)
+                return (cnt, self._snippet_by(text, m)) if cnt else None
+            return w2, a2, w1, a1, ev
+
+        if mode and mode[1]:
+            return by_matcher(Matcher(q, case=mode[0], regex=True))
+        pq = parse_query(q)
+        if pq.single is None and not pq.ok:
+            return None
+        if mode and any(mode):
+            if pq.single is not None:
+                return by_matcher(Matcher(pq.single, case=mode[0], regex=mode[1]))
+            mm = {}
+
+            def has(w, text):
+                m = mm.get(w)
+                if m is None:
+                    m = mm[w] = Matcher(w, case=True)
+                return m.first(text) is not None
+            pos = Matcher("|".join(re.escape(w) for w in sorted(pq.positives, key=len, reverse=True)), case=True, regex=True)
+            w2, a2 = pq.sql("flat", flat=True)
+            w1, a1 = pq.sql("text", flat=False)
+
+            def ev(text):
+                if not pq.test(lambda w: has(w, text)):
+                    return None
+                cnt = pos.count(text)
+                return (cnt, self._snippet_by(text, pos)) if cnt else None
+            return w2, list(a2), w1, list(a1), ev
+        w2, a2 = pq.sql("flat", flat=True)
+        w1, a1 = pq.sql("text", flat=False)
+        pat = pq.pattern() or re.compile(re.escape(q), re.IGNORECASE)
+
+        def ev(text):
+            return (len(pat.findall(text)) or 1, self._snippet_flat(text, pat))
+        return w2, list(a2), w1, list(a1), ev
+
+    def file_rows(self, paths) -> dict:
+        """{norm_key: (id, 저장된 경로, row_lo, row_hi)} — 색인에 있는 범위 파일만. 정확 일치 먼저, 빗나가면 정규화 키(§3)."""
+        from viewer.pathutil import norm_key
+        want = {norm_key(p): p for p in paths}
+        out = {}
+        for i in range(0, len(want), 500):
+            keys = list(want)[i:i + 500]
+            sql = ("SELECT id, path, row_lo, row_hi, lower(replace(path,'/','\\')) AS k FROM files "
+                   "WHERE page_count >= 0 AND lower(replace(path,'/','\\')) IN (%s)" % ",".join("?" for _ in keys))
+            for r in self.conn.execute(sql, keys):
+                out[r["k"]] = (r["id"], r["path"], r["row_lo"], r["row_hi"])
+        return out
+
+    def _range_ok(self, fid, lo, hi) -> bool:
+        """`row_lo..row_hi` 를 믿어도 되나 — 범위 행 수가 꼭 맞고 모두 그 파일 것일 때만(§4.5)."""
+        if lo is None or hi is None or hi < lo:
+            return False
+        r = self.conn.execute("SELECT count(*), min(file_id), max(file_id) FROM pages2 WHERE rowid BETWEEN ? AND ?",
+                              (lo, hi)).fetchone()
+        return r[0] == hi - lo + 1 and r[1] == fid and r[2] == fid
+
+    def search_files(self, query: str, paths: list, mode=None, limit: int = 1000, should_cancel=None):
+        """261129-1(검색창 SOT §4.5): `paths` 차례대로 파일마다 찾아 `(차례, 경로, [SearchResult])` 를 낸다(결과 없는 파일도 — 진행 표시용).
+        결과가 `limit` 쪽에 닿으면 멈춘다. 파일 쪽 자리(`row_lo`·`row_hi`)가 맞으면 그 범위만, 아니면 `file_id` 로 거른다(느리지만 같은 결과).
+        틀린 정규식은 `re.error` 로 올린다."""
+        q = (query or "").strip()
+        if not q:
+            return
+        spec = self._row_eval(q, mode)
+        if spec is None:
+            return
+        w2, a2, w1, a1, ev = spec
+        from viewer.pathutil import norm_key
+        rows_of = self.file_rows(paths)
+        total = 0
+        for k, p in enumerate(paths):
+            if should_cancel and should_cancel():
+                return
+            fr = rows_of.get(norm_key(p))
+            out: list = []
+            if fr is not None:
+                fid, fpath, lo, hi = fr
+                if self._range_ok(fid, lo, hi):
+                    # rowid 범위 안에서 LIKE(계획 `INDEX 0:><` — 범위만 훑는다). 판정을 파이썬으로 옮기면 없는 낱말에서 6만 쪽 4.7초로 느렸다(SQL 은 1.0초)
+                    cur = self.conn.execute("SELECT page_index, text FROM pages2 WHERE rowid BETWEEN ? AND ? AND (%s) "
+                                            "ORDER BY page_index" % w2, [lo, hi] + a2)
+                else:
+                    cur = self.conn.execute(
+                        "SELECT page_index, text FROM (SELECT page_index, text FROM pages2 WHERE file_id = ? AND (%s) "
+                        "UNION ALL SELECT page_index, text FROM pages_fts WHERE file_id = ? AND (%s)) ORDER BY page_index"
+                        % (w2, w1), [fid] + a2 + [fid] + a1)
+                name = Path(fpath).name
+                for row in cur:
+                    text = row[1] or ""
+                    hit = ev(text)
+                    if hit is None:
+                        continue
+                    out.append(SearchResult(file_path=fpath, file_name=name, page_index=row[0],
+                                            match_count=hit[0], snippet=hit[1]))
+                    total += 1
+                    if total >= limit:
+                        break
+            yield k, p, out
+            if total >= limit:
+                return
 
     def _search_query_case(self, pq, limit: int, paths) -> list:
         """§4.1·§4.2 — `Aa` 를 켠 연산자 질의: LIKE 식으로 후보를 추린 뒤(대소문자 무시) 낱말마다 대소문자 구분 `Matcher` 로 식을 다시 본다.

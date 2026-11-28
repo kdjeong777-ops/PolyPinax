@@ -119,6 +119,12 @@ try:
     chk(len(res) == 2 and {r.page_index for r in res} == {0}, "C 정규식 — 글자 조각 힌트가 있어도 결과가 맞다",
         str([(r.file_name, r.page_index) for r in res]))
 
+    # 261128-38(검색창 SOT §4.1·§4.3): Aa 를 끈 채(한국어 화면은 늘 끔) 정규식 (?-i:…) 로 대소문자를 가린다 — 도움말 표의 그 줄
+    res = search(r"(?-i:ASPHALT)")
+    chk(len(res) == 4 and all(r.match_count == 1 for r in res) and "<ASPHALT>" in res[0].snippet,
+        "C 정규식 (?-i:…) — Aa 끈 채 대소문자를 가린다", str([(r.match_count, r.snippet) for r in res[:2]]))
+    chk(sum(len(h.rects) for h in mv._matches) == 2, "C (?-i:…) 본문 강조도 쪽마다 1", str([len(h.rects) for h in mv._matches]))
+
     # ── D. 틀린 정규식 ─────────────────────────────────────────────
     mw._last_results = "untouched"
     sb.edit.setText("(abc"); sb._emit_search(); spin(5)

@@ -114,8 +114,8 @@ try:
     done = []
     _orig = mw._on_search_finished
 
-    def spy(q, r):
-        _orig(q, r); done.append(q)
+    def spy(q, r, **kw):                                # 261129-1: 묶음 검색은 streamed=True 를 넘긴다(검색창 SOT §4.5)
+        _orig(q, r, **kw); done.append(q)
     mw._on_search_finished = spy
 
     # B

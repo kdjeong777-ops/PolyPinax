@@ -55,6 +55,7 @@ def help_html() -> str:
         ("\\s", tr("빈칸 하나"), "\\d+\\s*℃"),
         ("^  $", tr("줄의 처음 / 끝"), tr("^제1장")),
         ("\\", tr("특수 기호를 글자 그대로"), "3\\.5"),
+        ("(?-i:…)", tr("괄호 안은 대소문자를 가림"), "(?-i:ASTM)"),      # 261128-38: 한국어 화면엔 Aa 가 없다(검색창 SOT §4.1)
     ]))
     if language() != KO:                                 # 한국어 화면엔 Aa 가 없다(검색창 SOT §4.1)
         p.append("<h3>%s</h3>" % html.escape(tr("4. [Aa] — 대소문자 구분")))
@@ -100,10 +101,24 @@ def hint() -> str:
 
 
 def bind_f1(edit) -> None:
-    """261128-34(검색창 SOT §4.3, 결정 '검색칸에서 F1'): 그 칸에 글자 커서가 있을 때 F1 → 도움말 창(키보드만 쓰는 길)."""
-    from PyQt6.QtCore import Qt
-    from PyQt6.QtGui import QKeySequence, QShortcut
-    sc = QShortcut(QKeySequence(Qt.Key.Key_F1), edit)
-    sc.setContext(Qt.ShortcutContext.WidgetShortcut)
-    sc.activated.connect(lambda: open_help(edit.window()))
-    edit._search_help_f1 = sc
+    """261128-34(검색창 SOT §4.3, 결정 '검색칸에서 F1'): 그 칸에 글자 커서가 있을 때 F1 → 도움말 창(키보드만 쓰는 길).
+
+    261128-38(결정 '검색칸에서는 도움말이 이김'): 단축키(QShortcut)가 아니라 칸의 키 이벤트로 받는다 — 사용자가 단축키 창에서
+    F1 을 다른 명령에 주면 칸 단축키와 겹쳐(ambiguous) 둘 다 듣지 않았다. ShortcutOverride 를 받아 칸이 먼저 갖고,
+    다른 곳의 F1 은 사용자 명령 그대로."""
+    from PyQt6.QtCore import QObject, QEvent, Qt
+
+    class _F1(QObject):
+        def eventFilter(self, obj, ev):
+            t = ev.type()
+            if t in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress) and ev.key() == Qt.Key.Key_F1 \
+                    and not (ev.modifiers() & ~Qt.KeyboardModifier.KeypadModifier):
+                ev.accept()
+                if t == QEvent.Type.KeyPress:
+                    open_help(obj.window())
+                return True
+            return False
+
+    f = _F1(edit)
+    edit.installEventFilter(f)
+    edit._search_help_f1 = f

@@ -360,34 +360,94 @@ class SearchResults(QWidget):
             groups[self._empty_file] = []          # 261128-8: 결과 없는 지금 파일 — 다른 파일 줄과 같은 차례 규칙
 
         ordered = self._sorted_groups(groups)
-
         for file_path, page_results in ordered:
-            if not page_results:                   # 261128-8(검색창 SOT §5.2): 지금 파일 줄 + '검색결과 없음' — 누르거나 키로 가도 가지 않는다
-                top = QTreeWidgetItem([Path(file_path).stem, "", "0"])
-                top.setData(0, self.DATA_EMPTY, file_path)
-                top.setToolTip(0, file_path)
-                self.tree.addTopLevelItem(top)
-                none = QTreeWidgetItem([tr("검색결과 없음"), "", ""])
-                none.setForeground(0, self.palette().placeholderText())
-                top.addChild(none)
-                top.setExpanded(True)
-                continue
-            total = sum(r.match_count for r in page_results)
-            top = QTreeWidgetItem([Path(file_path).stem, "", f"{total}"])  # v1.6.0 S7: .pdf 제거
-            top.setData(0, self.DATA_FILE, file_path)
-            top.setData(0, self.DATA_PAGE, page_results[0].page_index)
-            top.setData(0, self.DATA_QUERY, self._query)
+            self._add_group(file_path, page_results)
+
+    def _add_group(self, file_path, page_results) -> None:
+        """파일 줄 하나와 그 쪽 줄들(§9). 결과가 없으면 '검색결과 없음' 줄(261128-8)."""
+        if not page_results:                   # 261128-8(검색창 SOT §5.2): 지금 파일 줄 + '검색결과 없음' — 누르거나 키로 가도 가지 않는다
+            top = QTreeWidgetItem([Path(file_path).stem, "", "0"])
+            top.setData(0, self.DATA_EMPTY, file_path)
             top.setToolTip(0, file_path)
             self.tree.addTopLevelItem(top)
-
-            for r in sorted(page_results, key=lambda x: x.page_index):
-                snip = r.snippet.replace("<", "[").replace(">", "]")
-                child = QTreeWidgetItem([snip, str(r.page_index + 1), str(r.match_count)])
-                child.setData(0, self.DATA_FILE, file_path)
-                child.setData(0, self.DATA_PAGE, r.page_index)
-                child.setData(0, self.DATA_QUERY, self._query)
-                top.addChild(child)
+            none = QTreeWidgetItem([tr("검색결과 없음"), "", ""])
+            none.setForeground(0, self.palette().placeholderText())
+            top.addChild(none)
             top.setExpanded(True)
+            return
+        total = sum(r.match_count for r in page_results)
+        top = QTreeWidgetItem([Path(file_path).stem, "", f"{total}"])  # v1.6.0 S7: .pdf 제거
+        top.setData(0, self.DATA_FILE, file_path)
+        top.setData(0, self.DATA_PAGE, page_results[0].page_index)
+        top.setData(0, self.DATA_QUERY, self._query)
+        top.setToolTip(0, file_path)
+        self.tree.addTopLevelItem(top)
+
+        for r in sorted(page_results, key=lambda x: x.page_index):
+            snip = r.snippet.replace("<", "[").replace(">", "]")
+            child = QTreeWidgetItem([snip, str(r.page_index + 1), str(r.match_count)])
+            child.setData(0, self.DATA_FILE, file_path)
+            child.setData(0, self.DATA_PAGE, r.page_index)
+            child.setData(0, self.DATA_QUERY, self._query)
+            top.addChild(child)
+        top.setExpanded(True)
+
+    # --- 261129-1(검색창 SOT §4.5): 찾은 것부터 묶음으로 ---------------------------------
+    def begin_results(self, query: str) -> None:
+        """새 검색 시작 — 목록을 비우고 묶음을 받을 준비."""
+        self._query = query
+        self._results = []
+        self._empty_file = None
+        self.tree.clear()
+
+    def append_results(self, results: list) -> None:
+        """묶음을 목록 끝에 붙인다 — 지우지 않고 파일 줄을 덧붙인다(펼친 줄·고른 줄·스크롤 그대로).
+        묶음은 찾는 차례(= 목록 차례, 개수순이면 책갈피 순)로 온다. 같은 파일이 두 묶음에 걸치면 그 파일 줄에 잇는다."""
+        if not results:
+            return
+        from collections import OrderedDict
+        groups: "OrderedDict[str, list]" = OrderedDict()
+        for r in results:
+            groups.setdefault(r.file_path, []).append(r)
+        self._results.extend(results)
+        for file_path, rs in groups.items():
+            n = self.tree.topLevelItemCount()
+            last = self.tree.topLevelItem(n - 1) if n else None
+            if last is not None and last.data(0, self.DATA_FILE) == file_path:
+                idx = self.tree.indexOfTopLevelItem(last)
+                self.tree.takeTopLevelItem(idx)               # 그 파일 것을 모두 모아 다시 넣는다(드묾)
+                rs = [r for r in self._results if r.file_path == file_path]
+            self._add_group(file_path, rs)
+
+    def finish_results(self, query: str, results: list, empty_file=None) -> None:
+        """찾기가 끝남 — 붙여 온 목록이 최종과 같으면 그대로 둔다. 개수순·빈 지금 파일 줄·거름으로 달라졌으면 한 번 다시 그린다(결정)."""
+        same = (self.sort_combo.currentData() != "count" and not empty_file
+                and [(r.file_path, r.page_index) for r in results] == [(r.file_path, r.page_index) for r in self._results])
+        if same:
+            self._query = query
+            return
+        cur = self.tree.currentItem()
+        keep = (cur.data(0, self.DATA_FILE), cur.data(0, self.DATA_PAGE)) if cur is not None else None
+        self.set_results(query, results, empty_file=empty_file)
+        if keep and keep[0]:
+            it = self._find_item(keep[0], keep[1])
+            if it is not None:
+                self.tree.blockSignals(True)
+                self.tree.setCurrentItem(it)
+                self.tree.blockSignals(False)
+                self.tree.scrollToItem(it)
+
+    def _find_item(self, file_path, page):
+        for i in range(self.tree.topLevelItemCount()):
+            top = self.tree.topLevelItem(i)
+            if top.data(0, self.DATA_FILE) != file_path:
+                continue
+            for j in range(top.childCount()):
+                ch = top.child(j)
+                if ch.data(0, self.DATA_PAGE) == page:
+                    return ch
+            return top
+        return None
 
     def eventFilter(self, obj, ev):
         if obj is self.tree and ev.type() == QEvent.Type.KeyPress and ev.key() in self._NAV_KEYS:

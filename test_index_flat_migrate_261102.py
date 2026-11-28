@@ -69,7 +69,8 @@ def state(db: Path):
         neg = c.execute("SELECT count(*) FROM files WHERE size=-1").fetchone()[0]
         hit = c.execute("SELECT count(*) FROM pages2 WHERE flat LIKE '%laboratory%'").fetchone()[0]
         try:
-            mig = c.execute("SELECT count(*) FROM migrate_state").fetchone()[0]
+            # 261129-1: migrate_state 에 다른 이름(rowrange — 검색창 SOT §4.5)도 들어오므로 이 검사의 이름만 센다
+            mig = c.execute("SELECT count(*) FROM migrate_state WHERE name=?", (PdfIndex.FLAT_REDO,)).fetchone()[0]
         except sqlite3.OperationalError:
             mig = 0
         uv = c.execute("PRAGMA user_version").fetchone()[0]

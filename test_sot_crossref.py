@@ -722,7 +722,7 @@ SIG_KNOWN_UNDOC = {
     "createBookmarksRequested", "createStudyBookmarksRequested", "createStudyRequested", "cropPagesRequested", "cropRequested", "dragHoverOpen",
     "drawModeChanged", "editCancelled", "editGlossaryRequested", "error", "fileOpCompleted", "filePasswordEntered",
     "filesRelocated", "flattenFileRequested", "hyperlinkActivated", "imageDropRefused", "imageGotoRequested", "imageStepRequested",
-    "mergeFilesRequested", "modeChanged", "ocrLayerFilesRequested", "pageClicked", "pageDeleteRequested", "pageFilterChanged",
+    "mergeFilesRequested", "ocrLayerFilesRequested", "pageClicked", "pageDeleteRequested", "pageFilterChanged",
     "pagesDropped", "pastePagesRequested", "pathDropped", "printPagesRequested", "probeFinished", "probeProgress",
     "redactFileRequested", "registerHyperlinkAtPage", "releaseFileRequested", "rotatePages", "saveAsFileRequested", "saveRequested",
     "screenshotPagesRequested", "setPagesHidden", "signEditRequested", "signPanelRequested", "signRegionSelected", "signRequested",

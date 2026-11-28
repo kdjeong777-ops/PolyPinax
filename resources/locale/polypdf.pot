@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-11-28 22:43+0900\n"
+"POT-Creation-Date: 2026-11-29 07:35+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2241,6 +2241,16 @@ msgstr ""
 
 #: viewer/app.py
 #, python-brace-format
+msgid "찾는 중 {n}/{total} 파일"
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
+msgid "검색 오류: {e}"
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
 msgid "검색 완료: {n}개 페이지"
 msgstr ""
 
@@ -3203,11 +3213,6 @@ msgstr ""
 #: viewer/app.py
 #, python-brace-format
 msgid "연 파일이 없어 폴더 전체에서 찾습니다: {query!r}"
-msgstr ""
-
-#: viewer/app.py
-#, python-brace-format
-msgid "검색 오류: {e}"
 msgstr ""
 
 #: viewer/app.py
@@ -14126,6 +14131,10 @@ msgid "특수 기호를 글자 그대로"
 msgstr ""
 
 #: viewer/widgets/search_help.py
+msgid "괄호 안은 대소문자를 가림"
+msgstr ""
+
+#: viewer/widgets/search_help.py
 msgid "4. [Aa] — 대소문자 구분"
 msgstr ""
 
@@ -14187,12 +14196,12 @@ msgid "횟수"
 msgstr ""
 
 #: viewer/widgets/search_panel.py
-#, python-brace-format
-msgid "{label} 내용 검색...  (Ctrl+F)"
+msgid "검색결과 없음"
 msgstr ""
 
 #: viewer/widgets/search_panel.py
-msgid "검색결과 없음"
+#, python-brace-format
+msgid "{label} 내용 검색...  (Ctrl+F)"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py

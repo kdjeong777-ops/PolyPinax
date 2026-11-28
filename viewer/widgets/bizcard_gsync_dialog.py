@@ -138,6 +138,31 @@ class PlanWorker(QObject):
             self.finished.emit()
 
 
+class AutoSyncWorker(QObject):
+    """시작 때 자동 싱크(배경, 구글 싱크 SOT §5.29 '시작 때 자동 싱크', 261128-36) — done(결과). 인터넷 없음·토큰 만료는 결과의 error 로만."""
+    done = pyqtSignal(dict)
+    finished = pyqtSignal()
+
+    def __init__(self, db, folder, photos, drive, drive_folder):
+        super().__init__()
+        self._a = (db, folder, photos, drive, drive_folder)
+
+    def run(self):
+        from viewer.bizcard.store import BizcardStore
+        db, folder, photos, drive, dfolder = self._a
+        st = None
+        try:
+            st = BizcardStore(db)
+            res = G.auto_sync(st, _api(st), folder, photos=photos, drive=drive, drive_folder=dfolder)
+        except Exception as e:                                   # 값·토큰은 싣지 않는다 — 갈래만
+            res = {"done": 0, "failed": 0, "pending": 0, "error": G._why(e)}
+        finally:
+            if st is not None:
+                st.close()
+        self.done.emit(res)
+        self.finished.emit()
+
+
 class ApplyWorker(QObject):
     """고른 줄 반영(배경). progressed(i, n) · done(결과 사전)."""
     progressed = pyqtSignal(int, int)

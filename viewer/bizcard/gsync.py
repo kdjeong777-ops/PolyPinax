@@ -60,6 +60,61 @@ GOOGLE_WRITES = (NEW_GOOGLE, TO_GOOGLE, GONE_CARD, MERGED_GOOGLE, GOOGLE_EXTRA, 
                  TAB_LABEL, TAB_GONE, LINK_MOVE, PHOTO_GONE)   # 구글 쪽을 바꾸는 갈래 — 미리보기의 백업 권함(261122-18: 구글에만 있음 지우기도)
 
 
+OPT_AUTO = "gsync_auto"                          # meta — PolyCardex 를 켤 때 자동 싱크(처음 켬, §5.29 '시작 때 자동 싱크', 261128-36)
+AUTO_KINDS = (NEW_CARD, TO_CARD, KAKAO_DOWN, PHOTO_DOWN, DRIVE_DOWN, "link", TAB_G_GONE)   # 구글을 바꾸지 않는 갈래 — 자동 적용 후보
+
+
+def auto_on(store) -> bool:
+    v = store.meta_get(OPT_AUTO, None) if store is not None else None
+    return True if v is None else bool(v)
+
+
+def auto_rows(rows: list) -> tuple:
+    """자동 싱크(261128-36, 사용자 결정 '추천대로 하되, 구글로 올리는 것은 사용자가 확인 후') — (바로 적용할 줄, 확인할 줄).
+    바로 적용 = 처음 체크되는 줄 가운데 구글을 바꾸지 않는 것(가져옴·명함 고침·표시·사진 받기·짝·라벨/탭의 명함 쪽만).
+    구글로 올리는 줄·처음 꺼진 줄(지움·충돌·구글에서 지운 값)·구글과 명함을 함께 바꾸는 라벨/탭 줄은 확인할 줄."""
+    auto, pend = [], []
+    for r in rows:
+        k = r["kind"]
+        ok = row_default(r) and (
+            k in AUTO_KINDS
+            or (k == LABELS and not r.get("add_g") and not r.get("rm_g"))
+            or (k == TAB_LABEL and r.get("rn") and not (r.get("create") or r.get("rename_g") or r.get("add_g") or r.get("rm_g"))))
+        (auto if ok else pend).append(r)
+    return auto, pend
+
+
+def auto_sync(store, api, folder: str = "", photos: bool = False, drive: bool = False,
+              drive_folder: str = DRIVE_FOLDER_DEFAULT) -> dict:
+    """시작 때 자동 싱크(배경 일꾼에서) — 계획 → 바로 적용할 줄만, 적용 직전 구글 목록을 다시 받아 그 사이 다른 PC 등이 바꾼 사람
+    (etag 다름)은 건너뛴다(다음 싱크에 다시, 사용자 결정 '구글 변경표지로 거름'). 반환 {done, failed, pending, skipped, queued, reasons}."""
+    people = api.list_people()
+    tags = bool(label_tags(store) or store.meta_get(META_LABEL_GROUPS, {}))
+    try:
+        groups = api.list_groups()
+    except Exception:
+        if tags:
+            raise
+        groups = None
+    rows = plan(store, people, folder, photos=photos, drive=drive, groups=groups, tag_labels=tags)
+    auto, pend = auto_rows(rows)
+    out = {"done": 0, "failed": 0, "pending": len(pend), "skipped": 0, "queued": 0, "reasons": {}}
+    if not auto:
+        return out
+    fresh = api.list_people()
+    now = {p["resourceName"]: p.get("etag") for p in fresh}
+    was = {p["resourceName"]: p.get("etag") for p in people}
+    go = [r for r in auto if not str(r.get("rn") or "").startswith("people/") or now.get(r["rn"]) == was.get(r["rn"])]
+    out["skipped"] = len(auto) - len(go)
+    if go:
+        order = {k: i for i, k in enumerate(KINDS + ("link",))}
+        res = apply(store, api, sorted(go, key=lambda r: order.get(r["kind"], 99)), folder, drive_folder, people=fresh)
+        for k in ("done", "failed", "queued"):
+            out[k] = res.get(k, 0)
+        out["reasons"] = res.get("reasons") or {}
+    return out
+
+
 def drive_on(store) -> bool:
     """사진 링크(드라이브) 켬 — 명함 DB meta 가 없으면 켬(§5.29 '드라이브(선택)', 사용자 결정 261122-25 '사진 링크 기본 켬')."""
     v = store.meta_get(OPT_DRIVE, None) if store is not None else None

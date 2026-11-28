@@ -8659,6 +8659,10 @@ msgid "사진 올리기를 멈춥니다 — 남은 것은 다음에 명함찾기
 msgstr "Stop uploading photos — the rest will continue the next time Find Business Card opens"
 
 #: viewer/widgets/bizcard_find_dialog.py
+msgid "구글 주소록 싱크 중…"
+msgstr "Syncing Google Contacts…"
+
+#: viewer/widgets/bizcard_find_dialog.py
 msgid "구글에 사진 올리는 중…"
 msgstr "Uploading photos to Google…"
 
@@ -8906,6 +8910,14 @@ msgid "먼저 명함 환경설정(톱니)의 '구글 주소록' 에서 구글 �
 msgstr "First connect your Google account under 'Google Contacts' in the card settings (gear)."
 
 #: viewer/widgets/bizcard_find_dialog.py
+msgid "구글 주소록 싱크를 하지 못했습니다(연결 안 됨) — 다음에 켤 때 다시 합니다."
+msgstr "Could not sync Google Contacts (not connected) — will try again next time you start."
+
+#: viewer/widgets/bizcard_find_dialog.py
+msgid "구글 주소록 싱크를 하지 못했습니다 — 명함 환경설정에서 구글 연결을 확인하세요."
+msgstr "Could not sync Google Contacts — check the Google connection in the business card settings."
+
+#: viewer/widgets/bizcard_find_dialog.py
 msgid "멈추는 중… (지금 사람까지 올리고 멈춥니다)"
 msgstr "Stopping… (finishing the current person first)"
 
@@ -9088,6 +9100,11 @@ msgstr "Name without #"
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
+msgid "구글 주소록 싱크: {n}건 받음"
+msgstr "Google Contacts sync: {n} received"
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
 msgid "구글에 사진 올리는 중 {i}/{n}"
 msgstr "Uploading photos to Google {i}/{n}"
 
@@ -9239,6 +9256,11 @@ msgstr "Saved {n} photo(s)"
 #, python-brace-format
 msgid "같은 휴대폰·메일의 명함이 {n}장 있습니다 — 같은 사람일 수 있습니다. [중복 검토]를 열까요?"
 msgstr "{n} card(s) have the same mobile number or email — this may be the same person. Open [Review Duplicates]?"
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "확인할 싱크 {n}건(구글로 올리기·지움 등)"
+msgstr "{n} sync items to review (uploads to Google, deletions, etc.)"
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
@@ -10393,6 +10415,14 @@ msgstr "Block KakaoTalk auto-friend for contacts newly sent to Google (# before 
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "휴대폰이 구글 주소록을 받아도 카카오톡이 자동 친구로 넣지 않게 — 이미 구글에 있는 연락처는 그대로"
 msgstr "So KakaoTalk does not auto-add them as friends when your phone syncs Google Contacts — contacts already in Google are left as they are"
+
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "PolyCardex 를 켤 때 자동 싱크(구글로 올리는 것은 확인 뒤)"
+msgstr "Sync automatically when PolyCardex starts (uploads to Google after review)"
+
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "구글에서 받는 것은 바로 적용하고, 구글로 올리거나 지우는 것은 아래 [보기] 에서 확인한 뒤 적용합니다"
+msgstr "Changes from Google are applied right away; uploads to Google and deletions are applied after you review them via [View] at the bottom"
 
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "체크한 해시태그만 구글 연락처 라벨과 맞춥니다 — 명함에 붙이면 라벨에 넣고, 구글에서 라벨을 떼면 해시태그도 뗍니다"

@@ -328,6 +328,101 @@ try:
         "D2 구글 웹사이트 칸에 앞면·뒷면·인물 사진 이름표(다른 누리집은 그대로)", str(labels))
     chk(not kinds(G.plan(st, api.list_people(), "", drive=True), G.LINK_MOVE), "D2 다시 싱크하면 옮길 것 없음")
     st.con.close()
+
+    print("\n=== E 시작 때 자동 싱크(261128-36) ===")
+    st = store("auto.db")
+    z = P._insert_contact(st, {"name": "가짜경", "phones": [("cell", "010-0000-5555")]}, ["명함"])
+    w = P._insert_contact(st, {"name": "가짜신", "phones": [("cell", "010-0000-6666")], "company": "옛회사"}, ["명함"])
+    st.con.commit()
+    api = FakeApi()
+    apply_rows(st, api, G.plan(st, api.list_people(), "", card_first=True))   # 둘 다 구글에
+    rnw = G.links(st)[w]["rn"]
+    P.update_card(st, z, {"company": "가짜새회사"})                         # 명함에서 고침 → 구글로 올릴 줄(확인할 것)
+    api.update(rnw, {"organizations": [{"name": "가짜다른회사"}]})          # 구글에서 고침 → 명함 고침(바로)
+    newp = api.create({"names": [{"unstructuredName": "가짜임"}], "phoneNumbers": [{"value": "+82 10-0000-7777", "type": "mobile"}]})
+    st.con.commit()
+    time.sleep(0.05)
+    n_google = len(api.people)
+    res = G.auto_sync(st, api, "")
+    chk(res["done"] >= 2 and res["pending"] >= 1 and len(api.people) == n_google, "E 받는 것만 바로 적용·구글로 올리기는 확인할 것으로", str(res))
+    chk(P.card_by_id(st, w)["company"] == "가짜다른회사", "E 구글에서 고친 값이 명함에")
+    chk(any(c["name"] == "가짜임" for c in G.all_cards(st)), "E 구글에서 새로 생긴 사람을 가져옴")
+    chk(G.person_values(api.people[G.links(st)[z]["rn"]]).get("company") != "가짜새회사", "E 명함에서 고친 값은 구글로 올리지 않음(확인 뒤)")
+
+    class RaceApi(FakeApi):                                              # 계획과 적용 사이에 다른 PC 가 고침
+        calls = -1000                                                    # 준비하는 동안은 끼어들지 않음
+
+        def list_people(self):
+            RaceApi.calls += 1
+            if RaceApi.calls == 2:
+                self.update(self.race_rn, {"organizations": [{"name": "가짜셋째회사"}]})
+            return super().list_people()
+    st2 = store("race.db")
+    q = P._insert_contact(st2, {"name": "가짜유", "phones": [("cell", "010-0000-8888")], "company": "처음회사"}, ["명함"])
+    st2.con.commit()
+    rapi = RaceApi()
+    apply_rows(st2, rapi, G.plan(st2, rapi.list_people(), "", card_first=True))
+    rapi.race_rn = G.links(st2)[q]["rn"]
+    time.sleep(0.05)
+    rapi.update(rapi.race_rn, {"organizations": [{"name": "가짜둘째회사"}]})
+    RaceApi.calls = 0
+    res = G.auto_sync(st2, rapi, "")
+    chk(res["skipped"] == 1 and P.card_by_id(st2, q)["company"] == "처음회사", "E 그 사이 구글이 바뀐 사람(etag)은 건너뜀", str(res))
+    st2.con.close()
+
+    print("\n=== E2 명함찾기 창 — 자동 싱크 실제 길(배경·창 없음) ===")
+    from PyQt6.QtWidgets import QMessageBox
+    boxes = []
+    for nm in ("information", "warning", "critical", "question"):
+        setattr(QMessageBox, nm, staticmethod(lambda *a, **k: boxes.append(a) or QMessageBox.StandardButton.Ok))
+    from viewer.bizcard import gsync_auth as A
+    from viewer.widgets import bizcard_gsync_dialog as GD, bizcard_find_dialog as FD
+    A.connected = lambda: True
+    A.client = lambda s: ("fake-id", "")
+    A.granted_drive = lambda: False
+    FD.AUTO_SYNC_DELAY_MS = 10
+    P.update_card(st, z, {"company": "가짜또회사"})
+    st.con.commit()
+    st.close()
+    GD._api = lambda s: api
+    fd = FD.BizcardFindDialog(None, db=TMP / "local" / "auto.db")
+    fd.show()
+    end = time.monotonic() + 15
+    while time.monotonic() < end and getattr(fd, "auto_result", None) is None:
+        app.processEvents()
+        time.sleep(0.02)
+    r = getattr(fd, "auto_result", None) or {}
+    chk(r and not r.get("error") and fd.btn_sync_pending.isVisible() and "확인할 싱크" in fd.lbl_media.text() and not boxes,
+        "E2 시작 뒤 배경 싱크 — 아래 줄에 '확인할 싱크' + [보기], 창 없음", "%s %s %s" % (r, fd.lbl_media.text(), boxes))
+    fd.close()
+
+    class DownApi:                                                       # 인터넷 없음
+        def list_people(self):
+            from viewer.bizcard.gsync_api import ApiError
+            raise ApiError("offline", 0)
+    GD._api = lambda s: DownApi()
+    fd = FD.BizcardFindDialog(None, db=TMP / "local" / "auto.db")
+    fd.show()
+    end = time.monotonic() + 15
+    while time.monotonic() < end and getattr(fd, "auto_result", None) is None:
+        app.processEvents()
+        time.sleep(0.02)
+    r = getattr(fd, "auto_result", None) or {}
+    chk(r.get("error") == "net" and "하지 못했습니다" in fd.lbl_media.text() and not fd.btn_sync_pending.isVisible() and not boxes,
+        "E2 인터넷 없음 — 아래 줄 글만, 창 없음", "%s %s %s" % (r, fd.lbl_media.text(), boxes))
+    fd.close()
+    st0 = S.BizcardStore(TMP / "local" / "auto.db")
+    st0.meta_set(G.OPT_AUTO, False)
+    st0.close()
+    GD._api = lambda s: api
+    fd = FD.BizcardFindDialog(None, db=TMP / "local" / "auto.db")
+    fd.show()
+    end = time.monotonic() + 1.0
+    while time.monotonic() < end:
+        app.processEvents()
+        time.sleep(0.02)
+    chk(getattr(fd, "auto_result", None) is None and not getattr(fd, "auto_busy", False), "E2 환경설정에서 끄면 자동 싱크 안 함")
+    fd.close()
 except Exception:
     import traceback
     traceback.print_exc()

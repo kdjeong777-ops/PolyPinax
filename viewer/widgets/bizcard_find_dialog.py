@@ -43,6 +43,8 @@ DETAIL_BG = {                        # 세부내용 카드·목록 표 — 띠(�
 }
 DETAIL_W = 330                     # 처음 너비 — 세부 칸(§5.24 '처음 너비': 목록은 네 열 최소 폭, 나머지는 사진창)
 FIND_DELAY_MS = 250
+AUTO_SYNC_DELAY_MS = 3000            # 시작 때 자동 싱크 — 창이 뜬 뒤 이만큼 뒤(첫 화면·시작 시간 측정을 막지 않게, 261128-36)
+AUTO_SYNC_NOTE_MS = 8000             # 확인할 것 없는 자동 싱크 결과 글을 보이는 시간
 RECENT = -1                         # '최근' 탭의 tabData(명함 DB 의 탭 id 와 겹치지 않음, §5.24.2)
 FAV_KEY_MS = 120                    # 사람 칸을 키보드로 넘길 때 — 멈춘 뒤 마지막 사람만 그린다(§5.24.2)
 RECENT_MS = 3000                    # 세부 칸에 이만큼 넘게 보이면 '최근' 에 넣는다(D27)
@@ -1628,6 +1630,10 @@ class BizcardFindDialog(QDialog):
         self.btn_media_stop.clicked.connect(lambda _c=False: self.stop_media())
         bot.addWidget(self.lbl_media)
         bot.addWidget(self.btn_media_stop)
+        self.btn_sync_pending = QPushButton(tr("보기"))     # 자동 싱크가 남긴 '확인할 싱크' — 누르면 미리보기(§5.29 '시작 때 자동 싱크', 261128-36)
+        self.btn_sync_pending.setVisible(False)
+        self.btn_sync_pending.clicked.connect(lambda _c=False: self._open_pending_sync())
+        bot.addWidget(self.btn_sync_pending)
         bot.addStretch(1)
         self.lbl_media.setFixedHeight(self.lbl_media.fontMetrics().lineSpacing() + 6)
         self.media_busy = False
@@ -1637,7 +1643,8 @@ class BizcardFindDialog(QDialog):
             b.setDefault(False)
         self._enable_card_buttons(False)
         self._init_store_bits()
-        QTimer.singleShot(0, self.start_media)          # 남은 사진·드라이브 대기열 — 열 때 저절로 이어서(§5.29 '단계', 261120-71)
+        # 남은 사진·드라이브 대기열 — 열 때 저절로 이어서(§5.29 '단계', 261120-71). 자동 싱크를 켰으면 그 뒤에(261128-36)
+        QTimer.singleShot(0, self._startup_sync)
         QTimer.singleShot(0, self.refresh)
 
     def new_card(self, exec_: bool = True):
@@ -1748,6 +1755,69 @@ class BizcardFindDialog(QDialog):
         if res.get("queued"):
             self.start_media()
 
+    # ── 시작 때 자동 싱크(§5.29 '시작 때 자동 싱크', 261128-36) ──
+    def _startup_sync(self):
+        """창이 뜬 뒤 — 자동 싱크를 켰고 구글에 연결돼 있으면 AUTO_SYNC_DELAY_MS 뒤 배경 싱크(첫 화면·시작 시간을 막지 않게), 아니면 대기열만."""
+        from viewer.bizcard import gsync as G
+        from viewer.bizcard import gsync_auth as A
+        try:
+            on = G.auto_on(self._store()) and A.connected() and bool(A.client(self._store())[0])
+        except Exception:
+            on = False
+        if on:
+            QTimer.singleShot(AUTO_SYNC_DELAY_MS, self.auto_sync)
+        else:
+            self.start_media()
+
+    def auto_sync(self) -> bool:
+        """배경 자동 싱크 시작 — 고치는 중(_dirty)·다른 싱크 중이면 이번엔 하지 않는다(대기열만 이어서)."""
+        from viewer.bizcard import gsync as G
+        from viewer.bizcard import gsync_auth as A
+        if self._dirty or self.media_busy or getattr(self, "auto_busy", False):
+            self.start_media()
+            return False
+        from viewer.widgets.bizcard_gsync_dialog import AutoSyncWorker
+        from viewer.workers import run_in_thread
+        st = self._store()
+        drive = G.drive_on(st) and A.granted_drive()
+        w = AutoSyncWorker(self._db or st.path, self._bizcard_folder(), bool(st.meta_get(G.OPT_PHOTOS, False)), drive,
+                           str(st.meta_get(G.OPT_FOLDER, "") or G.DRIVE_FOLDER_DEFAULT))
+        w.done.connect(self._auto_sync_done)
+        self.auto_busy, self._auto_worker = True, w
+        self.lbl_media.setText(tr("구글 주소록 싱크 중…"))
+        self.lbl_media.setVisible(True)
+        keep = getattr(self._mw, "_thread_keep", None)
+        run_in_thread(w, keep if isinstance(keep, list) else _KEEP)
+        return True
+
+    def _auto_sync_done(self, res):
+        """결과는 아래 줄 글로만(창 띄우지 않음) — 인터넷 없음·토큰 만료도 조용히. 확인할 줄이 있으면 [보기]."""
+        self.auto_busy, self._auto_worker = False, None
+        self.auto_result = res
+        if res.get("error"):
+            msg = tr("구글 주소록 싱크를 하지 못했습니다(연결 안 됨) — 다음에 켤 때 다시 합니다.") if res["error"] in ("net", "other") \
+                else tr("구글 주소록 싱크를 하지 못했습니다 — 명함 환경설정에서 구글 연결을 확인하세요.")
+        else:
+            msg = tr("구글 주소록 싱크: {n}건 받음").format(n=res.get("done", 0))
+            if res.get("pending"):
+                msg += " · " + tr("확인할 싱크 {n}건(구글로 올리기·지움 등)").format(n=res["pending"])
+        self._auto_msg = msg
+        self.lbl_media.setText(msg)
+        self.lbl_media.setVisible(True)
+        self.btn_sync_pending.setVisible(bool(res.get("pending")) and not res.get("error"))
+        if res.get("done") and not self._dirty:
+            self.refresh()
+        if not res.get("pending"):
+            QTimer.singleShot(AUTO_SYNC_NOTE_MS, lambda: (not self.media_busy and not self.btn_sync_pending.isVisible()
+                                                         and self.lbl_media.setVisible(False)))
+        self.start_media()
+
+    def _open_pending_sync(self):
+        self.btn_sync_pending.setVisible(False)
+        if not self.media_busy:
+            self.lbl_media.setVisible(False)
+        self.open_gsync(exec_=False)
+
     # ── 구글 싱크 2단계(§5.29 '단계', 261120-71) ──
     def start_media(self) -> bool:
         """대기열에 사진·드라이브가 남았고 구글에 연결돼 있으면 배경 일꾼으로 이어 올린다(이미 [적용] 으로 고른 것만)."""
@@ -1796,6 +1866,9 @@ class BizcardFindDialog(QDialog):
             return
         self.lbl_media.setVisible(False)
         self.btn_media_stop.setVisible(False)
+        if self.btn_sync_pending.isVisible() and getattr(self, "_auto_msg", ""):   # 자동 싱크가 남긴 '확인할 싱크' 글은 그대로(261128-36)
+            self.lbl_media.setText(self._auto_msg)
+            self.lbl_media.setVisible(True)
         if res.get("stopped") == "quota" or (res.get("reasons") or {}):
             QMessageBox.warning(self, tr("구글 주소록과 싱크"), fail_text(res))
         if res.get("done") and not self._dirty:

@@ -297,8 +297,13 @@ jobs:
           @("$env:APP_EXE portable mode marker.",
             "If this file exists next to $env:APP_EXE.exe, settings and the search index are stored in the Data folder here.",
             "Delete it to use the user folder (%APPDATA%) instead.",
-            "Business cards (PolyCardex): run $env:APP_EXE.exe --bizcard (e.g. a shortcut with that argument).") |
+            "Business cards (PolyCardex): double-click PolyCardex.bat, or run $env:APP_EXE.exe --bizcard.") |
             Out-File -FilePath "$pst\$env:APP_EXE\$env:APP_EXE.portable" -Encoding utf8
+          # 261128-27(명함 SOT §5.27, 사용자 지시): 휴대용에는 바로가기 대신 명함 배치 파일 — 배치 파일 자리(%~dp0) 기준이라 폴더를 옮겨도 되고,
+          #   start 라 검은 창은 바로 닫힌다. ASCII·CRLF(Out-File). 설치본·전체·update zip 에는 넣지 않는다(test_bizcard_shortcut_261120 E 가 이 줄을 돌려 본다)
+          @('@echo off',
+            ('start "" "%~dp0' + $env:APP_EXE + '.exe" --bizcard')) |
+            Out-File -FilePath "$pst\$env:APP_EXE\PolyCardex.bat" -Encoding ascii
           Compress-Archive -Path "$pst\$env:APP_EXE" -DestinationPath $port -Force
           # 260628(보안 A): 자동 업데이트 무결성 검증용 SHA-256 자산.
           #   앱은 '<자산명>.sha256' 을 찾아 다운로드 직후 + **압축 해제 직전(승격 인스턴스 포함)**

@@ -20,7 +20,7 @@ ARROW_H = 0.3          # 높이 = 짧은 변 × 이 값
 THUMB = {"normal": "#6e6e6e", "hover": "#808080", "pressed": "#8c8c8c"}          # 다크만 — 라이트는 Fusion 그대로
 GRIP = {"dark": {"normal": "#6e6e6e", "hover": "#9a9a9a"},
         "light": {"normal": "#6e6e6e", "hover": "#4a4a4a"}}
-GRIP_D = 4             # 점 지름(막대 짧은 변이 더 작으면 그만큼)
+GRIP_D = 4             # 점 지름(짧은 변 − 2 가 더 작으면 그만큼 — 261128-35, §2.4)
 GRIP_GAP = 3           # 점 사이 빈칸
 
 

@@ -1691,7 +1691,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                                                       for i, n in enumerate(("file", "book", "search"))])
 
         self.right_splitter = QSplitter(Qt.Orientation.Vertical)
-        self.right_splitter.setHandleWidth(2)      # 260606-7: 분할 손잡이 폭 축소
+        self.right_splitter.setHandleWidth(8)      # 261128-35(디자인 SOT §2.4): 2 → 8 — 점 3개가 스크린샷 단추 줄에 붙지 않게(260606-7 의 2)
         self.right_splitter.addWidget(self.search_tabs)
         self.right_splitter.addWidget(self.shot_strip)
         self.right_splitter.setSizes([700, 200])   # 260606-6: 스크린샷은 콘텐츠 높이에 맞춤

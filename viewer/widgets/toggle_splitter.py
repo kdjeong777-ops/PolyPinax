@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from PyQt6.QtWidgets import QSplitter, QSplitterHandle
+from PyQt6.QtCore import QEvent, Qt
 
 
 class _ToggleHandle(QSplitterHandle):
@@ -29,6 +30,51 @@ class ToggleSplitter(QSplitter):
         super().__init__(*args, **kwargs)
         self.setChildrenCollapsible(True)
         self._saved_sizes: dict = {}
+        self._fitting = False
+
+    # 261128-35(디자인 SOT §2.4): 고정 폭(최대 폭) 이웃에 그보다 큰 몫이 가면 QSplitter 는 그 차이를 빈칸으로 남긴다
+    #   (쪽 썸네일 150px 에 160 → 손잡이 왼쪽 10px 빈칸, 점이 한쪽으로 쏠려 보였다). 남는 만큼을 가장 큰 칸으로 옮긴다.
+    def _fit_fixed(self):
+        if self._fitting:
+            return
+        sizes = self.sizes()
+        horiz = self.orientation() == Qt.Orientation.Horizontal
+        extra = 0
+        free = []
+        for i, s in enumerate(sizes):
+            wdg = self.widget(i)
+            if wdg is None or wdg.isHidden() or s <= 0:
+                continue
+            mx = wdg.maximumWidth() if horiz else wdg.maximumHeight()
+            if s > mx:
+                extra += s - mx
+                sizes[i] = mx
+            elif mx >= 16777215:
+                free.append(i)
+        if extra <= 0 or not free:
+            return
+        j = max(free, key=lambda k: sizes[k])
+        sizes[j] += extra
+        self._fitting = True
+        try:
+            super().setSizes(sizes)
+        finally:
+            self._fitting = False
+
+    def event(self, e):
+        r = super().event(e)
+        if e.type() in (QEvent.Type.LayoutRequest, QEvent.Type.Resize, QEvent.Type.Show):
+            self._fit_fixed()
+        return r
+
+    def setSizes(self, sizes):
+        super().setSizes(sizes)
+        self._fit_fixed()
+
+    def restoreState(self, state):
+        ok = super().restoreState(state)
+        self._fit_fixed()
+        return ok
 
     def createHandle(self):
         return _ToggleHandle(self.orientation(), self)

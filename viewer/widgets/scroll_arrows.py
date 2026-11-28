@@ -5,8 +5,9 @@ Fusion 은 스크롤바 ▲▼(가로 ◀▶) 화살표를 글자색 알파 160 
 다크일 때만 Fusion 이 그린 뒤 그 자리에 꽉 찬 삼각형을 덧그린다(토큰 `ARROW`). 라이트는 Fusion 그대로.
 위젯마다 스타일시트로 덮지 않는다 — 앱 스타일이라 모든 목록·창·대화상자의 스크롤바가 같은 결과.
 261128-5(§2.4·§2.5): 다크 스크롤바 손잡이를 `THUMB` 회색으로 덧칠하고, 창 나눔 손잡이(`CE_Splitter`)는 두 테마 모두 둥근 점 3개(`GRIP`).
+261128-35(§2.4): 점은 장치 픽셀 정수 자리(분수 배율에서도 같은 간격), 짧은 변 쪽은 이웃 내용 사이 빈 틈의 가운데(`grip_gap`).
 """
-from PyQt6.QtCore import QPointF, Qt
+from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QPolygonF
 from PyQt6.QtWidgets import QStyle, QStyleOptionSlider
 
@@ -62,17 +63,68 @@ def thumb_color(opt) -> QColor:
     return QColor(THUMB["normal"])
 
 
-def grip_dots(r, bar_vertical: bool):
-    """창 나눔 막대 r 가운데의 점 3개 사각형(x, y, d) — 막대 방향으로 늘어선다(§2.4)."""
+def _facing_margin(wdg, side: str, depth: int = 0) -> int:
+    """wdg 의 side 쪽 빈 여백 — 레이아웃 여백, 레이아웃 없는 QSplitter 면 그 쪽에 닿는 자식들의 여백(가장 작은 값)."""
+    from PyQt6.QtWidgets import QSplitter
+    lay = wdg.layout()
+    if lay is not None:
+        m = lay.contentsMargins()
+        return {"left": m.left(), "right": m.right(), "top": m.top(), "bottom": m.bottom()}[side]
+    if isinstance(wdg, QSplitter) and depth < 3:
+        kids = [wdg.widget(k) for k in range(wdg.count())]
+        kids = [k for k in kids if k is not None and k.isVisible()]
+        if not kids:
+            return 0
+        along = (wdg.orientation() == Qt.Orientation.Horizontal) == (side in ("left", "right"))
+        if along:                                   # 그 쪽 끝 자식 하나
+            kids = [kids[0] if side in ("left", "top") else kids[-1]]
+        return min(_facing_margin(k, side, depth + 1) for k in kids)
+    return 0
+
+
+def grip_gap(handle, bar_vertical: bool):
+    """손잡이 칸 밖이지만 눈에 빈 틈인 폭 (앞, 뒤) — 이웃의 손잡이 쪽 레이아웃 여백 + 스플리터가 남긴 빈칸(261128-35, §2.4)."""
+    try:
+        sp = handle.splitter()
+        idx = next(k for k in range(sp.count()) if sp.handle(k) is handle)
+    except Exception:
+        return 0, 0
+    g = handle.geometry()
+    lead = trail = 0
+    before = sp.widget(idx - 1) if idx > 0 else None
+    after = sp.widget(idx)
+    if before is not None and before.isVisible():
+        bg = before.geometry()
+        if bar_vertical:
+            lead = max(0, g.left() - bg.right() - 1) + _facing_margin(before, "right")
+        else:
+            lead = max(0, g.top() - bg.bottom() - 1) + _facing_margin(before, "bottom")
+    if after is not None and after.isVisible():
+        ag = after.geometry()
+        if bar_vertical:
+            trail = max(0, ag.left() - g.right() - 1) + _facing_margin(after, "left")
+        else:
+            trail = max(0, ag.top() - g.bottom() - 1) + _facing_margin(after, "top")
+    return lead, trail
+
+
+def grip_dots(r, bar_vertical: bool, dpr: float = 1.0, lead: int = 0, trail: int = 0):
+    """창 나눔 막대 r 의 점 3개 — **장치 픽셀** 정수 사각형 [(x, y, d)](r 왼쪽 위 기준, 장치 픽셀).
+    짧은 변 쪽 가운데는 보이는 빈 틈(앞 lead·뒤 trail 포함)의 가운데, 칸 밖으로는 안 나감. 긴 변 쪽은 칸 가운데(§2.4)."""
     short = r.width() if bar_vertical else r.height()
-    d = max(1, min(GRIP_D, short))
-    step = d + GRIP_GAP
-    cx, cy = r.x() + r.width() / 2.0, r.y() + r.height() / 2.0
+    long_ = r.height() if bar_vertical else r.width()
+    d = max(1, round(max(1, min(GRIP_D, short - 2)) * dpr))
+    gap = max(1, round(GRIP_GAP * dpr))
+    s_dev = int(round(short * dpr))
+    c = (short + trail - lead) / 2.0                       # 짧은 변 쪽 가운데(논리)
+    s0 = int(round(c * dpr - d / 2.0))
+    s0 = max(0, min(s0, s_dev - d))
+    total = 3 * d + 2 * gap
+    l0 = int(round((long_ * dpr - total) / 2.0))
     out = []
-    for k in (-1, 0, 1):
-        x = cx - d / 2.0 + (0 if bar_vertical else k * step)
-        y = cy - d / 2.0 + (k * step if bar_vertical else 0)
-        out.append((int(round(x)), int(round(y)), d))
+    for k in range(3):
+        l = l0 + k * (d + gap)
+        out.append((s0, l, d) if bar_vertical else (l, s0, d))
     return out
 
 
@@ -91,12 +143,23 @@ class ScrollArrowStyle(KeycapMenuStyle):
         r = opt.rect
         if r.width() <= 1 or r.height() <= 1:
             return
+        # 261128-35(§2.4): 장치 픽셀 정수 자리(분수 배율에서도 같은 간격) · 보이는 빈 틈 가운데
+        try:
+            dpr = float(p.device().devicePixelRatioF()) or 1.0
+        except Exception:
+            dpr = 1.0
+        from PyQt6.QtWidgets import QSplitterHandle
+        # Qt 는 w 로 손잡이가 아니라 스플리터를 넘긴다 — 손잡이는 그리는 장치(grab 때도 가리킴이 손잡이를 돌려준다)
+        h = p.device() if isinstance(p.device(), QSplitterHandle) else (w if isinstance(w, QSplitterHandle) else None)
+        lead, trail = grip_gap(h, bar_vertical) if h is not None else (0, 0)
         p.save()
         p.setRenderHint(p.RenderHint.Antialiasing, True)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(tok["hover" if hot else "normal"]))
-        for x, y, d in grip_dots(r, bar_vertical):
-            p.drawEllipse(x, y, d, d)
+        p.translate(r.x(), r.y())
+        p.scale(1.0 / dpr, 1.0 / dpr)
+        for x, y, d in grip_dots(r, bar_vertical, dpr, lead, trail):
+            p.drawEllipse(QRectF(x, y, d, d))
         p.restore()
 
     def drawComplexControl(self, cc, opt, p, w=None):

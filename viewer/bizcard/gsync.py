@@ -85,9 +85,14 @@ def auto_rows(rows: list) -> tuple:
 
 
 def auto_sync(store, api, folder: str = "", photos: bool = False, drive: bool = False,
-              drive_folder: str = DRIVE_FOLDER_DEFAULT) -> dict:
+              drive_folder: str = DRIVE_FOLDER_DEFAULT, skip_ids=None) -> dict:
     """시작 때 자동 싱크(배경 일꾼에서) — 계획 → 바로 적용할 줄만, 적용 직전 구글 목록을 다시 받아 그 사이 다른 PC 등이 바꾼 사람
-    (etag 다름)은 건너뛴다(다음 싱크에 다시, 사용자 결정 '구글 변경표지로 거름'). 반환 {done, failed, pending, skipped, queued, reasons}."""
+    (etag 다름)은 건너뛴다(다음 싱크에 다시, 사용자 결정 '구글 변경표지로 거름'). 반환 {done, failed, pending, skipped, queued, reasons}.
+    짝 기록이 하나도 없으면(첫 싱크 전) 아무것도 적용하지 않고 확인할 것으로만(261128-37, 사용자 결정 '처음은 자동 적용 안 함').
+    skip_ids() = 적용 직전 지금 고치는 중인 명함 id 들 — 그 명함 줄은 확인할 것으로(저장이 받은 값을 덮지 않게, 261128-37)."""
+    if not links(store):
+        rows0 = plan(store, api.list_people(), folder, photos=photos, drive=drive)
+        return {"done": 0, "failed": 0, "pending": len(rows0), "skipped": 0, "queued": 0, "reasons": {}, "first": True}
     people = api.list_people()
     tags = bool(label_tags(store) or store.meta_get(META_LABEL_GROUPS, {}))
     try:
@@ -106,6 +111,11 @@ def auto_sync(store, api, folder: str = "", photos: bool = False, drive: bool = 
     was = {p["resourceName"]: p.get("etag") for p in people}
     go = [r for r in auto if not str(r.get("rn") or "").startswith("people/") or now.get(r["rn"]) == was.get(r["rn"])]
     out["skipped"] = len(auto) - len(go)
+    busy = set(skip_ids() or ()) if callable(skip_ids) else set()
+    if busy:
+        held = [r for r in go if r.get("card_id") in busy]
+        go = [r for r in go if r.get("card_id") not in busy]
+        out["pending"] += len(held)
     if go:
         order = {k: i for i, k in enumerate(KINDS + ("link",))}
         res = apply(store, api, sorted(go, key=lambda r: order.get(r["kind"], 99)), folder, drive_folder, people=fresh)
@@ -1097,6 +1107,9 @@ def _fail_key(r) -> str:
 
 def _why(e) -> str:
     """실패 까닭 갈래 — quota·auth·limit·net·other(값은 싣지 않는다)."""
+    from viewer.bizcard.gsync_auth import AuthError
+    if isinstance(e, AuthError):                             # 토큰 갱신 — 서버가 거절(만료·철회)이면 auth, 닿지 못했으면 net(261128-37)
+        return "net" if str(e) and not str(e).startswith("http") and str(e) not in ("not connected", "no access token") else "auth"
     st, rs = getattr(e, "status", None), (getattr(e, "reason", "") or "")
     if rs == "storageQuotaExceeded":
         return "quota"

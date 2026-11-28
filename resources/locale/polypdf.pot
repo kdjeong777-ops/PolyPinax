@@ -8337,6 +8337,10 @@ msgstr ""
 msgid "이 명함을 사진 모드에서 엽니다"
 msgstr ""
 
+#: viewer/widgets/bizcard_find_dialog.py
+msgid "동기화 관리"
+msgstr ""
+
 #: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_gsync_dialog.py
 msgid "구글 주소록과 싱크"
 msgstr ""
@@ -8649,15 +8653,15 @@ msgid "체크한 칸을 [내용 복사] 로 글로 복사합니다 — 체크는
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
+msgid "시작 때 자동 싱크를 하는 중입니다 — 끝난 뒤 다시 하세요."
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py
 msgid "먼저 명함 환경설정(톱니)의 '구글 주소록' 에서 구글 계정을 연결하세요."
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
-msgid "구글 주소록 싱크를 하지 못했습니다(연결 안 됨) — 다음에 켤 때 다시 합니다."
-msgstr ""
-
-#: viewer/widgets/bizcard_find_dialog.py
-msgid "구글 주소록 싱크를 하지 못했습니다 — 명함 환경설정에서 구글 연결을 확인하세요."
+msgid "구글 주소록 싱크를 하지 못했습니다 — 다음에 켤 때 다시 합니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
@@ -8839,11 +8843,6 @@ msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
-msgid "구글 주소록 싱크: {n}건 받음"
-msgstr ""
-
-#: viewer/widgets/bizcard_find_dialog.py
-#, python-brace-format
 msgid "구글에 사진 올리는 중 {i}/{n}"
 msgstr ""
 
@@ -8938,8 +8937,26 @@ msgid "그림 없는 주소록 명함 — 명함 DB 태그 칸에만"
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
+msgid "구글 주소록 싱크를 하지 못했습니다(연결 안 됨) — 다음에 켤 때 다시 합니다."
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py
+msgid "구글 주소록 싱크를 하지 못했습니다 — 명함 환경설정에서 구글 연결을 확인하세요."
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
-msgid "명함 {n}장·그림 {m}개를 zip 으로 저장했습니다. 개인정보가 든 파일이니 옮긴 뒤 지우거나 안전한 곳에 두세요 — 다른 PC 에서 ≡ 메뉴 '주소록 ▸ 명함 자료 불러오기(zip)' 로 엽니다(구글은 그 PC 에서 다시 연결)."
+msgid "구글 주소록 첫 싱크 — 확인할 싱크 {n}건, [보기] 에서 골라 적용하세요"
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "구글 주소록 싱크: {n}건 받음"
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "명함 {n}장·그림 {m}개를 zip 으로 저장했습니다. 개인정보가 든 파일이니 옮긴 뒤 지우거나 안전한 곳에 두세요 — 다른 PC 에서 ≡ 메뉴 '동기화 관리 ▸ 명함 자료 불러오기(zip)' 로 엽니다(구글은 그 PC 에서 다시 연결)."
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
@@ -8994,11 +9011,6 @@ msgstr ""
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
 msgid "같은 휴대폰·메일의 명함이 {n}장 있습니다 — 같은 사람일 수 있습니다. [중복 검토]를 열까요?"
-msgstr ""
-
-#: viewer/widgets/bizcard_find_dialog.py
-#, python-brace-format
-msgid "확인할 싱크 {n}건(구글로 올리기·지움 등)"
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
@@ -9083,6 +9095,11 @@ msgstr ""
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
 msgid "연락처 {n}명을 읽었습니다 — 모두 그림 없는 명함으로 넣은 뒤 [중복 검토] 창에서 이미 있는 명함과 합칠 것을 고릅니다."
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "확인할 싱크 {n}건(구글로 올리기·지움 등)"
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
@@ -9851,7 +9868,7 @@ msgid "번호 없는 새 사람도 보기"
 msgstr ""
 
 #: viewer/widgets/bizcard_roster_dialog.py
-msgid "바로잡는 차례: ① 잘못 합쳐지기 전에 구글 주소록에서 내보내 둔 vcf 를 [vcf 비교] 로 열어 그것을 바른 기준으로 나누기·vcf 번호로·vcf 이름으로 ② 변경 기록이 남은 합치기는 주소록 ▸ 변경 기록·되살리기에서 출처 '합치기' 로 되살릴 수도 ③ 그 뒤 구글 주소록과 싱크 미리보기 [적용] 으로 구글·휴대폰에 올립니다."
+msgid "바로잡는 차례: ① 잘못 합쳐지기 전에 구글 주소록에서 내보내 둔 vcf 를 [vcf 비교] 로 열어 그것을 바른 기준으로 나누기·vcf 번호로·vcf 이름으로 ② 변경 기록이 남은 합치기는 동기화 관리 ▸ 변경 기록·되살리기에서 출처 '합치기' 로 되살릴 수도 ③ 그 뒤 구글 주소록과 싱크 미리보기 [적용] 으로 구글·휴대폰에 올립니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_roster_dialog.py
@@ -9983,7 +10000,7 @@ msgid ""
 "\n"
 "그다음 이 창에서:\n"
 "6. 클라이언트 ID·보안 비밀을 붙여 넣고 [구글 계정 연결] → 브라우저에서 4번에 넣은 계정을 고르고, 'Google 에서 확인하지 않은 앱' 이 뜨면 [계속] → 주소록(드라이브) 권한에 체크 → [계속]. 위쪽에 '연결됨 — (메일)' 이 보이면 [확인] 으로 닫습니다.\n"
-"7. 싱크: 명함찾기 ≡ 메뉴 → 주소록 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용]. 처음에는 몇 줄만 골라 시험해 보세요.\n"
+"7. 싱크: 명함찾기 ≡ 메뉴 → 동기화 관리 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용]. 처음에는 몇 줄만 골라 시험해 보세요. 첫 싱크 뒤에는 PolyCardex 를 켤 때 구글에서 받는 것을 저절로 적용합니다(구글로 올리는 것은 늘 미리보기 뒤 — 끄려면 위 체크).\n"
 "\n"
 "콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글 화면에서 하고, 이 앱은 구글 비밀번호를 보지 않습니다. 7일이 지나 '연결 안 됨' 이 되면 [구글 계정 연결] 만 다시 누르면 됩니다."
 msgstr ""
@@ -10109,7 +10126,7 @@ msgid "인물 사진도 연락처 사진으로 주고받기"
 msgstr ""
 
 #: viewer/widgets/bizcard_settings_dialog.py
-msgid "명함 그림·인물 사진을 구글 드라이브에 올리고 연락처에 링크(앞면 = 웹사이트, 뒷면·사진 = 메모)"
+msgid "명함 그림·인물 사진을 구글 드라이브에 올리고 연락처 웹사이트 칸에 링크"
 msgstr ""
 
 #: viewer/widgets/bizcard_settings_dialog.py
@@ -10125,7 +10142,7 @@ msgid "PolyCardex 를 켤 때 자동 싱크(구글로 올리는 것은 확인 �
 msgstr ""
 
 #: viewer/widgets/bizcard_settings_dialog.py
-msgid "구글에서 받는 것은 바로 적용하고, 구글로 올리거나 지우는 것은 아래 [보기] 에서 확인한 뒤 적용합니다"
+msgid "구글에서 받는 것은 바로 적용하고, 구글로 올리거나 지우는 것은 명함찾기 아래 줄 [보기] 에서 확인한 뒤 적용합니다. 첫 싱크는 자동으로 적용하지 않습니다"
 msgstr ""
 
 #: viewer/widgets/bizcard_settings_dialog.py
@@ -10227,7 +10244,7 @@ msgid "고친 할 일 내용을 저장할까요?"
 msgstr ""
 
 #: viewer/widgets/bizcard_todo_panel.py
-msgid "이 기록을 지웁니다 — 지운 기록은 ≡ 메뉴 '주소록 ▸ 변경 기록·되살리기' 에서 되살릴 수 있습니다."
+msgid "이 기록을 지웁니다 — 지운 기록은 ≡ 메뉴 '동기화 관리 ▸ 변경 기록·되살리기' 에서 되살릴 수 있습니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_todo_panel.py

@@ -71,8 +71,8 @@ try:
     fd.main_menu.aboutToShow.emit()
     acts = [x for x in fd.main_menu.actions() if not x.isSeparator()]
     names = [x.text() for x in acts]
-    chk(names == ["새 명함 입력", "명단 관리", "중복 검토", "주소록", "명함 보기", "종료"], "A ≡ 메뉴 항목·차례(본 뷰어 없으면 명함 읽기 없음)", str(names))
-    sub = next((x.menu() for x in acts if x.text() == "주소록"), None)
+    chk(names == ["새 명함 입력", "명단 관리", "중복 검토", "동기화 관리", "명함 보기", "종료"], "A ≡ 메뉴 항목·차례(본 뷰어 없으면 명함 읽기 없음)", str(names))
+    sub = next((x.menu() for x in acts if x.text() == "동기화 관리"), None)   # 261129-3(종전 '주소록')
     chk(sub is not None and "변경 기록·되살리기" in [x.text() for x in sub.actions()], "A 주소록은 하위 메뉴(가져오기·내보내기·싱크·변경 기록)",
         str(sub and [x.text() for x in sub.actions()]))
     en = {x.text(): x.isEnabled() for x in acts}

@@ -183,8 +183,8 @@ try:
     bd = getattr(fd, "act_dupe", None)
     fd.main_menu.aboutToShow.emit()
     mn = [a.text() for a in fd.main_menu.actions() if not a.isSeparator()]
-    chk(bd is not None and bd.text() == "중복 검토" and mn[1:5] == ["명함 읽기", "명단 관리", "중복 검토", "주소록"],
-        "C ≡ 메뉴 '중복 검토' 는 '명함 읽기'·'주소록' 사이(아래 단추 줄은 261120-66 에 없앰)", str(mn))
+    chk(bd is not None and bd.text() == "중복 검토" and mn[1:5] == ["명함 읽기", "명단 관리", "중복 검토", "동기화 관리"],
+        "C ≡ 메뉴 '중복 검토' 는 '명함 읽기'·'동기화 관리' 사이(아래 단추 줄은 261120-66 에 없앰)", str(mn))
     from viewer.widgets import bizcard_dupe_dialog as DD
     DD.BizcardDupeDialog.exec = lambda self: self.show()           # 모달 대신 보이기만(검사)
     bd.trigger()

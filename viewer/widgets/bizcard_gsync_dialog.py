@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """구글 주소록 싱크 — 로그인 일꾼·미리보기 창 (구글 싱크 SOT §5.29 '연결'·'미리보기', 261120-36).
 
-[구글 주소록과 싱크](명함찾기 ≡ 메뉴 '주소록 ▸') → 배경에서 구글 목록을 받아 계획만 세움 → 갈래별 줄·체크 → [반영] 을 눌러야 바뀐다.
+[구글 주소록과 싱크](명함찾기 ≡ 메뉴 '동기화 관리 ▸') → 배경에서 구글 목록을 받아 계획만 세움 → 갈래별 줄·체크 → [반영] 을 눌러야 바뀐다.
 네트워크·DB 쓰기는 모두 배경 일꾼(응답성 SOT §4). 오류 글에 명함 값·토큰을 싣지 않는다(§2.1 의 3).
 """
 from __future__ import annotations
@@ -143,9 +143,10 @@ class AutoSyncWorker(QObject):
     done = pyqtSignal(dict)
     finished = pyqtSignal()
 
-    def __init__(self, db, folder, photos, drive, drive_folder):
+    def __init__(self, db, folder, photos, drive, drive_folder, skip_ids=None):
         super().__init__()
         self._a = (db, folder, photos, drive, drive_folder)
+        self._skip = skip_ids                                    # 적용 직전 고치는 중인 명함 id(261128-37)
 
     def run(self):
         from viewer.bizcard.store import BizcardStore
@@ -153,7 +154,7 @@ class AutoSyncWorker(QObject):
         st = None
         try:
             st = BizcardStore(db)
-            res = G.auto_sync(st, _api(st), folder, photos=photos, drive=drive, drive_folder=dfolder)
+            res = G.auto_sync(st, _api(st), folder, photos=photos, drive=drive, drive_folder=dfolder, skip_ids=self._skip)
         except Exception as e:                                   # 값·토큰은 싣지 않는다 — 갈래만
             res = {"done": 0, "failed": 0, "pending": 0, "error": G._why(e)}
         finally:
@@ -396,12 +397,24 @@ class GSyncDialog(QDialog):
         return True
 
     def _applied(self, res):
+        """1단계 끝 — 창을 곧바로 닫아 부르는 쪽이 2단계(사진)를 바로 시작하게 하고, 결과는 비모달 알림으로만(261129-2 — 종전엔
+        모달 알림의 [확인] 을 눌러야 창이 닫히고 사진 단계가 시작했다, §5.29 '단계')."""
         self.busy = False
         self.result = res
+        note = None
         if res.get("failed"):
-            QMessageBox.warning(self, tr("구글 주소록과 싱크"), fail_text(res))
+            note = (QMessageBox.Icon.Warning, fail_text(res))
         elif res.get("queued"):                               # 1단계 끝 — 사진·드라이브는 배경에서(§5.29 '단계', 261120-71)
-            QMessageBox.information(self, tr("구글 주소록과 싱크"), tr(
+            note = (QMessageBox.Icon.Information, tr(
                 "글 자료 {n}건을 적용했습니다. 사진·명함 그림 {m}건은 명함찾기 아래 줄에서 이어 올립니다 — 창을 닫아도 다음에 열 때 이어서 올립니다.").format(
                 n=res.get("done", 0), m=res.get("queued", 0)))
-        self.accept()
+        par = self.parentWidget()
+        self.accept()                                         # 여기서 부르는 쪽의 _after_gsync → start_media
+        if note is not None:
+            box = QMessageBox(note[0], tr("구글 주소록과 싱크"), note[1], QMessageBox.StandardButton.Ok, par)
+            box.setWindowModality(Qt.WindowModality.NonModal)
+            box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+            box.show()                                        # 알림만 — 기다리지 않는다
+            self._notice = box                                # 부모가 없을 때도 사라지지 않게 잡아 둔다
+            if par is not None:
+                par._gsync_notice = box                       # 검사가 찾는다

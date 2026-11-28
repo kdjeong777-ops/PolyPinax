@@ -1589,11 +1589,11 @@ class BizcardFindDialog(QDialog):
         self.btn_open = QPushButton(tr("명함 보기"))                     # D19: 종전 '사진 모드에서 열기' — 동작 그대로
         self.btn_open.setToolTip(tr("이 명함을 사진 모드에서 엽니다"))
         self.btn_open.clicked.connect(lambda _c=False: self.open_in_photo())
-        # 종전 아래 단추 줄(새 명함 입력·명함 읽기·중복 검토·주소록·명함 보기)은 ≡ 메뉴 항목으로만(§5.24.1 '아래 줄', 261120-66)
+        # 종전 아래 단추 줄(새 명함 입력·명함 읽기·중복 검토·주소록(지금 '동기화 관리')·명함 보기)은 ≡ 메뉴 항목으로만(§5.24.1 '아래 줄', 261120-66)
         self.act_open = QAction(tr("명함 보기"), self)                 # D19: 종전 '사진 모드에서 열기' — 동작 그대로
         self.act_open.setToolTip(tr("이 명함을 사진 모드에서 엽니다"))
         self.act_open.triggered.connect(lambda _c=False: self.open_in_photo())
-        self.vcard_menu = bm = QMenu(tr("주소록"), self)                # §5.24 D22·D23 — 구글 주소록·리멤버 명함첩(vCard)
+        self.vcard_menu = bm = QMenu(tr("동기화 관리"), self)           # §5.24 D22·D23 — 구글 주소록·리멤버 명함첩(vCard), 이름은 261129-3(종전 '주소록')
         bm.setToolTipsVisible(True)
         _menu_act(bm, tr("구글 주소록과 싱크"), lambda: self.open_gsync())     # 261120-36(§5.29) — 맨 위(261122-21), 구글 계정 연결은 명함 환경설정
         bm.addSeparator()
@@ -1715,6 +1715,9 @@ class BizcardFindDialog(QDialog):
         from viewer.bizcard import gsync as G
         from viewer.bizcard import gsync_auth as A
         from viewer.widgets.bizcard_gsync_dialog import GSyncDialog
+        if getattr(self, "auto_busy", False):              # 시작 때 자동 싱크 중 — 겹치면 같은 '가져옴' 이 두 번(261128-37)
+            QMessageBox.information(self, tr("구글 주소록과 싱크"), tr("시작 때 자동 싱크를 하는 중입니다 — 끝난 뒤 다시 하세요."))
+            return None
         if self._dirty and not self._ask_save():
             return None
         st = self._store()
@@ -1773,7 +1776,12 @@ class BizcardFindDialog(QDialog):
         """배경 자동 싱크 시작 — 고치는 중(_dirty)·다른 싱크 중이면 이번엔 하지 않는다(대기열만 이어서)."""
         from viewer.bizcard import gsync as G
         from viewer.bizcard import gsync_auth as A
-        if self._dirty or self.media_busy or getattr(self, "auto_busy", False):
+        dlg0 = getattr(self, "gsync_dlg", None)
+        try:
+            manual = dlg0 is not None and dlg0.isVisible()          # 손 싱크 미리보기가 열려 있음 — 겹치지 않게(261128-37)
+        except RuntimeError:
+            manual = False
+        if self._dirty or self.media_busy or getattr(self, "auto_busy", False) or manual:
             self.start_media()
             return False
         from viewer.widgets.bizcard_gsync_dialog import AutoSyncWorker
@@ -1781,7 +1789,8 @@ class BizcardFindDialog(QDialog):
         st = self._store()
         drive = G.drive_on(st) and A.granted_drive()
         w = AutoSyncWorker(self._db or st.path, self._bizcard_folder(), bool(st.meta_get(G.OPT_PHOTOS, False)), drive,
-                           str(st.meta_get(G.OPT_FOLDER, "") or G.DRIVE_FOLDER_DEFAULT))
+                           str(st.meta_get(G.OPT_FOLDER, "") or G.DRIVE_FOLDER_DEFAULT),
+                           skip_ids=lambda: {self._card["id"]} if (self._dirty and self._card) else set())
         w.done.connect(self._auto_sync_done)
         self.auto_busy, self._auto_worker = True, w
         self.lbl_media.setText(tr("구글 주소록 싱크 중…"))
@@ -1794,9 +1803,12 @@ class BizcardFindDialog(QDialog):
         """결과는 아래 줄 글로만(창 띄우지 않음) — 인터넷 없음·토큰 만료도 조용히. 확인할 줄이 있으면 [보기]."""
         self.auto_busy, self._auto_worker = False, None
         self.auto_result = res
-        if res.get("error"):
-            msg = tr("구글 주소록 싱크를 하지 못했습니다(연결 안 됨) — 다음에 켤 때 다시 합니다.") if res["error"] in ("net", "other") \
-                else tr("구글 주소록 싱크를 하지 못했습니다 — 명함 환경설정에서 구글 연결을 확인하세요.")
+        if res.get("error"):                               # 갈래 셋 — 연결 안 됨 · 권한(토큰 만료·철회) · 그 밖(261128-37)
+            msg = {"net": tr("구글 주소록 싱크를 하지 못했습니다(연결 안 됨) — 다음에 켤 때 다시 합니다."),
+                   "auth": tr("구글 주소록 싱크를 하지 못했습니다 — 명함 환경설정에서 구글 연결을 확인하세요.")}.get(
+                res["error"], tr("구글 주소록 싱크를 하지 못했습니다 — 다음에 켤 때 다시 합니다."))
+        elif res.get("first"):                             # 첫 싱크 전 — 자동으로 적용하지 않음(261128-37)
+            msg = tr("구글 주소록 첫 싱크 — 확인할 싱크 {n}건, [보기] 에서 골라 적용하세요").format(n=res.get("pending", 0))
         else:
             msg = tr("구글 주소록 싱크: {n}건 받음").format(n=res.get("done", 0))
             if res.get("pending"):
@@ -1921,7 +1933,7 @@ class BizcardFindDialog(QDialog):
                 return
             QMessageBox.information(self, tr("명함 자료"), tr(
                 "명함 {n}장·그림 {m}개를 zip 으로 저장했습니다. 개인정보가 든 파일이니 옮긴 뒤 지우거나 안전한 곳에 두세요 — "
-                "다른 PC 에서 ≡ 메뉴 '주소록 ▸ 명함 자료 불러오기(zip)' 로 엽니다(구글은 그 PC 에서 다시 연결).").format(n=res["cards"], m=res["files"]))
+                "다른 PC 에서 ≡ 메뉴 '동기화 관리 ▸ 명함 자료 불러오기(zip)' 로 엽니다(구글은 그 PC 에서 다시 연결).").format(n=res["cards"], m=res["files"]))
         return self._archive_run(tr("명함 자료를 zip 으로 저장하는 중…"), lambda pr: AR.export_zip(db, folder, path, progress=pr), then)
 
     def import_archive(self, path=None, mode=None, folder=None):

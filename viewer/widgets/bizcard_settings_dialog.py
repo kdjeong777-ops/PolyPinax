@@ -274,7 +274,7 @@ class BizcardSettingsDialog(QDialog):
         meta = (lambda k, d: store.meta_get(k, d)) if store is not None else (lambda k, d: d)
         self.chk_gphotos = QCheckBox(tr("인물 사진도 연락처 사진으로 주고받기"))
         self.chk_gphotos.setChecked(bool(meta(G.OPT_PHOTOS, False)))
-        self.chk_gdrive = QCheckBox(tr("명함 그림·인물 사진을 구글 드라이브에 올리고 연락처에 링크(앞면 = 웹사이트, 뒷면·사진 = 메모)"))   # 줄여서 올림(§5.29 '드라이브', 261120-70)
+        self.chk_gdrive = QCheckBox(tr("명함 그림·인물 사진을 구글 드라이브에 올리고 연락처 웹사이트 칸에 링크"))   # 면마다 이름표(261128-33·-37)   # 줄여서 올림(§5.29 '드라이브', 261120-70)
         self.chk_gdrive.setChecked(G.drive_on(self._st))    # 기본 켬(§5.29 '드라이브(선택)', 261122-25)
         self.ed_gfolder = QLineEdit(str(meta(G.OPT_FOLDER, "") or G.DRIVE_FOLDER_DEFAULT))
         rd = QHBoxLayout()
@@ -284,7 +284,8 @@ class BizcardSettingsDialog(QDialog):
         self.chk_gkakao.setToolTip(tr("휴대폰이 구글 주소록을 받아도 카카오톡이 자동 친구로 넣지 않게 — 이미 구글에 있는 연락처는 그대로"))
         self.chk_gkakao.setChecked(G.kakao_new_default(store) if store is not None else True)
         self.chk_gauto = QCheckBox(tr("PolyCardex 를 켤 때 자동 싱크(구글로 올리는 것은 확인 뒤)"))   # §5.29 '시작 때 자동 싱크'(261128-36)
-        self.chk_gauto.setToolTip(tr("구글에서 받는 것은 바로 적용하고, 구글로 올리거나 지우는 것은 아래 [보기] 에서 확인한 뒤 적용합니다"))
+        self.chk_gauto.setToolTip(tr("구글에서 받는 것은 바로 적용하고, 구글로 올리거나 지우는 것은 명함찾기 아래 줄 [보기] 에서 확인한 뒤 적용합니다. "
+                                     "첫 싱크는 자동으로 적용하지 않습니다"))
         self.chk_gauto.setChecked(G.auto_on(store) if store is not None else True)
         f.addWidget(self.chk_gauto)
         f.addWidget(self.chk_gkakao)
@@ -423,7 +424,8 @@ GSYNC_HELP = tr_noop("구글 주소록 연결 — 처음 한 번, 구글 클라�
                      "\n"
                      "그다음 이 창에서:\n"
                      "6. 클라이언트 ID·보안 비밀을 붙여 넣고 [구글 계정 연결] → 브라우저에서 4번에 넣은 계정을 고르고, 'Google 에서 확인하지 않은 앱' 이 뜨면 [계속] → 주소록(드라이브) 권한에 체크 → [계속]. 위쪽에 '연결됨 — (메일)' 이 보이면 [확인] 으로 닫습니다.\n"
-                     "7. 싱크: 명함찾기 ≡ 메뉴 → 주소록 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용]. 처음에는 몇 줄만 골라 시험해 보세요.\n"
+                     "7. 싱크: 명함찾기 ≡ 메뉴 → 동기화 관리 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용]. 처음에는 몇 줄만 골라 시험해 보세요. "
+                     "첫 싱크 뒤에는 PolyCardex 를 켤 때 구글에서 받는 것을 저절로 적용합니다(구글로 올리는 것은 늘 미리보기 뒤 — 끄려면 위 체크).\n"
                      "\n"
                      "콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글 화면에서 하고, 이 앱은 구글 비밀번호를 보지 않습니다. 7일이 지나 '연결 안 됨' 이 되면 [구글 계정 연결] 만 다시 누르면 됩니다.")
 

@@ -364,7 +364,7 @@ class RosterDialog(QDialog):
         split.setSizes([640, 440])
         v.addWidget(split, 1)
         self.lbl_help = QLabel(tr("바로잡는 차례: ① 잘못 합쳐지기 전에 구글 주소록에서 내보내 둔 vcf 를 [vcf 비교] 로 열어 그것을 바른 기준으로 "
-                                  "나누기·vcf 번호로·vcf 이름으로 ② 변경 기록이 남은 합치기는 주소록 ▸ 변경 기록·되살리기에서 출처 '합치기' 로 되살릴 수도 "
+                                  "나누기·vcf 번호로·vcf 이름으로 ② 변경 기록이 남은 합치기는 동기화 관리 ▸ 변경 기록·되살리기에서 출처 '합치기' 로 되살릴 수도 "
                                   "③ 그 뒤 구글 주소록과 싱크 미리보기 [적용] 으로 구글·휴대폰에 올립니다."))
         self.lbl_help.setWordWrap(True)
         v.addWidget(self.lbl_help)

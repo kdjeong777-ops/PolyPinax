@@ -8594,6 +8594,10 @@ msgstr "View card"
 msgid "이 명함을 사진 모드에서 엽니다"
 msgstr "Open this card in photo mode"
 
+#: viewer/widgets/bizcard_find_dialog.py
+msgid "동기화 관리"
+msgstr "Sync management"
+
 #: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_gsync_dialog.py
 msgid "구글 주소록과 싱크"
 msgstr "Sync with Google Contacts"
@@ -8906,16 +8910,16 @@ msgid "체크한 칸을 [내용 복사] 로 글로 복사합니다 — 체크는
 msgstr "[Copy details] copies the checked fields as text — the checks are remembered"
 
 #: viewer/widgets/bizcard_find_dialog.py
+msgid "시작 때 자동 싱크를 하는 중입니다 — 끝난 뒤 다시 하세요."
+msgstr "Automatic startup sync is running — try again when it finishes."
+
+#: viewer/widgets/bizcard_find_dialog.py
 msgid "먼저 명함 환경설정(톱니)의 '구글 주소록' 에서 구글 계정을 연결하세요."
 msgstr "First connect your Google account under 'Google Contacts' in the card settings (gear)."
 
 #: viewer/widgets/bizcard_find_dialog.py
-msgid "구글 주소록 싱크를 하지 못했습니다(연결 안 됨) — 다음에 켤 때 다시 합니다."
-msgstr "Could not sync Google Contacts (not connected) — will try again next time you start."
-
-#: viewer/widgets/bizcard_find_dialog.py
-msgid "구글 주소록 싱크를 하지 못했습니다 — 명함 환경설정에서 구글 연결을 확인하세요."
-msgstr "Could not sync Google Contacts — check the Google connection in the business card settings."
+msgid "구글 주소록 싱크를 하지 못했습니다 — 다음에 켤 때 다시 합니다."
+msgstr "Could not sync Google Contacts — will try again next time you start."
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "멈추는 중… (지금 사람까지 올리고 멈춥니다)"
@@ -9100,11 +9104,6 @@ msgstr "Name without #"
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
-msgid "구글 주소록 싱크: {n}건 받음"
-msgstr "Google Contacts sync: {n} received"
-
-#: viewer/widgets/bizcard_find_dialog.py
-#, python-brace-format
 msgid "구글에 사진 올리는 중 {i}/{n}"
 msgstr "Uploading photos to Google {i}/{n}"
 
@@ -9199,9 +9198,28 @@ msgid "그림 없는 주소록 명함 — 명함 DB 태그 칸에만"
 msgstr "Contact without a card image (tags go to the card database only)"
 
 #: viewer/widgets/bizcard_find_dialog.py
+msgid "구글 주소록 싱크를 하지 못했습니다(연결 안 됨) — 다음에 켤 때 다시 합니다."
+msgstr "Could not sync Google Contacts (not connected) — will try again next time you start."
+
+#: viewer/widgets/bizcard_find_dialog.py
+msgid "구글 주소록 싱크를 하지 못했습니다 — 명함 환경설정에서 구글 연결을 확인하세요."
+msgstr "Could not sync Google Contacts — check the Google connection in the business card settings."
+
+#: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
-msgid "명함 {n}장·그림 {m}개를 zip 으로 저장했습니다. 개인정보가 든 파일이니 옮긴 뒤 지우거나 안전한 곳에 두세요 — 다른 PC 에서 ≡ 메뉴 '주소록 ▸ 명함 자료 불러오기(zip)' 로 엽니다(구글은 그 PC 에서 다시 연결)."
-msgstr "Saved {n} cards and {m} images to a zip. It contains personal information — delete it or keep it somewhere safe after moving it. On the other PC, open it with ≡ menu 'Contacts ▸ Import business card data (zip)' (reconnect Google on that PC)."
+msgid "구글 주소록 첫 싱크 — 확인할 싱크 {n}건, [보기] 에서 골라 적용하세요"
+msgstr "First Google Contacts sync — {n} items to review; choose and apply them via [View]"
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "구글 주소록 싱크: {n}건 받음"
+msgstr "Google Contacts sync: {n} received"
+
+# | 다른 PC 에서 ≡ 메뉴 '주소록 ▸ 명함 자료 불러오기(zip)' 로 엽니다(구글은 그 PC 에서 다시 연결)."
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "명함 {n}장·그림 {m}개를 zip 으로 저장했습니다. 개인정보가 든 파일이니 옮긴 뒤 지우거나 안전한 곳에 두세요 — 다른 PC 에서 ≡ 메뉴 '동기화 관리 ▸ 명함 자료 불러오기(zip)' 로 엽니다(구글은 그 PC 에서 다시 연결)."
+msgstr "Saved {n} cards and {m} images to a zip. It contains personal information — delete it or keep it somewhere safe after moving it. On the other PC, open it with ≡ menu 'Sync management ▸ Import business card data (zip)' (reconnect Google on that PC)."
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
@@ -9256,11 +9274,6 @@ msgstr "Saved {n} photo(s)"
 #, python-brace-format
 msgid "같은 휴대폰·메일의 명함이 {n}장 있습니다 — 같은 사람일 수 있습니다. [중복 검토]를 열까요?"
 msgstr "{n} card(s) have the same mobile number or email — this may be the same person. Open [Review Duplicates]?"
-
-#: viewer/widgets/bizcard_find_dialog.py
-#, python-brace-format
-msgid "확인할 싱크 {n}건(구글로 올리기·지움 등)"
-msgstr "{n} sync items to review (uploads to Google, deletions, etc.)"
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
@@ -9346,6 +9359,11 @@ msgstr "Could not read the file."
 #, python-brace-format
 msgid "연락처 {n}명을 읽었습니다 — 모두 그림 없는 명함으로 넣은 뒤 [중복 검토] 창에서 이미 있는 명함과 합칠 것을 고릅니다."
 msgstr "Read {n} contacts — all will be added as cards without images, then you choose which to merge with existing cards in the [Review Duplicates] window."
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "확인할 싱크 {n}건(구글로 올리기·지움 등)"
+msgstr "{n} sync items to review (uploads to Google, deletions, etc.)"
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
@@ -10115,9 +10133,12 @@ msgstr "Reads the vcf again and compares from the start — the current work lis
 msgid "번호 없는 새 사람도 보기"
 msgstr "Also show new people without matching numbers"
 
+# | 나누기·vcf 번호로·vcf 이름으로 ② 변경 기록이 남은 합치기는 주소록 ▸ 변경 기록·되살리기에서 출처 '합치기' 로 되살릴 수도
+# ③
+# | 그 뒤 구글 주소록과 싱크 미리보기 [적용] 으로 구글·휴대폰에 올립니다."
 #: viewer/widgets/bizcard_roster_dialog.py
-msgid "바로잡는 차례: ① 잘못 합쳐지기 전에 구글 주소록에서 내보내 둔 vcf 를 [vcf 비교] 로 열어 그것을 바른 기준으로 나누기·vcf 번호로·vcf 이름으로 ② 변경 기록이 남은 합치기는 주소록 ▸ 변경 기록·되살리기에서 출처 '합치기' 로 되살릴 수도 ③ 그 뒤 구글 주소록과 싱크 미리보기 [적용] 으로 구글·휴대폰에 올립니다."
-msgstr "How to fix: ① open the vcf you exported from Google Contacts before the wrong merges with [Compare vcf] and, taking it as correct, use Split·Use vcf numbers·Use vcf name ② merges with change history can also be restored in Contacts ▸ Change history·Restore with source 'Merge' ③ then press [Apply] in the Google Contacts sync preview to update Google and your phone."
+msgid "바로잡는 차례: ① 잘못 합쳐지기 전에 구글 주소록에서 내보내 둔 vcf 를 [vcf 비교] 로 열어 그것을 바른 기준으로 나누기·vcf 번호로·vcf 이름으로 ② 변경 기록이 남은 합치기는 동기화 관리 ▸ 변경 기록·되살리기에서 출처 '합치기' 로 되살릴 수도 ③ 그 뒤 구글 주소록과 싱크 미리보기 [적용] 으로 구글·휴대폰에 올립니다."
+msgstr "How to fix: ① open the vcf you exported from Google Contacts before the wrong merges with [Compare vcf] and, taking it as correct, use Split·Use vcf numbers·Use vcf name ② merges with change history can also be restored in Sync management ▸ Change history·Restore with source 'Merge' ③ then press [Apply] in the Google Contacts sync preview to update Google and your phone."
 
 #: viewer/widgets/bizcard_roster_dialog.py
 msgid "다시 실행"
@@ -10254,6 +10275,16 @@ msgstr "(deleted)"
 # | 줄만 골라 시험해 보세요.\n" "\n" "콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글 화면에서 하고,
 # 이
 # | 앱은 구글 비밀번호를 보지 않습니다. 7일이 지나 '연결 안 됨' 이 되면 [구글 계정 연결] 만 다시 누르면 됩니다."
+# | 닫습니다.\n" "7. 싱크: 명함찾기 ≡ 메뉴 → 주소록 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용].
+# 처음에는
+# | 몇 줄만 골라 시험해 보세요.\n" "\n" "콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글 화면에서
+# 하고,
+# | 이 앱은 구글 비밀번호를 보지 않습니다. 7일이 지나 '연결 안 됨' 이 되면 [구글 계정 연결] 만 다시 누르면 됩니다."
+# | 몇 줄만 골라 시험해 보세요. 첫 싱크 뒤에는 PolyCardex 를 켤 때 구글에서 받는 것을 저절로 적용합니다(구글로 올리는 것은
+# 늘
+# | 미리보기 뒤 — 끄려면 위 체크).\n" "\n" "콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글
+# 화면에서
+# | 하고, 이 앱은 구글 비밀번호를 보지 않습니다. 7일이 지나 '연결 안 됨' 이 되면 [구글 계정 연결] 만 다시 누르면 됩니다."
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid ""
 "구글 주소록 연결 — 처음 한 번, 구글 클라우드 콘솔(console.cloud.google.com)에서:\n"
@@ -10266,7 +10297,7 @@ msgid ""
 "\n"
 "그다음 이 창에서:\n"
 "6. 클라이언트 ID·보안 비밀을 붙여 넣고 [구글 계정 연결] → 브라우저에서 4번에 넣은 계정을 고르고, 'Google 에서 확인하지 않은 앱' 이 뜨면 [계속] → 주소록(드라이브) 권한에 체크 → [계속]. 위쪽에 '연결됨 — (메일)' 이 보이면 [확인] 으로 닫습니다.\n"
-"7. 싱크: 명함찾기 ≡ 메뉴 → 주소록 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용]. 처음에는 몇 줄만 골라 시험해 보세요.\n"
+"7. 싱크: 명함찾기 ≡ 메뉴 → 동기화 관리 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용]. 처음에는 몇 줄만 골라 시험해 보세요. 첫 싱크 뒤에는 PolyCardex 를 켤 때 구글에서 받는 것을 저절로 적용합니다(구글로 올리는 것은 늘 미리보기 뒤 — 끄려면 위 체크).\n"
 "\n"
 "콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글 화면에서 하고, 이 앱은 구글 비밀번호를 보지 않습니다. 7일이 지나 '연결 안 됨' 이 되면 [구글 계정 연결] 만 다시 누르면 됩니다."
 msgstr ""
@@ -10280,7 +10311,7 @@ msgstr ""
 "\n"
 "Then in this window:\n"
 "6. Paste the client ID and secret and press [Connect Google account] → in the browser choose the account from step 4; if 'Google hasn't verified this app' appears press [Continue] → tick the contacts (and Drive) permissions → [Continue]. When 'Connected — (email)' shows at the top, close with [OK].\n"
-"7. Sync: Find Business Card ≡ menu → Contacts → Sync with Google Contacts → choose rows in the preview and press [Apply]. Try a few rows first.\n"
+"7. Sync: Find Business Card ≡ menu → Sync management → Sync with Google Contacts → choose rows in the preview and press [Apply]. Try a few rows first. After the first sync, changes from Google are applied automatically when PolyCardex starts (uploads to Google always go through the preview — untick the box above to turn this off).\n"
 "\n"
 "Changes in the console can take a few minutes to apply. You sign in on Google's page; this app never sees your Google password. When it shows 'Not connected' after 7 days, just press [Connect Google account] again."
 
@@ -10405,8 +10436,8 @@ msgid "인물 사진도 연락처 사진으로 주고받기"
 msgstr "Also sync person photos as contact photos"
 
 #: viewer/widgets/bizcard_settings_dialog.py
-msgid "명함 그림·인물 사진을 구글 드라이브에 올리고 연락처에 링크(앞면 = 웹사이트, 뒷면·사진 = 메모)"
-msgstr "Upload card images and portrait photos to Google Drive and link them in the contact (front = website, back and photos = notes)"
+msgid "명함 그림·인물 사진을 구글 드라이브에 올리고 연락처 웹사이트 칸에 링크"
+msgstr "Upload card images and portrait photos to Google Drive and link them in the contact's website field"
 
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "구글에 새로 보낼 때 카톡 친구추가 방지(이름 앞 #)"
@@ -10421,8 +10452,8 @@ msgid "PolyCardex 를 켤 때 자동 싱크(구글로 올리는 것은 확인 �
 msgstr "Sync automatically when PolyCardex starts (uploads to Google after review)"
 
 #: viewer/widgets/bizcard_settings_dialog.py
-msgid "구글에서 받는 것은 바로 적용하고, 구글로 올리거나 지우는 것은 아래 [보기] 에서 확인한 뒤 적용합니다"
-msgstr "Changes from Google are applied right away; uploads to Google and deletions are applied after you review them via [View] at the bottom"
+msgid "구글에서 받는 것은 바로 적용하고, 구글로 올리거나 지우는 것은 명함찾기 아래 줄 [보기] 에서 확인한 뒤 적용합니다. 첫 싱크는 자동으로 적용하지 않습니다"
+msgstr "Changes from Google are applied right away; uploads to Google and deletions are applied after you review them via [View] at the bottom of the card finder. The first sync is never applied automatically"
 
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "체크한 해시태그만 구글 연락처 라벨과 맞춥니다 — 명함에 붙이면 라벨에 넣고, 구글에서 라벨을 떼면 해시태그도 뗍니다"
@@ -10524,8 +10555,8 @@ msgid "고친 할 일 내용을 저장할까요?"
 msgstr "Save the changed to-do details?"
 
 #: viewer/widgets/bizcard_todo_panel.py
-msgid "이 기록을 지웁니다 — 지운 기록은 ≡ 메뉴 '주소록 ▸ 변경 기록·되살리기' 에서 되살릴 수 있습니다."
-msgstr "Delete this record? Deleted records can be restored from ≡ menu 'Contacts ▸ Change history and restore'."
+msgid "이 기록을 지웁니다 — 지운 기록은 ≡ 메뉴 '동기화 관리 ▸ 변경 기록·되살리기' 에서 되살릴 수 있습니다."
+msgstr "Delete this record? Deleted records can be restored from ≡ menu 'Sync management ▸ Change history and restore'."
 
 #: viewer/widgets/bizcard_todo_panel.py
 #, python-brace-format

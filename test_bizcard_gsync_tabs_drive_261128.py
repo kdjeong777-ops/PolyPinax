@@ -374,6 +374,7 @@ try:
     from PyQt6.QtWidgets import QMessageBox
     boxes = []
     for nm in ("information", "warning", "critical", "question"):
+        setattr(QMessageBox, "_orig_" + nm, getattr(QMessageBox, nm))  # G 에서 되돌린다
         setattr(QMessageBox, nm, staticmethod(lambda *a, **k: boxes.append(a) or QMessageBox.StandardButton.Ok))
     from viewer.bizcard import gsync_auth as A
     from viewer.widgets import bizcard_gsync_dialog as GD, bizcard_find_dialog as FD
@@ -411,6 +412,111 @@ try:
     chk(r.get("error") == "net" and "하지 못했습니다" in fd.lbl_media.text() and not fd.btn_sync_pending.isVisible() and not boxes,
         "E2 인터넷 없음 — 아래 줄 글만, 창 없음", "%s %s %s" % (r, fd.lbl_media.text(), boxes))
     fd.close()
+    print("\n=== F 점검 고침(261128-37) ===")
+    from viewer.bizcard.gsync_auth import AuthError
+
+    class ExpiredApi:                                                    # 토큰 만료·철회 — 토큰 서버가 거절
+        def list_people(self):
+            raise AuthError("http 400")
+    chk(G._why(AuthError("http 400")) == "auth" and G._why(AuthError("URLError")) == "net", "F3 토큰 거절은 권한, 닿지 못함은 연결 안 됨")
+    GD._api = lambda s: ExpiredApi()
+    fd = FD.BizcardFindDialog(None, db=TMP / "local" / "auto.db")
+    fd.show()
+    end = time.monotonic() + 15
+    while time.monotonic() < end and getattr(fd, "auto_result", None) is None:
+        app.processEvents()
+        time.sleep(0.02)
+    chk("구글 연결을 확인" in fd.lbl_media.text() and not boxes, "F3 토큰 만료면 '구글 연결을 확인'(연결 안 됨이 아님)", fd.lbl_media.text())
+    fd.auto_busy = True
+    chk(fd.open_gsync(exec_=False) is None and boxes, "F4 자동 싱크 중엔 손 싱크를 열지 않고 알림")
+    boxes.clear()
+    fd.auto_busy = False
+    from PyQt6.QtWidgets import QDialog
+    fd.gsync_dlg = QDialog(fd)
+    fd.gsync_dlg.show()
+    chk(fd.auto_sync() is False and not getattr(fd, "auto_busy", False), "F4 손 미리보기가 열려 있으면 자동 싱크 건너뜀")
+    fd.gsync_dlg.close()
+    fd.close()
+    st5 = S.BizcardStore(TMP / "local" / "auto.db")
+    api.update(G.links(st5)[w]["rn"], {"organizations": [{"name": "가짜넷째회사"}]})
+    time.sleep(0.05)
+    res = G.auto_sync(st5, api, "", skip_ids=lambda: {w})
+    chk(P.card_by_id(st5, w)["company"] != "가짜넷째회사" and res["pending"] >= 1, "F5 고치는 중인 명함은 자동 적용하지 않고 확인할 것으로", str(res))
+    st5.close()
+    st7 = store("first.db")
+    P._insert_contact(st7, {"name": "가짜첫", "phones": [("cell", "010-0000-9999")]}, ["명함"])
+    st7.con.commit()
+    api7 = FakeApi()
+    api7.create({"names": [{"unstructuredName": "가짜구글만"}], "phoneNumbers": [{"value": "+82 10-0000-9998", "type": "mobile"}]})
+    n7 = len(G.all_cards(st7))
+    res = G.auto_sync(st7, api7, "")
+    chk(res.get("first") and res["done"] == 0 and res["pending"] >= 2 and len(G.all_cards(st7)) == n7 and len(api7.people) == 1,
+        "F7 첫 싱크 전(짝 기록 없음)이면 아무것도 적용하지 않고 확인할 것만", str(res))
+    st7.close()
+
+    print("\n=== G 1단계 뒤 알림은 비모달 — [확인] 없이 사진 단계 시작(261129-2) ===")
+    st8 = store("stage.db")
+    FG = TMP / "cards_g"
+    FG.mkdir()
+    g8 = P._insert_contact(st8, {"name": "가짜사진", "company": "가짜사", "phones": [("cell", "010-0000-1212")]}, ["명함"])
+    st8.con.commit()
+    img(P.next_photo_path(P.photo_front(P.card_by_id(st8, g8), str(FG))), (90, 90, 160), size=(400, 500))
+    st8.meta_set(G.OPT_PHOTOS, True)
+    st8.meta_set(G.OPT_AUTO, False)
+    st8.close()
+    settings_store.set_picture_prefs({"bizcard_folder": str(FG)})
+    for nm in ("information", "warning", "critical", "question"):        # 정적 알림 함수는 진짜로 — 모달이면 아래 감시가 본다
+        setattr(QMessageBox, nm, getattr(QMessageBox, "_orig_" + nm))
+    from PyQt6.QtCore import QTimer
+    api8 = FakeApi()
+    GD._api = lambda s: api8
+    seen = {"modal": 0, "started": None}
+    real_start = FD.BizcardFindDialog.start_media
+
+    def _spy(self_):
+        if seen["started"] is None:
+            seen["started"] = {"modal_open": app.activeModalWidget() is not None,
+                               "notice": getattr(self_, "_gsync_notice", None) is not None}
+        return real_start(self_)
+    FD.BizcardFindDialog.start_media = _spy
+
+    def _watch():                                                        # 모달 알림이 떠 있으면(고치기 전) 세고 닫는다
+        w = app.activeModalWidget()
+        if isinstance(w, QMessageBox):
+            seen["modal"] += 1
+            w.done(0)
+    tm = QTimer()
+    tm.timeout.connect(_watch)
+    tm.start(150)
+    fd = FD.BizcardFindDialog(None, db=TMP / "local" / "stage.db")
+    fd.show()
+    seen["started"] = None                                               # 창 열 때의 대기열 이어 올리기는 빼고
+    dlg = fd.open_gsync(exec_=False)
+    end = time.monotonic() + 15
+    while time.monotonic() < end and not dlg.btn_apply.isEnabled():
+        app.processEvents()
+        time.sleep(0.02)
+    from PyQt6.QtTest import QTest
+    from PyQt6.QtCore import Qt as _Qt
+    seen["started"] = None                                               # 창 열 때의 대기열 이어 올리기(타이머)는 빼고
+    QTest.mouseClick(dlg.btn_apply, _Qt.MouseButton.LeftButton)          # 실제 [적용] 누름
+    end = time.monotonic() + 15
+    while time.monotonic() < end and (seen["started"] is None or dlg.result is None or fd.media_busy):
+        app.processEvents()
+        time.sleep(0.02)
+    tm.stop()
+    FD.BizcardFindDialog.start_media = real_start
+    nb = getattr(fd, "_gsync_notice", None)
+    chk(seen["started"] and not seen["started"]["modal_open"] and seen["modal"] == 0,
+        "G [적용] 뒤 [확인] 을 누르지 않아도 사진 단계가 곧바로 시작(모달 알림 없음)", str(seen))
+    chk(nb is not None and nb.isVisible() and not nb.isModal(), "G 결과 알림은 비모달로 떠 있음(사람이 닫을 때까지)")
+    st8 = S.BizcardStore(TMP / "local" / "stage.db")
+    chk(api8.photos and not G.media_left(st8), "G 사진이 구글 연락처 사진으로 올라감(대기열 비움)", str((list(api8.photos), G.media_left(st8))))
+    st8.close()
+    if nb is not None:
+        nb.close()
+    fd.close()
+
     st0 = S.BizcardStore(TMP / "local" / "auto.db")
     st0.meta_set(G.OPT_AUTO, False)
     st0.close()

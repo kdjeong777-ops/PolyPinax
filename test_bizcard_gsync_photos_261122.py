@@ -114,10 +114,13 @@ try:
     memo = (p.get("biographies") or [{}])[0].get("value", "")
     urls = [u["value"] for u in p.get("urls") or []]
     chk(res.get("failed") == 0 and rn in api.photos, "A 연락처 사진(첫 인물 사진)도 같은 적용에서", str(res))
-    chk(any("drive.google.com/file/d/" in u for u in urls) and "명함 뒷면: https://drive.google.com/file/d/" in memo
-        and "인물 사진 1: https://drive.google.com/file/d/" in memo, "A 앞면 링크 = 누리집, 뒷면·인물 사진 = 메모 끝 링크 줄", repr((urls, memo)))
+    types = sorted(u.get("type") or "" for u in p.get("urls") or [] if "drive.google.com/file/d/" in u["value"])
+    # 261128-33: 앞면·뒷면·인물 사진 모두 웹사이트 칸에 이름표와(종전 뒷면·사진은 메모 끝 줄)
+    chk(types == ["명함 뒷면", "명함 앞면", "인물 사진 1"] and "drive.google.com" not in memo,
+        "A 앞면·뒷면·인물 사진 링크 = 누리집 칸 이름표, 메모엔 링크 없음", repr((p.get("urls"), memo)))
     c = P.card_by_id(st, a)
-    chk("명함 뒷면: " in (c.get("memo") or "") and any("drive.google.com" in u for u in c.get("urls") or []), "A 링크는 명함 DB 에도(되돌지 않게)")
+    chk(len([u for u in c.get("urls") or [] if "drive.google.com" in u]) == 3 and "drive.google.com" not in (c.get("memo") or ""),
+        "A 링크는 명함 DB 누리집에도(되돌지 않게)")
     sizes = [Image.open(io.BytesIO(d)).size for _n, d in api.files.values()]
     chk(sizes and max(max(s) for s in sizes) <= G.DRIVE_MAX_PX, "B 드라이브에는 줄여서", str(sizes))
 

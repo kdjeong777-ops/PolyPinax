@@ -1655,7 +1655,7 @@ try:
         dlg.main_menu.aboutToShow.emit()                         # 메뉴를 여는 것과 같은 길(열 때마다 채움)
         acts = [a for a in dlg.main_menu.actions() if not a.isSeparator()]
         names = [a.text() for a in acts]
-        want_names = ["새 명함 입력", "명함 읽기", "명단 관리", "중복 검토", "주소록", "명함 보기", "종료"]
+        want_names = ["새 명함 입력", "명함 읽기", "명단 관리", "중복 검토", "동기화 관리", "명함 보기", "종료"]
         en = {a.text(): a.isEnabled() for a in acts}
         sub = next((a.menu() for a in acts if a.menu() is not None), None)
         hits4 = []

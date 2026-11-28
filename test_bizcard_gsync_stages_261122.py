@@ -168,8 +168,11 @@ try:
         "B 이어서 끝까지 — 링크 넣기는 사람마다 한 번(5), 파일 15·사진 5(겹침 없음)", str((left, api.calls, r2)))
     sizes = [Image.open(io.BytesIO(d)).size for d in api.photos.values()]
     chk(sizes and max(max(s) for s in sizes) <= G.PHOTO_MAX_PX, "B 연락처 사진도 줄여서", str(sizes))
-    memo = (api.people[G.links(st)[ids[0]]["rn"]].get("biographies") or [{}])[0].get("value", "")
-    chk("명함 뒷면: " in memo and "인물 사진 1: " in memo, "B 메모 링크 줄", repr(memo))
+    p0 = api.people[G.links(st)[ids[0]]["rn"]]
+    memo = (p0.get("biographies") or [{}])[0].get("value", "")
+    types = {u.get("type") for u in p0.get("urls") or []}
+    chk({"명함 뒷면", "인물 사진 1"} <= types and "drive.google.com" not in memo, "B 링크는 누리집 칸 이름표(메모엔 없음, 261128-33)",
+        repr((p0.get("urls"), memo)))
     _rr = G.plan(st, api.list_people(), FOLDER, photos=True, drive=True, groups=api.list_groups())
     chk(not _rr, "B 다시 계획하면 바꿀 것 없음", str([(r["kind"], r.get("fields"), r.get("side")) for r in _rr][:6]))
 

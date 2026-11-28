@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-11-28 15:52+0900\n"
+"POT-Creation-Date: 2026-11-28 22:43+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -13911,6 +13911,10 @@ msgid "하단에 페이지 번호 표시 (스크린샷 리스트 순번)"
 msgstr ""
 
 #: viewer/widgets/search_help.py
+msgid "검색 사용법 보기: .* 단추를 Shift+클릭, 또는 검색칸에서 F1"
+msgstr ""
+
+#: viewer/widgets/search_help.py
 msgid "검색 도움말"
 msgstr ""
 
@@ -14093,14 +14097,6 @@ msgstr ""
 #: viewer/widgets/search_panel.py
 #, python-brace-format
 msgid "정규식 — 예: \\d{4}-\\d{2} (날짜), 표\\s*\\d+ (표 번호)"
-msgstr ""
-
-#: viewer/widgets/search_panel.py
-msgid "자세히는 오른쪽 [?] 단추를 누르세요"
-msgstr ""
-
-#: viewer/widgets/search_panel.py
-msgid "검색 도움말 — 연산자·정규식 쓰는 법"
 msgstr ""
 
 #: viewer/widgets/search_panel.py

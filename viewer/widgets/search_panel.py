@@ -66,21 +66,19 @@ class SearchBar(QWidget):
             b.setFixedWidth(28)
             b.toggled.connect(lambda _=False: self.modeChanged.emit())
             layout.addWidget(b)
-        # 261128-9(검색창 SOT §4.1·§4.3): 한국어 화면엔 Aa 가 없다(대소문자 구분 늘 끔) · 풍선 끝에 [?] 안내 · [?] 도움말 창
+        # 261128-9(검색창 SOT §4.1): 한국어 화면엔 Aa 가 없다(대소문자 구분 늘 끔)
         from viewer.i18n import language, KO
         self._case_hidden = language() == KO
         if self._case_hidden:
             self.btn_case.setChecked(False)
             self.btn_case.hide()
-        _more = "\n" + tr("자세히는 오른쪽 [?] 단추를 누르세요")
+        # 261128-34(검색창 SOT §4.3, 사용자 지시): [?] 단추 없앰 — .* Shift+클릭(켬/끔은 그대로)·검색칸 F1 → 도움말 창, 풍선 끝에 안내
+        from viewer.widgets import search_help
+        _more = "\n" + search_help.hint()
         for b in (self.btn_case, self.btn_regex):
             b.setToolTip(b.toolTip() + _more)
-        self.btn_help = QToolButton()
-        self.btn_help.setText("?")
-        self.btn_help.setFixedWidth(28)
-        self.btn_help.setToolTip(tr("검색 도움말 — 연산자·정규식 쓰는 법"))
-        self.btn_help.clicked.connect(self._open_help)
-        layout.addWidget(self.btn_help)
+        self.btn_regex.installEventFilter(self)
+        search_help.bind_f1(self.edit)
 
         # 261128-8(검색창 SOT §5.2, 사용자 결정 '아이콘 하나·누르면 바뀜'): 검색 범위 — 그림이 지금 범위(file/folder).
         #   켤 때마다 '파일'(기억하지 않는다)
@@ -138,6 +136,18 @@ class SearchBar(QWidget):
     def _open_help(self) -> None:
         from viewer.widgets.search_help import open_help
         open_help(self.window())
+
+    _SHIFT_EVENTS = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease, QEvent.Type.MouseButtonDblClick)
+
+    def eventFilter(self, obj, event):
+        """261128-34(검색창 SOT §4.3): `.*` 를 Shift+클릭하면 도움말 창만 — 켬/끔은 바꾸지 않는다(누름·뗌·두 번 누름 모두 먹음)."""
+        if (obj is self.btn_regex and event.type() in self._SHIFT_EVENTS
+                and event.modifiers() & Qt.KeyboardModifier.ShiftModifier):
+            if (event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton
+                    and self.btn_regex.rect().contains(event.position().toPoint())):
+                self._open_help()
+            return True
+        return super().eventFilter(obj, event)
 
     def scope(self) -> str:
         """261128-8(검색창 SOT §5.2): 검색 범위 — "file"(지금 보는 파일) 또는 "folder"(책갈피창 목록 전체)."""

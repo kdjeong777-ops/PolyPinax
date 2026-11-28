@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-28 15:52+0900\n"
+"POT-Creation-Date: 2026-11-28 22:43+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -14291,6 +14291,10 @@ msgid "하단에 페이지 번호 표시 (스크린샷 리스트 순번)"
 msgstr "Show page number at bottom (screenshot list order)"
 
 #: viewer/widgets/search_help.py
+msgid "검색 사용법 보기: .* 단추를 Shift+클릭, 또는 검색칸에서 F1"
+msgstr "Search help: Shift+click the .* button, or press F1 in the search box"
+
+#: viewer/widgets/search_help.py
 msgid "검색 도움말"
 msgstr "Search help"
 
@@ -14474,14 +14478,6 @@ msgstr "Match case"
 #, python-brace-format
 msgid "정규식 — 예: \\d{4}-\\d{2} (날짜), 표\\s*\\d+ (표 번호)"
 msgstr "Regular expression — e.g. \\d{4}-\\d{2} (dates), Table\\s*\\d+ (table numbers)"
-
-#: viewer/widgets/search_panel.py
-msgid "자세히는 오른쪽 [?] 단추를 누르세요"
-msgstr "For details, press the [?] button on the right"
-
-#: viewer/widgets/search_panel.py
-msgid "검색 도움말 — 연산자·정규식 쓰는 법"
-msgstr "Search help — how to use operators and regular expressions"
 
 #: viewer/widgets/search_panel.py
 msgid "이전 매치 (Shift+F3)"
@@ -19980,4 +19976,10 @@ msgstr "Getting Started"
 # | 함께 넣습니다 — PolyPDF 에서 계속 고칠 수 있습니다(💾 와 같은 동작)."
 #~ msgid "책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈(선·도형·글·사진)·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다 — PolyPinax 에서 계속 고칠 수 있습니다(💾 와 같은 동작)."
 #~ msgstr "Bookmarks, page edits, rotation and crop go into the original PDF; annotations (lines, shapes, text, photos), hyperlinks and tags are also put into the PDF so other viewers show them — you can keep editing in PolyPinax (same as 💾)."
+
+#~ msgid "자세히는 오른쪽 [?] 단추를 누르세요"
+#~ msgstr "For details, press the [?] button on the right"
+
+#~ msgid "검색 도움말 — 연산자·정규식 쓰는 법"
+#~ msgstr "Search help — how to use operators and regular expressions"
 

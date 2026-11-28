@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""검색 도움말 창 — 검색 막대 [?] 단추 (검색창 SOT §4.3, 261128-9).
+"""검색 도움말 창 — `.*` 단추 Shift+클릭·검색칸 F1 (검색창 SOT §4.3, 261128-9·261128-34 — 종전 [?] 단추는 없앰).
 
 차례는 **많이 쓰는 것 먼저**: 보통 검색 → 연산자(띄어쓰기 AND·|·-·"구절"·괄호) → 정규식(.* 켬) → Aa(한국어 화면엔 없다).
 비모달 하나 — 떠 있는 채로 검색하고, 다시 누르면 앞으로. 꼴은 디자인 SOT §2.3 '검색 도움말'.
@@ -92,3 +92,18 @@ def open_help(parent=None) -> SearchHelpDialog:
     _dlg.raise_()
     _dlg.activateWindow()
     return _dlg
+
+
+def hint() -> str:
+    """261128-34: 여는 길을 알리는 풍선 한 줄(`.*`·`Aa` 풍선 끝)."""
+    return tr("검색 사용법 보기: .* 단추를 Shift+클릭, 또는 검색칸에서 F1")
+
+
+def bind_f1(edit) -> None:
+    """261128-34(검색창 SOT §4.3, 결정 '검색칸에서 F1'): 그 칸에 글자 커서가 있을 때 F1 → 도움말 창(키보드만 쓰는 길)."""
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtGui import QKeySequence, QShortcut
+    sc = QShortcut(QKeySequence(Qt.Key.Key_F1), edit)
+    sc.setContext(Qt.ShortcutContext.WidgetShortcut)
+    sc.activated.connect(lambda: open_help(edit.window()))
+    edit._search_help_f1 = sc

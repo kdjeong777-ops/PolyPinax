@@ -433,17 +433,8 @@ class _MainDrawOverlay(QWidget):
         if 0 <= si < len(self._owner._page_strokes):
             st = self._owner._page_strokes[si]
             if st.get("shape") or st.get("text_box") or st.get("leader"):
-                from PyQt6.QtGui import QPolygonF
-                pts = self._owner._shape_handle_points(st, pr)
-                p.save(); p.setBrush(Qt.BrushStyle.NoBrush)
-                p.setPen(QPen(QColor("#1565c0"), 2, Qt.PenStyle.DashLine))
-                p.drawPolygon(QPolygonF([pts["tl"], pts["tr"], pts["br"], pts["bl"]]))
-                p.setPen(QPen(QColor("#1565c0"), 1)); p.drawLine(pts["t"], pts["rot"])
-                p.setBrush(QColor("#1565c0")); p.drawEllipse(pts["rot"], 5, 5)
-                p.setBrush(QColor("#ffffff"))
-                for name in ("tl", "tr", "bl", "br", "t", "b", "l", "r"):
-                    hp = pts[name]; p.drawRect(int(hp.x()) - 4, int(hp.y()) - 4, 8, 8)
-                p.restore()
+                # 261129-9: 공용 상자·손잡이(작은 개체는 손잡이를 밖으로 — 편집 꾸밈 SOT §4.6.13)
+                self._owner._paint_sel_frame(p, self._owner._shape_geom(st, pr))
             else:
                 box = self._stroke_bbox_view(st, pr)
                 if box is not None:
@@ -549,23 +540,8 @@ class _MainDrawOverlay(QWidget):
             p.drawPixmap(local.toRect(), pix)
             p.restore()
             if idx == sel:
-                pts = self._owner._img_handle_points(obj, pr)
-                p.save()
-                # 회전된 선택 테두리(폴리곤)
-                p.setPen(QPen(QColor("#1565c0"), 2, Qt.PenStyle.DashLine))
-                p.setBrush(Qt.BrushStyle.NoBrush)
-                p.drawPolygon(QPolygonF([pts["tl"], pts["tr"], pts["br"], pts["bl"]]))
-                # 회전 핸들(상단 변 중앙에서 막대 + 원형 손잡이)
-                p.setPen(QPen(QColor("#1565c0"), 1))
-                p.drawLine(pts["t"], pts["rot"])
-                p.setBrush(QColor("#1565c0"))
-                p.drawEllipse(pts["rot"], 5, 5)
-                # 크기 핸들 8개(모서리 + 변)
-                p.setBrush(QColor("#ffffff"))
-                for name in ("tl", "tr", "bl", "br", "t", "b", "l", "r"):
-                    hp = pts[name]
-                    p.drawRect(int(hp.x()) - 4, int(hp.y()) - 4, 8, 8)
-                p.restore()
+                # 파란 상자 + 크기·회전 손잡이 — 공용(261129-9, 작은 개체는 손잡이를 밖으로 — 편집 꾸밈 SOT §4.6.13)
+                self._owner._paint_sel_frame(p, (cx, cy, hw, hh, rot))
         if crop is not None:
             crop.paint(p, pr)
 
@@ -5707,14 +5683,9 @@ class MainView(QWidget):
         if st is None:
             return None
         px, py = pos.x(), pos.y()
-        hpts = self._shape_handle_points(st, pr)
-        rp = hpts["rot"]
-        if abs(px - rp.x()) <= 9 and abs(py - rp.y()) <= 9:
-            return "rot"
-        for name in ("tl", "tr", "bl", "br", "t", "b", "l", "r"):
-            hp = hpts[name]
-            if abs(px - hp.x()) <= 8 and abs(py - hp.y()) <= 8:
-                return name
+        h = self._sel_grip_at(self._shape_geom(st, pr), pos)   # 261129-9: 공용 — 작은 개체는 손잡이가 밖에
+        if h is not None:
+            return h
         cx, cy, hw, hh, rot = self._shape_geom(st, pr)
         lx, ly = self._img_v2l(cx, cy, rot, px, py)
         # 260908-1(사용자 재요청): **테두리 '선' 을 잡으면 이동**이 되어야 한다.
@@ -6698,6 +6669,109 @@ class MainView(QWidget):
         a = math.radians(rot); ca = math.cos(a); sa = math.sin(a)
         return QPointF(cx + lx * ca - ly * sa, cy + lx * sa + ly * ca)
 
+    # ---- 261129-9(편집 꾸밈 SOT §4.6.13): 선택 손잡이 공용 — 작은 개체는 손잡이를 개체 밖으로 ----
+    SEL_SMALL_PX = 40        # 화면에서 짧은 변이 이보다 작으면 '작은 표식'
+    SEL_OUT_PX = 3           # 작은 표식: 테두리·꺾쇠를 개체에서 띄우는 거리
+    SEL_ARM_PX = 7           # 작은 표식: ㄱ·ㄴ 꺾쇠 팔 길이
+    SEL_SIDE_MIN_PX = 24     # 작은 표식: 변 손잡이는 그 변이 이만큼 길 때만
+    SEL_HIT_PX = 8           # 손잡이 누르는 영역 반폭(16×16)
+    SEL_HIT_IN_PX = 2        # 작은 표식: 누르는 영역이 개체 안쪽으로 들어오는 깊이
+
+    def _sel_grips(self, geom):
+        """선택 손잡이 자리와 누르는 영역(로컬 좌표, 회전 전·중심 기준).
+
+        반환 {'compact', 'ex', 'ey', 'grips': {이름: (lx, ly, (x0, y0, x1, y1))}, 'rot': (lx, ly)}.
+        보통: 꼭짓점·변 가운데 8개, 누르는 영역은 그 점 ±8.
+        작은 표식: 모서리 = 밖 테두리(3px 밖) 꼭짓점의 꺾쇠, 누르는 영역은 개체 꼭짓점에서 바깥쪽 16px·안쪽 2px.
+        변 손잡이는 그 변이 SEL_SIDE_MIN_PX 이상일 때만, 개체 밖에 붙인다."""
+        cx, cy, hw, hh, rot = geom
+        H = self.SEL_HIT_PX
+        compact = min(hw, hh) * 2.0 < self.SEL_SMALL_PX
+        grips = {}
+        if not compact:
+            for name, sx, sy in (("tl", -1, -1), ("tr", 1, -1), ("bl", -1, 1), ("br", 1, 1),
+                                 ("t", 0, -1), ("b", 0, 1), ("l", -1, 0), ("r", 1, 0)):
+                lx, ly = sx * hw, sy * hh
+                grips[name] = (lx, ly, (lx - H, ly - H, lx + H, ly + H))
+            return {"compact": False, "ex": hw, "ey": hh, "grips": grips,
+                    "rot": (0.0, -hh - self.IMG_ROT_OFFSET)}
+        o, i, full = self.SEL_OUT_PX, self.SEL_HIT_IN_PX, 2 * H
+
+        def span(edge, s):
+            # 개체 가장자리 edge(+쪽이면 s=1) 에서 안쪽 i, 바깥쪽 full - i
+            return (edge - i, edge + full - i) if s > 0 else (-edge - full + i, -edge + i)
+
+        ex, ey = hw + o, hh + o
+        for name, sx, sy in (("tl", -1, -1), ("tr", 1, -1), ("bl", -1, 1), ("br", 1, 1)):
+            x0, x1 = span(hw, sx); y0, y1 = span(hh, sy)
+            grips[name] = (sx * ex, sy * ey, (x0, y0, x1, y1))
+        side = H                                  # 변 손잡이 사각형 반폭(그림 4 + 바깥 띄움)
+        if hw * 2.0 >= self.SEL_SIDE_MIN_PX:
+            for name, sy in (("t", -1), ("b", 1)):
+                y0, y1 = span(hh, sy)
+                grips[name] = (0.0, sy * (ey + 4), (-side, y0, side, y1))
+        if hh * 2.0 >= self.SEL_SIDE_MIN_PX:
+            for name, sx in (("l", -1), ("r", 1)):
+                x0, x1 = span(hw, sx)
+                grips[name] = (sx * (ex + 4), 0.0, (x0, -side, x1, side))
+        return {"compact": True, "ex": ex, "ey": ey, "grips": grips,
+                "rot": (0.0, -hh - self.IMG_ROT_OFFSET)}
+
+    def _sel_grip_at(self, geom, pos):
+        """선택 손잡이 적중 — 'rot' / 'tl'..'br' / 't'..'r' / None (몸통 판정은 부르는 쪽)."""
+        cx, cy, hw, hh, rot = geom
+        g = self._sel_grips(geom)
+        rp = self._img_l2v(cx, cy, rot, *g["rot"])
+        if abs(pos.x() - rp.x()) <= 9 and abs(pos.y() - rp.y()) <= 9:
+            return "rot"
+        lx, ly = self._img_v2l(cx, cy, rot, pos.x(), pos.y())
+        for name in ("tl", "tr", "bl", "br", "t", "b", "l", "r"):
+            gr = g["grips"].get(name)
+            if gr is not None:
+                x0, y0, x1, y1 = gr[2]
+                if x0 <= lx <= x1 and y0 <= ly <= y1:
+                    return name
+        return None
+
+    def _paint_sel_frame(self, p, geom):
+        """고른 꾸밈 하나의 파란 상자·손잡이(사진·체크·서명·도형·글상자·지시선 공용)."""
+        from PyQt6.QtCore import QPointF
+        from PyQt6.QtGui import QPolygonF, QPainterPath
+        cx, cy, hw, hh, rot = geom
+        L = lambda x, y: self._img_l2v(cx, cy, rot, x, y)
+        g = self._sel_grips(geom)
+        ex, ey = g["ex"], g["ey"]
+        blue = QColor("#1565c0")
+        p.save()
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(blue, 1 if g["compact"] else 2, Qt.PenStyle.DashLine))
+        p.drawPolygon(QPolygonF([L(-ex, -ey), L(ex, -ey), L(ex, ey), L(-ex, ey)]))
+        p.setPen(QPen(blue, 1))
+        p.drawLine(L(0, -ey), L(*g["rot"]))
+        p.setBrush(blue); p.drawEllipse(L(*g["rot"]), 5, 5)
+        if g["compact"]:
+            a = self.SEL_ARM_PX
+            path = QPainterPath()
+            for name, sx, sy in (("tl", -1, -1), ("tr", 1, -1), ("bl", -1, 1), ("br", 1, 1)):
+                kx, ky = sx * ex, sy * ey
+                path.moveTo(L(kx - sx * a, ky)); path.lineTo(L(kx, ky)); path.lineTo(L(kx, ky - sy * a))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for col, w in ((QColor("#ffffff"), 4), (blue, 2)):
+                pen = QPen(col, w); pen.setCapStyle(Qt.PenCapStyle.SquareCap)
+                pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+                p.setPen(pen); p.drawPath(path)
+            p.setPen(QPen(blue, 1)); p.setBrush(QColor("#ffffff"))
+            for name in ("t", "b", "l", "r"):
+                gr = g["grips"].get(name)
+                if gr is not None:
+                    hp = L(gr[0], gr[1]); p.drawRect(int(hp.x()) - 4, int(hp.y()) - 4, 8, 8)
+        else:
+            p.setBrush(QColor("#ffffff"))
+            for name in ("tl", "tr", "bl", "br", "t", "b", "l", "r"):
+                gr = g["grips"][name]
+                hp = L(gr[0], gr[1]); p.drawRect(int(hp.x()) - 4, int(hp.y()) - 4, 8, 8)
+        p.restore()
+
     def _img_v2l(self, cx, cy, rot, px, py):
         """view → 로컬(회전 전) 좌표."""
         import math
@@ -6722,14 +6796,16 @@ class MainView(QWidget):
         px, py = pos.x(), pos.y()
         sel = self._img_selected
         if 0 <= sel < len(self._img_objects):
-            hpts = self._img_handle_points(self._img_objects[sel], pr)
-            rp = hpts["rot"]
-            if abs(px - rp.x()) <= 9 and abs(py - rp.y()) <= 9:
-                return sel, "rot"
-            for name in ("tl", "tr", "bl", "br", "t", "b", "l", "r"):
-                hp = hpts[name]
-                if abs(px - hp.x()) <= 8 and abs(py - hp.y()) <= 8:
-                    return sel, name
+            geom = self._img_geom(self._img_objects[sel], pr)
+            h = self._sel_grip_at(geom, pos)                # 261129-9: 공용 — 작은 개체는 손잡이가 밖에
+            if h is not None:
+                return sel, h
+            cx, cy, hw, hh, rot = geom
+            if min(hw, hh) * 2.0 < self.SEL_SMALL_PX:      # 작은 표식: 밖 테두리까지 3px 띠도 몸통
+                lx, ly = self._img_v2l(cx, cy, rot, px, py)
+                o = self.SEL_OUT_PX
+                if abs(lx) <= hw + o and abs(ly) <= hh + o and not (abs(lx) <= hw and abs(ly) <= hh):
+                    return sel, "move"
         for idx in range(len(self._img_objects) - 1, -1, -1):
             cx, cy, hw, hh, rot = self._img_geom(self._img_objects[idx], pr)
             lx, ly = self._img_v2l(cx, cy, rot, px, py)

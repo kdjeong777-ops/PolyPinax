@@ -886,7 +886,7 @@ class SettingsDialog(QDialog):
         row.addWidget(self.sp_slide_s)
         row.addStretch(1)
         pl.addLayout(row)
-        # 261117-10(명함 SOT §5.12, 사용자 지시): 명함 폴더 — '명함 읽기…' 가 먼저 여는 폴더, 다른 폴더로 이전
+        # 261117-10(명함 SOT §5.12, 사용자 지시): 명함 폴더 — '명함 OCR 관리' 가 먼저 여는 폴더, 다른 폴더로 이전
         pl.addWidget(QLabel(tr("명함 폴더:")))
         row_bz = QHBoxLayout()
         self.ed_bizcard = QLineEdit(str(self._pic.get("bizcard_folder") or ""))

@@ -366,7 +366,7 @@ def save_person_photo(src, dst) -> None:
 
 
 def write_card_side(src, dst) -> None:
-    """명함 그림 한 면 → 정리본 JPG(§5.24.3 '명함 그림 넣기', 261122-22) — 명함 읽기 [적용]과 같은 `apply.write_side`
+    """명함 그림 한 면 → 정리본 JPG(§5.24.3 '명함 그림 넣기', 261122-22) — 명함 OCR 관리 [적용]과 같은 `apply.write_side`
     (JPG 는 바이트 그대로, 그 밖은 같은 화질·dpi). HEIC(.JPG 이름의 HEIC 도)·파일이 아닌 그림(클립보드 PNG 바이트)은 Pillow 로. 배경에서."""
     from viewer.bizcard import apply as AP
     from viewer import photo_io
@@ -1137,7 +1137,7 @@ def photo_renames(front, ordered) -> list:
     return out
 
 
-# ── 지울 파일 (§5.24 D18 — 명함 읽기 [삭제] 와 같은 것 + 인물 사진) ──
+# ── 지울 파일 (§5.24 D18 — 명함 OCR 관리 [삭제] 와 같은 것 + 인물 사진) ──
 def card_files(card: dict, folder=None) -> tuple:
     """(원본 [앞·뒤·PDF], 정리본 [앞·뒤], 인물 사진) — 있는 파일만, 실제 경로. 원본은 원천 폴더를 다시 훑어 찾는다.
     folder = 명함 폴더(그림 없는 주소록 명함의 인물 사진 자리 — `photo_front`)."""
@@ -1257,7 +1257,7 @@ MANUAL_TAG = "직접입력"
 
 def add_new_card(store, fields: dict, folder: str = "", front_img: str = "", back_img: str = "", photos=()) -> tuple:
     """손으로 넣은 명함 한 장 — 반환 (새 id, 인물 사진 실패 수).
-    앞면 그림이 없으면 그림 없는 명함(`contact:`), 있으면 명함 읽기 [적용]과 같은 길(`apply_cards`)로 `<folder>\\정리\\성명_회사명.jpg`.
+    앞면 그림이 없으면 그림 없는 명함(`contact:`), 있으면 명함 OCR 관리 [적용]과 같은 길(`apply_cards`)로 `<folder>\\정리\\성명_회사명.jpg`.
     fields = {name, company, dept, title, address, phones, emails, urls, memo}. 인물 사진은 `photo_front` 자리에 JPG(EXIF 뺌)."""
     from viewer.bizcard import apply as AP
     tags = list(dict.fromkeys(AP.tags_for({"name": fields.get("name") or "", "company": fields.get("company") or "",

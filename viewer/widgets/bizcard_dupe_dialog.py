@@ -288,7 +288,7 @@ class BizcardDupeDialog(QDialog):
         self.focus = {int(x) for x in focus or ()}      # 명함 OCR 관리 [적용] 뒤 — 방금 넣은 명함이 든 묶음만(261129-7)
         self.setWindowTitle(tr("중복 검토"))
         self.resize(1100, 640)
-        # 크게 보기(사용자 지시 261119) — 명함 읽기 창과 같이 최대화 단추 + F11 전체 화면(Esc 로 돌아옴)
+        # 크게 보기(사용자 지시 261119) — 명함 OCR 관리 창과 같이 최대화 단추 + F11 전체 화면(Esc 로 돌아옴)
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint | Qt.WindowType.WindowMinimizeButtonHint)
         from PyQt6.QtGui import QShortcut, QKeySequence
         QShortcut(QKeySequence("F11"), self, activated=self.toggle_full)
@@ -789,7 +789,7 @@ class BizcardDupeDialog(QDialog):
 
     def detach_image(self, cid, ask: bool = True) -> bool:
         """'명함 그림 떼기'(§5.24.8, 사용자 결정 261121) — 잘못 붙은 다른 사람의 명함 그림만 뗀다: 정리본 앞·뒷면을 휴지통으로,
-        이 명함은 그림 없는 명함(연락처·메모·태그 그대로), 인물 사진은 새 자리로 옮김. 원본 스캔은 그대로라 명함 읽기에서 다시 읽을 수 있다."""
+        이 명함은 그림 없는 명함(연락처·메모·태그 그대로), 인물 사진은 새 자리로 옮김. 원본 스캔은 그대로라 명함 OCR 관리에서 다시 읽을 수 있다."""
         c = P.card_by_id(self.fd._store(), cid)
         if not c or V.is_contact(c) or self.working:
             return False
@@ -955,7 +955,7 @@ class BizcardDupeDialog(QDialog):
                         n=sum(len(v) for v in self.multi_split.values()))) == QMessageBox.StandardButton.Yes):
             from PyQt6.QtCore import QTimer
             mw, f = self.fd._mw, folders[0]
-            self.accept()                              # 이 창(모달)을 닫아야 명함 읽기 창을 쓸 수 있다
+            self.accept()                              # 이 창(모달)을 닫아야 명함 OCR 관리 창을 쓸 수 있다
             QTimer.singleShot(0, lambda: mw._action_bizcard_import(f))
 
     # ── 적용·되돌리기 ──

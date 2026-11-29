@@ -3,7 +3,7 @@
 배치(§5.24): 왼쪽 = 위 즐겨찾기 줄(탭 + 카톡 꼴 사람 칸, 최대 2줄) + 아래 [결과 표 | 세부 칸(체크·메모)],
 오른쪽 끝 = 사진창(위 명함 + 앞↔뒤 동그란 단추, 아래 인물 사진 — 끌어 순서 바꾸기 = 파일 이름 차례, 지우기 = 휴지통).
 이름·회사를 고쳐 저장하면 정리본 이름도 `성명_회사명` 으로 — 앱의 이름 바꾸기 한 길(`_rename_bg` → `_after_rename`).
-목록에서 지우기는 명함 읽기 [삭제]와 같은 함수(`trash_paths`, D18). 그림 읽기·인물 사진 넣기는 배경.
+목록에서 지우기는 명함 OCR 관리 [삭제]와 같은 함수(`trash_paths`, D18). 그림 읽기·인물 사진 넣기는 배경.
 ★ 명함 글은 로그·상태 줄 밖으로 내보내지 않는다(§2.1).
 """
 from __future__ import annotations
@@ -1683,7 +1683,7 @@ class BizcardFindDialog(QDialog):
         if not getattr(dlg, "new_id", 0):
             return
         c = P.card_by_id(self._store(), dlg.new_id)
-        if c and not V.is_contact(c):                    # 그림 명함 — 정리본 파일 태그도(§5.5, 명함 읽기 [적용]과 같게)
+        if c and not V.is_contact(c):                    # 그림 명함 — 정리본 파일 태그도(§5.5, 명함 OCR 관리 [적용]과 같게)
             self._retag([x for x in (c["front"], c.get("back") or "") if x and os.path.exists(x)], set(), c.get("tags") or [])
         self._table_tab = None
         self.ed_find.clear()
@@ -4424,7 +4424,7 @@ class BizcardFindDialog(QDialog):
 
     def detach_card_image(self, c, originals: bool = False) -> bool:
         """명함 그림 떼기(§5.24.8 '그림 떼기') — 정리본 앞·뒷면을 휴지통(앱 한 길), 명함은 그림 없는 명함(`contact:…`)으로,
-        인물 사진은 그림 없는 명함 자리로 옮긴다. 원본 스캔·인식 기록 열쇠(src_key)는 떼어 명함 읽기가 새 명함으로 다시 읽게."""
+        인물 사진은 그림 없는 명함 자리로 옮긴다. 원본 스캔·인식 기록 열쇠(src_key)는 떼어 명함 OCR 관리가 새 명함으로 다시 읽게."""
         import uuid
         outs = [P._real(x) for x in (c.get("front"), c.get("back")) if x and os.path.exists(P._real(x))]
         if originals:                                        # 원본 스캔도(사용자 결정 261121, 261120-65)
@@ -4450,7 +4450,7 @@ class BizcardFindDialog(QDialog):
         self.refresh()
         return True
 
-    # ── 목록에서 지우기 (§5.24 D18 — 명함 읽기 [삭제] 와 같은 길) ──
+    # ── 목록에서 지우기 (§5.24 D18 — 명함 OCR 관리 [삭제] 와 같은 길) ──
     def delete_cards(self, cards=None, ask: bool = True) -> int:
         cards = cards if cards is not None else (self.selected_cards() or ([self._card] if self._card else []))
         if not cards:

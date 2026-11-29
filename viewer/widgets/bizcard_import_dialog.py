@@ -1,4 +1,4 @@
-"""명함 읽기 — 확인 표 창 (명함 SOT §5.10, P2 · D10·D11·D12 · §5.11 위치 지정·배우기, 261117-9).
+"""명함 OCR 관리 — 확인 표 창 (명함 SOT §5.10, P2 · D10·D11·D12 · §5.11 위치 지정·배우기, 261117-9).
 
 왼쪽 표(이름·회사 후보 풀다운 + 직접 입력), 오른쪽 고른 명함 크게. 인식은 배경(`ImportWorker`), 고친 값은
 그때마다 `recog` 캐시에. [적용] 은 정리 폴더에 새 JPG(원본 그대로) — 배경 진행창(`_run_merge_job`).
@@ -200,7 +200,7 @@ def _first(phones, kinds):
 
 
 def trash_paths(parent, mw, targets) -> set:
-    """명함 지우기의 파일 쪽 — 한 길(261117-19 §5.20, 261117-4·-6 공용 — 책갈피창 `_trash_files` 와 같은 꼴). 명함 읽기 [삭제]·
+    """명함 지우기의 파일 쪽 — 한 길(261117-19 §5.20, 261117-4·-6 공용 — 책갈피창 `_trash_files` 와 같은 꼴). 명함 OCR 관리 [삭제]·
     명함찾기 목록 지우기(§5.24 D18)가 함께 쓴다. 열린 PDF 는 먼저 놓고 → 앱 `_trash_bg`(배경·`pathutil.trash_when_free` —
     잠깐 잡히면 다시) → 지운 것은 `fileOpCompleted(경로, "")`, 놓았는데 못 지운 것은 `(경로, 경로)`. 못 지운 것은 공용 문구로 알린다.
     반환 = 못 지운 경로들."""
@@ -305,7 +305,7 @@ class BizcardImportDialog(QDialog):
         self.btn_new.setToolTip(tr("폴더를 다시 훑어 창을 연 뒤에 넣은 명함 그림만 표 끝에 더하고 읽습니다"))
         self.btn_new.clicked.connect(lambda _c=False: self.read_new())
         top.addWidget(self.btn_new)
-        self.btn_manual = QPushButton(tr("새 명단 입력"))   # [새 명함 읽기] 오른쪽(명함찾기 SOT §5.24.1 '새 명함 입력', 261120-15)
+        self.btn_manual = QPushButton(tr("새 명단 입력"))   # [새 명함 읽기] 오른쪽(명함찾기 SOT §5.24.1 '새 명단 입력', 261120-15)
         self.btn_manual.setToolTip(tr("새 명함이나 새 인물 정보를 손으로 넣습니다 — 명함 그림·인물 사진도 함께"))
         self.btn_manual.clicked.connect(lambda _c=False: self.new_manual())
         top.addWidget(self.btn_manual)
@@ -1679,7 +1679,7 @@ class BizcardImportDialog(QDialog):
         return dlg
 
     def _after_manual(self, dlg):
-        if getattr(dlg, "read_files", None):           # 261120-31: [사진에서 읽기] — 이 창에서 읽어 확인
+        if getattr(dlg, "read_files", None):           # 261120-31: [명함 사진으로 입력] — 이 창에서 읽어 확인
             self.read_sent(dlg.read_files)
             return
         if not getattr(dlg, "new_id", 0):

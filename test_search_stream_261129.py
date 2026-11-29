@@ -12,6 +12,7 @@
   F  새 검색은 앞 검색을 멈춘다 — 목록엔 새 검색 결과만
   G~I 261129-13(SOT 점검): '-' 낱말뿐 검색도 앞 검색을 멈춘다 · 범위를 모르는 검색(SearchWorker)의 늦은 결과가 새 결과를 덮지 않는다 ·
      앞 검색의 오류가 지금 검색 결과를 버리지 않는다
+  J  261129-16(§4.1): 틀린 정규식이면 결과 목록을 비운다(앞 검색이 붙이다 만 결과를 남기지 않는다)
 수정 전 코드는 search_files·row_lo 가 없고 묶음 없이 끝에 한 번에 그려 실패한다.
 """
 import os, sys, time, tempfile, shutil, random, faulthandler
@@ -274,6 +275,18 @@ try:
     chk(any(e[0] == "finish" for e in log) and rows and all("beta" in r for r in rows),
         "I 앞 검색의 오류가 지금 검색 결과를 버리지 않는다", "%s / %s" % (rows[:3], log))
     PdfIndex.search_files = _orig_sf
+
+    # J 261129-16(§4.1 '잘못된 정규식', 지휘 결정 '비움'): 틀린 정규식이면 앞 검색 결과를 남기지 않고 목록을 비운다
+    log.clear()
+    sb.btn_regex.setChecked(True)
+    sb.edit.setText("alpha"); sb._emit_search()
+    wait(lambda: any(e[0] == "finish" for e in log))
+    had = bool(result_rows())
+    sb.edit.setText("al(pha"); sb._emit_search()
+    QTest.qWait(500)
+    chk(had and not result_rows(),
+        "J 틀린 정규식이면 결과 목록을 비운다", "%s / 앞 결과 %s" % (result_rows()[:3], had))
+    sb.btn_regex.setChecked(False)
     mw.close()
 except SystemExit as e:
     print("멈춤 -", e)

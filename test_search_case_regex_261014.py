@@ -128,7 +128,9 @@ try:
     # ── D. 틀린 정규식 ─────────────────────────────────────────────
     mw._last_results = "untouched"
     sb.edit.setText("(abc"); sb._emit_search(); spin(5)
-    chk(mw._last_results == "untouched" and "d33" in sb.edit.styleSheet(), "D 틀린 정규식은 검색하지 않고 검색칸을 붉게")
+    # 261129-16(검색창 SOT §4.1): 검색은 하지 않고 결과 목록은 비운다(앞 검색 결과를 남기지 않음)
+    chk(mw._last_results == [] and "d33" in sb.edit.styleSheet(), "D 틀린 정규식은 검색하지 않고 목록을 비우고 검색칸을 붉게",
+        repr(mw._last_results)[:80])
     sb.set_mode(False, False)
     search("asphalt")
     chk(sb.edit.styleSheet() == "", "D 고치면 붉은 표시가 사라진다")

@@ -8728,6 +8728,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             try:
                 _re.compile(query)
             except _re.error as e:
+                self._on_search_finished(query, [])      # 261129-16(검색창 SOT §4.1): 앞 검색 결과를 남기지 않고 비운다('-' 낱말뿐과 같이)
+                self.main_view.set_query("")
                 self.search_bar.set_invalid(str(e))
                 self.status.showMessage(tr('정규식이 틀렸습니다: {e}').format(e=e), 8000)
                 return

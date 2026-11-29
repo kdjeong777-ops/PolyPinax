@@ -209,6 +209,11 @@ def fail_text(res) -> str:
     parts = [tr(WHY_LABELS[k]).format(n=why[k]) for k in WHY_LABELS if why.get(k)]
     if parts:
         msg += "\n" + tr("까닭: {list}").format(list=" · ".join(parts))
+    det = res.get("details") or {}
+    if det:                                                   # 구체 꼴(HTTP 코드·구글 reason, 261129-29 — '그 밖' 만으로는 알 수 없었다)
+        msg += "\n" + tr("자세히: {list}").format(list=" · ".join("%s %d" % (k, v) for k, v in sorted(det.items())))
+    if res.get("held"):
+        msg += "\n" + tr("같은 사진이 거듭 거절된 {n}명은 보류했습니다 — 다음 싱크 미리보기 아래 '보류' 에 체크 없이 보이고, 확인할 싱크 수에서 뺍니다.").format(n=res["held"])
     if why.get("quota"):                                      # 2단계가 멈춤 — 대기열 그대로, 다음에 열 때 이어서(261120-71)
         msg += "\n" + tr("구글 드라이브 공간을 비운 뒤 명함찾기를 다시 열면 남은 사진·명함 그림을 이어서 올립니다.")
     elif res.get("left", 0) > 0:
@@ -332,11 +337,12 @@ class GSyncDialog(QDialog):
         self.rows, self.people = rows, people
         self.tree.clear()
         cnt = G.counts(rows)
-        for kind in G.KINDS + ("link",):
-            items = [r for r in rows if r["kind"] == kind]
+        groups = [(tr(KIND_LABELS[k]), [r for r in rows if r["kind"] == k and not r.get("hold")]) for k in G.KINDS + ("link",)]
+        groups.append((tr("보류 — 구글이 거듭 받지 않음(체크하면 다시 해 봄)"), [r for r in rows if r.get("hold")]))   # 자동 보류(261129-29)
+        for label, items in groups:
             if not items:
                 continue
-            top = QTreeWidgetItem([tr(KIND_LABELS[kind]) + "  (%d)" % len(items)])
+            top = QTreeWidgetItem([label + "  (%d)" % len(items)])
             top.setFlags(top.flags() | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsAutoTristate)
             for r in items:
                 txt = r.get("name") or tr("(이름 없음)")
@@ -379,6 +385,8 @@ class GSyncDialog(QDialog):
                     txt += "  — " + tr("지난번 못 올림")
                 if r.get("last_why") in LAST_WHY:                 # 지난 실패 까닭(한 번이라도, 261129-27)
                     txt += "  — " + tr("지난번 실패: {why}").format(why=tr(LAST_WHY[r["last_why"]]))
+                    if r.get("last_err"):                         # 구체 꼴 — HTTP 코드·구글 reason(값 없음, 261129-29)
+                        txt += " (" + r["last_err"] + ")"
                 it = QTreeWidgetItem([txt])
                 it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 it.setCheckState(0, Qt.CheckState.Checked if G.row_default(r) else Qt.CheckState.Unchecked)

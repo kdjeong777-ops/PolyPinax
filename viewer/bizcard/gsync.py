@@ -26,6 +26,8 @@ BATCH = 200                                     # 일괄 만들기·고치기 �
 MEDIA_TRIES = 3                                 # 2단계 한 줄이 이만큼 실패하면 대기열에서 빼 '지난번 못 올림'
 FAILED_KEY = "gsync_failed"                     # meta — 지난 [적용] 에서 못 올린 사진·드라이브 줄 '갈래|명함 id|면'(§5.29 '못 올렸을 때')
 MEDIA_WHY_KEY = "gsync_media_why"               # meta — 2단계 줄마다 마지막 실패 까닭 {'갈래|명함 id|면': quota·auth·limit·net·other}(값 없음, 261129-27)
+MEDIA_ERR_KEY = "gsync_media_err"               # meta — 2단계 줄마다 마지막 실패 꼴 {'갈래|명함 id|면': 'HTTP 400 · INVALID_ARGUMENT'·예외 이름}(값 없음, 261129-29)
+HOLD_KEY = "gsync_hold"                         # meta — 같은 그림이 MEDIA_TRIES 번 거절돼 자동 보류한 줄 {'갈래|명함 id|면': 그림 지문}(261129-29)
 PHOTO_KEEP = "k:"                               # 연락처 사진 '이대로 둠' 지문 머리 — 그 인물 사진이 바뀌기 전엔 다시 묻지 않음(261129-27)
 MEMO_LINK_BACK, MEMO_LINK_PHOTO = "명함 뒷면", "인물 사진 {n}"   # 메모 끝 링크 줄 머리 — 데이터라 번역하지 않음(§5.29 '드라이브')
 DRIVE_FOLDER_DEFAULT = "PolyCardex 명함"
@@ -94,7 +96,7 @@ def auto_sync(store, api, folder: str = "", photos: bool = False, drive: bool = 
     skip_ids() = 적용 직전 지금 고치는 중인 명함 id 들 — 그 명함 줄은 확인할 것으로(저장이 받은 값을 덮지 않게, 261128-37)."""
     if not links(store):
         rows0 = plan(store, api.list_people(), folder, photos=photos, drive=drive)
-        return {"done": 0, "failed": 0, "pending": len(rows0), "skipped": 0, "queued": 0, "reasons": {}, "first": True}
+        return {"done": 0, "failed": 0, "pending": len([r for r in rows0 if not r.get("hold")]), "skipped": 0, "queued": 0, "reasons": {}, "first": True}
     people = api.list_people()
     tags = bool(label_tags(store) or store.meta_get(META_LABEL_GROUPS, {}))
     try:
@@ -105,7 +107,7 @@ def auto_sync(store, api, folder: str = "", photos: bool = False, drive: bool = 
         groups = None
     rows = plan(store, people, folder, photos=photos, drive=drive, groups=groups, tag_labels=tags)
     auto, pend = auto_rows(rows)
-    out = {"done": 0, "failed": 0, "pending": len(pend), "skipped": 0, "queued": 0, "reasons": {}}
+    out = {"done": 0, "failed": 0, "pending": len([r for r in pend if not r.get("hold")]), "skipped": 0, "queued": 0, "reasons": {}}   # 보류는 세지 않음(261129-29)
     if not auto:
         return out
     fresh = api.list_people()
@@ -1000,11 +1002,18 @@ def plan(store, people: list, folder: str = "", photos: bool = False, drive: boo
     rows = [r for r in rows if _fail_key(r) not in queued]   # 대기열에서 올리는 중 — 다시 내지 않음(§5.29 '단계')
     failed = set(store.meta_get(FAILED_KEY, []) or [])
     last_why = store.meta_get(MEDIA_WHY_KEY, {}) or {}
+    last_err = store.meta_get(MEDIA_ERR_KEY, {}) or {}
+    hold = store.meta_get(HOLD_KEY, {}) or {}
     for r in rows:                                           # 지난번 못 올린 것 — '(지난번 못 올림)', 체크된 채(§5.29 '못 올렸을 때')
         if _fail_key(r) in failed:
             r["retry"] = True
         if _fail_key(r) in last_why:                         # 지난 실패 까닭(한 번이라도, 261129-27)
             r["last_why"] = last_why[_fail_key(r)]
+        if _fail_key(r) in last_err:                         # 구체 꼴(HTTP 코드·구글 reason, 261129-29)
+            r["last_err"] = last_err[_fail_key(r)]
+        hk = hold.get(_fail_key(r))
+        if hk and r.get("path") and _sig(r["path"]) == hk:   # 같은 그림이 거듭 거절 — 보류(처음 꺼짐·확인할 수에서 뺌, 그림이 바뀌면 풀림, 261129-29)
+            r["hold"], r["default_on"] = True, False
     order = {k: i for i, k in enumerate(KINDS + ("link",))}
     rows.sort(key=lambda r: (order.get(r["kind"], 99), r.get("name") or ""))
     return rows
@@ -1131,6 +1140,17 @@ def _why(e) -> str:
     if st == 0:
         return "net"
     return "other"
+
+
+def _detail(e) -> str:
+    """실패 꼴 — 'HTTP <코드> · <구글 reason>' 또는 예외 이름(값·토큰·경로는 싣지 않는다, 261129-29 — '그 밖' 으로 뭉뚱그리던 것)."""
+    st, rs = getattr(e, "status", None), (getattr(e, "reason", "") or "")
+    if st:
+        return ("HTTP %d · %s" % (st, rs)) if rs else ("HTTP %d" % st)
+    from viewer.bizcard.gsync_api import ApiError
+    if isinstance(e, ApiError):
+        return (str(e) or "ApiError")[:40]                   # 네트워크 — 예외 이름만 담겨 있다
+    return type(e).__name__
 
 
 def _shrunk(path) -> str:
@@ -1506,6 +1526,7 @@ def run_media(store, api, folder: str = "", drive_folder: str = DRIVE_FOLDER_DEF
     claimed = set()                                          # 이번에 쓴 파일 id — 이름이 같은 다른 면(앞면·인물 사진)이 가져가지 않게
     fails = set(store.meta_get(FAILED_KEY, []) or [])
     count = 0
+    seen_fail, details, held_new = set(), {}, set()
     while True:
         q = list(store.meta_get(QUEUE_KEY, []) or [])
         if not q:
@@ -1579,9 +1600,13 @@ def run_media(store, api, folder: str = "", drive_folder: str = DRIVE_FOLDER_DEF
                 ok.append(it)
             except Exception as e:
                 why = _why(e)
-                reasons[why] = reasons.get(why, 0) + 1
-                failed += 1
-                bad_why.append((it, why))
+                if _fail_key(it) not in seen_fail:            # 한 번의 실행에서 같은 줄을 다시 해도 한 번만 센다(2명 = 2건, 261129-29)
+                    seen_fail.add(_fail_key(it))
+                    reasons[why] = reasons.get(why, 0) + 1
+                    failed += 1
+                    det = _detail(e)
+                    details[det] = details.get(det, 0) + 1
+                bad_why.append((it, why, _detail(e)))
                 if it["kind"] == DRIVE_UP and why == "quota":
                     quota = True
                     break
@@ -1603,11 +1628,17 @@ def run_media(store, api, folder: str = "", drive_folder: str = DRIVE_FOLDER_DEF
         done += len(ok)
         drop = {_fail_key(x) for x in ok}
         lw = dict(store.meta_get(MEDIA_WHY_KEY, {}) or {})
+        le = dict(store.meta_get(MEDIA_ERR_KEY, {}) or {})
+        hd = dict(store.meta_get(HOLD_KEY, {}) or {})
         for x in ok:
             lw.pop(_fail_key(x), None)
-        for x, w in bad_why:
+            le.pop(_fail_key(x), None)
+            hd.pop(_fail_key(x), None)                            # 올렸다 — 보류 풂
+        for x, w, d in bad_why:
             lw[_fail_key(x)] = w
+            le[_fail_key(x)] = d
         store.meta_set(MEDIA_WHY_KEY, lw)
+        store.meta_set(MEDIA_ERR_KEY, le)
         nq = []
         for x in list(store.meta_get(QUEUE_KEY, []) or []):
             key = _fail_key(x)
@@ -1618,12 +1649,16 @@ def run_media(store, api, folder: str = "", drive_folder: str = DRIVE_FOLDER_DEF
                 x = dict(x, tries=int(x.get("tries") or 0) + 1)
                 if x["tries"] >= MEDIA_TRIES:                         # 세 번 — 대기열에서 빼 '지난번 못 올림'
                     fails.add(key)
+                    if x.get("path") and os.path.exists(x["path"]):   # 같은 그림 — 자동 보류(261129-29 사용자 결정 '자동 보류')
+                        hd[key] = _sig(x["path"])
+                        held_new.add(x["card_id"])
                     continue
             nq.append(x)
         if bad and not quota and all(_fail_key(x) in {_fail_key(b) for b in bad} for x in nq if x["card_id"] == cid):
             nq = [x for x in nq if x["card_id"] != cid] + [x for x in nq if x["card_id"] == cid]   # 실패한 사람은 뒤로(다음 사람부터)
         store.meta_set(QUEUE_KEY, nq)
         store.meta_set(FAILED_KEY, sorted(fails))
+        store.meta_set(HOLD_KEY, hd)
         store.con.commit()
         count += len(mine)
         if progress is not None:
@@ -1633,7 +1668,7 @@ def run_media(store, api, folder: str = "", drive_folder: str = DRIVE_FOLDER_DEF
             break
         if bad and all(x["card_id"] == cid for x in nq) and nq:
             break                                                     # 남은 것이 이 사람의 실패뿐 — 이번엔 여기까지
-    return {"done": done, "failed": failed, "reasons": reasons, "left": media_left(store), "stopped": stopped}
+    return {"done": done, "failed": failed, "reasons": reasons, "details": details, "held": len(held_new), "left": media_left(store), "stopped": stopped}
 
 
 def photo_keep(store, card_id: int, path: str) -> None:
@@ -1645,9 +1680,10 @@ def photo_keep(store, card_id: int, path: str) -> None:
     _link_put(store, card_id, lk["rn"], "", photo_sig=PHOTO_KEEP + _sig(path), synced=lk.get("synced") or 0.0)
     key = "%s|%s|" % (PHOTO_UP, card_id)
     store.meta_set(FAILED_KEY, [k for k in (store.meta_get(FAILED_KEY, []) or []) if k != key])
-    lw = dict(store.meta_get(MEDIA_WHY_KEY, {}) or {})
-    lw.pop(key, None)
-    store.meta_set(MEDIA_WHY_KEY, lw)
+    for mk in (MEDIA_WHY_KEY, MEDIA_ERR_KEY, HOLD_KEY):
+        d = dict(store.meta_get(mk, {}) or {})
+        d.pop(key, None)
+        store.meta_set(mk, d)
     store.con.commit()
 
 

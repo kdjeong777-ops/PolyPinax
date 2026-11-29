@@ -25,7 +25,7 @@ PHOTO_MAX_PX = 720                              # 연락처 사진도 줄여서 
 BATCH = 200                                     # 일괄 만들기·고치기 한 요청의 사람 수(People API 상한)
 MEDIA_TRIES = 3                                 # 2단계 한 줄이 이만큼 실패하면 대기열에서 빼 '지난번 못 올림'
 FAILED_KEY = "gsync_failed"                     # meta — 지난 [적용] 에서 못 올린 사진·드라이브 줄 '갈래|명함 id|면'(§5.29 '못 올렸을 때')
-MEDIA_WHY_KEY = "gsync_media_why"               # meta — 2단계 줄마다 마지막 실패 까닭 {'갈래|명함 id|면': quota·auth·limit·net·other}(값 없음, 261129-27)
+MEDIA_WHY_KEY = "gsync_media_why"               # meta — 2단계 줄마다 마지막 실패 까닭 {'갈래|명함 id|면': quota·auth·limit·net·other·local}(값 없음, 261129-27·-30)
 MEDIA_ERR_KEY = "gsync_media_err"               # meta — 2단계 줄마다 마지막 실패 꼴 {'갈래|명함 id|면': 'HTTP 400 · INVALID_ARGUMENT'·예외 이름}(값 없음, 261129-29)
 HOLD_KEY = "gsync_hold"                         # meta — 같은 그림이 MEDIA_TRIES 번 거절돼 자동 보류한 줄 {'갈래|명함 id|면': 그림 지문}(261129-29)
 PHOTO_KEEP = "k:"                               # 연락처 사진 '이대로 둠' 지문 머리 — 그 인물 사진이 바뀌기 전엔 다시 묻지 않음(261129-27)
@@ -1628,6 +1628,8 @@ def run_media(store, api, folder: str = "", drive_folder: str = DRIVE_FOLDER_DEF
                 why = _why(e)
                 reasons[why] = reasons.get(why, 0) + 1
                 failed += 1
+                det = _detail(e)                              # 링크 넣기 실패도 '자세히' 에(261129-33)
+                details[det] = details.get(det, 0) + 1
         _link_put(store, cid, rn, "", drive=dr)
         done += len(ok)
         drop = {_fail_key(x) for x in ok}

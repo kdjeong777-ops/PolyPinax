@@ -9233,6 +9233,11 @@ msgstr "First Google Contacts sync — {n} items to review; choose and apply the
 msgid "구글 주소록 싱크: {n}건 받음"
 msgstr "Google Contacts sync: {n} received"
 
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "글 자료 {n}건을 적용했습니다 — 사진·명함 그림은 다음에 열 때 이어서 올립니다."
+msgstr "Applied {n} text items — photos and card images will continue uploading the next time this opens."
+
 # | 다른 PC 에서 ≡ 메뉴 '주소록 ▸ 명함 자료 불러오기(zip)' 로 엽니다(구글은 그 PC 에서 다시 연결)."
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format

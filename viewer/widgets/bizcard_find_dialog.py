@@ -1769,6 +1769,8 @@ class BizcardFindDialog(QDialog):
             self.start_media()
             if self.media_busy:
                 self.lbl_media.setText(tr("글 자료 {n}건 적용 · 구글에 사진 올리는 중…").format(n=res.get("done", 0)))
+            else:                                               # 사진 단계가 시작하지 못함(연결 끊김 등) — 1단계 결과를 지금(261129-33)
+                self._report_stage1()
 
     # ── 시작 때 자동 싱크(§5.29 '시작 때 자동 싱크', 261128-36) ──
     def _startup_sync(self):
@@ -1879,14 +1881,30 @@ class BizcardFindDialog(QDialog):
     def _media_progress(self, i, n):
         self.lbl_media.setText(tr("구글에 사진 올리는 중 {i}/{n}").format(i=i, n=n))
 
+    def _report_stage1(self):
+        """[적용] 1단계 결과를 2단계와 합치지 못할 때 따로 — 실패면 경고, 아니면 아래 줄(남은 사진은 다음에 이어서). 기억은 비운다(261129-33)."""
+        from viewer.widgets.bizcard_gsync_dialog import fail_text
+        s1, self._gs_stage1 = getattr(self, "_gs_stage1", None), None
+        if not s1:
+            return
+        if s1.get("failed"):
+            QMessageBox.warning(self, tr("구글 주소록과 싱크"), fail_text(s1))
+        else:
+            self.lbl_media.setText(tr("글 자료 {n}건을 적용했습니다 — 사진·명함 그림은 다음에 열 때 이어서 올립니다.").format(n=s1.get("done", 0)))
+            self.lbl_media.setVisible(True)
+
     def _media_done(self, res):
         from viewer.widgets.bizcard_gsync_dialog import fail_text
         self.media_busy, self._media_worker = False, None
         pend, self._pending_import = getattr(self, "_pending_import", None), None
-        if pend is not None:                               # 불러오기가 기다리던 중 — 알림 없이 바로 이어서(261120-78)
+        if pend is not None:                               # 불러오기가 기다리던 중 — 2단계 알림 없이 바로 이어서(261120-78)
             self.lbl_media.setVisible(False)
             self.btn_media_stop.setVisible(False)
             QTimer.singleShot(0, pend)
+            s1 = getattr(self, "_gs_stage1", None)          # 1단계 실패는 알리고 기억을 비운다(다음 2단계 결과에 섞이지 않게, 261129-33)
+            self._gs_stage1 = None
+            if s1 and s1.get("failed"):
+                QMessageBox.warning(self, tr("구글 주소록과 싱크"), fail_text(s1))
             return
         self.lbl_media.setVisible(False)
         self.btn_media_stop.setVisible(False)

@@ -6682,7 +6682,7 @@ class MainView(QWidget):
 
         반환 {'compact', 'ex', 'ey', 'grips': {이름: (lx, ly, (x0, y0, x1, y1))}, 'rot': (lx, ly)}.
         보통: 꼭짓점·변 가운데 8개, 누르는 영역은 그 점 ±8.
-        작은 표식: 모서리 = 밖 테두리(3px 밖) 꼭짓점의 꺾쇠, 누르는 영역은 개체 꼭짓점에서 바깥쪽 16px·안쪽 2px.
+        작은 표식: 모서리 = 밖 테두리(3px 밖) 꼭짓점의 꺾쇠, 누르는 영역은 개체 꼭짓점에서 바깥쪽 14px·안쪽 2px(한 변 16px).
         변 손잡이는 그 변이 SEL_SIDE_MIN_PX 이상일 때만, 개체 밖에 붙인다."""
         cx, cy, hw, hh, rot = geom
         H = self.SEL_HIT_PX

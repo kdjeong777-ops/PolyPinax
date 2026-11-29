@@ -1765,7 +1765,10 @@ class BizcardFindDialog(QDialog):
             self.delete_cards(gone, ask=False)
         self.refresh()
         if res.get("queued"):
+            self._gs_stage1 = res                               # 1단계 결과 — 2단계 끝 알림에 합친다(알림 한 번)
             self.start_media()
+            if self.media_busy:
+                self.lbl_media.setText(tr("글 자료 {n}건 적용 · 구글에 사진 올리는 중…").format(n=res.get("done", 0)))
 
     # ── 시작 때 자동 싱크(§5.29 '시작 때 자동 싱크', 261128-36) ──
     def _startup_sync(self):
@@ -1890,8 +1893,19 @@ class BizcardFindDialog(QDialog):
         if self.btn_sync_pending.isVisible() and getattr(self, "_auto_msg", ""):   # 자동 싱크가 남긴 '확인할 싱크' 글은 그대로(261128-36)
             self.lbl_media.setText(self._auto_msg)
             self.lbl_media.setVisible(True)
-        if res.get("stopped") == "quota" or (res.get("reasons") or {}):
-            QMessageBox.warning(self, tr("구글 주소록과 싱크"), fail_text(res))
+        s1, self._gs_stage1 = getattr(self, "_gs_stage1", None), None   # [적용] 에서 이어진 2단계면 1단계 결과와 한 번에
+        bad2 = res.get("stopped") == "quota" or bool(res.get("reasons") or {})
+        if bad2 or (s1 and s1.get("failed")):
+            parts = []
+            if s1:
+                parts.append(fail_text(s1) if s1.get("failed") else tr("글 자료 {n}건을 적용했습니다.").format(n=s1.get("done", 0)))
+            if bad2:
+                parts.append(tr("사진·명함 그림:") + " " + fail_text(res))
+            QMessageBox.warning(self, tr("구글 주소록과 싱크"), "\n\n".join(parts))
+        elif s1:                                               # 다 됐다 — 알림 창 없이 아래 줄에 잠깐
+            self.lbl_media.setText(tr("구글 주소록 싱크 끝 — 글 자료 {n}건 · 사진·명함 그림 {m}건").format(n=s1.get("done", 0), m=res.get("done", 0)))
+            self.lbl_media.setVisible(True)
+            QTimer.singleShot(8000, lambda: self.media_busy or self.lbl_media.setVisible(False))
         if res.get("done") and not self._dirty:
             self.refresh()                                     # 링크가 누리집·메모에 들어갔다
 

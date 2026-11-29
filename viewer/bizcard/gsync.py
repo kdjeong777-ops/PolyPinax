@@ -1126,8 +1126,10 @@ def _fail_key(r) -> str:
 
 
 def _why(e) -> str:
-    """실패 까닭 갈래 — quota·auth·limit·net·other(값은 싣지 않는다)."""
+    """실패 까닭 갈래 — quota·auth·limit·net·other·local(값은 싣지 않는다). local = 구글에 보내기 전 이 PC 에서 난 예외(그림 읽기·자르기 등,
+    261129-30 — 종전엔 '그 밖' 으로 뭉뚱그려 구글이 거절한 것처럼 보였다)."""
     from viewer.bizcard.gsync_auth import AuthError
+    from viewer.bizcard.gsync_api import ApiError
     if isinstance(e, AuthError):                             # 토큰 갱신 — 서버가 거절(만료·철회)이면 auth, 닿지 못했으면 net(261128-37)
         return "net" if str(e) and not str(e).startswith("http") and str(e) not in ("not connected", "no access token") else "auth"
     st, rs = getattr(e, "status", None), (getattr(e, "reason", "") or "")
@@ -1139,6 +1141,8 @@ def _why(e) -> str:
         return "auth"
     if st == 0:
         return "net"
+    if not isinstance(e, (ApiError, AuthError)):
+        return "local"
     return "other"
 
 

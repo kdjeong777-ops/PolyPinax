@@ -195,11 +195,12 @@ KAKAO_WHY = {"google_src": tr_noop("구글에서 가져온 명함"), "google_nam
              "linked": tr_noop("예전 구글 연락처와 짝"), "same_mobile": tr_noop("같은 휴대폰이 예전 구글 연락처에"),
              "user": tr_noop("직접 정한 표시"), "off": tr_noop("설정에서 끔"), "auto": tr_noop("지난 싱크의 표시")}
 WHY_LABELS = {"quota": tr_noop("드라이브 저장 공간 부족 {n}건"), "auth": tr_noop("권한 없음 {n}건"),
-              "limit": tr_noop("구글 한도 초과 {n}건"), "net": tr_noop("연결 안 됨 {n}건"), "other": tr_noop("그 밖 {n}건")}
+              "limit": tr_noop("구글 한도 초과 {n}건"), "net": tr_noop("연결 안 됨 {n}건"), "other": tr_noop("그 밖 {n}건"),
+              "local": tr_noop("이 PC 에서 처리 못 함(그림 읽기 등) {n}건")}   # 구글에 보내기 전 실패(261129-30)
 # 연락처 사진 줄 까닭·지난 실패 까닭(§5.29 '사진'·'못 올렸을 때', 261129-27) — 값은 싣지 않는다
 PHOTO_WHY = {"none": tr_noop("구글에 연락처 사진 없음"), "profile": tr_noop("구글엔 프로필 사진만(연락처 사진 없음)")}
 LAST_WHY = {"quota": tr_noop("저장 공간 부족"), "auth": tr_noop("권한 없음"), "limit": tr_noop("구글 한도 초과"),
-            "net": tr_noop("연결 안 됨"), "other": tr_noop("구글이 받지 않음")}
+            "net": tr_noop("연결 안 됨"), "other": tr_noop("구글이 받지 않음"), "local": tr_noop("이 PC 에서 처리 못 함")}
 
 
 def fail_text(res) -> str:
@@ -455,12 +456,10 @@ class GSyncDialog(QDialog):
         self.busy = False
         self.result = res
         note = None
-        if res.get("failed"):
+        # 사진·드라이브가 대기열에 있으면 여기서는 알리지 않는다 — 명함찾기가 2단계 끝에 1·2단계 결과를 **한 번에**(사용자 보고
+        # '창이 2번 뜨는 것도 해결', 종전엔 1단계 안내 + 2단계 실패 알림 둘). 진행은 명함찾기 아래 줄에.
+        if res.get("failed") and not res.get("queued"):
             note = (QMessageBox.Icon.Warning, fail_text(res))
-        elif res.get("queued"):                               # 1단계 끝 — 사진·드라이브는 배경에서(§5.29 '단계', 261120-71)
-            note = (QMessageBox.Icon.Information, tr(
-                "글 자료 {n}건을 적용했습니다. 사진·명함 그림 {m}건은 명함찾기 아래 줄에서 이어 올립니다 — 창을 닫아도 다음에 열 때 이어서 올립니다.").format(
-                n=res.get("done", 0), m=res.get("queued", 0)))
         par = self.parentWidget()
         self.accept()                                         # 여기서 부르는 쪽의 _after_gsync → start_media
         if note is not None:

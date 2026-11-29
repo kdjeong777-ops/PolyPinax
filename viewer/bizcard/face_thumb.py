@@ -97,9 +97,9 @@ def salient_box(img) -> tuple:
     small = 128.0 / max(img.size)
     g = img.convert("L").resize((max(1, int(img.width * small)), max(1, int(img.height * small))))
     e = np.asarray(g.filter(ImageFilter.FIND_EDGES), dtype=np.float64)
-    s = max(1, int(round(side * small)))
     ii = np.pad(e.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
     H, W = e.shape
+    s = max(1, min(int(round(side * small)), H, W))   # 줄인 그림보다 크지 않게 — 반올림으로 한 칸 넘쳐 IndexError(5000×3000 등, 261129-30)
     best, bx, by = -1.0, 0, 0
     for yy in range(0, max(1, H - s + 1)):
         for xx in range(0, max(1, W - s + 1)):

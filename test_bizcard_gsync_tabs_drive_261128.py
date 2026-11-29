@@ -509,7 +509,10 @@ try:
     nb = getattr(fd, "_gsync_notice", None)
     chk(seen["started"] and not seen["started"]["modal_open"] and seen["modal"] == 0,
         "G [적용] 뒤 [확인] 을 누르지 않아도 사진 단계가 곧바로 시작(모달 알림 없음)", str(seen))
-    chk(nb is not None and nb.isVisible() and not nb.isModal(), "G 결과 알림은 비모달로 떠 있음(사람이 닫을 때까지)")
+    boxes = [w for w in QApplication.topLevelWidgets() if isinstance(w, QMessageBox) and w.isVisible()]
+    # 261129-30(사용자 지시 '창이 2번 뜨는 것도 해결'): 사진 대기열이 있으면 1단계 알림 없이, 다 되면 알림 창 없이 명함찾기 아래 줄에 한 번
+    chk(nb is None and not boxes and "구글 주소록 싱크 끝" in fd.lbl_media.text(), "G 다 되면 알림 창 없이 명함찾기 아래 줄에 결과 한 번",
+        str((nb, [b.text() for b in boxes], fd.lbl_media.text())))
     st8 = S.BizcardStore(TMP / "local" / "stage.db")
     chk(api8.photos and not G.media_left(st8), "G 사진이 구글 연락처 사진으로 올라감(대기열 비움)", str((list(api8.photos), G.media_left(st8))))
     st8.close()

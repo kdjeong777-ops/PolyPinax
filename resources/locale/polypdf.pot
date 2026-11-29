@@ -9032,6 +9032,20 @@ msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
+msgid "글 자료 {n}건 적용 · 구글에 사진 올리는 중…"
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py
+msgid "사진·명함 그림:"
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "구글 주소록 싱크 끝 — 글 자료 {n}건 · 사진·명함 그림 {m}건"
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
 msgid "내보내지 못했습니다({err})."
 msgstr ""
 
@@ -9117,6 +9131,11 @@ msgstr ""
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
 msgid "확인할 싱크 {n}건(구글로 올리기·지움 등)"
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "글 자료 {n}건을 적용했습니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
@@ -9280,6 +9299,11 @@ msgid "그 밖 {n}건"
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "이 PC 에서 처리 못 함(그림 읽기 등) {n}건"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
 msgid "구글에 연락처 사진 없음"
 msgstr ""
 
@@ -9306,6 +9330,10 @@ msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
 msgid "구글이 받지 않음"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "이 PC 에서 처리 못 함"
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
@@ -9425,11 +9453,6 @@ msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
 msgid "라벨 만듦"
-msgstr ""
-
-#: viewer/widgets/bizcard_gsync_dialog.py
-#, python-brace-format
-msgid "글 자료 {n}건을 적용했습니다. 사진·명함 그림 {m}건은 명함찾기 아래 줄에서 이어 올립니다 — 창을 닫아도 다음에 열 때 이어서 올립니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py

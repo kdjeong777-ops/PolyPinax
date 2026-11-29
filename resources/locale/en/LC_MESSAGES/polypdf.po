@@ -9295,6 +9295,20 @@ msgstr "{n} card(s) have the same mobile number or email — this may be the sam
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
+msgid "글 자료 {n}건 적용 · 구글에 사진 올리는 중…"
+msgstr "Applied {n} text items · uploading photos to Google…"
+
+#: viewer/widgets/bizcard_find_dialog.py
+msgid "사진·명함 그림:"
+msgstr "Photos and card images:"
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "구글 주소록 싱크 끝 — 글 자료 {n}건 · 사진·명함 그림 {m}건"
+msgstr "Google Contacts sync done — {n} text items · {m} photos and card images"
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
 msgid "내보내지 못했습니다({err})."
 msgstr "Could not export ({err})."
 
@@ -9382,6 +9396,11 @@ msgstr "Read {n} contacts — all will be added as cards without images, then yo
 #, python-brace-format
 msgid "확인할 싱크 {n}건(구글로 올리기·지움 등)"
 msgstr "{n} sync items to review (uploads to Google, deletions, etc.)"
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "글 자료 {n}건을 적용했습니다."
+msgstr "Applied {n} text items."
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
@@ -9544,6 +9563,11 @@ msgid "그 밖 {n}건"
 msgstr "Other: {n}"
 
 #: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "이 PC 에서 처리 못 함(그림 읽기 등) {n}건"
+msgstr "Couldn't process on this PC (reading the image, etc.): {n}"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
 msgid "구글에 연락처 사진 없음"
 msgstr "no contact photo in Google"
 
@@ -9571,6 +9595,10 @@ msgstr "Not connected"
 #: viewer/widgets/bizcard_gsync_dialog.py
 msgid "구글이 받지 않음"
 msgstr "rejected by Google"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "이 PC 에서 처리 못 함"
+msgstr "couldn't process on this PC"
 
 #: viewer/widgets/bizcard_gsync_dialog.py
 #, python-brace-format
@@ -9691,11 +9719,6 @@ msgstr "adds #"
 #: viewer/widgets/bizcard_gsync_dialog.py
 msgid "라벨 만듦"
 msgstr "create label"
-
-#: viewer/widgets/bizcard_gsync_dialog.py
-#, python-brace-format
-msgid "글 자료 {n}건을 적용했습니다. 사진·명함 그림 {m}건은 명함찾기 아래 줄에서 이어 올립니다 — 창을 닫아도 다음에 열 때 이어서 올립니다."
-msgstr "Applied {n} text changes. {m} photos and card images are now uploading (shown at the bottom of Find Business Card) — if you close it, uploading continues the next time it opens."
 
 #: viewer/widgets/bizcard_gsync_dialog.py
 #, python-brace-format
@@ -20285,4 +20308,7 @@ msgstr "Getting Started"
 
 #~ msgid "명함 {n}장의 원본 그림·PDF 를 휴지통으로 보냅니다(대표만 남김). 변경 기록에 남아 칸 값은 되살릴 수 있습니다."
 #~ msgstr "Sends the original images/PDFs of {n} cards to the Recycle Bin (only the main card stays). The field values are kept in the change history and can be restored."
+
+#~ msgid "글 자료 {n}건을 적용했습니다. 사진·명함 그림 {m}건은 명함찾기 아래 줄에서 이어 올립니다 — 창을 닫아도 다음에 열 때 이어서 올립니다."
+#~ msgstr "Applied {n} text changes. {m} photos and card images are now uploading (shown at the bottom of Find Business Card) — if you close it, uploading continues the next time it opens."
 

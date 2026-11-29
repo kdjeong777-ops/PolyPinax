@@ -590,7 +590,7 @@ def checks(ui: bool, only=None, jobs=None) -> int:
         tests = [t for t in tests if any(k in t.name for k in keys)]
     fails, flaky, t0, durs = [], [], time.perf_counter(), {}
     runs, since = [], time.strftime("%Y-%m-%d %H:%M:%S")
-    env = dict(os.environ, PYTHONUNBUFFERED="1")    # 걸렸을 때 로그에 어디까지 갔는지 남게
+    env = dict(os.environ, PYTHONUNBUFFERED="1")    # ※ 검사는 `-I` 로 띄워 이 값을 보지 않는다 — 줄 비우기·faulthandler 는 check_boot.py 가 한다(261129-32)
     jobs = max(1, int(jobs or CHECK_JOBS))
     overlap.keep_awake()                              # 261113-7(릴리스 SOT §4.3 의 4): 검사 동안 절전 막기 — 절전에 걸친 검사가 944초로 적혔다
     watch = overlap.Watch().start()                   # 261113-7: 다른 무거운 작업이 겹쳤나(전체 시간이 25 → 48분으로 흔들림) — 적기만, 판정은 종료 코드

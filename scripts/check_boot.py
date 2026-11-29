@@ -10,8 +10,13 @@
 2. **검사마다 따로 쓰는 설정 폴더** — Qt 시험 모드를 켜고 앱 이름을 `polypdf_chk_<검사>_<pid>` 로 먼저 정한다.
    이름을 정하지 않는 검사(56개)는 모두 기본 이름(`python`)의 같은 폴더를 써서, 병렬로 돌리면 설정·색인이 겹친다.
    검사가 스스로 이름·시험 모드를 정하면 그것이 이긴다(뒤에 부르므로). 폴더 지우기는 실행기가 한다(`CHK_PREFIX`).
+3. **죽어도 로그가 남게** (261129-32) — 실행기는 `-I`(격리: 사용자 site-packages·`PYTHON*` 환경 변수를 보지 않음)로 띄우므로
+   `PYTHONUNBUFFERED` 가 **무시된다** — 출력이 파일 버퍼에 남아, 검사가 접근 위반으로 죽으면 로그가 통째로 비었다(261129-31 에서
+   어디서 죽었는지 몰랐음). 그래서 여기서 stdout·stderr 를 **줄마다 비우고**(검사가 `reconfigure(encoding=…)` 만 해도 그대로)
+   `faulthandler` 를 켜 죽은 자리의 파이썬 스택(모든 스레드)이 로그에 남게 한다. `-I` 는 그대로 둔다(격리가 목적).
 """
 import ctypes
+import faulthandler
 import os
 import runpy
 import sys
@@ -37,8 +42,12 @@ def _hard_exit(code=0):
 
 def main():
     try:
-        sys.stdout.reconfigure(encoding="utf-8")         # 검사 작성 SOT §14.7.2-21 — 한글·'—' 를 찍는 scripts
-        sys.stderr.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)   # 검사 작성 SOT §14.7.2-21 — 한글·'—' / 줄마다 비움(위 3)
+        sys.stderr.reconfigure(encoding="utf-8", line_buffering=True)
+    except Exception:
+        pass
+    try:
+        faulthandler.enable(file=sys.stderr, all_threads=True)          # 접근 위반 때 스택을 로그로(위 3)
     except Exception:
         pass
     if len(sys.argv) < 2:

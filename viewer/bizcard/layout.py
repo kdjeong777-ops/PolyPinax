@@ -122,8 +122,50 @@ def stroke(m) -> float:
     return 2.0 * tot / n0 + 1.0
 
 
-def leaves(im) -> list:
-    """그림(PIL) → 잎 목록 {y0, y1, x0, x1(그림 비율), h(높이 비율), sw(획 굵기 px)}. 바탕·그림 덩이는 뺀다."""
+SIZE_SPLIT = 0.8         # 한 잎 안 글자 높이가 가장 큰 글자의 이 배 미만이면 '작은 글자'(직위·직책) — 261129-19
+GLYPH_GAP = 0.25         # 글자 하나로 잇는 세로 띠 틈(잎 높이 비율) — 한글 자모 사이 틈은 잇는다
+BIG_MIN, BIG_MAX = 2, 4  # 큰 글자 무리가 이 수일 때만(성명 2~4자)
+SW_SAME = 1.35           # 큰 글자끼리 획 굵기 비 상한(같은 굵기)
+
+
+def glyphs(m) -> list:
+    """잎 칠(True) → 글자 덩이 [(x0, x1, y0, y1)] 왼쪽부터 — 세로 띠를 틈 `GLYPH_GAP` 아래로 잇는다."""
+    np = _np()
+    H = m.shape[0]
+    cols = m.any(0)
+    segs = _runs(cols.astype(int), max(1, int(GLYPH_GAP * H)))
+    out = []
+    for a, b in segs:
+        rows = np.nonzero(m[:, a:b].any(1))[0]
+        if len(rows):
+            out.append((a, b, int(rows[0]), int(rows[-1]) + 1))
+    return out
+
+
+def big_span(m):
+    """잎 안에 작은 글자(직위·직책)와 큰 글자가 함께 있으면 큰 글자 무리의 가로 자리 (x0, x1) 픽셀, 아니면 None(261129-19,
+    사용자 지시 '직책이 붙어서 있을 경우 글자 크기를 비교하여 … 같은 글자 크기와 두께'). 큰 글자는 2~4개·한쪽에 이어져 있고
+    (작은 글자가 사이에 끼지 않음) 높이·획 굵기가 서로 비슷해야 한다."""
+    g = glyphs(m)
+    if len(g) < BIG_MIN + 1:
+        return None
+    hs = [y1 - y0 for _, _, y0, y1 in g]
+    hmax = max(hs)
+    big = [i for i, h in enumerate(hs) if h >= SIZE_SPLIT * hmax]
+    if not (BIG_MIN <= len(big) <= BIG_MAX) or len(big) == len(g):
+        return None
+    if big != list(range(big[0], big[-1] + 1)):
+        return None                                    # 큰 글자 사이에 작은 글자 — 한 무리가 아니다
+    sws = [stroke(m[g[i][2]:g[i][3], g[i][0]:g[i][1]]) for i in big]
+    if min(sws) <= 0 or max(sws) / min(sws) > SW_SAME:
+        return None
+    return g[big[0]][0], g[big[-1]][1]
+
+
+def leaves(im, chunks: bool = False) -> list:
+    """그림(PIL) → 잎 목록 {y0, y1, x0, x1(그림 비율), h(높이 비율), sw(획 굵기 px)}. 바탕·그림 덩이는 뺀다.
+    `chunks`: 같은 줄 잎을 이은 덩이 중 작은 글자(직위)와 큰 글자 무리가 함께인 것을 `chunk` 잎으로 덧붙인다
+    (큰 글자 무리 자리 `bx0`·`bx1`, 그림 비율 — 261129-19)."""
     ink = binarize(gray(im))
     H, W = ink.shape
     out = []
@@ -134,7 +176,53 @@ def leaves(im) -> list:
         m = ink[y0:y1, x0:x1]
         if float(m.mean()) > 0.6 or h > 0.35 * H:
             continue
-        out.append({"y0": y0 / H, "y1": y1 / H, "x0": x0 / W, "x1": x1 / W, "h": h / H, "sw": stroke(m)})
+        out.append({"y0": y0 / H, "y1": y1 / H, "x0": x0 / W, "x1": x1 / W, "h": h / H, "sw": stroke(m),
+                    "_px": (y0, y1, x0, x1)})
+    if chunks:
+        out += _row_chunks(ink, out, W, H)
+    for lf in out:
+        lf.pop("_px", None)
+    return out
+
+
+CHUNK_GAP = 1.0          # 같은 줄 잎을 한 덩이로 잇는 가로 틈(두 잎 중 큰 높이 배) — 넓게 띄운 이름·붙은 직위
+
+
+def _row_chunks(ink, lv: list, W: int, H: int) -> list:
+    """같은 줄에서 가까이 이어진 잎들(넓게 띄운 이름 글자는 xy 자르기가 낱글자 잎으로 쪼갠다)을 한 덩이로 묶어,
+    작은 글자와 큰 글자 무리가 함께면 그 덩이를 `chunk` 잎으로(큰 글자 자리 `bx0`·`bx1`) — 261129-19.
+    덩이 잎은 구획 고르기(`pick_blocks`)에 쓰지 않는다. 잎 하나 안에서 갈리는 것도 같은 길(덩이 하나)."""
+    px = sorted((lf["_px"] for lf in lv), key=lambda p: (p[0], p[2]))
+    used = [False] * len(px)
+    out = []
+    for i, a in enumerate(px):
+        if used[i]:
+            continue
+        grp = [a]
+        used[i] = True
+        changed = True
+        while changed:
+            changed = False
+            y0 = min(p[0] for p in grp); y1 = max(p[1] for p in grp)
+            x1 = max(p[3] for p in grp); x0 = min(p[2] for p in grp)
+            for j, b in enumerate(px):
+                if used[j]:
+                    continue
+                ov = min(y1, b[1]) - max(y0, b[0])
+                hh = max(y1 - y0, b[1] - b[0])
+                if ov < 0.5 * min(y1 - y0, b[1] - b[0]):
+                    continue                           # 같은 줄이 아니다
+                gap = max(b[2] - x1, x0 - b[3])
+                if gap <= CHUNK_GAP * hh:
+                    grp.append(b)
+                    used[j] = True
+                    changed = True
+        y0 = min(p[0] for p in grp); y1 = max(p[1] for p in grp)
+        x0 = min(p[2] for p in grp); x1 = max(p[3] for p in grp)
+        bs = big_span(ink[y0:y1, x0:x1])
+        if bs:
+            out.append({"y0": y0 / H, "y1": y1 / H, "x0": x0 / W, "x1": x1 / W, "h": (y1 - y0) / H, "sw": 0.0,
+                        "chunk": True, "bx0": (x0 + bs[0]) / W, "bx1": (x0 + bs[1]) / W, "_px": (y0, y1, x0, x1)})
     return out
 
 
@@ -151,7 +239,7 @@ def _wmedian(vals, ws) -> float:
 def pick_blocks(lv: list, k: int = 0) -> list:
     """다시 읽을 잎 — 카드 기준(너비로 무게 준 중앙값)보다 굵거나 큰 글 잎을 굵기비×크기비 차례로 k 개(0 = `BLOCK_TOPK`)."""
     k = k or BLOCK_TOPK
-    txt = [x for x in lv if 0.012 < x["h"] < 0.25 and (x["x1"] - x["x0"]) > 0.03]
+    txt = [x for x in lv if 0.012 < x["h"] < 0.25 and (x["x1"] - x["x0"]) > 0.03 and not x.get("chunk")]
     if not txt:
         return []
     ws = [x["x1"] - x["x0"] for x in txt]

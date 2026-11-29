@@ -136,6 +136,69 @@ try:
     chk(r8["name"] == "홍길동" and "가냐다" not in [c["text"] for c in r8["name_cands"]],
         "F 옛 캐시 — 다시 매기기에서 회사명 조각 후보를 걷고 다음 후보", r8["name"])
 
+    print("\n=== G. 직위가 붙은 이름 — 글자 크기로 가르기(261129-19) ===")
+    from viewer.bizcard import layout as LY
+    from PIL import Image, ImageDraw, ImageFont
+    fpath = next((f for f in (r"C:\Windows\Fonts\batang.ttc", r"C:\Windows\Fonts\malgun.ttf") if os.path.exists(f)), None)
+    if fpath is None:
+        print("SKIP - G 한글 글꼴 없음")
+    else:
+        big, small = ImageFont.truetype(fpath, 64), ImageFont.truetype(fpath, 30)
+
+        def draw(kind, gap=100):
+            im = Image.new("RGB", (1000, 400), "white")
+            d = ImageDraw.Draw(im)
+            y = 150
+            xs = {}
+            if kind == "left":
+                d.text((300, y + 26), "부장", font=small, fill="black")
+                x = 375
+            elif kind == "far":
+                d.text((60, y + 26), "부장", font=small, fill="black")
+                x = 420
+            else:
+                x = 300
+            xs["name0"] = x
+            for ch in "홍길동":
+                d.text((x, y), ch, font=big, fill="black")
+                x += gap
+            xs["name1"] = x - gap + 64
+            if kind == "right":
+                d.text((x - gap + 75, y + 26), "부장", font=small, fill="black")
+            return im, xs
+
+        for kind in ("left", "right"):
+            im, xs = draw(kind)
+            lv = LY.leaves(im, chunks=True)
+            bx = [b for b in lv if "bx0" in b]
+            ok = len(bx) == 1 and abs(bx[0]["bx0"] * 1000 - xs["name0"]) < 25 and abs(bx[0]["bx1"] * 1000 - xs["name1"]) < 25
+            chk(ok, "G 직위가 %s 에 붙은 줄 — 큰 글자 셋만 이름 자리로" % ("왼쪽" if kind == "left" else "오른쪽"),
+                repr([(round(b["bx0"] * 1000), round(b["bx1"] * 1000)) for b in bx]) + " " + repr(xs))
+        im, _ = draw("far")
+        chk(not any("bx0" in b for b in LY.leaves(im, chunks=True)), "G 떨어진 직위는 따로 잎 — 가를 것 없음")
+        m = Image.new("L", (400, 80), 255)
+        dm = ImageDraw.Draw(m)
+        dm.text((10, 5), "홍길동", font=big, fill=0)
+        import numpy as np
+        chk(LY.big_span(np.asarray(m) < 128) is None, "G 같은 크기 글자만이면 가르지 않음")
+        # 큰 글자 무리 자리를 잘라 한 번 더 읽는다 — block_lines 가 그 자리 그림을 읽게 함(OCR 은 가짜로)
+        seen = []
+        _orig = R.ocr_lines
+        R.ocr_lines = lambda img, *a, **k: (seen.append(img.size), [])[1]
+        try:
+            im, xs = draw("left")
+            R.BIG_SPLIT = True
+            R.block_lines(im)
+            n_on = len(seen)
+            seen.clear()
+            R.BIG_SPLIT = False
+            R.block_lines(im)
+            n_off = len(seen)
+        finally:
+            R.ocr_lines = _orig
+            R.BIG_SPLIT = True
+        chk(n_on == n_off + 1, "G 직위가 붙은 잎은 큰 글자 자리만 한 번 더 읽음", "%d %d" % (n_on, n_off))
+
     print("\n=== D. 옛 캐시 다시 매기기 ===")
     hf = {"bias": 1.0, "sur": 1.0, "len2": 1.0, "hint": 1.0}
     of = {"bias": 1.0, "h": 1.0, "sur": 1.0, "len3": 1.0, "conf": 0.8}

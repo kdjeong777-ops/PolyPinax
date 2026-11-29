@@ -1415,20 +1415,28 @@ def block_lines(im) -> list:
     """이름용 그림 → 굵거나 큰 구획(`layout.pick_blocks`)을 둘레를 조금 넓혀 잘라 한 줄(psm 7)로 읽은 [Line](그림 비율 좌표)."""
     from viewer.bizcard import layout
     try:
-        picks = layout.pick_blocks(layout.leaves(im))
+        lv = layout.leaves(im, chunks=BIG_SPLIT)
+        picks = layout.pick_blocks(lv)
     except Exception:
         return []
     IW, IH = im.size
     out = []
-    for b in picks:
+    jobs = [(b, b["x0"], b["x1"]) for b in picks]
+    if BIG_SPLIT:
+        # 261129-19: 직위·직책(작은 글자)이 붙은 잎은 큰 글자 무리만 잘라 한 번 더 — 섞인 크기로 읽으면 이름이 깨진다
+        jobs += [(b, b["bx0"], b["bx1"]) for b in lv if "bx0" in b and 0.012 < b["h"] < 0.25]
+    for b, bx0, bx1 in jobs:
         h = b["y1"] - b["y0"]
         dx = 0.3 * h * IH / max(1, IW)
-        x0, x1 = max(0.0, b["x0"] - dx), min(1.0, b["x1"] + dx)
+        x0, x1 = max(0.0, bx0 - dx), min(1.0, bx1 + dx)
         y0, y1 = max(0.0, b["y0"] - 0.2 * h), min(1.0, b["y1"] + 0.2 * h)
         crop = im.crop((int(x0 * IW), int(y0 * IH), int(x1 * IW) + 1, int(y1 * IH) + 1))
         for ln in ocr_lines(prep_box(crop), 7, win=False):
             out.append(Line(ln.text, (y1 - y0) * 0.8, ln.conf, y0, (x0 + x1) / 2, (y0 + y1) / 2, "b", ln.spaced))
     return out
+
+
+BIG_SPLIT = True         # 큰 글자 무리 다시 읽기(261129-19, 명함 SOT §5.25 '직위가 붙은 이름') — 정답 대조로 켬
 
 
 def read_side(images: list, hint_name: str = "", hint_company: str = "", extra: bool = True) -> Optional[SideResult]:

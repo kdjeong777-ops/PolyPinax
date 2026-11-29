@@ -83,7 +83,7 @@ _o_open = QFileDialog.getOpenFileNames
 QFileDialog.getOpenFileNames = staticmethod(lambda *a, **k: (list(picked), ""))
 
 def click_read(btn):
-    """[명함 사진으로 입력] 실제 누름 → 뜬 메뉴에서 첫 항목 '사진·PDF 파일 고르기…'(261129-4 — 단추가 메뉴 둘을 띄운다)."""
+    """[명함 사진으로 입력] 실제 누름 → 뜬 메뉴에서 첫 항목 '사진·PDF 파일 고르기'(261129-4 — 단추가 메뉴 둘을 띄운다)."""
     from PyQt6.QtCore import QTimer
     from PyQt6.QtWidgets import QMenu
 

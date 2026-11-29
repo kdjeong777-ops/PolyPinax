@@ -285,8 +285,8 @@ class NewCardDialog(QDialog):
         """[명함 사진으로 입력] — 고르기 둘: 사진·PDF 파일 · 폴더째(이미 읽은 것은 빼고)."""
         from PyQt6.QtWidgets import QMenu
         m = QMenu(self)
-        m.addAction(tr("사진·PDF 파일 고르기…"), self.pick_read)
-        m.addAction(tr("폴더째 입력…"), self.pick_read_folder)
+        m.addAction(tr("사진·PDF 파일 고르기"), self.pick_read)
+        m.addAction(tr("폴더째 입력"), self.pick_read_folder)
         m.exec(self.btn_read.mapToGlobal(self.btn_read.rect().bottomLeft()))
 
     def pick_read(self):

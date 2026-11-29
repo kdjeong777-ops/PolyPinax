@@ -112,13 +112,13 @@ class NewDupeDialog(QDialog):
     def _card(self, gi, cid) -> dict:
         return next(c for c in self.groups[gi]["cards"] if c["id"] == cid)
 
-    def members(self, gi) -> list:
+    def non_reps(self, gi) -> list:
         """대표가 아닌 명함 모두(창에 보이는 줄)."""
         return [c for c in self.groups[gi]["cards"] if c["id"] != self.rep[gi]]
 
     def others(self, gi) -> list:
         """합치거나 지울 명함 — `따로 둠(합치지 않음)` 으로 둔 명함은 뺀다(261129-26)."""
-        return [c for c in self.members(gi) if self.uses.get(gi, {}).get(c["id"]) != "keep"]
+        return [c for c in self.non_reps(gi) if self.uses.get(gi, {}).get(c["id"]) != "keep"]
 
     def sure_ids(self, gi) -> set:
         """대표와 확실한 이유(같은 휴대폰·메일·성명+메일)로 이어진 명함 id."""
@@ -128,7 +128,7 @@ class NewDupeDialog(QDialog):
 
     def _reset_uses(self, gi):
         rep = self._card(gi, self.rep[gi])
-        self.uses[gi] = default_uses(rep, self.members(gi), self.sure_ids(gi))
+        self.uses[gi] = default_uses(rep, self.non_reps(gi), self.sure_ids(gi))
 
     def plan(self, gi):
         cards = [self._card(gi, self.rep[gi])] + self.others(gi)
@@ -184,7 +184,7 @@ class NewDupeDialog(QDialog):
             cb.setCurrentIndex([k for k, _l in ACTIONS].index(self.act[gi]))
             cb.currentIndexChanged.connect(lambda _i, gi=gi, cb=cb: self.set_action(gi, cb.currentData()))
             self.tree.setItemWidget(top, 5, cb)
-            for c in self.members(gi):
+            for c in self.non_reps(gi):
                 it = QTreeWidgetItem([c.get("name") or tr("(이름 없음)"), c.get("company") or "", _phone(c),
                                       ", ".join(c.get("emails") or []), tr(WHY_LABEL[g["why"][c["id"]]]), ""])
                 it.setData(0, ROLE, (gi, c["id"]))

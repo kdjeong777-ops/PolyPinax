@@ -10192,12 +10192,12 @@ msgid "명함 사진·PDF 여러 장(한 사진에 여러 장도)이나 폴더�
 msgstr "Copies several card photos or PDFs (also several cards in one photo), or a whole folder, to the card folder and reads them in Card OCR Manager (originals untouched, cards already read are skipped)"
 
 #: viewer/widgets/bizcard_new_dialog.py
-msgid "사진·PDF 파일 고르기…"
-msgstr "Choose photo or PDF files…"
+msgid "사진·PDF 파일 고르기"
+msgstr "Choose photo or PDF files"
 
 #: viewer/widgets/bizcard_new_dialog.py
-msgid "폴더째 입력…"
-msgstr "Enter a whole folder…"
+msgid "폴더째 입력"
+msgstr "Enter a whole folder"
 
 #: viewer/widgets/bizcard_new_dialog.py viewer/widgets/settings_dialog.py
 msgid "고르기"

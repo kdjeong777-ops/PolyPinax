@@ -9925,11 +9925,11 @@ msgid "명함 사진·PDF 여러 장(한 사진에 여러 장도)이나 폴더�
 msgstr ""
 
 #: viewer/widgets/bizcard_new_dialog.py
-msgid "사진·PDF 파일 고르기…"
+msgid "사진·PDF 파일 고르기"
 msgstr ""
 
 #: viewer/widgets/bizcard_new_dialog.py
-msgid "폴더째 입력…"
+msgid "폴더째 입력"
 msgstr ""
 
 #: viewer/widgets/bizcard_new_dialog.py viewer/widgets/settings_dialog.py

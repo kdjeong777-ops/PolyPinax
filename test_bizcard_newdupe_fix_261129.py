@@ -107,7 +107,7 @@ try:
     if g3 is not None:
         names = {c["id"]: c for c in nd.groups[g3]["cards"]}
         ch = nd.choices()[g3]
-        members = getattr(nd, "members", nd.others)                # 수정 전 코드에도 돌게(실패를 보이도록)
+        members = getattr(nd, "non_reps", None) or getattr(nd, "members", nd.others)   # 대표 밖 모두(non_reps, 261129-35 이름 바꿈) — 수정 전 코드에도 돌게
         kept = [c["id"] for c in members(g3) if nd.uses[g3].get(c["id"]) == "keep"]
         chk(ch["action"] == "merge" and len(ch["others"]) == 1 and len(kept) == 1 and not names[kept[0]]["phones"],
             "A2 같은 휴대폰 짝은 합치기, 휴대폰 없는 셋째만 따로 둠(합치지 않음)", str((ch["action"], ch["others"], kept)))

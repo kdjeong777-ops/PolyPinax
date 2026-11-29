@@ -183,8 +183,8 @@ try:
     bd = getattr(fd, "act_dupe", None)
     fd.main_menu.aboutToShow.emit()
     mn = [a.text() for a in fd.main_menu.actions() if not a.isSeparator()]
-    chk(bd is not None and bd.text() == "중복 검토" and mn[1:5] == ["명함 읽기", "명단 관리", "중복 검토", "동기화 관리"],
-        "C ≡ 메뉴 '중복 검토' 는 '명함 읽기'·'동기화 관리' 사이(아래 단추 줄은 261120-66 에 없앰)", str(mn))
+    chk(bd is not None and bd.text() == "중복 검토" and mn[1:5] == ["전체 명단 관리", "명함 OCR 관리", "중복 검토", "동기화 관리"],
+        "C ≡ 메뉴 '중복 검토' 는 '명함 OCR 관리'·'동기화 관리' 사이(아래 단추 줄은 261120-66 에 없앰)", str(mn))
     from viewer.widgets import bizcard_dupe_dialog as DD
     DD.BizcardDupeDialog.exec = lambda self: self.show()           # 모달 대신 보이기만(검사)
     bd.trigger()
@@ -376,7 +376,7 @@ try:
     if getattr(d3, "multi_dlg", None) is not None:
         QTest.mouseClick(d3.multi_dlg.btn_ok, Qt.MouseButton.LeftButton)
     chk(pump(lambda: getattr(d3, "multi_split", None) is not None and getattr(mw, "_bizcard_dlg", None) is not None, timeout=20),
-        "G 나눈 뒤 명함 읽기를 그 폴더로 엶")
+        "G 나눈 뒤 명함 OCR 관리를 그 폴더로 엶")
     st = S.BizcardStore()
     names_g = sorted(os.listdir(FG))
     chk(P.card_by_id(st, g_old["id"]) is None and not os.path.exists(g_out) and "g_1 명함 03.jpg" in names_g
@@ -386,7 +386,7 @@ try:
     imd = getattr(mw, "_bizcard_dlg", None)
     if imd is not None:
         pump(lambda: imd.bar.value() == 3 and not imd._pending, timeout=20)
-        chk(imd.table.rowCount() == 3, "G 명함 읽기가 잘라낸 셋을 읽음", str(imd.table.rowCount()))
+        chk(imd.table.rowCount() == 3, "G 명함 OCR 관리가 잘라낸 셋을 읽음", str(imd.table.rowCount()))
         imd.close()
         pump(timeout=0.3)
     d4 = fd.open_dupes(exec_=False)

@@ -236,7 +236,7 @@ class BizcardImportDialog(QDialog):
         self.last_region = None
         self._closing = False
         self._loading = False
-        self.setWindowTitle(tr("명함 읽기"))
+        self.setWindowTitle(tr("명함 OCR 관리"))
         # 261117-13(사용자 지시 '전체화면으로도'): 최대화 단추 + F11 전체 화면
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint | Qt.WindowType.WindowMinimizeButtonHint)
         from PyQt6.QtGui import QShortcut, QKeySequence
@@ -260,7 +260,7 @@ class BizcardImportDialog(QDialog):
         # 261120-31(§5.24.1 '사진에서 읽기'): [새 명함 입력] 창에서 넣은 사진만 — 그 길로 열 때만 보이고 켜진 채
         self._sent = set()
         self.chk_sent = QCheckBox(tr("입력한 명함만"))
-        self.chk_sent.setToolTip(tr("[새 명함 입력]의 [사진에서 읽기]로 넣은 사진만 봅니다"))
+        self.chk_sent.setToolTip(tr("[새 명단 입력]의 [명함 사진으로 입력]로 넣은 사진만 봅니다"))
         self.chk_sent.toggled.connect(lambda _c: self._apply_filter())
         self.chk_sent.setVisible(False)
         top.addWidget(self.chk_sent)
@@ -268,7 +268,7 @@ class BizcardImportDialog(QDialog):
         self.btn_new.setToolTip(tr("폴더를 다시 훑어 창을 연 뒤에 넣은 명함 그림만 표 끝에 더하고 읽습니다"))
         self.btn_new.clicked.connect(lambda _c=False: self.read_new())
         top.addWidget(self.btn_new)
-        self.btn_manual = QPushButton(tr("새 명함 입력"))   # [새 명함 읽기] 오른쪽(명함찾기 SOT §5.24.1 '새 명함 입력', 261120-15)
+        self.btn_manual = QPushButton(tr("새 명단 입력"))   # [새 명함 읽기] 오른쪽(명함찾기 SOT §5.24.1 '새 명함 입력', 261120-15)
         self.btn_manual.setToolTip(tr("새 명함이나 새 인물 정보를 손으로 넣습니다 — 명함 그림·인물 사진도 함께"))
         self.btn_manual.clicked.connect(lambda _c=False: self.new_manual())
         top.addWidget(self.btn_manual)
@@ -310,7 +310,7 @@ class BizcardImportDialog(QDialog):
         self.btn_del.clicked.connect(lambda _c=False: self.delete_selected())
         top.addWidget(self.btn_del)
         self.btn_full = QPushButton(tr("전체 화면"))
-        self.btn_full.setToolTip(tr("명함 읽기 창을 화면 가득 — 다시 누르거나 F11·Esc 로 돌아옵니다"))
+        self.btn_full.setToolTip(tr("명함 OCR 관리 창을 화면 가득 — 다시 누르거나 F11·Esc 로 돌아옵니다"))
         self.btn_full.clicked.connect(lambda _c=False: self.toggle_full())
         top.addWidget(self.btn_full)
         v.addLayout(top)
@@ -1326,7 +1326,7 @@ class BizcardImportDialog(QDialog):
                     pass
             val = got
         if not val:
-            QMessageBox.information(self, tr("명함 읽기"), tr("그 자리에서 글자를 읽지 못했습니다 — 상자를 조금 넓혀 다시 그리세요."))
+            QMessageBox.information(self, tr("명함 OCR 관리"), tr("그 자리에서 글자를 읽지 못했습니다 — 상자를 조금 넓혀 다시 그리세요."))
             return ""
         col = {"name": C_NAME, "company": C_COMP, "dept": C_DEPT, "title": C_TITLE, "cell": C_CELL, "tel": C_TEL, "email": C_MAIL}[fld]
         self.set_cell(r, col, val)
@@ -1480,7 +1480,7 @@ class BizcardImportDialog(QDialog):
     def _apply(self):
         rows = self.selected_rows()
         if not rows:
-            QMessageBox.information(self, tr("명함 읽기"), tr("적용할 명함이 없습니다 — 이름이 있고 '적용' 이 체크된 줄만 만듭니다."))
+            QMessageBox.information(self, tr("명함 OCR 관리"), tr("적용할 명함이 없습니다 — 이름이 있고 '적용' 이 체크된 줄만 만듭니다."))
             return
         out = Path(self.ed_out.text().strip() or (self._folder / OUT_DIR))
         from viewer.bizcard.apply import apply_cards, ApplyCancelled
@@ -1509,7 +1509,7 @@ class BizcardImportDialog(QDialog):
 
         runner = getattr(self._mw, "_run_merge_job", None)
         if runner is not None:
-            res = runner(job, tr("명함 읽기"))
+            res = runner(job, tr("명함 OCR 관리"))
         else:                                   # 앱 밖(검사) — 바로
             job(lambda d, t, l: True)
             res = {"ok": True}
@@ -1522,10 +1522,10 @@ class BizcardImportDialog(QDialog):
         self._load_learned()
         self._rescore_others()
         if done:
-            QMessageBox.information(self, tr("명함 읽기"),
+            QMessageBox.information(self, tr("명함 OCR 관리"),
                                     tr("명함 {n}장을 정리 폴더에 만들었습니다.\n{path}").format(n=len(done), path=str(out)))
         elif not res.get("ok"):
-            QMessageBox.warning(self, tr("명함 읽기"), tr("정리본을 만들지 못했습니다."))
+            QMessageBox.warning(self, tr("명함 OCR 관리"), tr("정리본을 만들지 못했습니다."))
         self.applied = done
 
     def _tag(self, done):
@@ -1557,7 +1557,7 @@ class BizcardImportDialog(QDialog):
                     store.set(p, list(dict.fromkeys(list(old) + list(tags))))
 
     def new_manual(self, exec_: bool = True):
-        """[새 명함 입력](명함찾기 SOT §5.24.1 '새 명함 입력') — 명함찾기와 같은 창. 같은 사람일 수 있으면 알림만."""
+        """[새 명단 입력](명함찾기 SOT §5.24.1 '새 명단 입력') — 명함찾기와 같은 창. 같은 사람일 수 있으면 알림만."""
         from viewer.widgets.bizcard_new_dialog import NewCardDialog
         dlg = NewCardDialog(self, db=self._db, folder=str(self._folder))
         self.new_dlg = dlg                                   # 검사가 찾는다
@@ -1585,5 +1585,5 @@ class BizcardImportDialog(QDialog):
         if c and not str(c.get("front") or "").startswith("contact:"):
             self._tag([(c["front"], c.get("back") or "", list(c.get("tags") or []))])   # 정리본 파일 태그도(§5.5)
         if dlg.dupes:
-            QMessageBox.information(self, tr("새 명함 입력"),
+            QMessageBox.information(self, tr("새 명단 입력"),
                                     tr("같은 휴대폰·메일의 명함이 {n}장 있습니다 — 명함찾기의 [중복 검토]에서 합칠 수 있습니다.").format(n=len(dlg.dupes)))

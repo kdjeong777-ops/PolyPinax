@@ -126,7 +126,7 @@ try:
     chk(os.path.basename(V.merged_path(str(ex))) == "연락처_합침 (2).vcf", "B 있으면 (2) — 덮어쓰지 않음")
     os.remove(p1)
 
-    print("\n=== C. 명함 읽기 창 ===")
+    print("\n=== C. 명함 OCR 관리 창 ===")
     from PIL import Image
 
     def jpg(p, color="white"):

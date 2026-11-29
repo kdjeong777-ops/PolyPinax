@@ -4009,7 +4009,7 @@ class BookmarkTree(QWidget):
             self._add_ocr_layer_action(menu, _ff)
         if pm and _folder_row is not None and self.bizcard_import is not None:   # 261117-8(명함 SOT §5.10, D11)
             menu.group("tool")                       # 도구 묶음(디자인 SOT §2.9.8 의 1) — 종전 없는 묶음 'bizcard' 로 단언이 터졌다(261117-8 덧고침)
-            _bz = menu.addAction(tr("명함 읽기"))
+            _bz = menu.addAction(tr("명함 OCR 관리"))
             _bz.triggered.connect(lambda _c=False, f=str(_folder_row): self.bizcard_import(f))
         # 끝 — 260615-4: ⑫ 즐겨찾기 등록(현재 폴더 / 현재 파일)
         self._mi_fav(menu, _dir_target if is_file else None)

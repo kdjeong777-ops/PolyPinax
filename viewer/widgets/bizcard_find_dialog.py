@@ -1607,17 +1607,17 @@ class BizcardFindDialog(QDialog):
         bm.addSeparator()
         _menu_act(bm, tr("명함 자료 내보내기(zip)"), lambda: self.export_archive())    # 다른 PC 로 옮기기(§5.31, 261120-73)
         _menu_act(bm, tr("명함 자료 불러오기(zip)"), lambda: self.import_archive())
-        self.act_manage = QAction(tr("명함 읽기"), self)    # 메뉴 '명함 읽기'(종전 '명함 관리', 261122-2) 와 같은 길 — 호스트(본 뷰어·PolyCardex)가 있을 때만(§5.24.1 '≡ 메뉴')
-        self.act_manage.setToolTip(tr("명함 폴더의 명함 그림을 읽는 확인 표 창(명함 읽기)을 엽니다"))
+        self.act_manage = QAction(tr("명함 OCR 관리"), self)    # 메뉴 '명함 읽기'(종전 '명함 관리', 261122-2) 와 같은 길 — 호스트(본 뷰어·PolyCardex)가 있을 때만(§5.24.1 '≡ 메뉴')
+        self.act_manage.setToolTip(tr("명함 폴더의 명함 그림을 읽는 확인 표 창(명함 OCR 관리)을 엽니다"))
         self.act_manage.triggered.connect(lambda _c=False: self.open_manage())
         self.act_manage.setVisible(callable(getattr(self._mw, "_action_bizcard_import", None)))
-        self.act_roster = QAction(tr("명단 관리"), self)    # §5.32(261122-1·-2) — 명함이 있든 없든 모든 명단·010 둘 이상·vcf 비교·나누기
+        self.act_roster = QAction(tr("전체 명단 관리"), self)    # §5.32(261122-1·-2) — 명함이 있든 없든 모든 명단·010 둘 이상·vcf 비교·나누기
         self.act_roster.setToolTip(tr("모든 명단을 보고 고칩니다 — 010 번호가 둘 이상인 명단, vcf 와 견주기, 잘못 합쳐진 명단 나누기"))
         self.act_roster.triggered.connect(lambda _c=False: self.open_roster())
         self.act_dupe = QAction(tr("중복 검토"), self)      # §5.24.8 D30 — 번호·메일 등으로 같은 사람 묶어 합치기
         self.act_dupe.setToolTip(tr("같은 사람으로 보이는 명함(같은 번호·메일, 번호 오타, 같은 이름·회사)을 묶어 우선순위대로 합칩니다"))
         self.act_dupe.triggered.connect(lambda _c=False: self.open_dupes())
-        self.act_new_card = QAction(tr("새 명함 입력"), self)   # 맨 앞(§5.24.1 '새 명함 입력', 261120-15)
+        self.act_new_card = QAction(tr("새 명단 입력"), self)   # 맨 앞(§5.24.1 '새 명함 입력', 261120-15)
         self.act_new_card.setToolTip(tr("새 명함이나 새 인물 정보를 손으로 넣습니다 — 명함 그림·인물 사진도 함께"))
         self.act_new_card.triggered.connect(lambda _c=False: self.new_card())
         # 아래 줄 = 진행 글 왼쪽 정렬(§5.24.1 '아래 줄', 261120-75 — 종전 고른 명단 자리, 해시태그는 세부 칸으로). 단추·[닫기] 없음
@@ -1648,7 +1648,7 @@ class BizcardFindDialog(QDialog):
         QTimer.singleShot(0, self.refresh)
 
     def new_card(self, exec_: bool = True):
-        """[새 명함 입력](§5.24.1 '새 명함 입력') — 저장되면 목록을 다시 채워 새 명함을 고르고, 같은 사람일 수 있으면 [중복 검토]를 묻는다."""
+        """[새 명단 입력](§5.24.1 '새 명단 입력') — 저장되면 목록을 다시 채워 새 명함을 고르고, 같은 사람일 수 있으면 [중복 검토]를 묻는다."""
         if self._dirty and not self._ask_save():
             return None
         from viewer.widgets.bizcard_new_dialog import NewCardDialog
@@ -1683,13 +1683,13 @@ class BizcardFindDialog(QDialog):
         if r >= 0:
             self.table.setCurrentCell(r, 0)
         if dlg.dupes and QMessageBox.question(
-                self, tr("새 명함 입력"),
+                self, tr("새 명단 입력"),
                 tr("같은 휴대폰·메일의 명함이 {n}장 있습니다 — 같은 사람일 수 있습니다. [중복 검토]를 열까요?").format(n=len(dlg.dupes))) \
                 == QMessageBox.StandardButton.Yes:
             self.open_dupes()
 
     def open_manage(self):
-        """[명함 읽기] — 메뉴 '명함 읽기' 와 같은 함수(MainWindow._action_bizcard_import, 대상 폴더 규칙도 같음 §5.12)."""
+        """[명함 OCR 관리] — 메뉴 '명함 OCR 관리' 와 같은 함수(MainWindow._action_bizcard_import, 대상 폴더 규칙도 같음 §5.12)."""
         fn = getattr(self._mw, "_action_bizcard_import", None)
         if callable(fn):
             fn()
@@ -1700,7 +1700,7 @@ class BizcardFindDialog(QDialog):
         m = self.main_menu
         m.clear()
         m.setToolTipsVisible(True)
-        for a in (self.act_new_card, self.act_manage, self.act_roster, self.act_dupe, None, self.act_open):
+        for a in (self.act_new_card, self.act_roster, self.act_manage, self.act_dupe, None, self.act_open):   # 전체 명단 관리를 명함 OCR 관리 위로(261129-4)
             if a is None:
                 m.addMenu(self.vcard_menu)
             elif a.isVisible():
@@ -2071,7 +2071,7 @@ class BizcardFindDialog(QDialog):
         return dlg
 
     def open_roster(self, exec_: bool = True):
-        """≡ 메뉴 '명단 관리'(§5.32) — 고치던 칸은 먼저 저장을 묻고, 창을 닫으면 목록·즐겨찾기를 다시."""
+        """≡ 메뉴 '전체 명단 관리'(§5.32) — 고치던 칸은 먼저 저장을 묻고, 창을 닫으면 목록·즐겨찾기를 다시."""
         if self._dirty and not self._ask_save():
             return None
         if self.photo_busy:
@@ -2956,7 +2956,7 @@ class BizcardFindDialog(QDialog):
         return False
 
     def _log_move(self, src, dst):
-        """명단 관리 되돌리기(§5.32, 261122-4) — `move_log` 가 켜져 있으면 옮긴 파일을 적는다."""
+        """전체 명단 관리 되돌리기(§5.32, 261122-4) — `move_log` 가 켜져 있으면 옮긴 파일을 적는다."""
         log = getattr(self, "move_log", None)
         if log is not None:
             log.append((str(src), str(dst)))

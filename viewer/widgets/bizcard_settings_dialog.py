@@ -81,7 +81,7 @@ class BizcardSettingsDialog(QDialog):
         r1 = QHBoxLayout(g1)
         self.ed_folder = QLineEdit(str(pic.get("bizcard_folder") or ""))
         self.ed_folder.setReadOnly(True)
-        self.ed_folder.setPlaceholderText(tr("지정하지 않음 — '명함 읽기' 는 열린 폴더"))
+        self.ed_folder.setPlaceholderText(tr("지정하지 않음 — '명함 OCR 관리' 는 열린 폴더"))
         r1.addWidget(self.ed_folder, 1)
         b_pick = QPushButton(tr("생성·변경"))            # 폴더 고르기 창 — 거기서 새 폴더도 만든다(261128-28, 종전 '바꾸기')
         b_pick.setToolTip(tr("명함 폴더를 고르거나, 고르는 창에서 새 폴더를 만듭니다"))

@@ -126,7 +126,7 @@ try:
     chk(M.split_file(F / "single_b.jpg") == [] and (F / "single_b.jpg").exists(), "B 한 장 사진은 건드리지 않음")
     chk(M.candidates(FB) == [], "B 잘라낸 것은 다시 세지 않음")
 
-    print("\n=== C. 명함 읽기 창 ===")
+    print("\n=== C. 명함 OCR 관리 창 ===")
     from viewer.bizcard import recognize as R, store as S, people as P, apply as AP
     def fake_recognize(path, ui_lang="ko"):
         time.sleep(0.02)

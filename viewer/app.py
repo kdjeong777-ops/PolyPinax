@@ -7815,13 +7815,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         dlg.show()
 
     def _action_bizcard_import(self, folder=None):
-        """261117-8(명함 SOT §5.10): 명함 읽기(261117-9 — 종전 '명함 들이기') — 확인 표 창. 대상은 준 폴더, 없으면 열린 폴더(D11)."""
+        """261117-8(명함 SOT §5.10): 명함 OCR 관리(261117-9 — 종전 '명함 들이기') — 확인 표 창. 대상은 준 폴더, 없으면 열린 폴더(D11)."""
         if not folder:                                # 261117-10(§5.12, 사용자 결정 '지정 폴더 우선')
             pic = self._prefs.get("picture") if isinstance(self._prefs.get("picture"), dict) else {}
             bz = str(pic.get("bizcard_folder") or "")
             folder = bz if bz and os.path.isdir(bz) else self._folder
         if not folder or not os.path.isdir(str(folder)):
-            QMessageBox.information(self, tr("명함 읽기"), tr("먼저 명함 그림이 있는 폴더를 여세요."))
+            QMessageBox.information(self, tr("명함 OCR 관리"), tr("먼저 명함 그림이 있는 폴더를 여세요."))
             return
         from viewer.widgets.bizcard_import_dialog import BizcardImportDialog
         old = getattr(self, "_bizcard_dlg", None)          # 261117-13(사용자 보고 '명함 읽기가 2개'): 창은 하나

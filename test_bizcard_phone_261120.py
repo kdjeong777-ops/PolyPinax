@@ -154,7 +154,7 @@ try:
         "C [저장] 하면 명함 DB 에 그 꼴", repr(ph))
     dlg.close()
 
-    print("\n=== D. 명함 읽기 확인 표 휴대폰 칸 ===")
+    print("\n=== D. 명함 OCR 관리 확인 표 휴대폰 칸 ===")
 
     def fake_recognize(path, ui_lang="ko"):
         return R.CardResult(name="홍길동", company="가나다", phones=[("cell", "010-0000-0009")], emails=["user@example.com"],

@@ -184,7 +184,7 @@ try:
         "E 다음 고침은 누른 명함에 저장(엉뚱한 명함 아님)")
     st.close()
 
-    print("\n=== D 명단 관리 '명함 사진 2장 이상' — 인물 폴더에 명함 모양 그림 2장 이상(261122-18) ===")
+    print("\n=== D 전체 명단 관리 '명함 사진 2장 이상' — 인물 폴더에 명함 모양 그림 2장 이상(261122-18) ===")
     st = fd._store()
     same = [P._insert_contact(st, {"name": "가짜무", "phones": [("cell", num(10 + i))]}, ["명함"]) for i in range(3)]   # 이름만 같음 — 아님
     fold = TMP / "cards"

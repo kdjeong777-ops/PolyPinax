@@ -775,7 +775,7 @@ class BizcardDupeDialog(QDialog):
         return True
 
     def split(self, cid, dlg=None) -> int:
-        """'나누기'(§5.32, 261122-1) — 명단 관리와 같은 길(`run_split`), 나눈 뒤 다시 묶는다. 반환 = 새 id(안 했으면 0)."""
+        """'나누기'(§5.32, 261122-1) — 전체 명단 관리와 같은 길(`run_split`), 나눈 뒤 다시 묶는다. 반환 = 새 id(안 했으면 0)."""
         from viewer.widgets.bizcard_roster_dialog import run_split
         if self.working:
             return 0
@@ -792,7 +792,7 @@ class BizcardDupeDialog(QDialog):
             return False
         if ask and QMessageBox.question(self, tr("중복 검토"), tr(
                 "'{n}' 에 붙은 명함 그림(정리본 앞·뒷면)을 휴지통으로 보내고 그림 없는 명함으로 둡니다 — 연락처·메모는 그대로, "
-                "원본 스캔은 남아 명함 읽기에서 다시 읽을 수 있습니다.").format(n=c.get("name") or "")) != QMessageBox.StandardButton.Yes:
+                "원본 스캔은 남아 명함 OCR 관리에서 다시 읽을 수 있습니다.").format(n=c.get("name") or "")) != QMessageBox.StandardButton.Yes:
             return False
         ok = self.fd.detach_card_image(c, originals=True)   # 앞·뒷면 모두 — 원본 스캔도(사용자 결정 261121, 261120-65)
         self.reload()
@@ -914,7 +914,7 @@ class BizcardDupeDialog(QDialog):
         run_in_thread(w, keep if isinstance(keep, list) else _KEEP)
 
     def _multi_split_done(self, out):
-        """나눴으면 예전 한 장짜리 명함은 지우고(정리본·인물 사진 휴지통, D31) 묶음을 다시 — 잘라낸 것은 명함 읽기로 읽는다."""
+        """나눴으면 예전 한 장짜리 명함은 지우고(정리본·인물 사진 휴지통, D31) 묶음을 다시 — 잘라낸 것은 명함 OCR 관리로 읽는다."""
         st = self.fd._store()
         self.multi_split = {p: made for p, made in out.items() if made}
         moves = list(getattr(self._split_worker, "moved", []))
@@ -948,7 +948,7 @@ class BizcardDupeDialog(QDialog):
         if folders and self.fd._mw is not None and hasattr(self.fd._mw, "_action_bizcard_import") and (
                 not self._multi_ask or QMessageBox.question(
                     self, tr("다중 명함 찾기"),
-                    tr("명함 {n}장으로 나눴습니다 — 명함 읽기를 열어 읽을까요?").format(
+                    tr("명함 {n}장으로 나눴습니다 — 명함 OCR 관리를 열어 읽을까요?").format(
                         n=sum(len(v) for v in self.multi_split.values()))) == QMessageBox.StandardButton.Yes):
             from PyQt6.QtCore import QTimer
             mw, f = self.fd._mw, folders[0]

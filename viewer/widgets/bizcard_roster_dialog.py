@@ -285,7 +285,7 @@ class RosterDialog(QDialog):
     def __init__(self, find_dlg):
         super().__init__(find_dlg)
         self.fd = find_dlg
-        self.setWindowTitle(tr("명단 관리"))
+        self.setWindowTitle(tr("전체 명단 관리"))
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint | Qt.WindowType.WindowMinimizeButtonHint)
         self.resize(1100, 680)
         self.vcf_path, self.persons = "", None
@@ -885,7 +885,7 @@ class RosterDialog(QDialog):
 
     def delete_picks(self, c, picks, ask: bool = True) -> bool:
         """고른 사진만 지움(검사도 이 길) — 이 창을 닫기 전에는 [되돌리기] 로 되살린다."""
-        if ask and QMessageBox.question(self, tr("명단 관리"), tr("고른 사진 {n}개를 지웁니다 — 이 창을 닫기 전에는 [되돌리기] 로 "
+        if ask and QMessageBox.question(self, tr("전체 명단 관리"), tr("고른 사진 {n}개를 지웁니다 — 이 창을 닫기 전에는 [되돌리기] 로 "
                                                                 "되살릴 수 있습니다.").format(n=len(picks))) != QMessageBox.StandardButton.Yes:
             return False
         ok = self._record([c["id"]], lambda: self.fd.delete_card_pictures(c, picks))
@@ -913,7 +913,7 @@ class RosterDialog(QDialog):
         # 이미 있는지는 배경 일꾼이 지난번에 판정한 대표 줄 해결(`person_resolved` → g["auto"])로 — 메인에서 명단 전체를 읽지 않는다
         # (261122-18, 종전 261122-11 은 한 번 읽음). 새 명단 id 는 가장 큰 id 로
         if str(g["gi"]) in self.added or g.get("auto"):
-            QMessageBox.information(self, tr("명단 관리"), tr("이미 추가한 사람입니다 — 다시 추가하지 않습니다."))
+            QMessageBox.information(self, tr("전체 명단 관리"), tr("이미 추가한 사람입니다 — 다시 추가하지 않습니다."))
             return 0
         top = st.con.execute("SELECT IFNULL(MAX(id), 0) FROM cards").fetchone()[0]
         n = self._record([], lambda: P.apply_import(st, [dict(person)]))

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""새 명함 입력의 [사진에서 읽기] (명함찾기 SOT §5.24.1 '사진에서 읽기', 261120-31) — 가짜 명함만 쓴다(명함 SOT §2.1).
+"""새 명함 입력의 [사진에서 읽기] (명함찾기 SOT §5.24.1 '명함 사진으로 입력', 261120-31) — 가짜 명함만 쓴다(명함 SOT §2.1).
 
 A. 명함 읽기 [새 명함 입력] → [사진에서 읽기] 를 실제로 눌러 사진 둘을 고르면: 명함 폴더 맨 위에 복사(같은 이름은 ' (2)'), 원본 그대로,
    창이 닫히고 명함 읽기에 '입력한 명함만' 이 보이며 켜진 채, 보이는 줄은 넣은 사진 둘뿐, 새 줄이 읽히고 명함 DB 에는 아직 넣지 않는다
@@ -82,25 +82,42 @@ picked = [str(SRC / "마바산업_박가짜_1.jpg"), str(SRC / "가나상사_홍
 _o_open = QFileDialog.getOpenFileNames
 QFileDialog.getOpenFileNames = staticmethod(lambda *a, **k: (list(picked), ""))
 
+def click_read(btn):
+    """[명함 사진으로 입력] 실제 누름 → 뜬 메뉴에서 첫 항목 '사진·PDF 파일 고르기…'(261129-4 — 단추가 메뉴 둘을 띄운다)."""
+    from PyQt6.QtCore import QTimer
+    from PyQt6.QtWidgets import QMenu
+
+    def pick():
+        m = QApplication.activePopupWidget()
+        if isinstance(m, QMenu):
+            acts = [a for a in m.actions() if not a.isSeparator()]
+            m.close()
+            acts[0].trigger()
+        else:
+            QTimer.singleShot(30, pick)
+    QTimer.singleShot(30, pick)
+    QTest.mouseClick(btn, Qt.MouseButton.LeftButton)
+
+
 try:
     # ── A ──
-    print("=== A. 명함 읽기 → 사진에서 읽기 ===")
+    print("=== A. 명함 OCR 관리 → 명함 사진으로 입력 ===")
     imp = BD.BizcardImportDialog(str(G), None, db=DB)
     imp.show()
-    chk(pump(lambda: imp._worker is not None and imp._worker.done_event.is_set(), timeout=30), "A 명함 읽기가 처음 두 장을 읽음")
+    chk(pump(lambda: imp._worker is not None and imp._worker.done_event.is_set(), timeout=30), "A 명함 OCR 관리가 처음 두 장을 읽음")
     n0 = imp.table.rowCount()
     dlg = imp.new_manual(exec_=False)
     pump(timeout=0.3)
     btn = getattr(dlg, "btn_read", None)
-    chk(btn is not None and btn.isEnabled(), "A 새 명함 입력 창에 [사진에서 읽기](명함 폴더가 있으면 켜짐)")
+    chk(btn is not None and btn.isEnabled(), "A 새 명단 입력 창에 [명함 사진으로 입력](명함 폴더가 있으면 켜짐)")
     if btn is not None:
-        QTest.mouseClick(btn, Qt.MouseButton.LeftButton)
+        click_read(btn)
     chk(pump(lambda: not dlg.isVisible(), timeout=15), "A 복사가 끝나면 창이 닫힘")
     copied = sorted(p.name for p in G.iterdir() if p.is_file())
     chk("마바산업_박가짜_1.jpg" in copied and "가나상사_홍길동_1 (2).jpg" in copied
         and all(os.path.exists(p) for p in picked), "A 명함 폴더 맨 위에 복사(같은 이름은 ' (2)'), 원본 그대로", str(copied))
     chk(pump(lambda: imp.table.rowCount() == n0 + 2 and imp._worker.done_event.is_set(), timeout=30),
-        "A 명함 읽기에 새 줄 둘이 더해져 읽힘", str(imp.table.rowCount()))
+        "A 명함 OCR 관리에 새 줄 둘이 더해져 읽힘", str(imp.table.rowCount()))
     vis = [os.path.basename(imp._items[r].front) for r in range(imp.table.rowCount()) if not imp.table.isRowHidden(r)]
     chk(imp.chk_sent.isVisible() and imp.chk_sent.isChecked() and sorted(vis) == ["가나상사_홍길동_1 (2).jpg", "마바산업_박가짜_1.jpg"],
         "A '입력한 명함만' 이 켜진 채 넣은 사진 둘만 보임", str(vis))
@@ -120,7 +137,7 @@ try:
     QMessageBox.question = staticmethod(lambda *a, **k: (asked.append(a[2] if len(a) > 2 else ""), QMessageBox.StandardButton.No)[1])
     picked[:] = [str(SRC / "마바산업_박가짜_1.jpg")]
     before = sorted(p.name for p in G.iterdir() if p.is_file())
-    QTest.mouseClick(dlg2.btn_read, Qt.MouseButton.LeftButton)
+    click_read(dlg2.btn_read)
     pump(timeout=0.5)
     chk(asked and "저장하지 않습니다" in asked[-1] and sorted(p.name for p in G.iterdir() if p.is_file()) == before
         and dlg2.isVisible(), "B 적어 둔 칸이 있으면 묻고, [아니요]면 복사하지 않음", str(asked[-1:]))
@@ -144,7 +161,7 @@ try:
     imp.close()
 
     # ── D ──
-    print("=== D. 명함찾기 → 사진에서 읽기 ===")
+    print("=== D. 명함찾기 → 명함 사진으로 입력 ===")
     from viewer.bizcard import standalone
     from viewer.widgets.bizcard_find_dialog import BizcardFindDialog
     G3 = TMP / "cards3"
@@ -157,8 +174,8 @@ try:
     picked[:] = [str(SRC / "마바산업_박가짜_1.jpg")]
     nd = fd.new_card(exec_=False)
     pump(timeout=0.3)
-    QTest.mouseClick(nd.btn_read, Qt.MouseButton.LeftButton)
-    chk(pump(lambda: getattr(host, "_bizcard_dlg", None) is not None, timeout=15), "D 명함 읽기(명함 폴더)가 열림")
+    click_read(nd.btn_read)
+    chk(pump(lambda: getattr(host, "_bizcard_dlg", None) is not None, timeout=15), "D 명함 OCR 관리(명함 폴더)가 열림")
     imp3 = host._bizcard_dlg
     ok3 = imp3 is not None and pump(lambda: imp3.table.rowCount() == 2 and imp3._worker is not None
                                     and imp3._worker.done_event.is_set(), timeout=30)

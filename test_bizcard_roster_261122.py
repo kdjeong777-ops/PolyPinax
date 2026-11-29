@@ -3,7 +3,7 @@
 
 A. 010 둘 이상 보기
 B. vcf 비교 — 이름이 있는 사람은 안 냄·'잘못 합쳐짐?'·'이름 바뀜?'·새 사람은 체크 때만·vcf 는 읽기만
-C. 창 — ≡ 메뉴 '명단 관리'(명함찾기, 호스트 없어도)·보기 갈래·배경 읽기(메인 정지 < 1초)
+C. 창 — ≡ 메뉴 '전체 명단 관리'(명함찾기, 호스트 없어도)·보기 갈래·배경 읽기(메인 정지 < 1초)
 D. 나누기 — vcf 이름·번호 미리 채움, 번호·메일 떼기, 주소록 출처 가져감·구글 짝 남음·다른 사람 기억·변경 기록 split
 E. vcf 이름으로 · F. 추가 · G. 명함 그림 나누기(정리본 새 이름·남는 쪽 그림 없는 명함·인물 사진 그대로 그 사람)
 """
@@ -111,7 +111,7 @@ try:
     pump(lambda: fd.table.rowCount() == 5)
     fd.main_menu.aboutToShow.emit()
     names = [a.text() for a in fd.main_menu.actions() if not a.isSeparator()]
-    chk("명단 관리" in names and "명함 관리" not in names, "C ≡ 메뉴 '명단 관리'(본 뷰어 없이도)·옛 이름 없음", str(names))
+    chk("전체 명단 관리" in names and "명함 관리" not in names, "C ≡ 메뉴 '전체 명단 관리'(본 뷰어 없이도)·옛 이름 없음", str(names))
     gaps, last = [], [time.monotonic()]
 
     def tick():
@@ -121,7 +121,7 @@ try:
     tm = QTimer()
     tm.timeout.connect(tick)
     tm.start(10)
-    act = next(a for a in fd.main_menu.actions() if a.text() == "명단 관리")
+    act = next(a for a in fd.main_menu.actions() if a.text() == "전체 명단 관리")
     from viewer.widgets import bizcard_roster_dialog as RD
     _orig_exec = RD.RosterDialog.exec
     RD.RosterDialog.exec = lambda self: self.show() or 0          # 메뉴 길 그대로, 모달 대신 보이기만

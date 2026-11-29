@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""새 명함 입력 창 (명함찾기 SOT §5.24.1 '새 명함 입력', 261120-15).
+"""새 명함 입력 창 (명함찾기 SOT §5.24.1 '새 명단 입력', 261120-15).
 
 명함찾기 아래 줄 [새 명함 입력]·명함 읽기 위 줄 [새 명함 입력] 이 같이 쓴다.
 칸(세부 칸과 같은 것) + 명함 그림 앞·뒷면 + 인물 사진 여러 장 → [저장] 이면 배경에서 `people.add_new_card`.
@@ -46,30 +46,86 @@ class NewCardWorker(QObject):
             self.finished.emit()
 
 
+READ_DIR_KEY = "photo_in_dir"          # 명함 DB meta — [명함 사진으로 입력] 에서 마지막으로 고른 폴더(다음엔 거기서 열림, 261129-4)
+READ_SIGS_KEY = "photo_in_sigs"        # 명함 DB meta — [명함 사진으로 입력] 으로 들인 사진·PDF 의 내용 지문(SHA-1, 261129-4)
+READ_EXTS = tuple(R.IMG_EXTS) + (".pdf",)   # 명함 사진으로 입력 — 명함 OCR 관리가 읽는 것(그림·PDF, importer.scan_folder)
+
+
+def file_sig(path) -> str:
+    """내용 지문(SHA-1) — 이름·자리가 달라도 같은 사진이면 같다. 읽지 못하면 ''."""
+    import hashlib
+    h = hashlib.sha1()
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+    except OSError:
+        return ""
+    return h.hexdigest()
+
+
+def folder_files(folder, sub: bool) -> list:
+    """폴더의 명함 사진·PDF(READ_EXTS) — sub 면 하위 폴더까지, 이름 차례."""
+    out = []
+    for root, dirs, files in os.walk(folder):
+        dirs.sort()
+        out += [os.path.join(root, n) for n in sorted(files) if os.path.splitext(n)[1].lower() in READ_EXTS]
+        if not sub:
+            break
+    return out
+
+
+def known_sigs(folder, extra=()) -> set:
+    """이미 읽은 명함의 지문 — 명함 폴더 맨 위·`pdf` 하위의 원천(명함 OCR 관리가 읽는 자리) + 앞서 들인 지문(meta)."""
+    from viewer.bizcard.importer import PDF_DIR
+    seen = set(extra or ())
+    for d in (folder, os.path.join(folder, PDF_DIR)):
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for n in names:
+            p = os.path.join(d, n)
+            if os.path.isfile(p) and os.path.splitext(n)[1].lower() in READ_EXTS:
+                s = file_sig(p)
+                if s:
+                    seen.add(s)
+    return seen
+
+
 class CopyWorker(QObject):
-    """[사진에서 읽기](261120-31) — 고른 사진을 명함 폴더 맨 위에 복사(배경, 원본 그대로, 같은 이름이면 ' (2)').
-    done(복사한 경로들, 실패 수)."""
-    done = pyqtSignal(list, int)
+    """[명함 사진으로 입력](261120-31, 261129-4) — 고른 사진·PDF 를 명함 폴더 맨 위에 복사(배경, 원본 그대로, 같은 이름이면 ' (2)').
+    이미 읽은 것(내용 지문이 명함 폴더 원천·앞서 들인 지문과 같음, 고른 것끼리 겹침)은 뺀다.
+    done(복사한 경로들, 실패 수, 뺀 수, 새로 들인 지문들)."""
+    done = pyqtSignal(list, int, int, list)
     finished = pyqtSignal()
 
-    def __init__(self, files, folder):
+    def __init__(self, files, folder, seen=()):
         super().__init__()
-        self._files, self._folder = list(files), folder
+        self._files, self._folder, self._seen = list(files), folder, list(seen or ())
 
     def run(self):
         import shutil
         from pathlib import Path
         from viewer.bizcard.apply import unique_path
-        out, bad = [], 0
+        out, bad, skipped, sigs = [], 0, 0, []
         try:
+            seen = known_sigs(self._folder, self._seen)
             for f in self._files:
                 try:
+                    s = file_sig(f)
+                    if s and s in seen:
+                        skipped += 1
+                        continue
                     dst = unique_path(Path(self._folder), os.path.basename(f), set())
                     shutil.copy2(f, str(dst))
                     out.append(str(dst))
+                    if s:
+                        seen.add(s)
+                        sigs.append(s)
                 except Exception:                    # 경로·명함 값은 싣지 않는다(§2.1 의 3)
                     bad += 1
-            self.done.emit(out, bad)
+            self.done.emit(out, bad, skipped, sigs)
         finally:
             self.finished.emit()
 
@@ -90,7 +146,7 @@ def fields_from(texts: dict, memo: str) -> dict:
 
 
 class NewCardDialog(QDialog):
-    """새 명함 입력. folder = 명함 폴더(없으면 그림·인물 사진 고르기 꺼짐). 저장되면 new_id·dupes(같은 사람일 수 있는 id)."""
+    """새 명단 입력. folder = 명함 폴더(없으면 그림·인물 사진 고르기 꺼짐). 저장되면 new_id·dupes(같은 사람일 수 있는 id)."""
 
     def __init__(self, parent=None, db=None, folder: str = ""):
         super().__init__(parent)
@@ -98,10 +154,11 @@ class NewCardDialog(QDialog):
         PH.reload()
         self._db, self._folder = db, folder or ""
         self._img_filter = tr("그림") + " (%s)" % IMG_FILTER
+        self._read_filter = tr("명함 사진·PDF") + " (%s)" % " ".join("*" + e for e in READ_EXTS)   # 명함 OCR 관리가 읽는 것
         self.new_id, self.dupes, self.photo_bad, self.busy = 0, [], 0, False
         self.read_files = []                           # [사진에서 읽기] 로 명함 폴더에 복사한 사진(부르는 쪽이 명함 읽기로 넘긴다)
         self.front_img, self.back_img = "", ""
-        self.setWindowTitle(tr("새 명함 입력"))
+        self.setWindowTitle(tr("새 명단 입력"))
         self.resize(520, 720)
         v = QVBoxLayout(self)
         form = QFormLayout()
@@ -163,9 +220,10 @@ class NewCardDialog(QDialog):
 
         brow = QHBoxLayout()
         # 261120-31(§5.24.1 '사진에서 읽기'): 명함 사진 여러 장·다중 명함 사진 → 명함 폴더에 복사 → 명함 읽기 확인 표에서 확인
-        self.btn_read = QPushButton(tr("사진에서 읽기"))
-        self.btn_read.setToolTip(tr("명함 사진 여러 장(한 사진에 여러 장도)을 명함 폴더에 복사하고, 명함 읽기에서 읽어 확인합니다(원본은 그대로)"))
-        self.btn_read.clicked.connect(lambda _c=False: self.pick_read())
+        self.btn_read = QPushButton(tr("명함 사진으로 입력"))
+        self.btn_read.setToolTip(tr("명함 사진·PDF 여러 장(한 사진에 여러 장도)이나 폴더째를 명함 폴더에 복사하고, 명함 OCR 관리에서 읽어 확인합니다"
+                                    "(원본은 그대로, 이미 읽은 명함은 뺌)"))
+        self.btn_read.clicked.connect(lambda _c=False: self._read_menu())   # 파일 고르기·폴더째(261129-4)
         self.btn_read.setEnabled(has_folder)
         brow.addWidget(self.btn_read)
         brow.addStretch(1)
@@ -212,40 +270,114 @@ class NewCardDialog(QDialog):
     def photos(self) -> list:
         return [self.lst_photos.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.lst_photos.count())]
 
-    # ── 사진에서 읽기(261120-31) ──
+    # ── 명함 사진으로 입력(261120-31, 이름·폴더째 261129-4) ──
+    def _read_menu(self):
+        """[명함 사진으로 입력] — 고르기 둘: 사진·PDF 파일 · 폴더째(이미 읽은 것은 빼고)."""
+        from PyQt6.QtWidgets import QMenu
+        m = QMenu(self)
+        m.addAction(tr("사진·PDF 파일 고르기…"), self.pick_read)
+        m.addAction(tr("폴더째 입력…"), self.pick_read_folder)
+        m.exec(self.btn_read.mapToGlobal(self.btn_read.rect().bottomLeft()))
+
     def pick_read(self):
-        files, _ = QFileDialog.getOpenFileNames(self, tr("사진에서 읽기"), "", self._img_filter)
+        files, _ = QFileDialog.getOpenFileNames(self, tr("명함 사진으로 입력"), self.read_start_dir(), self._read_filter)
+        if files:
+            self._remember_dir(os.path.dirname(files[0]))
+        return self.read_photos(files)
+
+    def pick_read_folder(self, folder: str = "", sub=None):
+        """폴더째 — 그 폴더의 명함 사진·PDF 를 모두. 하위 폴더에도 있으면 넣을지 그때마다 묻는다(사용자 결정 261129). sub 를 주면 묻지 않음(검사)."""
+        folder = folder or QFileDialog.getExistingDirectory(self, tr("명함 사진으로 입력 — 폴더"), self.read_start_dir())
+        if not folder:
+            return False
+        self._remember_dir(folder)
+        top = folder_files(folder, False)
+        if sub is None:
+            deeper = len(folder_files(folder, True)) - len(top)
+            sub = deeper > 0 and QMessageBox.question(
+                self, tr("명함 사진으로 입력"), tr("하위 폴더에도 명함 사진·PDF {n}개가 있습니다 — 함께 넣을까요?").format(n=deeper)) \
+                == QMessageBox.StandardButton.Yes
+        files = folder_files(folder, True) if sub else top
+        if not files:
+            QMessageBox.information(self, tr("명함 사진으로 입력"), tr("그 폴더에 명함 사진·PDF 가 없습니다."))
+            return False
         return self.read_photos(files)
 
     def read_photos(self, files) -> bool:
-        """사진들을 명함 폴더에 복사(배경)한 뒤 창을 닫는다 — 부르는 쪽이 `read_files` 를 명함 읽기로 넘긴다."""
+        """사진·PDF 를 명함 폴더에 복사(배경 — 이미 읽은 것은 내용 지문으로 뺌)한 뒤 창을 닫는다 — 부르는 쪽이 `read_files` 를 명함 OCR 관리로 넘긴다."""
         files = [f for f in files or [] if f and os.path.isfile(f)]
         if not files or self.busy or not self._folder:
             return False
         typed = any(ed.text().strip() for ed in self.eds.values()) or self.ed_memo.toPlainText().strip()
-        if typed and QMessageBox.question(self, tr("사진에서 읽기"),
-                                          tr("입력한 칸은 저장하지 않습니다 — 사진을 명함 읽기에서 읽을까요?")) \
+        if typed and QMessageBox.question(self, tr("명함 사진으로 입력"),
+                                          tr("입력한 칸은 저장하지 않습니다 — 사진을 명함 OCR 관리에서 읽을까요?")) \
                 != QMessageBox.StandardButton.Yes:
             return False
         from viewer.workers import run_in_thread
         self.busy = True
         for b in (self.btn_read, self.btn_save):
             b.setEnabled(False)
-        w = CopyWorker(files, self._folder)
+        w = CopyWorker(files, self._folder, self._read_sigs())
         w.done.connect(self._copied)
         keep = getattr(self.parent(), "_thread_keep", None) if self.parent() is not None else None
         run_in_thread(w, keep if isinstance(keep, list) else _KEEP)
         return True
 
-    def _copied(self, out, bad):
+    def read_start_dir(self) -> str:
+        """고르기 창이 열릴 폴더 — 지난번에 고른 폴더(명함 DB meta), 없어졌거나 없으면 ''(기본 위치, 261129-4)."""
+        if not self._db:
+            return ""
+        from viewer.bizcard.store import BizcardStore
+        st = BizcardStore(self._db, ui=True)
+        try:
+            d = str(st.meta_get(READ_DIR_KEY, "") or "")
+        finally:
+            st.close()
+        return d if d and os.path.isdir(d) else ""
+
+    def _remember_dir(self, d: str) -> None:
+        if not self._db or not d:
+            return
+        from viewer.bizcard.store import BizcardStore
+        st = BizcardStore(self._db, ui=True)
+        try:
+            st.meta_set(READ_DIR_KEY, os.path.abspath(d))
+        finally:
+            st.close()
+
+    def _read_sigs(self) -> list:
+        if not self._db:
+            return []
+        from viewer.bizcard.store import BizcardStore
+        st = BizcardStore(self._db, ui=True)
+        try:
+            return list(st.meta_get(READ_SIGS_KEY, []) or [])
+        finally:
+            st.close()
+
+    def _copied(self, out, bad, skipped=0, sigs=()):
         self.busy = False
+        self.read_skipped = skipped
         for b in (self.btn_read, self.btn_save):
             b.setEnabled(True)
+        if sigs and self._db:                                  # 들인 지문을 적어 둔다 — 정리본으로 옮겨진 뒤에도 다시 들이지 않게
+            from viewer.bizcard.store import BizcardStore
+            st = BizcardStore(self._db, ui=True)
+            try:
+                st.meta_set(READ_SIGS_KEY, list(dict.fromkeys(list(st.meta_get(READ_SIGS_KEY, []) or []) + list(sigs))))
+            finally:
+                st.close()
         if bad:
-            QMessageBox.warning(self, tr("사진에서 읽기"), tr("사진 {n}장을 명함 폴더에 복사하지 못했습니다.").format(n=bad))
-        if out:
-            self.read_files = list(out)
-            self.accept()
+            QMessageBox.warning(self, tr("명함 사진으로 입력"), tr("사진 {n}장을 명함 폴더에 복사하지 못했습니다.").format(n=bad))
+        if not out:
+            if skipped:
+                QMessageBox.information(self, tr("명함 사진으로 입력"), tr("모두 이미 읽은 명함입니다({n}장) — 새로 넣을 것이 없습니다.").format(n=skipped))
+            return
+        if skipped:
+            QMessageBox.information(self, tr("명함 사진으로 입력"),
+                                    tr("{m}장을 넣습니다 — 이미 읽은 명함 {n}장은 뺐습니다.").format(m=len(out), n=skipped))
+        self.read_files = list(out)
+        self.accept()
 
     # ── 저장 ──
     def fields(self) -> dict:
@@ -256,10 +388,10 @@ class NewCardDialog(QDialog):
             return False
         f = self.fields()
         if not f["name"]:
-            QMessageBox.information(self, tr("새 명함 입력"), tr("이름을 넣으세요."))
+            QMessageBox.information(self, tr("새 명단 입력"), tr("이름을 넣으세요."))
             return False
         if self.back_img and not self.front_img:
-            QMessageBox.information(self, tr("새 명함 입력"), tr("뒷면만 넣을 수는 없습니다 — 앞면 그림을 고르세요."))
+            QMessageBox.information(self, tr("새 명단 입력"), tr("뒷면만 넣을 수는 없습니다 — 앞면 그림을 고르세요."))
             return False
         from viewer.workers import run_in_thread
         self.busy = True
@@ -274,7 +406,7 @@ class NewCardDialog(QDialog):
         self.busy = False
         self.btn_save.setEnabled(True)
         if not nid:
-            QMessageBox.warning(self, tr("새 명함 입력"), tr("명함을 넣지 못했습니다({err}).").format(err=err))
+            QMessageBox.warning(self, tr("새 명단 입력"), tr("명함을 넣지 못했습니다({err}).").format(err=err))
             return
         from viewer.bizcard.store import BizcardStore
         st = BizcardStore(self._db, ui=True)
@@ -284,5 +416,5 @@ class NewCardDialog(QDialog):
             st.close()
         self.new_id, self.photo_bad = nid, bad
         if bad:
-            QMessageBox.warning(self, tr("새 명함 입력"), tr("인물 사진 {n}개를 넣지 못했습니다.").format(n=bad))
+            QMessageBox.warning(self, tr("새 명단 입력"), tr("인물 사진 {n}개를 넣지 못했습니다.").format(n=bad))
         self.accept()

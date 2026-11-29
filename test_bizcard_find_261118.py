@@ -631,8 +631,8 @@ try:
             pump(timeout=0.1)
     finally:
         mw._action_bizcard_import = _orig_imp
-    chk(bm_ is not None and bm_.text() == "명함 읽기" and mnames[:4] == ["새 명함 입력", "명함 읽기", "명단 관리", "중복 검토"] and calls == [()],
-        "I19 ≡ 메뉴 '명함 읽기' 는 [중복 검토] 앞, 누르면 명함 읽기 창 길", str((mnames, calls)))
+    chk(bm_ is not None and bm_.text() == "명함 OCR 관리" and mnames[:4] == ["새 명단 입력", "전체 명단 관리", "명함 OCR 관리", "중복 검토"] and calls == [()],
+        "I19 ≡ 메뉴 '명함 OCR 관리' 는 [중복 검토] 앞, 누르면 명함 OCR 관리 창 길", str((mnames, calls)))
     # I15 탭·메뉴 개편 — 아이콘·끌어 복사·'+'·표/탭/사람 메뉴·이메일 복사·마감·삭제(메모 글)·최근·탭 명단 보기 (사용자 지시 261119)
     from PyQt6.QtWidgets import QMenu, QInputDialog, QToolButton, QWidgetAction
     st = dlg._store()
@@ -1182,12 +1182,12 @@ try:
         "I26 목록 머리말 높이·위 끝이 세부내용 제목 띠와 같음",
         "%d/%s %d/%d" % (hh2.height(), hd2.height() if hd2 is not None else None, y_h, y_d))
 
-    print("\n=== I27. 새 명함 입력 — 명함찾기·명함 읽기 단추, 그림 없는/그림 명함, 인물 사진, 같은 사람 물음 (261120-15) ===")
+    print("\n=== I27. 새 명단 입력 — 명함찾기·명함 OCR 관리 단추, 그림 없는/그림 명함, 인물 사진, 같은 사람 물음 (261120-15) ===")
     import viewer.widgets.bizcard_new_dialog as NDm
     bnew = getattr(dlg, "act_new_card", None)
     dlg.main_menu.aboutToShow.emit()
     order_ok = bnew is not None and [a for a in dlg.main_menu.actions() if not a.isSeparator()][:1] == [bnew]
-    chk(order_ok, "I27 ≡ 메뉴 맨 앞에 '새 명함 입력'(아래 단추 줄은 261120-66 에 없앰)")
+    chk(order_ok, "I27 ≡ 메뉴 맨 앞에 '새 명단 입력'(아래 단추 줄은 261120-66 에 없앰)")
     jpg(TMP / "new_front.jpg", "mistyrose")
     jpg(TMP / "new_photo.jpg", "honeydew", size=(120, 160))
     plan = []
@@ -1258,7 +1258,7 @@ try:
         cm_ = [r[0] for r in st2.con.execute("SELECT name FROM cards")]
         st2.close()
         chk(bm is not None and tl.indexOf(bm) == tl.indexOf(idlg2.btn_new) + 1 and cm_ == ["관리가짜"],
-            "I27 명함 읽기 [새 명함 읽기] 오른쪽 [새 명함 입력] — 같은 창으로 넣음", str(cm_))
+            "I27 명함 OCR 관리 [새 명함 읽기] 오른쪽 [새 명단 입력] — 같은 창으로 넣음", str(cm_))
         idlg2.close()
     finally:
         QMessageBox.question, NDm.NewCardDialog.exec = _o_q3, _o_exec3
@@ -1655,7 +1655,7 @@ try:
         dlg.main_menu.aboutToShow.emit()                         # 메뉴를 여는 것과 같은 길(열 때마다 채움)
         acts = [a for a in dlg.main_menu.actions() if not a.isSeparator()]
         names = [a.text() for a in acts]
-        want_names = ["새 명함 입력", "명함 읽기", "명단 관리", "중복 검토", "동기화 관리", "명함 보기", "종료"]
+        want_names = ["새 명단 입력", "전체 명단 관리", "명함 OCR 관리", "중복 검토", "동기화 관리", "명함 보기", "종료"]
         en = {a.text(): a.isEnabled() for a in acts}
         sub = next((a.menu() for a in acts if a.menu() is not None), None)
         hits4 = []

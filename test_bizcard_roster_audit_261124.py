@@ -88,7 +88,7 @@ try:
 
     print("\n=== D '명함' 칸·명함 보기·중복 검토 출처 ===")
     items = {rd.tree.topLevelItem(i).text(0): rd.tree.topLevelItem(i).text(5) for i in range(rd.tree.topLevelItemCount())}
-    chk(items.get("가짜갑") == "명함" and items.get("가짜잃음") == "", "D 명단 관리 '명함' 칸 — 파일 잃은 명함은 빈칸", str(items))
+    chk(items.get("가짜갑") == "명함" and items.get("가짜잃음") == "", "D 전체 명단 관리 '명함' 칸 — 파일 잃은 명함은 빈칸", str(items))
     fd.table.setCurrentCell(fd.row_of_id(lost), 0)
     pump(lambda: fd._card and fd._card["id"] == lost, timeout=3)
     chk(not fd.act_open.isEnabled(), "D ≡ '명함 보기' — 파일 잃은 명함은 흐림")

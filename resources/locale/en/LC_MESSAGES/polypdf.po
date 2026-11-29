@@ -1622,8 +1622,8 @@ msgstr "Could not start the business card program."
 #: viewer/app.py viewer/bizcard/standalone.py
 #: viewer/widgets/bizcard_find_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py viewer/widgets/bookmark_tree.py
-msgid "명함 읽기"
-msgstr "Read Cards"
+msgid "명함 OCR 관리"
+msgstr "Card OCR Manager"
 
 #: viewer/app.py
 msgid "먼저 명함 그림이 있는 폴더를 여세요."
@@ -8420,10 +8420,11 @@ msgid "모두"
 msgstr "All"
 
 # | 원본 스캔은 남아 명함 관리에서 다시 읽을 수 있습니다."
+# | 원본 스캔은 남아 명함 읽기에서 다시 읽을 수 있습니다."
 #: viewer/widgets/bizcard_dupe_dialog.py
 #, python-brace-format
-msgid "'{n}' 에 붙은 명함 그림(정리본 앞·뒷면)을 휴지통으로 보내고 그림 없는 명함으로 둡니다 — 연락처·메모는 그대로, 원본 스캔은 남아 명함 읽기에서 다시 읽을 수 있습니다."
-msgstr "Moves the card images attached to '{n}' (cleaned front and back) to the Recycle Bin and keeps it as a card without images — contacts and memo stay, and the original scan remains so you can read it again in Read Cards."
+msgid "'{n}' 에 붙은 명함 그림(정리본 앞·뒷면)을 휴지통으로 보내고 그림 없는 명함으로 둡니다 — 연락처·메모는 그대로, 원본 스캔은 남아 명함 OCR 관리에서 다시 읽을 수 있습니다."
+msgstr "Moves the card images attached to '{n}' (cleaned front and back) to the Recycle Bin and keeps it as a card without images — contacts and memo stay, and the original scan remains so you can read it again in Card OCR Manager."
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 #, python-brace-format
@@ -8447,8 +8448,8 @@ msgstr "Shared number — {n} 010 numbers"
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 #, python-brace-format
-msgid "명함 {n}장으로 나눴습니다 — 명함 읽기를 열어 읽을까요?"
-msgstr "Split into {n} cards — open Read Cards to read them?"
+msgid "명함 {n}장으로 나눴습니다 — 명함 OCR 관리를 열어 읽을까요?"
+msgstr "Split into {n} cards — open Card OCR Manager to read them?"
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "생일"
@@ -8637,13 +8638,13 @@ msgid "명함 자료 불러오기(zip)"
 msgstr "Import business card data (zip)"
 
 #: viewer/widgets/bizcard_find_dialog.py
-msgid "명함 폴더의 명함 그림을 읽는 확인 표 창(명함 읽기)을 엽니다"
-msgstr "Opens the confirmation table that reads card images in the card folder (Read Cards)"
+msgid "명함 폴더의 명함 그림을 읽는 확인 표 창(명함 OCR 관리)을 엽니다"
+msgstr "Opens the confirmation table that reads card images in the card folder (Card OCR Manager)"
 
 #: viewer/widgets/bizcard_find_dialog.py
 #: viewer/widgets/bizcard_roster_dialog.py
-msgid "명단 관리"
-msgstr "Contact Manager"
+msgid "전체 명단 관리"
+msgstr "All Contacts Manager"
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "모든 명단을 보고 고칩니다 — 010 번호가 둘 이상인 명단, vcf 와 견주기, 잘못 합쳐진 명단 나누기"
@@ -8655,8 +8656,8 @@ msgstr "Group cards that look like the same person (same number or email, number
 
 #: viewer/widgets/bizcard_find_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py viewer/widgets/bizcard_new_dialog.py
-msgid "새 명함 입력"
-msgstr "Enter New Card"
+msgid "새 명단 입력"
+msgstr "Enter New Contact"
 
 #: viewer/widgets/bizcard_find_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
@@ -9759,8 +9760,8 @@ msgid "입력한 명함만"
 msgstr "Entered cards only"
 
 #: viewer/widgets/bizcard_import_dialog.py
-msgid "[새 명함 입력]의 [사진에서 읽기]로 넣은 사진만 봅니다"
-msgstr "Show only the photos added with [Read from photos] in [Enter New Card]"
+msgid "[새 명단 입력]의 [명함 사진으로 입력]로 넣은 사진만 봅니다"
+msgstr "Show only the photos added with [Enter from Card Photos] in [Enter New Contact]"
 
 #: viewer/widgets/bizcard_import_dialog.py
 msgid "새 명함 읽기"
@@ -9808,8 +9809,8 @@ msgid "전체 화면"
 msgstr "Full Screen"
 
 #: viewer/widgets/bizcard_import_dialog.py
-msgid "명함 읽기 창을 화면 가득 — 다시 누르거나 F11·Esc 로 돌아옵니다"
-msgstr "Read Cards window full screen — press again or F11/Esc to return"
+msgid "명함 OCR 관리 창을 화면 가득 — 다시 누르거나 F11·Esc 로 돌아옵니다"
+msgstr "Card OCR Manager window full screen — press again or F11/Esc to return"
 
 #: viewer/widgets/bizcard_import_dialog.py
 msgid "읽는 중 %v / %m"
@@ -10030,17 +10031,29 @@ msgstr "Found {m} cards in {n} photos — checked photos are cropped into separa
 msgid "이미 한 장으로 들어간 명함 {k}장은 지웁니다(휴지통)."
 msgstr "{k} cards already added as a single card will be removed (to the Recycle Bin)."
 
+#: viewer/widgets/bizcard_new_dialog.py
+msgid "명함 사진·PDF"
+msgstr "Card photos and PDFs"
+
 #: viewer/widgets/bizcard_new_dialog.py viewer/widgets/sign_dialogs.py
 msgid "빼기"
 msgstr "Remove"
 
 #: viewer/widgets/bizcard_new_dialog.py
-msgid "사진에서 읽기"
-msgstr "Read from photos"
+msgid "명함 사진으로 입력"
+msgstr "Enter from Card Photos"
 
 #: viewer/widgets/bizcard_new_dialog.py
-msgid "명함 사진 여러 장(한 사진에 여러 장도)을 명함 폴더에 복사하고, 명함 읽기에서 읽어 확인합니다(원본은 그대로)"
-msgstr "Copies several card photos (also several cards in one photo) to the card folder and reads them in Read Cards (originals untouched)"
+msgid "명함 사진·PDF 여러 장(한 사진에 여러 장도)이나 폴더째를 명함 폴더에 복사하고, 명함 OCR 관리에서 읽어 확인합니다(원본은 그대로, 이미 읽은 명함은 뺌)"
+msgstr "Copies several card photos or PDFs (also several cards in one photo), or a whole folder, to the card folder and reads them in Card OCR Manager (originals untouched, cards already read are skipped)"
+
+#: viewer/widgets/bizcard_new_dialog.py
+msgid "사진·PDF 파일 고르기…"
+msgstr "Choose photo or PDF files…"
+
+#: viewer/widgets/bizcard_new_dialog.py
+msgid "폴더째 입력…"
+msgstr "Enter a whole folder…"
 
 #: viewer/widgets/bizcard_new_dialog.py viewer/widgets/settings_dialog.py
 msgid "고르기"
@@ -10049,6 +10062,14 @@ msgstr "Choose"
 #: viewer/widgets/bizcard_new_dialog.py
 msgid "명함 폴더가 정해지지 않아 명함 그림·인물 사진은 넣을 수 없습니다(환경설정에서 정함)."
 msgstr "No business card folder is set, so card images and portrait photos cannot be added (set it in Preferences)."
+
+#: viewer/widgets/bizcard_new_dialog.py
+msgid "명함 사진으로 입력 — 폴더"
+msgstr "Enter from Card Photos — folder"
+
+#: viewer/widgets/bizcard_new_dialog.py
+msgid "그 폴더에 명함 사진·PDF 가 없습니다."
+msgstr "That folder has no card photos or PDFs."
 
 #: viewer/widgets/bizcard_new_dialog.py viewer/widgets/sign_dialogs.py
 msgid "이름을 넣으세요."
@@ -10063,13 +10084,18 @@ msgid "앞면"
 msgstr "Front"
 
 #: viewer/widgets/bizcard_new_dialog.py
-msgid "입력한 칸은 저장하지 않습니다 — 사진을 명함 읽기에서 읽을까요?"
-msgstr "The fields you entered won't be saved — read the photos in Read Cards?"
+msgid "입력한 칸은 저장하지 않습니다 — 사진을 명함 OCR 관리에서 읽을까요?"
+msgstr "The fields you entered won't be saved — read the photos in Card OCR Manager?"
 
 #: viewer/widgets/bizcard_new_dialog.py
 #, python-brace-format
 msgid "사진 {n}장을 명함 폴더에 복사하지 못했습니다."
 msgstr "Could not copy {n} photos to the card folder."
+
+#: viewer/widgets/bizcard_new_dialog.py
+#, python-brace-format
+msgid "{m}장을 넣습니다 — 이미 읽은 명함 {n}장은 뺐습니다."
+msgstr "Adding {m} — skipped {n} cards that were already read."
 
 #: viewer/widgets/bizcard_new_dialog.py
 #, python-brace-format
@@ -10080,6 +10106,16 @@ msgstr "Could not add the card ({err})."
 #, python-brace-format
 msgid "인물 사진 {n}개를 넣지 못했습니다."
 msgstr "Could not add {n} portrait photo(s)."
+
+#: viewer/widgets/bizcard_new_dialog.py
+#, python-brace-format
+msgid "모두 이미 읽은 명함입니다({n}장) — 새로 넣을 것이 없습니다."
+msgstr "All {n} cards were already read — nothing new to add."
+
+#: viewer/widgets/bizcard_new_dialog.py
+#, python-brace-format
+msgid "하위 폴더에도 명함 사진·PDF {n}개가 있습니다 — 함께 넣을까요?"
+msgstr "Subfolders also contain {n} card photos or PDFs — include them?"
 
 #: viewer/widgets/bizcard_roster_dialog.py
 #, python-brace-format
@@ -10329,8 +10365,8 @@ msgid "명함 폴더"
 msgstr "Business Card Folder"
 
 #: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/settings_dialog.py
-msgid "지정하지 않음 — '명함 읽기' 는 열린 폴더"
-msgstr "Not set — 'Read Cards' uses the open folder"
+msgid "지정하지 않음 — '명함 OCR 관리' 는 열린 폴더"
+msgstr "Not set — 'Card OCR Manager' uses the open folder"
 
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "생성·변경"
@@ -15049,8 +15085,8 @@ msgid "사진 모드에서 발표보기(F5)로 연 슬라이드쇼가 이 간격
 msgstr "A slideshow opened with Presentation (F5) in photo mode moves to the next photo at this interval. 0 turns it off."
 
 #: viewer/widgets/settings_dialog.py
-msgid "명함 사진이 있는 폴더 — 도구 › 명함 › 명함 읽기 가 이 폴더를 엽니다"
-msgstr "Folder with card photos — Tools › Cards › Read Cards opens this folder"
+msgid "명함 사진이 있는 폴더 — 명함 OCR 관리가 이 폴더를 엽니다"
+msgstr "Folder with card photos — Card OCR Manager opens this folder"
 
 #: viewer/widgets/settings_dialog.py
 msgid "지정 안 함"
@@ -20052,4 +20088,13 @@ msgstr "Getting Started"
 
 #~ msgid "검색 도움말 — 연산자·정규식 쓰는 법"
 #~ msgstr "Search help — how to use operators and regular expressions"
+
+#~ msgid "명함 읽기"
+#~ msgstr "Read Cards"
+
+#~ msgid "사진에서 읽기"
+#~ msgstr "Read from photos"
+
+#~ msgid "지정하지 않음 — '명함 읽기' 는 열린 폴더"
+#~ msgstr "Not set — 'Read Cards' uses the open folder"
 

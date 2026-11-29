@@ -18,7 +18,7 @@ import io
 import os
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace as _dc_replace
 from pathlib import Path
 from typing import Optional
 
@@ -704,7 +704,7 @@ NAME_W = {"bias": -1.5, "h": 2.0, "sur": 2.5, "title": 1.2, "org": -2.0, "len2":
           "twin2": -2.0}         # 보조 엔진에서만 나왔고 기본 엔진 후보와 한 글자만 다름 — 보조 엔진이 글자를 잘못 읽은 쪽(§5.23)
 
 
-# 고정 특징(§5.25 '굵기·띄운 이름', 261129-5) — 배우는 특징(NAME_FEATS) 밖: 옛 학습 표본과 칸 수가 같아야 해서 늘 이 값으로 더한다
+# 고정 특징(§5.25 '띄운 이름', 261129-5 — 굵기는 정답 대조에서 나빠 넣지 않음) — 배우는 특징(NAME_FEATS) 밖: 옛 학습 표본과 칸 수가 같아야 해서 늘 이 값으로 더한다
 NAME_FIX = {"spaced": 1.0}
 
 
@@ -768,6 +768,28 @@ def name_adjust(cands: dict) -> dict:
 def fix_latin_name(n: str) -> str:
     """영문 이름의 'I'·'l' 헷갈림 — 소문자 뒤의 대문자 I 는 l('MitcheII' → 'Mitchell')."""
     return " ".join(re.sub(r"(?<=[a-z])I+", lambda m: "l" * len(m.group(0)), w) for w in n.split())
+
+
+def split_glued_title(text: str) -> str:
+    """직책 낱말 끝에 띄운 이름의 첫 글자가 붙어 읽힌 토막을 가른다 — '기획실장홍 길 동'·'기획실장/홍 길 동' →
+    '기획실장 홍 길 동'(261129-21, 사용자 보고 '좌측에 직책이 있을 경우 … 바로 근접한 문자를 인식못하고 성명을 '길동'으로').
+    가르는 때: 토막 = (직책 낱말 `title_token` + 꾸밈 기호) + 성씨 한 글자, 바로 뒤 토막이 한글 낱글자(띄운 이름),
+    토막 통째가 직함이 아님('이사장')."""
+    toks = text.split()
+    out = []
+    for i, t in enumerate(toks):
+        nxt = toks[i + 1] if i + 1 < len(toks) else ""
+        m = re.fullmatch(r"(.*[가-힣])([^가-힣]*)([가-힣])", t)
+        if m and re.fullmatch(r"[가-힣]", nxt) and title_token(m.group(1)) and m.group(3) in SURNAMES                 and not title_token(m.group(1) + m.group(3)):    # '이사장' 같은 통째 직함은 가르지 않는다
+            out += [m.group(1) + m.group(2), m.group(3)]
+            continue
+        out.append(t)
+    return " ".join(out)
+
+
+def _unglue_line(ln):
+    t = split_glued_title(ln.text)
+    return ln if t == ln.text else _dc_replace(ln, text=t)
 
 
 def merge_spaced(text: str) -> str:
@@ -918,6 +940,14 @@ def drop_company_bits(cands: list, company: str) -> list:
     return out
 
 
+def _title_tail(run: str) -> str:
+    """붙여 쓴 덩이 앞쪽이 직책 낱말(`title_token`)이고 나머지가 2~4자면 그 나머지 — '기획실장홍길동' → '홍길동'(261129-21)."""
+    for k in range(len(run) - 2, 1, -1):
+        if 2 <= len(run) - k <= 4 and title_token(run[:k]) and run[k] in SURNAMES:
+            return run[k:]
+    return ""
+
+
 def name_candidates_ko(lines: list, emails: list, hint: str = "", weights: Optional[dict] = None) -> list:
     """한글 이름 후보(R3) — 특징(크기·성씨·직함 이웃·메일 아이디·파일 이름 힌트 …)의 가중합(명함 SOT §5.2 의 3·§5.11)."""
     lines = list(lines) + join_letter_lines(lines)
@@ -928,6 +958,7 @@ def name_candidates_ko(lines: list, emails: list, hint: str = "", weights: Optio
         raw = merge_spaced(ln.text)
         near = " ".join(x.text for x in lines[max(0, idx - 1): idx + 2])
         pieces = set()
+        tails = set()
         whole = clean_name_ko(" ".join(t for t in raw.split() if not (title_token(t) or qual_token(t))))
         if 2 <= len(whole) <= 4 and len(re.sub(r"[^가-힣\s]", "", raw).split()) <= 4:
             pieces.add(whole)                       # '홍 길 동' · '홍길동 부장' → '홍길동'
@@ -938,6 +969,10 @@ def name_candidates_ko(lines: list, emails: list, hint: str = "", weights: Optio
                 bare = re.sub("|".join(_STRIP_LONG), "", run)     # '대표이사홍길동' → '홍길동'(붙은 직함을 뗀 통째 — 조각이 아니다)
                 if 2 <= len(bare) <= 4 and bare != run:
                     pieces.add(bare)
+                tail = _title_tail(run)             # '기획실장홍길동' → '홍길동'(앞쪽 직책 낱말 통째를 뗀 나머지, 261129-21)
+                if tail:
+                    pieces.add(tail)
+                    tails.add(tail)
                 after = _org_end(run)               # 261129-8: 기관 낱말 뒤에서만 — '가나다기업' 의 '가나다'·'나다기' 는 회사 이름 조각
                 for i, ch in enumerate(run):
                     if i < after:
@@ -957,7 +992,7 @@ def name_candidates_ko(lines: list, emails: list, hint: str = "", weights: Optio
                  "len2": float(len(n) == 2), "len3": float(len(n) == 3), "len4": float(len(n) == 4),
                  "mail": 1.0 if _email_hint(n, emails) else 0.0, "hint": float(bool(hint) and n == hint),
                  "conf": round(ln.conf / 100.0, 3),
-                 "frag": float(n not in re.findall(r"[가-힣]+", raw) and n != whole
+                 "frag": float(n not in re.findall(r"[가-힣]+", raw) and n != whole and n not in tails
                           and n != re.sub("|".join(_STRIP_LONG), "", re.sub(r"[^가-힣]", "", raw))),
                  "both": 0.0, "tpl": 0.0, "cx": round(cx, 3), "cy": round(cy, 3),
                  "spaced": 1.0 if (ln.spaced and n == whole) else 0.0}
@@ -1378,6 +1413,8 @@ def address_of(lines: list) -> tuple:
 
 def parse_lines(lines: list, hint_name: str = "", hint_company: str = "", name_extra: list = ()) -> SideResult:
     """한 면의 줄 목록 → `SideResult`. OCR 없이도 시험할 수 있는 순수 함수."""
+    lines = [_unglue_line(ln) for ln in lines]          # 직책에 붙어 읽힌 성씨 떼기(261129-21)
+    name_extra = [_unglue_line(ln) for ln in name_extra]
     r = SideResult()
     txt = "\n".join(ln.text for ln in lines)
     r.ptexts = [ln.text for ln in lines]
@@ -1410,6 +1447,7 @@ NAME_GAP = 1.0           #   2위와의 차이가 이 아래면 '약함' — 이
 
 
 BLOCK_READ = True         # 굵거나 큰 구획을 잘라 한 줄로 다시 읽어 그 판에 더한다(§5.28)
+BLOCK_PSM = 7            # 구획·큰 글자 무리 다시 읽기 쪽 나누기(한 줄) — 값은 단어학습 SOT §14.B '명함' 행
 
 def block_lines(im) -> list:
     """이름용 그림 → 굵거나 큰 구획(`layout.pick_blocks`)을 둘레를 조금 넓혀 잘라 한 줄(psm 7)로 읽은 [Line](그림 비율 좌표)."""
@@ -1431,12 +1469,12 @@ def block_lines(im) -> list:
         x0, x1 = max(0.0, bx0 - dx), min(1.0, bx1 + dx)
         y0, y1 = max(0.0, b["y0"] - 0.2 * h), min(1.0, b["y1"] + 0.2 * h)
         crop = im.crop((int(x0 * IW), int(y0 * IH), int(x1 * IW) + 1, int(y1 * IH) + 1))
-        for ln in ocr_lines(prep_box(crop), 7, win=False):
+        for ln in ocr_lines(prep_box(crop), BLOCK_PSM, win=False):
             out.append(Line(ln.text, (y1 - y0) * 0.8, ln.conf, y0, (x0 + x1) / 2, (y0 + y1) / 2, "b", ln.spaced))
     return out
 
 
-BIG_SPLIT = True         # 큰 글자 무리 다시 읽기(261129-19, 명함 SOT §5.25 '직위가 붙은 이름') — 정답 대조로 켬
+BIG_SPLIT = True         # 큰 글자 무리 다시 읽기(261129-19, 명함 SOT §5.28 '직위가 붙은 이름 — 큰 글자 무리') — 정답 대조로 켬
 
 
 def read_side(images: list, hint_name: str = "", hint_company: str = "", extra: bool = True) -> Optional[SideResult]:

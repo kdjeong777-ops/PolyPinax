@@ -199,6 +199,32 @@ try:
             R.BIG_SPLIT = True
         chk(n_on == n_off + 1, "G 직위가 붙은 잎은 큰 글자 자리만 한 번 더 읽음", "%d %d" % (n_on, n_off))
 
+    print("\n=== H. 왼쪽 직책에 성씨가 붙어 읽힘(261129-21) ===")
+    for t in ("기획실장홍 길 동", "기획실장/홍 길 동", "실장홍 길 동", "기획실장 홍 길 동", "기획실장/ 홍 길 동", "기획실장홍길동"):
+        s = R.parse_lines([L(t, 0.08, 80, 0.4), L("가나다기업", 0.06, 85, 0.1)])
+        nk = [c.text for c in s.names_ko]
+        chk(nk[:1] == ["홍길동"] and (not s.titles_ko or s.titles_ko[0].endswith("실장")),
+            "H '%s' → 성명 홍길동(성씨를 놓친 '길동' 아님)·직함 …실장" % t, repr(nk[:3]) + " " + repr(s.titles_ko[:1]))
+    chk(R.split_glued_title("기획실장홍 길 동") == "기획실장 홍 길 동" and R.split_glued_title("기획실장/홍 길 동") == "기획실장/ 홍 길 동",
+        "H 직책 끝에 붙은 한 글자를 뒤의 띄운 낱글자 쪽으로 뗌")
+    chk(R.split_glued_title("가나다기업 길 동") == "가나다기업 길 동" and R.split_glued_title("홍길동 부장") == "홍길동 부장",
+        "H 직책 낱말이 아니면·뒤가 낱글자가 아니면 그대로")
+    if fpath is not None:
+        mid = ImageFont.truetype(fpath, 30)
+        im = Image.new("RGB", (1000, 400), "white")
+        d = ImageDraw.Draw(im)
+        d.text((200, 176), "기획실장/", font=mid, fill="black")
+        x_small_end = 200 + int(d.textlength("기획실장/", font=mid))
+        x = x_small_end + 1                            # 성씨가 직책 끝에 거의 붙음
+        x_name0 = x
+        for ch in "홍길동":
+            d.text((x, 150), ch, font=big, fill="black")
+            x += 100
+        bx = [b for b in LY.leaves(im, chunks=True) if "bx0" in b]
+        chk(len(bx) == 1 and abs(bx[0]["bx0"] * 1000 - x_name0) < 20,
+            "H 직책 끝에 거의 붙은 성씨도 큰 글자 무리 안(경계 글자 너비로 가름)",
+            repr([round(b["bx0"] * 1000) for b in bx]) + " name0=%d" % x_name0)
+
     print("\n=== D. 옛 캐시 다시 매기기 ===")
     hf = {"bias": 1.0, "sur": 1.0, "len2": 1.0, "hint": 1.0}
     of = {"bias": 1.0, "h": 1.0, "sur": 1.0, "len3": 1.0, "conf": 0.8}

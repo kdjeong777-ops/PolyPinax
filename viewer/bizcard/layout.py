@@ -126,27 +126,52 @@ SIZE_SPLIT = 0.8         # 한 잎 안 글자 높이가 가장 큰 글자의 이
 GLYPH_GAP = 0.25         # 글자 하나로 잇는 세로 띠 틈(잎 높이 비율) — 한글 자모 사이 틈은 잇는다
 BIG_MIN, BIG_MAX = 2, 4  # 큰 글자 무리가 이 수일 때만(성명 2~4자)
 SW_SAME = 1.35           # 큰 글자끼리 획 굵기 비 상한(같은 굵기)
+MERGED_W = 1.35          # 경계 큰 글자가 가운데 큰 글자 너비의 이 배를 넘으면 직책 끝 글자와 붙은 것(261129-21)
 
 
-def glyphs(m) -> list:
-    """잎 칠(True) → 글자 덩이 [(x0, x1, y0, y1)] 왼쪽부터 — 세로 띠를 틈 `GLYPH_GAP` 아래로 잇는다."""
+def glyphs(m, fine: bool = False) -> list:
+    """잎 칠(True) → 글자 덩이 [(x0, x1, y0, y1)] 왼쪽부터 — 세로 띠를 틈 `GLYPH_GAP` 아래로 잇는다.
+    `fine`: 잘게 나눠 큰·작은 글자로 매긴 뒤 같은 쪽끼리만 잇는다(261129-21)."""
     np = _np()
     H = m.shape[0]
     cols = m.any(0)
-    segs = _runs(cols.astype(int), max(1, int(GLYPH_GAP * H)))
-    out = []
-    for a, b in segs:
+
+    def box(a, b):
         rows = np.nonzero(m[:, a:b].any(1))[0]
-        if len(rows):
-            out.append((a, b, int(rows[0]), int(rows[-1]) + 1))
-    return out
+        return (a, b, int(rows[0]), int(rows[-1]) + 1) if len(rows) else None
+    if not fine:
+        return [x for x in (box(a, b) for a, b in _runs(cols.astype(int), max(1, int(GLYPH_GAP * H)))) if x]
+    # 먼저 잘게(틈 2px 이상이면 가름) 나눠 큰·작은 글자로 매긴 뒤 같은 쪽끼리만 잇는다 — 작은 직책 글자와 큰 첫 이름 글자가
+    # 틈 `GLYPH_GAP` 안에 붙어도 한 글자가 되지 않게(261129-21)
+    fine = [x for x in (box(a, b) for a, b in _runs(cols.astype(int), 2)) if x]
+    if not fine:
+        return []
+    hmax = max(y1 - y0 for _, _, y0, y1 in fine)
+    tall = [(y1 - y0) >= SIZE_SPLIT * hmax for _, _, y0, y1 in fine]
+    out, cur, kind = [], None, None
+    for f, t in zip(fine, tall):
+        if cur is not None and t == kind and f[0] - cur[1] < max(1, int(GLYPH_GAP * H)):
+            cur = (cur[0], f[1])
+        else:
+            if cur is not None:
+                out.append(box(*cur))
+            cur, kind = (f[0], f[1]), t
+    out.append(box(*cur))
+    return [x for x in out if x]
 
 
 def big_span(m):
     """잎 안에 작은 글자(직위·직책)와 큰 글자가 함께 있으면 큰 글자 무리의 가로 자리 (x0, x1) 픽셀, 아니면 None(261129-19,
     사용자 지시 '직책이 붙어서 있을 경우 글자 크기를 비교하여 … 같은 글자 크기와 두께'). 큰 글자는 2~4개·한쪽에 이어져 있고
     (작은 글자가 사이에 끼지 않음) 높이·획 굵기가 서로 비슷해야 한다."""
-    g = glyphs(m)
+    for fine in (False, True):                         # 종전 나누기로 못 가르면(직책 끝과 첫 글자가 한 덩이) 잘게(261129-21)
+        r = _big_span(m, glyphs(m, fine), trim=fine)
+        if r:
+            return r
+    return None
+
+
+def _big_span(m, g, trim: bool = False):
     if len(g) < BIG_MIN + 1:
         return None
     hs = [y1 - y0 for _, _, y0, y1 in g]
@@ -156,10 +181,19 @@ def big_span(m):
         return None
     if big != list(range(big[0], big[-1] + 1)):
         return None                                    # 큰 글자 사이에 작은 글자 — 한 무리가 아니다
-    sws = [stroke(m[g[i][2]:g[i][3], g[i][0]:g[i][1]]) for i in big]
+    x0, x1 = g[big[0]][0], g[big[-1]][1]
+    ws = [g[i][1] - g[i][0] for i in big]
+    if trim and len(big) >= 3:
+        # 261129-21: 작은 글자 쪽 끝 큰 글자가 다른 큰 글자보다 넓으면 직책 끝 글자와 붙은 것 — 다른 큰 글자 너비만 남긴다
+        wm = sorted(ws[1:-1] or ws)[len(ws[1:-1] or ws) // 2]
+        if big[0] > 0 and ws[0] > MERGED_W * wm:
+            x0 = g[big[0]][1] - wm
+        if big[-1] < len(g) - 1 and ws[-1] > MERGED_W * wm:
+            x1 = g[big[-1]][0] + wm
+    sws = [stroke(m[g[i][2]:g[i][3], max(g[i][0], x0):min(g[i][1], x1)]) for i in big]
     if min(sws) <= 0 or max(sws) / min(sws) > SW_SAME:
         return None
-    return g[big[0]][0], g[big[-1]][1]
+    return x0, x1
 
 
 def leaves(im, chunks: bool = False) -> list:

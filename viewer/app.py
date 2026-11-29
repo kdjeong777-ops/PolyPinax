@@ -3052,7 +3052,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             _bt.trash_runner = self._trash_bg                        # 261117-4(사진 보기 SOT §4.25.1)·261117-6(PDF 도) — 휴지통은 배경·잠깐 잡히면 다시
             _bt.save_first_check = self._copy_blocked                # 261107-21(§4.7.13): 저장 ▸ 사본 넷은 저장 전 쪽 편집이 있으면 먼저 저장
             _bt.pdf_backup_of = self._pdf_backup_of                  # 261107-29(§4.7.5): '원본으로 되돌리기' 는 처음 원본 백업이 있을 때만
-            _bt.bizcard_import = self._action_bizcard_import         # 261117-8(명함 SOT §5.10, D11): 사진 모드 폴더 줄 우클릭 '명함 읽기'
+            _bt.bizcard_import = self._action_bizcard_import         # 261117-8(명함 SOT §5.10, D11): 사진 모드 폴더 줄 우클릭 '명함 OCR 관리'
             _bt.xfer_quick = self._xfer_fill_quick                   # 261112-18: 폴더로 복사·이동 맨 위 즐겨찾기 폴더 + 최근 폴더(사진과 한 함수)
             _bt.xfer_done = self._xfer_remember
         self.page_thumbs.convertPagesRequested.connect(
@@ -11353,7 +11353,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         for a in getattr(self, "_ko_only_acts", []):
             _act_en(a, True)
         # 명함찾기 SOT §5.24.6·명함 SOT §5.27(사용자 지시): 환경설정 명함 폴더가 비어 있으면 본 화면 명함 아이콘 숨김(설정을 바꾸면 곧바로).
-        #   폴더가 없을 때 들어가는 길은 환경설정·사진 모드 폴더 줄 우클릭 '명함 읽기'
+        #   폴더가 없을 때 들어가는 길은 환경설정·사진 모드 폴더 줄 우클릭 '명함 OCR 관리'
         _pic = p.get("picture") if isinstance(p.get("picture"), dict) else {}
         _bzb = getattr(self, "_bizcard_btn", None)
         if _bzb is not None:

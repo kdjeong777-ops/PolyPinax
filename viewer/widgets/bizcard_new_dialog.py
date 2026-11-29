@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""새 명함 입력 창 (명함찾기 SOT §5.24.1 '새 명단 입력', 261120-15).
+"""새 명단 입력 창 (명함찾기 SOT §5.24.1 '새 명단 입력', 261120-15 — 이름 261129-4).
 
-명함찾기 아래 줄 [새 명함 입력]·명함 읽기 위 줄 [새 명함 입력] 이 같이 쓴다.
+명함찾기 ≡ 메뉴 [새 명단 입력]·명함 OCR 관리 위 줄 [새 명단 입력] 이 같이 쓴다.
 칸(세부 칸과 같은 것) + 명함 그림 앞·뒷면 + 인물 사진 여러 장 → [저장] 이면 배경에서 `people.add_new_card`.
 앞면 그림이 없으면 그림 없는 명함(`contact:`), 있으면 명함 읽기 [적용]과 같은 길(정리본 `성명_회사명`).
 """
@@ -166,7 +166,7 @@ class NewCardDialog(QDialog):
         self._img_filter = tr("그림") + " (%s)" % IMG_FILTER
         self._read_filter = tr("명함 사진·PDF") + " (%s)" % " ".join("*" + e for e in READ_EXTS)   # 명함 OCR 관리가 읽는 것
         self.new_id, self.dupes, self.photo_bad, self.busy = 0, [], 0, False
-        self.read_files = []                           # [사진에서 읽기] 로 명함 폴더에 복사한 사진(부르는 쪽이 명함 읽기로 넘긴다)
+        self.read_files = []                           # [명함 사진으로 입력] 으로 명함 폴더에 복사한 사진(부르는 쪽이 명함 OCR 관리로 넘긴다)
         self.front_img, self.back_img = "", ""
         self.setWindowTitle(tr("새 명단 입력"))
         self.resize(520, 720)
@@ -229,7 +229,7 @@ class NewCardDialog(QDialog):
             v.addWidget(note)
 
         brow = QHBoxLayout()
-        # 261120-31(§5.24.1 '사진에서 읽기'): 명함 사진 여러 장·다중 명함 사진 → 명함 폴더에 복사 → 명함 읽기 확인 표에서 확인
+        # 261120-31(§5.24.1 '명함 사진으로 입력'): 명함 사진 여러 장·다중 명함 사진·폴더째 → 명함 폴더에 복사 → 명함 OCR 관리 확인 표에서 확인
         self.btn_read = QPushButton(tr("명함 사진으로 입력"))
         self.btn_read.setToolTip(tr("명함 사진·PDF 여러 장(한 사진에 여러 장도)이나 폴더째를 명함 폴더에 복사하고, 명함 OCR 관리에서 읽어 확인합니다"
                                     "(원본은 그대로, 이미 읽은 명함은 뺌)"))

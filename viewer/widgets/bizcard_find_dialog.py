@@ -1609,7 +1609,7 @@ class BizcardFindDialog(QDialog):
         bm.addSeparator()
         _menu_act(bm, tr("명함 자료 내보내기(zip)"), lambda: self.export_archive())    # 다른 PC 로 옮기기(§5.31, 261120-73)
         _menu_act(bm, tr("명함 자료 불러오기(zip)"), lambda: self.import_archive())
-        self.act_manage = QAction(tr("명함 OCR 관리"), self)    # 메뉴 '명함 읽기'(종전 '명함 관리', 261122-2) 와 같은 길 — 호스트(본 뷰어·PolyCardex)가 있을 때만(§5.24.1 '≡ 메뉴')
+        self.act_manage = QAction(tr("명함 OCR 관리"), self)    # 메뉴 '명함 OCR 관리'(종전 '명함 관리'·'명함 읽기', 261122-2·261129-4) 와 같은 길 — 호스트(본 뷰어·PolyCardex)가 있을 때만(§5.24.1 '≡ 메뉴')
         self.act_manage.setToolTip(tr("명함 폴더의 명함 그림을 읽는 확인 표 창(명함 OCR 관리)을 엽니다"))
         self.act_manage.triggered.connect(lambda _c=False: self.open_manage())
         self.act_manage.setVisible(callable(getattr(self._mw, "_action_bizcard_import", None)))
@@ -1619,7 +1619,7 @@ class BizcardFindDialog(QDialog):
         self.act_dupe = QAction(tr("중복 검토"), self)      # §5.24.8 D30 — 번호·메일 등으로 같은 사람 묶어 합치기
         self.act_dupe.setToolTip(tr("같은 사람으로 보이는 명함(같은 번호·메일, 번호 오타, 같은 이름·회사)을 묶어 우선순위대로 합칩니다"))
         self.act_dupe.triggered.connect(lambda _c=False: self.open_dupes())
-        self.act_new_card = QAction(tr("새 명단 입력"), self)   # 맨 앞(§5.24.1 '새 명함 입력', 261120-15)
+        self.act_new_card = QAction(tr("새 명단 입력"), self)   # 맨 앞(§5.24.1 '새 명단 입력', 261120-15)
         self.act_new_card.setToolTip(tr("새 명함이나 새 인물 정보를 손으로 넣습니다 — 명함 그림·인물 사진도 함께"))
         self.act_new_card.triggered.connect(lambda _c=False: self.new_card())
         # 아래 줄 = 진행 글 왼쪽 정렬(§5.24.1 '아래 줄', 261120-75 — 종전 고른 명단 자리, 해시태그는 세부 칸으로). 단추·[닫기] 없음
@@ -1665,7 +1665,7 @@ class BizcardFindDialog(QDialog):
         return dlg
 
     def after_new_card(self, dlg):
-        if getattr(dlg, "read_files", None):           # 261120-31: [사진에서 읽기] — 명함 읽기(명함 폴더)에서 읽어 확인
+        if getattr(dlg, "read_files", None):           # 261120-31: [명함 사진으로 입력] — 명함 OCR 관리(명함 폴더)에서 읽어 확인
             fn = getattr(self._mw, "_action_bizcard_import", None)
             if callable(fn):
                 imp = getattr(self._mw, "_bizcard_dlg", None)
@@ -1704,7 +1704,7 @@ class BizcardFindDialog(QDialog):
             fn()
 
     def _fill_main_menu(self):
-        """≡ 메뉴를 열 때마다 — 새 명함 입력·명함 읽기(호스트 — 본 뷰어·PolyCardex 가 있을 때만)·중복 검토·주소록 ▸·명함 보기(그림 없는 명함이면 흐림),
+        """≡ 메뉴를 열 때마다 — 새 명단 입력·전체 명단 관리·명함 OCR 관리(호스트 — 본 뷰어·PolyCardex 가 있을 때만)·중복 검토·주소록 ▸·명함 보기(그림 없는 명함이면 흐림),
         끝에 '종료'(§5.24.1 '≡ 메뉴' — 종전 아래 단추 줄은 261120-66 에 없앴다)."""
         m = self.main_menu
         m.clear()

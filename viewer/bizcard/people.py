@@ -1251,7 +1251,7 @@ def _insert_contact(store, p: dict, tags) -> int:
     return nid
 
 
-# ── 새 명함 입력 (§5.24.1 '새 명함 입력', 261120-15) — 창(Qt)은 widgets/bizcard_new_dialog.py, 여기는 저장만(배경에서) ──
+# ── 새 명단 입력 (§5.24.1 '새 명단 입력', 261120-15) — 창(Qt)은 widgets/bizcard_new_dialog.py, 여기는 저장만(배경에서) ──
 MANUAL_TAG = "직접입력"
 
 
@@ -1292,7 +1292,7 @@ def add_new_card(store, fields: dict, folder: str = "", front_img: str = "", bac
 
 
 def same_person_ids(store, card_id: int) -> list:
-    """같은 사람일 수 있는 다른 명함 — 휴대폰 번호나 메일 주소가 같은 것(§5.24.1 '새 명함 입력' 저장 뒤 물음)."""
+    """같은 사람일 수 있는 다른 명함 — 휴대폰 번호나 메일 주소가 같은 것(§5.24.1 '새 명단 입력' 저장 뒤 물음)."""
     c = card_by_id(store, card_id)
     if not c:
         return []

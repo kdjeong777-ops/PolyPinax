@@ -283,7 +283,7 @@ class BizcardImportDialog(QDialog):
         self.chk_new.setToolTip(tr("아직 [적용] 하지 않은 명함만 봅니다"))
         self.chk_new.toggled.connect(lambda _c: self._apply_filter())
         top.addWidget(self.chk_new)
-        # 261120-31(§5.24.1 '사진에서 읽기'): [새 명함 입력] 창에서 넣은 사진만 — 그 길로 열 때만 보이고 켜진 채
+        # 261120-31(§5.24.1 '명함 사진으로 입력'): [새 명단 입력] 창에서 넣은 사진만 — 그 길로 열 때만 보이고 켜진 채
         self._sent = set()
         self.chk_sent = QCheckBox(tr("입력한 명함만"))
         self.chk_sent.setToolTip(tr("[새 명단 입력]의 [명함 사진으로 입력]로 넣은 사진만 봅니다"))
@@ -1061,7 +1061,8 @@ class BizcardImportDialog(QDialog):
         run_in_thread(w, keep if keep is not None else _KEEP)
 
     def _split_done(self, out):
-        """잘랐으면 그 원본으로 만든 예전 명함(한 장으로 잘못 읽힌 것)은 지우고(휴지통, D31) 폴더를 다시 훑어 모두 읽는다."""
+        """잘랐으면 그 원본으로 만든 예전 명함(한 장으로 잘못 읽힌 것)은 지우고(휴지통, D31) 다시 읽는다 — 입력한 사진만이면 조각만 더해 읽고
+        (폴더를 다시 훑어 모두 읽지 않음, 261129-7), 아니면 폴더를 다시 훑어 모두 읽는다."""
         from viewer.bizcard import people as P
         if self._closing:
             self._split_busy = False
@@ -1173,7 +1174,7 @@ class BizcardImportDialog(QDialog):
         return len(new)
 
     def read_sent(self, paths, _tries: int = 0) -> int:
-        """[새 명함 입력]의 [사진에서 읽기](261120-31) — 명함 폴더에 복사한 사진을 '입력한 명함만' 으로 보이고, 표에 없으면 새로 읽는다.
+        """[새 명단 입력]의 [명함 사진으로 입력](261120-31) — 명함 폴더에 복사한 사진을 '입력한 명함만' 으로 보이고, 표에 없으면 새로 읽는다.
         읽는 중이면 끝난 뒤 다시(0.5초마다, 상한 10분). 반환 = 새로 더한 장 수."""
         if self._closing:
             return 0

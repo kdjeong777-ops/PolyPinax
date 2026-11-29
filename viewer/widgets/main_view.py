@@ -6705,7 +6705,7 @@ class MainView(QWidget):
         for name, sx, sy in (("tl", -1, -1), ("tr", 1, -1), ("bl", -1, 1), ("br", 1, 1)):
             x0, x1 = span(hw, sx); y0, y1 = span(hh, sy)
             grips[name] = (sx * ex, sy * ey, (x0, y0, x1, y1))
-        side = H                                  # 변 손잡이 사각형 반폭(그림 4 + 바깥 띄움)
+        side = H                                  # 변 손잡이 누르는 영역의 변 방향 반폭 = SEL_HIT_PX(그림은 8px 사각형)
         if hw * 2.0 >= self.SEL_SIDE_MIN_PX:
             for name, sy in (("t", -1), ("b", 1)):
                 y0, y1 = span(hh, sy)

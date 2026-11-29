@@ -771,10 +771,13 @@ def fix_latin_name(n: str) -> str:
 
 
 def split_glued_title(text: str) -> str:
-    """직책 낱말 끝에 띄운 이름의 첫 글자가 붙어 읽힌 토막을 가른다 — '기획실장홍 길 동'·'기획실장/홍 길 동' →
-    '기획실장 홍 길 동'(261129-21, 사용자 보고 '좌측에 직책이 있을 경우 … 바로 근접한 문자를 인식못하고 성명을 '길동'으로').
-    가르는 때: 토막 = (직책 낱말 `title_token` + 꾸밈 기호) + 성씨 한 글자, 바로 뒤 토막이 한글 낱글자(띄운 이름),
-    토막 통째가 직함이 아님('이사장')."""
+    """이름과 직위가 띄어쓰기 없이 붙어 읽힌 토막을 가른다. 두 경우:
+    ① 오른쪽에 직위가 붙음 — '홍길동부장' → '홍길동 부장'(261129-22). `_name_head` 가 앞말을 사람 이름으로 볼 때만
+       (회사+직위·두 자 앞말은 그대로).
+    ② 왼쪽 직책 낱말 끝에 띄운 이름의 첫 글자가 붙음 — '기획실장홍 길 동'·'기획실장/홍 길 동' → '기획실장 홍 길 동'
+       (261129-21, 사용자 보고 '좌측에 직책이 있을 경우 … 바로 근접한 문자를 인식못하고 성명을 '길동'으로').
+       가르는 때: 토막 = (직책 낱말 `title_token` + 꾸밈 기호) + 성씨 한 글자, 바로 뒤 토막이 한글 낱글자(띄운 이름),
+       토막 통째가 직함이 아님('이사장')."""
     toks = text.split()
     out = []
     for i, t in enumerate(toks):
@@ -784,7 +787,8 @@ def split_glued_title(text: str) -> str:
             out += [hd, t[len(hd):]]
             continue
         m = re.fullmatch(r"(.*[가-힣])([^가-힣]*)([가-힣])", t)
-        if m and re.fullmatch(r"[가-힣]", nxt) and title_token(m.group(1)) and m.group(3) in SURNAMES                 and not title_token(m.group(1) + m.group(3)):    # '이사장' 같은 통째 직함은 가르지 않는다
+        if m and re.fullmatch(r"[가-힣]", nxt) and title_token(m.group(1)) and m.group(3) in SURNAMES \
+                and not title_token(m.group(1) + m.group(3)):    # '이사장' 같은 통째 직함은 가르지 않는다
             out += [m.group(1) + m.group(2), m.group(3)]
             continue
         out.append(t)

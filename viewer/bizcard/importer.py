@@ -184,34 +184,57 @@ class ImportWorker(QObject):
             self.done_event.set()
             self.finished.emit()
 
+    PARALLEL = 2                          # OCR 동시 수(261129-7, 사용자 결정 '2장씩 동시') — tesseract 프로세스 둘, 결과·DB 쓰기는 이 스레드에서 차례대로
+
     def _run(self):
         import time as _t
+        from concurrent.futures import ThreadPoolExecutor
         from viewer.bizcard.store import BizcardStore, source_sig
         st = BizcardStore(self._db)
+        pool = None
         try:
             n = len(self._items)
+            plan = []                             # [(차례, 항목, 지문, 캐시, 오류)] — 먼저 훑어 OCR 할 것을 미리 넘긴다
             for i, it in enumerate(self._items):
-                if self._stop:
-                    self.finishedAll.emit(False)
-                    return
                 heif_err = ""
-                try:                                  # HEIC 는 캐시 JPG 로 바꿔 끼운다 — 뒤 길(미리보기·[적용] 정리본 JPG)이 모두 JPG 를 본다(261129-6)
+                try:                              # HEIC 는 캐시 JPG 로 바꿔 끼운다 — 뒤 길(미리보기·[적용] 정리본 JPG)이 모두 JPG 를 본다(261129-6)
                     it.front, it.back = readable(it.front), readable(it.back)
                 except HeifUnavailable:
                     heif_err = "HeifUnavailable"
                 except Exception as e:
                     heif_err = type(e).__name__
-                if heif_err:                          # 이 PC 에서 HEIC 를 열 수 없음 — 까닭을 표에(값은 싣지 않음)
-                    self.itemDone.emit(self._rows[i], {"error": heif_err}, {})
-                    self.progressed.emit(i + 1, n)
+                if heif_err:
+                    plan.append((i, it, "", None, heif_err))
                     continue
                 sig = source_sig([it.pdf, it.front, it.back])
-                hit = None if self._force else st.recog_get(it.key, sig)
-                if hit is None:
+                plan.append((i, it, sig, None if self._force else st.recog_get(it.key, sig), ""))
+            misses = [(i, it) for i, it, _s, hit, err in plan if hit is None and not err]
+            futs = {}
+            if misses:
+                lang = self._lang
+
+                def _ocr(path):
+                    if self._stop:
+                        return {"error": "Cancelled"}
                     try:
-                        res = result_dict(R.recognize(it.front or it.pdf, ui_lang=self._lang))
-                    except Exception as e:        # 명함 글은 싣지 않는다 — 몇 번째·종류만
-                        res = {"error": type(e).__name__}
+                        return result_dict(R.recognize(path, ui_lang=lang))
+                    except Exception as e:        # 명함 글은 싣지 않는다 — 종류만
+                        return {"error": type(e).__name__}
+                pool = ThreadPoolExecutor(max_workers=max(1, min(self.PARALLEL, len(misses))))
+                futs = {i: pool.submit(_ocr, it.front or it.pdf) for i, it in misses}
+            for i, it, sig, hit, err in plan:
+                if self._stop:
+                    self.finishedAll.emit(False)
+                    return
+                if err:                           # 이 PC 에서 HEIC 를 열 수 없음 — 까닭을 표에(값은 싣지 않음)
+                    self.itemDone.emit(self._rows[i], {"error": err}, {})
+                    self.progressed.emit(i + 1, n)
+                    continue
+                if hit is None:
+                    res = futs[i].result()
+                    if res.get("error") == "Cancelled":
+                        self.finishedAll.emit(False)
+                        return
                     old = st.recog_get(it.key, sig) if self._force else None
                     st.recog_put(it.key, sig, res)
                     keep = (old or {}).get("edit") or {}          # 다시 읽어도 손으로 고친 칸은 지킨다(창이 거른 것)
@@ -230,6 +253,8 @@ class ImportWorker(QObject):
                 _t.sleep(0.001)                   # 응답성 SOT §4 ④ — 메인에 숨 쉴 틈
             self.finishedAll.emit(True)
         finally:
+            if pool is not None:
+                pool.shutdown(wait=True, cancel_futures=True)
             st.close()
 
 

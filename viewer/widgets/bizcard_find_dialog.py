@@ -1668,10 +1668,17 @@ class BizcardFindDialog(QDialog):
         if getattr(dlg, "read_files", None):           # 261120-31: [사진에서 읽기] — 명함 읽기(명함 폴더)에서 읽어 확인
             fn = getattr(self._mw, "_action_bizcard_import", None)
             if callable(fn):
-                fn(self._bizcard_folder())
                 imp = getattr(self._mw, "_bizcard_dlg", None)
-                if imp is not None and hasattr(imp, "read_sent"):
+                try:
+                    from PyQt6 import sip
+                    alive = imp is not None and not sip.isdeleted(imp) and imp.isVisible()
+                except Exception:
+                    alive = False
+                if alive:                                  # 이미 열린 창 — 그 창에 더한다(다중 먼저 센 뒤 새 줄만)
+                    fn(self._bizcard_folder())
                     imp.read_sent(dlg.read_files)
+                else:                                      # 새 창은 들인 사진만(폴더 전체를 훑어 읽지 않음, 261129-7)
+                    fn(self._bizcard_folder(), only=list(dlg.read_files))
             return
         if not getattr(dlg, "new_id", 0):
             return
@@ -2055,17 +2062,19 @@ class BizcardFindDialog(QDialog):
             self._sync_table(RECENT)
         return n
 
-    def open_dupes(self, exec_: bool = True):
-        """[중복 검토](§5.24.8) — 고치던 칸은 먼저 저장을 묻고, 창을 닫으면 목록·즐겨찾기를 다시."""
+    def open_dupes(self, exec_: bool = True, focus=None):
+        """[중복 검토](§5.24.8) — 고치던 칸은 먼저 저장을 묻고, 창을 닫으면 목록·즐겨찾기를 다시.
+        focus = 명함 id 들 — 그 명함이 든 묶음만(명함 OCR 관리 [적용] 뒤, 261129-7)."""
         if self._dirty and not self._ask_save():
             return None
         if self.photo_busy:
             QMessageBox.information(self, tr("명함찾기"), tr("인물 사진을 넣는 중입니다 — 끝난 뒤에 다시 하세요."))
             return None
         from viewer.widgets.bizcard_dupe_dialog import BizcardDupeDialog
-        dlg = BizcardDupeDialog(self)
+        dlg = BizcardDupeDialog(self, focus=focus)
         self.dupe_dlg = dlg                                  # 검사가 찾는다
         if not exec_:
+            dlg.finished.connect(lambda _r: self.after_dupes())
             dlg.show()
             return dlg
         dlg.exec()

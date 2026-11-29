@@ -9499,6 +9499,14 @@ msgid "[새 명단 입력]의 [명함 사진으로 입력]로 넣은 사진만 �
 msgstr ""
 
 #: viewer/widgets/bizcard_import_dialog.py
+msgid "전체 보기"
+msgstr ""
+
+#: viewer/widgets/bizcard_import_dialog.py
+msgid "명함 폴더의 모든 명함을 표에 올려 읽습니다(지금은 입력한 사진만)"
+msgstr ""
+
+#: viewer/widgets/bizcard_import_dialog.py
 msgid "새 명함 읽기"
 msgstr ""
 

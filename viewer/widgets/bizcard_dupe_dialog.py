@@ -282,9 +282,10 @@ def _unique(folder: Path, name: str) -> Path:
 
 
 class BizcardDupeDialog(QDialog):
-    def __init__(self, find_dlg):
+    def __init__(self, find_dlg, focus=None):
         super().__init__(find_dlg)
         self.fd = find_dlg
+        self.focus = {int(x) for x in focus or ()}      # 명함 OCR 관리 [적용] 뒤 — 방금 넣은 명함이 든 묶음만(261129-7)
         self.setWindowTitle(tr("중복 검토"))
         self.resize(1100, 640)
         # 크게 보기(사용자 지시 261119) — 명함 읽기 창과 같이 최대화 단추 + F11 전체 화면(Esc 로 돌아옴)
@@ -415,6 +416,8 @@ class BizcardDupeDialog(QDialog):
 
     def reload(self):
         self.groups = P.dupe_groups(self.fd._store(), self.order_keys())
+        if self.focus:
+            self.groups = [g for g in self.groups if any(c["id"] in self.focus for c in g["cards"])]
         self.suspects = P.merge_suspects(self.fd._store())     # 잘못 합쳐짐 의심(§5.24.8, 261122-1) — 합치지 않고 고치게
         self.rep, self.chk, self.gchk, self.edits = {}, {}, {}, {}
         for gi, g in enumerate(self.groups):

@@ -7814,7 +7814,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._bizcard_find_dlg = dlg
         dlg.show()
 
-    def _action_bizcard_import(self, folder=None):
+    def _action_bizcard_import(self, folder=None, only=None):
         """261117-8(명함 SOT §5.10): 명함 OCR 관리(261117-9 — 종전 '명함 들이기') — 확인 표 창. 대상은 준 폴더, 없으면 열린 폴더(D11)."""
         if not folder:                                # 261117-10(§5.12, 사용자 결정 '지정 폴더 우선')
             pic = self._prefs.get("picture") if isinstance(self._prefs.get("picture"), dict) else {}
@@ -7838,7 +7838,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 old.activateWindow()
                 return
             old.close()                                   # 다른 폴더면 앞 창을 닫고(읽기는 멈춤 — 읽은 것은 캐시에) 새로
-        dlg = BizcardImportDialog(folder, self)
+        dlg = BizcardImportDialog(folder, self, only=only)   # only = [명함 사진으로 입력] 으로 들인 사진만(261129-7)
         self._bizcard_dlg = dlg                      # 검사가 찾는다
         dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         dlg.show()

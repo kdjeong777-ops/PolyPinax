@@ -224,13 +224,15 @@ def trash_paths(parent, mw, targets) -> set:
 
 
 class BizcardImportDialog(QDialog):
-    def __init__(self, folder, parent=None, db=None, out_dir=None):
+    def __init__(self, folder, parent=None, db=None, out_dir=None, only=None):
         super().__init__(parent)
         PH.reload()                                    # 환경설정 '전화번호 기본 국가'(§5.11 '번호 꼴')
         self._mw = parent
         self._folder = Path(folder)
         self._db = db
-        self._items = scan_folder(self._folder)
+        # 261129-7(명함 SOT §5.10 '입력한 사진만'): [명함 사진으로 입력] 으로 열면 고른 사진만 — 폴더 전체를 훑어 읽지 않는다
+        self._only = {_nk(p) for p in only or []}
+        self._items = self._only_items() if self._only else scan_folder(self._folder)
         self._worker = None
         self.region_busy = False                  # 고른 자리를 배경에서 읽는 중(§5.16) — 그동안 다른 자리·줄·[적용] 막음
         self.last_region = None
@@ -264,6 +266,17 @@ class BizcardImportDialog(QDialog):
         self.chk_sent.toggled.connect(lambda _c: self._apply_filter())
         self.chk_sent.setVisible(False)
         top.addWidget(self.chk_sent)
+        self.btn_all = QPushButton(tr("전체 보기"))         # 입력한 사진만 열었을 때 — 폴더 전체를 배경에서 훑어 읽기(261129-7)
+        self.btn_all.setToolTip(tr("명함 폴더의 모든 명함을 표에 올려 읽습니다(지금은 입력한 사진만)"))
+        self.btn_all.clicked.connect(lambda _c=False: self.show_all())
+        self.btn_all.setVisible(bool(self._only))
+        top.addWidget(self.btn_all)
+        if self._only:
+            self._sent |= set(self._only)
+            self.chk_sent.setVisible(True)
+            self.chk_sent.blockSignals(True)            # 표를 만들기 전 — 거르기는 표가 생긴 뒤에(신호 없이 켬)
+            self.chk_sent.setChecked(True)
+            self.chk_sent.blockSignals(False)
         self.btn_new = QPushButton(tr("새 명함 읽기"))
         self.btn_new.setToolTip(tr("폴더를 다시 훑어 창을 연 뒤에 넣은 명함 그림만 표 끝에 더하고 읽습니다"))
         self.btn_new.clicked.connect(lambda _c=False: self.read_new())
@@ -400,7 +413,7 @@ class BizcardImportDialog(QDialog):
         self._fill_empty_rows()
         self.multi_found = []
         self.multi_dlg = None
-        QTimer.singleShot(0, self._start)           # 다 읽은 뒤 아직 안 센 사진을 다중 명함인지 센다(§5.26, _on_done)
+        QTimer.singleShot(0, self._begin)           # 다 읽은 뒤 아직 안 센 사진을 다중 명함인지 센다(§5.26, _on_done) — 입력한 사진만이면 먼저 센다
 
     # ── 표 ──
     def _fill_empty_rows(self, start: int = 0):
@@ -1047,7 +1060,7 @@ class BizcardImportDialog(QDialog):
         self._split_busy = False
         if self._closing:
             return
-        self._items = scan_folder(self._folder)
+        self._items = self._only_items() if self._only else scan_folder(self._folder)   # 입력한 사진만이면 조각만 더함(폴더 전체를 다시 읽지 않음, 261129-7)
         self.table.setRowCount(0)
         self.table.setRowCount(len(self._items))
         self._fill_empty_rows(0)
@@ -1106,7 +1119,8 @@ class BizcardImportDialog(QDialog):
                 QMessageBox.information(self, tr("새 명함 읽기"), tr("지금 읽는 중입니다 — 다 읽은 뒤에 다시 하세요."))
             return 0
         known = {os.path.normcase(os.path.abspath(str(it.key))) for it in self._items}
-        new = [it for it in scan_folder(self._folder) if os.path.normcase(os.path.abspath(str(it.key))) not in known]
+        new = [it for it in scan_folder(self._folder) if os.path.normcase(os.path.abspath(str(it.key))) not in known
+               and (not self._only or _nk(it.front or it.key) in self._sent or _nk(it.key) in self._sent)]   # 입력한 사진만이면 그 밖은 올리지 않음(261129-7)
         if not new:
             if ask:
                 QMessageBox.information(self, tr("새 명함 읽기"), tr("새 명함이 없습니다."))
@@ -1141,6 +1155,8 @@ class BizcardImportDialog(QDialog):
         if not keys:
             return 0
         self._sent |= keys
+        if self._only:
+            self._only |= keys
         self.chk_sent.setVisible(True)
         self.chk_sent.setChecked(True)
         known = {os.path.normcase(os.path.abspath(str(it.front or it.key))) for it in self._items}
@@ -1150,8 +1166,10 @@ class BizcardImportDialog(QDialog):
             if busy:
                 if _tries < 1200:
                     QTimer.singleShot(500, lambda: self.read_sent(paths, _tries + 1))
-            else:
-                n = self.read_new(ask=False)
+            else:                                     # 다중 명함을 먼저 센 뒤 새 줄만 읽는다(261129-7 — 여러 장 사진을 한 장으로 읽어 버리지 않게)
+                fresh = [str(p) for p in paths if _nk(p) not in known and os.path.splitext(str(p))[1].lower() != ".pdf"]
+                self._multi_pass(fresh, lambda: self.read_new(ask=False))
+                n = len(keys - known)
         self._apply_filter()
         self.raise_()
         self.activateWindow()
@@ -1362,6 +1380,38 @@ class BizcardImportDialog(QDialog):
         self.pv_en.setPlainText("\n".join("%s: %s" % (k, v) for k, v in en.items() if v))
 
     # ── 읽기 ──
+    def _only_items(self) -> list:
+        """폴더 원천 가운데 입력한 사진(잘라낸 조각 포함 — `_sent`)만(261129-7)."""
+        keys = set(self._only) | set(getattr(self, "_sent", set()) or ())
+        return [it for it in scan_folder(self._folder) if _nk(it.front or it.key) in keys or _nk(it.key) in keys]
+
+    def _begin(self):
+        """처음 — 입력한 사진만이면 **읽기 전에** 다중 명함을 센 뒤(나누면 조각만 남음) 읽고, 아니면 종전대로 모두 읽기(261129-7)."""
+        if self._closing:
+            return
+        if self._only and self._items:
+            paths = [it.front for it in self._items if it.front and not it.back]
+            self._multi_pass(paths, self._start)
+            return
+        self._start()
+
+    def show_all(self):
+        """[전체 보기] — 폴더 전체를 표에 올려 읽는다(캐시는 그대로, 종전 길). 입력한 명함만 거르기는 남는다."""
+        if (self._worker is not None and not self._worker.done_event.is_set()) or self._multi_busy():
+            QMessageBox.information(self, tr("명함 OCR 관리"), tr("지금 읽는 중입니다 — 다 읽은 뒤에 다시 하세요."))
+            return False
+        self._only = set()
+        self.btn_all.setVisible(False)
+        self._items = scan_folder(self._folder)
+        self.table.setRowCount(0)
+        self.table.setRowCount(len(self._items))
+        self._fill_empty_rows(0)
+        self._applied_keys = None
+        self.lbl_folder.setText(tr("폴더: {path}  ·  명함 {n}장").format(path=str(self._folder), n=len(self._items)))
+        self._apply_filter()
+        self._start()
+        return True
+
     def _start(self, rows=None):
         if not self._items:
             self.bar.setFormat(tr("명함 그림이 없습니다"))
@@ -1398,7 +1448,7 @@ class BizcardImportDialog(QDialog):
             self.bar.setFormat(self.bar.format() + "  ·  " + tr("HEIC {n}장은 이 PC 에서 열 수 없습니다(HEIC 해독기 없음)").format(n=nh))
         if ok and self.table.currentRow() < 0 and self._items:
             self.table.setCurrentCell(0, C_NAME)
-        if ok and not self._closing and not self._multi_busy():
+        if ok and not self._closing and not self._multi_busy() and not self._only:   # 입력한 사진만이면 이미 먼저 셌다(261129-7)
             QTimer.singleShot(0, lambda: self._closing or self._multi_busy() or self._multi_pass(None, self._multi_idle))   # §5.26
 
     def _multi_idle(self):
@@ -1530,6 +1580,35 @@ class BizcardImportDialog(QDialog):
         elif not res.get("ok"):
             QMessageBox.warning(self, tr("명함 OCR 관리"), tr("정리본을 만들지 못했습니다."))
         self.applied = done
+        if done:
+            self._dupes_after_apply(rows)
+
+    def _dupes_after_apply(self, rows):
+        """[적용] 뒤 — 방금 넣은 명함이 기존 명단과 같은 사람으로 보이는 묶음이 있으면 그 묶음만 보이는 중복 검토 창(261129-7,
+        사용자 결정 '걸릴 때만 자동' — 규칙은 중복 검토 그대로 `people.dupe_groups`, 계산은 배경)."""
+        st = self._store()
+        ids = set()
+        for r in rows or []:
+            c = st.card_by_src(r.get("key")) if r.get("key") else None
+            if c is not None:
+                ids.add(int(c["id"]))
+        self.dupe_ids = ids
+        if not ids:
+            return
+        from viewer.workers import run_in_thread
+        w = _DupeCheckWorker(self._db, ids)
+        w.done.connect(self._dupes_found)
+        self._dupe_worker = w
+        keep = getattr(self._mw, "_thread_keep", None)
+        run_in_thread(w, keep if keep is not None else _KEEP)
+
+    def _dupes_found(self, n):
+        self.dupe_groups_n = n
+        if not n or self._closing:
+            return
+        fd = getattr(self._mw, "find_dlg", None)
+        if fd is not None and hasattr(fd, "open_dupes"):
+            self.dupe_dlg = fd.open_dupes(exec_=False, focus=set(self.dupe_ids))
 
     def _tag(self, done):
         """해시태그(§5.5) — 앱의 태그 저장소 하나로(메인). 앱 밖이면 새 저장소."""
@@ -1590,3 +1669,37 @@ class BizcardImportDialog(QDialog):
         if dlg.dupes:
             QMessageBox.information(self, tr("새 명단 입력"),
                                     tr("같은 휴대폰·메일의 명함이 {n}장 있습니다 — 명함찾기의 [중복 검토]에서 합칠 수 있습니다.").format(n=len(dlg.dupes)))
+
+
+def _nk(p) -> str:
+    return os.path.normcase(os.path.abspath(str(p)))
+
+
+from PyQt6.QtCore import QObject as _QObject, pyqtSignal as _Sig   # noqa: E402
+
+
+class _DupeCheckWorker(_QObject):
+    """[적용] 뒤 중복 묶음 세기(배경 — 자기 연결, 응답성 SOT §4.4). done(방금 넣은 명함과 기존 명함이 함께 든 묶음 수, 261129-7)."""
+    done = _Sig(int)
+    finished = _Sig()
+
+    def __init__(self, db, ids):
+        super().__init__()
+        self._db, self._ids = db, set(ids)
+
+    def run(self):
+        n, st = 0, None
+        try:
+            from viewer.bizcard.store import BizcardStore
+            from viewer.bizcard import people as _P
+            st = BizcardStore(self._db)
+            # 방금 넣은 명함과 **기존 명함**이 함께 든 묶음만(사용자 지시 '기존 자료와 중복여부')
+            n = sum(1 for g in _P.dupe_groups(st) if any(c["id"] in self._ids for c in g["cards"])
+                    and any(c["id"] not in self._ids for c in g["cards"]))
+        except Exception:
+            n = 0
+        finally:
+            if st is not None:
+                st.close()
+            self.done.emit(n)
+            self.finished.emit()

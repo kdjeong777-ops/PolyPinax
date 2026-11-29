@@ -184,11 +184,11 @@ try:
     click_read(nd.btn_read)
     chk(pump(lambda: getattr(host, "_bizcard_dlg", None) is not None, timeout=15), "D 명함 OCR 관리(명함 폴더)가 열림")
     imp3 = host._bizcard_dlg
-    ok3 = imp3 is not None and pump(lambda: imp3.table.rowCount() == 2 and imp3._worker is not None
+    ok3 = imp3 is not None and pump(lambda: imp3.table.rowCount() == 1 and imp3._worker is not None   # 261129-7: 새 창은 들인 사진만(폴더 전체 아님)
                                     and imp3._worker.done_event.is_set(), timeout=30)
     vis3 = [os.path.basename(imp3._items[r].front) for r in range(imp3.table.rowCount()) if not imp3.table.isRowHidden(r)] if imp3 else []
     chk(ok3 and imp3.chk_sent.isChecked() and vis3 == ["마바산업_박가짜_1.jpg"],
-        "D 같은 필터로 넣은 사진만 보이고 읽힘", str(vis3))
+        "D 새로 연 창은 넣은 사진만 표에 올려 읽음(같은 필터 켜짐)", str(vis3))
     if imp3 is not None:
         imp3._closing = True
         imp3.close()

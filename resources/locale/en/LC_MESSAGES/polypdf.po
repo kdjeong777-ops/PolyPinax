@@ -9764,6 +9764,14 @@ msgid "[새 명단 입력]의 [명함 사진으로 입력]로 넣은 사진만 �
 msgstr "Show only the photos added with [Enter from Card Photos] in [Enter New Contact]"
 
 #: viewer/widgets/bizcard_import_dialog.py
+msgid "전체 보기"
+msgstr "Show all"
+
+#: viewer/widgets/bizcard_import_dialog.py
+msgid "명함 폴더의 모든 명함을 표에 올려 읽습니다(지금은 입력한 사진만)"
+msgstr "Load and read every card in the card folder (now only the photos you entered)"
+
+#: viewer/widgets/bizcard_import_dialog.py
 msgid "새 명함 읽기"
 msgstr "Read New Cards"
 

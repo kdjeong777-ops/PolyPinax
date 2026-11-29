@@ -59,7 +59,7 @@ class Host(QObject):
         self._bizcard_dlg = None
         self.find_dlg = None
 
-    def _action_bizcard_import(self, folder=None):
+    def _action_bizcard_import(self, folder=None, only=None):
         """[명함 OCR 관리] — 지정한 명함 폴더(없으면 묻기)로 확인 표 창. 창은 하나."""
         from PyQt6.QtWidgets import QFileDialog
         folder = folder or bizcard_folder()
@@ -80,7 +80,7 @@ class Host(QObject):
             pass
         from PyQt6.QtCore import Qt
         from viewer.widgets.bizcard_import_dialog import BizcardImportDialog
-        dlg = BizcardImportDialog(folder, None)
+        dlg = BizcardImportDialog(folder, None, only=only)   # only = 들인 사진만(261129-7)
         dlg._mw = self                                # 호스트(경계) — 스레드 보관·휴지통 길
         dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         self._bizcard_dlg = dlg

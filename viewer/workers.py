@@ -1196,6 +1196,7 @@ class SearchFilesWorker(QObject):
     batch = pyqtSignal(int, str, list, int, int)      # token, query, results, 끝낸 파일 수, 전체 파일 수
     finished = pyqtSignal(int, str, list)             # token, query, 모든 결과
     error = pyqtSignal(str)
+    failed = pyqtSignal(int, str)                     # 261129-13: token, 오류 — 앞 검색의 늦은 오류를 부르는 쪽이 가린다
 
     def __init__(self, db_path: Path, query: str, paths: list, mode=None, token: int = 0):
         super().__init__()
@@ -1240,6 +1241,7 @@ class SearchFilesWorker(QObject):
             self._done = True
             self.finished.emit(self.token, self.query, allr)
         except Exception as e:
+            self.failed.emit(self.token, str(e))
             self.error.emit(str(e))
         finally:
             if not getattr(self, "_done", False):
@@ -1247,27 +1249,32 @@ class SearchFilesWorker(QObject):
 
 
 class SearchWorker(QObject):
-    """검색을 백그라운드에서 수행."""
-    finished = pyqtSignal(str, list)   # query, results
+    """검색을 백그라운드에서 수행(범위를 모를 때 색인 전체를 한 번에 — 검색창 SOT §4.5).
+    261129-13: `token` 은 부르는 쪽의 세대 — 멈출 수는 없어 늦은 '끝'·오류는 부르는 쪽이 토큰으로 버린다."""
+    finished = pyqtSignal(int, str, list)   # token, query, results
     error = pyqtSignal(str)
+    failed = pyqtSignal(int, str)           # token, 오류
 
-    def __init__(self, db_path: Path, query: str, paths: list | None = None, mode=None):
+    def __init__(self, db_path: Path, query: str, paths: list | None = None, mode=None, token: int = 0):
         super().__init__()
         self.db_path = db_path
         self.query = query
         self.paths = paths                 # 260828: 검색 범위 파일 목록(None=전체)
         self.mode = mode                   # 261014-18(검색창 SOT §4.1): (대소문자, 정규식) 또는 None
+        self.token = token
 
     def run(self):
+        res = []
         try:
             idx = PdfIndex(self.db_path)
             try:
                 res = idx.search(self.query, paths=self.paths, mode=self.mode)
             finally:
                 idx.close()
-            self.finished.emit(self.query, res)
         except Exception as e:
+            self.failed.emit(self.token, str(e))
             self.error.emit(str(e))
+        self.finished.emit(self.token, self.query, res)          # 오류에도 스레드를 끝낸다 — 부르는 쪽은 오류가 올린 토큰으로 버린다
 
 
 class StudyBuildWorker(QObject):

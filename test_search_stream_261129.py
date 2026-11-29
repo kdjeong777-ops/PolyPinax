@@ -10,6 +10,8 @@
      끝나도 같으면 다시 그리지 않는다(첫 파일 줄이 같은 객체)
   E  개수순이면 끝난 뒤 한 번 개수순으로 다시 정렬된다
   F  새 검색은 앞 검색을 멈춘다 — 목록엔 새 검색 결과만
+  G~I 261129-13(SOT 점검): '-' 낱말뿐 검색도 앞 검색을 멈춘다 · 범위를 모르는 검색(SearchWorker)의 늦은 결과가 새 결과를 덮지 않는다 ·
+     앞 검색의 오류가 지금 검색 결과를 버리지 않는다
 수정 전 코드는 search_files·row_lo 가 없고 묶음 없이 끝에 한 번에 그려 실패한다.
 """
 import os, sys, time, tempfile, shutil, random, faulthandler
@@ -222,6 +224,56 @@ try:
             for j in range(sr.tree.topLevelItem(i).childCount())]
     chk(rows and all("beta" in r for r in rows) and sum(1 for e in log if e[0] == "finish") == 1,
         "F 새 검색은 앞 검색을 멈춘다 — 목록엔 새 검색 결과만", str(rows[:4]))
+
+    def result_rows():
+        rs = [sr.tree.topLevelItem(i).child(j).text(0) for i in range(sr.tree.topLevelItemCount())
+              for j in range(sr.tree.topLevelItem(i).childCount())]
+        return [r for r in rs if r != "검색결과 없음"]          # 지금 파일에 결과 없음 줄(§5.2)은 결과가 아니다
+
+    # G 261129-13: '-' 낱말뿐(일찍 돌아가는 길)도 앞 검색을 멈춘다 — 옛 묶음·끝이 빈 결과 뒤에 붙지 않는다
+    log.clear()
+    sb.edit.setText("alpha"); sb._emit_search()
+    sb.edit.setText("-alpha"); sb._emit_search()
+    QTest.qWait(800)
+    chk(not result_rows() and not any(e[0] == "finish" for e in log),
+        "G '-' 낱말뿐 검색도 앞 검색을 멈춘다", "%s / %s" % (result_rows()[:3], log))
+
+    # H 261129-13: 범위를 모르는(SearchWorker) 검색 — 늦게 끝난 앞 검색이 새 결과를 덮지 않는다
+    _orig_search = PdfIndex.search
+
+    def slow_search(self, q, *a, **k):
+        if q == "alpha":
+            time.sleep(0.5)
+        return _orig_search(self, q, *a, **k)
+    PdfIndex.search = slow_search
+    _walk = mw._search_walk_order
+    mw._search_walk_order = lambda s: None
+    sb.edit.setText("alpha"); sb._emit_search()
+    sb.edit.setText("beta"); sb._emit_search()
+    QTest.qWait(1200)
+    rows = result_rows()
+    chk(rows and all("beta" in r for r in rows), "H 늦게 끝난 앞 검색(SearchWorker)이 새 결과를 덮지 않는다", str(rows[:4]))
+    PdfIndex.search = _orig_search
+    mw._search_walk_order = _walk
+
+    # I 261129-13: 앞 검색의 오류가 지금 검색 결과를 버리게 하지 않는다
+    _orig_sf = PdfIndex.search_files
+
+    def odd_sf(self, q, *a, **k):
+        if q == "alpha":
+            time.sleep(0.3)
+            raise RuntimeError("앞 검색 오류(시험)")
+        time.sleep(0.7)
+        yield from _orig_sf(self, q, *a, **k)
+    PdfIndex.search_files = odd_sf
+    log.clear()
+    sb.edit.setText("alpha"); sb._emit_search()
+    sb.edit.setText("beta"); sb._emit_search()
+    wait(lambda: any(e[0] == "finish" for e in log), 4.0)
+    rows = result_rows()
+    chk(any(e[0] == "finish" for e in log) and rows and all("beta" in r for r in rows),
+        "I 앞 검색의 오류가 지금 검색 결과를 버리지 않는다", "%s / %s" % (rows[:3], log))
+    PdfIndex.search_files = _orig_sf
     mw.close()
 except SystemExit as e:
     print("멈춤 -", e)

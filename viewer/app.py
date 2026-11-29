@@ -8720,6 +8720,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if not self._folder:
             self.status.showMessage(tr("폴더를 먼저 여세요."))
             return
+        self._search_stop_prev()                      # 261129-13(검색창 SOT §4.5): 일찍 돌아가는 길(틀린 정규식·'-' 낱말뿐)도 앞 검색을 멈춘다
         # 261014-18(검색창 SOT §4.1): 대소문자·정규식 — 틀린 정규식이면 검색하지 않고 알린다
         mode = self.search_bar.mode()
         if mode and mode[1]:
@@ -8759,7 +8760,27 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 self._search_scope_file = cur
             else:
                 self.status.showMessage(tr('연 파일이 없어 폴더 전체에서 찾습니다: {query!r}').format(query=query))
-        # 261129-1(검색창 SOT §4.5, 사용자 결정): 파일 차례로 찾아 찾은 것부터 묶음으로 — 새 검색은 앞 검색을 멈춘다
+        # 261129-1(검색창 SOT §4.5, 사용자 결정): 파일 차례로 찾아 찾은 것부터 묶음으로 — 앞 검색은 위 _search_stop_prev 가 멈췄다
+        self._search_picked = False
+        order = self._search_walk_order(scope_paths)
+        if order is None:                                   # 범위를 모름(책갈피창이 비었다) — 종전처럼 색인 전체를 한 번에
+            worker = SearchWorker(self._db_path, query, paths=scope_paths, mode=mode, token=self._search_token)
+            worker.finished.connect(self._on_search_plain_done)
+        else:
+            worker = SearchFilesWorker(self._db_path, query, order, mode=mode, token=self._search_token)
+            worker.batch.connect(self._on_search_batch)
+            worker.finished.connect(self._on_search_stream_done)
+            self._search_stream = worker
+            self.search_results.begin_results(query)
+            self.status.showMessage(tr('찾는 중 {n}/{total} 파일').format(n=0, total=len(order)))
+        worker.failed.connect(self._on_search_error)        # 261129-13: 토큰 — 앞 검색의 늦은 오류는 버린다
+        worker.error.connect(self._on_index_db_error)       # 261009-14: 손상이면 복구(위 메시지를 덮는다)
+        run_in_thread(worker, self._thread_keep)
+        self.main_view.set_query(query)
+
+    def _search_stop_prev(self) -> None:
+        """261129-13(검색창 SOT §4.5): 새 검색은 앞 검색을 멈춘다 — 세대를 올리고(늦은 묶음·끝은 버림) 묶음 검색은 cancel.
+        범위를 모르는 SearchWorker 는 멈출 수 없어 토큰으로 그 늦은 '끝'·오류를 버린다."""
         self._search_token = getattr(self, "_search_token", 0) + 1
         old = getattr(self, "_search_stream", None)
         if old is not None:
@@ -8768,22 +8789,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             except RuntimeError:
                 pass
         self._search_stream = None
-        self._search_picked = False
-        order = self._search_walk_order(scope_paths)
-        if order is None:                                   # 범위를 모름(책갈피창이 비었다) — 종전처럼 색인 전체를 한 번에
-            worker = SearchWorker(self._db_path, query, paths=scope_paths, mode=mode)
-            worker.finished.connect(self._on_search_finished)
-        else:
-            worker = SearchFilesWorker(self._db_path, query, order, mode=mode, token=self._search_token)
-            worker.batch.connect(self._on_search_batch)
-            worker.finished.connect(self._on_search_stream_done)
-            self._search_stream = worker
-            self.search_results.begin_results(query)
-            self.status.showMessage(tr('찾는 중 {n}/{total} 파일').format(n=0, total=len(order)))
-        worker.error.connect(self._on_search_error)
-        worker.error.connect(self._on_index_db_error)       # 261009-14: 손상이면 복구(위 메시지를 덮는다)
-        run_in_thread(worker, self._thread_keep)
-        self.main_view.set_query(query)
+
+    def _on_search_plain_done(self, token: int, query: str, results: list) -> None:
+        """범위를 모르는 검색(SearchWorker)의 끝 — 지금 검색 것만(261129-13)."""
+        if token != getattr(self, "_search_token", 0):
+            return
+        self._on_search_finished(query, results)
 
     def _search_walk_order(self, scope_paths):
         """261129-1(검색창 SOT §4.5): 찾는 차례 = 결과 목록 차례 — 이름순이면 파일 이름, 그 밖(책갈피 순·개수순)은 책갈피창 차례.
@@ -8830,9 +8841,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._search_stream = None
         self._on_search_finished(query, results, streamed=True)
 
-    def _on_search_error(self, e: str) -> None:
-        self._search_token = getattr(self, "_search_token", 0) + 1      # 뒤따르는 빈 '끝' 을 버린다
-        self._search_stream = None
+    def _on_search_error(self, token: int, e: str) -> None:
+        if token != getattr(self, "_search_token", 0):
+            return                                   # 261129-13: 앞 검색의 늦은 오류 — 지금 검색을 건드리지 않는다
+        self._search_stop_prev()                     # 뒤따르는 빈 '끝' 을 버린다
         self.status.showMessage(tr('검색 오류: {e}').format(e=e))
 
     def _on_search_mode_changed(self) -> None:

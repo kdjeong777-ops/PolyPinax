@@ -156,9 +156,11 @@ def result_dict(res: "R.CardResult") -> dict:
 
 
 class ImportWorker(QObject):
-    """차례로 인식 — 한 장마다 `itemDone(index, result, edit)`. 캐시에 있으면 읽지 않는다.
-    `workers.run_in_thread` 로 돌린다(응답성 SOT §4.3 — QThread 를 직접 상속하지 않는다)."""
-    itemDone = pyqtSignal(int, dict, dict)
+    """차례로 인식 — 한 장마다 `itemDone(index, result, edit, 명함)`. 캐시에 있으면 읽지 않는다.
+    `workers.run_in_thread` 로 돌린다(응답성 SOT §4.3 — QThread 를 직접 상속하지 않는다).
+    ★ 명함(_items 의 원소)을 신호에 싣는다 — 받는 쪽이 `sender()` 로 워커를 찾으면, 워커가 끝나 `deleteLater` 로 먼저 지워진 뒤
+    쌓여 있던 신호를 받을 때 지워진 객체를 가리켜 접근 위반으로 죽었다(261129-31)."""
+    itemDone = pyqtSignal(int, dict, dict, object)
     progressed = pyqtSignal(int, int)
     finishedAll = pyqtSignal(bool)        # True = 끝까지, False = 멈춤
     finished = pyqtSignal()               # run_in_thread 가 스레드를 닫는 신호
@@ -227,7 +229,7 @@ class ImportWorker(QObject):
                     self.finishedAll.emit(False)
                     return
                 if err:                           # 이 PC 에서 HEIC 를 열 수 없음 — 까닭을 표에(값은 싣지 않음)
-                    self.itemDone.emit(self._rows[i], {"error": err}, {})
+                    self.itemDone.emit(self._rows[i], {"error": err}, {}, it)
                     self.progressed.emit(i + 1, n)
                     continue
                 if hit is None:
@@ -248,7 +250,7 @@ class ImportWorker(QObject):
                         if ed != (hit["edit"] or {}):
                             st.edit_put(it.key, ed)
                             hit["edit"] = ed
-                self.itemDone.emit(self._rows[i], hit["result"], hit["edit"] or {})
+                self.itemDone.emit(self._rows[i], hit["result"], hit["edit"] or {}, it)
                 self.progressed.emit(i + 1, n)
                 _t.sleep(0.001)                   # 응답성 SOT §4 ④ — 메인에 숨 쉴 틈
             self.finishedAll.emit(True)

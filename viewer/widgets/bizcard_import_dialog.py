@@ -511,15 +511,10 @@ class BizcardImportDialog(QDialog):
         if it is not None:
             it.setText(text)
 
-    def _on_item_ready(self, r, res, edit):
-        # 워커가 보낸 r 은 워커를 시작할 때의 줄 번호 — 그사이 정렬했을 수 있어 그 명함 자체로 쌓는다(§5.10 '정렬')
-        w = self.sender()
-        item = None
-        if w is not None and hasattr(w, "_rows") and hasattr(w, "_items"):
-            m = getattr(w, "_row_item", None)
-            if m is None:
-                m = w._row_item = dict(zip(w._rows, w._items))
-            item = m.get(r)
+    def _on_item_ready(self, r, res, edit, item=None):
+        # 워커가 보낸 r 은 워커를 시작할 때의 줄 번호 — 그사이 정렬했을 수 있어 그 명함 자체(item, 신호에 실림)로 쌓는다(§5.10 '정렬').
+        # ★ `self.sender()` 로 워커를 찾지 않는다 — 스레드를 넘는 신호라 워커가 먼저 지워진 뒤 받으면 지워진 객체를 건드려
+        #   접근 위반으로 죽었다(261129-31, 캐시에서 곧바로 끝나는 다시 연 창·바쁜 메인에서).
         if item is None and 0 <= r < len(self._items):
             item = self._items[r]
         if item is None:

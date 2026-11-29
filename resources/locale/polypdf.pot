@@ -9742,6 +9742,11 @@ msgstr ""
 msgid "적용하지 않은 {k}장은 빠졌습니다."
 msgstr ""
 
+#: viewer/widgets/bizcard_import_dialog.py
+#, python-brace-format
+msgid "HEIC {n}장은 이 PC 에서 열 수 없습니다(HEIC 해독기 없음)"
+msgstr ""
+
 #: viewer/widgets/bizcard_multi_dialog.py
 msgid "테두리를 눌러 고른 뒤 Delete 로 빼고, 빈 곳을 끌어 새 테두리를 그립니다."
 msgstr ""
@@ -9823,6 +9828,11 @@ msgstr ""
 #: viewer/widgets/bizcard_new_dialog.py
 #, python-brace-format
 msgid "사진 {n}장을 명함 폴더에 복사하지 못했습니다."
+msgstr ""
+
+#: viewer/widgets/bizcard_new_dialog.py
+#, python-brace-format
+msgid "HEIC 사진 {n}장은 이 PC 에서 열 수 없어 넣지 못했습니다(HEIC 해독기 없음)."
 msgstr ""
 
 #: viewer/widgets/bizcard_new_dialog.py

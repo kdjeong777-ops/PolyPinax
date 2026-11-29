@@ -136,6 +136,62 @@ try:
     st = S.BizcardStore(db)
     chk(st.meta_get("photo_in_dir", "") == os.path.abspath(str(src)), "E 명함 DB meta photo_in_dir 에 기억", st.meta_get("photo_in_dir", ""))
     st.close()
+    print("\n=== H HEIC — 폴더째·명함 폴더 훑기에서 받아 JPG 로(261129-6) ===")
+    from viewer import photo_io
+    if not photo_io.heif_ready():
+        print("SKIP - HEIC 해독기(pi-heif)가 없음")
+    else:
+        import base64, re as _re
+        _src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_photo_heic_261104.py"), encoding="utf-8").read()
+        HEIC = base64.b64decode(_re.search(r'HEIC_B64 = "([^"]+)"', _src).group(1))   # 합성 HEIC 64×48·EXIF 방향 6(업무 사진 아님)
+        hs = TMP / "heicsrc"
+        hs.mkdir()
+        (hs / "가짜_아이폰.heic").write_bytes(HEIC)
+        (hs / "IMG_0002.JPG").write_bytes(HEIC + b"\0")                 # .JPG 이름의 HEIC(내용 지문은 다르게)
+        from viewer.widgets import bizcard_new_dialog as ND
+        d8 = NewCardDialog(None, db=db, folder=str(cards))
+        chk(d8.pick_read_folder(str(hs), sub=False) is True, "H HEIC 만 든 폴더도 '사진·PDF 없음' 이 아님")
+        pump_until(lambda: not d8.busy)
+        got = [os.path.basename(p) for p in d8.read_files]
+        sizes = []
+        for p in d8.read_files:
+            with Image.open(p) as im:
+                sizes.append((im.format, im.size))
+        chk(sorted(got) == ["IMG_0002.jpg", "가짜_아이폰.jpg"] and all(s == ("JPEG", (48, 64)) for s in sizes),
+            "H 명함 폴더에 JPG 로 바꿔 넣음(방향 반영 48×64, .JPG 이름의 HEIC 도)", "%s %s" % (got, sizes))
+        from viewer.bizcard import importer as IM
+        cf = TMP / "cards_heic"
+        cf.mkdir()
+        (cf / "가짜_폴더안.heic").write_bytes(HEIC)
+        items = IM.scan_folder(str(cf))
+        chk(len(items) == 1 and items[0].front.endswith(".heic"), "H 명함 폴더 훑기가 HEIC 를 원천으로 받음", str([i.front for i in items]))
+        rp = IM.readable(items[0].front)
+        with Image.open(rp) as im:
+            ok = (im.format, im.size) == ("JPEG", (48, 64))
+        chk(ok and os.path.exists(items[0].front) and rp != items[0].front, "H 읽기 전 HEIC → 로컬 캐시 JPG(원본 그대로)", rp)
+        IM.prune_heic(str(cf))
+        kept = os.path.exists(rp)
+        os.remove(items[0].front)                                     # 명함을 지워 원천이 없어지면
+        IM.prune_heic(str(cf))
+        chk(kept and not os.path.exists(rp), "H HEIC 캐시 JPG 는 쓰는 동안 남고, 원천이 없어지면 지움(개인정보)")
+        real_ready = photo_io.heif_ready
+        try:
+            photo_io.heif_ready = lambda: False                        # 해독기 없는 PC
+            try:
+                IM.readable(items[0].front)
+                raised = False
+            except IM.HeifUnavailable:
+                raised = True
+            chk(raised, "H 해독기가 없으면 HeifUnavailable — '사진 없음' 이 아니라 까닭")
+            warns = []
+            QMessageBox.warning = staticmethod(lambda *a, **k: warns.append(a[2] if len(a) > 2 else "") or QMessageBox.StandardButton.Ok)
+            (hs / "새가짜.heic").write_bytes(HEIC + b"\0\0")
+            d9 = NewCardDialog(None, db=db, folder=str(cards))
+            d9.read_photos([str(hs / "새가짜.heic")])
+            pump_until(lambda: not d9.busy)
+            chk(d9.read_heif_bad == 1 and any("HEIC" in w for w in warns), "H 해독기 없으면 넣지 않고 'HEIC 를 열 수 없음' 알림", str(warns))
+        finally:
+            photo_io.heif_ready = real_ready
 except Exception:
     import traceback
     traceback.print_exc()

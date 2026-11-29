@@ -795,6 +795,8 @@ class _StoreChoresWorker(QObject):
                 from viewer.bizcard import face_thumb as FT
                 if _t.time() - float(st.meta_get(FACE_PRUNE_KEY, 0) or 0) > 86400:
                     FT.prune(st, self._folder)
+                    from viewer.bizcard import importer as _IM
+                    _IM.prune_heic(self._folder)                 # HEIC 캐시 JPG 도 같은 때(261129-6)
                     st.meta_set(FACE_PRUNE_KEY, _t.time())
             except Exception:
                 pass

@@ -48,7 +48,7 @@ class NewCardWorker(QObject):
 
 READ_DIR_KEY = "photo_in_dir"          # 명함 DB meta — [명함 사진으로 입력] 에서 마지막으로 고른 폴더(다음엔 거기서 열림, 261129-4)
 READ_SIGS_KEY = "photo_in_sigs"        # 명함 DB meta — [명함 사진으로 입력] 으로 들인 사진·PDF 의 내용 지문(SHA-1, 261129-4)
-READ_EXTS = tuple(R.IMG_EXTS) + (".pdf",)   # 명함 사진으로 입력 — 명함 OCR 관리가 읽는 것(그림·PDF, importer.scan_folder)
+READ_EXTS = tuple(R.IMG_EXTS) + (".heic", ".heif", ".pdf")   # 명함 사진으로 입력 — 명함 OCR 관리가 읽는 것(그림·HEIC·PDF, importer.IMG_IN, 261129-6)
 
 
 def file_sig(path) -> str:
@@ -96,8 +96,9 @@ def known_sigs(folder, extra=()) -> set:
 class CopyWorker(QObject):
     """[명함 사진으로 입력](261120-31, 261129-4) — 고른 사진·PDF 를 명함 폴더 맨 위에 복사(배경, 원본 그대로, 같은 이름이면 ' (2)').
     이미 읽은 것(내용 지문이 명함 폴더 원천·앞서 들인 지문과 같음, 고른 것끼리 겹침)은 뺀다.
-    done(복사한 경로들, 실패 수, 뺀 수, 새로 들인 지문들)."""
-    done = pyqtSignal(list, int, int, list)
+    HEIC 는 복사하며 JPG 로 바꾼다(방향 반영 — `people.save_person_photo`, 261129-6) — 이 PC 에 해독기가 없으면 넣지 않고 센다.
+    done(복사한 경로들, 실패 수, 뺀 수, 새로 들인 지문들, HEIC 를 열 수 없어 못 넣은 수)."""
+    done = pyqtSignal(list, int, int, list, int)
     finished = pyqtSignal()
 
     def __init__(self, files, folder, seen=()):
@@ -108,7 +109,8 @@ class CopyWorker(QObject):
         import shutil
         from pathlib import Path
         from viewer.bizcard.apply import unique_path
-        out, bad, skipped, sigs = [], 0, 0, []
+        from viewer import photo_io
+        out, bad, skipped, sigs, heif_bad = [], 0, 0, [], 0
         try:
             seen = known_sigs(self._folder, self._seen)
             for f in self._files:
@@ -117,15 +119,23 @@ class CopyWorker(QObject):
                     if s and s in seen:
                         skipped += 1
                         continue
-                    dst = unique_path(Path(self._folder), os.path.basename(f), set())
-                    shutil.copy2(f, str(dst))
+                    if photo_io.is_heif(f):                    # 아이폰 HEIC(.JPG 이름이어도) — JPG 로 바꿔 넣는다
+                        if not photo_io.heif_ready():
+                            heif_bad += 1
+                            continue
+                        from viewer.bizcard.people import save_person_photo
+                        dst = unique_path(Path(self._folder), os.path.splitext(os.path.basename(f))[0] + ".jpg", set())
+                        save_person_photo(f, str(dst))
+                    else:
+                        dst = unique_path(Path(self._folder), os.path.basename(f), set())
+                        shutil.copy2(f, str(dst))
                     out.append(str(dst))
                     if s:
                         seen.add(s)
                         sigs.append(s)
                 except Exception:                    # 경로·명함 값은 싣지 않는다(§2.1 의 3)
                     bad += 1
-            self.done.emit(out, bad, skipped, sigs)
+            self.done.emit(out, bad, skipped, sigs, heif_bad)
         finally:
             self.finished.emit()
 
@@ -355,9 +365,10 @@ class NewCardDialog(QDialog):
         finally:
             st.close()
 
-    def _copied(self, out, bad, skipped=0, sigs=()):
+    def _copied(self, out, bad, skipped=0, sigs=(), heif_bad=0):
         self.busy = False
         self.read_skipped = skipped
+        self.read_heif_bad = heif_bad
         for b in (self.btn_read, self.btn_save):
             b.setEnabled(True)
         if sigs and self._db:                                  # 들인 지문을 적어 둔다 — 정리본으로 옮겨진 뒤에도 다시 들이지 않게
@@ -369,6 +380,8 @@ class NewCardDialog(QDialog):
                 st.close()
         if bad:
             QMessageBox.warning(self, tr("명함 사진으로 입력"), tr("사진 {n}장을 명함 폴더에 복사하지 못했습니다.").format(n=bad))
+        if heif_bad:                                           # '사진 없음' 대신 까닭(261129-6)
+            QMessageBox.warning(self, tr("명함 사진으로 입력"), tr("HEIC 사진 {n}장은 이 PC 에서 열 수 없어 넣지 못했습니다(HEIC 해독기 없음).").format(n=heif_bad))
         if not out:
             if skipped:
                 QMessageBox.information(self, tr("명함 사진으로 입력"), tr("모두 이미 읽은 명함입니다({n}장) — 새로 넣을 것이 없습니다.").format(n=skipped))

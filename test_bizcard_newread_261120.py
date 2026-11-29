@@ -87,8 +87,15 @@ def click_read(btn):
     from PyQt6.QtCore import QTimer
     from PyQt6.QtWidgets import QMenu
 
+    tries = [0]
+
     def pick():
         m = QApplication.activePopupWidget()
+        if not isinstance(m, QMenu):                      # 오프스크린에선 팝업이 '활성' 으로 잡히지 않기도 — 보이는 메뉴를 찾는다
+            m = next((w for w in QApplication.topLevelWidgets() if isinstance(w, QMenu) and w.isVisible()), None)
+        tries[0] += 1
+        if tries[0] > 160 and not isinstance(m, QMenu):   # 5초 넘게 메뉴가 없으면 그만(검사가 멈추지 않게)
+            return
         if isinstance(m, QMenu):
             acts = [a for a in m.actions() if not a.isSeparator()]
             m.close()

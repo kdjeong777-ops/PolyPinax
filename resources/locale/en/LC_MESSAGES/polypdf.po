@@ -10009,6 +10009,11 @@ msgstr "Read {n} cards again? Each card takes a few seconds. Fields you edited b
 msgid "적용하지 않은 {k}장은 빠졌습니다."
 msgstr "{k} cards not yet applied were left out."
 
+#: viewer/widgets/bizcard_import_dialog.py
+#, python-brace-format
+msgid "HEIC {n}장은 이 PC 에서 열 수 없습니다(HEIC 해독기 없음)"
+msgstr "{n} HEIC image(s) cannot be opened on this PC (no HEIC decoder)"
+
 #: viewer/widgets/bizcard_multi_dialog.py
 msgid "테두리를 눌러 고른 뒤 Delete 로 빼고, 빈 곳을 끌어 새 테두리를 그립니다."
 msgstr "Click a border and press Delete to remove it; drag on an empty area to draw a new border."
@@ -10091,6 +10096,11 @@ msgstr "The fields you entered won't be saved — read the photos in Card OCR Ma
 #, python-brace-format
 msgid "사진 {n}장을 명함 폴더에 복사하지 못했습니다."
 msgstr "Could not copy {n} photos to the card folder."
+
+#: viewer/widgets/bizcard_new_dialog.py
+#, python-brace-format
+msgid "HEIC 사진 {n}장은 이 PC 에서 열 수 없어 넣지 못했습니다(HEIC 해독기 없음)."
+msgstr "{n} HEIC photo(s) could not be added because they cannot be opened on this PC (no HEIC decoder)."
 
 #: viewer/widgets/bizcard_new_dialog.py
 #, python-brace-format

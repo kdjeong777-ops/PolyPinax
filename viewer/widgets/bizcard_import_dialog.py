@@ -1393,6 +1393,9 @@ class BizcardImportDialog(QDialog):
 
     def _on_done(self, ok):
         self.bar.setFormat(tr("다 읽음 %v / %m") if ok else tr("멈춤 %v / %m"))
+        nh = sum(1 for it in self._items if (getattr(it, "result", None) or {}).get("error") == "HeifUnavailable")
+        if nh:                                         # '사진 없음' 대신 까닭 — 이 PC 에 HEIC 해독기가 없음(261129-6)
+            self.bar.setFormat(self.bar.format() + "  ·  " + tr("HEIC {n}장은 이 PC 에서 열 수 없습니다(HEIC 해독기 없음)").format(n=nh))
         if ok and self.table.currentRow() < 0 and self._items:
             self.table.setCurrentCell(0, C_NAME)
         if ok and not self._closing and not self._multi_busy():

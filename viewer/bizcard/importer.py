@@ -18,6 +18,65 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from viewer.bizcard import recognize as R
 
 PDF_DIR = "pdf"
+HEIF_EXTS = (".heic", ".heif")         # 아이폰 사진 — 읽기 전에 JPG 로(명함 SOT §5.10 'HEIC', 261129-6). 값은 photo_io.HEIF_EXTS 와 같다
+IMG_IN = tuple(R.IMG_EXTS) + HEIF_EXTS  # 명함 폴더 훑기가 원천으로 받는 그림
+
+
+class HeifUnavailable(Exception):
+    """이 PC 에서 HEIC 를 열 수 없음(해독기 pi-heif 없음) — '사진 없음' 대신 이 까닭을 알린다(261129-6)."""
+
+
+def heic_cache_dir() -> Path:
+    from viewer import settings_store
+    d = Path(settings_store.local_data_dir()) / "bizcard_heic"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def readable(path) -> str:
+    """명함 그림을 읽을 수 있는 경로로 — HEIC(확장자나 파일 머리 — 아이폰은 .JPG 이름으로도 낸다)면 이 PC 로컬 캐시의 JPG
+    (방향 반영·EXIF 뺌 — `people.save_person_photo`, 한 번 만들면 다시 쓰고 원본은 그대로), 아니면 그대로. 배경에서 부른다(261129-6)."""
+    from viewer import photo_io
+    if not path or not photo_io.is_heif(path):
+        return path
+    if not photo_io.heif_ready():
+        raise HeifUnavailable("heif")
+    out = heic_cache_dir() / (_heic_key(path) + ".jpg")
+    if not out.exists():
+        from viewer.bizcard.people import save_person_photo
+        save_person_photo(str(path), str(out))
+    return str(out)
+
+
+def _heic_key(path) -> str:
+    import hashlib
+    st = os.stat(path)
+    return hashlib.sha1(("%s|%d|%d" % (os.path.normcase(os.path.abspath(str(path))), st.st_size, st.st_mtime_ns)).encode("utf-8")).hexdigest()
+
+
+def prune_heic(folder) -> int:
+    """HEIC 캐시 JPG 가운데 지금 명함 폴더의 HEIC 원천이 안 쓰는 것을 지운다(개인정보 — 지운 명함의 그림이 남지 않게, 얼굴 캐시와 같은 때). 반환 = 지운 수."""
+    from viewer import photo_io
+    keep = set()
+    for it in scan_folder(folder) if folder and os.path.isdir(str(folder)) else []:
+        for p in (it.front, it.back):
+            try:
+                if p and photo_io.is_heif(p):
+                    keep.add(_heic_key(p) + ".jpg")
+            except OSError:
+                pass
+    n = 0
+    try:
+        for f in heic_cache_dir().iterdir():
+            if f.name not in keep:
+                try:
+                    f.unlink()
+                    n += 1
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return n
 OUT_DIR = "정리"          # 정리본 기본 폴더 이름(D10) — 훑기에서 뺀다
 
 
@@ -68,7 +127,7 @@ def scan_folder(folder) -> list:
         if p.is_file() and p.suffix.lower() == ".pdf":
             groups.setdefault(p.stem, {}).setdefault("pdf", str(p))    # 261117-9: 원본 PDF 가 그림 옆에 있어도(사용자가 옮김)
             continue
-        if not p.is_file() or p.suffix.lower() not in R.IMG_EXTS:
+        if not p.is_file() or p.suffix.lower() not in IMG_IN:            # HEIC 도(261129-6)
             continue
         base, side = _split(p.stem)
         g = groups.setdefault(base, {})
@@ -135,6 +194,17 @@ class ImportWorker(QObject):
                 if self._stop:
                     self.finishedAll.emit(False)
                     return
+                heif_err = ""
+                try:                                  # HEIC 는 캐시 JPG 로 바꿔 끼운다 — 뒤 길(미리보기·[적용] 정리본 JPG)이 모두 JPG 를 본다(261129-6)
+                    it.front, it.back = readable(it.front), readable(it.back)
+                except HeifUnavailable:
+                    heif_err = "HeifUnavailable"
+                except Exception as e:
+                    heif_err = type(e).__name__
+                if heif_err:                          # 이 PC 에서 HEIC 를 열 수 없음 — 까닭을 표에(값은 싣지 않음)
+                    self.itemDone.emit(self._rows[i], {"error": heif_err}, {})
+                    self.progressed.emit(i + 1, n)
+                    continue
                 sig = source_sig([it.pdf, it.front, it.back])
                 hit = None if self._force else st.recog_get(it.key, sig)
                 if hit is None:

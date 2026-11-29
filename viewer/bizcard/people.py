@@ -1482,11 +1482,46 @@ def dupe_groups(store, order=None) -> list:
     order = order or dupe_order(store)
     cards = [store._row(r) for r in store.con.execute("SELECT * FROM cards").fetchall()]
     byid = {c["id"]: c for c in cards}
+    out = []
+    for g in link_groups(cards, not_same_pairs(store)):
+        ids = g["ids"]
+        src = {i: card_source(store, byid[i]) for i in ids}
+        ordered = order_cards([byid[i] for i in ids], src, order)
+        out.append({"cards": ordered, "why": g["why"], "src": src, "sure_root": g["sure_root"],
+                    "match": g["match"], "manual": manual_fields(store, [byid[i] for i in ids])})
+    out.sort(key=lambda g: _nname(g["cards"][0].get("name")))
+    return out
+
+
+def new_dupe_groups(cards) -> list:
+    """명함 OCR 관리 — 아직 [적용] 하지 않은 줄끼리(명함 SOT §5.10 '새 명함끼리 중복', 261129-23). cards = [{id, name, company, phones,
+    emails, …, ok(사람이 확인한 칸 수)}] — 명함 DB 없이 같은 묶기 규칙(`link_groups`). 묶음 차례 = 대표 먼저(확인한 칸·채운 칸이 많은 줄,
+    같으면 표 차례). [{cards, why, sure_root, match, sure(대표와 확실한 이유로 이어짐 — 처음 '합치기')}]."""
+    byid = {c["id"]: c for c in cards}
+    order = {c["id"]: i for i, c in enumerate(cards)}
+
+    def filled(c):
+        return sum(1 for k in ("name", "company", "dept", "title", "address") if (c.get(k) or "").strip()) \
+            + len(c.get("phones") or []) + len(c.get("emails") or [])
+    out = []
+    for g in link_groups(cards):
+        ordered = sorted((byid[i] for i in g["ids"]), key=lambda c: (-int(c.get("ok") or 0), -filled(c), order[c["id"]]))
+        rep = ordered[0]["id"]
+        out.append({"cards": ordered, "why": g["why"], "sure_root": g["sure_root"], "match": g["match"],
+                    "sure": all(g["sure_root"][c["id"]] == g["sure_root"][rep] for c in ordered)})
+    out.sort(key=lambda g: order[g["cards"][0]["id"]])
+    return out
+
+
+def link_groups(cards, ns=()) -> list:
+    """묶기 규칙 한 곳(명함찾기 SOT §5.24.8 '묶기') — 중복 검토(`dupe_groups`, 명함 DB)와 명함 OCR 관리 새 명함끼리(`new_dupe_groups`,
+    261129-23)가 함께 쓴다. cards = [{id, name, company, phones, emails}], ns = '다른 사람' 으로 기억한 짝 {(작은 id, 큰 id)}.
+    [{ids, why: {id: 이유}, sure_root: {id: 확실한 묶음 열쇠}, match: {id: 묶인 휴대폰}}] — 두 장 이상 묶음만."""
     par, spar, edges = {}, {}, {}
     mob = {c["id"]: set(_mobile_keys(c)) for c in cards}
     m010 = {c["id"]: mobiles_010(c) for c in cards}
     cm = dict((k, set(v)) for k, v in mob.items())         # 묶음 뿌리 → 그 묶음의 휴대폰들
-    ns = not_same_pairs(store)                              # '다른 사람' 으로 기억한 짝(§5.24.8, 261122-1)
+    ns = set(ns or ())                                      # '다른 사람' 으로 기억한 짝(§5.24.8, 261122-1)
     memb = {c["id"]: {c["id"]} for c in cards}              # 묶음 뿌리 → 그 묶음의 명함들(다른 사람 짝 걸침 보기)
 
     def find(p, x):
@@ -1576,13 +1611,9 @@ def dupe_groups(store, order=None) -> list:
     for ids in comp.values():
         if len(ids) < 2:
             continue
-        src = {i: card_source(store, byid[i]) for i in ids}
-        ordered = order_cards([byid[i] for i in ids], src, order)
         why = {i: min(edges.get(i, {}).values(), key=lambda w: _WHY_RANK[w]) for i in ids}
-        out.append({"cards": ordered, "why": why, "src": src, "sure_root": {i: find(spar, i) for i in ids},
-                    "match": {i: mkey[i] for i in ids if i in mkey},
-                    "manual": manual_fields(store, [byid[i] for i in ids])})
-    out.sort(key=lambda g: _nname(g["cards"][0].get("name")))
+        out.append({"ids": ids, "why": why, "sure_root": {i: find(spar, i) for i in ids},
+                    "match": {i: mkey[i] for i in ids if i in mkey}})
     return out
 
 

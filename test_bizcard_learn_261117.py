@@ -126,6 +126,8 @@ try:
 
     # ── F ──
     print("\n=== F. 앱 — 명함 OCR 관리 창 ===")
+    from viewer.widgets import bizcard_import_dialog as _BD   # 같은 가짜 명함끼리 새 명함 중복 창이 저절로 떠 F11·Esc 를 가로채지 않게(261129-23 — 그 검사는 newdupe)
+    _BD.BizcardImportDialog.check_new_dupes = lambda self, manual=True: False
     from test_fixtures import KRFONT
     from viewer.study import ocr as O
     have_ocr = O.ensure_tesseract().get("ok") and KRFONT and "kor" in O.available_langs()

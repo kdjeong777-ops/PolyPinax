@@ -562,6 +562,7 @@ msgstr ""
 #: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
+#: viewer/widgets/bizcard_newdupe_dialog.py
 #: viewer/widgets/bizcard_roster_dialog.py
 #: viewer/widgets/glossary_edit_dialog.py viewer/widgets/hyperlink_dialog.py
 #: viewer/widgets/image_tune_dialog.py viewer/widgets/search_help.py
@@ -6745,6 +6746,7 @@ msgstr ""
 #: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
+#: viewer/widgets/bizcard_newdupe_dialog.py
 #: viewer/widgets/bizcard_roster_dialog.py viewer/widgets/capture_settings.py
 #: viewer/widgets/image_to_pdf_dialog.py viewer/widgets/sign_dialogs.py
 #: viewer/widgets/stamp_dialog.py
@@ -7897,6 +7899,7 @@ msgstr ""
 #: viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
+#: viewer/widgets/bizcard_newdupe_dialog.py
 #: viewer/widgets/bizcard_roster_dialog.py
 msgid "회사"
 msgstr ""
@@ -7921,6 +7924,7 @@ msgstr ""
 #: viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
+#: viewer/widgets/bizcard_newdupe_dialog.py
 msgid "전화"
 msgstr ""
 
@@ -7928,6 +7932,7 @@ msgstr ""
 #: viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
+#: viewer/widgets/bizcard_newdupe_dialog.py
 #: viewer/widgets/bizcard_roster_dialog.py
 msgid "메일"
 msgstr ""
@@ -8056,6 +8061,7 @@ msgid "출처"
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py
+#: viewer/widgets/bizcard_newdupe_dialog.py
 #: viewer/widgets/bizcard_roster_dialog.py
 msgid "이유"
 msgstr ""
@@ -8065,6 +8071,7 @@ msgid "적용 후 — 합친 결과(대표에서 바뀐 칸은 굵게)"
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py
+#: viewer/widgets/bizcard_newdupe_dialog.py
 msgid "칸"
 msgstr ""
 
@@ -8080,6 +8087,7 @@ msgid "나누기"
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py
+#: viewer/widgets/bizcard_newdupe_dialog.py
 msgid "대표로"
 msgstr ""
 
@@ -8126,6 +8134,7 @@ msgid "인물 사진 {n}"
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py
+#: viewer/widgets/bizcard_newdupe_dialog.py
 msgid "대표"
 msgstr ""
 
@@ -8150,11 +8159,13 @@ msgid "겹친 휴대폰: {n}"
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py
+#: viewer/widgets/bizcard_newdupe_dialog.py
 #, python-brace-format
 msgid "{name} — 010 {n}개"
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py
+#: viewer/widgets/bizcard_newdupe_dialog.py
 #, python-brace-format
 msgid "합치면 010 번호가 {n}개 — 다른 사람이 섞이지 않았는지 확인하세요"
 msgstr ""
@@ -8683,6 +8694,7 @@ msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
+#: viewer/widgets/bizcard_newdupe_dialog.py
 msgid "합치기"
 msgstr ""
 
@@ -9308,6 +9320,7 @@ msgstr ""
 #: viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
+#: viewer/widgets/bizcard_newdupe_dialog.py
 msgid "(이름 없음)"
 msgstr ""
 
@@ -9540,6 +9553,14 @@ msgid "고른 줄의 사진에 명함이 여럿이면 명함마다 잘라 따로
 msgstr ""
 
 #: viewer/widgets/bizcard_import_dialog.py
+msgid "중복 검사"
+msgstr ""
+
+#: viewer/widgets/bizcard_import_dialog.py
+msgid "아직 적용하지 않은 명함끼리 같은 사람으로 보이는 것을 찾아 합치거나 지웁니다"
+msgstr ""
+
+#: viewer/widgets/bizcard_import_dialog.py
 msgid "적용한 명함을 vCard(.vcf) 로 내보내거나 기존 vCard 에 합칩니다 — 구글 연락처·휴대폰에서 읽습니다"
 msgstr ""
 
@@ -9715,6 +9736,10 @@ msgid "정리본을 만들지 못했습니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_import_dialog.py
+msgid "아직 적용하지 않은 명함 가운데 같은 사람으로 보이는 것이 없습니다."
+msgstr ""
+
+#: viewer/widgets/bizcard_import_dialog.py
 msgid "넣지 않음"
 msgstr ""
 
@@ -9866,6 +9891,68 @@ msgstr ""
 #: viewer/widgets/bizcard_new_dialog.py
 #, python-brace-format
 msgid "하위 폴더에도 명함 사진·PDF {n}개가 있습니다 — 함께 넣을까요?"
+msgstr ""
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "한 장만 남기고 지우기"
+msgstr ""
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "따로 둠"
+msgstr ""
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "뒷면으로"
+msgstr ""
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "인물 사진으로"
+msgstr ""
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "버림(휴지통)"
+msgstr ""
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "새 명함 중복"
+msgstr ""
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "확인 표에 반영"
+msgstr ""
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "합치기는 대표 줄에 칸을 합치고 나머지 줄을 표에서 뺍니다(원본은 [적용] 뒤 휴지통) — 지우기는 나머지 줄의 원본을 휴지통으로"
+msgstr ""
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "아무것도 바꾸지 않고 닫습니다 — 위 줄 [중복 검사] 로 다시 볼 수 있습니다"
+msgstr ""
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "새로 읽은 명함 가운데 같은 사람으로 보이는 묶음입니다 — 묶음마다 할 일을 고르고 [확인 표에 반영] 한 뒤, 확인 표에서 고쳐 [적용] 하세요."
+msgstr ""
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "할 일·그림"
+msgstr ""
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "합친 값"
+msgstr ""
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "합칠 때 이 명함 그림을 어디에 쓸지 — 대표 명함의 뒷면·인물 사진, 아니면 휴지통"
+msgstr ""
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+#, python-brace-format
+msgid "묶음 {g}개 · 합치기 {m} · 지우기 {d} · 따로 둠 {k}"
+msgstr ""
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+#, python-brace-format
+msgid "명함 {n}장의 원본 그림·PDF 를 휴지통으로 보냅니다(대표만 남김). 변경 기록에 남아 칸 값은 되살릴 수 있습니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_roster_dialog.py

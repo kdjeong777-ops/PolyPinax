@@ -259,6 +259,7 @@ try:
     R.recognize = fake
     QMessageBox.information = staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok)
     from viewer.widgets import bizcard_import_dialog as BD
+    BD.BizcardImportDialog.check_new_dupes = lambda self, manual=True: False   # 같은 가짜 명함끼리 새 명함 중복 창이 저절로 떠 목록을 가로채지 않게(261129-23)
     from PIL import Image
     F = TMP / "cards"
     F.mkdir()

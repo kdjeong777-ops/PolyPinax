@@ -256,7 +256,7 @@ class BizcardImportDialog(QDialog):
         self._db = db
         # 261129-7(명함 SOT §5.10 '입력한 사진만'): [명함 사진으로 입력] 으로 열면 고른 사진만 — 폴더 전체를 훑어 읽지 않는다
         self._only = {_nk(p) for p in only or []}
-        self._items = self._only_items() if self._only else scan_folder(self._folder)
+        self._items = self._only_items() if self._only else self._scan()
         self._worker = None
         self.region_busy = False                  # 고른 자리를 배경에서 읽는 중(§5.16) — 그동안 다른 자리·줄·[적용] 막음
         self.last_region = None
@@ -333,6 +333,12 @@ class BizcardImportDialog(QDialog):
         self.btn_multi.setToolTip(tr("고른 줄의 사진에 명함이 여럿이면 명함마다 잘라 따로 읽습니다 — 찾은 테두리를 고치거나 새로 그릴 수 있습니다"))
         self.btn_multi.clicked.connect(lambda _c=False: self.split_selected())
         top.addWidget(self.btn_multi)
+        # 261129-23(명함 SOT §5.10 '새 명함끼리 중복'): 읽기가 끝나면 저절로 — 이 단추는 손으로 다시(고친 뒤 등)
+        self.btn_dupe = QPushButton(tr("중복 검사"))
+        self.btn_dupe.setToolTip(tr("아직 적용하지 않은 명함끼리 같은 사람으로 보이는 것을 찾아 합치거나 지웁니다"))
+        self.btn_dupe.clicked.connect(lambda _c=False: self.check_new_dupes())
+        top.addWidget(self.btn_dupe)
+        self._dupe_skip = set()                      # '따로 둠' 으로 둔 묶음(줄 열쇠들) — 이 창을 연 동안 저절로 다시 띄우지 않음
         # P3(구글 싱크 SOT §5.8): vCard 내보내기·기존 vCard 에 합치기
         self.btn_vcard = QPushButton("vCard")
         self.btn_vcard.setToolTip(tr("적용한 명함을 vCard(.vcf) 로 내보내거나 기존 vCard 에 합칩니다 — 구글 연락처·휴대폰에서 읽습니다"))
@@ -625,7 +631,7 @@ class BizcardImportDialog(QDialog):
             if "scanned" in it.edit:
                 self.table.item(r, C_DATE).setText(it.edit["scanned"])
             bk = self.table.item(r, C_BACK)
-            if it.back or (it.pdf and res.get("back_promo") is not None):
+            if it.back or it.edit.get("merged", {}).get("back_src") or (it.pdf and res.get("back_promo") is not None):
                 keep = it.edit.get("keep_back", not bool(res.get("back_promo")))
                 bk.setText(tr("넣음") if keep else tr("넣지 않음"))
                 bk.setData(CHOICES, [tr("넣음"), tr("넣지 않음")])
@@ -649,13 +655,14 @@ class BizcardImportDialog(QDialog):
     def _row_values(self, r) -> dict:
         it = self._items[r]
         res = it.result or {}
+        mg = (it.edit or {}).get("merged") or {}      # 새 명함 중복 합치기(261129-23) — 둘째 번호·메일·누리집·주소·영문·그림 쓰임
         name = self.cell(r, C_NAME)
         comp = self.cell(r, C_COMP)
         keep = self.cell(r, C_BACK) == tr("넣음")
         cell = PH.normalize(self.table.item(r, C_CELL).text())
         tel = PH.normalize(self.table.item(r, C_TEL).text())
         mail = self.table.item(r, C_MAIL).text().strip()
-        phones = [tuple(x) for x in (res.get("phones") or [])]
+        phones = [tuple(x) for x in ((mg.get("phones") if mg else res.get("phones")) or [])]
         fixed = [p for p in phones if p[0] not in ("cell", "work")] + [p for p in phones if p[0] in ("cell", "work")]
         out_ph = []
         if cell:
@@ -665,16 +672,19 @@ class BizcardImportDialog(QDialog):
         for k, n in fixed:
             if n not in (cell, tel) and not (k in ("cell", "work") and any(o[0] == k for o in out_ph)):
                 out_ph.append((k, n))
-        emails = [mail] + [e for e in (res.get("emails") or []) if e != mail] if mail else list(res.get("emails") or [])
+        base_mails = list((mg.get("emails") if mg else res.get("emails")) or [])
+        emails = [mail] + [e for e in base_mails if e != mail] if mail else base_mails
         cands = res.get("name_cands") or []
-        return {"key": it.key, "front": it.front, "back": it.back, "pdf": it.pdf, "keep_back": keep,
+        return {"key": it.key, "front": it.front, "back": it.back or mg.get("back_src", ""), "pdf": it.pdf, "keep_back": keep,
                 "name": name, "company": comp, "dept": self.table.item(r, C_DEPT).text().strip(),
                 "title": self.table.item(r, C_TITLE).text().strip(),
-                "phones": out_ph, "emails": emails, "urls": res.get("urls") or [], "address": res.get("address", ""),
-                "en": res.get("en") or {}, "langs": res.get("langs") or [], "scanned": self.table.item(r, C_DATE).text().strip(),
+                "phones": out_ph, "emails": emails, "urls": (mg.get("urls") if mg else res.get("urls")) or [],
+                "address": mg.get("address", "") if mg else res.get("address", ""),
+                "en": (mg.get("en") if mg else res.get("en")) or {}, "langs": res.get("langs") or [], "scanned": self.table.item(r, C_DATE).text().strip(),
                 "top1": (bool(cands) and cands[0].get("text") == name) if name else None,
                 "on": self.table.item(r, C_ON).checkState() == Qt.CheckState.Checked,
-                "cell": cell, "tel": tel, "email": mail}
+                "cell": cell, "tel": tel, "email": mail,
+                "photo_src": list(mg.get("photo_src") or []), "merged_files": list(mg.get("files") or [])}
 
     def _update_file(self, r):
         v = self._row_values(r)
@@ -757,6 +767,9 @@ class BizcardImportDialog(QDialog):
         ok = (self._items[r].edit or {}).get("_ok")
         if ok:
             edit["_ok"] = list(ok)                  # 확인 표시(261117-20)는 지킨다
+        mg = (self._items[r].edit or {}).get("merged")
+        if mg:
+            edit["merged"] = mg                     # 새 명함 중복 합치기(261129-23)도 지킨다
         self._items[r].edit = edit
         if self._learn_table_edits(r, edit):         # 261117-17: 표에서 고친 오인식도 교정으로 — 곧바로 쓰이게 다시 불러옴
             self._load_learned()
@@ -774,7 +787,7 @@ class BizcardImportDialog(QDialog):
         it = self._items[r]
         res = it.result or {}
         ph = [tuple(x) for x in (res.get("phones") or [])]
-        has_back = bool(it.back or (it.pdf and res.get("back_promo") is not None))
+        has_back = bool(it.back or ((it.edit or {}).get("merged") or {}).get("back_src") or (it.pdf and res.get("back_promo") is not None))
         return {"name": res.get("name", ""), "company": R.strip_corp(res.get("company", "")), "dept": res.get("dept", ""),
                 "title": res.get("title", ""), "cell": _first(ph, ("cell",)), "tel": _first(ph, ("work",)),
                 "email": (res.get("emails") or [""])[0], "scanned": it.scanned, "on": not res.get("error"),
@@ -792,6 +805,8 @@ class BizcardImportDialog(QDialog):
         """표에서 직접 고친 칸도 교정으로 배운다(261117-17 사용자 질문 '고친 방법을 학습해 적용하나') — 인식값과 닮은 것만
         (몇 글자 오인식 → 고친 글). 전혀 다른 값은 다른 후보를 고른 것이라 배우지 않는다. 이 PC 의 bizcard.db 에만."""
         import difflib
+        if manual.get("merged"):                    # 다른 명함에서 합쳐 온 값은 오인식 고침이 아니다(261129-23)
+            return 0
         auto = self._auto_values(r)
         n = 0
         for k in self.LEARN_FIELDS:
@@ -821,6 +836,7 @@ class BizcardImportDialog(QDialog):
         for r in rows:
             it = self._items[r]
             files += [p for p in (it.front, it.back, it.pdf) if p and os.path.exists(p)]
+            files += [p for p in ((it.edit or {}).get("merged") or {}).get("files") or [] if os.path.exists(p)]   # 합쳐 둔 원본(261129-23)
             old = st.card_by_src(it.key)
             outs_of[r] = [os.path.realpath(p) for p in ((old or {}).get("front"), (old or {}).get("back")) if p]   # DB 는 소문자 열쇠 — 실제 경로로
         outs = [p for r in rows for p in outs_of[r] if os.path.exists(p)]
@@ -1087,7 +1103,7 @@ class BizcardImportDialog(QDialog):
         self._split_busy = False
         if self._closing:
             return
-        self._items = self._only_items() if self._only else scan_folder(self._folder)   # 입력한 사진만이면 조각만 더함(폴더 전체를 다시 읽지 않음, 261129-7)
+        self._items = self._only_items() if self._only else self._scan()   # 입력한 사진만이면 조각만 더함(폴더 전체를 다시 읽지 않음, 261129-7)
         self.table.setRowCount(0)
         self.table.setRowCount(len(self._items))
         self._fill_empty_rows(0)
@@ -1146,7 +1162,7 @@ class BizcardImportDialog(QDialog):
                 QMessageBox.information(self, tr("새 명함 읽기"), tr("지금 읽는 중입니다 — 다 읽은 뒤에 다시 하세요."))
             return 0
         known = {os.path.normcase(os.path.abspath(str(it.key))) for it in self._items}
-        new = [it for it in scan_folder(self._folder) if os.path.normcase(os.path.abspath(str(it.key))) not in known
+        new = [it for it in self._scan() if os.path.normcase(os.path.abspath(str(it.key))) not in known
                and (not self._only or _nk(it.front or it.key) in self._sent or _nk(it.key) in self._sent)]   # 입력한 사진만이면 그 밖은 올리지 않음(261129-7)
         if not new:
             if ask:
@@ -1407,10 +1423,23 @@ class BizcardImportDialog(QDialog):
         self.pv_en.setPlainText("\n".join("%s: %s" % (k, v) for k, v in en.items() if v))
 
     # ── 읽기 ──
+    def _scan(self) -> list:
+        """폴더 훑기(`scan_folder`) — 새 명함 중복에서 다른 줄에 합쳐 둔 원본은 뺀다(meta `newdupe_merged`, [적용] 뒤 휴지통, 261129-23)."""
+        items = scan_folder(Path(self._folder))
+        try:
+            st = self._store()
+            mp = st.meta_get(NEWDUPE_KEY) or {}
+            live = {k: v for k, v in mp.items() if os.path.exists(k)}   # 휴지통으로 간 원본은 걷음
+            if len(live) != len(mp):
+                st.meta_set(NEWDUPE_KEY, live)
+        except Exception:
+            live = {}
+        return [it for it in items if _nk(it.key) not in live] if live else items
+
     def _only_items(self) -> list:
         """폴더 원천 가운데 입력한 사진(잘라낸 조각 포함 — `_sent`)만(261129-7)."""
         keys = set(self._only) | set(getattr(self, "_sent", set()) or ())
-        return [it for it in scan_folder(self._folder) if _nk(it.front or it.key) in keys or _nk(it.key) in keys]
+        return [it for it in self._scan() if _nk(it.front or it.key) in keys or _nk(it.key) in keys]
 
     def _begin(self):
         """처음 — 입력한 사진만이면 **읽기 전에** 다중 명함을 센 뒤(나누면 조각만 남음) 읽고, 아니면 종전대로 모두 읽기(261129-7)."""
@@ -1429,7 +1458,7 @@ class BizcardImportDialog(QDialog):
             return False
         self._only = set()
         self.btn_all.setVisible(False)
-        self._items = scan_folder(self._folder)
+        self._items = self._scan()
         self.table.setRowCount(0)
         self.table.setRowCount(len(self._items))
         self._fill_empty_rows(0)
@@ -1477,6 +1506,8 @@ class BizcardImportDialog(QDialog):
             self.table.setCurrentCell(0, C_NAME)
         if ok and not self._closing and not self._multi_busy() and not self._only:   # 입력한 사진만이면 이미 먼저 셌다(261129-7)
             QTimer.singleShot(0, lambda: self._closing or self._multi_busy() or self._multi_pass(None, self._multi_idle))   # §5.26
+        elif ok and not self._closing and not self._multi_busy():
+            QTimer.singleShot(0, lambda: self.check_new_dupes(manual=False))   # 새 명함끼리 중복(261129-23)
 
     def _multi_idle(self):
         """다중 명함 세기만 하고 나눈 것이 없을 때 — 막대를 세기 전(다 읽음)으로 되돌린다."""
@@ -1484,6 +1515,7 @@ class BizcardImportDialog(QDialog):
         self.bar.setRange(lo, hi)
         self.bar.setValue(v)
         self.bar.setFormat(f)
+        QTimer.singleShot(0, lambda: self.check_new_dupes(manual=False))   # 다중 세기까지 끝남 — 새 명함끼리 중복(261129-23)
 
     def _stop_worker(self):
         w = self._worker
@@ -1575,6 +1607,7 @@ class BizcardImportDialog(QDialog):
                 box["done"] = apply_cards(rows, out, self._db, _p)
             except ApplyCancelled:
                 raise MergeCancelled()
+            box["photo_fail"] = _merged_photos(self._db, rows)   # 새 명함 중복 '인물 사진으로'(261129-23) — 배경
             # 배우기(§5.11) — 이 PC 의 bizcard.db 에만. 배경 스레드에서 자기 연결로
             try:
                 from viewer.bizcard.learn import learn_from
@@ -1595,6 +1628,7 @@ class BizcardImportDialog(QDialog):
             res = {"ok": True}
         done = box["done"]
         self._apply_box = box                     # 검사가 본다(배우기 오류 종류)
+        self._after_merged_apply(rows)
         self._tag(done)
         self._applied_keys = None                 # P5: 새 명함만 — 방금 적용한 줄을 숨긴다
         self._apply_filter()
@@ -1609,6 +1643,159 @@ class BizcardImportDialog(QDialog):
         self.applied = done
         if done:
             self._dupes_after_apply(rows)
+
+    # ── 새 명함끼리 중복 (명함 SOT §5.10 '새 명함끼리 중복', 261129-23) ──
+    def check_new_dupes(self, manual: bool = True) -> bool:
+        """아직 [적용] 하지 않은 줄끼리 묶기(배경 `_NewDupeWorker` → `people.new_dupe_groups`) — 묶음이 있으면 새 명함 중복 창.
+        manual = 위 줄 [중복 검사](없으면 알림·'따로 둠' 묶음도 다시), 아니면 읽기가 끝난 뒤 저절로."""
+        if self._closing:
+            return False
+        nw = getattr(self, "_nd_worker", None)
+        dlg = getattr(self, "newdupe_dlg", None)
+        if (self._worker is not None and not self._worker.done_event.is_set()) or self.region_busy or self._multi_busy() \
+                or (nw is not None and not nw.done_event.is_set()) or (dlg is not None and dlg.isVisible()):
+            if manual:
+                QMessageBox.information(self, tr("중복 검사"), tr("지금 읽는 중입니다 — 다 읽은 뒤에 다시 하세요."))
+            return False
+        applied = self.applied_keys()
+        cards, items = [], []
+        for r, it in enumerate(self._items):
+            res = it.result or {}
+            if not res or res.get("error") or _nk(it.key) in applied:
+                continue
+            v = self._row_values(r)
+            if not (v["name"] or v["phones"] or v["emails"]):
+                continue
+            cards.append({"id": len(items), "name": v["name"], "company": v["company"], "dept": v["dept"], "title": v["title"],
+                          "address": v["address"], "phones": [tuple(x) for x in v["phones"]], "emails": list(v["emails"]),
+                          "urls": list(v["urls"]), "en": dict(v["en"]), "ok": len(self.confirmed(r)),
+                          "img": bool(it.front) and not it.pdf, "has_back": bool(v["back"]) or bool(it.pdf)})
+            items.append(it)
+        self._nd_items, self._nd_manual = items, manual
+        if len(cards) < 2:
+            self._newdupes_found([])
+            return True
+        from viewer.workers import run_in_thread
+        w = _NewDupeWorker(cards)
+        w.done.connect(self._newdupes_found)
+        self._nd_worker = w
+        keep = getattr(self._mw, "_thread_keep", None)
+        run_in_thread(w, keep if keep is not None else _KEEP)
+        return True
+
+    def _nd_keys(self, g) -> frozenset:
+        return frozenset(_nk(self._nd_items[c["id"]].key) for c in g["cards"])
+
+    def _newdupes_found(self, groups):
+        if not self._nd_manual:
+            groups = [g for g in groups if self._nd_keys(g) not in self._dupe_skip]
+        self.newdupe_n = len(groups)
+        if self._closing:
+            return
+        if not groups:
+            if self._nd_manual:
+                QMessageBox.information(self, tr("중복 검사"), tr("아직 적용하지 않은 명함 가운데 같은 사람으로 보이는 것이 없습니다."))
+            return
+        from viewer.widgets.bizcard_newdupe_dialog import NewDupeDialog
+        items = self._nd_items
+        dlg = NewDupeDialog(groups, self, preview=lambda cid: self._pix(items[cid], False, 0))
+        self.newdupe_dlg = dlg                                 # 검사가 찾는다
+        dlg.finished.connect(lambda _r: self._newdupe_chosen(dlg, groups, items))
+        dlg.open()                                             # 창 모달 — 중복을 먼저 정리한 뒤 표를 고친다(지역 루프 없이, 응답성 SOT §6)
+
+    def _newdupe_chosen(self, dlg, groups, items):
+        """[확인 표에 반영] — 합치기·지우기는 표에, 따로 둠은 기억. [닫기] 면 아무것도 하지 않는다."""
+        if dlg.done_choices is None or self._closing:
+            return
+        for g, ch in zip(groups, dlg.done_choices):
+            if ch["action"] == "keep":
+                self._dupe_skip.add(frozenset(_nk(items[c["id"]].key) for c in g["cards"]))
+                continue
+            rep, others = items[ch["rep"]], [items[i] for i in ch["others"]]
+            if ch["action"] == "merge":
+                self.dupe_merge(rep, others, ch["plan"], {items[i].key: u for i, u in ch["uses"].items()})
+            else:
+                self.dupe_delete(rep, others)
+
+    def dupe_merge(self, rep, others, plan, uses) -> bool:
+        """합치기 — 대표 줄 칸에 합친 값(`people.merge_plan`)을 사람이 고친 것처럼 넣고(굵게), 둘째 번호·메일·누리집·주소·영문·그림 쓰임은
+        `edit.merged`. 나머지 줄은 표에서 빼고 원본은 [적용] 때까지 둔다(다시 훑어도 빼게 meta `newdupe_merged`). 변경 기록에 남긴다."""
+        from viewer.bizcard import history as H
+        r = self._row_of(rep)
+        orows = [self._row_of(o) for o in others]
+        if r < 0 or any(x < 0 for x in orows):
+            return False
+        f = plan["fields"]
+        ph = [tuple(x) for x in f.get("phones") or []]
+        ed = dict(rep.edit or {})
+        mg = dict(ed.get("merged") or {})
+        for k in ("name", "company", "dept", "title"):
+            ed[k] = f.get(k) or ""
+        ed["cell"], ed["tel"] = PH.normalize(_first(ph, ("cell",))), PH.normalize(_first(ph, ("work",)))
+        ed["email"] = (f.get("emails") or [""])[0]
+        ed["_ok"] = list(dict.fromkeys(list(ed.get("_ok") or []) + [k for k, _c in self._field_cols() if ed.get(k)]))
+        files, photos, back = list(mg.get("files") or []), list(mg.get("photo_src") or []), mg.get("back_src", "")
+        for o in others:
+            u = uses.get(o.key, "drop")
+            if u == "back" and not back and o.front and not o.pdf and not rep.back and not rep.pdf:
+                back = o.front
+            elif u == "photo" and o.front and not o.pdf:
+                photos.append(o.front)
+            omg = (o.edit or {}).get("merged") or {}             # 앞서 합쳐 둔 줄을 또 합침 — 그 원본·인물 사진도 넘겨받음
+            files += [p for p in (o.front, o.back, o.pdf) if p] + list(omg.get("files") or [])
+            photos += list(omg.get("photo_src") or [])
+        mg.update({"phones": [list(x) for x in ph], "emails": list(f.get("emails") or []), "urls": list(f.get("urls") or []),
+                   "address": f.get("address") or "", "en": dict(f.get("en") or {}), "back_src": back,
+                   "photo_src": list(dict.fromkeys(photos)), "files": list(dict.fromkeys(files))})
+        ed["merged"] = mg
+        st = self._store()
+        for x in orows:
+            H.note_newcard(st, self._row_values(x))
+        st.edit_put(rep.key, ed)
+        mp = dict(st.meta_get(NEWDUPE_KEY) or {})
+        for o in others:
+            mp[_nk(o.key)] = _nk(rep.key)
+        st.meta_set(NEWDUPE_KEY, mp)
+        self._set_row(r, getattr(rep, "raw", None) or rep.result, ed)
+        for x in sorted(orows, reverse=True):
+            self.table.removeRow(x)
+            del self._items[x]
+        self._row_ix = None
+        self.lbl_folder.setText(tr("폴더: {path}  ·  명함 {n}장").format(path=str(self._folder), n=len(self._items)))
+        return True
+
+    def dupe_delete(self, rep, others) -> int:
+        """한 장만 남기고 지우기 — 나머지 줄은 [삭제] 와 같은 길(원본 휴지통·인식 기록 지움), 칸 값은 변경 기록에."""
+        from viewer.bizcard import history as H
+        rows = [x for x in (self._row_of(o) for o in others) if x >= 0]
+        st = self._store()
+        for x in rows:
+            H.note_newcard(st, self._row_values(x))
+        return self.delete_selected(rows=rows, ask=False)
+
+    def _after_merged_apply(self, rows):
+        """[적용] 뒤 — 합친 대표가 명함 DB 에 들었으면 합쳐 둔 원본을 휴지통으로(뒷면·인물 사진은 이미 복사), 기록에서 걷음."""
+        st = self._store()
+        files, keys = [], []
+        for v in rows:
+            if not (v.get("merged_files") or v.get("photo_src")) or st.card_by_src(v["key"]) is None:
+                continue
+            files += [p for p in v.get("merged_files") or [] if os.path.exists(p)]
+            keys.append(v["key"])
+        if files:
+            trash_paths(self, self._mw, list(dict.fromkeys(files)))
+        for k in keys:
+            it = next((x for x in self._items if x.key == k), None)
+            if it is None:
+                continue
+            ed = dict(it.edit or {})
+            mg = dict(ed.get("merged") or {})
+            mg["photo_src"], mg["files"] = [], []                 # 다시 [적용] 해도 사진을 또 넣지 않게
+            ed["merged"] = mg
+            it.edit = ed
+            st.edit_put(k, ed)
+        if files:
+            self._scan()                                          # 휴지통으로 간 원본을 meta 에서 걷음
 
     def _dupes_after_apply(self, rows):
         """[적용] 뒤 — 방금 넣은 명함이 기존 명단과 같은 사람으로 보이는 묶음이 있으면 그 묶음만 보이는 중복 검토 창(261129-7,
@@ -1729,4 +1916,54 @@ class _DupeCheckWorker(_QObject):
             if st is not None:
                 st.close()
             self.done.emit(n)
+            self.finished.emit()
+
+
+NEWDUPE_KEY = "newdupe_merged"      # meta {합쳐 둔 원본 열쇠: 대표 열쇠}(261129-23)
+
+
+def _merged_photos(db, rows) -> int:
+    """[적용] 배경 — 새 명함 중복 '인물 사진으로' 고른 그림을 대표 정리본의 인물 사진 자리로(EXIF 뺌). 반환 = 실패 수."""
+    pend = [v for v in rows if v.get("photo_src")]
+    if not pend:
+        return 0
+    from viewer.bizcard.store import BizcardStore
+    from viewer.bizcard import people as _P
+    fail, st = 0, BizcardStore(db)
+    try:
+        for v in pend:
+            c = st.card_by_src(v["key"])
+            if not c or not c.get("front"):
+                continue
+            for src in v["photo_src"]:
+                try:
+                    _P.save_person_photo(src, str(_P.next_photo_path(c["front"])))
+                except Exception:
+                    fail += 1
+    finally:
+        st.close()
+    return fail
+
+
+class _NewDupeWorker(_QObject):
+    """새 명함끼리 묶기(배경 — 명함 DB 없이 줄 값만, 응답성 SOT §4.4). done(묶음들, 261129-23)."""
+    done = _Sig(list)
+    finished = _Sig()
+
+    def __init__(self, cards):
+        super().__init__()
+        import threading
+        self._cards = cards
+        self.done_event = threading.Event()
+
+    def run(self):
+        out = []
+        try:
+            from viewer.bizcard import people as _P
+            out = _P.new_dupe_groups(self._cards)
+        except Exception:
+            out = []
+        finally:
+            self.done_event.set()
+            self.done.emit(out)
             self.finished.emit()

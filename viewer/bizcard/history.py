@@ -16,6 +16,7 @@ PRUNE_KEY = "history_pruned"
 SOURCES = ("edit", "sync", "merge", "kinds", "split", "restore", "unhash")   # unhash = 이름 앞 '#' 빼기(261122-10)   # split = 명단 나누기(§5.32, 261122-1)
 _IGNORE = ("updated", "edited", "created", "top1")   # 이것만 바뀐 것은 남기지 않는다
 NOTE = "note"                                     # 지운 할 일 기록(§5.30 '할 일 기록', 261120-69) — card_id 칸 = 기록 id
+NEWCARD = "newcard"                               # 명함 OCR 관리 적용 전 정리(§5.30 '적용 전 정리', 261129-23) — card_id 비움, row = 줄 칸 값
 
 
 def _cols(con) -> list:
@@ -53,6 +54,15 @@ def note_deleted(store, row: dict) -> None:
                       (int(row["id"]), time.time(), NOTE, (src[0] if src else "edit") or "edit", json.dumps(row, ensure_ascii=False)))
 
 
+def note_newcard(store, row: dict, src: str = "merge") -> None:
+    """명함 OCR 관리 새 명함 중복 창에서 합치거나 지운 **아직 [적용] 하지 않은** 줄(명함 DB 행 없음) — 되살리면 그림 없는 명함으로(261129-23).
+    커밋도 여기서(창이 한 번 부른다)."""
+    keep = ("name", "company", "dept", "title", "address", "phones", "emails", "urls", "memo", "scanned")
+    store.con.execute("INSERT INTO card_history(card_id, at, kind, src, row) VALUES(?,?,?,?,?)",
+                      (None, time.time(), NEWCARD, src, json.dumps({k: row.get(k) for k in keep if row.get(k)}, ensure_ascii=False)))
+    store.con.commit()
+
+
 @contextlib.contextmanager
 def source(store, src: str):
     """이 블록에서 바뀐 명함은 출처 src 로 적는다(§5.30 '출처') — 끝나면 'edit'."""
@@ -72,6 +82,11 @@ def entries(store, since: float, until: float, kinds=None, srcs=None) -> list:
     by = {}
     notes = []
     for r in rows:
+        if r[3] == NEWCARD:                               # 적용 전 정리(261129-23) — 한 줄씩, 명함 줄과 같은 꼴(지금 행 없음)
+            row = json.loads(r[5] or "{}")
+            notes.append({"card_id": None, "hist_id": r[0], "newcard": True, "row": row, "srcs": {r[4] or "merge"}, "at": r[2],
+                          "kind": "delete", "later": False, "now": None, "name": str(row.get("name") or "")})
+            continue
         if r[3] == NOTE:                                  # 지운 할 일 기록 — 한 줄씩(명함과 따로)
             notes.append({"card_id": None, "note_id": r[1], "note": True, "row": json.loads(r[5] or "{}"), "srcs": {r[4] or "edit"},
                           "at": r[2], "kind": "delete", "later": False, "now": None,
@@ -109,6 +124,14 @@ def restore(store, items) -> int:
     n = 0
     with source(store, "restore"):
         for e in items:
+            if e.get("newcard"):                          # 적용 전 정리 — 그림 없는 명함으로 새로(261129-23)
+                from viewer.bizcard.people import _insert_contact
+                from viewer.bizcard.apply import tags_for
+                row = e["row"]
+                _insert_contact(store, {k: (row.get(k) or ([] if k in ("phones", "emails", "urls") else "")) for k in
+                                        ("name", "company", "dept", "title", "address", "phones", "emails", "urls", "memo")}, tags_for(row))
+                n += 1
+                continue
             if e.get("note"):                             # 지운 할 일 기록 — 그 탭이 남아 있을 때만(§5.30 '할 일 기록')
                 n += _restore_note(store, e["row"])
                 continue

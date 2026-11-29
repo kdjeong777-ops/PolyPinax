@@ -4,9 +4,10 @@
 
 A 읽기가 끝나면 저절로 새 명함 중복 창 — 묶기는 배경 일꾼, 이미 적용한 명함은 빼고 묶음
 B 대표 = 확인·채운 칸이 많은 줄 · 처음 할 일(확실 → 합치기, 이름·회사만 → 따로 둠) · 그림 쓰임(같은 면 두 번 → 버림, 다른 면 → 뒷면)
-C [확인 표에 반영] — 합치기: 대표 줄에 둘째 번호·메일, 나머지 줄 빠짐, 뒷면 '넣음', 다시 훑어도 안 나옴 · 지우기: 원본 휴지통
-D 변경 기록 '적용 전 정리' — 줄마다 남고 되살리면 그림 없는 명함
-E [적용] — 뒷면 정리본·인물 사진·합쳐 둔 원본 휴지통
+C [확인 표에 반영] — 표에만: 합치기는 대표 줄에 둘째 번호·메일·뒷면 '넣음', 나머지 줄 빠짐·다시 훑어도 안 나옴, 원본·기록은 [적용] 때(261129-24)
+G [중복 검사] ▸ 중복 정리 되돌리기 — 뺀 줄·대표 줄이 정리 전으로
+E [적용] — 뒷면 정리본·인물 사진(두 번 적용해도 하나)·뺀 원본 휴지통, 휴지통에 못 보낸 묶음은 기록 없이 그대로 두었다가 다음 [적용] 때
+D 변경 기록 '적용 전 정리' — 휴지통에 보낸 줄마다 남고 되살리면 그림 없는 명함
 F 따로 둔 묶음은 저절로 다시 안 뜨고 [중복 검사] 로는 다시 · 중복 없으면 안 뜸
 """
 import os, sys, tempfile, time, shutil
@@ -129,10 +130,13 @@ try:
     chk("two@example.com" in plan2["fields"]["emails"] and len(plan2["fields"]["phones"]) == 2, "B 합친 값 = merge_plan(메일·번호 모두)",
         str(plan2["fields"]["phones"]))
 
-    print("\n=== C [확인 표에 반영] ===")
+    print("\n=== C [확인 표에 반영] — 표에만, 지우는 것은 [적용] 때 ===")
     n0 = dlg.table.rowCount()
-    nd.confirm(ask=False)
-    pump_until(lambda: not nd.isVisible(), 5)
+
+    def reflect():
+        nd.confirm(ask=False)
+        pump_until(lambda: not nd.isVisible(), 5)
+    reflect()
     rows = {os.path.basename(it.front): r for r, it in enumerate(dlg._items)}
     chk(dlg.table.rowCount() == n0 - 3 and "가짜1_두번.jpg" not in rows and "가짜2_영문.jpg" not in rows and "가짜4b.jpg" not in rows,
         "C 합친 줄·지운 줄은 표에서 빠짐", "%d→%d %s" % (n0, dlg.table.rowCount(), sorted(rows)))
@@ -141,35 +145,51 @@ try:
         "C 대표 줄에 둘째 메일·뒷면 '넣음'", str((v2["emails"], os.path.basename(v2["back"]), v2["keep_back"])))
     v1 = dlg._row_values(rows["가짜1.jpg"])
     chk(v1["photo_src"] and v1["photo_src"][0].endswith("가짜1_두번.jpg"), "C 인물 사진으로 고른 그림을 기억", str(v1["photo_src"]))
-    chk(not (F / "가짜4b.jpg").exists() and (TR / "가짜4b.jpg").exists(), "C 지우기 — 원본은 휴지통")
-    chk((F / "가짜2_영문.jpg").exists(), "C 합친 원본은 [적용] 때까지 둠")
+    chk((F / "가짜4b.jpg").exists() and (F / "가짜2_영문.jpg").exists(), "C 지우기·합치기 모두 원본은 [적용] 때까지 둠(261129-24)")
     keys = {os.path.basename(it.front) for it in dlg._scan()}
-    chk("가짜2_영문.jpg" not in keys and "가짜1_두번.jpg" not in keys and "가짜2.jpg" in keys, "C 다시 훑어도 합쳐 둔 원본은 안 나옴", str(sorted(keys)))
+    chk("가짜2_영문.jpg" not in keys and "가짜4b.jpg" not in keys and "가짜2.jpg" in keys, "C 다시 훑어도 뺀 원본은 안 나옴", str(sorted(keys)))
     chk("가짜이" in dlg.cell(rows["가짜2.jpg"], BD.C_NAME) and dlg.table.item(rows["가짜2.jpg"], BD.C_MAIL).font().bold(),
         "C 합친 칸은 사람이 확인한 칸(굵게)")
-
-    print("\n=== D 변경 기록 '적용 전 정리' ===")
     st = S.BizcardStore(db)
-    ents = [e for e in H.entries(st, time.time() - 600, time.time() + 5) if e.get("newcard")]
-    chk(len(ents) == 3 and all(e["srcs"] == {"merge"} and e["kind"] == "delete" for e in ents), "D 합치거나 지운 줄 셋이 기록에(출처 합치기)",
-        str([(e["name"], e["srcs"]) for e in ents]))
-    e2 = next((e for e in ents if e["name"] == "Gazza Two"), None)
-    before = st.con.execute("SELECT COUNT(*) FROM cards").fetchone()[0]
-    nrest = H.restore(st, [e2]) if e2 else 0
-    got = st.con.execute("SELECT front, name FROM cards WHERE name='Gazza Two'").fetchone()
-    chk(nrest == 1 and got and str(got[0]).startswith("contact:") and st.con.execute("SELECT COUNT(*) FROM cards").fetchone()[0] == before + 1,
-        "D 되살리면 그림 없는 명함으로", str(got))
-    for (cid,) in st.con.execute("SELECT id FROM cards WHERE name='Gazza Two'").fetchall():   # 되살린 것 걷기(찾기 색인도)
-        st.con.execute("DELETE FROM cards_fts WHERE rowid=?", (cid,))
-        st.con.execute("DELETE FROM cards WHERE id=?", (cid,))
-    st.con.commit()
+    chk(not [e for e in H.entries(st, time.time() - 600, time.time() + 5) if e.get("newcard")], "C [적용] 전에는 변경 기록에 남기지 않음")
     st.close()
+    chk(len(dlg.pending_dupes()) == 3, "C 되돌릴 정리 셋(대표 줄)", str(len(dlg.pending_dupes())))
 
-    print("\n=== E [적용] ===")
+    print("\n=== G 중복 정리 되돌리기 ===")
+    dlg._fill_dupe_menu()
+    acts = [a.text() for a in dlg._dupe_menu.actions()]
+    chk(acts[:1] == ["중복 검사"] and acts[1].startswith("중복 정리 되돌리기 (3") and dlg._dupe_menu.actions()[1].isEnabled(),
+        "G [중복 검사] 메뉴에 '중복 정리 되돌리기 (3묶음)'", str(acts))
+    chk(dlg.undo_dupes(ask=False) == 3, "G 되돌림")
+    pump_until(lambda: dlg._worker is not None and dlg._worker.done_event.is_set() and not dlg._drain.isActive(), 60)
+    pump_until(lambda: getattr(dlg, "newdupe_dlg", None) is not None and dlg.newdupe_dlg is not nd and dlg.newdupe_dlg.isVisible(), 30)
+    rows = {os.path.basename(it.front): r for r, it in enumerate(dlg._items)}
+    chk(dlg.table.rowCount() == n0 and "가짜2_영문.jpg" in rows and "가짜4b.jpg" in rows, "G 뺀 줄이 표에 돌아옴", "%d %s" % (dlg.table.rowCount(), sorted(rows)))
+    chk("two@example.com" not in dlg._row_values(rows["가짜2.jpg"])["emails"] and not dlg.pending_dupes(), "G 대표 줄도 정리 전으로")
+    nd = dlg.newdupe_dlg                                          # 읽기가 끝나 다시 저절로 뜬 창 — 같은 선택으로 다시 반영
+    gi = {g["cards"][0]["name"]: i for i, g in enumerate(nd.groups)}
+    g1, g4 = gi["가짜일"], gi["가짜사"]
+    nd.set_use(g1, nd.others(g1)[0]["id"], "photo")
+    nd.set_action(g4, "delete")
+    reflect()
+
+    print("\n=== E [적용] — 휴지통에 못 보낸 묶음은 그대로·기록 없음 ===")
     from PyQt6.QtCore import Qt as _Qt
     for r, it in enumerate(dlg._items):                          # 따로 둔 묶음(가짜육)은 적용하지 않음 — F 에서 다시 봄
         if os.path.basename(it.front).startswith("가짜6"):
             dlg.table.item(r, BD.C_ON).setCheckState(_Qt.CheckState.Unchecked)
+    real_tf = _btm._trash_fn
+
+    def flaky():
+        def f(p):
+            if "가짜4b" in p:
+                raise PermissionError("잡힘")                   # 다른 프로그램이 연 원본 흉내
+            shutil.move(p, str(TR / Path(p).name))
+        return f
+    _btm._trash_fn = flaky
+    import viewer.pathutil as _pu
+    _twf = _pu.trash_when_free
+    _pu.trash_when_free = lambda p, fn, *a, **k: fn(p)            # 다시 시도 기다림 없이
     dlg._apply()
     pump_until(lambda: getattr(dlg, "applied", None) is not None, 60)
     st = S.BizcardStore(db)
@@ -180,10 +200,33 @@ try:
     chk(c1 is not None and len(P.person_photos(c1["front"])) == 1, "E 인물 사진으로 고른 그림이 인물 사진 자리에",
         str(P.person_photos((c1 or {}).get("front"))))
     chk(not (F / "가짜2_영문.jpg").exists() and not (F / "가짜1_두번.jpg").exists() and (TR / "가짜2_영문.jpg").exists(),
-        "E 합쳐 둔 원본은 [적용] 뒤 휴지통")
+        "E 뺀 원본은 [적용] 뒤 휴지통")
+    ents = [e for e in H.entries(st, time.time() - 600, time.time() + 5) if e.get("newcard")]
+    chk(len(ents) == 2 and (F / "가짜4b.jpg").exists() and [it.front for it in dlg.pending_dupes()] == [str(F / "가짜4a.jpg")],
+        "E 휴지통에 못 보낸 지우기는 기록하지 않고 그대로 둠(다음 [적용] 때 다시)", str([e["name"] for e in ents]))
     st.close()
     chk(not dlg._row_values(dlg._row_of(next(it for it in dlg._items if it.front.endswith("가짜1.jpg"))))["photo_src"],
         "E 다시 [적용] 해도 인물 사진을 또 넣지 않음(쓰임 걷음)")
+    _btm._trash_fn = real_tf
+    dlg.applied = None
+    dlg._apply()
+    pump_until(lambda: getattr(dlg, "applied", None) is not None, 60)
+    _pu.trash_when_free = _twf
+    chk(not (F / "가짜4b.jpg").exists() and (TR / "가짜4b.jpg").exists() and not dlg.pending_dupes(), "E 다시 [적용] 하면 남은 지우기도 확정")
+    st = S.BizcardStore(db)
+    chk(len(P.person_photos(c1["front"])) == 1, "E 두 번 [적용] 해도 인물 사진은 하나")
+
+    print("\n=== D 변경 기록 '적용 전 정리' ===")
+    ents = [e for e in H.entries(st, time.time() - 600, time.time() + 5) if e.get("newcard")]
+    chk(len(ents) == 3 and all(e["srcs"] == {"merge"} and e["kind"] == "delete" for e in ents), "D 합치거나 지운 줄 셋이 휴지통 뒤 기록에(출처 합치기)",
+        str([(e["name"], e["srcs"]) for e in ents]))
+    e2 = next((e for e in ents if e["name"] == "Gazza Two"), None)
+    before = st.con.execute("SELECT COUNT(*) FROM cards").fetchone()[0]
+    nrest = H.restore(st, [e2]) if e2 else 0
+    got = st.con.execute("SELECT front, name FROM cards WHERE name='Gazza Two'").fetchone()
+    chk(nrest == 1 and got and str(got[0]).startswith("contact:") and st.con.execute("SELECT COUNT(*) FROM cards").fetchone()[0] == before + 1,
+        "D 되살리면 그림 없는 명함으로", str(got))
+    st.close()
 
     print("\n=== F 따로 둠·[중복 검사] ===")
     dlg.newdupe_dlg = None

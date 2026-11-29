@@ -9822,8 +9822,8 @@ msgid "중복 검사"
 msgstr "Check duplicates"
 
 #: viewer/widgets/bizcard_import_dialog.py
-msgid "아직 적용하지 않은 명함끼리 같은 사람으로 보이는 것을 찾아 합치거나 지웁니다"
-msgstr "Finds unapplied cards that look like the same person so you can merge or delete them"
+msgid "아직 적용하지 않은 명함끼리 같은 사람으로 보이는 것을 찾아 합치거나 지웁니다 — [적용] 전에는 되돌릴 수 있습니다"
+msgstr "Finds unapplied cards that look like the same person so you can merge or delete them — this can be undone until [Apply]"
 
 #: viewer/widgets/bizcard_import_dialog.py
 msgid "적용한 명함을 vCard(.vcf) 로 내보내거나 기존 vCard 에 합칩니다 — 구글 연락처·휴대폰에서 읽습니다"
@@ -9854,6 +9854,10 @@ msgid "체크한 명함을 정리 폴더에 '성명_회사명.jpg' 로 만듭니
 msgstr "Creates the checked cards as 'Name_Company.jpg' in the output folder — the originals are left as they are"
 
 #: viewer/widgets/bizcard_import_dialog.py
+msgid "이 줄의 명함만 지웁니다 — 원본 그림·PDF 와 정리본은 휴지통으로"
+msgstr "Deletes only this row's card — the original image/PDF and the cleaned copy go to the Recycle Bin"
+
+#: viewer/widgets/bizcard_import_dialog.py
 msgid "다중 명함 찾는 중 %v / %m"
 msgstr "Looking for multi-card photos %v / %m"
 
@@ -9880,6 +9884,10 @@ msgstr "Insert"
 #: viewer/widgets/bizcard_import_dialog.py
 msgid "정리 폴더"
 msgstr "Output Folder"
+
+#: viewer/widgets/bizcard_import_dialog.py
+msgid "[적용] 하지 않은 합치기·지우기를 모두 되돌려, 뺀 줄과 대표 줄을 원래대로 표에 둡니다"
+msgstr "Undoes all merges and deletions not yet applied, putting the removed rows and main rows back as they were"
 
 #: viewer/widgets/bizcard_import_dialog.py viewer/widgets/bizcard_new_dialog.py
 msgid "뒷면"
@@ -10005,6 +10013,11 @@ msgid "아직 적용하지 않은 명함 가운데 같은 사람으로 보이는
 msgstr "No unapplied cards look like the same person."
 
 #: viewer/widgets/bizcard_import_dialog.py
+#, python-brace-format
+msgid "중복 정리 되돌리기 ({n}묶음)"
+msgstr "Undo duplicate cleanup ({n} groups)"
+
+#: viewer/widgets/bizcard_import_dialog.py
 msgid "넣지 않음"
 msgstr "Leave out"
 
@@ -10046,6 +10059,11 @@ msgstr "{k} cards not yet applied were left out."
 #, python-brace-format
 msgid "HEIC {n}장은 이 PC 에서 열 수 없습니다(HEIC 해독기 없음)"
 msgstr "{n} HEIC image(s) cannot be opened on this PC (no HEIC decoder)"
+
+#: viewer/widgets/bizcard_import_dialog.py
+#, python-brace-format
+msgid "[적용] 하지 않은 중복 정리 {n}묶음을 되돌립니다 — 뺀 줄과 대표 줄을 원래대로 둡니다."
+msgstr "Undo {n} duplicate cleanup groups not yet applied — the removed rows and main rows go back as they were."
 
 #: viewer/widgets/bizcard_multi_dialog.py
 msgid "테두리를 눌러 고른 뒤 Delete 로 빼고, 빈 곳을 끌어 새 테두리를 그립니다."
@@ -10181,6 +10199,10 @@ msgid "버림(휴지통)"
 msgstr "Discard (Recycle Bin)"
 
 #: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "따로 둠(합치지 않음)"
+msgstr "Keep separate (don't merge)"
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
 msgid "새 명함 중복"
 msgstr "Duplicate New Cards"
 
@@ -10189,16 +10211,12 @@ msgid "확인 표에 반영"
 msgstr "Update review table"
 
 #: viewer/widgets/bizcard_newdupe_dialog.py
-msgid "합치기는 대표 줄에 칸을 합치고 나머지 줄을 표에서 뺍니다(원본은 [적용] 뒤 휴지통) — 지우기는 나머지 줄의 원본을 휴지통으로"
-msgstr "Merge combines the fields into the main row and removes the other rows from the table (their originals go to the Recycle Bin after [Apply]) — delete sends the other rows' originals to the Recycle Bin"
+msgid "합치기는 대표 줄에 칸을 합치고, 지우기는 대표만 남기고 나머지 줄을 표에서 뺍니다 — 뺀 줄의 원본은 [적용] 때 휴지통으로, 그 전에는 [중복 검사] ▸ '중복 정리 되돌리기' 로 되돌립니다"
+msgstr "Merge combines the fields into the main row; delete keeps only the main row and removes the others from the table — the removed rows' originals go to the Recycle Bin on [Apply], and until then [Check duplicates] ▸ 'Undo duplicate cleanup' reverts it"
 
 #: viewer/widgets/bizcard_newdupe_dialog.py
 msgid "아무것도 바꾸지 않고 닫습니다 — 위 줄 [중복 검사] 로 다시 볼 수 있습니다"
 msgstr "Closes without changing anything — use [Check duplicates] in the top row to see this again"
-
-#: viewer/widgets/bizcard_newdupe_dialog.py
-msgid "새로 읽은 명함 가운데 같은 사람으로 보이는 묶음입니다 — 묶음마다 할 일을 고르고 [확인 표에 반영] 한 뒤, 확인 표에서 고쳐 [적용] 하세요."
-msgstr "These newly read cards look like the same person — choose what to do for each group, click [Update review table], then correct the review table and [Apply]."
 
 #: viewer/widgets/bizcard_newdupe_dialog.py
 msgid "할 일·그림"
@@ -10209,8 +10227,12 @@ msgid "합친 값"
 msgstr "Merged value"
 
 #: viewer/widgets/bizcard_newdupe_dialog.py
-msgid "합칠 때 이 명함 그림을 어디에 쓸지 — 대표 명함의 뒷면·인물 사진, 아니면 휴지통"
-msgstr "What to do with this card image when merging — back or person photo of the main card, or the Recycle Bin"
+msgid "지우는 것은 [적용] 때입니다 — 그 전에는 위 줄 [중복 검사] ▸ '중복 정리 되돌리기' 로 되돌릴 수 있습니다."
+msgstr "Nothing is deleted until [Apply] — until then you can revert with [Check duplicates] ▸ 'Undo duplicate cleanup' in the top row."
+
+#: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "합칠 때 이 명함 그림을 어디에 쓸지 — 대표 명함의 뒷면·인물 사진, 아니면 휴지통. 따로 둠이면 이 명함은 합치지도 지우지도 않고 표에 남깁니다"
+msgstr "What to do with this card image when merging — back or person photo of the main card, or the Recycle Bin. Keep separate leaves this card in the table without merging or deleting it"
 
 #: viewer/widgets/bizcard_newdupe_dialog.py
 #, python-brace-format
@@ -10218,9 +10240,8 @@ msgid "묶음 {g}개 · 합치기 {m} · 지우기 {d} · 따로 둠 {k}"
 msgstr "{g} groups · merge {m} · delete {d} · keep separate {k}"
 
 #: viewer/widgets/bizcard_newdupe_dialog.py
-#, python-brace-format
-msgid "명함 {n}장의 원본 그림·PDF 를 휴지통으로 보냅니다(대표만 남김). 변경 기록에 남아 칸 값은 되살릴 수 있습니다."
-msgstr "Sends the original images/PDFs of {n} cards to the Recycle Bin (only the main card stays). The field values are kept in the change history and can be restored."
+msgid "새로 읽은 명함 가운데 같은 사람으로 보이는 묶음입니다 — 묶음마다 할 일을 고르고 [확인 표에 반영] 한 뒤, 확인 표에서 고쳐 [적용] 하세요."
+msgstr "These newly read cards look like the same person — choose what to do for each group, click [Update review table], then correct the review table and [Apply]."
 
 #: viewer/widgets/bizcard_roster_dialog.py
 #, python-brace-format
@@ -20202,4 +20223,10 @@ msgstr "Getting Started"
 
 #~ msgid "지정하지 않음 — '명함 읽기' 는 열린 폴더"
 #~ msgstr "Not set — 'Read Cards' uses the open folder"
+
+#~ msgid "합치기는 대표 줄에 칸을 합치고 나머지 줄을 표에서 뺍니다(원본은 [적용] 뒤 휴지통) — 지우기는 나머지 줄의 원본을 휴지통으로"
+#~ msgstr "Merge combines the fields into the main row and removes the other rows from the table (their originals go to the Recycle Bin after [Apply]) — delete sends the other rows' originals to the Recycle Bin"
+
+#~ msgid "명함 {n}장의 원본 그림·PDF 를 휴지통으로 보냅니다(대표만 남김). 변경 기록에 남아 칸 값은 되살릴 수 있습니다."
+#~ msgstr "Sends the original images/PDFs of {n} cards to the Recycle Bin (only the main card stays). The field values are kept in the change history and can be restored."
 

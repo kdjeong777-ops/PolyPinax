@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QSplitter, QTreeWidget, QTreeWidgetItem,
-                             QComboBox, QMenu, QMessageBox, QSizePolicy)
+                             QComboBox, QMenu, QSizePolicy)
 
 from viewer.i18n import tr, tr_noop
 from viewer.bizcard import people as P
@@ -16,14 +16,20 @@ from viewer.widgets.bizcard_dupe_dialog import WHY_LABEL, SHOW, _val, _phone
 
 ROLE = Qt.ItemDataRole.UserRole
 ACTIONS = (("merge", tr_noop("합치기")), ("delete", tr_noop("한 장만 남기고 지우기")), ("keep", tr_noop("따로 둠")))
-USES = (("back", tr_noop("뒷면으로")), ("photo", tr_noop("인물 사진으로")), ("drop", tr_noop("버림(휴지통)")))
+USES = (("back", tr_noop("뒷면으로")), ("photo", tr_noop("인물 사진으로")), ("drop", tr_noop("버림(휴지통)")),
+        ("keep", tr_noop("따로 둠(합치지 않음)")))
 
 
-def default_uses(rep: dict, others: list) -> dict:
-    """대표가 아닌 명함의 그림 쓰임 처음 값(사용자 결정 '기본 자동, 바꿀 수 있게') — 대표가 PDF 아닌 그림 명함이고 뒷면이 없으며
-    같은 면을 두 번 찍은 것(이름이 같고 휴대폰이나 메일이 같음)이 아니면 첫 하나만 뒷면, 그 밖은 버림."""
+def default_uses(rep: dict, others: list, sure=None) -> dict:
+    """대표가 아닌 명함의 그림 쓰임 처음 값(사용자 결정 '기본 자동, 바꿀 수 있게') — 대표와 **확실한 이유로 이어지지 않은** 명함은
+    `따로 둠(합치지 않음)`(sure = 확실한 명함 id 들, 261129-26 — 종전엔 묶음 전체가 확실해야 합치기라 확실한 짝도 남았다).
+    나머지는 대표가 PDF 아닌 그림 명함이고 뒷면이 없으며 같은 면을 두 번 찍은 것(이름이 같고 휴대폰이나 메일이 같음)이 아니면
+    첫 하나만 뒷면, 그 밖은 버림."""
     out, free = {}, bool(rep.get("img")) and not rep.get("has_back")
     for c in others:
+        if sure is not None and c["id"] not in sure:
+            out[c["id"]] = "keep"
+            continue
         same_face = (P._nname(c.get("name")) and P._nname(c.get("name")) == P._nname(rep.get("name"))
                      and (set(P._mobile_keys(c)) & set(P._mobile_keys(rep))
                           or {str(e).lower() for e in c.get("emails") or []} & {str(e).lower() for e in rep.get("emails") or []}))
@@ -36,10 +42,10 @@ def default_uses(rep: dict, others: list) -> dict:
 
 
 def allowed_uses(rep: dict, c: dict) -> list:
-    """고를 수 있는 쓰임 — PDF 명함은 버림만, 뒷면은 대표가 PDF 아닌 그림이고 뒷면이 없을 때만."""
+    """고를 수 있는 쓰임 — PDF 명함은 버림만, 뒷면은 대표가 PDF 아닌 그림이고 뒷면이 없을 때만, `따로 둠` 은 늘."""
     if not c.get("img"):
-        return ["drop"]
-    return (["back"] if rep.get("img") and not rep.get("has_back") else []) + ["photo", "drop"]
+        return ["drop", "keep"]
+    return (["back"] if rep.get("img") and not rep.get("has_back") else []) + ["photo", "drop", "keep"]
 
 
 class NewDupeDialog(QDialog):
@@ -53,14 +59,16 @@ class NewDupeDialog(QDialog):
         self.groups = groups
         self._preview = preview                       # 명함 id → QPixmap(부른 창의 미리보기와 같은 길) — 없으면 그림 칸 숨김
         self.rep = {gi: g["cards"][0]["id"] for gi, g in enumerate(groups)}
-        self.act = {gi: ("merge" if g.get("sure") else "keep") for gi, g in enumerate(groups)}
         self.uses = {}
         for gi in range(len(groups)):
             self._reset_uses(gi)
+        # 처음 할 일 — 대표와 확실하게 이어진 명함이 하나라도 있으면 합치기(그 명함만), 없으면 따로 둠(261129-26)
+        self.act = {gi: ("merge" if self.others(gi) else "keep") for gi in range(len(groups))}
         self.done_choices = None
         v = QVBoxLayout(self)
         v.addWidget(QLabel(tr("새로 읽은 명함 가운데 같은 사람으로 보이는 묶음입니다 — 묶음마다 할 일을 고르고 [확인 표에 반영] 한 뒤, "
-                              "확인 표에서 고쳐 [적용] 하세요.")))
+                              "확인 표에서 고쳐 [적용] 하세요.") + "\n"
+                           + tr("지우는 것은 [적용] 때입니다 — 그 전에는 위 줄 [중복 검사] ▸ '중복 정리 되돌리기' 로 되돌릴 수 있습니다.")))
         split = QSplitter(Qt.Orientation.Horizontal)
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels([tr("이름"), tr("회사"), tr("전화"), tr("메일"), tr("이유"), tr("할 일·그림")])
@@ -86,7 +94,8 @@ class NewDupeDialog(QDialog):
         self.lbl = QLabel()
         bot.addWidget(self.lbl, 1)
         self.btn_ok = QPushButton(tr("확인 표에 반영"))
-        self.btn_ok.setToolTip(tr("합치기는 대표 줄에 칸을 합치고 나머지 줄을 표에서 뺍니다(원본은 [적용] 뒤 휴지통) — 지우기는 나머지 줄의 원본을 휴지통으로"))
+        self.btn_ok.setToolTip(tr("합치기는 대표 줄에 칸을 합치고, 지우기는 대표만 남기고 나머지 줄을 표에서 뺍니다 — 뺀 줄의 원본은 [적용] 때 휴지통으로, "
+                                  "그 전에는 [중복 검사] ▸ '중복 정리 되돌리기' 로 되돌립니다"))
         self.btn_ok.clicked.connect(lambda _c=False: self.confirm())
         b_close = QPushButton(tr("닫기"))
         b_close.setToolTip(tr("아무것도 바꾸지 않고 닫습니다 — 위 줄 [중복 검사] 로 다시 볼 수 있습니다"))
@@ -103,12 +112,23 @@ class NewDupeDialog(QDialog):
     def _card(self, gi, cid) -> dict:
         return next(c for c in self.groups[gi]["cards"] if c["id"] == cid)
 
-    def others(self, gi) -> list:
+    def members(self, gi) -> list:
+        """대표가 아닌 명함 모두(창에 보이는 줄)."""
         return [c for c in self.groups[gi]["cards"] if c["id"] != self.rep[gi]]
+
+    def others(self, gi) -> list:
+        """합치거나 지울 명함 — `따로 둠(합치지 않음)` 으로 둔 명함은 뺀다(261129-26)."""
+        return [c for c in self.members(gi) if self.uses.get(gi, {}).get(c["id"]) != "keep"]
+
+    def sure_ids(self, gi) -> set:
+        """대표와 확실한 이유(같은 휴대폰·메일·성명+메일)로 이어진 명함 id."""
+        g = self.groups[gi]
+        root = g["sure_root"][self.rep[gi]]
+        return {c["id"] for c in g["cards"] if g["sure_root"][c["id"]] == root}
 
     def _reset_uses(self, gi):
         rep = self._card(gi, self.rep[gi])
-        self.uses[gi] = default_uses(rep, self.others(gi))
+        self.uses[gi] = default_uses(rep, self.members(gi), self.sure_ids(gi))
 
     def plan(self, gi):
         cards = [self._card(gi, self.rep[gi])] + self.others(gi)
@@ -135,11 +155,13 @@ class NewDupeDialog(QDialog):
         self.fill()
 
     def choices(self) -> list:
-        """[{action, rep, others: [id], uses: {id: 쓰임}, plan}] — 따로 둠도 넣는다(부른 쪽이 다시 띄우지 않게 기억)."""
+        """[{action, rep, others: [id], uses: {id: 쓰임}, plan}] — 따로 둠도 넣는다(부른 쪽이 다시 띄우지 않게 기억).
+        합치거나 지울 명함이 하나도 없으면(모두 따로 둠) 그 묶음은 따로 둠."""
         out = []
         for gi in range(len(self.groups)):
-            out.append({"action": self.act[gi], "rep": self.rep[gi], "others": [c["id"] for c in self.others(gi)],
-                        "uses": dict(self.uses[gi]), "plan": self.plan(gi) if self.act[gi] == "merge" else None})
+            act = self.act[gi] if self.others(gi) else "keep"
+            out.append({"action": act, "rep": self.rep[gi], "others": [c["id"] for c in self.others(gi)],
+                        "uses": dict(self.uses[gi]), "plan": self.plan(gi) if act == "merge" else None})
         return out
 
     # ── 화면 ──
@@ -162,7 +184,7 @@ class NewDupeDialog(QDialog):
             cb.setCurrentIndex([k for k, _l in ACTIONS].index(self.act[gi]))
             cb.currentIndexChanged.connect(lambda _i, gi=gi, cb=cb: self.set_action(gi, cb.currentData()))
             self.tree.setItemWidget(top, 5, cb)
-            for c in self.others(gi):
+            for c in self.members(gi):
                 it = QTreeWidgetItem([c.get("name") or tr("(이름 없음)"), c.get("company") or "", _phone(c),
                                       ", ".join(c.get("emails") or []), tr(WHY_LABEL[g["why"][c["id"]]]), ""])
                 it.setData(0, ROLE, (gi, c["id"]))
@@ -174,7 +196,8 @@ class NewDupeDialog(QDialog):
                         cu.addItem(tr(lab), k)
                 u = self.uses[gi].get(c["id"], "drop")
                 cu.setCurrentIndex(ok.index(u) if u in ok else len(ok) - 1)
-                cu.setToolTip(tr("합칠 때 이 명함 그림을 어디에 쓸지 — 대표 명함의 뒷면·인물 사진, 아니면 휴지통"))
+                cu.setToolTip(tr("합칠 때 이 명함 그림을 어디에 쓸지 — 대표 명함의 뒷면·인물 사진, 아니면 휴지통. "
+                                 "따로 둠이면 이 명함은 합치지도 지우지도 않고 표에 남깁니다"))
                 cu.currentIndexChanged.connect(lambda _i, gi=gi, cid=c["id"], cu=cu: self.set_use(gi, cid, cu.currentData()))
                 self.tree.setItemWidget(it, 5, cu)
             top.setExpanded(True)
@@ -250,12 +273,7 @@ class NewDupeDialog(QDialog):
 
     # ── 반영 ──
     def confirm(self, ask: bool = True) -> bool:
-        d = sum(len(self.others(gi)) for gi in range(len(self.groups)) if self.act[gi] == "delete")
-        if d and ask and QMessageBox.question(
-                self, tr("새 명함 중복"),
-                tr("명함 {n}장의 원본 그림·PDF 를 휴지통으로 보냅니다(대표만 남김). 변경 기록에 남아 칸 값은 되살릴 수 있습니다.").format(n=d)) \
-                != QMessageBox.StandardButton.Yes:
-            return False
+        """[확인 표에 반영] — 표에만 반영(지우는 것은 없음 — 뺀 줄의 원본은 [적용] 때 휴지통, 그 전엔 되돌리기, 261129-24)."""
         self.done_choices = self.choices()
         self.accept()
         return True

@@ -244,7 +244,26 @@ def trash_paths(parent, mw, targets) -> set:
             bt.fileOpCompleted.emit(p, "")       # 지움 — 책갈피창·사진 목록·본문(한 길)
     if failed:
         QMessageBox.warning(parent, tr("휴지통 이동 실패"), _btm._trash_fail_text(failed, photo=True))
+    _keep_focus(parent)
     return failed_set
+
+
+def _keep_focus(w):
+    """지운 뒤에도 지운 창(명함 OCR 관리 등)이 활성 — 휴지통 진행 창(PolyCardex 는 명함찾기 창, 본 뷰어는 본 창이 부모)이 닫히며
+    그 부모가 앞으로 오던 것(사용자 보고 261129-26). 곧바로 한 번, 남은 이벤트 뒤에 한 번 더."""
+    if w is None or not hasattr(w, "activateWindow"):
+        return
+    win = w.window()
+
+    def go():
+        try:
+            if win.isVisible():
+                win.raise_()
+                win.activateWindow()
+        except RuntimeError:
+            pass
+    go()
+    QTimer.singleShot(0, go)
 
 
 class BizcardImportDialog(QDialog):
@@ -335,9 +354,12 @@ class BizcardImportDialog(QDialog):
         top.addWidget(self.btn_multi)
         # 261129-23(명함 SOT §5.10 '새 명함끼리 중복'): 읽기가 끝나면 저절로 — 이 단추는 손으로 다시(고친 뒤 등)
         self.btn_dupe = QPushButton(tr("중복 검사"))
-        self.btn_dupe.setToolTip(tr("아직 적용하지 않은 명함끼리 같은 사람으로 보이는 것을 찾아 합치거나 지웁니다"))
-        self.btn_dupe.clicked.connect(lambda _c=False: self.check_new_dupes())
+        self.btn_dupe.setToolTip(tr("아직 적용하지 않은 명함끼리 같은 사람으로 보이는 것을 찾아 합치거나 지웁니다 — [적용] 전에는 되돌릴 수 있습니다"))
+        self._dupe_menu = QMenu(self)                 # 메뉴 단추(디자인 SOT §2.7) — 중복 검사 · 중복 정리 되돌리기(261129-24)
+        self._dupe_menu.aboutToShow.connect(self._fill_dupe_menu)
+        self.btn_dupe.setMenu(self._dupe_menu)
         top.addWidget(self.btn_dupe)
+        drop_button(self.btn_dupe)
         self._dupe_skip = set()                      # '따로 둠' 으로 둔 묶음(줄 열쇠들) — 이 창을 연 동안 저절로 다시 띄우지 않음
         # P3(구글 싱크 SOT §5.8): vCard 내보내기·기존 vCard 에 합치기
         self.btn_vcard = QPushButton("vCard")
@@ -385,6 +407,9 @@ class BizcardImportDialog(QDialog):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked | QAbstractItemView.EditTrigger.SelectedClicked
                                    | QAbstractItemView.EditTrigger.EditKeyPressed | QAbstractItemView.EditTrigger.AnyKeyPressed)
         self.table.itemChanged.connect(self._on_item_changed)
+        # 261129-26(사용자 지시 '명단에서 오른쪽 버튼으로 해당 리스트만 삭제 — 삭제 후 이후 리스트로'): 줄 오른쪽 메뉴 '삭제' = 누른 줄만
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._row_menu)
         self._pending = []                       # 배경에서 온 결과 — 시간 상한 안에서 나눠 채운다
         self._drain = QTimer(self)
         self._drain.setInterval(15)
@@ -662,7 +687,7 @@ class BizcardImportDialog(QDialog):
         cell = PH.normalize(self.table.item(r, C_CELL).text())
         tel = PH.normalize(self.table.item(r, C_TEL).text())
         mail = self.table.item(r, C_MAIL).text().strip()
-        phones = [tuple(x) for x in ((mg.get("phones") if mg else res.get("phones")) or [])]
+        phones = [tuple(x) for x in ((mg.get("phones") if "phones" in mg else res.get("phones")) or [])]
         fixed = [p for p in phones if p[0] not in ("cell", "work")] + [p for p in phones if p[0] in ("cell", "work")]
         out_ph = []
         if cell:
@@ -672,15 +697,15 @@ class BizcardImportDialog(QDialog):
         for k, n in fixed:
             if n not in (cell, tel) and not (k in ("cell", "work") and any(o[0] == k for o in out_ph)):
                 out_ph.append((k, n))
-        base_mails = list((mg.get("emails") if mg else res.get("emails")) or [])
+        base_mails = list((mg.get("emails") if "emails" in mg else res.get("emails")) or [])
         emails = [mail] + [e for e in base_mails if e != mail] if mail else base_mails
         cands = res.get("name_cands") or []
         return {"key": it.key, "front": it.front, "back": it.back or mg.get("back_src", ""), "pdf": it.pdf, "keep_back": keep,
                 "name": name, "company": comp, "dept": self.table.item(r, C_DEPT).text().strip(),
                 "title": self.table.item(r, C_TITLE).text().strip(),
-                "phones": out_ph, "emails": emails, "urls": (mg.get("urls") if mg else res.get("urls")) or [],
-                "address": mg.get("address", "") if mg else res.get("address", ""),
-                "en": (mg.get("en") if mg else res.get("en")) or {}, "langs": res.get("langs") or [], "scanned": self.table.item(r, C_DATE).text().strip(),
+                "phones": out_ph, "emails": emails, "urls": (mg.get("urls") if "urls" in mg else res.get("urls")) or [],
+                "address": mg.get("address", "") if "address" in mg else res.get("address", ""),
+                "en": (mg.get("en") if "en" in mg else res.get("en")) or {}, "langs": res.get("langs") or [], "scanned": self.table.item(r, C_DATE).text().strip(),
                 "top1": (bool(cands) and cands[0].get("text") == name) if name else None,
                 "on": self.table.item(r, C_ON).checkState() == Qt.CheckState.Checked,
                 "cell": cell, "tel": tel, "email": mail,
@@ -840,6 +865,7 @@ class BizcardImportDialog(QDialog):
             old = st.card_by_src(it.key)
             outs_of[r] = [os.path.realpath(p) for p in ((old or {}).get("front"), (old or {}).get("back")) if p]   # DB 는 소문자 열쇠 — 실제 경로로
         outs = [p for r in rows for p in outs_of[r] if os.path.exists(p)]
+        fresh = {r: self._row_values(r) for r in rows if (self._items[r].result or {}) and st.card_by_src(self._items[r].key) is None}   # 적용 전 줄 — 변경 기록용(261129-26)
         if ask and QMessageBox.question(
                 self, tr("삭제"),
                 tr("명함 {n}장을 지웁니다 — 원본 파일까지 휴지통으로 보냅니다(원본 {f}개·정리본 {o}개). 인식 기록도 지웁니다.").format(
@@ -857,12 +883,37 @@ class BizcardImportDialog(QDialog):
             except Exception:
                 pass
             gone.append(r)
+        if any(r in fresh for r in gone):                # 적용 전 줄도 변경 기록에 — 휴지통에 보낸 뒤에만(명함 DB 행은 트리거가 남김, 261129-26)
+            from viewer.bizcard import history as H
+            for r in gone:
+                if r in fresh:
+                    H.note_newcard(st, fresh[r], src="edit")
         for r in sorted(gone, reverse=True):
             self.table.removeRow(r)
             del self._items[r]
+        self._row_ix = None
         self.lbl_folder.setText(tr("폴더: {path}  ·  명함 {n}장").format(path=str(self._folder), n=len(self._items)))
+        if gone and self._items:                         # 지운 뒤 다음 줄(마지막이었으면 앞 줄)을 고른다(261129-26)
+            nxt = min(gone[0], len(self._items) - 1)
+            self.table.setCurrentCell(nxt, max(0, self.table.currentColumn()))
+            self.table.selectRow(nxt)
         self.last_deleted = len(gone)
         return len(gone)
+
+    def _row_menu(self, pos):
+        """확인 표 줄 오른쪽 메뉴(261129-26) — `삭제`: 누른 줄만(고른 다른 줄은 그대로)."""
+        idx = self.table.indexAt(pos)
+        if not idx.isValid():
+            return
+        r = idx.row()
+        m = QMenu(self)
+        a = m.addAction(tr("삭제"), lambda: self.delete_row(r))
+        a.setToolTip(tr("이 줄의 명함만 지웁니다 — 원본 그림·PDF 와 정리본은 휴지통으로"))
+        m.exec(self.table.viewport().mapToGlobal(pos))
+
+    def delete_row(self, r, ask: bool = True) -> int:
+        """그 줄만 지우기 — [삭제] 와 같은 길(확인 창·휴지통·인식 기록·변경 기록), 지운 뒤 다음 줄."""
+        return self.delete_selected(rows=[r], ask=ask)
 
     def selected_rows_idx(self) -> list:
         return sorted({i.row() for i in self.table.selectedIndexes()})
@@ -1424,12 +1475,13 @@ class BizcardImportDialog(QDialog):
 
     # ── 읽기 ──
     def _scan(self) -> list:
-        """폴더 훑기(`scan_folder`) — 새 명함 중복에서 다른 줄에 합쳐 둔 원본은 뺀다(meta `newdupe_merged`, [적용] 뒤 휴지통, 261129-23)."""
+        """폴더 훑기(`scan_folder`) — 새 명함 중복에서 표에서 뺀 원본(합치기·지우기)은 뺀다(meta `newdupe_merged` {원본: 대표},
+        [적용] 뒤 휴지통, 261129-23·-24). 원본이 없어졌거나(휴지통) 대표 원본이 없어졌으면 걷는다 — 대표가 사라지면 숨긴 것도 다시 보인다."""
         items = scan_folder(Path(self._folder))
         try:
             st = self._store()
             mp = st.meta_get(NEWDUPE_KEY) or {}
-            live = {k: v for k, v in mp.items() if os.path.exists(k)}   # 휴지통으로 간 원본은 걷음
+            live = {k: v for k, v in mp.items() if os.path.exists(k) and os.path.exists(v)}
             if len(live) != len(mp):
                 st.meta_set(NEWDUPE_KEY, live)
         except Exception:
@@ -1652,6 +1704,9 @@ class BizcardImportDialog(QDialog):
             return False
         nw = getattr(self, "_nd_worker", None)
         dlg = getattr(self, "newdupe_dlg", None)
+        if self._pending or self._drain.isActive():      # 읽은 결과를 표에 아직 다 채우지 않았다 — 다 채운 뒤에 묶는다(261129-26)
+            QTimer.singleShot(50, lambda: self.check_new_dupes(manual))
+            return False
         if (self._worker is not None and not self._worker.done_event.is_set()) or self.region_busy or self._multi_busy() \
                 or (nw is not None and not nw.done_event.is_set()) or (dlg is not None and dlg.isVisible()):
             if manual:
@@ -1704,7 +1759,7 @@ class BizcardImportDialog(QDialog):
         dlg.open()                                             # 창 모달 — 중복을 먼저 정리한 뒤 표를 고친다(지역 루프 없이, 응답성 SOT §6)
 
     def _newdupe_chosen(self, dlg, groups, items):
-        """[확인 표에 반영] — 합치기·지우기는 표에, 따로 둠은 기억. [닫기] 면 아무것도 하지 않는다."""
+        """[확인 표에 반영] — 합치기·지우기는 표에서만(확정은 [적용] 때, 261129-24), 따로 둠은 기억. [닫기] 면 아무것도 하지 않는다."""
         if dlg.done_choices is None or self._closing:
             return
         for g, ch in zip(groups, dlg.done_choices):
@@ -1719,42 +1774,59 @@ class BizcardImportDialog(QDialog):
 
     def dupe_merge(self, rep, others, plan, uses) -> bool:
         """합치기 — 대표 줄 칸에 합친 값(`people.merge_plan`)을 사람이 고친 것처럼 넣고(굵게), 둘째 번호·메일·누리집·주소·영문·그림 쓰임은
-        `edit.merged`. 나머지 줄은 표에서 빼고 원본은 [적용] 때까지 둔다(다시 훑어도 빼게 meta `newdupe_merged`). 변경 기록에 남긴다."""
-        from viewer.bizcard import history as H
+        `edit.merged`. 나머지 줄은 표에서 뺀다 — 확정은 [적용] 때(`_dupe_hide`)."""
+        return self._dupe_hide(rep, others, plan, uses)
+
+    def dupe_delete(self, rep, others) -> bool:
+        """한 장만 남기고 지우기 — 나머지 줄은 표에서 빼고 원본은 [적용] 때 휴지통(사용자 결정 261129-24, 종전 곧바로 휴지통)."""
+        return self._dupe_hide(rep, others)
+
+    def _dupe_hide(self, rep, others, plan=None, uses=None) -> bool:
+        """합치기(plan)·지우기 공통 — [적용] 때까지 아무것도 지우지 않는다(사용자 결정 261129-24 '둘 다 [적용] 때 확정 + 되돌리기').
+        나머지 줄은 표에서 빼고 원본은 다시 훑어도 빼게(meta `newdupe_merged`), 대표 `edit.merged` 에 되돌릴 값(`before`·`map_before`)과
+        [적용] 때 할 일(`files` 휴지통 · `notes` 변경 기록 — 휴지통에 보낸 뒤에만)을 둔다."""
         r = self._row_of(rep)
         orows = [self._row_of(o) for o in others]
         if r < 0 or any(x < 0 for x in orows):
             return False
-        f = plan["fields"]
-        ph = [tuple(x) for x in f.get("phones") or []]
+        st = self._store()
         ed = dict(rep.edit or {})
         mg = dict(ed.get("merged") or {})
-        for k in ("name", "company", "dept", "title"):
-            ed[k] = f.get(k) or ""
-        ed["cell"], ed["tel"] = PH.normalize(_first(ph, ("cell",))), PH.normalize(_first(ph, ("work",)))
-        ed["email"] = (f.get("emails") or [""])[0]
-        ed["_ok"] = list(dict.fromkeys(list(ed.get("_ok") or []) + [k for k, _c in self._field_cols() if ed.get(k)]))
-        files, photos, back = list(mg.get("files") or []), list(mg.get("photo_src") or []), mg.get("back_src", "")
-        for o in others:
-            u = uses.get(o.key, "drop")
-            if u == "back" and not back and o.front and not o.pdf and not rep.back and not rep.pdf:
-                back = o.front
-            elif u == "photo" and o.front and not o.pdf:
-                photos.append(o.front)
-            omg = (o.edit or {}).get("merged") or {}             # 앞서 합쳐 둔 줄을 또 합침 — 그 원본·인물 사진도 넘겨받음
-            files += [p for p in (o.front, o.back, o.pdf) if p] + list(omg.get("files") or [])
-            photos += list(omg.get("photo_src") or [])
-        mg.update({"phones": [list(x) for x in ph], "emails": list(f.get("emails") or []), "urls": list(f.get("urls") or []),
-                   "address": f.get("address") or "", "en": dict(f.get("en") or {}), "back_src": back,
-                   "photo_src": list(dict.fromkeys(photos)), "files": list(dict.fromkeys(files))})
-        ed["merged"] = mg
-        st = self._store()
-        for x in orows:
-            H.note_newcard(st, self._row_values(x))
-        st.edit_put(rep.key, ed)
+        if "before" not in mg:
+            mg["before"] = {k: v for k, v in ed.items() if k != "merged"}
         mp = dict(st.meta_get(NEWDUPE_KEY) or {})
-        for o in others:
-            mp[_nk(o.key)] = _nk(rep.key)
+        mb = dict(mg.get("map_before") or {})
+        files, notes = list(mg.get("files") or []), list(mg.get("notes") or [])
+        photos, back = list(mg.get("photo_src") or []), mg.get("back_src", "")
+        uses = uses or {}
+        for o, x in zip(others, orows):
+            omg = (o.edit or {}).get("merged") or {}             # 앞서 정리해 둔 줄을 또 정리 — 그 원본·기록도 넘겨받음
+            files += [p for p in (o.front, o.back, o.pdf) if p] + list(omg.get("files") or [])
+            notes += [self._row_values(x)] + list(omg.get("notes") or [])
+            for k in [_nk(o.key)] + [k for k, v in mp.items() if v == _nk(o.key)]:
+                mb.setdefault(k, mp.get(k, ""))
+                mp[k] = _nk(rep.key)
+            if plan is not None:
+                u = uses.get(o.key, "drop")
+                if u == "back" and not back and o.front and not o.pdf and not rep.back and not rep.pdf:
+                    back = o.front
+                elif u == "photo" and o.front and not o.pdf:
+                    photos.append(o.front)
+                photos += list(omg.get("photo_src") or [])
+        if plan is not None:
+            f = plan["fields"]
+            ph = [tuple(x) for x in f.get("phones") or []]
+            for k in ("name", "company", "dept", "title"):
+                ed[k] = f.get(k) or ""
+            ed["cell"], ed["tel"] = PH.normalize(_first(ph, ("cell",))), PH.normalize(_first(ph, ("work",)))
+            ed["email"] = (f.get("emails") or [""])[0]
+            ed["_ok"] = list(dict.fromkeys(list(ed.get("_ok") or []) + [k for k, _c in self._field_cols() if ed.get(k)]))
+            mg.update({"phones": [list(x) for x in ph], "emails": list(f.get("emails") or []), "urls": list(f.get("urls") or []),
+                       "address": f.get("address") or "", "en": dict(f.get("en") or {})})
+        mg.update({"back_src": back, "photo_src": list(dict.fromkeys(photos)), "files": list(dict.fromkeys(files)),
+                   "notes": notes, "map_before": mb})
+        ed["merged"] = mg
+        st.edit_put(rep.key, ed)
         st.meta_set(NEWDUPE_KEY, mp)
         self._set_row(r, getattr(rep, "raw", None) or rep.result, ed)
         for x in sorted(orows, reverse=True):
@@ -1764,36 +1836,79 @@ class BizcardImportDialog(QDialog):
         self.lbl_folder.setText(tr("폴더: {path}  ·  명함 {n}장").format(path=str(self._folder), n=len(self._items)))
         return True
 
-    def dupe_delete(self, rep, others) -> int:
-        """한 장만 남기고 지우기 — 나머지 줄은 [삭제] 와 같은 길(원본 휴지통·인식 기록 지움), 칸 값은 변경 기록에."""
-        from viewer.bizcard import history as H
-        rows = [x for x in (self._row_of(o) for o in others) if x >= 0]
+    def pending_dupes(self) -> list:
+        """[적용] 전 중복 정리가 걸린 대표 줄들(되돌리기 대상)."""
+        return [it for it in self._items if ((it.edit or {}).get("merged") or {}).get("before") is not None]
+
+    def _fill_dupe_menu(self):
+        m = self._dupe_menu
+        m.clear()
+        m.addAction(tr("중복 검사"), lambda: self.check_new_dupes())
+        n = len(self.pending_dupes())
+        a = m.addAction(tr("중복 정리 되돌리기 ({n}묶음)").format(n=n), lambda: self.undo_dupes())
+        a.setEnabled(n > 0)
+        a.setToolTip(tr("[적용] 하지 않은 합치기·지우기를 모두 되돌려, 뺀 줄과 대표 줄을 원래대로 표에 둡니다"))
+
+    def undo_dupes(self, ask: bool = True) -> int:
+        """중복 정리 되돌리기(261129-24) — [적용] 하지 않은 합치기·지우기를 모두 거꾸로: 대표 줄 edit 를 정리 전으로, 숨긴 원본을 다시
+        (meta `map_before` 로 — 앞서 다른 대표에 숨겼던 것은 그 대표로), 표를 다시 훑어 읽는다(캐시). 반환 = 되돌린 묶음 수."""
+        if (self._worker is not None and not self._worker.done_event.is_set()) or self.region_busy or self._multi_busy():
+            if ask:
+                QMessageBox.information(self, tr("중복 검사"), tr("지금 읽는 중입니다 — 다 읽은 뒤에 다시 하세요."))
+            return 0
+        pend = self.pending_dupes()
+        if not pend:
+            return 0
+        if ask and QMessageBox.question(self, tr("중복 검사"), tr("[적용] 하지 않은 중복 정리 {n}묶음을 되돌립니다 — 뺀 줄과 대표 줄을 원래대로 둡니다.").format(
+                n=len(pend))) != QMessageBox.StandardButton.Yes:
+            return 0
         st = self._store()
-        for x in rows:
-            H.note_newcard(st, self._row_values(x))
-        return self.delete_selected(rows=rows, ask=False)
+        mp = dict(st.meta_get(NEWDUPE_KEY) or {})
+        for it in pend:
+            mg = it.edit["merged"]
+            for k, old in (mg.get("map_before") or {}).items():
+                if old:
+                    mp[k] = old
+                else:
+                    mp.pop(k, None)
+            st.edit_put(it.key, dict(mg["before"]))
+        st.meta_set(NEWDUPE_KEY, mp)
+        self._dupe_skip = set()
+        self._items = self._only_items() if self._only else self._scan()
+        self.table.setRowCount(0)
+        self.table.setRowCount(len(self._items))
+        self._fill_empty_rows(0)
+        self._applied_keys = None
+        self.lbl_folder.setText(tr("폴더: {path}  ·  명함 {n}장").format(path=str(self._folder), n=len(self._items)))
+        self._apply_filter()
+        self._start()
+        self.undone = len(pend)
+        return len(pend)
 
     def _after_merged_apply(self, rows):
-        """[적용] 뒤 — 합친 대표가 명함 DB 에 들었으면 합쳐 둔 원본을 휴지통으로(뒷면·인물 사진은 이미 복사), 기록에서 걷음."""
+        """[적용] 뒤 — 정리가 걸린 대표가 명함 DB 에 들었으면 확정: 뺀 줄의 원본을 휴지통으로(뒷면·인물 사진은 이미 복사), **휴지통에 보낸
+        뒤에** 그 줄들을 변경 기록에(`history.note_newcard`)·인식 기록 지움. 못 보낸 것이 있으면 그 묶음은 그대로 두고 다음 [적용] 때 다시."""
+        from viewer.bizcard import history as H
         st = self._store()
-        files, keys = [], []
-        for v in rows:
-            if not (v.get("merged_files") or v.get("photo_src")) or st.card_by_src(v["key"]) is None:
+        keys = {v["key"] for v in rows}
+        todo = [it for it in self.pending_dupes() if it.key in keys and st.card_by_src(it.key) is not None]
+        files = [p for it in todo for p in it.edit["merged"].get("files") or [] if os.path.exists(p)]
+        failed = trash_paths(self, self._mw, list(dict.fromkeys(files))) if files else set()
+        for it in todo:
+            mg = dict(it.edit["merged"])
+            if any(p in failed for p in mg.get("files") or []):
                 continue
-            files += [p for p in v.get("merged_files") or [] if os.path.exists(p)]
-            keys.append(v["key"])
-        if files:
-            trash_paths(self, self._mw, list(dict.fromkeys(files)))
-        for k in keys:
-            it = next((x for x in self._items if x.key == k), None)
-            if it is None:
-                continue
-            ed = dict(it.edit or {})
-            mg = dict(ed.get("merged") or {})
-            mg["photo_src"], mg["files"] = [], []                 # 다시 [적용] 해도 사진을 또 넣지 않게
+            for n in mg.get("notes") or []:
+                H.note_newcard(st, n)
+                try:
+                    st.delete_src(n.get("key"))
+                except Exception:
+                    pass
+            mg = {k: v for k, v in mg.items() if k not in ("before", "files", "notes", "map_before", "photo_src")}   # 다시 [적용] 해도 또 넣지 않게
+            ed = dict(it.edit)
             ed["merged"] = mg
             it.edit = ed
-            st.edit_put(k, ed)
+            st.edit_put(it.key, ed)
         if files:
             self._scan()                                          # 휴지통으로 간 원본을 meta 에서 걷음
 

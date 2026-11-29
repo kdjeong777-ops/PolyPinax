@@ -779,12 +779,39 @@ def split_glued_title(text: str) -> str:
     out = []
     for i, t in enumerate(toks):
         nxt = toks[i + 1] if i + 1 < len(toks) else ""
+        hd = _name_head(t)                              # '홍길동부장' → '홍길동 부장'(261129-22)
+        if hd:
+            out += [hd, t[len(hd):]]
+            continue
         m = re.fullmatch(r"(.*[가-힣])([^가-힣]*)([가-힣])", t)
         if m and re.fullmatch(r"[가-힣]", nxt) and title_token(m.group(1)) and m.group(3) in SURNAMES                 and not title_token(m.group(1) + m.group(3)):    # '이사장' 같은 통째 직함은 가르지 않는다
             out += [m.group(1) + m.group(2), m.group(3)]
             continue
         out.append(t)
     return " ".join(out)
+
+
+def _name_head(tok: str) -> str:
+    """직위 끝말이 띄어쓰기 없이 붙은 이름('홍길동부장') — 직위 낱말(`title_token`)로 보이는 토막의 앞말이 사람 이름다우면
+    그 앞말(261129-22). 이름다움: 흔한 성(`COMMON_SURNAMES`, 네 자는 복성) + 이름 음절(`NAME_SYL`)로 3~4자, 기관·부서·
+    이름 아닌 낱말이 없음 — '기획실장'(두 자)·'가나다건설부장'(기관 낱말)·'송변전팀장'(드문 음절)은 가르지 않는다."""
+    if not re.fullmatch(r"[가-힣]{5,9}", tok or "") or not title_token(tok):
+        return ""
+    for k in _TITLES_LONG:
+        if tok.endswith(k) and len(tok) > len(k):
+            h = tok[: -len(k)]
+            break
+    else:
+        return ""
+    if len(h) == 3:
+        ok = h[0] in COMMON_SURNAMES
+    elif len(h) == 4:
+        ok = h[:2] in COMPOUND_SURNAMES
+    else:
+        return ""
+    if not ok or _rare_count(h) or any(w in h for w in NOT_NAME_PARTS) or _is_orgish(h) or dept_token(h) or title_token(h):
+        return ""
+    return h
 
 
 def _unglue_line(ln):

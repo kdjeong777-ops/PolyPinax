@@ -225,6 +225,16 @@ try:
             "H 직책 끝에 거의 붙은 성씨도 큰 글자 무리 안(경계 글자 너비로 가름)",
             repr([round(b["bx0"] * 1000) for b in bx]) + " name0=%d" % x_name0)
 
+    print("\n=== I. 오른쪽 직위가 붙은 이름(261129-22) ===")
+    for t, nm, ti in (("홍길동부장", "홍길동", "부장"), ("홍길동대표이사", "홍길동", "대표이사"), ("남궁민수팀장", "남궁민수", "팀장")):
+        s9 = R.parse_lines([L(t, 0.08, 80, 0.4), L("가나다기업", 0.06, 85, 0.1)])
+        chk([c.text for c in s9.names_ko][:1] == [nm] and s9.titles_ko[:1] == [ti],
+            "I '%s' → 성명 %s·직함 %s(통째 직위 아님)" % (t, nm, ti), repr([c.text for c in s9.names_ko[:2]]) + " " + repr(s9.titles_ko[:1]))
+    for t in ("가나다건설부장", "기획실장", "정보통신부장", "이사장", "송변전팀장"):
+        chk(R.split_glued_title(t) == t, "I '%s' 는 가르지 않음(기관 낱말·두 자 앞말·통째 직함·드문 음절)" % t, R.split_glued_title(t))
+    chk(not any(c.text in ("가나다", "나다건") for c in R.parse_lines([L("가나다건설부장", 0.08, 80, 0.4)]).names_ko),
+        "I 회사+직위가 붙은 꼴에서 회사 조각을 성명으로 떼지 않음")
+
     print("\n=== D. 옛 캐시 다시 매기기 ===")
     hf = {"bias": 1.0, "sur": 1.0, "len2": 1.0, "hint": 1.0}
     of = {"bias": 1.0, "h": 1.0, "sur": 1.0, "len3": 1.0, "conf": 0.8}

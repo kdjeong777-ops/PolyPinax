@@ -210,7 +210,12 @@ def card_filename(name: str, company: str, ext: str = ".jpg") -> str:
 
 
 def parse_hint(path) -> tuple:
-    """ScanSnap 이 붙인 파일 이름 `회사_이름(_p0001|_1)` → (이름 힌트, 회사 힌트). 부정확할 수 있다(후보 점수에만)."""
+    """ScanSnap 이 붙인 파일 이름 `회사_이름(_p0001|_1)` → (이름 힌트, 회사 힌트). 부정확할 수 있다(후보 점수에만).
+    다중 나누기 조각(`<원본> 명함 01`, §5.26)·이름 칸에 숫자가 든 이름(휴대폰 사진 `20261129_101010`·`IMG_1234`)은
+    ScanSnap 이름이 아니다 — 힌트 없음(261129-5, 조각 이름의 '명함' 이 성명 1위가 되던 결함)."""
+    from viewer.bizcard.multisplit import is_crop
+    if is_crop(path):
+        return "", ""
     stem = Path(path).stem
     for suf in FRONT_SUFFIXES + BACK_SUFFIXES:
         if stem.endswith(suf):
@@ -220,8 +225,10 @@ def parse_hint(path) -> tuple:
     if "_" not in stem:
         return "", ""
     comp, nm = stem.rsplit("_", 1)
+    if re.search(r"\d", nm):
+        return "", ""                                  # 이름 칸에 숫자 — 사진·캡처 이름(ScanSnap 은 이름 글자만)
     nm_ko = re.sub(r"공학박사|박사|[^가-힣]", "", nm)
-    if nm_ko == "이름" or title_token(nm_ko) or qual_token(nm_ko) or dept_token(nm_ko):
+    if nm_ko in ("이름", "명함") or title_token(nm_ko) or qual_token(nm_ko) or dept_token(nm_ko):
         nm_ko = ""                                     # 자리 글자('이름')·직함·자격·부서를 이름으로 붙인 것(§5.22)
     if 2 <= len(nm_ko) <= 4:
         name = nm_ko
@@ -329,6 +336,7 @@ class Line:
     cx: float = 0.5        # 줄 가운데(그림 너비 비율) — 양식 위치(§5.11)
     cy: float = -1.0       # 줄 가운데(그림 높이 비율), 음수면 y + height/2
     src: str = ""          # 읽은 엔진 — "" 기본(Tesseract), "w" 보조 엔진(§5.23)
+    spaced: float = 0.0    # 한 글자씩 고른 간격으로 띄운 한글 2~4자 줄이면 1(§5.25 '띄운 이름')
 
     def center(self):
         return self.cx, (self.cy if self.cy >= 0 else self.y + self.height / 2)
@@ -383,11 +391,31 @@ def ocr_lines(im, psm: int = 0, invert: bool = False, lang: str = "", win: bool 
         ws = sorted(groups[k])
         x0 = min(x[0] for x in ws); x1 = max(x[0] + x[5] for x in ws)
         y0 = min(x[4] for x in ws); y1 = max(x[4] + x[2] for x in ws)
+        sp = spaced_of([(x[0], x[4], x[5], x[2]) for x in ws], [x[1] for x in ws])
         out.append(Line(" ".join(x[1] for x in ws), max(x[2] for x in ws) / H,
-                        sum(x[3] for x in ws) / len(ws), y0 / H, (x0 + x1) / 2 / W, (y0 + y1) / 2 / H))
+                        sum(x[3] for x in ws) / len(ws), y0 / H, (x0 + x1) / 2 / W, (y0 + y1) / 2 / H, "", sp))
     if want_win:
         out += win_lines(g)                            # 보조 엔진 판(단어학습 SOT §14.25) — 영어 덧읽기에는 안 붙인다
     return out
+
+
+# ── 띄운 이름(§5.25, 261129-5 사용자 지시 '한글 성명은 진하고 일정 간격으로 띄운 2~4글자, 대개 3글자') ──
+# 굵기(획 굵기 ÷ 글자 높이)도 재 보았으나 정답 대조에서 이름이 오히려 줄어 넣지 않았다(아카이브 §5.25 — 굵은 구획은
+# 이미 §5.28 구획 다시 읽기가 쓴다)
+SPACED_MIN = 0.3         # 띄운 이름 — 글자 사이가 글자 높이의 이만큼 이상
+SPACED_EVEN = 0.5        # 띄운 이름 — 가장 넓은 틈과 좁은 틈의 차가 글자 높이의 이만큼 이하(고른 간격)
+
+
+def spaced_of(boxes: list, words: list) -> float:
+    """낱말 상자들(픽셀 x, y, 너비, 높이)·글 → 한 글자씩 고른 간격으로 띄운 한글 2~4자면 1, 아니면 0."""
+    if 2 <= len(words) <= 4 and len(boxes) == len(words) and all(re.fullmatch(r"[가-힣]", w.strip()) for w in words):
+        bx = sorted(boxes)
+        hs = sorted(b[3] for b in bx)
+        hm = float(hs[len(hs) // 2]) or 1.0
+        gaps = [bx[i + 1][0] - (bx[i][0] + bx[i][2]) for i in range(len(bx) - 1)]
+        if min(gaps) >= SPACED_MIN * hm and max(gaps) - min(gaps) <= SPACED_EVEN * hm:
+            return 1.0
+    return 0.0
 
 
 WIN_OCR = True           # 기본 언어 판에 Windows 내장 OCR 판을 덧붙인다(단어학습 SOT §14.25, 명함 SOT §5.23) — 없으면 Tesseract 만
@@ -403,7 +431,8 @@ def win_lines(g) -> list:
     for text, boxes in win_ocr.read(g):
         x0 = min(b[0] for b in boxes); x1 = max(b[0] + b[2] for b in boxes)
         y0 = min(b[1] for b in boxes); y1 = max(b[1] + b[3] for b in boxes)
-        out.append(Line(text, max(b[3] for b in boxes) / H, 90.0, y0 / H, (x0 + x1) / 2 / W, (y0 + y1) / 2 / H, "w"))
+        sp = spaced_of(boxes, text.split())
+        out.append(Line(text, max(b[3] for b in boxes) / H, 90.0, y0 / H, (x0 + x1) / 2 / W, (y0 + y1) / 2 / H, "w", sp))
     return out
 
 
@@ -675,10 +704,15 @@ NAME_W = {"bias": -1.5, "h": 2.0, "sur": 2.5, "title": 1.2, "org": -2.0, "len2":
           "twin2": -2.0}         # 보조 엔진에서만 나왔고 기본 엔진 후보와 한 글자만 다름 — 보조 엔진이 글자를 잘못 읽은 쪽(§5.23)
 
 
+# 고정 특징(§5.25 '굵기·띄운 이름', 261129-5) — 배우는 특징(NAME_FEATS) 밖: 옛 학습 표본과 칸 수가 같아야 해서 늘 이 값으로 더한다
+NAME_FIX = {"spaced": 1.0}
+
+
 def name_score(f: dict, w: Optional[dict] = None) -> float:
     w = w or NAME_W
     # 'adj' = §5.25 고정 보정(배우지 않는다 — NAME_FEATS 밖이라 이 PC 에서 배운 가중치와 무관하게 늘 더한다)
-    return round(sum(w.get(k, 0.0) * float(f.get(k, 0.0)) for k in NAME_FEATS) + float(f.get("adj", 0.0)), 3)
+    return round(sum(w.get(k, 0.0) * float(f.get(k, 0.0)) for k in NAME_FEATS)
+                 + sum(v * float(f.get(k, 0.0)) for k, v in NAME_FIX.items()) + float(f.get("adj", 0.0)), 3)
 
 
 # ── 이름 고정 보정(§5.25, 정답 대조 학습 2/3) — 배우는 가중치(NAME_FEATS)와 따로, 점수를 다 매긴 뒤 더한다 ──
@@ -806,7 +840,81 @@ def join_letter_lines(lines: list) -> list:
             if all(g[k + 1].cx - g[k].cx < 0.35 for k in range(len(g) - 1)):
                 out.append(Line("".join(x.text.strip() for x in g), max(x.height for x in g),
                                 sum(x.conf for x in g) / len(g), min(x.y for x in g),
-                                sum(x.cx for x in g) / len(g), ay))
+                                sum(x.cx for x in g) / len(g), ay, "",
+                                _even_centers([x.cx for x in g])))
+    return out
+
+
+def _even_centers(cxs: list) -> float:
+    """따로 읽힌 글자들의 가운데가 고른 간격이면 1(띄운 이름 — `SPACED_EVEN` 을 간격 평균에 대한 비로)."""
+    d = [cxs[i + 1] - cxs[i] for i in range(len(cxs) - 1)]
+    if not d or min(d) <= 0:
+        return 0.0
+    m = sum(d) / len(d)
+    return 1.0 if max(d) - min(d) <= SPACED_EVEN * 0.5 * m else 0.0
+
+
+def _org_end(run: str) -> int:
+    """붙여 쓴 한글 덩이에서 마지막 기관 낱말(`ORG_WORDS_KO` 두 글자 이상·법인 꼴)이 끝나는 자리 — 없으면 0.
+    덩이가 기관 낱말로 끝나면(`가나다기업`) 덩이 길이 = 조각을 하나도 떼지 않는다(261129-8). 끝에 붙은 법인 꼴
+    (`…홍길동주식회사`)은 빼고 잰다 — 그 앞 조각은 회사를 고른 뒤 `company_bit` 가 가린다."""
+    corp = [m for m in CORP_MARKS_KO if _HANGUL.match(m)]
+    core = run
+    for m in sorted(corp, key=len, reverse=True):
+        if core.endswith(m) and len(core) > len(m):
+            core = core[: -len(m)]
+            break
+    end = 0
+    for w in [x for x in ORG_WORDS_KO if len(x) >= 2] + corp:
+        i = core.rfind(w)
+        if i >= 0:
+            end = max(end, i + len(w))
+    return end
+
+
+def _org_overlap(s: str, a: int, b: int) -> bool:
+    """s[a:b] 가 기관 낱말(두 글자 이상) 자리와 겹치나."""
+    for w in [x for x in ORG_WORDS_KO if len(x) >= 2]:
+        i = s.find(w)
+        while i >= 0:
+            if i < b and i + len(w) > a:
+                return True
+            i = s.find(w, i + 1)
+    return False
+
+
+def company_bit(text: str, feat: Optional[dict], company: str) -> bool:
+    """이름 후보가 회사명 일부를 떼어 낸 것인가(261129-8, 사용자 지시 '회사명으로 인식한 것의 일부를 가져와서 이름으로
+    정하는 것 등이 없도록') — 회사 줄에서 나온 후보(덩이에서 뗀 조각 `frag` 또는 같은 줄에 기관 낱말 `org`)이고
+    고른 회사명(법인 꼴·빈칸 뗌)의 같은 길이 부분과 같거나 한 글자만 다르면. 이름만 따로 쓴 줄에서 나온 후보는
+    회사명 안에 있어도(사람 이름을 딴 회사) 남긴다."""
+    f = feat or {}
+    n = re.sub(r"\s", "", text or "")
+    if n in ORG_WORDS_KO and len(n) >= 2 and n in re.sub(r"\s", "", company or ""):
+        return True                                    # 회사명 끝말 그 자체('기업')
+    if not (f.get("frag") or f.get("org")):
+        return False
+    comp = re.sub(r"\s", "", strip_corp(company or ""))
+    L = len(n)
+    if L < 2 or len(comp) < L:
+        return False
+    for i in range(len(comp) - L + 1):
+        if _edit(comp[i:i + L], n) <= 1:
+            if i + L == len(comp) and i and not _org_overlap(comp, i, i + L):
+                continue                               # 회사 끝에 붙어 읽힌 이름('…기업홍길동') — §5.28 이 회사에서 뗀다
+            return True
+    return False
+
+
+def drop_company_bits(cands: list, company: str) -> list:
+    """`company_bit` 인 후보를 뺀 목록(Cand 또는 사전 모두)."""
+    if not company:
+        return list(cands)
+    out = []
+    for c in cands:
+        t, f = (c.get("text"), c.get("feat")) if isinstance(c, dict) else (c.text, c.feat)
+        if not company_bit(t, f, company):
+            out.append(c)
     return out
 
 
@@ -830,7 +938,10 @@ def name_candidates_ko(lines: list, emails: list, hint: str = "", weights: Optio
                 bare = re.sub("|".join(_STRIP_LONG), "", run)     # '대표이사홍길동' → '홍길동'(붙은 직함을 뗀 통째 — 조각이 아니다)
                 if 2 <= len(bare) <= 4 and bare != run:
                     pieces.add(bare)
+                after = _org_end(run)               # 261129-8: 기관 낱말 뒤에서만 — '가나다기업' 의 '가나다'·'나다기' 는 회사 이름 조각
                 for i, ch in enumerate(run):
+                    if i < after:
+                        continue
                     if ch in SURNAMES:
                         for L in (3, 2):
                             if i + L <= len(run):
@@ -848,7 +959,8 @@ def name_candidates_ko(lines: list, emails: list, hint: str = "", weights: Optio
                  "conf": round(ln.conf / 100.0, 3),
                  "frag": float(n not in re.findall(r"[가-힣]+", raw) and n != whole
                           and n != re.sub("|".join(_STRIP_LONG), "", re.sub(r"[^가-힣]", "", raw))),
-                 "both": 0.0, "tpl": 0.0, "cx": round(cx, 3), "cy": round(cy, 3)}
+                 "both": 0.0, "tpl": 0.0, "cx": round(cx, 3), "cy": round(cy, 3),
+                 "spaced": 1.0 if (ln.spaced and n == whole) else 0.0}
             why = tuple(k for k in ("title", "mail", "hint") if f[k])
             sc = name_score(f, weights)
             if ln.src != "w":
@@ -1315,7 +1427,7 @@ def block_lines(im) -> list:
         y0, y1 = max(0.0, b["y0"] - 0.2 * h), min(1.0, b["y1"] + 0.2 * h)
         crop = im.crop((int(x0 * IW), int(y0 * IH), int(x1 * IW) + 1, int(y1 * IH) + 1))
         for ln in ocr_lines(prep_box(crop), 7, win=False):
-            out.append(Line(ln.text, (y1 - y0) * 0.8, ln.conf, y0, (x0 + x1) / 2, (y0 + y1) / 2, "b"))
+            out.append(Line(ln.text, (y1 - y0) * 0.8, ln.conf, y0, (x0 + x1) / 2, (y0 + y1) / 2, "b", ln.spaced))
     return out
 
 
@@ -1551,10 +1663,31 @@ def tidy_companies(comps: list, name: str = "") -> list:
 
 
 def rescore(res: dict, weights: Optional[dict] = None, layouts: Optional[dict] = None,
-            domain_map: Optional[dict] = None, corrections: Optional[dict] = None) -> dict:
+            domain_map: Optional[dict] = None, corrections: Optional[dict] = None, hint: Optional[tuple] = None) -> dict:
     """캐시에 남은 인식 결과(사전)를 지금의 가중치·양식·도메인 표로 다시 매긴다 — OCR 은 다시 하지 않는다(§5.11).
-    이름·회사 1위가 바뀌면 `name`·`company` 도 바꾼다(확인 표가 사용자가 고친 값을 따로 지킨다)."""
+    이름·회사 1위가 바뀌면 `name`·`company` 도 바꾼다(확인 표가 사용자가 고친 값을 따로 지킨다).
+    `hint` = 지금 규칙의 `parse_hint(원천)` — 주면, 지금은 힌트가 없는 원천의 옛 캐시에서 파일 이름 후보·덤·회사를 걷는다
+    (261129-5 — 다중 나누기 조각의 '명함' 이 옛 캐시에 남아 성명 1위로 남던 것)."""
     r = dict(res)
+    stale = hint is not None and not hint[0]
+    if stale:
+        keep = []
+        for c in r.get("name_cands") or []:
+            if "파일이름" in (c.get("why") or ()):
+                continue                               # 파일 이름에서만 온 후보
+            f = c.get("feat")
+            if f and f.get("hint"):
+                c = dict(c, feat=dict(f, hint=0.0), why=[w for w in (c.get("why") or ()) if w != "hint"])
+            keep.append(c)
+        r["name_cands"] = keep
+        if r.get("name") and r["name"] not in [c.get("text") for c in keep]:
+            r["name"] = ""
+        if not keep:
+            r["need_check"] = list(dict.fromkeys(["name"] + list(r.get("need_check") or [])))
+    if hint is not None and not hint[1] and r.get("company") \
+            and r["company"] not in [c.get("text") for c in r.get("company_cands") or []]:
+        r["company"] = ""                              # 회사 후보에 없는 회사 = 파일 이름 회사 힌트(merge_sides)
+        r["need_check"] = list(dict.fromkeys(list(r.get("need_check") or []) + ["company"]))
     corrections = {f: {w: v for w, v in (m or {}).items() if correction_ok(f, w, v)}   # 잘못 배운 교정(다른 값을 고른 것)은 쓰지 않는다
                    for f, m in (corrections or {}).items()}
     for fld in ("dept", "title", "company"):       # 붙여 쓰기(261117-15) — 옛 캐시 값도
@@ -1589,6 +1722,13 @@ def rescore(res: dict, weights: Optional[dict] = None, layouts: Optional[dict] =
     if org and not any(c["text"] == org for c in comps) and (not comps or comps[0]["score"] < 2.0):
         comps.insert(0, {"text": org, "score": 2.5, "why": ["도메인"], "feat": {}})
     comps.sort(key=lambda c: -c["score"])
+    names2 = drop_company_bits(names, comps[0]["text"] if comps else r.get("company", ""))   # 회사명 조각(261129-8) — 옛 캐시도
+    if len(names2) != len(names):
+        if r.get("name") in {c["text"] for c in names} - {c["text"] for c in names2}:
+            r["name"] = ""
+        names = names2
+        if not names:
+            r["need_check"] = list(dict.fromkeys(["name"] + list(r.get("need_check") or [])))
     if names and r.get("name") in [c["text"] for c in names] + [""]:
         r["name"] = names[0]["text"]
     if comps and _HANGUL.search(comps[0]["text"]):
@@ -1663,7 +1803,8 @@ def merge_sides(front: Optional[SideResult], back: Optional[SideResult], hint_na
     de = next((s.dept_en for s in sides if s.dept_en), "")
     en = {"name": ne[0].text if ne else "", "company": ce[0].text if ce else "", "dept": de,
           "title": te[0] if te else "", "address": ae}
-    ko_ok = bool(nk) and hangul >= 4 and not (ne and latin > 6 * hangul and "hint" not in nk[0].why)   # 영문 명함의 깨진 한글(§5.22)
+    ko_ok = bool(nk or (ck and not ne)) and hangul >= 4 and not (ne and latin > 6 * hangul and not (nk and "hint" in nk[0].why))   # 영문 명함의 깨진 한글(§5.22)
+    # ↑ 한글 이름 후보가 없어도 한글 회사가 있으면 한글판(261129-8 — 회사 조각을 이름에서 뺀 뒤 회사까지 영문 칸으로 빠지지 않게)
     if ui_lang == "en" or not ko_ok:
         # 영문판이거나 한글이 없는 명함(외국인 등) — 영문이 주
         c.name, c.company, c.title, c.address = en["name"], en["company"], en["title"], en["address"] or ak
@@ -1673,7 +1814,7 @@ def merge_sides(front: Optional[SideResult], back: Optional[SideResult], hint_na
         if ui_lang == "en" and not c.name and nk:
             c.name, c.name_cands = nk[0].text, nk[:CAND_KEEP]
     else:
-        c.name = nk[0].text
+        c.name = nk[0].text if nk else ""
         c.company = ck[0].text if ck else ""
         c.title = tk[0] if tk else ""
         c.dept = dk
@@ -1685,6 +1826,10 @@ def merge_sides(front: Optional[SideResult], back: Optional[SideResult], hint_na
             c.company_cands = [Cand(org, 2.5, ("도메인",))] + [x for x in c.company_cands if x.text != org]
         if not c.company and hint_company:
             c.company = hint_company
+        nk2 = drop_company_bits(nk, c.company)         # 회사명을 떼어 낸 이름 후보는 뺀다(261129-8)
+        if len(nk2) != len(nk):
+            c.name_cands = nk2[:CAND_KEEP]
+            c.name = nk2[0].text if nk2 else ""
         c.en = {k: v for k, v in en.items() if v}
     need = []
     top = c.name_cands

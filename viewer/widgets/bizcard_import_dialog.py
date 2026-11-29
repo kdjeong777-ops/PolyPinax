@@ -87,6 +87,29 @@ FREE = Qt.ItemDataRole.UserRole + 2        # 후보 밖 글을 직접 쓸 수 �
 FILL_BUDGET_MS = 40        # 한 번에 표를 채우는 시간 상한 — 남은 것은 다음 틱(응답성 SOT §4 ④, 메인 정지 < 1초)
 
 
+class _KeepOpen(QObject):
+    """콤보 팝업이 받은 마우스 뗌이 콤보 자리면 삼킨다 — Qt 는 ▼ 를 두 번 누르기 간격보다 길게 누른 뒤 떼면
+    '목록 밖에서 뗌' 으로 보고 팝업을 닫는다(사용자 보고 261129-5 '드롭다운을 누르면 바로 사라짐', 실제 마우스로 재현).
+    Windows 기본 콤보처럼 눌렀다 떼도 열린 채로. 목록 안 뗌(고르기)·목록 밖 누름(닫기)은 Qt 그대로."""
+
+    def __init__(self, cb):
+        super().__init__(cb)
+        self._cb = cb
+
+    def eventFilter(self, obj, e):
+        from PyQt6.QtCore import QEvent
+        if e.type() == QEvent.Type.MouseButtonRelease:
+            cb = self._cb
+            if cb.rect().contains(cb.mapFromGlobal(e.globalPosition().toPoint())):
+                return True
+        return False
+
+
+def keep_open_on_release(cb):
+    """콤보 `cb` 의 팝업이 ▼ 를 길게 눌렀다 떼도 닫히지 않게(§5.10 '성명 풀다운')."""
+    cb.view().window().installEventFilter(_KeepOpen(cb))
+
+
 class ChoiceDelegate(QStyledItemDelegate):
     """후보 풀다운은 **고칠 때만** 만든다 — 종전에는 줄마다 QComboBox 위젯 3개(1000장 = 3000개)를 만들고 스타일시트로
     칠해 표를 채우는 동안 메인이 1초 넘게 섰다('응답 없음', 사용자 보고 261117-12)."""
@@ -127,6 +150,7 @@ class ChoiceDelegate(QStyledItemDelegate):
         cb = QComboBox(parent)
         cb.setEditable(bool(index.data(FREE)))
         cb.addItems([str(x) for x in ch])
+        keep_open_on_release(cb)
         return cb
 
     def setEditorData(self, editor, index):
@@ -566,19 +590,21 @@ class BizcardImportDialog(QDialog):
         except Exception:
             self._learned = {"weights": None, "layouts": {}, "domains": {}, "corrections": {}}
 
-    def _rescore(self, res):
+    def _rescore(self, res, item=None):
         lr = getattr(self, "_learned", None)
         if lr is None:
             self._load_learned()
             lr = self._learned
         if not res or res.get("error"):
             return res
-        return R.rescore(res, lr["weights"], lr["layouts"], lr["domains"], lr.get("corrections"))
+        src = (item.front or item.pdf or item.key) if item is not None else None
+        hint = R.parse_hint(src) if src else None       # 지금 규칙의 파일 이름 힌트 — 옛 캐시의 낡은 힌트를 걷는다(261129-5)
+        return R.rescore(res, lr["weights"], lr["layouts"], lr["domains"], lr.get("corrections"), hint=hint)
 
     def _set_row(self, r, res, edit):
         it = self._items[r]
         it.raw = res
-        res = self._rescore(res)
+        res = self._rescore(res, it)
         it.result, it.edit = res, dict(edit or {})
         val = dict(res)
         val.update(it.edit)

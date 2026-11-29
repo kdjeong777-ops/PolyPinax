@@ -883,11 +883,19 @@ class BizcardImportDialog(QDialog):
             except Exception:
                 pass
             gone.append(r)
-        if any(r in fresh for r in gone):                # 적용 전 줄도 변경 기록에 — 휴지통에 보낸 뒤에만(명함 DB 행은 트리거가 남김, 261129-26)
-            from viewer.bizcard import history as H
+        hidden = {r: ((self._items[r].edit or {}).get("merged") or {}) for r in gone}
+        if any(r in fresh for r in gone) or any(h.get("notes") for h in hidden.values()):
+            from viewer.bizcard import history as H   # 적용 전 줄도 변경 기록에 — 휴지통에 보낸 뒤에만(명함 DB 행은 트리거가 남김, 261129-26)
             for r in gone:
                 if r in fresh:
                     H.note_newcard(st, fresh[r], src="edit")
+                h = hidden[r]                          # 이 줄에 정리해 숨긴 줄들도 각각(원본은 위에서 함께 휴지통으로, 261129-28)
+                for n in h.get("notes") or [] if not any(p in failed_set for p in h.get("files") or []) else []:
+                    H.note_newcard(st, n)
+                    try:
+                        st.delete_src(n.get("key"))
+                    except Exception:
+                        pass
         for r in sorted(gone, reverse=True):
             self.table.removeRow(r)
             del self._items[r]

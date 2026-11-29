@@ -6,6 +6,7 @@ A2 같은 휴대폰 짝 + 이름·회사만 같은 셋째 — 종전엔 묶음 �
    이제 짝은 합치기, 셋째만 따로 둠(합치지 않음)
 B 확인 표 줄 오른쪽 메뉴 '삭제' — 그 줄만(원본 휴지통·적용 전이면 변경 기록), 지운 뒤 다음 줄(마지막이면 앞 줄)을 고름
 C 지운 뒤에도 명함 OCR 관리 창이 활성(PolyCardex 진행 창이 명함찾기 창을 앞으로 올리던 것)
+D 정리(합치기)가 걸린 대표 줄을 [적용] 전에 지우면 숨긴 줄도 각각 변경 기록에(261129-28)
 """
 import os, sys, tempfile, time, shutil
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -187,6 +188,24 @@ try:
     pump_until(lambda: False, 0.5)
     chk(len(dlg._items) == n1 - 1 and QApplication.activeWindow() is dlg, "C [삭제] 길로 지운 뒤에도 명함 OCR 관리 창이 활성",
         str(QApplication.activeWindow().windowTitle() if QApplication.activeWindow() else None))
+
+    print("\n=== D 정리가 걸린 대표 줄을 [적용] 전에 지우면 숨긴 줄도 변경 기록에 ===")
+    dlg.check_new_dupes(manual=True)
+    pump_until(lambda: dlg.newdupe_dlg is not None and dlg.newdupe_dlg.isVisible(), 30)
+    nd = dlg.newdupe_dlg
+    g57 = next(gi for gi, g in enumerate(nd.groups) if g["cards"][0]["name"] == "가짜057")
+    for gi in range(len(nd.groups)):
+        nd.set_action(gi, "merge" if gi == g57 else "keep")
+    nd.confirm(ask=False)
+    pump_until(lambda: not nd.isVisible(), 5)
+    rk = next(r for r, it in enumerate(dlg._items) if os.path.basename(it.front) == "가짜057.jpg")
+    chk(not any(os.path.basename(it.front) == "가짜057_또.jpg" for it in dlg._items), "D 합친 줄은 표에서 빠짐")
+    dlg.delete_selected(rows=[rk], ask=False)
+    st = S.BizcardStore(db)
+    ents = [e for e in H.entries(st, time.time() - 600, time.time() + 5) if e.get("newcard") and e["name"] == "가짜057"]
+    st.close()
+    chk(len(ents) == 2 and not (F / "가짜057_또.jpg").exists(), "D 대표 줄과 숨긴 줄 둘 다 변경 기록에(숨긴 원본도 휴지통)",
+        str([(e["name"], sorted(e["srcs"])) for e in ents]))
     dlg.close()
     other.close()
 except Exception:

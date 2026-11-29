@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+import time
+
 from PyQt6.QtCore import Qt, QSize, pyqtSignal, QTimer
 from viewer.i18n import tr                   # 261008: 화면 문구(다국어 SOT §6)
 from PyQt6.QtGui import QFont, QTextCharFormat, QColor, QTextCursor
@@ -50,10 +52,43 @@ class _LockedLinesEdit(QTextEdit):
         # 261014-1(입력 SOT §3.1): Tab 은 **다음 칸으로**. 종전에는 탭 문자가 줄에 들어가([PDF 에 반영] 하면
         #   PDF 글자에도 들어갔다) Tab 으로 이 창을 빠져나갈 수 없었다.
         self.setTabChangesFocus(True)
+        self._step_cb = None       # 261129-10(SOT §4.1): 패널이 '쪽 넘김 요청' 을 맡는다(키)
+        self._wheel_cb = None      # 〃 (휠 — 스크롤한 뒤 흐름 판정)
+
+    def _at_end_for_key(self, k, d: int) -> bool:
+        """키가 더 갈 곳이 없나 — ↓/↑ 는 커서가 마지막(첫) **화면 줄**, PageDown/PageUp 은 스크롤이 끝(맨 위)."""
+        if k in (Qt.Key.Key_PageDown, Qt.Key.Key_PageUp):
+            sb = self.verticalScrollBar()
+            return sb.value() >= sb.maximum() if d > 0 else sb.value() <= sb.minimum()
+        c = QTextCursor(self.textCursor())
+        c.clearSelection()
+        op = QTextCursor.MoveOperation.Down if d > 0 else QTextCursor.MoveOperation.Up
+        return not c.movePosition(op)
+
+    def wheelEvent(self, e):
+        """261129-10(SOT §4.1): 스크롤은 편집기 기본 그대로 — 그 뒤 패널이 '끝에서 새 흐름' 인지 본다."""
+        if e.modifiers() & Qt.KeyboardModifier.ControlModifier or self._wheel_cb is None:
+            super().wheelEvent(e)
+            return
+        sb = self.verticalScrollBar()
+        before = sb.value()
+        super().wheelEvent(e)
+        self._wheel_cb(e, sb.value() - before)
 
     def keyPressEvent(self, e):
         k = e.key()
         cur = self.textCursor()
+        # 261129-10(텍스트 창 SOT §4.1): 끝(첫) 줄에서 더 가면 앞·뒤 쪽 — 꾹 누름(자동 반복)으로는 넘기지 않는다
+        if k in (Qt.Key.Key_Down, Qt.Key.Key_Up, Qt.Key.Key_PageDown, Qt.Key.Key_PageUp) \
+                and self._step_cb is not None:
+            mods = e.modifiers() & (Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier
+                                    | Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.MetaModifier)
+            d = 1 if k in (Qt.Key.Key_Down, Qt.Key.Key_PageDown) else -1
+            if not mods and self._at_end_for_key(k, d):
+                if not e.isAutoRepeat():
+                    self._step_cb(d)
+                e.accept()
+                return
         if k in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             return                                   # 새 줄 없음
         if cur.hasSelection() and k in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete):
@@ -129,6 +164,10 @@ class TextPanel(QWidget):
     highlightMarked = pyqtSignal(int, object)
     # 261118(SOT §2.2): 명함 메모를 고쳤다 — (명함 DB id, 메모). 앱이 명함 DB 에 남긴다
     cardMemoEdited = pyqtSignal(int, str)
+    # 261129-10(SOT §4.1): 첫·끝 줄에서 더 갔다 — 앱이 본문의 한 쪽 넘김(±1)을 부른다
+    pageStepRequested = pyqtSignal(int)
+    FLIP_WAIT_MS = 1500     # 넘김을 낸 뒤 새 쪽 줄이 올 때까지 다음 넘김을 내지 않는 상한
+    LAND_MS = 5000          # 새 쪽 자리 잡기(첫 줄/끝 줄) 표식이 사는 상한 — 줄 뽑기가 늦은 PDF 도 넉넉히
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -293,6 +332,15 @@ class TextPanel(QWidget):
 
         self.edit = _LockedLinesEdit()
         self.edit._merge_cb = self._merge_line_with_next
+        self.edit._step_cb = self._request_page_step          # 261129-10(SOT §4.1)
+        self.edit._wheel_cb = self._wheel_flow
+        self._tw_last = -1e18     # 마지막 휠 처리 시각(ms, perf_counter) — 흐름 끊김 판정
+        self._tw_spent = False    # 이 흐름에서 이미 넘겼다
+        self._tw_moved = set()    # 이 흐름이 스크롤을 옮긴 방향(+1 아래, -1 위) — 그쪽 끝으로는 이 흐름이 넘기지 않는다
+        self._tw_armed = 0        # 끝에서 쌓는 방향
+        self._tw_sum = 0          # 끝에서 쌓인 휠 양
+        self._flip_wait = 0.0     # 이 시각(ms)까지 다음 넘김을 내지 않는다 — set_page 가 푼다
+        self._land = None         # ("top"|"end", 상한 ms) — 새 쪽이 오면 그 자리로
         self.edit.setAcceptRichText(False)
         self.edit.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
         self.edit.cursorPositionChanged.connect(self._on_cursor)
@@ -429,8 +477,90 @@ class TextPanel(QWidget):
             self._loading = False
 
     # ---------------- 내용 ----------------
+    # ---------------- 261129-10(SOT §4.1): 첫·끝 줄에서 앞·뒤 쪽 ----------------
+    @staticmethod
+    def _now_ms() -> float:
+        return time.perf_counter() * 1000.0      # 처리 시각끼리만 잰다(입력 SOT §2.12 W2)
+
+    def _wheel_flow(self, e, moved_px: int) -> None:
+        """편집기가 휠로 스크롤한 **뒤** 부른다. 끝(첫) 줄에 닿게 한 흐름은 넘기지 않고, `EDGE_IDLE_MS` 쉰 뒤
+        **새 흐름**이 끝 쪽으로 한 칸(`EDGE_PUSH`) 쌓이면 넘긴다. 한 흐름에 한 쪽."""
+        from viewer.wheel_latch import wheel_dy
+        from viewer.widgets.main_view import _PdfGraphicsView as _V   # 본문과 같은 상수(입력 SOT §2.2)
+        now = self._now_ms()
+        try:
+            ph = e.phase()
+        except Exception:
+            ph = Qt.ScrollPhase.NoScrollPhase
+        if ph == Qt.ScrollPhase.ScrollBegin or now - self._tw_last > _V.EDGE_IDLE_MS:
+            self._tw_spent = False                # 새 흐름
+            self._tw_moved = set()
+            self._tw_armed = 0
+            self._tw_sum = 0
+        self._tw_last = now
+        if ph == Qt.ScrollPhase.ScrollMomentum:    # 손을 뗀 뒤의 관성은 넘기지 않는다(입력 SOT §2.3 규칙 3)
+            return
+        dy = wheel_dy(e)
+        if not dy:
+            return
+        d = 1 if dy < 0 else -1                   # 아래로 굴림(음수) = 다음 쪽
+        if moved_px:
+            self._tw_moved.add(1 if moved_px > 0 else -1)
+            self._tw_armed = 0
+            self._tw_sum = 0
+            return
+        if self._tw_spent or d in self._tw_moved:
+            return
+        sb = self.edit.verticalScrollBar()
+        if not (sb.value() >= sb.maximum() if d > 0 else sb.value() <= sb.minimum()):
+            return
+        if self._tw_armed != d:
+            self._tw_armed, self._tw_sum = d, 0
+        self._tw_sum += abs(dy)
+        if self._tw_sum >= _V.EDGE_PUSH:
+            self._tw_spent = True
+            self._tw_sum = 0
+            self._request_page_step(d)
+
+    def _request_page_step(self, d: int) -> bool:
+        """쪽 넘김을 낸다 — 앞서 낸 넘김의 새 쪽 줄이 아직 안 왔으면(`FLIP_WAIT_MS` 안) 내지 않는다."""
+        now = self._now_ms()
+        if now < self._flip_wait:
+            return False
+        self._flip_wait = now + self.FLIP_WAIT_MS
+        self._land = ("top" if d > 0 else "end", now + self.LAND_MS)
+        self.pageStepRequested.emit(1 if d > 0 else -1)
+        return True
+
+    def cancel_page_step(self) -> None:
+        """앱: 본문이 넘어가지 않았다(문서 끝·파일 물음 '아니오') — 기다림·자리 잡기 표식을 지운다."""
+        self._flip_wait = 0.0
+        self._land = None
+
+    def _apply_land(self, kind: str) -> None:
+        """새 쪽에서 자리 잡기 — 다음 쪽은 맨 위·첫 줄, 앞 쪽은 끝 줄이 보이게. 강조 신호는 내지 않는다."""
+        doc = self.edit.document()
+        c = QTextCursor(doc)
+        if kind == "end":
+            c.movePosition(QTextCursor.MoveOperation.End)
+            c.movePosition(QTextCursor.MoveOperation.StartOfBlock)
+        self._loading = True
+        try:
+            self.edit.setTextCursor(c)
+        finally:
+            self._loading = False
+        sb = self.edit.verticalScrollBar()
+        if kind == "end":
+            sb.setValue(sb.maximum())
+            # 글 배치가 한 박자 늦게 끝나 범위가 늘 수 있다 — 한 번 더(사용자가 그새 옮겼으면 두지 않는다)
+            want = sb.value()
+            QTimer.singleShot(0, lambda: sb.setValue(sb.maximum()) if sb.value() == want else None)
+        else:
+            sb.setValue(sb.minimum())
+
     def set_page(self, path: str, page: int, rows: list, note: str = ""):
         """앱이 뽑아 준 줄 목록을 표시(SOT §3)."""
+        moved_page = (str(path or ""), int(page)) != (self._path, self._page)
         self._path, self._page, self._rows = str(path or ""), int(page), list(rows or [])
         # 260908-6(SOT §5.1.1): **줄 하나에 블록 하나**. 글 안의 줄바꿈은 공백으로 —
         #   블록 수와 `_rows` 길이가 어긋나면 그 뒤의 편집이 엉뚱한 줄에 기록된다.
@@ -454,6 +584,12 @@ class TextPanel(QWidget):
         self.info.setText(note or msg)
         # 260908-8: 단추는 늘 보인다(위 참조). 글자가 아예 없을 때만 문구를 바꿔 안내한다.
         self.btn_ocr.setText(tr("OCR 로 읽기") if not self._rows else tr("OCR 다시 읽기"))
+        # 261129-10(SOT §4.1): 넘긴 뒤 새 쪽이 왔다 — 자리 잡기(같은 쪽을 다시 그린 것이면 표식을 남겨 둔다)
+        if moved_page:
+            self._flip_wait = 0.0
+            land, self._land = self._land, None
+            if land and self._now_ms() <= land[1]:
+                self._apply_land(land[0])
 
     def set_busy(self, msg: str) -> None:
         """260908-3: 워커가 뽑는 동안 무엇을 하는지 알린다(응답성 SOT §4 ④)."""

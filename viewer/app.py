@@ -4028,6 +4028,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         tp.highlightAdded.connect(self._on_text_highlight)      # 260908-3(SOT §6)
         tp.ocrRequested.connect(self._on_text_need_ocr)
         tp.cardMemoEdited.connect(self._on_card_memo_edited)     # 261118(텍스트 창 SOT §2.2): 명함 메모 칸
+        tp.pageStepRequested.connect(self._on_text_page_step)    # 261129-10(텍스트 창 SOT §4.1): 첫·끝 줄에서 앞·뒤 쪽
         try:    # 261103-15(텍스트 창 SOT §5.1.5): 본문의 줄 상자를 끌어 늘리면 늘린 띠를 읽어 그 줄에 넣는다
             self.main_view.panelRectStretched.connect(self._on_text_rect_stretched)
         except Exception:
@@ -4219,6 +4220,32 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """study.db 에 저장된 OCR 결과(단어장 SOT 소유). 없으면 빈 문자열."""
         from viewer.study.study_store import file_key_for
         return self._study_read(lambda st: st.get_page_text(file_key_for(path), int(page)) or "", "")
+
+    def _on_text_page_step(self, direction: int):
+        """261129-10(텍스트 창 SOT §4.1): 텍스트 창 첫·끝 줄에서 더 갔다 → **본문의 한 쪽 넘김**을 그대로 부른다.
+
+        본문 `↓`/`↑` 와 같은 신호(`pageStep`)라 넘김 목록 필터·2장 보기·사진 모드·파일 경계 물음(`_on_file_boundary`,
+        입력 SOT §2.4)·가벼운 넘김 모으기가 모두 본문 그대로다. 새 쪽 줄은 늘 오던 길(`pageChanged` → 워커)로 온다.
+        본문 쪽·파일이 그대로면(문서 끝·물음에서 '아니오') 텍스트 창의 자리 잡기 표식을 지운다."""
+        tp = getattr(self, "text_panel", None)
+        mv = self.main_view
+        if tp is None:
+            return
+        if mv is None or getattr(mv, "_doc", None) is None:
+            tp.cancel_page_step()
+            return
+        def _where(v):
+            try:
+                return (v.current_file(), v.current_page(), getattr(v, "_flip_pending", None))
+            except Exception:
+                return None
+        before = _where(mv)
+        try:
+            mv.view.pageStep.emit(1 if direction > 0 else -1)
+        except Exception:
+            pass
+        if _where(self.main_view) == before:
+            tp.cancel_page_step()
 
     def _on_text_line_focused(self, page, rects):
         """텍스트 창에서 줄을 고르거나 고쳤다 → **본문에서 그 자리를 강조**(사용자 요청)."""

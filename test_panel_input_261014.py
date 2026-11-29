@@ -126,6 +126,9 @@ try:
     # ── 휠은 시작한 창에서만 ─────────────────────────────────────────
     mw._load_main(HistoryItem(str(root / "b.pdf"), 0, "", "bookmark")); spin(10)
     mw._vm_text(); spin(10)
+    # 261129-10(텍스트 창 SOT §4.1): 텍스트 창 끝에서 쉰 뒤 굴리면 쪽을 넘긴다(3쪽 끝이면 파일 물음 모달) — 이 검사는
+    #   창 묶음(§2.11)만 보므로 쪽 넘김 요청은 끊는다. 쪽 넘김은 test_text_page_flow_261129.py 가 본다.
+    mw.text_panel.pageStepRequested.disconnect()
     mv = mw.main_view
     mv._zoom_by(3.0); spin(10)
     sb = mv.view.verticalScrollBar()

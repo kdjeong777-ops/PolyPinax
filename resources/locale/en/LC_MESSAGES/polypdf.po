@@ -9544,6 +9544,35 @@ msgid "그 밖 {n}건"
 msgstr "Other: {n}"
 
 #: viewer/widgets/bizcard_gsync_dialog.py
+msgid "구글에 연락처 사진 없음"
+msgstr "no contact photo in Google"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "구글엔 프로필 사진만(연락처 사진 없음)"
+msgstr "Google has only a profile photo (no contact photo)"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "저장 공간 부족"
+msgstr "out of storage"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "권한 없음"
+msgstr "no permission"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "구글 한도 초과"
+msgstr "Google limit exceeded"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "연결 안 됨"
+msgstr "Not connected"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "구글이 받지 않음"
+msgstr "rejected by Google"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
 #, python-brace-format
 msgid "{ok}건 적용, {bad}건은 하지 못했습니다(다음 싱크에서 다시 보입니다)."
 msgstr "{ok} applied, {bad} failed (they will show again on the next sync)."
@@ -9568,6 +9597,14 @@ msgstr "To use photo links (Drive), disconnect and reconnect under 'Google Conta
 #: viewer/widgets/bizcard_gsync_dialog.py
 msgid "구글 주소록을 받는 중…"
 msgstr "Fetching Google Contacts…"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "이대로 둠(다시 묻지 않음)"
+msgstr "Leave as is (don't ask again)"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "이 사람의 인물 사진으로는 연락처 사진을 다시 올리자고 하지 않습니다 — 인물 사진이 바뀌면 다시 묻습니다"
+msgstr "Won't propose uploading this person's photo as the contact photo again — asks again if the person photo changes"
 
 #: viewer/widgets/bizcard_gsync_dialog.py
 msgid "구글 주소록과 명함이 같습니다 — 바꿀 것이 없습니다."
@@ -9630,6 +9667,10 @@ msgid "바뀔 것 {n}건 — 줄을 골라 [적용] 을 누르면 바뀝니다(�
 msgstr "{n} changes — choose rows and press [Apply] (deletions start as 'keep')."
 
 #: viewer/widgets/bizcard_gsync_dialog.py
+msgid "이대로 둠"
+msgstr "left as is"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
 msgid "# 붙임"
 msgstr "adds #"
 
@@ -9641,6 +9682,11 @@ msgstr "create label"
 #, python-brace-format
 msgid "글 자료 {n}건을 적용했습니다. 사진·명함 그림 {m}건은 명함찾기 아래 줄에서 이어 올립니다 — 창을 닫아도 다음에 열 때 이어서 올립니다."
 msgstr "Applied {n} text changes. {m} photos and card images are now uploading (shown at the bottom of Find Business Card) — if you close it, uploading continues the next time it opens."
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "지난번 실패: {why}"
+msgstr "last failed: {why}"
 
 #: viewer/widgets/bizcard_gsync_dialog.py
 #, python-brace-format
@@ -10678,10 +10724,6 @@ msgstr "This PC cannot encrypt secrets, so the client secret is not saved (used 
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "연결됨"
 msgstr "Connected"
-
-#: viewer/widgets/bizcard_settings_dialog.py
-msgid "연결 안 됨"
-msgstr "Not connected"
 
 #: viewer/widgets/bizcard_settings_dialog.py
 #, python-brace-format

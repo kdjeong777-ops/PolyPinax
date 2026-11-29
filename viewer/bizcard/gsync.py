@@ -25,6 +25,8 @@ PHOTO_MAX_PX = 720                              # 연락처 사진도 줄여서 
 BATCH = 200                                     # 일괄 만들기·고치기 한 요청의 사람 수(People API 상한)
 MEDIA_TRIES = 3                                 # 2단계 한 줄이 이만큼 실패하면 대기열에서 빼 '지난번 못 올림'
 FAILED_KEY = "gsync_failed"                     # meta — 지난 [적용] 에서 못 올린 사진·드라이브 줄 '갈래|명함 id|면'(§5.29 '못 올렸을 때')
+MEDIA_WHY_KEY = "gsync_media_why"               # meta — 2단계 줄마다 마지막 실패 까닭 {'갈래|명함 id|면': quota·auth·limit·net·other}(값 없음, 261129-27)
+PHOTO_KEEP = "k:"                               # 연락처 사진 '이대로 둠' 지문 머리 — 그 인물 사진이 바뀌기 전엔 다시 묻지 않음(261129-27)
 MEMO_LINK_BACK, MEMO_LINK_PHOTO = "명함 뒷면", "인물 사진 {n}"   # 메모 끝 링크 줄 머리 — 데이터라 번역하지 않음(§5.29 '드라이브')
 DRIVE_FOLDER_DEFAULT = "PolyCardex 명함"
 DEFAULT_PHOTO = "default"                       # 구글 사진의 기본 실루엣 표시(photos[].default)
@@ -962,13 +964,19 @@ def plan(store, people: list, folder: str = "", photos: bool = False, drive: boo
         if photos:
             mine = first_photo(c, folder)
             gp = g_photo(p)
-            if mine and not gp:
+            ps = l.get("photo_sig") or ""
+            sm = _sig(mine) if mine else ""                   # 읽지 못하는 파일이면 빈 지문 — 아래 두 갈래로 건너뛰지 않는다
+            if sm and ps == PHOTO_KEEP + sm:
+                pass                                          # '이대로 둠' — 그 사진이 바뀌기 전엔 묻지 않음(261129-27)
+            elif sm and not gp and ps == _psig(mine) and not card_first:
+                pass                                          # 이 사진은 이미 올렸다 — 구글이 연락처 사진으로 돌려주지 않아도 다시 올리지 않음(261129-27 되풀이)
+            elif mine and not gp:
                 rows.append({"kind": PHOTO_UP, "card_id": c["id"], "rn": p["resourceName"], "name": c.get("name") or "",
-                             "path": mine})
+                             "path": mine, "why": "profile" if p.get("photos") else "none"})
             elif mine and gp and l.get("photo_sig") and l["photo_sig"] == _sig(mine):
                 # 이 PC 의 그 사진을 자르지 않고 올렸던 짝 — 얼굴 잘라 한 번 다시(§5.29 '사진', 261128-30)
                 rows.append({"kind": PHOTO_UP, "card_id": c["id"], "rn": p["resourceName"], "name": c.get("name") or "",
-                             "path": mine, "recrop": True})
+                             "path": mine, "recrop": True, "why": "recrop"})
             elif gp and not mine and c["id"] in photo_gone:   # 명함에서 지운 사진 — 다시 받지 않고 구글 사진도 지울까(261120-65)
                 rows.append({"kind": PHOTO_GONE, "card_id": c["id"], "rn": p["resourceName"], "name": c.get("name") or ""})
             elif gp and not mine and not card_first:
@@ -991,9 +999,12 @@ def plan(store, people: list, folder: str = "", photos: bool = False, drive: boo
     queued = {_fail_key(x) for x in (store.meta_get(QUEUE_KEY, []) or [])}
     rows = [r for r in rows if _fail_key(r) not in queued]   # 대기열에서 올리는 중 — 다시 내지 않음(§5.29 '단계')
     failed = set(store.meta_get(FAILED_KEY, []) or [])
+    last_why = store.meta_get(MEDIA_WHY_KEY, {}) or {}
     for r in rows:                                           # 지난번 못 올린 것 — '(지난번 못 올림)', 체크된 채(§5.29 '못 올렸을 때')
         if _fail_key(r) in failed:
             r["retry"] = True
+        if _fail_key(r) in last_why:                         # 지난 실패 까닭(한 번이라도, 261129-27)
+            r["last_why"] = last_why[_fail_key(r)]
     order = {k: i for i, k in enumerate(KINDS + ("link",))}
     rows.sort(key=lambda r: (order.get(r["kind"], 99), r.get("name") or ""))
     return rows
@@ -1512,7 +1523,7 @@ def run_media(store, api, folder: str = "", drive_folder: str = DRIVE_FOLDER_DEF
             count += len(mine)
             continue
         dr = dict(lk.get("drive") or {})
-        ok, bad, quota = [], [], False
+        ok, bad, quota, bad_why = [], [], False, []
         etag = ""
         ch = {}
         for it in mine:
@@ -1570,6 +1581,7 @@ def run_media(store, api, folder: str = "", drive_folder: str = DRIVE_FOLDER_DEF
                 why = _why(e)
                 reasons[why] = reasons.get(why, 0) + 1
                 failed += 1
+                bad_why.append((it, why))
                 if it["kind"] == DRIVE_UP and why == "quota":
                     quota = True
                     break
@@ -1590,6 +1602,12 @@ def run_media(store, api, folder: str = "", drive_folder: str = DRIVE_FOLDER_DEF
         _link_put(store, cid, rn, "", drive=dr)
         done += len(ok)
         drop = {_fail_key(x) for x in ok}
+        lw = dict(store.meta_get(MEDIA_WHY_KEY, {}) or {})
+        for x in ok:
+            lw.pop(_fail_key(x), None)
+        for x, w in bad_why:
+            lw[_fail_key(x)] = w
+        store.meta_set(MEDIA_WHY_KEY, lw)
         nq = []
         for x in list(store.meta_get(QUEUE_KEY, []) or []):
             key = _fail_key(x)
@@ -1616,6 +1634,21 @@ def run_media(store, api, folder: str = "", drive_folder: str = DRIVE_FOLDER_DEF
         if bad and all(x["card_id"] == cid for x in nq) and nq:
             break                                                     # 남은 것이 이 사람의 실패뿐 — 이번엔 여기까지
     return {"done": done, "failed": failed, "reasons": reasons, "left": media_left(store), "stopped": stopped}
+
+
+def photo_keep(store, card_id: int, path: str) -> None:
+    """미리보기 '이대로 둠(다시 묻지 않음)' — 이 인물 사진으로는 연락처 사진을 다시 올리자고 하지 않는다(사진이 바뀌면 다시, 261129-27).
+    지문 `k:<내용 지문>` 을 짝 기록에, 지난 실패 기록에서 걷는다."""
+    lk = links(store).get(card_id) or {}
+    if not lk.get("rn"):
+        return
+    _link_put(store, card_id, lk["rn"], "", photo_sig=PHOTO_KEEP + _sig(path), synced=lk.get("synced") or 0.0)
+    key = "%s|%s|" % (PHOTO_UP, card_id)
+    store.meta_set(FAILED_KEY, [k for k in (store.meta_get(FAILED_KEY, []) or []) if k != key])
+    lw = dict(store.meta_get(MEDIA_WHY_KEY, {}) or {})
+    lw.pop(key, None)
+    store.meta_set(MEDIA_WHY_KEY, lw)
+    store.con.commit()
 
 
 def _photo_line_no(links: list, n: int, fid: str, dr: dict) -> int:

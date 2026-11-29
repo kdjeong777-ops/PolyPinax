@@ -9280,6 +9280,35 @@ msgid "그 밖 {n}건"
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
+msgid "구글에 연락처 사진 없음"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "구글엔 프로필 사진만(연락처 사진 없음)"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "저장 공간 부족"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "권한 없음"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "구글 한도 초과"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "연결 안 됨"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "구글이 받지 않음"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
 #, python-brace-format
 msgid "{ok}건 적용, {bad}건은 하지 못했습니다(다음 싱크에서 다시 보입니다)."
 msgstr ""
@@ -9302,6 +9331,14 @@ msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
 msgid "구글 주소록을 받는 중…"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "이대로 둠(다시 묻지 않음)"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+msgid "이 사람의 인물 사진으로는 연락처 사진을 다시 올리자고 하지 않습니다 — 인물 사진이 바뀌면 다시 묻습니다"
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
@@ -9365,6 +9402,10 @@ msgid "바뀔 것 {n}건 — 줄을 골라 [적용] 을 누르면 바뀝니다(�
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
+msgid "이대로 둠"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
 msgid "# 붙임"
 msgstr ""
 
@@ -9375,6 +9416,11 @@ msgstr ""
 #: viewer/widgets/bizcard_gsync_dialog.py
 #, python-brace-format
 msgid "글 자료 {n}건을 적용했습니다. 사진·명함 그림 {m}건은 명함찾기 아래 줄에서 이어 올립니다 — 창을 닫아도 다음에 열 때 이어서 올립니다."
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "지난번 실패: {why}"
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
@@ -10365,10 +10411,6 @@ msgstr ""
 
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "연결됨"
-msgstr ""
-
-#: viewer/widgets/bizcard_settings_dialog.py
-msgid "연결 안 됨"
 msgstr ""
 
 #: viewer/widgets/bizcard_settings_dialog.py

@@ -196,6 +196,10 @@ KAKAO_WHY = {"google_src": tr_noop("구글에서 가져온 명함"), "google_nam
              "user": tr_noop("직접 정한 표시"), "off": tr_noop("설정에서 끔"), "auto": tr_noop("지난 싱크의 표시")}
 WHY_LABELS = {"quota": tr_noop("드라이브 저장 공간 부족 {n}건"), "auth": tr_noop("권한 없음 {n}건"),
               "limit": tr_noop("구글 한도 초과 {n}건"), "net": tr_noop("연결 안 됨 {n}건"), "other": tr_noop("그 밖 {n}건")}
+# 연락처 사진 줄 까닭·지난 실패 까닭(§5.29 '사진'·'못 올렸을 때', 261129-27) — 값은 싣지 않는다
+PHOTO_WHY = {"none": tr_noop("구글에 연락처 사진 없음"), "profile": tr_noop("구글엔 프로필 사진만(연락처 사진 없음)")}
+LAST_WHY = {"quota": tr_noop("저장 공간 부족"), "auth": tr_noop("권한 없음"), "limit": tr_noop("구글 한도 초과"),
+            "net": tr_noop("연결 안 됨"), "other": tr_noop("구글이 받지 않음")}
 
 
 def fail_text(res) -> str:
@@ -241,6 +245,8 @@ class GSyncDialog(QDialog):
         v.addWidget(self.lbl)
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
+        self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)   # 연락처 사진 줄 '이대로 둠'(261129-27)
+        self.tree.customContextMenuRequested.connect(self._row_menu)
         v.addWidget(self.tree, 1)
         self.bar = QProgressBar()
         self.bar.setVisible(False)
@@ -282,6 +288,41 @@ class GSyncDialog(QDialog):
         w = PlanWorker(self._db, self._folder, *self._opts, card_first=self._card_first)
         w.done.connect(self._planned)
         run_in_thread(w, self._keep())
+
+    def _row_menu(self, pos):
+        """미리보기 줄 오른쪽 메뉴 — 연락처 사진 줄 `이대로 둠(다시 묻지 않음)`(261129-27, 사용자 결정 '까닭 표시 + 이대로 둠')."""
+        it = self.tree.itemAt(pos)
+        i = it.data(0, Qt.ItemDataRole.UserRole) if it is not None else None
+        if i is None or not (0 <= i < len(self.rows)) or self.busy:
+            return
+        r = self.rows[i]
+        if r["kind"] != G.PHOTO_UP or r.get("new") or not r.get("path"):
+            return
+        from PyQt6.QtWidgets import QMenu
+        m = QMenu(self)
+        a = m.addAction(tr("이대로 둠(다시 묻지 않음)"), lambda: self.keep_photo(i))
+        a.setToolTip(tr("이 사람의 인물 사진으로는 연락처 사진을 다시 올리자고 하지 않습니다 — 인물 사진이 바뀌면 다시 묻습니다"))
+        m.exec(self.tree.viewport().mapToGlobal(pos))
+
+    def keep_photo(self, i) -> bool:
+        """그 줄을 '이대로 둠' — 짝 기록에 표시(`gsync.photo_keep`), 미리보기에서 그 줄을 뺀다."""
+        r = self.rows[i]
+        from viewer.bizcard.store import BizcardStore
+        st = BizcardStore(self._db)                    # 짝 기록 한 줄 — 짧게(사람이 누를 때 한 번)
+        try:
+            G.photo_keep(st, r["card_id"], r["path"])
+        finally:
+            st.close()
+        for j in range(self.tree.topLevelItemCount()):
+            top = self.tree.topLevelItem(j)
+            for k in range(top.childCount()):
+                ch = top.child(k)
+                if ch.data(0, Qt.ItemDataRole.UserRole) == i:
+                    ch.setCheckState(0, Qt.CheckState.Unchecked)
+                    ch.setDisabled(True)
+                    ch.setText(0, ch.text(0) + "  — " + tr("이대로 둠"))
+        self.kept = getattr(self, "kept", 0) + 1
+        return True
 
     def _planned(self, rows, people, err):
         self.busy = False
@@ -330,10 +371,14 @@ class GSyncDialog(QDialog):
                     txt += "  — " + tr("충돌 — 두 PC 에서 바뀜, 받으면 새 사진으로 더함")
                 if r.get("recrop"):                               # 얼굴 잘라 다시 올림(261128-30)
                     txt += "  — " + tr("얼굴 잘라 다시")
+                elif r.get("why") in PHOTO_WHY and not r.get("new"):   # 왜 올리려는지(261129-27)
+                    txt += "  — " + tr(PHOTO_WHY[r["why"]])
                 if r.get("new"):                                  # 새 연락처와 같은 [적용] 에서(261120-70)
                     txt += "  — " + tr("새 연락처와 함께")
                 if r.get("retry"):                                # 지난번 못 올림(§5.29 '못 올렸을 때')
                     txt += "  — " + tr("지난번 못 올림")
+                if r.get("last_why") in LAST_WHY:                 # 지난 실패 까닭(한 번이라도, 261129-27)
+                    txt += "  — " + tr("지난번 실패: {why}").format(why=tr(LAST_WHY[r["last_why"]]))
                 it = QTreeWidgetItem([txt])
                 it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 it.setCheckState(0, Qt.CheckState.Checked if G.row_default(r) else Qt.CheckState.Unchecked)

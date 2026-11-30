@@ -467,12 +467,19 @@ class SignDraftMixin:
             return
         if mv.current_file() and str(mv.current_file()) != cur:
             return
+        # 261130-10(보안 SOT §3.10): [저장하고 서명] 은 본문 문서를 다시 연다 — 닫힌 문서를 쓰면 `document closed` 로 멈췄다
+        if getattr(mv, "_doc", None) is None:
+            return
+        doc = mv._doc.doc
         others = sign_core.doc_is_signed(doc)
+        bake = self._sign_deco_has(cur)          # 꾸밈·사진·하이퍼링크를 서명 파일에 굽는다(§3.12)
         # 261031-1: 자리를 놓을 때 연 열쇠가 없으면(앱을 다시 켰다 등) 여기서 한 번 확인 — 그림만 자리도(사용자 결정)
         if not self._sign_unlock():
             return
         if not signs:
             text = tr("그림 {n}개를 넣은 새 파일을 만듭니다(전자서명은 넣지 않습니다). 원본은 그대로입니다.").format(n=len(images))
+            if bake:
+                text += "\n" + tr("꾸밈·사진·하이퍼링크를 서명 파일에 구워 넣습니다(원본은 그대로).")
             if others:
                 text += "\n" + tr("이 문서의 기존 전자서명은 그림을 넣은 새 파일에서 '서명 후 변경됨' 이 됩니다.")
             if QMessageBox.question(self, tr("그림만 넣기"), text) != QMessageBox.StandardButton.Yes:
@@ -497,6 +504,12 @@ class SignDraftMixin:
                     summary += " · " + tr("서명할 사람: {names}").format(names=", ".join(f.signer_names))
                 if f.lock:
                     summary += " · " + tr("서명하면 문서의 모든 칸이 잠깁니다")
+        if bake and level:
+            summary += "\n" + tr("작성자가 인증한 문서라 꾸밈·사진·하이퍼링크는 서명 파일에 넣지 않습니다.")
+        elif bake:
+            summary += "\n" + tr("꾸밈·사진·하이퍼링크를 서명 파일에 구워 넣습니다(원본은 그대로).")
+            if others:
+                summary += "\n" + tr("이 문서의 기존 전자서명은 꾸밈을 구운 새 파일에서 '서명 후 변경됨' 이 됩니다.")
         out = sign_drafts.out_of(cur) or sign_drafts.default_out(cur)
         first = signs[0]
         x0, y0, x1, y1 = first["rect"]
@@ -588,11 +601,24 @@ class SignDraftMixin:
             QMessageBox.information(self, tr("그림만 넣기"), tr("서명 그림이 없는 그림만 자리가 있습니다 — 자리 우클릭 '디지털 ID ▸ 디지털 ID 관리' 에서 넣은 뒤 다시 확정하세요."))
             return "fail"
         tmps = []
+        # 261130-10(§3.12, 사용자 결정 '평탄화해 서명'): 꾸밈·사진·하이퍼링크를 바탕 사본에 쪽 내용으로 굽고 그 판에 서명 —
+        #   서명 파일은 새 파일이라 옆 파일 꾸밈이 없고 PolyPDF 화면은 'PolyPDF' 레이어를 꺼, 꾸밈이 사라져 보였다.
+        #   인증 문서에는 굽지 않는다(허용 변경이 아니다 — §3.11 과 같다).
+        baked = ""
+        if not sign_core.doc_certify_level(doc):
+            try:
+                baked = self._sign_bake_deco(cur, doc_pw)
+            except Exception as e:               # noqa: BLE001
+                QMessageBox.warning(self, tr("서명"), tr("꾸밈을 서명 파일에 굽지 못해 서명하지 않았습니다: {e}").format(
+                    e=getattr(e, "detail", "") or type(e).__name__))
+                return "fail"
+            if baked:
+                tmps.append(baked)
 
         def _job():
             with open(cur, "rb") as fh:
                 base = fh.read()
-            src = cur
+            src = baked or cur
             if img_items:
                 t = self._sign_tmp(cur)
                 tmps.append(t)
@@ -673,6 +699,53 @@ class SignDraftMixin:
         self.status.showMessage(tr("서명했습니다: {name}").format(name=Path(final).name) if signs
                                 else tr("그림을 넣었습니다: {name}").format(name=Path(final).name), 6000)
         return "ok"
+
+    # ---- 꾸밈 굽기 — SOT §3.12 (261130-10) ---------------------------------------
+    def _sign_deco_has(self, cur: str) -> bool:
+        """원본의 옆 파일에 서명 파일로 구울 꾸밈·사진·하이퍼링크(url·pdf)가 있나 — 태그는 따라가지 않는다(§3.5)."""
+        try:
+            p = self._mirror_payload(cur)
+            return bool(p["deco"] or p["img"] or p["link"])
+        except Exception:
+            return False
+
+    def _sign_bake_deco(self, cur: str, doc_pw: str) -> str:
+        """바탕(원본 바이트)의 임시 사본에 꾸밈·사진·하이퍼링크를 **레이어 없이 쪽 내용으로** 굽고 증분 저장한 임시 파일.
+        구울 것이 없으면 ''. 'PolyPDF' 레이어·링크 사본은 먼저 지운다(두 번 그려지지 않게). 원본은 건드리지 않는다.
+        복사·열기·저장은 배경, Qt 굽기만 메인 — '저장' 사본(`_mirror_to_pdf`)과 같다(응답성 SOT §4.4)."""
+        import shutil
+        from viewer import pdf_mirror as _pm
+        payload = self._mirror_payload(cur)
+        if not (payload["deco"] or payload["img"] or payload["link"]):
+            return ""
+        t = self._sign_tmp(cur)
+        box = {}
+
+        def _open():
+            import fitz
+            shutil.copyfile(cur, t)
+            d = fitz.open(t)
+            if d.needs_pass:
+                d.authenticate(doc_pw or "")
+            box["d"] = d
+        err = self._file_op_bg(_open, tr("서명 중"))
+        if err is not None:
+            self._sign_unlink(t)
+            raise err
+        d = box["d"]
+        try:
+            _pm.remove_layer(d)
+            _pm.remove_links(d)
+            self._bake_decorations(d, cur, links=bool(payload["link"]), link_kinds=("url", "pdf"), oc=0)
+            err = self._file_op_bg(lambda: d.saveIncr(), tr("서명 중"))    # 증분 — 바탕 앞의 다른 서명은 깨지지 않는다
+            if err is not None:
+                raise err
+        except Exception:
+            d.close()
+            self._sign_unlink(t)
+            raise
+        d.close()
+        return t
 
     def _sign_error_msg(self, e) -> str:
         return {"certified": tr("작성자가 서명 뒤 변경을 금지한 문서입니다 — 서명을 더할 수 없습니다."),

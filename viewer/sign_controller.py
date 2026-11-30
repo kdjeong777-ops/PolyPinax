@@ -328,8 +328,9 @@ class SignMixin(SignDraftMixin):
             box = QMessageBox(self)
             box.setIcon(QMessageBox.Icon.Question)
             box.setWindowTitle(tr("서명"))
-            box.setText(tr("저장하지 않은 편집이나 PDF 에 아직 들어가지 않은 꾸밈·사진·하이퍼링크가 있습니다. 서명은 디스크에 있는 판에 하므로 그대로면 서명에 들어가지 않습니다."))
-            box.setInformativeText(tr("저장하면 다른 뷰어에서도 보이게 PDF 에 들어간 뒤 그 판에 서명합니다."))
+            # 261130-10(§3.12): 꾸밈·사진·하이퍼링크는 어느 답이든 서명 파일에 구워 들어간다 — 빠지는 것은 쪽·책갈피 편집
+            box.setText(tr("저장하지 않은 편집이나 PDF 에 아직 들어가지 않은 꾸밈·사진·하이퍼링크가 있습니다. 서명은 디스크에 있는 판에 하므로 그대로 서명하면 쪽·크롭·회전·책갈피 편집은 서명에 들어가지 않습니다."))
+            box.setInformativeText(tr("꾸밈·사진·하이퍼링크는 어느 쪽이든 서명 파일에 구워 들어갑니다. 저장하면 원본 PDF 에도 들어간 뒤 그 판에 서명합니다."))
             b_save = box.addButton(tr("저장하고 서명"), QMessageBox.ButtonRole.AcceptRole)
             b_go = box.addButton(tr("그대로 서명"), QMessageBox.ButtonRole.ActionRole)
             box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)

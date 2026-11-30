@@ -6448,11 +6448,11 @@ msgid "그림을 넣을 자리를 본문에서 끌어 정하세요(클릭만 하
 msgstr ""
 
 #: viewer/sign_controller.py
-msgid "저장하지 않은 편집이나 PDF 에 아직 들어가지 않은 꾸밈·사진·하이퍼링크가 있습니다. 서명은 디스크에 있는 판에 하므로 그대로면 서명에 들어가지 않습니다."
+msgid "저장하지 않은 편집이나 PDF 에 아직 들어가지 않은 꾸밈·사진·하이퍼링크가 있습니다. 서명은 디스크에 있는 판에 하므로 그대로 서명하면 쪽·크롭·회전·책갈피 편집은 서명에 들어가지 않습니다."
 msgstr ""
 
 #: viewer/sign_controller.py
-msgid "저장하면 다른 뷰어에서도 보이게 PDF 에 들어간 뒤 그 판에 서명합니다."
+msgid "꾸밈·사진·하이퍼링크는 어느 쪽이든 서명 파일에 구워 들어갑니다. 저장하면 원본 PDF 에도 들어간 뒤 그 판에 서명합니다."
 msgstr ""
 
 #: viewer/sign_controller.py
@@ -6735,6 +6735,10 @@ msgid "지우기"
 msgstr ""
 
 #: viewer/sign_draft_controller.py
+msgid "서명 중"
+msgstr ""
+
+#: viewer/sign_draft_controller.py
 msgid "_서명"
 msgstr ""
 
@@ -6775,6 +6779,10 @@ msgid "전자서명 {a}개 · 그림만 {b}개 (p.{pages})"
 msgstr ""
 
 #: viewer/sign_draft_controller.py
+msgid "작성자가 인증한 문서라 꾸밈·사진·하이퍼링크는 서명 파일에 넣지 않습니다."
+msgstr ""
+
+#: viewer/sign_draft_controller.py
 msgid "서명 그림이 없는 그림만 자리가 있습니다 — 자리 우클릭 '디지털 ID ▸ 디지털 ID 관리' 에서 넣은 뒤 다시 확정하세요."
 msgstr ""
 
@@ -6809,15 +6817,15 @@ msgid "그림 {n}개를 넣은 새 파일을 만듭니다(전자서명은 넣지
 msgstr ""
 
 #: viewer/sign_draft_controller.py
+msgid "꾸밈·사진·하이퍼링크를 서명 파일에 구워 넣습니다(원본은 그대로)."
+msgstr ""
+
+#: viewer/sign_draft_controller.py
 msgid "이 문서의 기존 전자서명은 그림을 넣은 새 파일에서 '서명 후 변경됨' 이 됩니다."
 msgstr ""
 
 #: viewer/sign_draft_controller.py
 msgid "'인증 — 변경 금지' 는 서명 하나에만 할 수 있습니다(뒤따르는 서명도 변경이 됩니다)."
-msgstr ""
-
-#: viewer/sign_draft_controller.py
-msgid "서명 중"
 msgstr ""
 
 #: viewer/sign_draft_controller.py
@@ -6862,6 +6870,10 @@ msgstr ""
 
 #: viewer/sign_draft_controller.py viewer/widgets/sign_dialogs.py
 msgid "서명하면 문서의 모든 칸이 잠깁니다"
+msgstr ""
+
+#: viewer/sign_draft_controller.py
+msgid "이 문서의 기존 전자서명은 꾸밈을 구운 새 파일에서 '서명 후 변경됨' 이 됩니다."
 msgstr ""
 
 #: viewer/sign_draft_controller.py
@@ -6936,6 +6948,11 @@ msgstr ""
 #: viewer/sign_draft_controller.py
 #, python-brace-format
 msgid "이 칸은 지정된 사람의 인증서로만 서명할 수 있습니다: {names}"
+msgstr ""
+
+#: viewer/sign_draft_controller.py
+#, python-brace-format
+msgid "꾸밈을 서명 파일에 굽지 못해 서명하지 않았습니다: {e}"
 msgstr ""
 
 #: viewer/sign_draft_controller.py

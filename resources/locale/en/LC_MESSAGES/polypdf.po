@@ -6641,13 +6641,14 @@ msgstr "Drag on the page to place the signature (a single click uses the default
 msgid "그림을 넣을 자리를 본문에서 끌어 정하세요(클릭만 하면 기본 크기)."
 msgstr "Drag on the page where the image goes (a single click uses the default size)."
 
+# | 그대로면 서명에 들어가지 않습니다."
 #: viewer/sign_controller.py
-msgid "저장하지 않은 편집이나 PDF 에 아직 들어가지 않은 꾸밈·사진·하이퍼링크가 있습니다. 서명은 디스크에 있는 판에 하므로 그대로면 서명에 들어가지 않습니다."
-msgstr "There are unsaved edits, or annotations, photos or hyperlinks not yet in the PDF. Signing applies to the version on disk, so they will not be covered by the signature as is."
+msgid "저장하지 않은 편집이나 PDF 에 아직 들어가지 않은 꾸밈·사진·하이퍼링크가 있습니다. 서명은 디스크에 있는 판에 하므로 그대로 서명하면 쪽·크롭·회전·책갈피 편집은 서명에 들어가지 않습니다."
+msgstr "There are unsaved edits, or annotations, photos or hyperlinks not yet in the PDF. Signing applies to the version on disk, so if you sign as is, page, crop, rotation and bookmark edits will not be included."
 
 #: viewer/sign_controller.py
-msgid "저장하면 다른 뷰어에서도 보이게 PDF 에 들어간 뒤 그 판에 서명합니다."
-msgstr "Saving puts them into the PDF so other viewers show them, then signs that version."
+msgid "꾸밈·사진·하이퍼링크는 어느 쪽이든 서명 파일에 구워 들어갑니다. 저장하면 원본 PDF 에도 들어간 뒤 그 판에 서명합니다."
+msgstr "Annotations, photos and hyperlinks are flattened into the signed file either way. Saving also puts them into the original PDF and then signs that version."
 
 #: viewer/sign_controller.py
 msgid "저장하고 서명"
@@ -6931,6 +6932,10 @@ msgid "지우기"
 msgstr "Delete"
 
 #: viewer/sign_draft_controller.py
+msgid "서명 중"
+msgstr "Signing"
+
+#: viewer/sign_draft_controller.py
 msgid "_서명"
 msgstr "_signed"
 
@@ -6970,6 +6975,10 @@ msgstr "You cannot insert images into a document certified by its author (a chan
 msgid "전자서명 {a}개 · 그림만 {b}개 (p.{pages})"
 msgstr "{a} digital signature(s) · {b} image(s) only (p.{pages})"
 
+#: viewer/sign_draft_controller.py
+msgid "작성자가 인증한 문서라 꾸밈·사진·하이퍼링크는 서명 파일에 넣지 않습니다."
+msgstr "This document is certified by its author, so annotations, photos and hyperlinks are not added to the signed file."
+
 # | 확정하세요."
 #: viewer/sign_draft_controller.py
 msgid "서명 그림이 없는 그림만 자리가 있습니다 — 자리 우클릭 '디지털 ID ▸ 디지털 ID 관리' 에서 넣은 뒤 다시 확정하세요."
@@ -7006,16 +7015,16 @@ msgid "그림 {n}개를 넣은 새 파일을 만듭니다(전자서명은 넣지
 msgstr "A new file with {n} image(s) will be created (no digital signature). The original stays unchanged."
 
 #: viewer/sign_draft_controller.py
+msgid "꾸밈·사진·하이퍼링크를 서명 파일에 구워 넣습니다(원본은 그대로)."
+msgstr "Annotations, photos and hyperlinks will be flattened into the signed file (the original stays unchanged)."
+
+#: viewer/sign_draft_controller.py
 msgid "이 문서의 기존 전자서명은 그림을 넣은 새 파일에서 '서명 후 변경됨' 이 됩니다."
 msgstr "The existing digital signatures of this document will show 'changed after signing' in the new file with the images."
 
 #: viewer/sign_draft_controller.py
 msgid "'인증 — 변경 금지' 는 서명 하나에만 할 수 있습니다(뒤따르는 서명도 변경이 됩니다)."
 msgstr "'Certify — no changes' can only be used for one signature (each following signature would also be a change)."
-
-#: viewer/sign_draft_controller.py
-msgid "서명 중"
-msgstr "Signing"
 
 #: viewer/sign_draft_controller.py
 msgid "작성자가 인증한 문서입니다 — 새 서명 칸을 더하면 인증이 허용하지 않은 변경이 됩니다. 문서에 빈 서명 칸이 있으면 그 칸에만 서명할 수 있습니다."
@@ -7060,6 +7069,10 @@ msgstr "Signature places restored — after your changes, [Confirm Signatures] r
 #: viewer/sign_draft_controller.py viewer/widgets/sign_dialogs.py
 msgid "서명하면 문서의 모든 칸이 잠깁니다"
 msgstr "Signing locks all fields in the document"
+
+#: viewer/sign_draft_controller.py
+msgid "이 문서의 기존 전자서명은 꾸밈을 구운 새 파일에서 '서명 후 변경됨' 이 됩니다."
+msgstr "The existing digital signatures of this document will show 'changed after signing' in the new file with the flattened annotations."
 
 #: viewer/sign_draft_controller.py
 msgid "이 디지털 ID 를 열지 않았습니다. 서명을 다시 시작하세요."
@@ -7136,6 +7149,11 @@ msgstr "Signer: {names}"
 #, python-brace-format
 msgid "이 칸은 지정된 사람의 인증서로만 서명할 수 있습니다: {names}"
 msgstr "This field can be signed only with the certificate of the designated person: {names}"
+
+#: viewer/sign_draft_controller.py
+#, python-brace-format
+msgid "꾸밈을 서명 파일에 굽지 못해 서명하지 않았습니다: {e}"
+msgstr "Could not flatten the annotations into the signed file, so it was not signed: {e}"
 
 #: viewer/sign_draft_controller.py
 #, python-brace-format

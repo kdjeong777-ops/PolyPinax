@@ -243,9 +243,13 @@ class ProbeWorker(QObject):
 import threading as _threading
 from collections import OrderedDict as _OrderedDict
 
+import time as _time
+
 WARM_KEEP = 256                       # 261108-22: 데운 파일 기억 개수(경로·크기·시각)
+WARM_FRESH_S = 5.0                    # 261130-6(응답성 SOT §4.9): 따뜻함은 이만큼만 믿는다 — 30초 전에 연 파일도 메인 fitz.open 1.08초(soak4)
+_clock = _time.monotonic              # 검사가 가짜 시계로 바꿔 끼운다
 _warm_lock = _threading.Lock()
-_warm_keys: "_OrderedDict[tuple, bool]" = _OrderedDict()
+_warm_keys: "_OrderedDict[tuple, float]" = _OrderedDict()   # 키 → 데우거나 연 때(_clock)
 
 
 def _warm_key(path):
@@ -255,37 +259,41 @@ def _warm_key(path):
 
 
 def note_warm(path) -> None:
-    """261108-22(응답성 SOT §4.9): 이 프로세스가 이 파일(지금 크기·시각)을 **이미 한 번 열었다** — 백신 검사를 치렀다."""
+    """261108-22(응답성 SOT §4.9): 이 프로세스가 이 파일(지금 크기·시각)을 **방금** 데우거나 열었다 — 백신 검사를 치렀다."""
     try:
         k = _warm_key(path)
     except OSError:
         return
     with _warm_lock:
-        _warm_keys[k] = True
+        _warm_keys[k] = _clock()
         _warm_keys.move_to_end(k)
         while len(_warm_keys) > WARM_KEEP:
             _warm_keys.popitem(last=False)
 
 
 def is_warm(path) -> bool:
-    """261108-22: `note_warm` 뒤로 바뀌지 않은 파일이면 True — 메인이 열어도 백신을 기다리지 않는다(약 20ms)."""
+    """261108-22: `note_warm` 뒤로 바뀌지 않은 파일이면 True — 메인이 열어도 백신을 기다리지 않는다(약 20ms).
+    261130-6: `WARM_FRESH_S` 안에 적은 것만 — '한 번 열었다' 는 디스크 캐시·백신 판정을 보장하지 않는다(soak4 1.08초)."""
     try:
         k = _warm_key(path)
     except OSError:
         return True                   # 없는 파일 — 데울 것이 없다(여는 쪽이 종전대로 실패를 알린다)
     with _warm_lock:
-        return k in _warm_keys
+        t = _warm_keys.get(k)
+    return t is not None and _clock() - t <= WARM_FRESH_S
 
 
 WARM_LIMIT = 8 * 1024 * 1024          # 261108-22: 열기 전 데우기는 앞 8MB 까지 — 검사는 여는 순간(CreateFile)에 치르고,
                                       #   232MB 를 다 읽고 나서야 열면 고른 뒤 첫 쪽이 오히려 늦다(저장 뒤 훑기는 끝까지)
+WARM_TAIL = 4 * 1024 * 1024           # 261130-6: 한도를 넘는 파일은 뒤 4MB 도 — fitz.open 은 파일 끝의 trailer·xref 부터 읽는다
 
 
 def warm_read(path: str, chunk: int = 4 * 1024 * 1024, limit: Optional[int] = None) -> bool:
     """261102-4·261108-22(응답성 SOT §6·§4.9): 파일을 파이썬 `read()` 로 한 번 훑는다(내용은 버린다) — **배경 스레드에서** 부른다.
     백신의 첫 열기 검사를 여기서 치르게 해, 뒤의 `fitz.open` 이 GIL 을 쥔 채 기다리지 않게 한다
     (PyMuPDF 는 디스크·검사를 기다리는 동안에도 GIL 을 놓지 않는다 — **배경 스레드의** `fitz.open` 도 메인을 세운다,
-    파이썬 `open`·`read` 는 GIL 을 놓는다). 다 읽으면 `note_warm`."""
+    파이썬 `open`·`read` 는 GIL 을 놓는다). 다 읽으면 `note_warm`.
+    `limit` 을 넘는 파일은 뒤 `WARM_TAIL` 도 읽는다(261130-6 — trailer·xref)."""
     try:
         got = 0
         with open(path, "rb", buffering=0) as f:
@@ -295,6 +303,11 @@ def warm_read(path: str, chunk: int = 4 * 1024 * 1024, limit: Optional[int] = No
                     break
                 got += len(b)
                 if limit is not None and got >= limit:
+                    end = f.seek(0, 2)
+                    if end > got:
+                        f.seek(max(got, end - WARM_TAIL))
+                        while f.read(chunk):
+                            pass
                     break
     except OSError:
         return False

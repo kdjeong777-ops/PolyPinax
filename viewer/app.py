@@ -9019,7 +9019,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
     def _load_main(self, item: HistoryItem, then=None, sync: bool = False):
         """메인 뷰어(활성 창)에 항목 로드 — 열기 길 하나(파일 열기·최근·끌어 놓기·명령줄·책갈피·저장 뒤 다시 열기).
 
-        261108-22(응답성 SOT §4.9): **처음 보는 PDF** 는 메인에서 바로 열지 않는다 — 백신이 막 보게 된 파일을 검사하는
+        261108-22(응답성 SOT §4.9): **처음 보는 PDF** 는 메인에서 바로 열지 않는다 — 261130-6: '처음 보는' = 방금(`WARM_FRESH_S`)
+        데우거나 연 것이 아닌 것(한 번 연 파일도 30초 뒤 메인 `fitz.open` 1.08초 — soak4). 백신이 막 보게 된 파일을 검사하는
         동안 `fitz.open` 이 GIL 을 쥔 채 1초 넘게 선다(beta.8 설치본 T1 1.72초). 배경에서 파이썬 `read` 로 한 번 훑어(데우기)
         검사를 먼저 치르고, 끝나면 **그 창에** 종전대로 연다(`_load_main_now`). 그동안 창·책갈피창은 그대로 움직이고
         본문은 '여는 중'(빈 창이면 안내 글, 앞 문서가 있으면 그대로 둔다). 그 사이 같은 창에 다른 것을 열면 앞 것은 버린다.
@@ -9142,9 +9143,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             else:
                 self._quick_end()
             if path.suffix.lower() == ".pdf":
-                ok = self.main_view.load_document(
-                    path, page_index=item.page_index or 0, query=item.query
-                )
+                try:
+                    ok = self.main_view.load_document(
+                        path, page_index=item.page_index or 0, query=item.query
+                    )
+                except Exception:                # 261130-6(응답성 SOT §4.9): 손상·PDF 아닌 파일 — 데운 뒤 슬롯에서 열므로 예외를 내보내지 않고 앞 문서 유지
+                    self.status.showMessage(tr("PDF 를 열 수 없습니다: {name}").format(name=path.name), 6000)
+                    return
                 if ok is False:                  # 260611-64: 암호 입력 취소 → 기존 화면 유지
                     self.status.showMessage(tr("암호 입력이 취소되었습니다."), 2500)
                     return
@@ -12247,6 +12252,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                         QMessageBox.warning(self, tr("업그레이드"),
                                             tr("업그레이드 시작에 실패했습니다. 그냥 종료합니다."))
             # "quit" → 그냥 종료(업그레이드 안 함)
+
+        # 261130-6(응답성 SOT §4.9): 닫기로 정해졌다 — 데우는 중인 본문 열기는 낡은 것으로(닫히는 창에 문서를 열지 않는다)
+        try:
+            for _p in (0, 1):
+                self.__dict__.setdefault("_cold_tok", [0, 0])[_p] += 1
+            self.__dict__.get("_cold_pending", {}).clear()
+        except Exception:
+            pass
 
         # 260628(발표 SOT §9): ★ 종료 전 **녹화 안전 종료**. 이 처리가 없으면 발표 녹화 중
         #   앱을 닫았을 때 ffmpeg 가 'q'(정상 종료 신호)를 받지 못해 **MP4 moov 가 기록되지

@@ -3424,6 +3424,11 @@ msgstr ""
 
 #: viewer/app.py
 #, python-brace-format
+msgid "PDF 를 열 수 없습니다: {name}"
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
 msgid "{p}쪽({r})"
 msgstr ""
 

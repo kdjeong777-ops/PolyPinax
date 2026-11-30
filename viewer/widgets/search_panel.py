@@ -94,13 +94,17 @@ class SearchBar(QWidget):
         # 261128-10(디자인 SOT §4.8 ②, 사용자 결정 '안 1 파란 가는 꺾쇠'): 법령 창 ∧∨ 와 같은 파란 꺾쇠 ‹ › — 종전 글리프 ◀▶
         self.btn_prev = QPushButton()
         self.btn_prev.setFixedWidth(28)
-        self.btn_prev.setToolTip(tr("이전 매치 (Shift+F3)"))
+        # 261201-1(디자인 SOT §2.9.2 '단추 툴팁의 키'): 키는 글이 아니라 툴팁 끝 키캡 — 설정에서 바꾸면 따라간다
+        from viewer.widgets import key_hints as _kh
+        self.btn_prev.setToolTip(tr("이전 매치"))
+        _kh.bind(self.btn_prev, "prev_match")
         self.btn_prev.clicked.connect(self.prevMatch.emit)
         layout.addWidget(self.btn_prev)
 
         self.btn_next = QPushButton()
         self.btn_next.setFixedWidth(28)
-        self.btn_next.setToolTip(tr("다음 매치 (F3)"))
+        self.btn_next.setToolTip(tr("다음 매치"))
+        _kh.bind(self.btn_next, "next_match")
         self.btn_next.clicked.connect(self.nextMatch.emit)
         layout.addWidget(self.btn_next)
 

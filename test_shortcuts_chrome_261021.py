@@ -32,6 +32,20 @@ ALT = Qt.KeyboardModifier.AltModifier
 NOMOD = Qt.KeyboardModifier.NoModifier
 
 
+def shown_tip(w):
+    """261201-1: 툴팁 이벤트를 실제로 보내 뜬 글(키는 키캡 그림 `<img>` — 디자인 SOT §2.9.2 '단추 툴팁의 키')."""
+    from PyQt6.QtWidgets import QToolTip
+    from PyQt6.QtGui import QHelpEvent
+    from PyQt6.QtCore import QEvent, QPoint
+    got, orig = [], QToolTip.showText
+    QToolTip.showText = staticmethod(lambda *a, **k: got.append(a[1]))
+    try:
+        QApplication.sendEvent(w, QHelpEvent(QEvent.Type.ToolTip, QPoint(2, 2), w.mapToGlobal(QPoint(2, 2))))
+    finally:
+        QToolTip.showText = orig
+    return got[-1] if got else w.toolTip()
+
+
 def chk(cond, msg, extra=""):
     print(("PASS" if cond else "FAIL"), "-", msg, extra if not cond else "")
     if not cond:
@@ -184,7 +198,8 @@ try:
         chk(pt._thumb_size.width() > tw and QApplication.focusWidget() is pt.list, "H3 + 단추 — 포커스 창(썸네일)에 적용, 포커스 그대로")
         btns[1].click(); spin(0.3)
         chk(pt._thumb_size.width() == tw, "H4 0 단추 — 기본 크기")
-        chk("Ctrl++" in btns[0].toolTip(), "H5 툴팁에 지금 키", btns[0].toolTip())
+        from viewer.widgets import key_hints as _kh          # 261201-1: 키는 툴팁 끝 키캡(디자인 SOT §2.9.2)
+        chk(_kh.key_for(btns[0]) == "Ctrl++" and "<img" in shown_tip(btns[0]), "H5 툴팁에 지금 키(키캡)", btns[0].toolTip())
 
     # I — Home/End
     mw._on_bookmark_activated(str(a), 0); spin(0.8)

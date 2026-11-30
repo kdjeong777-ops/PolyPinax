@@ -175,6 +175,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.wheel_latch import WheelLatch
         self._wheel_latch = WheelLatch(self)
         QApplication.instance().installEventFilter(self._wheel_latch)
+        # 261201-1·-2(디자인 SOT §2.9.2 '단추 툴팁의 키'): 단추 툴팁 키캡·글 칸 표준 메뉴 키 칸 — 앱 필터 하나(툴팁·메뉴 Polish 만 본다)
+        from viewer.widgets import key_hints as _key_hints
+        _key_hints.install()
 
         # v1.6.2: 히스토리 패널/모델 제거
         self._current_main: Optional[HistoryItem] = None
@@ -685,7 +688,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         split_button(b)                           # ▾ 칸 메뉴 · Alt+↓/F4
         self._set_capture_icon(b)
         self._cap_btns.append(b)
-        b.setToolTip(tr("이 창 캡처 (활성 창은 Ctrl+Shift+S)") + "\n▾ " + tr("캡처 모드 · 화질 · 사용자 크기"))
+        # 261201-1(디자인 SOT §2.9.2 '단추 툴팁의 키'): 키는 글이 아니라 키캡 — 단추는 이 창, 키(capture)는 활성 창을 찍는다
+        b.setToolTip(tr("이 창 캡처 — 단축키는 활성 창") + "\n▾ " + tr("캡처 모드 · 화질 · 사용자 크기"))
+        from viewer.widgets import key_hints as _kh
+        _kh.bind(b, "capture")
         try:
             b.setFixedHeight(self._mv[idx].TOOLBAR_H)
         except Exception:
@@ -1656,6 +1662,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self.btn_clip = QPushButton(tr(" 클립보드로 복사"))
         self.btn_clip.setToolTip(tr("복사한 뒤 'Win+v'로 여러 목록을 붙여넣으세요"))
         self.btn_clip.clicked.connect(self._on_clipboard_save)
+        from viewer.widgets import key_hints as _kh
+        _kh.bind(self.btn_clip, "clipboard_save")      # 261201-1: 툴팁 끝 키캡(디자인 SOT §2.9.2)
         self.btn_clip_in = QPushButton(tr("클립보드 가져오기"))
         self.btn_clip_in.setToolTip(tr("클립보드의 그림(캡처·탐색기에서 복사한 그림 파일)을 스크린샷 목록에 넣습니다"))
         self.btn_clip_in.clicked.connect(self._on_clipboard_import)
@@ -1932,11 +1940,20 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             mb.hide()                            # 명시적으로 숨김 — 창이 떠도 보이지 않는다
         return mb
 
+    # 261201-1(디자인 SOT §2.9.2 '단추 툴팁의 키'): 탭 명령 id → 그 명령과 **같은 일**을 하는 창 단축키 id(키가 액션에 걸린 명령은 저절로 읽힌다)
+    _CMD_KEYS = {"fav.add_file": "fav_add_file", "file.save_as": "save_as", "file.print": "print",
+                 "tools.ocr": "ocr_read", "tools.settings": "settings",
+                 "view.single": "view_single", "view.split": "toggle_split", "view.text": "view_text",
+                 "view.study": "view_study", "view.search": "view_search", "view.shot": "view_shot",
+                 "view.law": "view_law", "view.kipo": "view_kipo", "view.kcsc": "view_kcsc", "view.present": "present"}
+
     def _reg_cmd(self, cid, a, short=None, tip=None):
         """261024-1(디자인 SOT §2.9): 탭 세부 줄·`모음` 에 보일 명령 — id·짧은 단추 이름·툴팁(긴 메뉴 이름)."""
         from viewer.widgets.ribbon import short_text
         a.setProperty("cmd_id", cid)
         a.setIconText(short or short_text(a.text()))
+        if cid in self._CMD_KEYS:                # 261201-1(디자인 SOT §2.9.2 '단추 툴팁의 키'): 같은 일을 하는 창 단축키 — 툴팁 키캡
+            a.setProperty("keySid", self._CMD_KEYS[cid])
         if tip:
             a.setToolTip(tip)
         elif short_text(a.text()) != a.iconText():
@@ -2722,12 +2739,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             cmb.blockSignals(False)
 
     def _refresh_zoom_tips(self) -> None:
-        """단추 툴팁 = 이름 + 지금 키(단축키 설정을 따른다)."""
+        """단추 툴팁 = 이름 + 지금 키 — 261201-1 부터 키는 툴팁이 뜰 때 키캡으로(`key_hints`, 디자인 SOT §2.9.2)."""
+        from viewer.widgets import key_hints as _kh
         names = ((tr("확대"), "zoom_in"), (tr("기본 크기"), "zoom_reset"), (tr("축소"), "zoom_out"))
         for b, (name, sid) in zip(getattr(self, "_zoom_btns", []), names):
-            k = self._sc_key(sid)
-            b.setToolTip((name + " (" + k + ")" if k else name) + "\n"
-                         + tr("포커스가 있는 창(본문·썸네일·책갈피창·텍스트 창)에 적용합니다"))
+            b.setToolTip(name + "\n" + tr("포커스가 있는 창(본문·썸네일·책갈피창·텍스트 창)에 적용합니다"))
+            _kh.bind(b, sid)
         self._refresh_shot_pdf_tip()
 
     def _refresh_shot_pdf_tip(self) -> None:
@@ -2735,9 +2752,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         b = getattr(self, "btn_save_pdf", None)
         if b is None:
             return
-        name = tr("스크린샷 전체를 PDF로")
-        k = self._sc_key("save_shots_pdf")
-        b.setToolTip(name + " (" + k + ")" if k else name)
+        from viewer.widgets import key_hints as _kh          # 261201-1: 키는 툴팁 끝 키캡(디자인 SOT §2.9.2)
+        b.setToolTip(tr("스크린샷 전체를 PDF로"))
+        _kh.bind(b, "save_shots_pdf")
 
     # 261107-14(마스터 §14.10) 기본 PDF 앱 — 261114-7 부터 사진과 한 함수 `PhotoMixin._register_default_apps`(사진 보기 SOT §4.45)
 
@@ -6929,7 +6946,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         menu.group("copy")
         add("copy_page", tr("복사"))                         # 개체를 고르지 않았을 때 = 지금 쪽(사용자 결정)
         add("shot", _pl(tr('스크린샷으로 복사 (p.{page})'), tr("스크린샷으로 복사 (붙여넣은 쪽)")), can_copy)
-        add("copy_text", tr("텍스트 복사"), can_copy)          # 선택 블럭(없으면 페이지)
+        # 261201-2(디자인 SOT §2.9.2): 본문 Ctrl+C 와 같은 `copy_selection`(고른 꾸밈이 있으면 이 메뉴가 아니라 꾸밈 메뉴가 뜬다)
+        add("copy_text", self._kt(tr("텍스트 복사"), "Ctrl+C"), can_copy)          # 선택 블럭(없으면 페이지)
         add("sel_text", tr("블럭설정 후 텍스트 복사"), can_copy)
         deco_at = None
         if edit:
@@ -6938,7 +6956,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             deco_at = self.main_view.deco_point_at(global_pos)
             can_deco = kind == "deco" and self.main_view.can_paste_decorations() and deco_at is not None
             n_pages = len(self._thumb_clip["pages"]) if self._thumb_clip else 0
-            add("paste", tr("붙여넣기"), can_deco or n_pages > 0)
+            # 261201-2: 본문 Ctrl+V 는 꾸밈(또는 그림)만 붙인다 — 쪽을 붙일 때는 키를 보이지 않는다(디자인 SOT §2.9.2)
+            add("paste", self._kt(tr("붙여넣기"), "Ctrl+V") if can_deco else tr("붙여넣기"), can_deco or n_pages > 0)
             A["paste"].setData("deco" if can_deco else "pages")
             self._ctx_paste_items(menu, A)
         menu.group("shape")
@@ -7069,13 +7088,15 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         else:
             a.triggered.connect(lambda _=False: [mv.add_image_from_file(f) for f in self._shot_image_paths()])
         # 260611-73 → 261107-2(디자인 SOT §2.9.8 의 3): 나눈 항목 — 글자 = 지금 모양으로 즉시, ▸ = 모양 골라 바로
+        # 261201-2(디자인 SOT §2.9.2): 마지막에 복사한 것이 그림이면 본문 Ctrl+V 와 같은 `paste_image_from_clipboard`
         self._add_insert_split(
             menu, tr("클립보드 붙여넣기"),
             lambda: getattr(self, "_ins_paste_shape", None) or getattr(mv, "_img_shape", "rect") or "rect",
             lambda k: setattr(self, "_ins_paste_shape", k),
             lambda: (setattr(self.main_view, "_img_shape",
                              getattr(self, "_ins_paste_shape", None) or getattr(self.main_view, "_img_shape", "rect") or "rect"),
-                     self._paste_clipboard_on_page()))
+                     self._paste_clipboard_on_page()),
+            shortcut="Ctrl+V" if self._clipboard_kind() == "image" else "")
         self._add_insert_split(
             menu, tr("사진 붙여넣기"),
             lambda: getattr(self, "_ins_file_shape", None) or getattr(mv, "_img_shape", "rect") or "rect",
@@ -7358,7 +7379,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         elif a_cfg is not None and chosen is a_cfg:
             self._open_line_text_settings(tab="text" if kind in ("text", "leader") else "line")
 
-    def _add_insert_split(self, menu, text, get_shape, set_shape, do_insert):
+    def _add_insert_split(self, menu, text, get_shape, set_shape, do_insert, shortcut: str = ""):
         """붙여넣기 나눈 항목(260611-73 → 261107-2, 디자인 SOT §2.9.8 의 3) — 글자(클릭·Enter) = 지금 모양으로 즉시 붙이기,
         ▸(→·마우스 올림) = 모양(사각형·둥근 사각형·원형)을 골라 **그 모양으로 바로** 붙이기. 줄 아이콘은 지금 모양.
         get_shape()->key, set_shape(key), do_insert() 를 콜백으로 받는다. 붙이기는 메뉴가 닫힌 뒤(파일 대화상자 등)."""
@@ -7376,7 +7397,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             a.setChecked(key == cur)
             grp.addAction(a)
             a.triggered.connect(lambda _=False, k=key: (set_shape(k), QTimer.singleShot(0, do_insert)))
-        wa = menu.add_split(text, sub, a_now, icon=self._shape_icon(cur))
+        wa = menu.add_split(text, sub, a_now, key=shortcut, icon=self._shape_icon(cur))
         wa.setToolTip(tr('{text} — 누르면 지금 모양으로 붙입니다(모양은 ▸ 에서 골라 바로 붙임)').format(text=text))
         wa.setProperty("ctx_paste_split", True)
         return wa

@@ -18405,3 +18405,11 @@ msgctxt "installer"
 msgid "사용 안내 (API 키)"
 msgstr ""
 
+#: viewer/app.py
+msgid "이 창 캡처 — 단축키는 활성 창"
+msgstr ""
+
+#: viewer/widgets/main_view.py
+#, python-brace-format
+msgid "선 {n} 선택"
+msgstr ""

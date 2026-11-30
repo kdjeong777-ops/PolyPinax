@@ -13,11 +13,11 @@ from __future__ import annotations
 
 import re
 
-from PyQt6.QtCore import QEvent, QObject, QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QKeySequence, QPainter
+from PyQt6.QtCore import QEvent, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
                              QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QStackedWidget,
-                             QToolBar, QToolButton, QToolTip, QTreeWidget, QTreeWidgetItem,
+                             QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem,
                              QVBoxLayout, QWidget)
 
 from viewer.i18n import tr
@@ -102,27 +102,8 @@ class _SideBox(QWidget):
         return sh
 
 
-class _TipFilter(QObject):
-    """세부 줄 단추 툴팁 = 액션 툴팁 + 지금 단축키(디자인 SOT §2.9.2)."""
-
-    def eventFilter(self, obj, ev):
-        if ev.type() == QEvent.Type.ToolTip and isinstance(obj, QToolButton):
-            a = obj.defaultAction()
-            if a is not None:
-                tip = a.toolTip() or a.iconText()
-                key = a.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
-                if not key and "\t" in a.text():
-                    key = a.text().split("\t", 1)[1].strip()
-                if key and key not in tip:
-                    # 261107-4(디자인 SOT §2.9.2): 키는 키캡 그림 — 메뉴 단축키 칸과 같은 그리기(`keycaps`)
-                    import html as _html
-                    from viewer.widgets.keycaps import keycap_html
-                    pal = obj.palette()
-                    img = keycap_html(key, obj.font(), pal.color(pal.ColorRole.ToolTipText))
-                    tip = ("<span>%s</span>&nbsp;&nbsp;%s" % (_html.escape(tip), img)) if img else f"{tip} ({key})"
-                QToolTip.showText(ev.globalPos(), tip, obj)
-                return True
-        return False
+# 세부 줄 단추 툴팁의 키(디자인 SOT §2.9.2)는 261201-1 부터 앱 필터 한 곳 `key_hints` — 종전 이 파일의 `_TipFilter` 는 뺐다
+#   (액션 `keySid`·`shortcut()`·메뉴 글 `\t` 칸을 읽고, 툴팁에 `\t` 글이 새지 않게 뗀다).
 
 
 def gray_pixmap(pm, dark: bool):
@@ -202,7 +183,6 @@ class RibbonRow(QToolBar):
         self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.dark = False
         self.use_short = False           # 261031-13(§2.9.7): 이 줄에서는 액션의 `ribbonShort` 를 단추 글로(파일·도구 탭)
-        self._tips = _TipFilter(self)
 
     def _spacer(self) -> QWidget:
         w = QWidget(self)
@@ -248,7 +228,6 @@ class RibbonRow(QToolBar):
                 w.setProperty("ribbonDrop", a.menu() is not None)
                 w.style().unpolish(w)
                 w.style().polish(w)
-                w.installEventFilter(self._tips)
             a.changed.connect(self._sync_seps)
             self._watched.append(a)
             added = True

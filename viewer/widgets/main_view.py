@@ -866,31 +866,6 @@ class _MainDrawOverlay(QWidget):
         super().leaveEvent(e)
 
 
-class _KeyTipFilter(QObject):
-    """261107-36(디자인 SOT §2.9.2): 단추 툴팁 = 이름 + 지금 키 키캡. 키는 보일 때마다 창의 단축키 설정(`_sc_key`)에서 읽는다
-    (단축키 창에서 바꾼 키·테마 색을 따른다 — 사진 모드 토글 단추와 같은 방식). 창에 단축키가 없으면 이름만."""
-
-    def __init__(self, sid, parent):
-        super().__init__(parent)
-        self._sid = sid
-
-    def eventFilter(self, obj, ev):
-        if ev.type() != QEvent.Type.ToolTip:
-            return False
-        from PyQt6.QtWidgets import QToolTip
-        tip = obj.toolTip()
-        w = obj.window()
-        key = w._sc_key(self._sid) if hasattr(w, "_sc_key") else ""
-        if key:
-            import html as _html
-            from viewer.widgets.keycaps import keycap_html
-            pal = obj.palette()
-            img = keycap_html(key, obj.font(), pal.color(pal.ColorRole.ToolTipText))
-            tip = ("<span>%s</span>&nbsp;&nbsp;%s" % (_html.escape(tip), img)) if img else f"{tip} ({key})"
-        QToolTip.showText(ev.globalPos(), tip, obj)
-        return True
-
-
 class _DblTool(QToolButton):
     """260611-71/80: 단일 클릭=토글(singleClick) / 더블 클릭=종류 변경(doubleClick).
 
@@ -1984,6 +1959,8 @@ class MainView(QWidget):
         self.btn_crop.setIcon(_ti("crop", size=16))
         self.btn_crop.setToolTip(tr("쪽 크롭 — 가로긴·세로긴 쪽 스타일로 여백을 잘라 PDF 에 저장"))
         self.btn_crop.clicked.connect(self.cropRequested.emit)
+        from viewer.widgets import key_hints as _kh
+        _kh.bind(self.btn_crop, "crop")             # 261201-1: Ctrl+Shift+X 와 같은 크롭 창(본문 포커스)
         # 261010-22(보안 SOT §3, 사용자 지시): 전자서명 단추 — 도구 메뉴 '서명...' 과 같은 일. 자리는 261128-12 부터 이미지 넣기 오른쪽
         self.btn_sign = QPushButton(); self.btn_sign.setFixedSize(28, H)
         self.btn_sign.setIcon(_ti("sign", size=16))
@@ -2014,7 +1991,9 @@ class MainView(QWidget):
         self._draw_pan_btn.setCheckable(True)
         self._draw_pan_btn.setIcon(_ti("hand", size=16))
         self._draw_pan_btn.setToolTip(tr("손바닥 — 끌어서 화면 이동"))
-        self._draw_pan_btn.installEventFilter(_KeyTipFilter("draw_pan", self._draw_pan_btn))
+        # 261107-36 → 261201-1(디자인 SOT §2.9.2 '단추 툴팁의 키'): 툴팁 끝 지금 키 키캡 — 앱 필터 한 곳(`key_hints`)
+        from viewer.widgets import key_hints as _kh
+        _kh.bind(self._draw_pan_btn, "draw_pan")
         self._draw_pan_btn.clicked.connect(self._on_draw_pan)
         bar.addWidget(self._draw_pan_btn)
         # 260609-22(J3): 편집모드 전용 선긋기 도구 모음
@@ -4042,8 +4021,12 @@ class MainView(QWidget):
         # 260611-1: 펜 1~5, 각 버튼 배경을 펜 색·투명도로 채움
         #   (_build_ui 가 _draw_pens 초기화보다 먼저 호출되므로 모듈 상수로 개수 결정)
         self._draw_pen_btns = []
+        # 261201-1(디자인 SOT §2.9.2 '단추 툴팁의 키'): 키가 있는 단추는 툴팁 끝 키캡 — 키는 단축키 설정 id 로(`key_hints.bind`)
+        from viewer.widgets import key_hints as _kh
         for i in range(len(MV_DEFAULT_PENS)):
             b = QPushButton(str(i + 1)); b.setFixedSize(24, H); b.setCheckable(True)
+            b.setToolTip(tr('선 {n} 선택').format(n=i + 1))
+            _kh.bind(b, "draw_pen_%d" % (i + 1))
             b.clicked.connect(lambda _=False, k=i: self._on_draw_pen(k))
             hb.addWidget(b); self._draw_pen_btns.append(b)
         # 260611-2: 선 종류 3단계 순환 — 0=직선(얇은) / 1=하이라이트(굵은) / 2=자유곡선
@@ -4052,6 +4035,7 @@ class MainView(QWidget):
         self._draw_mode_btn.setFixedSize(30, H)
         self._draw_mode_btn.setText(self._MODE_GLYPH[0])
         self._draw_mode_btn.setToolTip(tr("선긋기 — 클릭:선택/해제, 더블클릭:선 종류 변경"))
+        _kh.bind(self._draw_mode_btn, "draw_mode")          # Ctrl+` = 더블클릭과 같은 선 종류 바꾸기
         self._draw_mode_btn.singleClick.connect(self._toggle_line)
         self._draw_mode_btn.doubleClick.connect(self._cycle_draw_mode)
         hb.addWidget(self._draw_mode_btn)
@@ -4130,6 +4114,7 @@ class MainView(QWidget):
         for k, t in [(0, tr("지우개(얇게)")), (1, tr("지우개(두껍게)"))]:
             b = QPushButton(); b.setFixedSize(28, H); b.setCheckable(True)
             b.setToolTip(t)
+            _kh.bind(b, ("draw_erase_thin", "draw_erase_thick")[k])
             b.setIconSize(_ico_sz)                 # 261116-10: 그림 `eraser_thin`·`eraser_thick`(§4.5) — _update_draw_buttons
             b.clicked.connect(lambda _=False, kk=k: self._on_draw_erase(kk))
             hb.addWidget(b); self._draw_erase_btns.append(b)
@@ -4137,18 +4122,21 @@ class MainView(QWidget):
         # 260908-4: 빗자루 → **문서+지우개** 그림. 옆의 두 지우개와 한 벌로 읽힌다. 261116-10: 그림 `eraser_page`(§4.5).
         bclr.setIconSize(_ico_sz)
         self._draw_clear_btn = bclr
+        _kh.bind(bclr, "draw_clear")
         bclr.clicked.connect(self.clear_page_drawings)
         hb.addWidget(bclr)
         # 260611-80: 되돌리기 / 다시실행
         # 261128-10(디자인 SOT §4.8 ①): 글리프 ↶↷ → 라인 그림(테마가 바뀌면 refresh_theme_icons)
         from viewer.widgets.icons import themed_icon as _ti
         self._undo_btn = QPushButton(_ti("undo", size=16), ""); self._undo_btn.setFixedSize(28, H)
-        self._undo_btn.setToolTip(tr("되돌리기 (Ctrl+Z)"))
+        self._undo_btn.setToolTip(tr("되돌리기"))          # 261201-1: 키는 글이 아니라 키캡(설정에서 바꾸면 따라간다)
+        _kh.bind(self._undo_btn, "edit_undo")
         self._undo_btn.clicked.connect(self.undo_strokes)
         self._undo_btn.setEnabled(False)
         hb.addWidget(self._undo_btn)
         self._redo_btn = QPushButton(_ti("redo", size=16), ""); self._redo_btn.setFixedSize(28, H)
-        self._redo_btn.setToolTip(tr("다시실행 (Ctrl+Y)"))
+        self._redo_btn.setToolTip(tr("다시실행"))
+        _kh.bind(self._redo_btn, "edit_redo")
         self._redo_btn.clicked.connect(self.redo_strokes)
         self._redo_btn.setEnabled(False)
         hb.addWidget(self._redo_btn)

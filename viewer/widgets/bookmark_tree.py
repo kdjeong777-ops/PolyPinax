@@ -821,6 +821,9 @@ class BookmarkTree(QWidget):
         self.btn_refresh.setFixedWidth(30)
         self.btn_refresh.setToolTip(tr("책갈피 새로고침 (외부에서 파일이 추가/변경된 경우)"))
         self.btn_refresh.clicked.connect(self.refresh)
+        # 261201-1(디자인 SOT §2.9.2 '단추 툴팁의 키'): 같은 일을 하는 키를 툴팁 끝 키캡으로 — 앱 필터 한 곳(`key_hints`)
+        from viewer.widgets import key_hints as _kh
+        _kh.bind(self.btn_refresh, "refresh")       # Ctrl+R = 포커스 책갈피창의 이 단추
         sort_row.addWidget(self.btn_refresh)
         layout.addWidget(self._sort_row_w)
 
@@ -870,6 +873,7 @@ class BookmarkTree(QWidget):
         self.btn_save.setToolTip(tr("저장 — 책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다. 굽거나 크롭 바깥을 지우려면 '평탄화 사본'."))
         self.btn_save.clicked.connect(lambda: self._op_save())   # 261031-3: clicked(checked) 가 file_path 자리로 들어가지 않게(디자인 SOT §2.9)
         self.btn_save.setVisible(False)
+        _kh.bind(self.btn_save, "save")             # Ctrl+S = 포커스 책갈피창 저장
         edit_row.addWidget(self.btn_save)
         self._edit_row = edit_row
         # 261011-4(디자인 SOT §2.8.5): [편집][취소][저장] 은 한 줄로 잇는다(`_SlimButton(…, None)`) — Qt 기본 권장 폭(약 75px)이면 좁은 패널(185)에서
@@ -884,6 +888,7 @@ class BookmarkTree(QWidget):
         self.btn_delete = self._mk_btn(tr("삭제"),
                                        tr("선택 삭제 (책갈피=트리에서 제거 · 파일=휴지통)\nShift 를 누르고 누르면: 선택한 책갈피만 남기고 그 파일의 나머지 책갈피 삭제"),
                                        self._op_delete)
+        _kh.bind(self.btn_delete, fixed="Del")     # 책갈피창 Del = 이 단추(`_on_del_key` → `_op_delete`)
         r2.addWidget(self.btn_delete)
         self.btn_copy_to = self._mk_btn(tr("복사"), tr("선택 파일을 다른 폴더로 복사"), self._op_copy_to)
         r2.addWidget(self.btn_copy_to)               # 261128-10: 휴지통·복사 그림은 _paint_icons(종전 이모지 🗑️·📋)
@@ -893,6 +898,7 @@ class BookmarkTree(QWidget):
         self.btn_edit_single.setIconSize(QSize(BTN_ICON_PX, BTN_ICON_PX))
         self.btn_edit_single.setToolTip(tr("책갈피명 수정 (단일 편집: 제목·페이지)"))
         self.btn_edit_single.clicked.connect(self._op_edit_single)
+        _kh.bind(self.btn_edit_single, "rename_item")   # F2 = 같은 이름 변경 창(`_edit_item`)
         row1 = QWidget()
         r1 = _Flow(row1, spacing=3, center=False, justify=True)
         self.edit_ops = row1            # 편집 조작 줄 = edit_ops(편집 모드에서만 보인다)

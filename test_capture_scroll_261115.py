@@ -35,6 +35,20 @@ modal_guard.install(label=lambda: "스크롤 캡처", echo=False)   # §14.7.2 �
 fails = []
 
 
+def shown_tip(w):
+    """261201-1: 툴팁 이벤트를 실제로 보내 뜬 글(키는 키캡 그림 `<img>` — 디자인 SOT §2.9.2 '단추 툴팁의 키')."""
+    from PyQt6.QtWidgets import QToolTip
+    from PyQt6.QtGui import QHelpEvent
+    from PyQt6.QtCore import QEvent, QPoint
+    got, orig = [], QToolTip.showText
+    QToolTip.showText = staticmethod(lambda *a, **k: got.append(a[1]))
+    try:
+        QApplication.sendEvent(w, QHelpEvent(QEvent.Type.ToolTip, QPoint(2, 2), w.mapToGlobal(QPoint(2, 2))))
+    finally:
+        QToolTip.showText = orig
+    return got[-1] if got else w.toolTip()
+
+
 def chk(cond, msg, extra=""):
     print(("PASS" if cond else "FAIL"), "-", msg, extra if not cond else "")
     if not cond:
@@ -497,19 +511,22 @@ if sc is not None:
 
     # ── M. [💾 PDF 저장] 툴팁 = 지금 걸린 키(단축키 설정을 따른다, 261115-21) ──
     from PyQt6.QtGui import QKeySequence
+    from viewer.widgets import key_hints               # 261201-1: 키는 툴팁 끝 키캡 — 그 키는 툴팁 필터가 읽는 값(key_for)
     tip0 = mw.btn_save_pdf.toolTip()
     k0 = mw._sc_key("save_shots_pdf")
+    kk0 = key_hints.key_for(mw.btn_save_pdf)
+    img0 = "<img" in shown_tip(mw.btn_save_pdf)
     prefs = mw._prefs if isinstance(getattr(mw, "_prefs", None), dict) else {}
     old_sc = dict(prefs.get("shortcuts") or {})
     prefs["shortcuts"] = dict(old_sc, save_shots_pdf="Ctrl+Alt+P")
     mw._prefs = prefs
     mw._apply_shortcuts(prefs["shortcuts"])
-    tip1 = mw.btn_save_pdf.toolTip()
+    kk1 = key_hints.key_for(mw.btn_save_pdf)
     want1 = QKeySequence("Ctrl+Alt+P").toString(QKeySequence.SequenceFormat.NativeText)
     prefs["shortcuts"] = old_sc
     mw._apply_shortcuts(old_sc)
-    chk("(Ctrl+S)" not in tip0 and bool(k0) and ("(" + k0 + ")") in tip0 and ("(" + want1 + ")") in tip1,
-        "M [💾 PDF 저장] 툴팁이 지금 키를 보이고, 단축키를 바꾸면 따라간다", f"{tip0!r} → {tip1!r} (지금 키 {k0!r})")
+    chk("(Ctrl+S)" not in tip0 and bool(k0) and kk0 == k0 and img0 and kk1 == want1,
+        "M [💾 PDF 저장] 툴팁이 지금 키(키캡)를 보이고, 단축키를 바꾸면 따라간다", f"{tip0!r} {kk0!r} → {kk1!r} (지금 키 {k0!r})")
 
     # ── I. 응답성 — 상한 크기 결과의 메인 일 ─────────────────────────
     from viewer import clipboard_util, screenshot as ss

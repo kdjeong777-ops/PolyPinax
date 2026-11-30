@@ -41,32 +41,6 @@ FIT_ACTUAL = "actual"                    # 창 아래 맞춤 콤보의 '원래 �
 START_PDF = False                        # main.py 가 창을 만들기 **전에** 켠다 — 파일 인자·인쇄로 뜬 창(D1, 261104-20)
 
 
-class _ModeTipFilter(QObject):
-    """모드 토글 단추 툴팁 = '…로 바꾸기' + 누르면 될 모드의 지금 키(4.1, 261107-18) — 리본 세부 줄 툴팁과 같은 키캡(디자인 SOT §2.9.2).
-    보일 때마다 키를 읽어 단축키 창에서 바꾼 키·테마 색을 따른다."""
-
-    def __init__(self, win, parent):
-        super().__init__(parent)
-        self._win = win
-
-    def eventFilter(self, obj, ev):
-        from PyQt6.QtCore import QEvent
-        if ev.type() != QEvent.Type.ToolTip:
-            return False
-        from PyQt6.QtWidgets import QToolTip
-        w = self._win
-        tip = obj.toolTip()
-        key = w._sc_key("mode_pdf" if w._photo_mode else "mode_photo") if hasattr(w, "_sc_key") else ""
-        if key:
-            import html as _html
-            from viewer.widgets.keycaps import keycap_html
-            pal = obj.palette()
-            img = keycap_html(key, obj.font(), pal.color(pal.ColorRole.ToolTipText))
-            tip = ("<span>%s</span>&nbsp;&nbsp;%s" % (_html.escape(tip), img)) if img else f"{tip} ({key})"
-        QToolTip.showText(ev.globalPos(), tip, obj)
-        return True
-
-
 class PhotoMixin:
     def _photo_init(self):
         self._photo_mode = False
@@ -81,7 +55,9 @@ class PhotoMixin:
         b.setIconSize(QSize(MODE_ICON_PX, MODE_ICON_PX))
         b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         b.clicked.connect(self._photo_toggle)
-        b.installEventFilter(_ModeTipFilter(self, b))   # 261107-18: 툴팁 끝에 누르면 될 모드의 키캡(Alt+1·Alt+2)
+        # 261107-18 → 261201-1(디자인 SOT §2.9.2 '단추 툴팁의 키'): 툴팁 끝에 누르면 될 모드의 키캡(Alt+1·Alt+2) — 앱 필터 한 곳
+        from viewer.widgets import key_hints as _kh
+        _kh.bind(b, lambda: "mode_pdf" if self._photo_mode else "mode_photo")
         lay.addWidget(b)
         lay.addStretch(1)                         # 빈 칸은 단추 뒤에서 늘어난다 — 탭 줄 가운데는 그대로(디자인 SOT §2.9.3)
         self._photo_btn = b
@@ -2895,7 +2871,9 @@ class PhotoMixin:
                 None if one else tr("한 장을 고르면 복사합니다."))
         # 261107-16(사용자 지시): '경로 복사' 줄은 두지 않는다 — 키 Ctrl+Shift+C(key_actions)로만
         if body and one:
-            act(tr("텍스트 복사"), self._photo_copy_text, ok, tr("OCR 로 읽은 글에서 고른 블럭(없으면 사진 전체)의 글을 복사합니다."))
+            # 261201-2(디자인 SOT §2.9.2): 본문 Ctrl+C 와 같은 `copy_selection`
+            act(self._kt(tr("텍스트 복사"), "Ctrl+C"), self._photo_copy_text, ok,
+                tr("OCR 로 읽은 글에서 고른 블럭(없으면 사진 전체)의 글을 복사합니다."))
             act(tr("블럭설정 후 텍스트 복사"), self._photo_arm_text, ok)
             if edit:
                 self._ctx_paste_items(menu)                       # 꾸밈으로 붙이기(마스터 §4.7.20 과 같은 줄)

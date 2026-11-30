@@ -439,7 +439,10 @@ class TocReviewDialog(QDialog):
         a_below = menu.addAction(tr("아래에 책갈피 추가"))
         menu.addSeparator()
         n = len(self._sel_rows())
-        a_del = menu.addAction(tr("책갈피 삭제") if n <= 1 else tr('책갈피 삭제 ({n}개)').format(n=n))
+        # 261201-2(디자인 SOT §2.9.2): 표 Del 과 같은 `_del_rows` — 오른쪽 칸에 키(메뉴를 연 자리가 표라 키도 표에 일한다)
+        from PyQt6.QtGui import QKeySequence
+        a_del = menu.addAction((tr("책갈피 삭제") if n <= 1 else tr('책갈피 삭제 ({n}개)').format(n=n))
+                               + "\t" + QKeySequence(Qt.Key.Key_Delete).toString(QKeySequence.SequenceFormat.NativeText))
         a_del.setEnabled(n > 0)          # 지울 행이 있을 때만(추가는 빈 표에서도 가능)
         chosen = menu.exec(self.table.viewport().mapToGlobal(pos))
         if chosen is a_above:

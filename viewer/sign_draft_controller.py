@@ -292,7 +292,7 @@ class SignDraftMixin:
         a_copy = m.addAction(tr("다른 쪽에도 놓기"))
         a_copy.setEnabled(not d["field"])
         m.addSeparator()
-        a_del = m.addAction(tr("지우기"))
+        a_del = m.addAction(self._kt(tr("지우기"), "Del"))   # 261201-2(디자인 SOT §2.9.2): 서명 칸 Del 과 같은 `_sign_draft_remove`
         got = m.exec(gpos)
         if got is None:
             return

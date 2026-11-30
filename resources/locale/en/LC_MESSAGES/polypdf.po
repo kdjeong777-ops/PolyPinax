@@ -18846,6 +18846,15 @@ msgctxt "installer"
 msgid "사용 안내 (API 키)"
 msgstr "Getting Started"
 
+#: viewer/app.py
+msgid "이 창 캡처 — 단축키는 활성 창"
+msgstr "Capture this window — the shortcut captures the active window"
+
+#: viewer/widgets/main_view.py
+#, python-brace-format
+msgid "선 {n} 선택"
+msgstr "Select Line {n}"
+
 #~ msgid "PolyPDF_특허"
 #~ msgstr "PolyPDF_Patents"
 

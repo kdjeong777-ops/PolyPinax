@@ -1050,8 +1050,9 @@ class PageThumbs(QWidget):
             act_shot_paste.setEnabled(bool(self._edit_mode and _shots))
             # 260930-1(§4.7.11): 클립보드 **그림**을 새 쪽으로 — 쪽 붙여넣기와 다른 일이라 이름으로 가른다
             _has_img = self._clipboard_has_image()
-            act_img = menu.addAction(tr('클립보드 붙여넣기 — {w}{v}').format(w=_w, v=_v) if _has_img
-                                     else tr("클립보드 붙여넣기"))
+            # 261201-2(디자인 SOT §2.9.2): 그림이 쪽보다 나중이면 썸네일 Ctrl+V 가 이 줄과 같은 일(그림을 새 쪽으로, 같은 기준 자리)
+            act_img = menu.addAction(self._kt(tr('클립보드 붙여넣기 — {w}{v}').format(w=_w, v=_v), "Ctrl+V" if _img_last else "")
+                                     if _has_img else tr("클립보드 붙여넣기"))
             act_img.setEnabled(bool(self._edit_mode and _has_img))
         # 모양 — 새 페이지(261021-3) · 회전(260609-15 A1, 편집모드) · 크롭(261010-7, 편집 모드 무관) · 숨김(260609-14 D5) · 삭제는 묶음 끝
         menu.group("shape")

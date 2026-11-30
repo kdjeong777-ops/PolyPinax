@@ -30,6 +30,20 @@ modal_guard.install(label=lambda: "분할 단추", echo=False)   # 검사 작성
 fails = []
 
 
+def shown_tip(w):
+    """261201-1: 툴팁 이벤트를 실제로 보내 뜬 글(키는 키캡 그림 `<img>` — 디자인 SOT §2.9.2 '단추 툴팁의 키')."""
+    from PyQt6.QtWidgets import QToolTip
+    from PyQt6.QtGui import QHelpEvent
+    from PyQt6.QtCore import QEvent, QPoint
+    got, orig = [], QToolTip.showText
+    QToolTip.showText = staticmethod(lambda *a, **k: got.append(a[1]))
+    try:
+        QApplication.sendEvent(w, QHelpEvent(QEvent.Type.ToolTip, QPoint(2, 2), w.mapToGlobal(QPoint(2, 2))))
+    finally:
+        QToolTip.showText = orig
+    return got[-1] if got else w.toolTip()
+
+
 def chk(cond, msg, extra=""):
     print(("PASS" if cond else "FAIL"), "-", msg, extra if not cond else "")
     if not cond:
@@ -109,8 +123,11 @@ try:
         chk(got is not None and tr("연속") in got, f"[{i}] C F4 로 읽기 메뉴", str(got))
         chk(not caps and not reads, f"[{i}] C 메뉴 키는 실행하지 않는다", f"caps={len(caps)} reads={reads}")
         # D
-        chk(cap.toolTip().startswith(tr("이 창 캡처 (활성 창은 Ctrl+Shift+S)")) and "\n▾ " in cap.toolTip(),
-            f"[{i}] D 캡처 툴팁 두 줄", repr(cap.toolTip()))
+        # 261201-1(디자인 SOT §2.9.2 '단추 툴팁의 키'): 키는 글이 아니라 첫 줄 끝 키캡(활성 창 키 capture)
+        from viewer.widgets import key_hints as _kh
+        chk(cap.toolTip().startswith(tr("이 창 캡처 — 단축키는 활성 창")) and "\n▾ " in cap.toolTip()
+            and _kh.key_for(cap) == mw._sc_key("capture") and "<img" in shown_tip(cap),
+            f"[{i}] D 캡처 툴팁 두 줄 + 키캡", repr(cap.toolTip()))
         chk(rd.toolTip().startswith(tr("본문 읽기/정지 (머리말·표·수식·그림 제외)")) and rd.toolTip().endswith("▾ " + tr("재생 구간 / 빠르기 / 성우")),
             f"[{i}] D 읽기 툴팁 두 줄", repr(rd.toolTip()))
 

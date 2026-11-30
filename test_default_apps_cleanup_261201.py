@@ -91,6 +91,7 @@ LIVE = r"D:\Other\PolyPinax\PolyPinax.exe"             # 다른 휴대용(있음
 HERE = r"F:\Port\PolyPinax\PolyPinax.exe"              # 지금 켠 휴대용
 EXISTS = {INST.lower(), LIVE.lower(), HERE.lower()}
 exists = lambda p: str(p).lower() in EXISTS
+ANY_DRIVE = lambda p: True                                # 가짜 경로의 드라이브(E: 등)는 있다고 본다 — 실제 드라이브 판정은 A 의 261201-21 줄에서
 cmd = lambda exe: '"%s" "%%1"' % exe
 PDF_CMD = pdd.PROG_KEY + r"\shell\open\command"
 PH_KEY = r"Software\Classes\%s" % phd.PROG_ID
@@ -118,7 +119,7 @@ if need:
     r = FakeReg(); installed_hklm(r); portable_keys(r, GONE)
     r.set(H, pdd.OPEN_WITH, "Other.pdf", None, none_type=True)          # 다른 앱 값
     r.set(H, APPS("PolyPDF.exe") + r"\shell\open\command", "", cmd(GONE_OLD))
-    done = pdd.clean_dead_user_keys(r, INST, pdd.installed_for(INST, r), exists=exists)
+    done = pdd.clean_dead_user_keys(r, INST, pdd.installed_for(INST, r), exists=exists, drive_ok=ANY_DRIVE)
     chk(pdd.installed_for(INST, r), "A 설치판 판정(HKLM 이 이 exe)")
     chk(not r.has_key(H, pdd.PROG_KEY) and r.get(H, pdd.OPEN_WITH, pdd.PROG_ID) is None
         and r.get(H, pdd.REG_APPS, pdd.APP) is None and not r.has_key(H, pdd.CAPS),
@@ -132,7 +133,7 @@ if need:
 
     r = FakeReg(); portable_keys(r, GONE)
     r.set(H, APPS("PolyPDF.exe") + r"\shell\open\command", "", cmd(GONE_OLD))
-    pdd.clean_dead_user_keys(r, HERE, pdd.installed_for(HERE, r), exists=exists)
+    pdd.clean_dead_user_keys(r, HERE, pdd.installed_for(HERE, r), exists=exists, drive_ok=ANY_DRIVE)
     chk(r.get(H, PDF_CMD) == cmd(HERE) and r.get(H, PH_CMD) == cmd(HERE),
         "A 휴대용 — PDF·사진 명령을 이 exe 로 고친다", "%s %s" % (r.get(H, PDF_CMD), r.get(H, PH_CMD)))
     chk(r.get(H, APPS("PolyPinax.exe") + r"\shell\open\command") == cmd(HERE) and not r.has_key(H, APPS("PolyPDF.exe")),
@@ -140,8 +141,16 @@ if need:
 
     r = FakeReg(); installed_hklm(r); portable_keys(r, LIVE)
     before = {k: dict(v) for k, v in r.keys.items()}
-    done = pdd.clean_dead_user_keys(r, INST, True, exists=exists)
+    done = pdd.clean_dead_user_keys(r, INST, True, exists=exists, drive_ok=ANY_DRIVE)
     chk(done == [] and r.keys == before, "A 있는 exe(다른 휴대용)를 가리키는 키는 그대로", str(done))
+
+    # 261201-21: 드라이브 뿌리가 없으면(빠진 USB·끊긴 네트워크 드라이브) '없음' 으로 보지 않는다 — 실제 드라이브를 보는 기본 판정으로
+    USB = r"Z:\Port\PolyPinax\PolyPinax.exe"
+    for drv in (USB, r"\\nosuchserver261201\share\PolyPinax\PolyPinax.exe"):
+        r = FakeReg(); installed_hklm(r); portable_keys(r, drv)
+        before = {k: dict(v) for k, v in r.keys.items()}
+        done = pdd.clean_dead_user_keys(r, INST, True, exists=lambda p, d=drv: str(p).lower() in EXISTS and p != d)
+        chk(done == [] and r.keys == before, "A 드라이브 뿌리가 없는 휴대용 키는 그대로(%s)" % drv[:12], str(done))
 
     # ── C. remove_keys_into ──
     r = FakeReg(); installed_hklm(r); pdd.write_user_keys(r, INST, "PDF", "PDF")
@@ -159,6 +168,14 @@ if need:
         "C 그 폴더를 가리키는 사진 ProgID 면 사진 키 전부(끝 \\ 가 있어도)")
     chk(pdd.remove_keys_into(FakeReg(), r"C:\Program Files\PolyPinaxX") == [] and not pdd._under(INST, r"C:\Program Files\PolyPin"),
         "C 이름이 앞부분만 같은 폴더는 '안' 이 아니다")
+    # 261201-14: PDF ProgID 가 설치 폴더여도 다른 폴더(휴대용)를 가리키는 Applications\<옛·새 EXE_NAME> 은 그대로
+    r3 = FakeReg(); installed_hklm(r3); pdd.write_user_keys(r3, INST, "PDF", "PDF")
+    r3.set(H, APPS("PolyPinax.exe") + r"\shell\open\command", "", cmd(LIVE))
+    r3.set(H, APPS("PolyPDF.exe") + r"\shell\open\command", "", cmd(r"D:\Old\PolyPDF\PolyPDF.exe"))
+    done = pdd.remove_keys_into(r3, os.path.dirname(INST))
+    chk(not r3.has_key(H, pdd.PROG_KEY) and r3.get(H, APPS("PolyPinax.exe") + r"\shell\open\command") == cmd(LIVE)
+        and r3.get(H, APPS("PolyPDF.exe") + r"\shell\open\command") is not None,
+        "C PDF 키를 지워도 휴대용을 가리키는 Applications 키는 그대로(261201-14)", str(done))
 
 # ── B. 기본 앱 해제 — 실제 메뉴 항목 ──
 _frozen, _exe = getattr(sys, "frozen", None), sys.executable

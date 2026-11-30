@@ -1588,6 +1588,14 @@ class _PdfGraphicsView(QGraphicsView):
                 event.accept(); return
             if ownr.paste_image_from_clipboard():
                 event.accept(); return
+        # 261130-3(§4.6.7): 편집 모드 Ctrl+X = 고른 꾸밈 잘라내기(쓰는 글상자는 그 칸이 키를 먼저 받아 글을 자른다)
+        if (ownr is not None and getattr(ownr, "_img_edit", False)
+                and (event.modifiers() & Qt.KeyboardModifier.ControlModifier)
+                and not (event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+                and k == Qt.Key.Key_X and getattr(ownr, "_text_editor", None) is None
+                and ownr.has_deco_selection()):
+            ownr.cut_decorations()
+            event.accept(); return
         # 260611-80: 편집모드 되돌리기(Ctrl+Z) / 다시실행(Ctrl+Y, Ctrl+Shift+Z)
         if ownr is not None and getattr(ownr, "_img_edit", False) \
                 and (event.modifiers() & Qt.KeyboardModifier.ControlModifier):
@@ -5375,6 +5383,15 @@ class MainView(QWidget):
             clipboard_util.set_data({self.DECO_MIME: token.encode("ascii")})
         return len(ms) + len(mi)
 
+    def cut_decorations(self) -> int:
+        """261130-3(§4.6.7, 사용자 지시 — 한글·PPT 처럼): 고른 꾸밈을 담고 지운다. 첫 Ctrl+V 는 같은 쪽이어도 원래 자리에.
+        담기·지우기는 같은 이벤트 안이라 되돌리기 한 번(§4.6.8). 자른 개수."""
+        n = self.copy_decorations()
+        if n:
+            MainView._deco_clip["cut"] = True
+            self.delete_deco_selection()
+        return n
+
     def _deco_image(self, ms, mi):
         """고른 꾸밈만 투명 바탕에 그린 그림(화면 배율) — 꾸밈 층을 그 개체들만 남긴 채 한 번 그려 받는다. 못 그리면 None."""
         from PyQt6.QtCore import QRectF
@@ -5487,10 +5504,11 @@ class MainView(QWidget):
             return 0
         self._commit_text_editor()
         strokes, images = clip["strokes"], clip["images"]
+        fresh_cut = clip.pop("cut", False)               # 261130-3: 잘라낸 뒤 첫 붙여넣기는 원래 자리
         if at_norm is not None:
             tl = self._deco_bbox_norm(strokes, images, pr)
             dx, dy = (at_norm[0] - tl[0], at_norm[1] - tl[1]) if tl is not None else (0.0, 0.0)
-        elif clip.get("key") == (str(self.current_file() or ""), int(self._current_page)):
+        elif not fresh_cut and clip.get("key") == (str(self.current_file() or ""), int(self._current_page)):
             dx = dy = self.PASTE_STEP
             self._deco_shift_clip(clip, dx, dy)          # 다시 붙이면 또 비켜 — 담은 것도 한 칸 옮겨 둔다
         else:

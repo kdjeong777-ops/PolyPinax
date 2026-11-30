@@ -1524,6 +1524,10 @@ msgid ""
 msgstr ""
 
 #: viewer/app.py
+msgid "잘라내기"
+msgstr ""
+
+#: viewer/app.py
 msgid "선택 지시선 끝 모양"
 msgstr ""
 

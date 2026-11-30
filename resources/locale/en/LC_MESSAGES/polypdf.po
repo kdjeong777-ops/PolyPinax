@@ -1567,6 +1567,10 @@ msgstr ""
 "Click 💾 'Save' and try again."
 
 #: viewer/app.py
+msgid "잘라내기"
+msgstr "Cut"
+
+#: viewer/app.py
 msgid "선택 지시선 끝 모양"
 msgstr "Selected Callout End"
 

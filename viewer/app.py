@@ -7303,6 +7303,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         at = mv.deco_point_at(global_pos)
         menu = CtxMenu(self)
         menu.group("copy")
+        a_cut = menu.addAction(self._kt(tr("잘라내기"), "Ctrl+X"))       # 261130-3(편집 꾸밈 SOT §4.6.7): 한글·PPT 처럼 복사 앞
         a_copy = menu.addAction(self._kt(tr("복사"), "Ctrl+C"))          # 261017-1(디자인 SOT §2.9.2): 키는 오른쪽 칸
         a_paste = menu.addAction(self._kt(tr("붙여넣기"), "Ctrl+V"))
         a_paste.setEnabled(mv.can_paste_decorations() and at is not None)
@@ -7342,7 +7343,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         chosen = menu.exec(global_pos)
         if chosen is None:
             return
-        if chosen is a_copy:
+        if chosen is a_cut:
+            mv.cut_decorations()
+        elif chosen is a_copy:
             mv.copy_decorations()
         elif chosen is a_paste:
             mv.paste_decorations(at_norm=at)

@@ -7,6 +7,9 @@ C. 우클릭 '복사'·'붙여넣기' — 붙여넣기는 누른 자리에
 D. Ctrl + 끌기(실제 마우스) — 원본은 그대로, 복사본이 옮겨진다(선·글상자·사진·범위 선택)
 E. 붙인 것은 꾸밈 옆 파일(page_meta)에 남는다
 F. 책갈피창 ↻ — 편집 모드에서도 보이고, 저장 안 한 수정이 있으면 묻는다(취소면 그대로)
+G. 261130-3 Ctrl+X 잘라내기(실제 키) — 고른 것을 담고 지움·되돌리기 한 번·첫 Ctrl+V 는 원래 자리·거듭이면 비킴·
+   다른 쪽 같은 자리·쓰는 글상자는 글만 자름·우클릭 '잘라내기' 가 '복사' 바로 앞
+H. 사진 본문에서도 Ctrl+X → Ctrl+V
 """
 import os, sys, tempfile, shutil, time
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -185,6 +188,108 @@ try:
     bt.btn_refresh.click(); spin(0.1)
     chk(reloaded and not bt._dirty and bt.is_edit_mode(), "F3 '버리고 새로고침' → 다시 읽고 편집 모드는 그대로")
     bt._dirty = False
+
+    # G — 261130-3: Ctrl+X 잘라내기(실제 키) → Ctrl+V 는 원래 자리, 거듭이면 비킴, 되돌리기 한 번 = 잘라내기 전
+    mv.go_to_page(0); spin(0.3)
+    pr = mv._page_view_rect()
+    pix2 = QPixmap(40, 20); pix2.fill(QColor("green"))
+    mv._page_strokes = [dict(TB), dict(TB, rect=[0.10, 0.20, 0.40, 0.26], text="KEEP")]
+    mv._img_objects = [{"pix": pix2, "data": None, "rect": [0.6, 0.12, 0.1, 0.05], "shape": "rect", "alpha": 100, "rot": 0.0}]
+    mv._save_page_strokes(); mv._save_page_images(); spin(0.1)
+    mv._draw_kind = "select"; mv._apply_tool()
+    mv._multi_clear(); mv._stroke_selected = -1; mv._img_selected = -1
+    drag((0.05, 0.05), (0.75, 0.18))                    # 고무줄 — 글상자 COPYME + 사진(KEEP 은 밖)
+    chk(sorted(mv._multi_strokes) == [0] and sorted(mv._multi_images) == [0], "G0 고무줄로 글상자·사진을 고른다",
+        "%s %s" % (mv._multi_strokes, mv._multi_images))
+    mv.view.setFocus(); spin(0.05)
+    QTest.keyClick(mv.view, Qt.Key.Key_X, Qt.KeyboardModifier.ControlModifier); spin(0.1)
+    md = QApplication.clipboard().mimeData()
+    chk([s.get("text") for s in mv._page_strokes] == ["KEEP"] and not mv._img_objects
+        and mv._deco_clip and len(mv._deco_clip["strokes"]) == 1 and len(mv._deco_clip["images"]) == 1
+        and md.hasFormat(mv.DECO_MIME),
+        "G1 Ctrl+X → 고른 것을 담고 지운다(고르지 않은 KEEP 은 남음)",
+        "%s img=%d" % ([s.get("text") for s in mv._page_strokes], len(mv._img_objects)))
+    QTest.keyClick(mv.view, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier); spin(0.2)
+    chk(len(mv._page_strokes) == 2 and len(mv._img_objects) == 1, "G2 되돌리기 한 번 = 잘라내기 전(글상자·사진 함께)",
+        "%d %d" % (len(mv._page_strokes), len(mv._img_objects)))
+    QTest.keyClick(mv.view, Qt.Key.Key_Y, Qt.KeyboardModifier.ControlModifier); spin(0.2)
+    chk(len(mv._page_strokes) == 1 and not mv._img_objects, "G2b 다시실행 = 다시 잘린 상태")
+    mv.view.setFocus()
+    QTest.keyClick(mv.view, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier); spin(0.1)
+    cut_t = [s for s in mv._page_strokes if s.get("text") == "COPYME"]
+    chk(len(cut_t) == 1 and cut_t[0]["rect"] == TB["rect"] and len(mv._img_objects) == 1
+        and abs(mv._img_objects[0]["rect"][0] - 0.6) < 1e-6 and abs(mv._img_objects[0]["rect"][1] - 0.12) < 1e-6,
+        "G3 잘라낸 것의 첫 Ctrl+V 는 같은 쪽 원래 자리(비키지 않음)",
+        "%s %s" % ([s["rect"] for s in cut_t], [o["rect"] for o in mv._img_objects]))
+    QTest.keyClick(mv.view, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier); spin(0.1)
+    cut_t = [s for s in mv._page_strokes if s.get("text") == "COPYME"]
+    chk(len(cut_t) == 2 and abs(cut_t[1]["rect"][0] - 0.12) < 1e-6, "G4 거듭 붙이면 그때부터 2% 비킨다",
+        str([s["rect"] for s in cut_t]))
+    # 다른 쪽 — 잘라 곧바로 다른 쪽에 붙이면 같은 자리
+    mv._multi_clear(); mv._img_selected = -1; mv._stroke_selected = 0      # KEEP
+    QTest.keyClick(mv.view, Qt.Key.Key_X, Qt.KeyboardModifier.ControlModifier); spin(0.1)
+    chk(all(s.get("text") != "KEEP" for s in mv._page_strokes), "G5 단일 선택도 Ctrl+X 로 잘린다")
+    mv.go_to_page(1); spin(0.3)
+    mv.view.setFocus()
+    n1 = len(mv._page_strokes)
+    QTest.keyClick(mv.view, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier); spin(0.1)
+    chk(len(mv._page_strokes) == n1 + 1 and mv._page_strokes[-1].get("text") == "KEEP"
+        and mv._page_strokes[-1]["rect"] == [0.10, 0.20, 0.40, 0.26], "G6 다른 쪽에 붙이면 같은 자리",
+        str(mv._page_strokes[-1].get("rect")))
+    # 쓰는 글상자 — Ctrl+X 는 그 글을 자르고 꾸밈은 그대로
+    mv._draw_kind = "text"; mv._apply_tool(); spin(0.05)
+    pr = mv._page_view_rect()
+    p = mv._norm_to_view(0.30, 0.70, pr)
+    mv.eventFilter(vp, QMouseEvent(QEvent.Type.MouseButtonPress, QPointF(p), Qt.MouseButton.LeftButton,
+                                   Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+    mv.eventFilter(vp, QMouseEvent(QEvent.Type.MouseButtonRelease, QPointF(p), Qt.MouseButton.LeftButton,
+                                   Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)); spin(0.05)
+    ed = mv._text_editor
+    chk(ed is not None, "G7 준비 — 새 글상자를 쓴다")
+    if ed is not None:
+        clip_before = mv._deco_clip
+        n_s = len(mv._page_strokes)
+        QTest.keyClicks(ed, "ABCDEF"); spin(0.05)
+        ed.selectAll()
+        QTest.keyClick(ed, Qt.Key.Key_X, Qt.KeyboardModifier.ControlModifier); spin(0.1)
+        chk(ed.toPlainText() == "" and QApplication.clipboard().text() == "ABCDEF"
+            and len(mv._page_strokes) == n_s and mv._deco_clip is clip_before,
+            "G7 글상자를 쓰는 중이면 Ctrl+X 는 그 글을 자른다(꾸밈은 그대로)",
+            "%r %r" % (ed.toPlainText(), QApplication.clipboard().text()))
+        mv._commit_text_editor(); spin(0.05)
+    # 우클릭 — '잘라내기' 가 '복사' 앞, 누르면 잘린다
+    mv._draw_kind = "select"; mv._apply_tool()
+    mv._multi_clear(); mv._img_selected = -1; mv._stroke_selected = -1
+    keep_i = next(i for i, s in enumerate(mv._page_strokes) if s.get("text") == "KEEP")
+    labels.clear(); picked["t"] = "잘라내기"
+    QMenu.exec = _menu_exec
+    bb = mv._stroke_bbox_view_any(mv._page_strokes[keep_i], pr)
+    mw._on_viewer_context_menu(vp.mapToGlobal(bb.center().toPoint())); spin(0.1)
+    QMenu.exec = _orig_exec
+    chk("잘라내기" in labels and "복사" in labels and labels.index("잘라내기") + 1 == labels.index("복사"),
+        "G8 우클릭 메뉴 '잘라내기' 가 '복사' 바로 앞", str(labels[:4]))
+    chk(all(s.get("text") != "KEEP" for s in mv._page_strokes), "G9 우클릭 '잘라내기' → 그 글상자가 잘린다")
+
+    # H — 사진 본문도 같다
+    mw._confirm_edit_save = lambda switching=False: "discard"
+    mw.bookmark_tree.btn_edit.setChecked(False); spin(0.2)
+    from PIL import Image
+    Image.new("RGB", (1200, 900), (250, 250, 250)).save(folder / "사진.jpg")
+    mw._set_photo_mode(True); spin(0.5)
+    mw._on_bookmark_activated(str(folder / "사진.jpg"), 0); spin(0.8)
+    mv = mw.main_view
+    chk(getattr(mv._doc, "is_photo", False), "H 준비 — 사진 본문")
+    mw.bookmark_tree.btn_edit.setChecked(True); spin(0.3)
+    mv._page_strokes = [dict(TB, text="PHOTO")]; mv._save_page_strokes(); spin(0.05)
+    mv._draw_kind = "select"; mv._apply_tool()
+    mv._multi_clear(); mv._img_selected = -1; mv._stroke_selected = 0
+    mv.view.setFocus(); spin(0.05)
+    QTest.keyClick(mv.view, Qt.Key.Key_X, Qt.KeyboardModifier.ControlModifier); spin(0.1)
+    chk(not mv._page_strokes, "H1 사진 본문 Ctrl+X → 잘린다", str(len(mv._page_strokes)))
+    QTest.keyClick(mv.view, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier); spin(0.1)
+    chk(len(mv._page_strokes) == 1 and mv._page_strokes[0]["rect"] == TB["rect"], "H2 사진 본문 Ctrl+V → 원래 자리",
+        str([s.get("rect") for s in mv._page_strokes]))
+
     mw._confirm_close_edit = lambda: True               # 편집 중 종료 확인 창은 이 검사의 대상이 아니다
     mw.close(); spin(0.2)
 except Exception:

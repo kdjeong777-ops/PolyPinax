@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 _DARK = False
+_APP_STYLE = None        # apply_app 이 앱에 건 키캡 Fusion 스타일(261130-7 — 같은 것이 걸려 있으면 다시 걸지 않는다)
 
 
 def set_dark(on: bool) -> None:
@@ -38,16 +39,22 @@ def apply_app(mode: str, repolish: bool = False) -> bool:
     from viewer.widgets.keycaps import app_style as _keycap_style   # 261107-4(디자인 SOT §2.9.2): 메뉴 단축키 칸은 키캡 그림
     # 261115-2 덧붙임(디자인 SOT §4.1 함정): setStyle 은 위젯 목록을 복사해 둔 채 위젯마다 polish·StyleChange 를 보낸다 —
     #   그 사이 파이썬 GC 가 순환 참조로 남은 부모 없는 위젯을 지우면 끊어진 포인터를 만져 0xC0000005. 모아 지운 뒤 GC 를 멈추고 바꾼다.
-    import gc as _gc
-    _style = _keycap_style("Fusion")
-    _gc_on = _gc.isenabled()
-    _gc.collect()
-    _gc.disable()
-    try:
-        app.setStyle(_style)
-    finally:
-        if _gc_on:
-            _gc.enable()
+    # 261130-7(디자인 SOT §4.1): 스타일은 **처음 한 번만** 바꾼다 — 키캡·스크롤 화살표 스타일은 그릴 때 `is_dark()` 를 읽어
+    #   테마마다 새로 만들 까닭이 없다. 종전엔 바꿀 때마다 새 스타일 + 전체 GC + 모든 위젯 polish·StyleChange 로 한 번에
+    #   0.4초(색인 중)를 썼다. 다시 칠하는 신호는 아래 setPalette 의 PaletteChange 하나(bind_theme_refresh 도 그것을 받는다).
+    global _APP_STYLE
+    if _APP_STYLE is None or app.style() is not _APP_STYLE:
+        import gc as _gc
+        _style = _keycap_style("Fusion")
+        _gc_on = _gc.isenabled()
+        _gc.collect()
+        _gc.disable()
+        try:
+            app.setStyle(_style)
+        finally:
+            if _gc_on:
+                _gc.enable()
+        _APP_STYLE = _style
     if not dark:
         # 260618-16: Qt6.5+ 에서 시스템이 다크면 standardPalette() 가 다크를 반환 →
         #   '밝게'를 골라도 대부분 검게 보이던 문제. 라이트는 **명시적 라이트 팔레트** 강제.
@@ -102,6 +109,11 @@ def apply_app(mode: str, repolish: bool = False) -> bool:
         for r in (QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText, QPalette.ColorRole.WindowText):
             p.setColor(QPalette.ColorGroup.Disabled, r, dis)
         app.setPalette(p)
+    # 261130-7: 팔레트 바뀜(ApplicationPaletteChange → 위젯마다 PaletteChange)은 Qt 가 **미뤄 보낸다** — 종전엔 setStyle 의
+    #   StyleChange 가 이 함수 안에서 다시 칠하기를 돌렸다. 스타일을 다시 걸지 않으므로 여기서 바로 배달해, 이 함수가 끝나면
+    #   (숨은·아직 띄우지 않은 창까지) 다시 칠해져 있다는 종전 약속을 지킨다(뒤이은 `_apply_theme_widgets`·검사가 그것에 기댄다).
+    from PyQt6.QtCore import QCoreApplication as _QCA, QEvent as _QEvent
+    _QCA.sendPostedEvents(None, _QEvent.Type.ApplicationPaletteChange)
     if repolish:                                    # 260611-10 과 같은 까닭 — 팔레트만으론 일부 위젯이 옛 색으로 남는다
         for w in app.allWidgets():
             try:

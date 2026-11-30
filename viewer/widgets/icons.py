@@ -1365,7 +1365,7 @@ def themed_icon(name: str, dark: bool | None = None, size: int = 16, *,
 
 def bind_theme_refresh(widget, fn) -> None:
     """261128-6(디자인 SOT §4.3): fn() 을 지금 한 번, 그리고 widget 이 테마 바뀜(StyleChange·
-    PaletteChange — MainWindow.apply_theme 의 setStyle·setPalette)을 받을 때마다 부른다.
+    PaletteChange — theme.apply_app 의 setPalette. 스타일은 처음 한 번만 걸어 그 뒤로는 PaletteChange 만 온다, 261130-7)을 받을 때마다 부른다.
     창을 만들 때 한 번만 칠한 아이콘·스타일이 테마를 바꾼 뒤 옛 색으로 남지 않게. fn 안의
     setStyleSheet 가 다시 StyleChange 를 보내도 되풀이하지 않는다."""
     from PyQt6.QtCore import QObject, QEvent

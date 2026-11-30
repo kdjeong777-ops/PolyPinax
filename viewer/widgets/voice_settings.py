@@ -142,28 +142,37 @@ def attach(dlg, layout) -> None:
 
     g_w = QGroupBox(tr("Windows 음성 — 쓰지 않을 성우 끄기·미리 듣기"))
     vw = QVBoxLayout(g_w)
-    sapi_names = []
-    try:
-        if host is not None:
-            sapi_names = host._study_get_tts().all_voice_names()
-    except Exception:
-        sapi_names = []
-    tb_w = QTableWidget(len(sapi_names), 2)
+    sapi_names = []                                  # 채운 뒤의 성우 이름(아래 result 가 본다)
+    tb_w = QTableWidget(0, 2)
     tb_w.setObjectName("tblTtsSapiVoices")
     tb_w.setHorizontalHeaderLabels([tr("사용"), ""])
     tb_w.verticalHeader().setVisible(False)
     tb_w.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
     tb_w.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-    for i, nm in enumerate(sapi_names):
-        ck = QCheckBox(nm)
-        ck.setChecked(nm not in cur["hidden_sapi"])
-        tb_w.setCellWidget(i, 0, ck)
-        b = _play_button()
-        b.setToolTip(tr("들어 보기"))
-        b.clicked.connect(lambda _c=False, n=nm: pv.toggle(("sapi", n)))
-        tb_w.setCellWidget(i, 1, b)
-        pv.buttons[("sapi", nm)] = b
-    tb_w.setMinimumHeight(max(1, len(sapi_names)) * 26 + 30)
+    tb_w.setMinimumHeight(26 + 30)
+
+    def _fill_sapi():
+        """261201-7(디자인 SOT §2.14 '응답성'): SAPI 성우 조회(첫 회 0.2~0.3초)는 이 쪽을 처음 볼 때."""
+        try:
+            names = list(host._study_get_tts().all_voice_names()) if host is not None else []
+        except Exception:
+            names = []
+        sapi_names[:] = names
+        tb_w.setRowCount(len(names))
+        for i, nm in enumerate(names):
+            ck = QCheckBox(nm)
+            ck.setChecked(nm not in cur["hidden_sapi"])
+            tb_w.setCellWidget(i, 0, ck)
+            b = _play_button()
+            b.setToolTip(tr("들어 보기"))
+            b.clicked.connect(lambda _c=False, n=nm: pv.toggle(("sapi", n)))
+            tb_w.setCellWidget(i, 1, b)
+            pv.buttons[("sapi", nm)] = b
+        tb_w.setMinimumHeight(max(1, len(names)) * 26 + 30)
+    if hasattr(dlg, "add_lazy"):
+        dlg.add_lazy("voice", _fill_sapi, tb_w)
+    else:
+        _fill_sapi()
     vw.addWidget(tb_w)
     vw.addWidget(_small(tr(
         "끈 성우는 읽기 메뉴의 성우 목록과 언어별 기본 음성에서 빠집니다. 시스템에 설치된 음성 자체는 지우지 않습니다"

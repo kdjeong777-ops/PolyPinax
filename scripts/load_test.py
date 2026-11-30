@@ -181,15 +181,22 @@ def main():
     idx0 = indexed_count()
 
     import viewer.widgets.settings_dialog as sdm
-    orig_exec, orig_rp = sdm.SettingsDialog.exec, sdm.SettingsDialog.result_prefs
+    orig_exec = sdm.SettingsDialog.exec
 
-    def settings_ok(theme):                      # 환경설정 [확인] 실제 경로 — 창은 띄우지 않고 받아들인 것으로
-        sdm.SettingsDialog.exec = lambda self: QDialog.DialogCode.Accepted
-        sdm.SettingsDialog.result_prefs = lambda self: dict(orig_rp(self), theme=theme)
+    def settings_ok(theme):
+        """환경설정 열기 + [확인] 실제 경로 — 창은 띄우지 않고 테마 칸을 바꾼 뒤 `accept()`(누른 것과 같은 길).
+        261201-7(응답성 SOT §7.6 ①): 종전엔 exec 만 바꿔치기해 [확인] 을 누르지 않았다 — 창 만들기만 쟀고 테마도 그대로였다."""
+        def _ok(self):
+            i = self.cmb_theme.findData(theme)
+            if i >= 0:
+                self.cmb_theme.setCurrentIndex(i)
+            self.accept()
+            return QDialog.DialogCode.Accepted
+        sdm.SettingsDialog.exec = _ok
         try:
             mw.action_open_settings()
         finally:
-            sdm.SettingsDialog.exec, sdm.SettingsDialog.result_prefs = orig_exec, orig_rp
+            sdm.SettingsDialog.exec = orig_exec
 
     op("환경설정 [확인] → 다크", lambda: settings_ok("dark"))
     op("환경설정 [확인] → 밝게", lambda: settings_ok("light"))

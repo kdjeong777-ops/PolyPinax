@@ -11039,6 +11039,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if (str(self._prefs.get("language", "ko")),
                 bool(self._prefs.get("external_language_packs", False))) != _lang_before:
             self._offer_language_restart()
+        try:
+            dlg.dispose()                           # 261201-7(응답성 SOT §7.6 ②): 닫은 창을 지운다 — 쌓이면 테마 적용·메모리가 는다
+        except Exception:
+            pass
         return dlg
 
     def _settings_apply(self, new_prefs: dict) -> None:
@@ -11048,7 +11052,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         cap_before = bool((self._prefs or {}).get("capture_global", False))
         col_before = list((self._prefs or {}).get("ribbon_collection") or [])
         at_before = bool((self._prefs or {}).get("auto_tag_enabled", True))
-        self._apply_prefs(new_prefs)
+        self._apply_prefs(new_prefs, only_changed=True)   # 261201-7(응답성 SOT §7.6 ③): 바뀐 값만 화면에
         self._photo_apply_view_kind()          # 261104-2(사진 보기 SOT 4.10): 바로 적용 — 재시작 없음
         if dict(self._prefs.get("shortcuts") or {}) != sc_before or bool(self._prefs.get("capture_global")) != cap_before:
             self._apply_shortcuts(self._prefs.get("shortcuts") or {})
@@ -11087,7 +11091,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if box.clickedButton() is b_now:
             self._restart_app()            # 설정 초기화가 쓰는 재시작 — 닫기는 종료 길(저장 확인)
 
-    def _apply_prefs(self, prefs: dict):
+    def _apply_prefs(self, prefs: dict, only_changed: bool = False):
+        # 261201-7(응답성 SOT §7.6 ③): only_changed — 환경설정 [적용]·[확인] 은 바뀐 값만 화면에 적용한다
+        #   (테마 다시 칠하기·리본 모음·API 키 게이트가 [확인] 마다 0.35~0.55초). 시작·설정 초기화는 종전대로 모두.
         # v1.6.2: history 관련 키 제거. screenshot_max 만 한도로.
         # v1.6.4: SettingsDialog 가 모르는 pdf_save_* 키는 기존 self._prefs 에서 보존.
         old = dict(getattr(self, "_prefs", {}) or {})
@@ -11307,30 +11313,43 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # 260606-19: 단축키 오버라이드 보존
             "shortcuts": prefs.get("shortcuts", old.get("shortcuts", {})),
         }
+        new = self._prefs
+
+        def _chg(*keys):
+            return (not only_changed) or any(old.get(k) != new.get(k) for k in keys)
         s = self._prefs["screenshot_max"]
         self.shot_strip.set_max_items(s)
         # 즉시 반영
         try:
-            self._ribbon.set_rows_visible(self._prefs["show_panel_toolbar"])
-            self._apply_collection()
+            if _chg("show_panel_toolbar"):
+                self._ribbon.set_rows_visible(self._prefs["show_panel_toolbar"])
+            if not only_changed:                  # 환경설정 길은 `_settings_apply` 가 모음이 바뀌었을 때 한 번
+                self._apply_collection()
         except Exception:
             pass
-        self.apply_theme(self._prefs.get("theme", "auto"))
+        if _chg("theme"):
+            self.apply_theme(self._prefs.get("theme", "auto"))
         # 260609-11(C8): 페이지 내 하이퍼링크 버튼 상단 오프셋 적용
         try:
-            off = int(self._prefs.get("hyperlink_top_offset_px", 10))
-            for mv in self._mv:
-                mv.set_hyperlink_offset(off)
+            if _chg("hyperlink_top_offset_px"):
+                off = int(self._prefs.get("hyperlink_top_offset_px", 10))
+                for mv in self._mv:
+                    mv.set_hyperlink_offset(off)
         except Exception:
             pass
-        self._apply_page_flow_prefs()             # 260914-1(입력 SOT §2.9·§2.10)
+        if _chg("lite_flip", "page_flip_anim", "page_scroll_mode"):
+            self._apply_page_flow_prefs()         # 260914-1(입력 SOT §2.9·§2.10)
         try:
             self._photo_autotag_gate()            # 261122-19(태그 SOT §5.7 '끄면'): 끈 사진 자동 태그(종류·인물) 워커는 곧바로 멈춘다
         except Exception:
             pass
-        # 260621-P3: API 키 미입력 기능 게이팅
+        # 260621-P3: API 키 미입력 기능 게이팅 — 키·번역 인증·명함 폴더가 바뀌었을 때만(즐겨찾기 메뉴를 다시 만든다)
+        def _bz(d):
+            pic = d.get("picture") if isinstance(d.get("picture"), dict) else {}
+            return str(pic.get("bizcard_folder") or "").strip()
         try:
-            self._gate_api_dependent_ui(self._prefs)
+            if _chg("law_oc", "kcsc_key", "kipo_signkey", "translate_auth", "anthropic_api_key") or _bz(old) != _bz(new):
+                self._gate_api_dependent_ui(self._prefs)
         except Exception:
             pass
 

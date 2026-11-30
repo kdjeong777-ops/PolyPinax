@@ -626,6 +626,7 @@ class SettingsDialog(QDialog):
         self._prefs = dict(prefs)
         self._host = host       # 260609-17(F4): 녹화 테스트·장치 조회·저장용
         self._extra_results = []         # 해시태그 내용 등 — add_result_fn
+        self._lazy = {}                  # 261201-7: 쪽 id → [(채우기, 감쌀 위젯)] — 그 쪽을 처음 볼 때(add_lazy)
         self._hits = {}                  # 찾기로 강조한 위젯 → 원래 스타일
         self.setMinimumSize(MIN_W, MIN_H)
 
@@ -999,8 +1000,17 @@ class SettingsDialog(QDialog):
     def _build_dict(self, layout):
         """261107-17(단어장 SOT §11.1): '고급 › 사전' — 인터넷 사전 키(외부 연결 판에서 옮겨 단다) · 기본 선택 판 · 바로 실행 묶음."""
         layout.addWidget(self.adv.grp_online_dict)
-        from viewer.widgets.dict_manager_dialog import attach_settings
-        attach_settings(self, layout)
+        # 261201-7(응답성 SOT §7.6 ④): 기본 선택 판은 dict.db 를 연다(첫 회 0.6~1.3초) — 이 쪽을 처음 볼 때 채운다
+        self.dict_panel = None
+        holder = QWidget()
+        hl = QVBoxLayout(holder)
+        hl.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(holder, 1)
+
+        def _fill():
+            from viewer.widgets.dict_manager_dialog import attach_settings
+            attach_settings(self, hl)
+        self.add_lazy("dict", _fill, holder)
 
     def _build_recording(self, layout):
         self.rec = RecordingPanel(self._prefs, self, host=self._host)
@@ -1088,6 +1098,7 @@ class SettingsDialog(QDialog):
         if not pid:
             return
         self.stack.setCurrentIndex(self._page_index[pid])
+        self._ensure_page(pid)                   # 261201-7: 느린 목록은 처음 볼 때
         if pid == "external":
             self.adv.check_login_once()          # 느린 조회는 이 쪽을 처음 볼 때(응답성 SOT §5)
 
@@ -1126,6 +1137,7 @@ class SettingsDialog(QDialog):
         """설정 칸(글자를 가진 위젯) 하나가 단위 — 검색 연산자(검색창 SOT §4.2, 261117-30). `needle` 은 질의 글 또는 `Query`."""
         from viewer.query import parse
         pq = parse(needle) if isinstance(needle, str) else needle
+        self._ensure_page(pid)                   # 261201-7: 아직 안 채운 쪽도 찾는다
         content = self._scrolls[pid].widget()
         hits = []
         for w in content.findChildren(QWidget):
@@ -1179,21 +1191,71 @@ class SettingsDialog(QDialog):
                 self._scrolls[cur].ensureWidgetVisible(cur_hits[0])
 
     # ── 바뀜·저장 ────────────────────────────────────────────
-    def _connect_changes(self) -> None:
+    def _connect_changes(self, root=None) -> None:
         from PyQt6.QtWidgets import QAbstractButton
-        for w in self.stack.findChildren(QLineEdit):
+        root = root if root is not None else self.stack
+        for w in root.findChildren(QLineEdit):
             w.textChanged.connect(self.mark_changed)
-        for w in self.stack.findChildren(QAbstractButton):
+        for w in root.findChildren(QAbstractButton):
             if w.isCheckable():
                 w.toggled.connect(self.mark_changed)
-        for w in self.stack.findChildren(QComboBox):
+        for w in root.findChildren(QComboBox):
             w.currentIndexChanged.connect(self.mark_changed)
             if w.isEditable():
                 w.editTextChanged.connect(self.mark_changed)
-        for w in self.stack.findChildren(QSpinBox):
+        for w in root.findChildren(QSpinBox):
             w.valueChanged.connect(self.mark_changed)
-        for w in self.stack.findChildren(QKeySequenceEdit):
+        for w in root.findChildren(QKeySequenceEdit):
             w.keySequenceChanged.connect(self.mark_changed)
+
+    # ── 처음 볼 때 채우기 (261201-7, 디자인 SOT §2.14 '응답성') ──────────────
+    def add_lazy(self, pid: str, fill, root) -> None:
+        """쪽 `pid` 를 처음 볼 때(또는 찾을 때) `fill()` 을 부른다 — 채운 위젯은 `root` 아래에 둔다(바뀜 신호를 잇는 범위).
+        창을 다 만든 뒤에 거는 것은 그 자리에서 채운다(그 쪽을 이미 보고 있을 수 있다)."""
+        self._lazy.setdefault(pid, []).append((fill, root))
+        if hasattr(self, "_applied") and self.current_page() == pid:
+            self._ensure_page(pid)
+
+    def _ensure_page(self, pid: str) -> None:
+        todo = self._lazy.pop(pid, None)
+        if not todo:
+            return
+        base = dict(getattr(self, "_applied", None) or {})
+        n0 = len(self._extra_results)
+        for fill, root in todo:
+            try:
+                fill()
+            except Exception:
+                import traceback
+                traceback.print_exc()
+            if root is not None:
+                self._connect_changes(root)
+        if hasattr(self, "_applied"):
+            # 기준에는 채운 판의 값만 더한다 — 그 앞에 바꾼 다른 값은 그대로 '바뀜'(add_result_fn 이 기준을 통째로 다시 재므로 되돌린다)
+            for fn in self._extra_results[n0:]:
+                try:
+                    base.update(fn() or {})
+                except Exception:
+                    pass
+            self._applied = base
+            self._update_dirty()
+            self._fit_width_to_content()
+
+    def dispose(self) -> None:
+        """닫은 뒤 창을 지운다(261201-7, 응답성 SOT §7.6 ②) — 남겨 두면 열 때마다 위젯 약 850개가 메인 창 자식으로 쌓여
+        테마 적용(모든 위젯 다시 칠하기)·메모리가 늘었다. 아직 도는 배경 확인 일꾼(로그인·키·연결)은 앱에 맡겨 끝나면 스스로 지운다."""
+        from PyQt6.QtWidgets import QApplication
+        adv = getattr(self, "adv", None)
+        ws = [getattr(adv, "_ant_worker", None), getattr(adv, "_conn_worker", None)] + list(getattr(adv, "_verify_workers", None) or [])
+        app = QApplication.instance()
+        for w in ws:
+            try:
+                if w is not None and w.isRunning():
+                    w.setParent(app)
+                    w.finished.connect(w.deleteLater)
+            except RuntimeError:
+                pass
+        self.deleteLater()
 
     def mark_changed(self, *_a) -> None:
         """값이 바뀌었을 수 있다 — [적용] 을 켜고 끈다(붙인 위젯도 이 함수를 잇는다)."""

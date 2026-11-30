@@ -183,6 +183,9 @@ class RibbonRow(QToolBar):
         self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.dark = False
         self.use_short = False           # 261031-13(§2.9.7): 이 줄에서는 액션의 `ribbonShort` 를 단추 글로(파일·도구 탭)
+        # 261201-5(디자인 SOT §2.9.3 '다시 재기', 응답성 SOT §6): 액션이 몰려 바뀔 때(모드 전환·키 게이팅이 수십 개를 켜고 끔)
+        #   폭 재기(`_fit_spacers` — 모든 단추 sizeHint + 레이아웃 activate)를 바뀔 때마다 하지 않고 이벤트 한 번에 모은다
+        self._fit_pending = False
 
     def _spacer(self) -> QWidget:
         w = QWidget(self)
@@ -194,7 +197,7 @@ class RibbonRow(QToolBar):
         """items: QAction 또는 None(구분선). 앞·뒤·겹친 구분선은 하나로 줄인다."""
         for a in getattr(self, "_watched", ()):
             try:
-                a.changed.disconnect(self._sync_seps)
+                a.changed.disconnect(self._on_action_changed)
             except (TypeError, RuntimeError):
                 pass
         self._watched = []
@@ -228,7 +231,7 @@ class RibbonRow(QToolBar):
                 w.setProperty("ribbonDrop", a.menu() is not None)
                 w.style().unpolish(w)
                 w.style().polish(w)
-            a.changed.connect(self._sync_seps)
+            a.changed.connect(self._on_action_changed)
             self._watched.append(a)
             added = True
         self.trail = self.addWidget(self._spacer())
@@ -264,7 +267,22 @@ class RibbonRow(QToolBar):
         if changed and lay is not None:
             lay.activate()                  # 이벤트 루프를 기다리지 않고 그 자리에서 다시 놓는다(첫 그림부터 맞게, §2.9.3)
 
-    def _sync_seps(self) -> None:
+    def _on_action_changed(self) -> None:
+        """261201-5: 액션 하나가 바뀔 때 — 구분선·짧은 이름은 곧바로(싸다), 폭 재기는 모아서 이벤트 한 번에(사진 모드 전환 한 번에
+        줄마다 80번 sizeHint·activate 하던 것, 사진 보기 SOT §4.2 전환 정지)."""
+        self._sync_seps(fit=False)
+        if not self._fit_pending:                # 단발 하나만 건다(반복 타이머 아님 — 응답성 SOT §6 '간격 0 반복 QTimer')
+            self._fit_pending = True
+            QTimer.singleShot(0, self._fit_later)
+
+    def _fit_later(self) -> None:
+        try:
+            self._fit_pending = False
+            self._fit_spacers()
+        except RuntimeError:                     # 그 사이 줄이 지워졌다
+            pass
+
+    def _sync_seps(self, fit: bool = True) -> None:
         """261025-1: 구분선은 **양쪽에 보이는 단추가 있을 때만** — 묶음 전체가 숨으면(한국 전용·키 게이팅) 구분선이 겹쳐 보이지 않게."""
         show = {}
         seen = False            # 앞에 보이는 단추가 있었나
@@ -289,7 +307,8 @@ class RibbonRow(QToolBar):
             if s.isVisible() != on:
                 s.setVisible(on)
         self._apply_short()
-        self._fit_spacers()                 # 단추가 숨거나 보이면 폭도 다시 잰다
+        if fit:
+            self._fit_spacers()             # 단추가 숨거나 보이면 폭도 다시 잰다(액션 바뀜은 `_on_action_changed` 가 모아서)
 
     def _apply_short(self) -> None:
         """261031-13(디자인 SOT §2.9.7): 탭에서만 쓰는 짧은 이름 — 액션이 바뀌면 단추가 글을 되돌리므로 그때마다 다시 넣는다."""

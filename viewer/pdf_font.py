@@ -34,9 +34,18 @@ def text_font_file():
     return None
 
 
+KR_FONT_MEMO = "_polypdf_kr_fonts"   # 261201-5: 문서 객체에 두는 '이 문서에 넣은 맑은 고딕 xref'(twoup._kr_text) — 부분집합 뒤엔 지운다
+
+
 def subset_fonts_safely(doc) -> bool:
     """쓴 글자만 남긴다. 실패해도 저장은 해야 하므로 예외를 삼키고 False.
-    (PyMuPDF 1.23 의 `subset_fonts` 는 fontTools 가 필요하다 — 1.24+ 는 MuPDF 자체 기능.)"""
+    (PyMuPDF 1.23 의 `subset_fonts` 는 fontTools 가 필요하다 — 1.24+ 는 MuPDF 자체 기능.)
+    261201-5: 부분집합이 된 글꼴을 다음 쪽에 잇지 않게(② 함정) `twoup._kr_text` 의 글꼴 기억을 지운다."""
+    try:
+        if getattr(doc, KR_FONT_MEMO, None):
+            setattr(doc, KR_FONT_MEMO, {})
+    except Exception:                            # noqa: BLE001
+        pass
     try:
         doc.subset_fonts()
         return True

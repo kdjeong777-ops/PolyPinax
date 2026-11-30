@@ -1169,6 +1169,52 @@ def _kr_font(bold=False):
     return _KR_FONT[k]
 
 
+def _kr_link(page, name) -> None:
+    """261201-5(인쇄·다단 SOT §11.10.6 '글꼴', 응답성 SOT §6): 같은 문서의 앞 쪽에 넣은 맑은 고딕을 이 쪽 자원에 **잇는다**.
+    쪽마다 `insert_text(fontfile=…)` 로 넣으면 글꼴 파일 읽기(`fz_new_font_from_file`)·CID 글꼴 만들기(`pdf_add_cid_font`)를
+    쪽마다 다시 해 — C 호출이라 배경 스레드가 그동안 GIL 을 쥐어 메인이 섰다(목차 만들기 한 쪽 0.1~0.6초).
+    기억은 문서 객체에 두고 부분집합을 만들면 지운다(`pdf_font.subset_fonts_safely` — 편집 꾸밈 SOT §4.5.10 ② 함정)."""
+    from viewer.pdf_font import KR_FONT_MEMO
+    doc = page.parent
+    xref = (getattr(doc, KR_FONT_MEMO, None) or {}).get(name)
+    if not xref:
+        return
+    try:
+        if any(f[4] == name for f in page.get_fonts()):
+            return                                  # 이 쪽에 이미 그 이름이 있다 — 종전대로 그것을 쓴다
+        t, v = doc.xref_get_key(page.xref, "Resources")
+        res = int(v.split()[0]) if t == "xref" else page.xref
+        pre = "" if t == "xref" else "Resources/"
+        t2, v2 = doc.xref_get_key(res, pre + "Font")
+        if t2 == "xref":
+            doc.xref_set_key(int(v2.split()[0]), name, f"{xref} 0 R")
+        else:
+            doc.xref_set_key(res, pre + "Font/" + name, f"{xref} 0 R")
+    except Exception:
+        pass
+
+
+def _kr_remember(page, name) -> None:
+    """방금 이 쪽에 넣은 글꼴의 xref 를 문서에 기억한다(다음 쪽은 `_kr_link` 로 잇는다)."""
+    from viewer.pdf_font import KR_FONT_MEMO
+    doc = page.parent
+    memo = getattr(doc, KR_FONT_MEMO, None)
+    if memo is None:
+        memo = {}
+        try:
+            setattr(doc, KR_FONT_MEMO, memo)
+        except Exception:
+            return
+    if name in memo:
+        return
+    try:
+        x = next((f[0] for f in page.get_fonts() if f[4] == name), 0)
+        if x:
+            memo[name] = x
+    except Exception:
+        pass
+
+
 def _kr_text(page, pt, text, fontsize, color=(0, 0, 0), bold=False):
     """한글 가능한 텍스트 삽입(맑은 고딕 → 실패 시 helv)."""
     ff, _fo = _kr_font(bold)
@@ -1176,7 +1222,10 @@ def _kr_text(page, pt, text, fontsize, color=(0, 0, 0), bold=False):
         if ff:
             # 261116-14(마스터 §11.10.6): 굵은·보통은 다른 자원 이름 — 같은 이름이면 쪽에 먼저 넣은 글꼴이 재사용돼
             #   보통 글(목차 번호·점선)이 굵게 그려지고, 보통 글꼴로 잰 폭(`_kr_width`)과 어긋났다
-            page.insert_text(pt, text, fontfile=ff, fontname=("krfb" if bold else "krf"), fontsize=fontsize, color=color)
+            name = "krfb" if bold else "krf"
+            _kr_link(page, name)                    # 261201-5: 앞 쪽에 넣은 것이 있으면 다시 넣지 않는다
+            page.insert_text(pt, text, fontfile=ff, fontname=name, fontsize=fontsize, color=color)
+            _kr_remember(page, name)
             return
     except Exception:
         pass

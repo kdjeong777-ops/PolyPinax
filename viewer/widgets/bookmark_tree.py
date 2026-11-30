@@ -20,7 +20,7 @@ import re
 import shutil
 from typing import Optional as _Opt
 import fitz
-from PyQt6.QtCore import Qt, pyqtSignal, QTimer
+from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QObject
 from PyQt6.QtWidgets import (
     QTreeWidget,
     QTreeWidgetItem,
@@ -112,6 +112,45 @@ def read_bookmarks_json(path) -> dict:
 
 # 파일명 무효 문자 (Windows 기준)
 _INVALID_FILENAME_RE = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+def scan_subfolders(root) -> list:
+    """루트 아래 하위 폴더(상대경로 순) — 숨김·`__` 빼고 깊이 4·최대 200개. **배경 스레드에서만** 부른다(261201-19).
+
+    260902-1: 종전 `rglob("*")` 는 파일까지 전부 훑어 우클릭 메뉴가 수 초 뒤에 떴다 → 폴더만·깊이·상한.
+    261201-19: 그래도 메인에서 하위 메뉴마다 훑으면 네트워크·큰 폴더에서 선다(응답성 SOT §6) → `_SubdirWorker`."""
+    out = []
+    root = Path(root)
+    try:
+        for cur, dirs, _files in os.walk(root, topdown=True):
+            rel_depth = len(Path(cur).relative_to(root).parts)
+            dirs[:] = sorted((d for d in dirs if not d.startswith(".") and not d.startswith("__")), key=str.lower)
+            if rel_depth >= 4:            # 너무 깊은 곳은 메뉴에서 생략(직접 선택으로)
+                dirs[:] = []
+                continue
+            for d in dirs:
+                out.append(Path(cur) / d)
+                if len(out) >= 200:
+                    return out
+    except Exception:
+        pass
+    return out
+
+
+class _SubdirWorker(QObject):
+    """폴더로 복사·이동 대상 목록 — 루트 하위 폴더를 배경에서 한 번(261201-19). done(루트 글, 폴더 목록)."""
+    done = pyqtSignal(str, list)
+    finished = pyqtSignal()
+
+    def __init__(self, root):
+        super().__init__()
+        self._root = str(root)
+
+    def run(self):
+        try:
+            self.done.emit(self._root, scan_subfolders(self._root))
+        finally:
+            self.finished.emit()
 
 
 # 페이지 배지 패턴: "  (p.10)" 또는 "  (p.10–12)" / "  (p.10-12)"
@@ -3726,8 +3765,10 @@ class BookmarkTree(QWidget):
             return
         n = len(nodes)
         try:
-            self._add_transfer_submenu(menu, tr("폴더로 복사") if n == 1 else tr("폴더로 복사 ({n}개)").format(n=n), nodes, False)
-            self._add_transfer_submenu(menu, tr("폴더로 이동") if n == 1 else tr("폴더로 이동 ({n}개)").format(n=n), nodes, True)
+            subs = self._subfolders()          # 261201-19: 두 하위 메뉴가 한 목록(디스크는 배경에서 — 다음 메뉴부터 새 목록)
+            self._refresh_subfolders_bg()
+            self._add_transfer_submenu(menu, tr("폴더로 복사") if n == 1 else tr("폴더로 복사 ({n}개)").format(n=n), nodes, False, subs)
+            self._add_transfer_submenu(menu, tr("폴더로 이동") if n == 1 else tr("폴더로 이동 ({n}개)").format(n=n), nodes, True, subs)
         except Exception:
             pass                       # 260902-1: 서브메뉴 실패가 메뉴 전체를 막지 않게
 
@@ -4687,32 +4728,53 @@ class BookmarkTree(QWidget):
 
     # ---- 260901-2: 파일 복사 / 이동 -------------------------------------
     def _subfolders(self) -> list:
-        """루트 아래 하위 폴더(상대경로 순). 숨김·`__`·`.git` 류는 제외."""
+        """루트 아래 하위 폴더(상대경로 순, 숨김·`__` 제외, 깊이 4·200개) — **디스크를 훑지 않는다**(261201-19, 응답성 SOT §6).
+
+        배경(`_SubdirWorker`)이 이 루트에서 훑어 둔 목록, 아직 없으면 트리의 폴더 행(PDF 가 든 폴더만)."""
         root = self._root_dir
-        if not root or not Path(root).exists():
+        if not root:
             return []
-        # 260902-1: 종전 `rglob("*")` 는 파일까지 전부 훑어, 다운로드 폴더처럼 항목이 많은
-        #   곳에서 우클릭 메뉴가 수 초~수십 초 뒤에 떠 '메뉴가 안 뜬다'로 보였다.
-        #   → 폴더만, 깊이 4 까지, 최대 200개. 정렬은 상대경로 기준(대소문자 무시).
-        out = []
+        cache = self.__dict__.get("_subdir_cache")
+        if cache and cache[0] == str(root):
+            return list(cache[1])
         root = Path(root)
-        try:
-            import os
-            for cur, dirs, _files in os.walk(root, topdown=True):
-                rel_depth = len(Path(cur).relative_to(root).parts)
-                dirs[:] = sorted((d for d in dirs
-                                  if not d.startswith(".") and not d.startswith("__")),
-                                 key=str.lower)
-                if rel_depth >= 4:            # 너무 깊은 곳은 메뉴에서 생략(직접 선택으로)
-                    dirs[:] = []
-                    continue
-                for d in dirs:
-                    out.append(Path(cur) / d)
-                    if len(out) >= 200:
-                        return out
-        except Exception:
-            pass
-        return out
+        out, seen = [], set()
+
+        def walk(node):
+            for i in range(node.childCount()):
+                ch = node.child(i)
+                if self._is_folder_node(ch) and ch.toolTip(0):
+                    d = Path(ch.toolTip(0))
+                    try:
+                        parts = d.relative_to(root).parts
+                    except ValueError:
+                        continue
+                    if parts and len(parts) <= 4 and str(d) not in seen \
+                            and not any(p.startswith(".") or p.startswith("__") for p in parts):
+                        seen.add(str(d)); out.append(d)
+                    walk(ch)
+        walk(self.tree.invisibleRootItem())
+        out.sort(key=lambda d: str(d.relative_to(root)).lower())
+        return out[:200]
+
+    def _refresh_subfolders_bg(self) -> None:
+        """루트 하위 폴더를 배경에서 한 번 훑어 기억(261201-19) — 메뉴를 열 때마다 부른다(다음 메뉴부터 새 목록), 훑는 중이면 다시 띄우지 않는다."""
+        root = self._root_dir
+        if not root or self.__dict__.get("_subdir_busy"):
+            return
+        from viewer.workers import run_in_thread
+        self._subdir_busy = True
+        w = _SubdirWorker(root)
+        w.done.connect(self._on_subfolders_done)
+        w.finished.connect(self._on_subfolders_finished)
+        run_in_thread(w, self._scan_keep)
+
+    def _on_subfolders_done(self, root: str, dirs: list) -> None:
+        if self._root_dir and str(self._root_dir) == root:     # 그새 다른 폴더를 열었으면 버린다
+            self._subdir_cache = (root, list(dirs))
+
+    def _on_subfolders_finished(self) -> None:
+        self._subdir_busy = False
 
     def _source_folder_of(self, paths: list):
         """260901-4: 선택한 파일들이 있는 폴더(모두 같은 폴더일 때). 섞였으면 첫 파일 기준.
@@ -4728,7 +4790,7 @@ class BookmarkTree(QWidget):
             return folders[0]
         return self._root_dir
 
-    def _add_transfer_submenu(self, menu, title: str, file_items: list, move: bool):
+    def _add_transfer_submenu(self, menu, title: str, file_items: list, move: bool, subs=None):
         """260901-2: '파일 복사/이동' 서브메뉴 — 대상 폴더 후보를 나열.
 
         260901-4(사용자 요청) 순서: ① 새 폴더 만들기 ② 다른 폴더 선택 ③ 트리에서 선택한 폴더
@@ -4770,7 +4832,7 @@ class BookmarkTree(QWidget):
             d = Path(it.toolTip(0))
             if str(d) not in seen:
                 seen.add(str(d)); add(tr('📂 {name}  (선택한 폴더)').format(name=d.name), d)
-        subs = [d for d in self._subfolders() if str(d) not in seen]
+        subs = [d for d in (self._subfolders() if subs is None else subs) if str(d) not in seen]
         if subs:
             if seen:
                 sub.addSeparator()

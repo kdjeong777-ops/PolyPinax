@@ -64,15 +64,36 @@ def file_sig(path) -> str:
     return h.hexdigest()
 
 
-def folder_files(folder, sub: bool) -> list:
-    """폴더의 명함 사진·PDF(READ_EXTS) — sub 면 하위 폴더까지, 이름 차례."""
-    out = []
-    for root, dirs, files in os.walk(folder):
+def folder_lists(folder) -> tuple:
+    """폴더의 명함 사진·PDF(READ_EXTS) — (바로 안의 것, 하위 폴더까지의 것), 이름 차례. **한 번** 훑는다 — 배경에서만(261201-19)."""
+    top, allf = [], []
+    for i, (root, dirs, files) in enumerate(os.walk(folder)):
         dirs.sort()
-        out += [os.path.join(root, n) for n in sorted(files) if os.path.splitext(n)[1].lower() in READ_EXTS]
-        if not sub:
-            break
-    return out
+        got = [os.path.join(root, n) for n in sorted(files) if os.path.splitext(n)[1].lower() in READ_EXTS]
+        if i == 0:
+            top = list(got)
+        allf += got
+    return top, allf
+
+
+class FolderFilesWorker(QObject):
+    """[폴더째 입력] — 고른 폴더를 배경에서 한 번 훑는다(261201-19, 응답성 SOT §6 — 종전 메인에서 세 번). done(바로 안, 하위까지)."""
+    done = pyqtSignal(list, list)
+    finished = pyqtSignal()
+
+    def __init__(self, folder):
+        super().__init__()
+        self._folder = folder
+
+    def run(self):
+        top, allf = [], []
+        try:
+            top, allf = folder_lists(self._folder)
+        except Exception:
+            pass
+        finally:
+            self.done.emit(top, allf)
+            self.finished.emit()
 
 
 def known_sigs(folder, extra=()) -> set:
@@ -296,26 +317,45 @@ class NewCardDialog(QDialog):
         return self.read_photos(files)
 
     def pick_read_folder(self, folder: str = "", sub=None):
-        """폴더째 — 그 폴더의 명함 사진·PDF 를 모두. 하위 폴더에도 있으면 넣을지 그때마다 묻는다(사용자 결정 261129). sub 를 주면 묻지 않음(검사)."""
+        """폴더째 — 그 폴더의 명함 사진·PDF 를 모두. 하위 폴더에도 있으면 넣을지 그때마다 묻는다(사용자 결정 261129). sub 를 주면 묻지 않음(검사).
+        폴더 훑기는 배경에서 한 번(`FolderFilesWorker`, 261201-19 — 응답성 SOT §6) — 목록이 오면 `_folder_listed` 가 묻고 복사를 시작한다."""
+        if self.busy:
+            return False
         folder = folder or QFileDialog.getExistingDirectory(self, tr("명함 사진으로 입력 — 폴더"), self.read_start_dir())
         if not folder:
             return False
         self._remember_dir(folder)
-        top = folder_files(folder, False)
+        from viewer.workers import run_in_thread
+        self.busy = True
+        for b in (self.btn_read, self.btn_save):
+            b.setEnabled(False)
+        self._folder_sub = sub
+        w = FolderFilesWorker(folder)
+        w.done.connect(self._folder_listed)
+        keep = getattr(self.parent(), "_thread_keep", None) if self.parent() is not None else None
+        run_in_thread(w, keep if isinstance(keep, list) else _KEEP)
+        return True
+
+    def _folder_listed(self, top, allf):
+        """폴더째 — 배경이 훑은 목록(바로 안, 하위까지)이 왔다: 하위 물음 → 복사(`read_photos`) 또는 '없습니다'(261201-19)."""
+        self.busy = False
+        for b in (self.btn_read, self.btn_save):
+            b.setEnabled(True)
+        sub = self.__dict__.get("_folder_sub")
         if sub is None:
-            deeper = len(folder_files(folder, True)) - len(top)
+            deeper = len(allf) - len(top)
             sub = deeper > 0 and QMessageBox.question(
                 self, tr("명함 사진으로 입력"), tr("하위 폴더에도 명함 사진·PDF {n}개가 있습니다 — 함께 넣을까요?").format(n=deeper)) \
                 == QMessageBox.StandardButton.Yes
-        files = folder_files(folder, True) if sub else top
+        files = list(allf) if sub else list(top)
         if not files:
             QMessageBox.information(self, tr("명함 사진으로 입력"), tr("그 폴더에 명함 사진·PDF 가 없습니다."))
             return False
-        return self.read_photos(files)
+        return self.read_photos(files, listed=True)
 
-    def read_photos(self, files) -> bool:
+    def read_photos(self, files, listed=False) -> bool:
         """사진·PDF 를 명함 폴더에 복사(배경 — 이미 읽은 것은 내용 지문으로 뺌)한 뒤 창을 닫는다 — 부르는 쪽이 `read_files` 를 명함 OCR 관리로 넘긴다."""
-        files = [f for f in files or [] if f and os.path.isfile(f)]
+        files = [f for f in files or [] if f and (listed or os.path.isfile(f))]   # 폴더째(listed)는 배경이 훑은 파일 — 메인에서 하나씩 다시 묻지 않는다(261201-19)
         if not files or self.busy or not self._folder:
             return False
         typed = any(ed.text().strip() for ed in self.eds.values()) or self.ed_memo.toPlainText().strip()

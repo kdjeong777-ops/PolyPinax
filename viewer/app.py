@@ -3701,6 +3701,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                new != old → 이름변경 성공 (새 경로 재로드)
                new == old → 실패 (원본 재로드)
         """
+        self._cold_follow([(old, new)])              # 261201-26: 아직 데우는 중인 그 파일의 열기도
         rel = self._released_state
         self._released_state = None
         if not rel:
@@ -3889,6 +3890,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         pairs = [[old, new], ...] — old 가 "" 면 복사(원본 유지). 이동이면 옛 경로의
         검색 인덱스를 지우고 새 경로를 인덱싱하며, 메인 뷰어가 옮겨진 파일을 보고
         있었다면 새 경로로 다시 연다(핸들은 트리가 이미 풀어 둔 상태)."""
+        self._cold_follow([(o, n) for o, n in pairs if o])   # 261201-26: 데우는 중인 열기도 새 경로로(응답성 SOT §4.9)
         # 261008-1(§4.7.14): 이동·이름 변경은 본문이 그대로다 → 색인은 **경로만** 고친다.
         #   종전에는 옛 행을 지우고 새로 색인했다 — 그 사이 검색에서 빠지고, 새 색인 작업이 진행 중인
         #   다른 색인(방금 더한 파일들)을 취소했다(한 번에 하나). 색인에 없던 파일만 새로 색인한다.
@@ -9150,6 +9152,33 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         finally:
             if act != pane and self._active_pane == pane:
                 self._set_active_pane(act)
+
+    def _cold_follow(self, pairs) -> None:
+        """261201-26(응답성 SOT §4.9, 책갈피창·저장 SOT §4.7.14): 데우는 중인 열기가 파일 작업을 따라간다 — 경로를 들고 있어서
+        종전에는 데우기가 끝날 때 옛(없는) 경로로 열렸다. pairs = [(old, new), ...] — new 가 있으면 그 창에 새 경로로 **다시 데워**
+        열고(옛 데우기는 낡은 것), new 가 "" 면(지움) 그 열기를 버린다. 같은 경로(실패 — 원본 그대로)는 그대로 둔다."""
+        pend = self.__dict__.get("_cold_pending")
+        if not pend:
+            return
+        from dataclasses import replace
+        from viewer.pathutil import norm_key
+        moves = {norm_key(str(o)): (str(n) if n else "") for o, n in pairs if o}
+        for pane, (item, then, photo) in list(pend.items()):
+            new = moves.get(norm_key(str(item.file_path)))
+            if new is None or (new and norm_key(new) == norm_key(str(item.file_path))):
+                continue
+            toks = self.__dict__.setdefault("_cold_tok", [0, 0])
+            toks[pane] += 1                               # 옛 경로 데우기는 낡았다
+            pend.pop(pane, None)
+            if new:
+                self._open_cold(pane, toks[pane], replace(item, file_path=new), then)
+                self._cold_pending[pane] = (self._cold_pending[pane][0], then, photo)
+            else:
+                try:
+                    self._mv[pane].set_empty_hint(None)
+                except Exception:
+                    pass
+                self.status.clearMessage()
 
     def _load_main_now(self, item: HistoryItem):
         """메인 뷰어에 항목 로드 (BusyCursor). 261108-22: 직접 부르지 않는다 — `_load_main` 이 데운 PDF·그림·`sync=True` 만 보낸다."""

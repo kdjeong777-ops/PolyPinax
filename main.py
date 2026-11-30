@@ -51,6 +51,10 @@ if __name__ == "__main__" and len(sys.argv) >= 2 and sys.argv[1] == "--vprinter"
     if sys.stdout is not None:                  # 설치본(창 전용)에는 표준 출력이 없다 — flush 가 예외를 내면 오류 창이 설치 프로그램을 붙든다(261017)
         sys.stdout.flush()
     os._exit(_rc)
+# 261201-9(마스터 §14.10 '제거 프로그램'): 제거 프로그램이 이 설치 폴더를 가리키는 HKCU 기본 앱 키를 지울 때 부른다. 창은 띄우지 않는다.
+if __name__ == "__main__" and len(sys.argv) >= 2 and sys.argv[1] == "--default-apps":
+    from viewer.pdf_default import run_cli as _default_apps_cli
+    os._exit(_default_apps_cli(sys.argv[2:]))
 # 261020-2(긴급, 릴리스 SOT §5): 빌드본 자가 시험 — 시작 때 싣는 모듈을 그대로 싣고 PDF 하나를 만들어 본 뒤 결과를 파일에 적는다.
 #   CI 가 빌드 직후 돌려 '설치본이 시작하자마자 꺼짐'(PyMuPDF 2.0 의 빠진 모델 파일, beta.293)을 릴리스 전에 잡는다. 창은 띄우지 않는다.
 if __name__ == "__main__" and len(sys.argv) >= 3 and sys.argv[1] == "--selftest":
@@ -298,8 +302,11 @@ def _repair_progids() -> None:
     if not _branding.MOVED or _profile() or not getattr(sys, "frozen", False):
         return
     try:
-        from viewer.pdf_default import Reg, repair_user_progids
-        repair_user_progids(Reg(), sys.executable)
+        # 261201-9(마스터 §14.10 '시작 때 죽은 등록 정리'): 없는 실행 파일을 가리키는 HKCU 키 — 설치판 PDF 는 지우고(HKLM 이 이어받음),
+        #   그 밖(사진·휴대용 PDF)은 이 exe 로 고친다(종전 repair_user_progids), 죽은 Applications\<옛·새 EXE_NAME> 도
+        from viewer.pdf_default import Reg, clean_dead_user_keys, installed_for
+        _reg = Reg()
+        clean_dead_user_keys(_reg, sys.executable, installed_for(sys.executable, _reg))
     except Exception:
         pass
     try:

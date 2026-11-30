@@ -2208,6 +2208,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 #   PDF 화면 → [사진 계속] → 사진 화면. 명령 id 는 tools.pdf_handler 그대로(모음 단추가 남는다)
                 (tr("기본 앱 설정"), self._register_default_apps, "tools.pdf_handler", tr("기본 앱 설정"),
                  tr("Windows 기본 앱 화면을 엽니다 — 보기 종류가 혼용이면 PDF 다음에 사진 확장자도 PolyPinax 로 고르세요")),
+                # 261201-9(마스터 §14.10, 사용자 결정): 이 앱이 HKCU 에 쓴 기본 앱 후보를 지운다 — 휴대용 폴더를 지우기 전에
+                (tr("기본 앱 해제"), self._unregister_default_apps, "tools.default_apps_off", tr("기본 앱 해제"),
+                 tr("이 앱이 이 사용자 계정에 쓴 기본 앱 후보(PDF·사진)를 지웁니다 — 휴대용 폴더를 지우기 전에")),
                 (tr("구성요소 설치 (녹화·OCR)"), self._open_components_installer, "tools.components", tr("구성요소 설치"),
                  tr("구성요소 설치(녹화·OCR)")),
                 (tr("가상 프린터 설치·제거"), self._open_vprinter_dialog, "tools.vprinter", tr("가상 프린터"),   # 가상 프린터 SOT §4.6

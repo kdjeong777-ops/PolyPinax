@@ -1197,6 +1197,42 @@ class PhotoMixin:
             show("photo")
             self.status.showMessage(tr("Windows 기본 앱 화면에서 사진 확장자마다 PolyPinax 를 고르세요."), 8000)
 
+    def _unregister_default_apps(self, reg=None, ask=None, parent=None, notify=None):
+        """`기본 앱 해제`(마스터 §14.10, 261201-9 사용자 결정) — 이 앱이 HKCU 에 쓴 기본 앱 후보(PDF·사진)를 지운다.
+        HKLM(설치판 PDF 후보)은 제거 프로그램 몫이라 안내만. reg·ask·notify 는 검사용(가짜 레지스트리·확인 답·탐색기 알림)."""
+        import sys as _sys
+        from viewer import photo_default, pdf_default
+        par = parent or self
+        if not getattr(_sys, "frozen", False):
+            QMessageBox.information(
+                par, tr("안내"),
+                tr("개발 실행(파이썬)에서는 기본 앱 후보를 지울 수 없습니다.\n"
+                   "빌드된 {exe} 에서 실행해 주세요.").format(exe=_br.EXE_NAME))
+            return
+        if ask is None:
+            ask = lambda: QMessageBox.question(
+                par, tr("기본 앱 해제"),
+                tr("이 앱이 이 사용자 계정에 쓴 기본 앱 후보(PDF·사진)를 지웁니다.\n"
+                   "기본 앱으로 골라 두었다면 다음에 그 파일을 열 때 Windows 가 앱을 다시 묻습니다.\n\n계속할까요?"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
+        if not ask():
+            return
+        exe = os.path.abspath(_sys.executable)
+        reg = reg if reg is not None else pdf_default.Reg()
+        try:
+            done = pdf_default.unregister_user(reg)
+            installed = pdf_default.installed_for(exe, reg)
+        except Exception as e:
+            QMessageBox.warning(par, tr("기본 앱 후보를 지우지 못했습니다"), str(e))
+            return
+        if done:
+            (notify or photo_default.notify_assoc_changed)()
+        msg = (tr("기본 앱 후보를 지웠습니다.") if done else tr("이 사용자 계정에 지울 기본 앱 후보가 없습니다."))
+        if installed:
+            msg += "\n" + tr("설치본의 PDF 후보는 제거 프로그램이 지웁니다.")
+        QMessageBox.information(par, tr("기본 앱 해제"), msg)
+
     def _default_apps_ask(self, parent) -> bool:
         """두 단계의 가운데 — PDF 화면에서 고른 뒤 [사진 계속] 이면 사진 화면으로(§4.45 '두 단계')."""
         box = QMessageBox(parent)

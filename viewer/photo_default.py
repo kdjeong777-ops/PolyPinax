@@ -84,6 +84,27 @@ def write_user_keys(reg, exe: str, desc: str, app_name: str, app_desc: str, ico:
     reg.set(HKCU, REG_APPS, APP, CAPS)
 
 
+def remove_user_keys(reg) -> list:
+    """261201-9(§4.45 '지우는 범위'): 이 앱이 HKCU 에 쓴 사진 키를 모두 지운다 — ProgID(옛·새)·확장자마다 그 ProgID 의
+    `OpenWithProgids` 값·`PhotoCapabilities`(옛·새 APP_ID)·등록 값(옛·새). 확장자 키 자체·다른 앱의 값·UserChoice 는 그대로."""
+    done = []
+    for pid in _br.ALL_PHOTO_PROG_IDS:
+        key = r"Software\Classes\%s" % pid
+        if reg.delete_tree(HKCU, key):
+            done.append(key)
+        for ext in EXTS:
+            if reg.delete_value(HKCU, open_with_key(ext), pid):
+                done.append(open_with_key(ext) + "\\" + pid)
+    for app_id in dict.fromkeys((_br.APP_ID, _br.NEW_ID, _br.OLD_ID)):
+        caps = r"Software\%s\PhotoCapabilities" % app_id
+        if reg.delete_tree(HKCU, caps):
+            done.append(caps)
+    for name in dict.fromkeys((APP, _br.ids(True)["PHOTO_APP"], _br.ids(False)["PHOTO_APP"])):
+        if reg.delete_value(HKCU, REG_APPS, name):
+            done.append(REG_APPS + "\\" + name)
+    return done
+
+
 def prepare(exe: str, frozen: bool, reg, desc: str = "Photo (PolyPinax)", app_name: str = "PolyPinax Photo",
             app_desc: str = "PolyPinax") -> dict:
     """→ {"kind": "dev"|"user", "uris": [...]}. 개발 실행(파이썬)은 쓰지 않는다 — `main.py` 를 연결하면 파이썬이 열린다."""

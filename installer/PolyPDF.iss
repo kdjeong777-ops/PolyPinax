@@ -105,7 +105,8 @@ Root: HKLM; Subkey: "Software\Classes\{#MyProgId}\shell\open\command"; ValueType
 ; .pdf 의 '연결 가능 목록'에 추가('연결 프로그램 → PolyPDF' 가능)
 Root: HKLM; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "{#MyProgId}"; ValueData: ""; Flags: uninsdeletevalue
 ; ── 기본 앱(설정 → 기본 앱)에 애플리케이션 등록: Capabilities ──
-Root: HKLM; Subkey: "Software\{#MyAppId}\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#MyAppName}"
+; 261201-9(마스터 §14.10 '제거 프로그램'): Capabilities 키는 제거 때 지운다 — 종전에는 플래그가 없어 제거 뒤 남았다(위 InstallLanguage 가 든 부모 키는 그대로)
+Root: HKLM; Subkey: "Software\{#MyAppId}\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey
 Root: HKLM; Subkey: "Software\{#MyAppId}\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "{cm:AppDesc}"
 Root: HKLM; Subkey: "Software\{#MyAppId}\Capabilities\FileAssociations"; ValueType: string; ValueName: ".pdf"; ValueData: "{#MyProgId}"
 Root: HKLM; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "{#MyAppId}"; ValueData: "Software\{#MyAppId}\Capabilities"; Flags: uninsdeletevalue
@@ -539,7 +540,13 @@ var
   rc: Integer;
 begin
   if (CurUninstallStep = usUninstall) and (UPos('/KEEPPRINTER', Uppercase(GetCmdTail())) = 0) then
+  begin
     Exec(ExpandConstant('{app}\{#MyAppExe}'), '--vprinter remove', '', SW_HIDE, ewWaitUntilTerminated, rc);
+    { 261201-9(마스터 §14.10 '제거 프로그램'): 이 설치 폴더를 가리키는 HKCU 기본 앱 키(PDF·사진 ProgID·Applications) —
+      앱이 HKCU 에 쓴 것이라 [Registry] 가 모른다. 다른 휴대용 폴더를 가리키는 키는 그대로. 실패해도 제거는 계속 }
+    Exec(ExpandConstant('{app}\{#MyAppExe}'), '--default-apps remove-into "' + ExpandConstant('{app}') + '"', '',
+         SW_HIDE, ewWaitUntilTerminated, rc);
+  end;
   { 261115-25: 사용자가 직접 지울 때(업그레이드 아님) — 이사 뒤 등록 없이 남은 옛 이름 폴더, 그리고 앱이 고쳐 둔
     사용자 시작 메뉴·바탕 화면의 바로가기(move_fix.repair_shortcuts — 이 제거 프로그램 기록에 없다) 중 이 설치 폴더를 가리키는 것 }
   if (CurUninstallStep = usPostUninstall) and (UPos('/KEEPPRINTER', Uppercase(GetCmdTail())) = 0) then

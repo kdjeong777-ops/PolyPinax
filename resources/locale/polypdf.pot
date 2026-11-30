@@ -1128,6 +1128,14 @@ msgstr ""
 msgid "Windows 기본 앱 화면을 엽니다 — 보기 종류가 혼용이면 PDF 다음에 사진 확장자도 PolyPinax 로 고르세요"
 msgstr ""
 
+#: viewer/app.py viewer/photo_controller.py
+msgid "기본 앱 해제"
+msgstr ""
+
+#: viewer/app.py
+msgid "이 앱이 이 사용자 계정에 쓴 기본 앱 후보(PDF·사진)를 지웁니다 — 휴대용 폴더를 지우기 전에"
+msgstr ""
+
 #: viewer/app.py viewer/update_controller.py
 msgid "구성요소 설치 (녹화·OCR)"
 msgstr ""
@@ -4715,6 +4723,14 @@ msgid "사진 파일 우클릭 → '연결 프로그램' → '다른 앱 선택'
 msgstr ""
 
 #: viewer/photo_controller.py
+msgid "기본 앱 후보를 지웠습니다."
+msgstr ""
+
+#: viewer/photo_controller.py
+msgid "이 사용자 계정에 지울 기본 앱 후보가 없습니다."
+msgstr ""
+
+#: viewer/photo_controller.py
 msgid ""
 "Windows 기본 앱 화면에서 .pdf 를 PolyPinax 로 고른 뒤 [사진 계속]을 누르세요.\n"
 "사진 확장자(.jpg·.png·.heic 등)를 고르는 화면이 열립니다."
@@ -4938,6 +4954,10 @@ msgstr ""
 
 #: viewer/photo_controller.py
 msgid "Windows 기본 앱 화면에서 사진 확장자마다 PolyPinax 를 고르세요."
+msgstr ""
+
+#: viewer/photo_controller.py
+msgid "설치본의 PDF 후보는 제거 프로그램이 지웁니다."
 msgstr ""
 
 #: viewer/photo_controller.py
@@ -5180,6 +5200,10 @@ msgid "사진 {n}장의 이름을 바꿨습니다."
 msgstr ""
 
 #: viewer/photo_controller.py
+msgid "기본 앱 후보를 지우지 못했습니다"
+msgstr ""
+
+#: viewer/photo_controller.py
 #, python-brace-format
 msgid "{dev}: 장치를 열 수 없습니다 — 잠금을 풀고 '이 컴퓨터 신뢰' 를 누른 뒤 🔄 를 누르세요."
 msgstr ""
@@ -5414,6 +5438,21 @@ msgstr ""
 
 #: viewer/photo_controller.py
 msgid "Windows 기본 앱 화면을 열지 못했습니다. 다음처럼 직접 고르세요:"
+msgstr ""
+
+#: viewer/photo_controller.py
+#, python-brace-format
+msgid ""
+"개발 실행(파이썬)에서는 기본 앱 후보를 지울 수 없습니다.\n"
+"빌드된 {exe} 에서 실행해 주세요."
+msgstr ""
+
+#: viewer/photo_controller.py
+msgid ""
+"이 앱이 이 사용자 계정에 쓴 기본 앱 후보(PDF·사진)를 지웁니다.\n"
+"기본 앱으로 골라 두었다면 다음에 그 파일을 열 때 Windows 가 앱을 다시 묻습니다.\n"
+"\n"
+"계속할까요?"
 msgstr ""
 
 #: viewer/photo_controller.py

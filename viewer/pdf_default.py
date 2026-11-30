@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import os
 
-from viewer.branding import APP_NAME, APP_ID, ALL_PHOTO_PROG_IDS
+from viewer.branding import APP_NAME, APP_ID, ALL_PHOTO_PROG_IDS, ALL_EXE_NAMES, NEW_ID, OLD_ID
+
+ALL_APP_IDS = tuple(dict.fromkeys((APP_ID, NEW_ID, OLD_ID)))   # 261201-9: 지울 때는 이사 전·뒤 이름 모두
 
 # 261114-8(마스터 §1.1): 등록 키·값 이름·기본 앱 화면 URI 는 제품 단위 내부 ID(이사 판부터 PolyPinax — installer MyAppId 와 같다).
 #   ProgID 는 PDF 모드 이름이라 PolyPDF.pdf 그대로(바꾸면 사용자가 고른 기본 PDF 앱이 풀린다).
@@ -92,12 +94,27 @@ def _cmd(exe: str) -> str:
     return '"%s" "%%1"' % exe
 
 
-def _same_exe(cmd, exe: str) -> bool:
+def cmd_exe(cmd) -> str:
+    """열기 명령 `"exe" "%1"` 의 실행 파일 경로(없으면 "")."""
     if not cmd:
-        return False
+        return ""
     c = str(cmd).strip()
-    first = c[1:c.find('"', 1)] if c.startswith('"') else c.split(" ")[0]
+    return c[1:c.find('"', 1)] if c.startswith('"') else c.split(" ")[0]
+
+
+def _same_exe(cmd, exe: str) -> bool:
+    first = cmd_exe(cmd)
+    if not first:
+        return False
     return os.path.normcase(os.path.abspath(first)) == os.path.normcase(os.path.abspath(exe))
+
+
+def _under(path: str, folder: str) -> bool:
+    if not path or not folder:
+        return False
+    p = os.path.normcase(os.path.abspath(path))
+    f = os.path.normcase(os.path.abspath(folder)).rstrip("\\/")
+    return p.startswith(f + os.sep)
 
 
 def installed_for(exe: str, reg) -> bool:
@@ -106,19 +123,92 @@ def installed_for(exe: str, reg) -> bool:
 
 
 def remove_user_keys(reg, exe_name: str = "PolyPDF.exe") -> list:
-    """앱이 HKCU 에 쓴 PolyPDF 키만 지운다 — `.pdf` 키·다른 앱의 값·UserChoice 는 그대로. 지운 것 목록."""
+    """앱이 HKCU 에 쓴 PDF 키만 지운다 — `.pdf` 키·다른 앱의 값·UserChoice 는 그대로. 지운 것 목록.
+    261201-9: 이사 전·뒤 이름(`Software\\<APP_ID>\\Capabilities`·등록 값, `Applications\\<옛·새 EXE_NAME>`) 모두."""
     done = []
     if reg.delete_tree(HKCU, PROG_KEY):
         done.append(PROG_KEY)
     if reg.delete_value(HKCU, OPEN_WITH, PROG_ID):
         done.append(OPEN_WITH + "\\" + PROG_ID)
-    if reg.delete_value(HKCU, REG_APPS, APP):
-        done.append(REG_APPS + "\\" + APP)
-    if reg.delete_tree(HKCU, CAPS):
-        done.append(CAPS)
-    if reg.delete_tree(HKCU, r"Software\Classes\Applications\%s" % exe_name):
-        done.append(r"Software\Classes\Applications\%s" % exe_name)
+    for app_id in ALL_APP_IDS:
+        if reg.delete_value(HKCU, REG_APPS, app_id):
+            done.append(REG_APPS + "\\" + app_id)
+        caps = r"Software\%s\Capabilities" % app_id
+        if reg.delete_tree(HKCU, caps):
+            done.append(caps)
+    for name in dict.fromkeys(n for n in (exe_name,) + tuple(ALL_EXE_NAMES) if n):   # 빈 이름 = Applications 통째 — 막는다
+        key = r"Software\Classes\Applications\%s" % name
+        if reg.delete_tree(HKCU, key):
+            done.append(key)
     return done
+
+
+def unregister_user(reg) -> list:
+    """`기본 앱 해제`(261201-9, 마스터 §14.10): 이 앱이 HKCU 에 쓴 기본 앱 후보(PDF·사진, 옛 이름 포함)를 모두 지운다.
+    HKLM(설치판 PDF 후보)은 건드리지 않는다. 지운 것 목록."""
+    from viewer import photo_default
+    return remove_user_keys(reg) + photo_default.remove_user_keys(reg)
+
+
+def _app_keys(exe_name):
+    return r"Software\Classes\Applications\%s" % exe_name
+
+
+def clean_dead_user_keys(reg, exe: str, installed: bool, exists=os.path.exists) -> list:
+    """시작 때 정리(261201-9, 마스터 §14.10 '시작 때 죽은 등록 정리'): HKCU 앱 키가 **없는 실행 파일**을 가리키면 —
+    설치판(installed): PDF 키는 지운다(HKLM 의 같은 ProgID 가 이어받는다) / 그 밖: ProgID 명령을 이 exe 로 고친다
+    (`repair_user_progids` — 사진은 설치판도 고친다). `Applications\\<옛·새 EXE_NAME>` 이 없는 exe 를 가리키면 지운다
+    (휴대용이고 이름이 이 exe 와 같으면 고친다). 있는 exe 를 가리키는 키는 그대로. 바꾼 키 목록."""
+    def dead(cmd):
+        first = cmd_exe(cmd)
+        return bool(first) and not exists(first) and not _same_exe(cmd, exe)
+
+    done = []
+    if installed and dead(reg.get(HKCU, PROG_KEY + r"\shell\open\command")):
+        done += remove_user_keys(reg, os.path.basename(exe))
+    done += repair_user_progids(reg, exe, exists)
+    base = os.path.basename(exe).lower()
+    for name in ALL_EXE_NAMES:
+        key = _app_keys(name)
+        if not dead(reg.get(HKCU, key + r"\shell\open\command")):
+            continue
+        if not installed and name.lower() == base:
+            reg.set(HKCU, key + r"\shell\open\command", "", _cmd(exe))
+        else:
+            reg.delete_tree(HKCU, key)
+        done.append(key)
+    return done
+
+
+def remove_keys_into(reg, folder: str) -> list:
+    """제거 프로그램(261201-9): HKCU 키 중 **folder 안의 실행 파일**을 가리키는 것만 지운다 — PDF ProgID 면 PDF 키 전부,
+    사진 ProgID 면 사진 키 전부, `Applications\\<EXE_NAME>`. 다른 폴더(휴대용)를 가리키는 것은 그대로. 지운 것 목록."""
+    from viewer import photo_default
+    into = lambda key: _under(cmd_exe(reg.get(HKCU, key + r"\shell\open\command")), folder)
+    done = []
+    if into(PROG_KEY):
+        done += remove_user_keys(reg, "")
+    if any(into(r"Software\Classes\%s" % pid) for pid in ALL_PHOTO_PROG_IDS):
+        done += photo_default.remove_user_keys(reg)
+    for name in ALL_EXE_NAMES:
+        key = _app_keys(name)
+        if into(key) and reg.delete_tree(HKCU, key):
+            done.append(key)
+    return done
+
+
+def run_cli(argv) -> int:
+    """`--default-apps remove-into <폴더>` — 제거 프로그램이 부른다(창 없음). 0 = 성공(지울 것이 없어도)."""
+    if len(argv) >= 2 and argv[0] == "remove-into":
+        try:
+            done = remove_keys_into(Reg(), argv[1])
+            if done:
+                from viewer.photo_default import notify_assoc_changed
+                notify_assoc_changed()
+            return 0
+        except Exception:
+            return 1
+    return 2
 
 
 def write_user_keys(reg, exe: str, desc: str, app_desc: str) -> None:

@@ -26,7 +26,9 @@ PROG_KEY = r"Software\Classes\%s" % PROG_ID
 URI_MACHINE = "ms-settings:defaultapps?registeredAppMachine=" + APP
 URI_USER = "ms-settings:defaultapps?registeredAppUser=" + APP
 URI_PLAIN = "ms-settings:defaultapps"
-HKLM, HKCU = "HKLM", "HKCU"
+HKLM, HKCU, HKU = "HKLM", "HKCU", "HKU"
+# 261201-25: 사람 계정 하이브만 — 로컬·도메인(S-1-5-21-)·Microsoft Entra(S-1-12-1-). 시스템·서비스(S-1-5-18·-19·-20·-80-)·.DEFAULT 는 보지 않는다
+USER_SID_PREFIXES = ("S-1-5-21-", "S-1-12-1-")
 
 
 class Reg:
@@ -35,7 +37,22 @@ class Reg:
     def __init__(self):
         import winreg
         self.w = winreg
-        self.roots = {HKLM: winreg.HKEY_LOCAL_MACHINE, HKCU: winreg.HKEY_CURRENT_USER}
+        self.roots = {HKLM: winreg.HKEY_LOCAL_MACHINE, HKCU: winreg.HKEY_CURRENT_USER, HKU: winreg.HKEY_USERS}
+
+    def subkeys(self, root, path):
+        """바로 아래 키 이름 목록(없으면 [])."""
+        out = []
+        try:
+            with self.w.OpenKey(self.roots[root], path) as k:
+                i = 0
+                while True:
+                    try:
+                        out.append(self.w.EnumKey(k, i)); i += 1
+                    except OSError:
+                        break
+        except OSError:
+            pass
+        return out
 
     def get(self, root, path, name=""):
         w = self.w
@@ -211,11 +228,71 @@ def remove_keys_into(reg, folder: str) -> list:
     return done
 
 
-def run_cli(argv) -> int:
-    """`--default-apps remove-into <폴더>` — 제거 프로그램이 부른다(창 없음). 0 = 성공(지울 것이 없어도)."""
+class HiveReg:
+    """다른 사용자의 HKCU 처럼 — `HKU\\<SID>` 하이브를 HKCU 자리에 놓는 감싸기(261201-25). `Software\\Classes\\…` 는
+    `<SID>_Classes` 하이브로(HKCU\\Software\\Classes 의 실체 — `<SID>\\Software\\Classes` 는 그리로 가는 링크, 이 PC 실측),
+    그 밖은 `<SID>\\…`. HKLM 등 다른 뿌리는 그대로 넘긴다."""
+
+    _CLS = "software\\classes\\"
+
+    def __init__(self, reg, sid: str):
+        self.reg, self.sid = reg, sid
+
+    def _map(self, root, path):
+        if root != HKCU:
+            return root, path
+        if path.lower().startswith(self._CLS):
+            return HKU, self.sid + "_Classes\\" + path[len(self._CLS):]
+        return HKU, self.sid + "\\" + path
+
+    def get(self, root, path, name=""):
+        return self.reg.get(*self._map(root, path), name)
+
+    def has_key(self, root, path):
+        return self.reg.has_key(*self._map(root, path))
+
+    def set(self, root, path, name, value, none_type=False):
+        return self.reg.set(*self._map(root, path), name, value, none_type=none_type)
+
+    def delete_value(self, root, path, name):
+        return self.reg.delete_value(*self._map(root, path), name)
+
+    def delete_tree(self, root, path):
+        return self.reg.delete_tree(*self._map(root, path))
+
+
+def user_hives(reg) -> list:
+    """`HKEY_USERS` 에 올라와 있는 사람 계정 SID(로그인해 있는 사용자 — 로그오프한 사용자의 하이브는 없다).
+    `<SID>_Classes` 가 함께 올라온 것만(HKCU\\Software\\Classes 를 바로 볼 수 있을 때)."""
+    names = reg.subkeys(HKU, "")
+    low = {n.lower() for n in names}
+    return [n for n in names if n.upper().startswith(USER_SID_PREFIXES) and not n.lower().endswith("_classes")
+            and (n + "_Classes").lower() in low]
+
+
+def remove_keys_into_users(reg, folder: str) -> dict:
+    """제거 프로그램(261201-25, 마스터 §14.10 '제거 프로그램'): 올라와 있는 **모든 사람 계정 하이브**에서 `remove_keys_into` —
+    표준 사용자가 다른 관리자 계정으로 UAC 를 통과해도(제거 프로그램의 HKCU 는 그 관리자 것) 원래 사용자의 키가 정리된다.
+    하이브마다 folder 안을 가리키는 키만 지우니 다른 사용자의 휴대용 키는 그대로. → {SID: 지운 것 목록}(지운 게 있는 하이브만)."""
+    out = {}
+    for sid in user_hives(reg):
+        try:
+            done = remove_keys_into(HiveReg(reg, sid), folder)
+        except Exception:
+            continue
+        if done:
+            out[sid] = done
+    return out
+
+
+def run_cli(argv, reg=None) -> int:
+    """`--default-apps remove-into <폴더>` — 제거 프로그램이 부른다(창 없음). 0 = 성공(지울 것이 없어도).
+    261201-25: 실행 계정의 HKCU 와 올라와 있는 모든 사람 계정 하이브(HKU)를 본다."""
     if len(argv) >= 2 and argv[0] == "remove-into":
         try:
-            done = remove_keys_into(Reg(), argv[1])
+            reg = reg or Reg()
+            done = remove_keys_into(reg, argv[1])
+            done = bool(done) | bool(remove_keys_into_users(reg, argv[1]))
             if done:
                 from viewer.photo_default import notify_assoc_changed
                 notify_assoc_changed()

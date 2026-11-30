@@ -9,7 +9,9 @@ A. 시작 때 정리 `clean_dead_user_keys` — 설치판: 죽은 PDF 키 지움
 B. `기본 앱 해제` — 실제 메뉴 항목(tools.default_apps_off)을 눌러 HKCU 앱 키(옛·새 이름) 모두 지움, HKLM·다른 앱 값은 그대로,
    [아니요]면 아무것도 지우지 않음, 개발 실행은 안내만
 C. `remove_keys_into` — 그 폴더를 가리키는 PDF·Applications 만, 다른 폴더(휴대용)의 사진 등록은 그대로
-D. 실제 `Reg`(winreg) 로 쓰기 → `unregister_user` → 시험용 키 아래가 비었다
+D. 실제 `Reg`(winreg) 로 쓰기 → `unregister_user` → 시험용 키 아래가 비었다 · 실제 HKU 에서 내 하이브를 `HiveReg` 로(261201-25)
+F. 제거 — 올라와 있는 모든 사람 계정 하이브(HKU, `remove_keys_into_users`): 원래 사용자의 설치 폴더 키는 지우고
+   다른 사용자의 휴대용 키·시스템 하이브는 그대로(261201-25, 가짜 레지스트리)
 E. 설치 프로그램 — 제거(usUninstall, /KEEPPRINTER 아님)에서 `--default-apps remove-into "{app}"`, Capabilities `uninsdeletekey` ·
    `main.py --default-apps` 길(모르는 명령 2, 빈 폴더 remove-into 0) · 시작 길 `_repair_progids` 가 clean_dead_user_keys 를 부른다
 """
@@ -78,6 +80,12 @@ class FakeReg:
         for k in hit:
             del self.keys[k]
         return bool(hit)
+
+    def subkeys(self, root, path):
+        p = path.lower()
+        pre = p + "\\" if p else ""
+        return sorted({k[1][len(pre):].split("\\")[0] for k in self.keys
+                       if k[0] == root and k[1].startswith(pre) and k[1] != p})
 
 
 from viewer import pdf_default as pdd
@@ -176,6 +184,40 @@ if need:
     chk(not r3.has_key(H, pdd.PROG_KEY) and r3.get(H, APPS("PolyPinax.exe") + r"\shell\open\command") == cmd(LIVE)
         and r3.get(H, APPS("PolyPDF.exe") + r"\shell\open\command") is not None,
         "C PDF 키를 지워도 휴대용을 가리키는 Applications 키는 그대로(261201-14)", str(done))
+
+# ── F. 제거 — 올라와 있는 모든 사용자 하이브(HKU) (261201-25) ──
+#   표준 사용자가 다른 관리자 계정으로 UAC 를 통과하면 제거 프로그램의 HKCU 는 그 관리자 것 — 원래 사용자 하이브(HKU\<SID>)도 본다
+print("=== F. 제거 — HKU 하이브 모두 ===")
+hku_fn = getattr(pdd, "remove_keys_into_users", None)
+chk(callable(hku_fn) and hasattr(pdd, "HiveReg"), "F pdf_default.remove_keys_into_users·HiveReg 가 있다")
+if callable(hku_fn) and hasattr(pdd, "HiveReg"):
+    U = pdd.HKU
+    ORIG, ADMIN, OTHER = "S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-500", "S-1-12-1-9-9-9-9"
+    r = FakeReg(); installed_hklm(r)
+    for sid in (ORIG, ADMIN, OTHER, "S-1-5-18", ".DEFAULT"):
+        r.set(U, sid + r"\Software", "x", "1")                       # 올라온 하이브(사용자 Software)
+        r.set(U, sid + r"_Classes\.txt", "", "txtfile")               # _Classes 하이브
+    hv = lambda sid: pdd.HiveReg(r, sid)
+    portable_keys(hv(ORIG), INST)                                     # 원래 사용자 — 설치판으로 기본 앱 설정(PDF·사진·Applications)
+    hv(ORIG).set(H, pdd.OPEN_WITH, "Other.pdf", None, none_type=True)
+    portable_keys(hv(OTHER), LIVE)                                    # 다른 사용자 — 자기 휴대용
+    portable_keys(hv("S-1-5-18"), INST)                               # 시스템 계정 하이브는 손대지 않는다
+    chk(r.has_key(U, ORIG + r"_Classes\PolyPDF.pdf") and r.get(U, ORIG + r"\Software\RegisteredApplications", pdd.APP),
+        "F HiveReg — Classes 는 <SID>_Classes 하이브로, 그 밖은 <SID> 하이브로")
+    done = hku_fn(r, os.path.dirname(INST))
+    chk(not r.has_key(U, ORIG + r"_Classes\PolyPDF.pdf") and not r.has_key(U, ORIG + r"_Classes\%s" % phd.PROG_ID)
+        and not r.has_key(U, ORIG + r"_Classes\Applications\PolyPinax.exe")
+        and r.get(U, ORIG + r"\Software\RegisteredApplications", pdd.APP) is None,
+        "F 원래 사용자 하이브의 설치 폴더 키를 지운다", str(done))
+    chk(r.get(U, ORIG + r"_Classes\.pdf\OpenWithProgids", "Other.pdf") is not None and r.get(U, ORIG + r"_Classes\.txt") == "txtfile",
+        "F 원래 사용자의 다른 앱 값은 그대로")
+    chk(r.get(U, OTHER + r"_Classes\PolyPDF.pdf\shell\open\command") == cmd(LIVE)
+        and r.get(U, OTHER + r"_Classes\Applications\PolyPinax.exe\shell\open\command") == cmd(LIVE),
+        "F 다른 사용자(S-1-12 Entra 포함)의 휴대용 키는 그대로")
+    chk(r.has_key(U, r"S-1-5-18_Classes\PolyPDF.pdf"), "F 시스템·서비스 하이브(S-1-5-18 등)는 보지 않는다")
+    chk([s.lower() for s in done] == [ORIG.lower()], "F 지운 하이브 = 원래 사용자 하나", str(sorted(done)))   # FakeReg 는 소문자로 둔다
+    rc = pdd.run_cli(["remove-into", os.path.dirname(INST)], reg=FakeReg())
+    chk(rc == 0, "F run_cli 가 reg 를 받아 하이브를 돈다(빈 레지스트리 0)", str(rc))
 
 # ── B. 기본 앱 해제 — 실제 메뉴 항목 ──
 _frozen, _exe = getattr(sys, "frozen", None), sys.executable
@@ -309,6 +351,25 @@ if need:
         chk(False, "D 시험용 키를 지웠다")
     except OSError:
         chk(True, "D 시험용 키를 지웠다")
+
+    # 261201-25: 실제 HKU — 내 하이브를 HiveReg 로 보면 HKCU 와 같은 곳(시험용 키·Classes 아래 시험용 키 하나만)
+    if hasattr(pdd, "HiveReg"):
+        rr = _real_reg()
+        mark = "PolyPinaxTest261201_%d" % os.getpid()
+        cls_key = r"Software\Classes\%s" % mark
+        try:
+            rr.set(H, SANDBOX, "probe", mark)
+            mine = [s for s in pdd.user_hives(rr) if pdd.HiveReg(rr, s).get(H, SANDBOX, "probe") == mark]
+            chk(len(mine) == 1, "D 실제 HKU — 올라온 사람 계정 하이브 중 내 것을 찾는다", str(pdd.user_hives(rr)))
+            if mine:
+                hv = pdd.HiveReg(rr, mine[0])
+                hv.set(H, cls_key + r"\shell\open\command", "", cmd(HERE))
+                chk(rr.get(H, cls_key + r"\shell\open\command") == cmd(HERE), "D 실제 HKU — <SID>_Classes 에 쓴 것이 HKCU\\Software\\Classes 에 보인다")
+                hv.delete_tree(H, cls_key)
+                chk(not rr.has_key(H, cls_key), "D 실제 HKU — HiveReg 로 지우면 HKCU 에서도 사라진다")
+        finally:
+            rr.delete_tree(H, cls_key)
+            rr.delete_tree(H, SANDBOX)
 
 # ── E. 설치 프로그램·명령줄·시작 길 ──
 iss = open(os.path.join(ROOT, "installer", "PolyPDF.iss"), encoding="utf-8-sig").read()

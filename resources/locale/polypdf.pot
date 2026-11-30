@@ -13410,6 +13410,14 @@ msgstr ""
 msgid "'{name}' 스타일을 지울까요?"
 msgstr ""
 
+#: viewer/widgets/photo_strip.py
+msgid "클라우드"
+msgstr ""
+
+#: viewer/widgets/photo_strip.py
+msgid "클라우드에만 있는 사진 — 열면 내려받습니다"
+msgstr ""
+
 #: viewer/widgets/pointer_settings_dialog.py
 msgid "색 선택"
 msgstr ""

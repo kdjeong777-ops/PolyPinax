@@ -8,13 +8,14 @@
 - **GPS**: 사진 → PDF 에는 촬영 위치를 넣지 않는다(D16). JPEG 의 EXIF 안 GPS 묶음만 그 자리에서 비운다 —
   길이가 바뀌지 않아 다른 EXIF(시각·기기)와 그림 바이트는 그대로다(다시 압축하지 않는다).
 
-Qt 를 쓰지 않는다(배경 스레드·자식 프로세스에서 부른다). `read_scaled` 만 QImage 를 돌려주므로 그 안에서 Qt 를 불러온다.
+Qt 를 쓰지 않는다(배경 스레드·자식 프로세스에서 부른다). `read_scaled`·`shell_thumb_cached` 만 QImage 를 돌려주므로 그 안에서 Qt 를 불러온다.
 """
 from __future__ import annotations
 
 import io
 import os
 import struct
+import threading
 from pathlib import Path
 
 ORIENT_TAG = 0x0112
@@ -133,6 +134,141 @@ CLOUD_ATTRS = 0x400000 | 0x40000 | 0x1000            # RECALL_ON_DATA_ACCESS · 
 def cloud_only(st) -> bool:
     """`os.stat` 결과가 클라우드에만 있는 파일이면 True(Windows 밖에서는 늘 False)."""
     return bool(int(getattr(st, "st_file_attributes", 0) or 0) & CLOUD_ATTRS)
+
+
+# 261201-10(사진 보기 SOT §4.37·§6.3, 사용자 결정 '셸 캐시만 + 없으면 자리표시'): 클라우드에만 있는 사진의 썸네일 —
+#   Windows 썸네일 캐시에 **이미 있는 것만**. `SIIGBF_INCACHEONLY` 는 캐시에 없으면 만들지 않고 실패한다(파일·네트워크를
+#   건드리지 않는다 — 실측 사진 아카이브 §4.37). 제공자에게 썸네일을 받게 하는 길(그 플래그 없이)은 파일을 통째로 받을 수 있어 쓰지 않는다.
+SIIGBF_THUMBNAILONLY, SIIGBF_INCACHEONLY = 0x08, 0x10
+SHELL_THUMB_FLAGS = SIIGBF_THUMBNAILONLY | SIIGBF_INCACHEONLY
+_SHELL = {}
+
+
+def _shell_api():
+    """ctypes 준비 한 번(전역 windll 의 argtypes 를 바꾸지 않게 따로 연다). Windows 가 아니면 None."""
+    if "api" in _SHELL:
+        return _SHELL["api"]
+    api = None
+    try:
+        import ctypes
+        from ctypes import wintypes as W
+        ole32, shell32 = ctypes.OleDLL("ole32"), ctypes.OleDLL("shell32")
+        gdi32, user32 = ctypes.WinDLL("gdi32"), ctypes.WinDLL("user32")
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("a", ctypes.c_uint32), ("b", ctypes.c_uint16), ("c", ctypes.c_uint16), ("d", ctypes.c_ubyte * 8)]
+
+        class SIZE(ctypes.Structure):
+            _fields_ = [("cx", ctypes.c_long), ("cy", ctypes.c_long)]
+
+        class BITMAP(ctypes.Structure):
+            _fields_ = [("bmType", ctypes.c_long), ("bmWidth", ctypes.c_long), ("bmHeight", ctypes.c_long),
+                        ("bmWidthBytes", ctypes.c_long), ("bmPlanes", W.WORD), ("bmBitsPixel", W.WORD), ("bmBits", ctypes.c_void_p)]
+
+        class BITMAPINFOHEADER(ctypes.Structure):
+            _fields_ = [("biSize", W.DWORD), ("biWidth", ctypes.c_long), ("biHeight", ctypes.c_long), ("biPlanes", W.WORD),
+                        ("biBitCount", W.WORD), ("biCompression", W.DWORD), ("biSizeImage", W.DWORD),
+                        ("biXPelsPerMeter", ctypes.c_long), ("biYPelsPerMeter", ctypes.c_long), ("biClrUsed", W.DWORD),
+                        ("biClrImportant", W.DWORD)]
+        ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, W.DWORD]
+        ole32.CoUninitialize.argtypes = []
+        ole32.CoUninitialize.restype = None
+        ole32.CLSIDFromString.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(GUID)]
+        shell32.SHCreateItemFromParsingName.argtypes = [ctypes.c_wchar_p, ctypes.c_void_p, ctypes.POINTER(GUID),
+                                                        ctypes.POINTER(ctypes.c_void_p)]
+        gdi32.GetObjectW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+        gdi32.GetDIBits.argtypes = [ctypes.c_void_p, ctypes.c_void_p, W.UINT, W.UINT, ctypes.c_void_p, ctypes.c_void_p, W.UINT]
+        gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
+        user32.GetDC.argtypes = [ctypes.c_void_p]
+        user32.GetDC.restype = ctypes.c_void_p
+        user32.ReleaseDC.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        iid = GUID()
+        ole32.CLSIDFromString("{bcc18b79-ba16-442f-80c4-8a59c30c463b}", ctypes.byref(iid))   # IID_IShellItemImageFactory
+        api = dict(ct=ctypes, ole32=ole32, shell32=shell32, gdi32=gdi32, user32=user32, iid=iid, SIZE=SIZE, BITMAP=BITMAP,
+                   BIH=BITMAPINFOHEADER,
+                   GetImage=ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, SIZE, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)),
+                   Release=ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p))
+    except Exception:
+        api = None
+    _SHELL["api"] = api
+    return api
+
+
+def _hbitmap_to_qimage(api, hb):
+    from PyQt6.QtGui import QImage
+    ct = api["ct"]
+    bm = api["BITMAP"]()
+    if not api["gdi32"].GetObjectW(hb, ct.sizeof(bm), ct.byref(bm)) or bm.bmWidth <= 0 or bm.bmHeight == 0:
+        return QImage()
+    w, h = int(bm.bmWidth), abs(int(bm.bmHeight))
+    bih = api["BIH"](ct.sizeof(api["BIH"]), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)     # 위에서 아래로, BGRA 32비트
+    buf = ct.create_string_buffer(w * h * 4)
+    dc = api["user32"].GetDC(None)
+    try:
+        got = api["gdi32"].GetDIBits(dc, hb, 0, h, buf, ct.byref(bih), 0)
+    finally:
+        api["user32"].ReleaseDC(None, dc)
+    if got != h:
+        return QImage()
+    raw = buf.raw
+    # 셸 그림은 알파가 있는 것(투명 PNG — 미리 곱한 값)과 알파가 늘 0 인 것(JPEG)이 있다 — 0 뿐이면 알파를 무시한다
+    fmt = QImage.Format.Format_ARGB32_Premultiplied if any(raw[3::4]) else QImage.Format.Format_RGB32
+    return QImage(raw, w, h, w * 4, fmt).copy()
+
+
+_COM = threading.local()
+
+
+def shell_com_release() -> None:
+    """이 스레드에서 `shell_thumb_cached` 가 켠 COM 을 끈다 — 워커가 일을 마칠 때 한 번(부를 때마다 끄면 셸 DLL 을
+    매번 다시 올려 한 장 0.3초였다, 261201-10 실측). 켠 적 없으면 아무것도 하지 않는다."""
+    _COM.tried = False
+    if getattr(_COM, "on", False):
+        _COM.on = False
+        try:
+            _SHELL["api"]["ole32"].CoUninitialize()
+        except Exception:
+            pass
+
+
+def shell_thumb_cached(path, box: int = 256):
+    """Windows 썸네일 캐시에 이미 있는 그 파일의 썸네일(QImage) — 없거나 Windows 가 아니면 빈 QImage.
+    배경 스레드에서 부른다(ctypes 호출 중 GIL 을 놓는다). 그 스레드의 COM 은 처음 부를 때 켜고 켜 둔다 —
+    다 쓰면 `shell_com_release()`."""
+    from PyQt6.QtGui import QImage
+    api = _shell_api()
+    if api is None:
+        return QImage()
+    ct = api["ct"]
+    if not getattr(_COM, "tried", False):
+        _COM.tried = True
+        try:
+            api["ole32"].CoInitializeEx(None, 0x2 | 0x4)        # 아파트(셸) · OLE1 DDE 끔 — 이미 켜져 있으면 S_FALSE(그래도 짝을 맞춘다)
+            _COM.on = True
+        except OSError:
+            pass                                                 # 다른 모드로 이미 켜졌다 — 그대로 쓴다(끄지 않는다)
+    p = ct.c_void_p()
+    hb = ct.c_void_p()
+    try:
+        try:
+            api["shell32"].SHCreateItemFromParsingName(str(path), None, ct.byref(api["iid"]), ct.byref(p))
+        except OSError:
+            return QImage()
+        if not p.value:
+            return QImage()
+        vt = ct.cast(ct.cast(p, ct.POINTER(ct.c_void_p))[0], ct.POINTER(ct.c_void_p))
+        try:
+            api["GetImage"](vt[3])(p, api["SIZE"](int(box), int(box)), SHELL_THUMB_FLAGS, ct.byref(hb))
+        except OSError:
+            return QImage()                                      # 캐시에 없다(만들지 않는다)
+        finally:
+            api["Release"](vt[2])(p)
+        return _hbitmap_to_qimage(api, hb) if hb.value else QImage()
+    except Exception:
+        return QImage()
+    finally:
+        if hb.value:
+            api["gdi32"].DeleteObject(hb)
 
 
 def photo_when(path) -> tuple:

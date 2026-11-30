@@ -45,8 +45,10 @@ def cache_key(path: str, box: int = THUMB_BOX) -> str | None:
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
 
-def load_thumb(path: str, box: int = THUMB_BOX) -> QImage:
-    """캐시에 있으면 읽고, 없으면 줄여 읽어 캐시에 남긴다 — 배경 스레드에서 부른다(QImage 만 쓴다)."""
+def load_thumb(path: str, box: int = THUMB_BOX, cloud: bool = False) -> QImage:
+    """캐시에 있으면 읽고, 없으면 줄여 읽어 캐시에 남긴다 — 배경 스레드에서 부른다(QImage 만 쓴다).
+    `cloud` — 클라우드에만 있는 사진(사진 보기 SOT §4.37, 261201-10): 원본을 열지 않는다(열면 통째로 내려받는다) —
+    우리 캐시 → Windows 썸네일 캐시만(`photo_io.shell_thumb_cached`), 둘 다 없으면 빈 그림. 셸 그림은 우리 캐시에 남기지 않는다."""
     key = cache_key(path, box)
     f = (cache_dir() / (key + ".jpg")) if key else None
     if f is not None and f.is_file():
@@ -57,6 +59,9 @@ def load_thumb(path: str, box: int = THUMB_BOX) -> QImage:
             except OSError:
                 pass
             return img
+    if cloud:
+        from viewer.photo_io import shell_thumb_cached
+        return shell_thumb_cached(path, box)
     from viewer.photo_io import read_scaled
     img, _w, _h = read_scaled(path, box, auto_transform=True)
     if f is not None and not img.isNull():
@@ -100,14 +105,15 @@ def _modifying() -> bool:
     return bool(m & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier))
 
 
-def label_text(path, date: str = "", unreadable: bool = False, style=None, w: int = 0, h: int = 0, nbytes: int = 0) -> str:
+def label_text(path, date: str = "", unreadable: bool = False, style=None, w: int = 0, h: int = 0, nbytes: int = 0,
+               cloud: bool = False) -> str:
     """칸 아래 글 두 줄 — 보기설정 스타일(사진 보기 SOT 4.38, 기본 윗줄 이름·아랫줄 날짜 — 261104-12·-13 사용자 지시).
-    줄이 비면 빈칸 하나(칸 높이가 흔들리지 않게). 열 수 없으면 아랫줄 '열 수 없음'."""
+    줄이 비면 빈칸 하나(칸 높이가 흔들리지 않게). 열 수 없으면 아랫줄 '열 수 없음', 클라우드에만 있어 그림이 없으면 '클라우드'(§4.37)."""
     from viewer import photo_label as PL
     l1, l2 = (style or PL.BUILTIN_STRIP[PL.DEFAULT])[:2]
     vals = PL.values(path, date, w, h, nbytes)
     first = PL.render(l1, vals) or Path(str(path)).stem
-    second = tr("열 수 없음") if unreadable else (PL.render(l2, vals) or " ")
+    second = tr("열 수 없음") if unreadable else (tr("클라우드") if cloud else (PL.render(l2, vals) or " "))
     return first + "\n" + second
 
 
@@ -128,8 +134,9 @@ def boxed(pm: QPixmap, box: QSize) -> QPixmap:
 
 
 class PhotoThumbWorker(QObject):
-    """썸네일 그림을 배경에서 만든다(사진 보기 SOT §6.6 의무 표 한 행)."""
-    done = pyqtSignal(int, str, QImage, int, int, str, object)   # 세대, 경로, 썸네일, 보이는 폭·높이(못 읽으면 0), 날짜, 바이트
+    """썸네일 그림을 배경에서 만든다(사진 보기 SOT §6.6 의무 표 한 행). 보이는 칸이라도 사용자가 고른 것이 아니다 —
+    클라우드에만 있는 사진은 열지 않는다(`cloud_only`, §4.37 `BULK`, 261201-10)."""
+    done = pyqtSignal(int, str, QImage, int, int, str, object, bool)   # 세대, 경로, 썸네일, 보이는 폭·높이(못 읽으면 0), 날짜, 바이트, 클라우드 전용
     finished = pyqtSignal()
 
     def __init__(self, gen: int, paths, box: int = THUMB_BOX):
@@ -142,26 +149,38 @@ class PhotoThumbWorker(QObject):
 
     def run(self):
         from viewer import pacing
+        from viewer.photo_io import cloud_only, size_and_date
         try:
             for p in self.paths:
                 if self._cancel:
                     break
                 try:
-                    img = load_thumb(p, self.box)
+                    st = os.stat(p)                          # stat 은 내려받지 않는다
+                except OSError:
+                    st = None
+                cloud = bool(st is not None and cloud_only(st))
+                try:
+                    img = load_thumb(p, self.box, cloud=cloud)
                 except Exception:
                     img = QImage()
-                from viewer.photo_io import size_and_date
-                w, h, d = size_and_date(p)               # 머리만 — 날짜는 칸 글, 크기는 칸 도움말(261104-12 사용자 지시)
-                try:
-                    nb = os.path.getsize(p)
-                except OSError:
-                    nb = 0
-                self.done.emit(self.gen, p, img, int(w), int(h), d or "", int(nb))
+                if cloud:                                    # 머리도 읽지 않는다(읽으면 통째로 받는다) — 날짜는 파일 날짜
+                    import time as _t
+                    w = h = 0
+                    try:
+                        d = _t.strftime("%Y-%m-%d", _t.localtime(st.st_mtime))
+                    except (OSError, ValueError, OverflowError):
+                        d = ""
+                else:
+                    w, h, d = size_and_date(p)               # 머리만 — 날짜는 칸 글, 크기는 칸 도움말(261104-12 사용자 지시)
+                nb = int(st.st_size) if st is not None else 0
+                self.done.emit(self.gen, p, img, int(w), int(h), d or "", int(nb), cloud)
                 pacing.pace(self)
             if not self._cancel and not _PRUNED["done"]:
                 _PRUNED["done"] = True                    # 실행마다 한 번 — 캐시 용량 상한(D9)
                 prune_cache()
         finally:
+            from viewer.photo_io import shell_com_release
+            shell_com_release()                          # 셸 캐시를 물었으면 이 스레드의 COM 을 끈다(§6.3)
             self.finished.emit()
 
 
@@ -261,7 +280,8 @@ class PhotoStrip(QListWidget):
             for p, it in self._items.items():
                 info = it.data(_INFO_ROLE) or {}
                 it.setText(label_text(p, info.get("date", ""), unreadable=info.get("bad", False), style=self._label_style,
-                                      w=info.get("w", 0), h=info.get("h", 0), nbytes=info.get("nbytes", 0)))
+                                      w=info.get("w", 0), h=info.get("h", 0), nbytes=info.get("nbytes", 0),
+                                      cloud=info.get("cloud_blank", False)))
         finally:
             self.setUpdatesEnabled(True)
 
@@ -320,6 +340,15 @@ class PhotoStrip(QListWidget):
         it.setText(label_text(p, style=self._label_style))
         self._restart_from_visible()
 
+    def recheck_cloud(self, path: str) -> bool:
+        """본문에 열어 클라우드에서 받아진 사진(사진 보기 SOT §4.37, 261201-10) — 그 칸이 클라우드 전용으로 그려졌으면
+        다시 만든다(이제 원본을 읽는다). 다시 만들면 True."""
+        it = self._items.get(str(path))
+        if it is None or not (it.data(_INFO_ROLE) or {}).get("cloud"):
+            return False
+        self.refresh(str(path))
+        return True
+
     # ── 속 ─────────────────────────────────────────────
     def _stop(self):
         self._gen += 1
@@ -347,17 +376,20 @@ class PhotoStrip(QListWidget):
         self._worker = w
         run_in_thread(w, self._keep)
 
-    def _on_done(self, gen: int, path: str, img: QImage, w: int = 0, h: int = 0, date: str = "", nbytes=0):
+    def _on_done(self, gen: int, path: str, img: QImage, w: int = 0, h: int = 0, date: str = "", nbytes=0, cloud: bool = False):
         if gen != self._gen:
             return
         self._done.add(path)
         it = self._items.get(path)
         if it is None:
             return
-        info = {"date": date, "w": int(w), "h": int(h), "nbytes": int(nbytes or 0), "bad": bool(img.isNull() and not w)}
+        info = {"date": date, "w": int(w), "h": int(h), "nbytes": int(nbytes or 0), "bad": bool(img.isNull() and not w and not cloud),
+                "cloud": bool(cloud), "cloud_blank": bool(cloud and img.isNull())}
         it.setData(_INFO_ROLE, info)
-        it.setText(label_text(path, date, unreadable=info["bad"], style=self._label_style, w=w, h=h, nbytes=info["nbytes"]))
-        it.setToolTip(Path(path).name + ("\n%d × %d" % (w, h) if w and h else ""))
+        it.setText(label_text(path, date, unreadable=info["bad"], style=self._label_style, w=w, h=h, nbytes=info["nbytes"],
+                              cloud=info["cloud_blank"]))
+        it.setToolTip(Path(path).name + ("\n%d × %d" % (w, h) if w and h else "")
+                      + ("\n" + tr("클라우드에만 있는 사진 — 열면 내려받습니다") if cloud else ""))
         if img.isNull():
             return
         rot = 0

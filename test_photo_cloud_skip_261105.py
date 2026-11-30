@@ -83,7 +83,8 @@ try:
 
     # C — 정적: 사진 모듈의 워커 분류. 폴더·여러 장을 스스로 여는 워커는 cloud_only 를 거친다(§4.37)
     BULK = {"PhotoIndexWorker", "PhotoKindWorker", "PhotoDateWorker", "PhotoMapWorker", "PhotoMetaRetagWorker",
-            "PhotoPeopleWorker"}                       # 261122-15: 인물(얼굴) — people_todo·stat 로 건너뜀
+            "PhotoPeopleWorker",                       # 261122-15: 인물(얼굴) — people_todo·stat 로 건너뜀
+            "PhotoThumbWorker"}                        # 261201-10: 보이는 칸도 고른 것이 아니다 — 셸 썸네일 캐시만(§4.37)
     CHOSEN = {                                         # 사용자가 고른·보는 사진 한 장(또는 고른 것)만 — 내려받는 것이 맞다
         "PhotoOrientSaveWorker", "PhotoCopyWorker", "PhotoShareWorker", "PhotoFlattenWorker", "PhotoInfoWorker",
         "PhotoOcrWorker", "PhotoPreloadWorker", "PhotoZipWorker",
@@ -93,7 +94,6 @@ try:
         "PhotoWatchScanWorker",                        # stat 만(열지 않는다)
         "RulesSaveWorker", "PhotoTextWorker",          # 사진을 열지 않는다(규칙 파일·색인 글만, 261107-10)
         "PhotoAddressWorker",                          # 261112-2: 고른 사진 한 장의 좌표만(파일을 열지 않는다) — 온라인 주소 찾기(사진 보기 SOT §4.18)
-        "PhotoThumbWorker",                            # 보이는 칸만 — 셸 썸네일 후보는 현황 미결 위험(261105-10 보고)
     }
     root = Path(__file__).resolve().parent / "viewer"
     files = sorted(set(root.glob("photo_*.py")) | set((root / "widgets").glob("photo_*.py")) | {root / "tag_rules.py"})

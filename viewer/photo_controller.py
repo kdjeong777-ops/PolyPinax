@@ -3999,8 +3999,6 @@ class PhotoMixin:
         cur_in = bool(cur) and norm_key(str(cur)) in want
         if move and cur_in and not self._photo_leave_guard():
             return []
-        st = self._ensure_page_meta_store()
-        entries = {p: (st.export_entry(p) if st else None) for p in paths}
         root = str(self._folder) if getattr(self, "_folder", None) else ""
         lst = self._photo_list()
         keys = [norm_key(p) for p in lst]

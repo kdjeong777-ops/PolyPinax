@@ -184,8 +184,16 @@ class PageMetaStore:
         import copy
         ks, kd = self._key(src_path), self._key(dst_path)
         files = self._data["files"]
-        if ks is None or kd is None or ks == kd or ks not in files:
+        if ks is None or kd is None or ks == kd:
             return False
+        hit = False
+        for name in (() if _is_pdf_key(kd) else PHOTO_VIEW_KEYS):   # 261201-10(사진 보기 SOT §4.41): 사진 사본에 보기 회전·크롭도 —
+            sec = self._data.get(name) or {}                          #   rename_file 과 같게. 사진을 PDF 로 저장한 새 파일(§4.7.9)에는 아니다
+            if ks in sec:
+                self._data.setdefault(name, {})[kd] = copy.deepcopy(sec[ks])
+                hit = True
+        if ks not in files:
+            return hit
         files[kd] = copy.deepcopy(files[ks])
         return True
 

@@ -220,6 +220,18 @@ _tmp.write_text("=== 시작 2026-10-26 03:33:13 pid=1\nWindows fatal exception: 
 chk(len(stable_check.crash_entries(_tmp, "2026-10-26 00:00:00")) == 1
     and len(stable_check.crash_entries(_tmp, "2026-10-26 00:00:00", fatal=False)) == 1,
     "L crash.log 를 치명 1·비치명 1 로 가른다")
+# 261130-4: --online — 채널에 판이 없으면(None) 또는 조회가 예외면 보고서가 멈추지 않고 그 줄만 '판 없음' 으로
+def _chk_online(ch):
+    if ch == "stable":
+        return None
+    return {"tag": "v1.1.0-beta.21", "asset_url": "https://x/y.zip"}
+def _chk_raise(ch):
+    raise OSError("net")
+_ol = stable_check.online_lines(_chk_online, "1.1.0")
+chk(len(_ol) == 2 and "v1.1.0-beta.21" in _ol[0] and "있음" in _ol[0] and "판 없음" in _ol[1],
+    "L --online: stable 채널 None 은 '판 없음' 줄, beta 는 새 판·자산")
+_ol = stable_check.online_lines(_chk_raise, "1.1.0")
+chk(len(_ol) == 2 and all("조회 실패(OSError)" in s for s in _ol), "L --online: 조회 예외도 줄로 남기고 계속")
 RUNS = [("test_a.py", "2026-10-26 04:07:44", "2026-10-26 04:07:50", 0),
         ("test_b.py", "2026-10-26 04:08:00", "2026-10-26 04:08:09", 3221225477)]
 EV = [("2026-10-26 04:07:45", "0xc0000005", "QtCore.pyd", "0x156d6a"),

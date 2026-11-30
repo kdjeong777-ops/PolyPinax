@@ -180,6 +180,25 @@ def cmd_fresh(exe: Path, out: Path) -> int:
     return 0 if ok else 1
 
 
+def online_lines(check, current: str) -> list:
+    """두 채널의 업데이트 확인 줄. 261130-4: `check_latest` 는 그 채널에 판이 없거나 조회에 실패하면 None 을 돌려준다 —
+    종전에는 그대로 `.get` 을 불러 보고서 전체가 AttributeError 로 멈췄다(1.1.0 정식판 점검, 안정판이 아직 없던 저장소)."""
+    out = []
+    for ch in ("beta", "stable"):
+        try:
+            info = check(ch)
+        except Exception as e:                       # 네트워크 등 — 점검 보고서는 끝까지 쓴다
+            info, why = None, "조회 실패(%s)" % type(e).__name__
+        else:
+            why = "판 없음 또는 조회 실패"
+        if not info:
+            out.append("- 업데이트 확인(지금 판 %s, %s 채널): %s" % (current, ch, why))
+            continue
+        out.append("- 업데이트 확인(지금 판 %s, %s 채널): 최신 판 `%s` · 자산 %s" % (
+            current, ch, info.get("tag"), "있음" if info.get("asset_url") else "없음"))
+    return out
+
+
 def cmd_report(out: Path, online: bool) -> int:
     snap = json.loads((out / "stable_snapshot.json").read_text(encoding="utf-8"))
     since = snap["since"]
@@ -231,10 +250,8 @@ def cmd_report(out: Path, online: bool) -> int:
     if online:
         sys.path.insert(0, str(PUBLIC))
         from viewer import updater
-        for ch in ("beta", "stable"):
-            info = updater.check_latest(updater.DEFAULT_REPO, channel=ch)   # 261114-24: branding.UPDATE_REPO or {}
-            L.append("- 업데이트 확인(지금 판 %s, %s 채널): 새 판 `%s` · 자산 %s" % (
-                updater.current_version(), ch, info.get("tag"), "있음" if info.get("asset_url") else "없음"))
+        L += online_lines(lambda ch: updater.check_latest(updater.DEFAULT_REPO, channel=ch),   # 261114-24: branding.UPDATE_REPO
+                          updater.current_version())
     ok = not ev and not bad and not real_fatal and real_db.startswith(("ok", "없음"))
     L += ["", "**판정: %s**" % ("통과" if ok else "실패")]
     (out / "stable_report.md").write_text("\n".join(L), encoding="utf-8")

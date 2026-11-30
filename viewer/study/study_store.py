@@ -94,7 +94,7 @@ _PENDING_SCHEMA = """
 #   그것이 끝났으면 바로, 아직이면 `PENDING_READY_WAIT_S` 까지 기다린다 — 기다리지 않고 함께 만들면 잠금 경합으로 '보류 없이 바로 저장' 으로
 #   떨어질 수 있다(이 저장소의 약속을 깬다).
 PENDING_READY_WAIT_S = 3.0
-_PEND_PREP = {"started": False, "ready": None}
+_PEND_PREP = {"started": False, "ready": None, "main": None}   # main — 본 study.db 준비(261201-6, 보류 준비와 따로 알린다)
 
 
 def prepare_pending() -> None:
@@ -117,9 +117,43 @@ def prepare_pending() -> None:
         _PEND_PREP["ready"].set()
 
 
+def prepare_main_db() -> None:
+    """261201-6(응답성 SOT §4.8): 첫 설치 첫 실행 — 본 study.db 도 배경에서 먼저 만든다(보류 준비 **뒤**, 신호는 따로 —
+    보류만 기다리는 첫 붙이기를 늦추지 않게). 메인의 첫 `StudyStore()`(기본 경로)는 이 준비를 기다린 뒤 연결하므로 새 파일을 만들지 않는다.
+    이미 있으면 아무것도 하지 않는다."""
+    try:
+        p = default_db_path()
+        if p.exists():
+            return
+        s = StudyStore.__new__(StudyStore)                   # 보류를 붙이지 않는 맨 연결 — 표만 만든다
+        s.db_path = p
+        s.conn = _dbutil.connect(p, _dbutil.BUSY_MS_BG)
+        try:
+            s._init_schema()
+            s.conn.commit()
+        finally:
+            s.conn.close()
+    except Exception:
+        pass                                                 # 못 만들면 종전대로 메인의 첫 연결이 만든다
+    finally:
+        ev = _PEND_PREP["main"]
+        if ev is not None:
+            ev.set()
+
+
+def wait_main_ready() -> bool:
+    """본 study.db 배경 준비를 기다린다(상한 `PENDING_READY_WAIT_S`). 준비를 띄우지 않은 실행은 바로 True."""
+    ev = _PEND_PREP["main"]
+    if not _PEND_PREP["started"] or ev is None:
+        return True
+    return ev.wait(PENDING_READY_WAIT_S)
+
+
 def startup_pending() -> None:
-    """앱 시작 때 배경 스레드 하나로: 이 프로세스의 보류 DB 를 먼저 만들고(첫 쪽이 곧 쓴다) 옛 보류 파일을 지운다."""
+    """앱 시작 때 배경 스레드 하나로: 이 프로세스의 보류 DB 를 먼저 만들고(첫 쪽이 곧 쓴다), 본 study.db 가 없으면 만들고(261201-6),
+    옛 보류 파일을 지운다."""
     prepare_pending()
+    prepare_main_db()
     cleanup_stale_pending()
 
 
@@ -128,6 +162,7 @@ def start_pending_prep() -> None:
     import threading
     _PEND_PREP["started"] = True
     _PEND_PREP["ready"] = threading.Event()
+    _PEND_PREP["main"] = threading.Event()
     threading.Thread(target=startup_pending, name="study-pending-prep", daemon=True).start()
 
 
@@ -176,6 +211,8 @@ class StudyStore:
         #   단어장 만들기 워커가 이 DB 를 적는 동안 UI 가 읽으면, 종전 저널 모드에서는
         #   최대 5초(= '응답 없음' 시간) 멈췄다. UI 쪽은 `busy_ms=_dbutil.BUSY_MS_UI`.
         self.db_path = Path(db_path) if db_path else default_db_path()
+        if db_path is None:
+            wait_main_ready()                   # 261201-6: 배경 준비가 본 study.db 도 만든다 — 메인이 첫 실행에 새 파일을 만들지 않게(끝났으면 곧바로)
         self.conn = _dbutil.connect(self.db_path, busy_ms)
         self._init_schema()
         self._pend = False

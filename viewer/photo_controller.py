@@ -1985,42 +1985,37 @@ class PhotoMixin:
 
     def _photo_ocr_committed(self, found: list):
         """OCR 을 확정한 사진들(§4.36) — `found` = [(경로, 확정 글, 형식 또는 None, 키워드)](배경에서 읽어 옴).
-        태그는 앱의 태그 저장소 하나로 메인에서(자동 칸만 — 사용자 태그·고친 키워드는 그대로), 그 다음 사진 정보 색인 그 행."""
+        태그는 앱의 태그 저장소 하나로 메인에서(자동 칸만 — 사용자 태그·고친 키워드는 그대로), 그 다음 사진 정보 색인 그 행.
+        261201-6(응답성 SOT §4.8): 사진 정보 색인 쓰기는 **배경**(`_file_op_bg`) — 종전에는 메인이 `photo_index` 에 연결해 사진마다 써서
+        백신·색인 훑기의 쓰기와 겹치면 메인이 섰다(대기 상한 `BUSY_MS_UI` 를 넘으면 OCR 글이 사진 검색에 들어가지 않았다)."""
         if not found:
             return
         bt = self.bookmark_tree
         tags = getattr(bt, "_tags", None)
-        from viewer import dbutil, photo_index
-        try:
-            con = photo_index.connect(busy_ms=dbutil.BUSY_MS_UI)
-        except Exception:
-            con = None
         import contextlib
         # 261108-15(응답성 SOT §6): 사진마다 태그 JSON 전체를 다시 쓰지 않게 묶어서 한 번 — 종전 N~2N번 메인 쓰기
         with (tags.bulk() if tags is not None else contextlib.nullcontext()):
-            self._photo_ocr_commit_rows(found, tags, con)
+            rows = self._photo_ocr_commit_rows(found, tags)
+        msg = tr("OCR·단어장 결과 저장 중…")             # 앞 단계(`_pending_apply`)와 같은 문구 — 진행 창은 0.3초가 넘을 때만
+        self._file_op_bg(lambda: photo_ocr_index_rows(rows), msg, msg)
 
-    def _photo_ocr_commit_rows(self, found, tags, con):
-        from viewer import photo_index
-        try:
-            for path, text, fmt, kws in found:
-                if tags is not None:
-                    try:
-                        tags.set_auto_part(path, "ocr", [fmt] if fmt else [], src="photo_ocr")   # 261105-6: 자기 부분만 — 머리·종류 태그는 그대로(태그 SOT §5.7)
-                        if kws and not tags.kw_edited(path):
-                            tags.set_keywords(path, kws, src="photo_ocr")
-                    except Exception:
-                        pass
-                if con is not None:
-                    try:
-                        photo_index.set_ocr(con, path, text, tags.get(path) if tags is not None else None)
-                    except Exception:
-                        pass
-            if con is not None:
-                con.commit()
-        finally:
-            if con is not None:
-                con.close()
+    def _photo_ocr_commit_rows(self, found, tags) -> list:
+        """메인 — 태그 저장소의 자동 칸만 고치고, 사진 정보 색인에 넣을 [(경로, 확정 글, 태그 목록 또는 None)] 을 돌려준다."""
+        rows = []
+        for path, text, fmt, kws in found:
+            if tags is not None:
+                try:
+                    tags.set_auto_part(path, "ocr", [fmt] if fmt else [], src="photo_ocr")   # 261105-6: 자기 부분만 — 머리·종류 태그는 그대로(태그 SOT §5.7)
+                    if kws and not tags.kw_edited(path):
+                        tags.set_keywords(path, kws, src="photo_ocr")
+                except Exception:
+                    pass
+            try:
+                tl = list(tags.get(path)) if tags is not None else None
+            except Exception:
+                tl = None
+            rows.append((path, text, tl))
+        return rows
 
     def _photo_text_blocked(self):
         self.status.showMessage(tr("사진에는 글자층이 없어 PDF 에 반영하지 않습니다 — 글은 텍스트 창에서 복사하거나 [OCR 로 읽기] 로 다시 읽으세요."), 6000)
@@ -5310,6 +5305,26 @@ def photo_saved_ocr(st, path) -> str:
         return got[0] or ""
     except Exception:
         return ""
+
+
+def photo_ocr_index_rows(rows) -> int:
+    """OCR 을 확정한 사진들의 사진 정보 색인 행 — `rows` = [(경로, 확정 글, 태그 목록 또는 None)]. **배경에서**(`_file_op_bg`,
+    261201-6 응답성 SOT §4.8) 자기 연결(대기 `BUSY_MS_BG`)로 한 트랜잭션. 행이 없는 사진은 건너뛴다(다음 색인 훑기가 넣는다). 바꾼 행 수."""
+    if not rows:
+        return 0
+    from viewer import photo_index
+    con = photo_index.connect()
+    n = 0
+    try:
+        with con:
+            for path, text, tl in rows:
+                try:
+                    n += bool(photo_index.set_ocr(con, path, text, tl))
+                except Exception:
+                    pass
+    finally:
+        con.close()
+    return n
 
 
 def photo_auto_tags(path, text):

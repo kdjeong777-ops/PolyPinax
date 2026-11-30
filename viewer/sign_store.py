@@ -21,10 +21,13 @@ IMAGE_MM_MIN = 5.0
 IMAGE_MM_MAX = 200.0
 
 
-def root() -> Path:
+def root(create: bool = True) -> Path:
+    """`create=False` — 경로만(읽기·배경 쓰기 줄 `bg_write` 가 폴더를 만든다). 261201-6: 서명 자리 기록 읽기가 그릴 때마다
+    메인에서 이 폴더를 만들었다(첫 실행, 응답성 SOT §4.8)."""
     from viewer.settings_store import settings_dir
     d = Path(settings_dir()) / "signing"
-    d.mkdir(parents=True, exist_ok=True)
+    if create:
+        d.mkdir(parents=True, exist_ok=True)
     return d
 
 

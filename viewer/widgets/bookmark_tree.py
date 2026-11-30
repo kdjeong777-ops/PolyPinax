@@ -422,6 +422,9 @@ class BookmarkTree(QWidget):
     DATA_IS_TOC_PLACEHOLDER = Qt.ItemDataRole.UserRole + 3   # v1.6.2: 펼치기 유도용 더미 자식 표식
     # 261024-4(마스터 §15): 파일 경로 → 본문에 열린 그 문서의 목차(get_toc 꼴) 또는 None(모름 → 파일을 연다). 앱이 넣는다
     toc_provider = None
+    # 261201-6(응답성 SOT §4 ⑥): 사진 모드 '수정일 순' 값(사진 컨트롤러가 넣는다). 클래스에 기본값을 둔다 — 없을 때
+    #   `getattr(self, …, None)` 은 Qt 객체의 속성 찾기 실패라 한 번에 약 0.1ms, 3천 파일 정렬에 0.94초 섰다(파일마다 세 번)
+    photo_sort_time = None
     DATA_ENCRYPTED = _ENC_ROLE                       # 260611-57: 암호화 파일 표식
     DATA_AUTH = _AUTH_ROLE                            # 260618-1: 인증 상태(owner/user/locked)
     DATA_BASELABEL = Qt.ItemDataRole.UserRole + 7    # 260623: 해시태그 접미 적용 전 원본 라벨
@@ -1659,7 +1662,7 @@ class BookmarkTree(QWidget):
             st = _stat(p)
             v = (st.st_size, st.st_mtime)
         # 261104-12(사진 보기 SOT §4.37): 사진 모드의 '수정일 순' 은 이름 앞 날짜와 **같은 값**(촬영 시각, 없으면 파일 시각)으로
-        when = getattr(self, "photo_sort_time", None)
+        when = self.photo_sort_time                 # 261201-6: 클래스 기본값 — getattr 실패 찾기를 하지 않는다
         if when is not None and self._photo_on():
             t = when(str(p))
             if t:
@@ -2174,20 +2177,31 @@ class BookmarkTree(QWidget):
             pass
         item.setToolTip(0, tip)
 
-    def refresh_tag_labels(self):
-        """260829 P2: 자동 부여/되돌리기 후 전체 파일 라벨·필터 갱신(§8.5)."""
+    def refresh_tag_labels(self, paths=None):
+        """260829 P2: 자동 부여/되돌리기 후 전체 파일 라벨·필터 갱신(§8.5).
+        `paths` — 261201-6(응답성 SOT §4 ⑥): **이 저장소에서 바뀐 파일만**(디스크를 다시 읽지 않는다). 색인 중 50개마다 오는
+        빠른 태그(`_apply_fast_tags`)가 모든 줄을 다시 칠하고 태그 파일을 다시 읽어, 1만 파일 폴더에서 한 번에 수백 ms 씩 섰다.
+        거르기는 검색 칸에 글이 있을 때만 다시(태그 꼬리가 바뀌어도 빈 검색이면 모두 보인다)."""
         if self._tags is None:
             return
-        try:
-            self._tags._load()                      # 다른 경로(백업 복원)로 바뀐 파일 재읽기
-        except Exception:
-            pass
+        import os as _os
+        keys = None
+        if paths is None:
+            try:
+                self._tags._load()                  # 다른 경로(백업 복원)로 바뀐 파일 재읽기
+            except Exception:
+                pass
+        else:
+            keys = {_os.path.normcase(str(p)) for p in paths}
+            if not keys:
+                return
         with self.batch_rows():                     # 261105-6: 줄마다 글을 바꾸면 행 수의 제곱(응답성 SOT §4 ⑥)
             for it in self._iter_file_nodes():      # 260901-2: 트리 보기 포함
                 p = it.data(0, self.DATA_FILE)
-                if p:
+                if p and (keys is None or _os.path.normcase(str(p)) in keys):
                     self._apply_tag_label(it, p)
-        self._on_filter(self.search_edit.text())
+        if keys is None or (self.search_edit.text() or "").strip():
+            self._on_filter(self.search_edit.text())
 
     def _list_tag_counts(self) -> dict:
         """{태그: 지금 목록의 파일 수} — 거르기(`_on_filter` 의 `file_has_tags`)와 **같은 줄·같은 태그**(`TagStore.get`).
@@ -2827,10 +2841,15 @@ class BookmarkTree(QWidget):
 
     def _leaf_icon(self):
         """260902-5(사용자 요청): 파일 행 앞 문서 아이콘 — 파일과 그 아래 책갈피를 한눈에 구분.
-        테마 단색(§4.3). 테마 전환 시 refresh_icons() 가 다시 칠한다."""
+        테마 단색(§4.3). 테마 전환 시 refresh_icons() 가 다시 칠한다.
+        261201-6(응답성 SOT §4 ⑥): 테마 색마다 한 번 그려 같은 아이콘을 나눠 쓴다 — 종전에는 줄마다 새로 그려 3천 파일 채우기에 0.9초."""
         try:
-            from viewer.widgets.icons import themed_icon
-            return themed_icon("file")
+            from viewer.widgets.icons import fg_color, themed_icon
+            key = fg_color(None)
+            hit = self.__dict__.get("_leaf_icon_memo")
+            if hit is None or hit[0] != key:
+                hit = self.__dict__["_leaf_icon_memo"] = (key, themed_icon("file"))
+            return hit[1]
         except Exception:
             from PyQt6.QtGui import QIcon
             return QIcon()

@@ -78,9 +78,14 @@ class PdfIndex:
 
     def __init__(self, db_path: str | Path, busy_ms: int = BUSY_MS_BG, verify: bool = False):
         self.db_path = Path(db_path)
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.migrated = False
         self.busy_ms = int(busy_ms)
+        # 261201-6(응답성 SOT §4 ⑤·§4.8): UI 대기 연결(`BUSY_MS_UI` 이하 = 메인 스레드)은 **파일을 만들거나 지우지 않는다** —
+        #   첫 설치 첫 실행에 메인의 첫 조회(`_startup_index_check`)가 새 index.db·`.checked` 를 만들었다(백신이 새 파일을 붙든다).
+        #   색인이 아직 없거나 손상 표식이 있으면 '못 읽음' 으로 올려 보낸다 — 부르는 쪽은 종전처럼 '모름' 으로 넘기고, 만들기·지우기는 배경 색인 몫.
+        if self.busy_ms <= _dbutil.BUSY_MS_UI and (not self.db_path.exists() or self._corrupt_mark(self.db_path).exists()):
+            raise sqlite3.OperationalError("index not ready (UI connection does not create): %s" % self.db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
         # 261009-14(응답성 SOT §4 ⑤ 손상 복구): 손상 표식이 있으면 열기 전에 새로 만든다 —
         #   쿼리 도중에야 드러나는 손상('malformed')은 여는 순간에는 잡히지 않는다(설치본 실측).
         #   다른 연결이 파일을 쥐고 있어 지우지 못하면 표식을 남겨 두고 다음 열기에서 다시 한다.

@@ -32,6 +32,7 @@ try:
     from viewer import sign_drafts as sd
     p = sd._path()
     pdf = os.path.join(os.path.dirname(p), "x.pdf")
+    os.makedirs(os.path.dirname(p), exist_ok=True)     # 261201-6: `_path()` 는 폴더를 만들지 않는다(쓰기 줄이 만든다) — 검사가 미리 쓴 파일 자리
     with open(p, "w", encoding="utf-8") as f:
         json.dump({sd.key(pdf): {"drafts": [{"id": "a1", "page": 0, "rect": [1, 2, 3, 4]}]}}, f)
     opened = []

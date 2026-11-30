@@ -10,7 +10,7 @@
      (메인의 첫 연결이 보류 파일을 스스로 만들었다)
   C  앱 진입점(`main.py`)이 보류 DB 준비(`start_pending_prep`)를 띄운다
 종류: `배경`(안쪽 함수가 워커·`_file_op_bg` 에서) · `보류 DB 는 배경이 먼저`(StudyStore — B 가 지킨다) · `이미 있는 파일`(UI 대기 연결 —
-첫 설치 첫 실행만 새로 만든다, 알려진 한계).
+색인이 없으면 만들지 않고 '못 읽음', 261201-6 — 메인의 실제 파일 만들기는 `test_perf_main_disk_write_261201.py`).
 """
 import ast
 import sys

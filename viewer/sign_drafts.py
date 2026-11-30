@@ -32,8 +32,8 @@ _LOAD_MEMO: dict = {}
 
 
 def _path() -> str:
-    """261115-12(응답성 SOT §4.7 ⑤·책갈피창·저장 SOT §4.7.3 '키 이동'): 본문을 그릴 때마다(`sign_draft_layer.reposition`) 불린다 — 폴더 만들기(`mkdir`)를
-    설정 폴더마다 한 번만. 시험이 설정 폴더를 바꾸면(테스트 모드·덮어쓰기) 그 폴더로 다시 만든다."""
+    """261115-12(응답성 SOT §4.7 ⑤·책갈피창·저장 SOT §4.7.3 '키 이동'): 본문을 그릴 때마다(`sign_draft_layer.reposition`) 불린다 — 경로는
+    설정 폴더마다 한 번만 구한다(폴더는 만들지 않는다, 261201-6). 시험이 설정 폴더를 바꾸면(테스트 모드·덮어쓰기) 그 폴더로 다시 구한다."""
     try:
         from PyQt6.QtCore import QStandardPaths
         from viewer import settings_store
@@ -42,9 +42,9 @@ def _path() -> str:
     except Exception:
         k = None
     p = _PATH_MEMO.get(k) if k is not None else None
-    if p is None or not os.path.isdir(os.path.dirname(p)):
+    if p is None:
         from viewer import sign_store
-        p = str(sign_store.root() / FILE)
+        p = str(sign_store.root(create=False) / FILE)    # 261201-6: 폴더는 배경 쓰기 줄(`bg_write._write`)이 만든다 — 메인 mkdir 없음
         if k is not None:
             _PATH_MEMO[k] = p
     return p

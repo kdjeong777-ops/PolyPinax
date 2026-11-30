@@ -161,9 +161,13 @@ class InstanceLink(QObject):
         if self._server.listen(self.name):
             self._server.newConnection.connect(self._on_connection)
             try:
-                self._reg = _registry_dir() / f"{self.name}.json"
-                self._reg.write_text(json.dumps({"server": self.name, "pid": os.getpid()}),
-                                     encoding="utf-8")
+                # 261201-6(응답성 SOT §4.8): 창마다 새 파일 — 메인에서 만들지 않고 배경 쓰기 줄로(폴더도 그 줄이 만든다).
+                #   종전에는 창을 만들 때마다(첫 실행이면 `instances` 폴더까지) 메인이 썼다. 다른 창은 디스크만 보므로
+                #   `DELAY_S` 동안 이 창을 못 찾을 뿐이다(그때 열린 파일도 없다).
+                from viewer import bg_write
+                from viewer.settings_store import settings_dir
+                self._reg = settings_dir() / "instances" / f"{self.name}.json"
+                bg_write.submit(self._reg, json.dumps({"server": self.name, "pid": os.getpid()}))
             except Exception:
                 self._reg = None
 
@@ -195,6 +199,9 @@ class InstanceLink(QObject):
             pass
         if self._reg is not None:
             try:
+                from viewer import bg_write
+                if bg_write.busy(self._reg):            # 아직 쓰지 않은 등록이 지운 뒤에 생기지 않게
+                    bg_write.flush(self._reg, timeout=2.0)
                 self._reg.unlink(missing_ok=True)
             except Exception:
                 pass

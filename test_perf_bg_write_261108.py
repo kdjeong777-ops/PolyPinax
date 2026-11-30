@@ -174,6 +174,7 @@ class _Fake:
 fake = _Fake()
 fake.bookmark_tree = _BT()
 fake.bookmark_tree._tags = TagStore(os.path.join(tmp, "cfg", "tags_f.json"))
+fake._file_op_bg = lambda fn, *a, **k: None          # 261201-6: 사진 정보 색인 쓰기는 배경 — 이 검사는 태그 저장만 본다(test_perf_main_disk_write_261201 P)
 mix = photo_controller.PhotoMixin
 for name in ("_photo_ocr_committed", "_photo_ocr_commit_rows"):
     if hasattr(mix, name):

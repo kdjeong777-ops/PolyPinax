@@ -162,6 +162,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
     MAX_RECENT_FOLDERS = 10
     MAX_RECENT_FILES = 10
     AUTOTAG_ETA_MIN_S = 30                   # 261114-13: 태그 계산 남은 시간은 이보다 길 때만 적는다
+    PROBE_IDX_RETRY_S = 3.0                  # 261201-6: 목록 조사 캐시 연결이 잠겨 실패하면 이만큼 다시 열지 않는다(응답성 SOT §4 ⑤)
 
     def __init__(self):
         super().__init__()
@@ -3742,6 +3743,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         재사용하고, 실패하면 조용히 None — 캐시가 없을 뿐 동작은 그대로다."""
         idx = getattr(self, "_probe_idx", None)
         if idx is None:
+            import time as _t
+            if _t.monotonic() < self.__dict__.get("_probe_idx_retry", 0.0):
+                return None                    # 261201-6: 방금 잠겨서 못 열었다 — 보이는 줄마다 다시 200ms 를 기다리지 않는다
             try:
                 from viewer.indexer import PdfIndex
                 # 260906-6(응답성 SOT §4 ⑤): UI 스레드 연결은 **기다리지 않는다** —
@@ -3750,6 +3754,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                                                  busy_ms=PdfIndex.BUSY_MS_UI)
             except Exception:
                 self._probe_idx = None
+                # 261201-6(응답성 SOT §4 ⑤): 색인이 있는데 못 열었으면(배경 색인이 쓰기를 쥠 — 연결 때 표 맞추기가 쓰기라
+                #   `BUSY_MS_UI` 를 다 기다린다) 잠깐 다시 열지 않는다. 종전에는 보이는 파일마다 200ms 씩 쌓였다(3천 파일 폴더를 열 때).
+                #   색인이 아직 없으면(첫 실행) 확인이 싸므로 그대로 — 생기면 다음 조회가 연다
+                if Path(self._db_path).exists():
+                    self._probe_idx_retry = _t.monotonic() + self.PROBE_IDX_RETRY_S
                 return None
         try:
             return idx.probe_get(path, size, mtime)
@@ -8279,6 +8288,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             st["backup"] = True
         from viewer.auto_tag import axis_of
         n = 0
+        changed = []
         with store.bulk():
             for p, tags in found.items():
                 st.setdefault("done", set()).add(os.path.normcase(str(p)))
@@ -8294,9 +8304,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                     conf.update({t: 1.0 for t in tags})
                     store.set_auto(p, new, conf=conf)
                     n += 1
+                    changed.append(p)
         if n:
             try:
-                self.bookmark_tree.refresh_tag_labels()
+                self.bookmark_tree.refresh_tag_labels(changed)   # 261201-6: 바뀐 줄만 — 색인 중 50개마다 모든 줄을 다시 칠했다(응답성 SOT §4 ⑥)
             except Exception:
                 pass
 

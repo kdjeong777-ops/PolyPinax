@@ -108,6 +108,12 @@ def check_menu(name, menu, top_want, file_want=(), save_want=(), gone=()):
         if fm is not None:
             miss = [w for w in file_want if not has(fm, w)]
             chk(not miss, "B %s '파일 ▸' 안 줄" % name, "없음: %s / %s" % (miss, [label(a) for a in tops(fm)]))
+            fl = [label(a) for a in tops(fm)]
+            for g in gone:                                   # 261130-11: 빠진 줄은 '파일 ▸' 안에도 없다
+                chk(not has(fm, g), "B %s '파일 ▸' 에 '%s' 없음" % (name, g), str(fl))
+            if "일괄 OCR" in fl and "OCR 로 글자층 생성" in fl:
+                chk(fl.index("일괄 OCR") + 1 == fl.index("OCR 로 글자층 생성"),
+                    "B %s '파일 ▸' 일괄 OCR 바로 아래 글자층 생성(261130-11)" % name, str(fl))
     if save_want:
         sv = [a for a in tops(menu) if a.property("ctx_save")]
         chk(len(sv) == 1 and sv[0].property("ctx_group") == "save" and label(sv[0]) == "저장",
@@ -176,8 +182,9 @@ try:
     bt.set_edit_mode(True); pump(timeout=0.3)
 
     TOOLS_KO = ["단어장 생성", "번역", "번역 용어집 교정"] if KO else []
-    FILE_SUB = ["파일 탐색기 열기", "폴더로 복사", "폴더로 이동", "파일·책갈피 이름 변경", "OCR 로 글자층 생성", "일괄 OCR",
-                "책갈피 생성", "해시태그 편집", "현재 폴더를 즐겨찾기에 추가", "현재 파일을 즐겨찾기에 추가"] + TOOLS_KO
+    FILE_SUB = ["파일 탐색기 열기", "폴더로 복사", "폴더로 이동", "파일·책갈피 이름 변경", "일괄 OCR", "OCR 로 글자층 생성",
+                "책갈피 생성", "해시태그 편집"] + TOOLS_KO
+    FAV_GONE = ["현재 폴더를 즐겨찾기에 추가", "현재 파일을 즐겨찾기에 추가"]     # 261130-11: 우클릭에서 뺐다(리본·Ctrl+D 로)
     SAVE_PDF = ["저장", "다른 이름으로 저장", "평탄화 사본", "용량 줄인 사본", "개인정보 지운 사본", "전달 묶음", "PDF 저장", "변환"]
 
     # ── PDF 책갈피창 ──
@@ -185,13 +192,13 @@ try:
     check_menu("PDF 책갈피창", m,
                ["인쇄", "파일 회전", "파일 탐색기 열기", "새 폴더 만들기", "폴더로 복사", "폴더로 이동", "파일·책갈피 이름 변경",
                 "파일·책갈피 삭제", "2단 보기|옆 창에 열기", "발표보기", "책갈피 모두 펼치기", "책갈피 모두 접기", "OCR 로 읽기",
-                "OCR 로 글자층 생성", "일괄 OCR", "책갈피 생성", "서명", "해시태그 편집",
-                "현재 폴더를 즐겨찾기에 추가", "현재 파일을 즐겨찾기에 추가"] + TOOLS_KO,
-               save_want=SAVE_PDF)
+                "일괄 OCR", "OCR 로 글자층 생성", "책갈피 생성", "서명", "해시태그 편집"] + TOOLS_KO,
+               save_want=SAVE_PDF, gone=FAV_GONE)
     if m is not None:
         labs = [label(a) for a in tops(m)]
         tl = [t for t in labs if t.startswith("OCR") or t in ("일괄 OCR", "책갈피 생성")]
-        chk(tl[:4] == ["OCR 로 읽기", "OCR 로 글자층 생성", "일괄 OCR", "책갈피 생성"], "B PDF 책갈피창 도구 맨 앞 OCR 셋 차례(§5.2 의 3)", str(tl))
+        chk(tl[:4] == ["OCR 로 읽기", "일괄 OCR", "OCR 로 글자층 생성", "책갈피 생성"],     # 261130-11: 일괄 OCR 이 글자층 생성 위
+            "B PDF 책갈피창 도구 맨 앞 OCR 셋 차례(§5.2 의 3)", str(tl))
 
     # ── H. 여러 파일 병합 줄 이름(261111-24) ──
     n1, n2 = node(pdf.name), node(pdf2.name)
@@ -218,7 +225,7 @@ try:
                ["인쇄 (1쪽)", "복사 (1쪽)", "스크린샷으로 복사", "붙여넣기", "스크린샷 붙여넣기", "클립보드 붙여넣기", "새 페이지 넣기",
                 "왼쪽 90° 회전", "오른쪽 90° 회전", "180° 회전", "크롭 (", "크롭 해제", "숨김 (", "숨김 해제", "삭제 (",
                 "2단 보기|1단 보기", "발표보기", "OCR 로 읽기", "서명", "책갈피 추가", "하이퍼링크 등록"],
-               file_want=FILE_SUB, save_want=SAVE_PDF)
+               file_want=FILE_SUB, save_want=SAVE_PDF, gone=FAV_GONE)
     if m is not None:
         sv = [a for a in tops(m) if a.property("ctx_save")]
         cv = sub_of(sv[0].menu(), "변환") if sv else None
@@ -235,7 +242,7 @@ try:
                 "크롭 해제", "숨김 (", "숨김 해제", "삭제", "2단 보기|1단 보기", "발표보기", "OCR 로 읽기", "여기에 서명",
                 "책갈피 추가", "하이퍼링크 등록"],
                file_want=FILE_SUB, save_want=SAVE_PDF,
-               gone=["도형 입력 설정", "글쓰기 입력 설정"])      # 261130-9: 본문 끝 두 항목은 뺐다(▾ 끝·개체 메뉴에 있다)
+               gone=["도형 입력 설정", "글쓰기 입력 설정"] + FAV_GONE)      # 261130-9: 본문 끝 두 항목은 뺐다(▾ 끝·개체 메뉴에 있다)
 
     # G 썸네일 '다른 이름으로 저장' = 책갈피창과 같은 길
     called = []
@@ -273,10 +280,9 @@ try:
     mw._on_bookmark_activated(pa, 0); pump(timeout=0.5)
     PHOTO_TOP = ["인쇄", "사진 복사", "왼쪽 90° 회전", "오른쪽 90° 회전", "180° 회전", "원래 방향", "크롭", "크롭 해제",
                  "파일 탐색기 열기", "폴더로 복사", "폴더로 이동", "이름 변경", "삭제", "2단 보기|옆 창에 열기", "발표보기",
-                 "OCR 로 읽기", "사진 정보", "지도에서 위치 보기", "일괄 작업", "해시태그 편집", "현재 폴더를 즐겨찾기에 추가",
-                 "현재 파일을 즐겨찾기에 추가"]
+                 "OCR 로 읽기", "사진 정보", "지도에서 위치 보기", "일괄 작업", "해시태그 편집"]
     SAVE_PHOTO = ["저장", "평탄화 사본", "개인정보 지운 사본", "PDF 저장", "변환"]
-    PHOTO_GONE = ["공유용 사본", "방향 저장", "평탄화", "PDF 로 만들기", "다른 이름으로 저장"]
+    PHOTO_GONE = ["공유용 사본", "방향 저장", "평탄화", "PDF 로 만들기", "다른 이름으로 저장"] + FAV_GONE   # 261130-11 사진도
     m = tree_menu("a 사진.jpg")
     check_menu("사진 책갈피창", m, PHOTO_TOP + ["새 폴더 만들기", "보기설정"], save_want=SAVE_PHOTO, gone=PHOTO_GONE)
     strip = mw._photo_strip_widget()

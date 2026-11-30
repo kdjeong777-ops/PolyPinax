@@ -15,11 +15,13 @@
 """
 from __future__ import annotations
 
+from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
     QVBoxLayout, QWidget,
 )
 from viewer.i18n import tr
+from viewer.widgets.flow_layout import FlowLayout
 
 def chip_styles(dark: bool) -> dict:
     """태그 칩 스타일 — 디자인 SOT §2.5 '태그 칩' 토큰(261114-1 다크 값). 창을 열 때 테마를 읽는다."""
@@ -67,6 +69,7 @@ class TagEditDialog(QDialog):
         self._locked = {t.lower() for t in (locked_tags or [])}
         self._rej_btns = {}
         self._pin_btns = {}
+        self._fit_pending = False
         v = QVBoxLayout(self)
         v.addWidget(QLabel(tr('<b>{file_name}</b> 의 해시태그').format(file_name=file_name)))
 
@@ -77,12 +80,14 @@ class TagEditDialog(QDialog):
 
         # ── 자동 태그 칩 행(§8.3 구분 · §8.5 거절/승격) ────────────────────
         if self._auto:
-            v.addWidget(QLabel(tr("자동 부여된 태그 — ✕ 지우면 다시 붙지 않고, "
-                               "압정 단추로 고정하면 수동 태그가 됩니다:")))
+            lb = QLabel(tr("자동 부여된 태그 — ✕ 지우면 다시 붙지 않고, "
+                           "압정 단추로 고정하면 수동 태그가 됩니다:"))
+            lb.setWordWrap(True)                      # 261130-11: 긴 안내가 창 최소 폭을 늘리지 않게
+            v.addWidget(lb)
+            # 261130-11(태그 SOT §8.1, 사용자 지시 '창의 폭이 화면을 벗어남'): 칩 줄은 흐르는 줄 — 창 폭에서 줄을 바꾼다
+            #   (종전 QHBoxLayout 은 칩 폭의 합이 창 최소 폭이 되어 화면 밖으로 나갔다)
             row = QWidget()
-            h = QHBoxLayout(row)
-            h.setContentsMargins(0, 0, 0, 0)
-            h.setSpacing(4)
+            h = FlowLayout(row, margin=0, spacing=4, center=False)
             conf = auto_conf or {}
             for t in self._auto:
                 if t.lower() in self._locked:       # 사진 기본 정보 — 보이기만(✕·📌 없음)
@@ -115,9 +120,13 @@ class TagEditDialog(QDialog):
                 pin.clicked.connect(_excl2)
                 self._rej_btns[t] = chip
                 self._pin_btns[t] = pin
-                h.addWidget(chip)
-                h.addWidget(pin)
-            h.addStretch(1)
+                pair = QWidget()                      # 칩과 그 압정은 한 덩이로 줄을 넘어간다
+                ph = QHBoxLayout(pair)
+                ph.setContentsMargins(0, 0, 0, 0)
+                ph.setSpacing(2)
+                ph.addWidget(chip)
+                ph.addWidget(pin)
+                h.addWidget(pair)
             v.addWidget(row)
 
         # ── 제안 구획(§5.6 — 세션 캐시 있을 때만) ─────────────────────────
@@ -136,9 +145,7 @@ class TagEditDialog(QDialog):
 
         v.addWidget(QLabel(tr("기존 태그(클릭하면 추가):")))
         wrap = QWidget()
-        self._flow = QHBoxLayout(wrap)
-        self._flow.setContentsMargins(0, 0, 0, 0)
-        self._flow.setSpacing(4)
+        self._flow = FlowLayout(wrap, margin=0, spacing=4, center=False)     # 261130-11: 흐르는 줄
         shown = [t for t in (existing_tags or [])][:40]
         for t in shown:
             b = QPushButton("#" + t)
@@ -146,7 +153,6 @@ class TagEditDialog(QDialog):
             b.setStyleSheet(self._st["blue"])
             b.clicked.connect(lambda _=False, tag=t: self._add_tag(tag))
             self._flow.addWidget(b)
-        self._flow.addStretch(1)
         v.addWidget(wrap)
         if not shown:
             v.addWidget(QLabel(tr("(아직 등록된 태그가 없습니다 — 위에 입력해 만드세요.)")))
@@ -160,9 +166,7 @@ class TagEditDialog(QDialog):
 
     def _chip_row(self, items, style, why_prefix) -> QWidget:
         row = QWidget()
-        h = QHBoxLayout(row)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(4)
+        h = FlowLayout(row, margin=0, spacing=4, center=False)      # 261130-11: 흐르는 줄
         for s in items:
             b = QPushButton("#" + s["tag"])
             b.setStyleSheet(style)
@@ -171,8 +175,43 @@ class TagEditDialog(QDialog):
                          + (f" · {s['why']}" if s.get("why") else ""))
             b.clicked.connect(lambda _=False, tag=s["tag"]: self._add_tag(tag))
             h.addWidget(b)
-        h.addStretch(1)
         return row
+
+    # ── 261130-11(디자인 SOT §2.15): 흐르는 줄이 있는 대화상자 — 지금 폭에서 필요한 높이, 화면 안쪽 ──
+    def _avail(self):
+        scr = self.screen() or (self.parentWidget().screen() if self.parentWidget() else None)
+        return scr.availableGeometry() if scr is not None else None
+
+    def _fit_height(self):
+        self._fit_pending = False
+        lay = self.layout()
+        if lay is None:
+            return
+        av = self._avail()
+        if av is not None and self.width() > av.width() - 40:        # 폭도 화면 안쪽으로
+            self.resize(max(self.minimumWidth(), av.width() - 40), self.height())
+        lay.activate()
+        need = lay.totalHeightForWidth(self.width()) if lay.hasHeightForWidth() else lay.totalSizeHint().height()
+        if av is not None:
+            need = min(need, av.height() - 60)
+        if need > 0 and need != self.minimumHeight():
+            self.setMinimumHeight(need)
+            if self.height() < need:
+                self.resize(self.width(), need)
+
+    def _schedule_fit(self):
+        if not self._fit_pending:
+            self._fit_pending = True
+            QTimer.singleShot(0, self._fit_height)
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self._fit_height()
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        if ev.oldSize().width() != ev.size().width():
+            self._schedule_fit()
 
     def _add_tag(self, tag: str):
         cur = self.ed.text().split()

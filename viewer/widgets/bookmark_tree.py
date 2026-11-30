@@ -3715,9 +3715,9 @@ class BookmarkTree(QWidget):
         if not in_sub:
             self._act(menu, tr("OCR 로 읽기"), lambda p=path, r=ocr_range: self._file_action("ocr_read", [p], r),
                       tip=tr("파일은 바꾸지 않고, 읽은 글을 텍스트 창에 보입니다."), key="ocr_read")   # 261107-26: 키도 이 줄 파일 전체
-        self._add_ocr_layer_action(menu, files or [path])
         self._act(menu, tr("일괄 OCR"), lambda p=path: self.createStudyBookmarksRequested.emit(p),
-                  tip=tr("OCR·단어장·책갈피를 한 번에 만듭니다."))
+                  tip=tr("OCR·단어장·책갈피를 한 번에 만듭니다."))       # 261130-11(사용자 지시): 글자층 생성 위
+        self._add_ocr_layer_action(menu, files or [path])
         self._act(menu, tr("책갈피 생성"), lambda p=path: self.createBookmarksRequested.emit(p))
         if korea_only_visible():                    # 단어장·영→한 번역은 한국 전용(다국어 SOT §7)
             self._act(menu, tr("단어장 생성"), lambda p=path: self.createStudyRequested.emit(p))
@@ -3753,13 +3753,6 @@ class BookmarkTree(QWidget):
             sub.addSeparator()
             self._act(sub, tr("종류 없음"), lambda ts=list(targets): self.set_format(ts, None))
 
-    def _mi_fav(self, menu, file_path=None) -> None:
-        menu.group("end")
-        self._act(menu, tr("현재 폴더를 즐겨찾기에 추가"), self.favoriteRequested.emit)
-        if file_path:
-            self._act(menu, tr("현재 파일을 즐겨찾기에 추가"), lambda p=file_path: self.addFileFavoriteRequested.emit(p),
-                      key="fav_add_file")    # 261107-26: Ctrl+D — 책갈피창 = 이 줄 파일, 파일 ▸ = 지금 본문 파일(같은 파일)
-
     def add_file_items(self, menu, path: str) -> None:
         """PDF 썸네일창·본문의 '파일 ▸' — 책갈피창 파일 줄의 파일 단위 항목을 같은 함수·같은 차례로(디자인 SOT §2.9.8 의 4)."""
         node = self._file_node_for_path(str(path))
@@ -3773,7 +3766,7 @@ class BookmarkTree(QWidget):
                   (lambda n=node: self._edit_item(n)) if node is not None else None, enabled=node is not None,
                   tip=None if node is not None else tr("책갈피창 목록에 있는 파일만 이름을 바꿀 수 있습니다."))
         self._mi_pdf_tools(menu, path, [path], in_sub=True, item=node)
-        self._mi_fav(menu, path)
+        # 261130-11(사용자 지시): 끝 묶음 '현재 폴더·파일을 즐겨찾기에 추가' 는 뺐다 — 리본 즐겨찾기 탭·Ctrl+D 로
 
     def _copy_ok(self, files) -> bool:
         """사본 넷 앞 — 저장 전 쪽 편집이 있으면 앱이 알리고 False(261107-21)."""
@@ -3825,8 +3818,6 @@ class BookmarkTree(QWidget):
               "delete": self._op_delete,
               "split": ((tr("옆 창에 열기"), self.copyPaneRequested.emit) if self._split_on
                         else (self._kt(tr("2단 보기"), "toggle_split"), lambda: self.splitViewRequested.emit(True))),
-              "fav_folder": self.favoriteRequested.emit,
-              "fav_file": (lambda p=own: self.addFileFavoriteRequested.emit(p)) if self._is_file_node(item) else None,
               "tags": (lambda p=own: self._edit_file_tags(p)) if self._is_file_node(item) else None,
               "label_style": lambda: self.photoActionRequested.emit("label_style_tree", [])}
         if new_base is not None:
@@ -4011,8 +4002,7 @@ class BookmarkTree(QWidget):
             menu.group("tool")                       # 도구 묶음(디자인 SOT §2.9.8 의 1) — 종전 없는 묶음 'bizcard' 로 단언이 터졌다(261117-8 덧고침)
             _bz = menu.addAction(tr("명함 OCR 관리"))
             _bz.triggered.connect(lambda _c=False, f=str(_folder_row): self.bizcard_import(f))
-        # 끝 — 260615-4: ⑫ 즐겨찾기 등록(현재 폴더 / 현재 파일)
-        self._mi_fav(menu, _dir_target if is_file else None)
+        # 261130-11(사용자 지시): 끝 묶음 즐겨찾기 등록(현재 폴더·파일, 260615-4)은 뺐다 — 리본 즐겨찾기 탭·Ctrl+D 로
         if pm:                                       # 261104-13(사진 보기 SOT 4.38): 사진 모드 줄 표기 — 메뉴 끝
             self._act(menu, tr("보기설정"), lambda: self.photoActionRequested.emit("label_style_tree", []))
         menu.exec(gpos)

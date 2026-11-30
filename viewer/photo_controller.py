@@ -3005,19 +3005,13 @@ class PhotoMixin:
             act(tr("일괄 작업"), lambda ps=list(photos): self._photo_batch_dialog(ps), not cached)
             tags = extra.get("tags") or ((lambda p=photos[0]: self.bookmark_tree._edit_file_tags(p)) if one and not cached else None)
             act(tr("해시태그 편집"), tags, tags is not None)
-        # 끝 — 즐겨찾기 · 보기설정(261130-9: 본문 '도형·글쓰기 입력 설정' 은 뺐다 — ▾ 끝·꾸밈 개체 메뉴에서)
+        # 끝 — 보기설정(261130-9: 본문 '도형·글쓰기 입력 설정' 은 뺐다 — ▾ 끝·꾸밈 개체 메뉴에서)
+        #   261130-11(사용자 지시·결정): 즐겨찾기 두 줄도 뺐다 — 리본 즐겨찾기 탭·Ctrl+D(고른 사진)로
         menu.group("end")
-        act(tr("현재 폴더를 즐겨찾기에 추가"), extra.get("fav_folder") or self._add_current_folder_favorite)
-        fav_file = extra.get("fav_file") if where == "tree" else ((lambda p=one: self._add_file_favorite(p)) if one and not cached else None)
-        if fav_file is not None:
-            act(self._kt(tr("현재 파일을 즐겨찾기에 추가"), "fav_add_file"), fav_file)
         if where == "tree" and extra.get("label_style"):
             act(tr("보기설정"), extra["label_style"])          # 4.38(261104-13)
         elif where == "strip":
             act(tr("보기설정"), lambda: self._photo_label_dialog("strip"))
-        if body and edit:
-            act(tr("도형 입력 설정"), lambda: self._open_line_text_settings(tab="line"))
-            act(tr("글쓰기 입력 설정"), lambda: self._open_line_text_settings(tab="text"))
 
     def _photo_open_then(self, path, fn) -> None:
         """그 사진을 본문에 띄운 뒤 `fn`(썸네일·책갈피창 줄이 지금 사진이 아닐 때 — OCR 로 읽기·발표보기)."""

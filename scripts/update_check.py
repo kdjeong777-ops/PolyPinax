@@ -5,9 +5,10 @@
 이 도구는 GitHub 에 올라간 **낮은 판**(`--from`)을 띄우고, 앱이 스스로 높은 판을 찾아 받고·닫고·깔고·다시 띄우게 한 뒤 확인한다.
 앱 코드는 건드리지 않는다 — 사람이 하는 일(창 닫기 → 업데이트 창에서 기본 단추 '업그레이드 후 종료')만 창 메시지로 대신한다.
 
-  python scripts/update_check.py portable  --from v1.1.0-beta.21      # 휴대용 zip 길(PowerShell 도우미) — UAC 없음
-  python scripts/update_check.py installed --from v1.1.0-beta.21      # 설치본 길(U24) — UAC 두 번(옛 판 설치·앱이 띄운 설치본)
-  python scripts/update_check.py restore                              # 설치본이 옛 판에 남았을 때 최신 정식판으로 되돌림(UAC 한 번)
+  python scripts/update_check.py portable  --from v1.1.0      # 휴대용 zip 길(PowerShell 도우미) — UAC 없음
+  python scripts/update_check.py installed --from v1.1.0      # 설치본 길(U24) — UAC 두 번(옛 판 설치·앱이 띄운 설치본)
+  python scripts/update_check.py restore                      # 설치본이 옛 판에 남았을 때 최신 정식판으로 되돌림(UAC 한 번)
+  --channel stable|beta (기본 stable, 261201-15) — stable 은 설정을 만진 적 없는 실제 사용자, beta 는 메뉴로 베타를 고른 사용자.
 
 확인: 앱이 고른 길(휴대용 → zip, 설치본 → setup) · 받은 파일 판 · 닫힌 뒤 새 판으로 다시 뜸 · 실행 파일 판 = 목표 판 ·
 설치 정보 판(설치본) · 다시 뜬 앱이 **같은 시험 프로필**을 씀(instances 등록)·관리자 아님 · 설정 값·표식 파일 그대로 ·
@@ -47,8 +48,19 @@ REVIEW = ROOT.parent / "_review"
 DL = REVIEW / "update_check_dl"          # 받은 릴리스 자산(해시 맞춘 것) — 다시 돌릴 때 다시 받지 않는다
 PROFILE = "updchk"
 SENTINEL = "update_check_sentinel.txt"
-SEED = {"update_channel": "beta", "update_channel_explicit": True,
-        "auto_check_update": True, "auto_download_update": True}
+CHANNELS = ("stable", "beta")
+
+
+def seed_for(channel: str) -> dict:
+    """시험 프로필에 심을 설정(261201-15). stable = 1.0 이후 설정을 만진 적 없는 실제 사용자(앱 기본값,
+    `explicit` False — app.py 의 '1.0 전환 1회' 가 손대지 않는다), beta = 메뉴로 베타를 고른 사용자(`explicit` True)."""
+    if channel not in CHANNELS:
+        raise ValueError(channel)
+    return {"update_channel": channel, "update_channel_explicit": channel == "beta",
+            "auto_check_update": True, "auto_download_update": True}
+
+
+SEED = seed_for("stable")                 # main() 이 --channel 로 바꾼다
 PROGRAM_EXE = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / _br.EXE_STEM / _br.EXE_NAME
 
 u32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -201,7 +213,7 @@ def gh_download(tag: str, name: str, dest: Path) -> Path:
 
 
 def target_info():
-    """앱과 같은 채널(SEED 의 beta)·같은 코드로 고른 목표 릴리스."""
+    """앱과 같은 채널(SEED 의 update_channel)·같은 코드로 고른 목표 릴리스."""
     info = _upd.check_latest(_br.UPDATE_REPO, channel=SEED["update_channel"])
     if not info:
         raise SystemExit("목표 릴리스를 못 찾았다(check_latest)")
@@ -238,7 +250,8 @@ def seed(data: Path) -> None:
 def registered(data: Path, pid: int) -> bool:
     for f in (data / "instances").glob("*.json"):
         try:
-            if ("-%d-" % pid) in f.name or str(pid) in f.read_text(encoding="utf-8"):
+            # 이름 'polypdf-<사용자>-<pid>-<번호>' 또는 내용 {"pid": …} — 숫자 일부만 맞는 것(43 ⊂ 4321)은 아니다
+            if ("-%d-" % pid) in f.name or json.loads(f.read_text(encoding="utf-8")).get("pid") == pid:
                 return True
         except Exception:
             pass
@@ -415,7 +428,7 @@ def restore(a) -> int:
 def write_summary(out: Path, rec: dict) -> None:
     (out / "result.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
     ok = not rec["fail"]
-    lines = ["# 앱 안 업데이트 확인 — %s %s → %s" % (rec["leg"], rec["from"], rec["target"]), "",
+    lines = ["# 앱 안 업데이트 확인 — %s(%s) %s → %s" % (rec["leg"], rec.get("channel", "?"), rec["from"], rec["target"]), "",
              "판정: **%s**" % ("통과" if ok else "실패"), ""]
     for k in ("before_install", "from_install", "before_version", "kind", "download_sec", "relaunch_sec", "ready_sec", "after_version",
               "after_install", "same_profile", "elevated", "settings_kept", "pending_left", "logs"):
@@ -434,17 +447,21 @@ def main() -> int:
         p = sub.add_parser(m)
         p.add_argument("--from", dest="frm", required=True, help="낮은 판 태그(예: v1.1.0-beta.21)")
         p.add_argument("--keep", action="store_true", help="푼 휴대용 폴더·시험 프로필을 남긴다")
-    sub.add_parser("restore", help="최신 판 설치본으로 되돌린다(UAC)")
+    for p in (sub.choices["portable"], sub.choices["installed"], sub.add_parser("restore", help="최신 판 설치본으로 되돌린다(UAC)")):
+        p.add_argument("--channel", choices=CHANNELS, default="stable",
+                       help="앱 업데이트 채널(기본 stable = 실제 사용자 기본값, 261201-15)")
     a = ap.parse_args()
+    global SEED
+    SEED = seed_for(a.channel)
     if a.cmd == "restore":
         return restore(a)
     info = target_info()
     target = info["version"]
     if not _upd.is_newer(target, a.frm):
         raise SystemExit("목표 %s 가 %s 보다 높지 않다" % (target, a.frm))
-    out = REVIEW / ("update_%s_%s_%s" % (a.cmd, a.frm.lstrip("v"), time.strftime("%y%m%d-%H%M")))
+    out = REVIEW / ("update_%s_%s_%s_%s" % (a.cmd, a.channel, a.frm.lstrip("v"), time.strftime("%y%m%d-%H%M")))
     out.mkdir(parents=True, exist_ok=True)
-    rec = {"leg": a.cmd, "from": a.frm, "target": target, "fail": []}
+    rec = {"leg": a.cmd, "channel": a.channel, "from": a.frm, "target": target, "fail": []}
     say("목표:", info["tag"], "(앱과 같은 check_latest, 채널 %s)" % SEED["update_channel"])
     try:
         (leg_portable if a.cmd == "portable" else leg_installed)(a, out, rec, target)

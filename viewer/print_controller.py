@@ -150,7 +150,7 @@ class PrintMixin:
             if not out_nup:
                 return
             if to_pdf:
-                dst = self._save_pdf_dialog(tr('{stem}_다단.pdf').format(stem=Path(cur).stem))
+                dst = self._save_pdf_dialog(tr('{stem}_다단.pdf').format(stem=Path(cur).stem), sources=(cur,))
                 if dst and self._copy_pdf(out_nup, dst):
                     self.status.showMessage(tr('PDF 저장: {dst}').format(dst=dst), 4000)
                     self._after_pdf_created(dst)
@@ -160,63 +160,165 @@ class PrintMixin:
             self._print_pdf_pages(out_nup, npages)
             return
         if to_pdf:
-            dst = self._save_pdf_dialog(tr('{stem}_인쇄.pdf').format(stem=Path(cur).stem))
+            dst = self._save_pdf_dialog(tr('{stem}_인쇄.pdf').format(stem=Path(cur).stem), sources=(cur,))
             if dst and self._export_pages_pdf(src, pages, dst):
                 self.status.showMessage(tr('PDF 저장: {dst}').format(dst=dst), 4000)
                 self._after_pdf_created(dst)
             return
         self._print_pdf_pages(src, pages)
 
-    def _save_pdf_dialog(self, default_name):
+    def _save_pdf_dialog(self, default_name, sources=()):
+        """저장 창. 261201-17(인쇄·다단 SOT §11.10.9): 본문에 연 파일·이 저장의 원천을 고르면 쓰지 않는다 —
+        원본 덮어쓰기는 `_finalize_save` 한 길만(빈 값 = 저장하지 않음)."""
         from PyQt6.QtWidgets import QFileDialog
         path, _ = QFileDialog.getSaveFileName(self, tr("PDF로 저장"), default_name, tr("PDF 파일 (*.pdf)"))
         if path and not path.lower().endswith(".pdf"):
             path += ".pdf"
+        if path:
+            from viewer.pathutil import norm_key
+            try:
+                cur = self.main_view.current_file()
+            except Exception:
+                cur = None
+            own = {norm_key(str(s)) for s in (list(sources or []) + [cur]) if s}
+            if norm_key(path) in own:
+                QMessageBox.information(self, tr("PDF로 저장"),
+                                        tr("원본 파일에는 저장하지 않습니다 — 다른 이름을 고르세요.\n\n{name}").format(name=Path(path).name))
+                return ""
         return path
 
-    def _copy_pdf(self, src, dst):
-        import shutil
-        try:
-            shutil.copyfile(src, dst); return True
-        except Exception as e:
-            QMessageBox.warning(self, tr("PDF로 인쇄"), tr('저장 실패: {e}').format(e=e))
+    EXPORT_RUN = 50               # 261201-17: 낱쪽 뽑기 — 이어진 쪽을 한 번에 넣는 최대 쪽 수(취소를 받는 간격)
+    COPY_CHUNK = 8 << 20          # 261201-17: 임시 PDF 놓기 — 한 번에 옮기는 바이트(취소를 받는 간격)
+
+    def _write_pdf_bg(self, write, dst, title=None) -> bool:
+        """261201-17(인쇄·다단 SOT §11.10.9, 응답성 SOT §4.4): 'PDF로 저장' 세 길의 한 길 — `write(part, progress)` 를
+        `_run_merge_job` 배경에서 `<dst>.part` 에 쓰고, 다 쓰면 배경에서 `os.replace` 로 놓는다. [취소]·실패면 `.part` 를 지우고
+        대상은 그대로. `write` 가 False 를 돌려주면 '쓸 것 없음'(대상 그대로, False). 메인은 알림만."""
+        dst = str(dst)
+        part = dst + ".part"
+        out = {}
+
+        def _job(progress):
+            try:
+                if write(part, progress) is False:
+                    out["empty"] = True
+                    return
+                progress(1, 1, tr("저장 중…"))
+                os.replace(part, dst)
+            except BaseException:
+                try:
+                    os.remove(part)
+                except OSError:
+                    pass
+                raise
+            finally:
+                if out.get("empty"):
+                    try:
+                        os.remove(part)
+                    except OSError:
+                        pass
+        res = self._run_merge_job(_job, title or tr("PDF로 저장"))
+        if res.get("busy"):
             return False
+        if res.get("cancelled"):
+            self.status.showMessage(tr("취소했습니다."), 4000)
+            return False
+        if res.get("err"):
+            QMessageBox.warning(self, tr("PDF로 인쇄"), tr('저장 실패: {e}').format(e=res["err"]))
+            return False
+        if out.get("empty"):
+            return False
+        return bool(res.get("ok"))
+
+    def _copy_pdf(self, src, dst):
+        """만든 임시 PDF(다단·여러 파일·이미지 → PDF)를 저장 자리에 — 배경에서 조각으로 복사(261201-17)."""
+        from viewer.twoup import MergeCancelled
+        chunk = self.COPY_CHUNK
+
+        def _write(part, progress):
+            from viewer.pacing import Pacer
+            pacer = Pacer()
+            total = max(1, os.path.getsize(src))
+            done = 0
+            with open(src, "rb") as fi, open(part, "wb") as fo:
+                while True:
+                    pacer.tick()
+                    if progress(min(done, total), total, tr("저장 중…")) is False:
+                        raise MergeCancelled()
+                    b = fi.read(chunk)
+                    if not b:
+                        break
+                    fo.write(b)
+                    done += len(b)
+        return self._write_pdf_bg(_write, dst)
 
     def _export_pages_pdf(self, src, pages, out_path):
-        import fitz
-        self.status.showMessage(tr("PDF 생성 중…"))           # 260617-6
-        QApplication.setOverrideCursor(QCursor(Qt.CursorShape.BusyCursor))
-        QApplication.processEvents()
-        try:
-            sd = fitz.open(src); td = fitz.open()
-            for p in pages:
-                td.insert_pdf(sd, from_page=p, to_page=p)
-            sd.close(); td.save(out_path); td.close()
-            return True
-        except Exception as e:
-            QMessageBox.warning(self, tr("PDF로 인쇄"), tr('저장 실패: {e}').format(e=e))
-            return False
-        finally:
-            QApplication.restoreOverrideCursor()
+        """고른 쪽만 새 PDF 로 — 배경(261201-17, 종전 메인 `BusyCursor` + 동기 600쪽 21.4초). 이어진 쪽은 한 번에 넣는다."""
+        from viewer.twoup import MergeCancelled
+        runs = []                                     # [(첫 쪽, 끝 쪽)] — 차례 그대로, 이어진 쪽은 EXPORT_RUN 까지 묶음
+        for p in pages:
+            if runs and p == runs[-1][1] + 1 and runs[-1][1] - runs[-1][0] + 1 < self.EXPORT_RUN:
+                runs[-1] = (runs[-1][0], p)
+            else:
+                runs.append((p, p))
+        n = len(pages)
+
+        def _write(part, progress):
+            import fitz
+            from viewer.pacing import Pacer
+            pacer = Pacer()
+            sd = fitz.open(src)
+            td = fitz.open()
+            try:
+                done = 0
+                for a, b in runs:
+                    pacer.tick()                      # 응답성 SOT §4 ⑦ — PyMuPDF 는 GIL 을 쥔다, 묶음 사이에 메인 차례
+                    if progress(done, n, tr("페이지 추출 중…")) is False:
+                        raise MergeCancelled()
+                    td.insert_pdf(sd, from_page=a, to_page=b)
+                    done += b - a + 1
+                progress(n, n, tr("저장 중…"))
+                td.save(part)
+            finally:
+                td.close()
+                sd.close()
+        return self._write_pdf_bg(_write, out_path)
 
     def _export_images_pdf(self, paths, out_path):
-        import fitz
-        d = fitz.open()
-        for p in (paths or []):
+        """스크린샷 → 한 장 한 쪽 PDF — 배경(261201-17, 종전 메인 30장 46.3초)."""
+        from viewer.twoup import MergeCancelled
+        paths = list(paths or [])
+        n = max(1, len(paths))
+
+        def _write(part, progress):
+            import fitz
+            from viewer.pacing import Pacer
+            pacer = Pacer()
+            d = fitz.open()
             try:
-                pix = fitz.Pixmap(p)
-                pg = d.new_page(width=pix.width, height=pix.height)
-                pg.insert_image(fitz.Rect(0, 0, pix.width, pix.height), filename=p)
-            except Exception:
-                continue
-        ok = d.page_count > 0
-        if ok:
-            try:
-                d.save(out_path)
-            except Exception as e:
-                ok = False; QMessageBox.warning(self, tr("PDF로 인쇄"), tr('저장 실패: {e}').format(e=e))
-        d.close()
-        if not ok:
+                for i, p in enumerate(paths):
+                    pacer.tick()                      # 응답성 SOT §4 ⑦ — 그림 하나가 C 호출 0.3초대라 GIL 을 메인에 넘긴다
+                    if progress(i, n, tr("이미지 변환 중")) is False:
+                        raise MergeCancelled()
+                    try:
+                        pix = fitz.Pixmap(p)
+                        pg = d.new_page(width=pix.width, height=pix.height)
+                        pg.insert_image(fitz.Rect(0, 0, pix.width, pix.height), filename=p)
+                    except Exception:
+                        continue
+                if d.page_count == 0:
+                    return False
+                progress(n, n, tr("저장 중…"))
+                d.save(part)
+            finally:
+                d.close()
+        got = {}
+
+        def _write_note(part, progress):
+            got["v"] = _write(part, progress)
+            return got["v"]
+        ok = self._write_pdf_bg(_write_note, out_path)
+        if not ok and got.get("v") is False:
             QMessageBox.information(self, tr("PDF로 인쇄"), tr("내보낼 이미지가 없습니다."))
         return ok
 
@@ -595,7 +697,7 @@ class PrintMixin:
             if not out_nup:
                 return
             if to_pdf:
-                dst = self._save_pdf_dialog(tr('{stem}_다단.pdf').format(stem=default_stem))
+                dst = self._save_pdf_dialog(tr('{stem}_다단.pdf').format(stem=default_stem), sources=files)
                 if dst and self._copy_pdf(out_nup, dst):
                     self.status.showMessage(tr('PDF 저장: {dst}').format(dst=dst), 4000)
                     self._after_pdf_created(dst)
@@ -609,7 +711,7 @@ class PrintMixin:
             QMessageBox.information(self, tr("인쇄"), tr("인쇄할 페이지가 없습니다."))
             return
         if to_pdf:
-            dst = self._save_pdf_dialog(tr('{stem}_인쇄.pdf').format(stem=default_stem))
+            dst = self._save_pdf_dialog(tr('{stem}_인쇄.pdf').format(stem=default_stem), sources=files)
             if dst and self._copy_pdf(combined, dst):
                 self.status.showMessage(tr('PDF 저장: {dst}').format(dst=dst), 4000)
                 self._after_pdf_created(dst)

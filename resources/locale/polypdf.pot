@@ -6148,6 +6148,14 @@ msgstr ""
 
 #: viewer/print_controller.py
 #, python-brace-format
+msgid ""
+"원본 파일에는 저장하지 않습니다 — 다른 이름을 고르세요.\n"
+"\n"
+"{name}"
+msgstr ""
+
+#: viewer/print_controller.py
+#, python-brace-format
 msgid "인쇄 중 {i}/{count}"
 msgstr ""
 

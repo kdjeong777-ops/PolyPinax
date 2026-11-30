@@ -145,13 +145,40 @@ def power_raw() -> tuple:
 
 def keep_awake() -> bool:
     """261113-7(릴리스 SOT §4.3 의 4): 재는 동안 PC 가 절전에 들지 않게 — 이 프로세스가 사는 동안만(끝나면 Windows 가 푼다).
-    beta.12 설치 확인 '닫기 5529.9초'(10:38 절전 → 12:10 깨어남)·전체 검사 test_auto_tag 944초(09:01 → 09:16)가 절전에 걸친 값이었다."""
+    beta.12 설치 확인 '닫기 5529.9초'(10:38 절전 → 12:10 깨어남)·전체 검사 test_auto_tag 944초(09:01 → 09:16)가 절전에 걸친 값이었다.
+    261129-36: 화면도 켜 둔다(ES_DISPLAY_REQUIRED) — Modern Standby PC 는 화면이 꺼지면 대기 상태로 들어가며, 그 순간 모든 프로세스가
+    1초 남짓 선다. 1.1.0 정식판 오래 켜 두기 '정지' 두 번(21:05:09·23:59:13)과 재현 여섯 번이 모두 그 진입 몇 초 안이었다(빈 Qt 앱도 같이 섬)."""
     try:
         k32.SetThreadExecutionState.restype = wt.DWORD
         k32.SetThreadExecutionState.argtypes = [wt.DWORD]
-        return bool(k32.SetThreadExecutionState(0x80000000 | 0x00000001))     # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+        return bool(k32.SetThreadExecutionState(0x80000000 | 0x00000001 | 0x00000002))   # ES_CONTINUOUS | SYSTEM | DISPLAY
     except Exception:                                # noqa: BLE001
         return False
+
+
+POWER_EVENT_IDS = {42: "절전 진입", 506: "Modern Standby 진입", 105: "전원 바뀜"}
+POWER_EVENT_NEAR_S = 20     # 정지가 이 초 안에 위 사건과 겹치면 환경 탓(261129-36 — 재현 일곱 번의 차이 0~6초)
+
+
+def power_events(t0: float, t1: float) -> list:
+    """261129-36: [t0, t1](epoch 초) 동안 시스템 로그의 전원 사건 — [(epoch, 이름)]. 읽지 못하면 빈 목록."""
+    import calendar
+    import re
+    import subprocess
+    iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t))
+    ids = " or ".join("EventID=%d" % i for i in POWER_EVENT_IDS)
+    q = ("*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and (%s) and "
+         "TimeCreated[@SystemTime>='%s' and @SystemTime<='%s']]]" % (ids, iso(t0), iso(t1)))
+    try:
+        out = subprocess.run(["wevtutil", "qe", "System", "/q:" + q, "/f:xml"], capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=30,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except Exception:                                # noqa: BLE001
+        return []
+    ev = []
+    for m in re.finditer(r"<EventID>(\d+)</EventID>.*?SystemTime='(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", out, re.S):
+        ev.append((calendar.timegm(time.strptime(m.group(2), "%Y-%m-%dT%H:%M:%S")), POWER_EVENT_IDS.get(int(m.group(1)), m.group(1))))
+    return sorted(ev)
 
 
 def power_text(ac: bool, pct: int, mode: str) -> str:

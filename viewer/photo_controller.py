@@ -4021,7 +4021,8 @@ class PhotoMixin:
                 return False
 
         def after_files(_move):
-            """옮긴(복사한) 것까지 — 사진 정보 색인 행·연 폴더 밖 대상 사이드카(배경). 도중에 실패해도 된 것은 맞춘다."""
+            """옮긴(복사한) 것까지 사진 정보 색인 행을(배경). 도중에 실패해도 된 것은 맞춘다. 사이드카(꾸밈·보기 회전·크롭)는
+            여기서 만지지 않는다 — `filesRelocated`·`filesCopied` 의 `_rehome_sidecars`(file_carry) 한 길(§4.41, 261201-10 — 종전 두 번)."""
             try:
                 from viewer import photo_index
                 con = photo_index.connect()
@@ -4033,15 +4034,6 @@ class PhotoMixin:
                     con.close()
             except Exception:
                 pass
-            from viewer.page_meta import PageMetaStore
-            stores = {}
-            for o, nw in done:
-                ent = entries.get(o)
-                if ent and not inside(nw):
-                    ds = stores.setdefault(str(Path(nw).parent), PageMetaStore(Path(nw).parent))
-                    ds.import_entry(nw, ent)
-            for ds in stores.values():
-                ds.save()
 
         def job(progress, _paths=list(paths), _dst=str(dst), _move=move):
             import shutil
@@ -4082,20 +4074,6 @@ class PhotoMixin:
             return []
         self._photo_xfer_remember(dst)
         bt = self.bookmark_tree
-        dirty = bool(getattr(self, "_edit_dirty", False))
-        if st is not None:                                           # 연 폴더 안 — 복사는 사본 키에, 밖으로 옮긴 것은 옛 키를 지운다
-            changed = False
-            for o, nw in done:
-                ent = entries.get(o)
-                if not move and ent and inside(nw):
-                    changed = st.import_entry(nw, ent) or changed
-                if move and ent and not inside(nw):
-                    changed = st.drop_entry(o) or changed
-            if changed and not dirty:
-                try:
-                    st.save()
-                except Exception:
-                    pass
         pairs = []
         for o, nw in done:
             if move:
@@ -4107,9 +4085,9 @@ class PhotoMixin:
             bt._sync_after_transfer(dst)
         except Exception:
             pass
-        bt.filesRelocated.emit(pairs)                               # 색인·연 폴더 안 사이드카·본문(마스터 §4.7.14 한 길)
+        bt.filesRelocated.emit(pairs)                               # 색인·사이드카(연 폴더 안·밖)·본문(마스터 §4.7.14 한 길)
         if not move:
-            bt.filesCopied.emit([[o, nw] for o, nw in done])          # 261105-8: 사본에도 OCR 결과(마스터 §4.7.14)
+            bt.filesCopied.emit([[o, nw] for o, nw in done])          # 261105-8: 사본에도 OCR 결과·사이드카(마스터 §4.7.14)
         new_cur = next((nw for o, nw in done if cur and norm_key(o) == norm_key(str(cur))), None)
         if move and new_cur and not inside(new_cur) and nxt:
             self._on_bookmark_activated(nxt, 0)                      # 보던 사진이 연 폴더 밖으로 — 다음(없으면 앞) 사진(§4.25 와 같다)
@@ -4269,6 +4247,12 @@ class PhotoMixin:
         """배경 해독이 끝났다(메인 스레드) — 그 사진이 아직 본문이면 다시 그린다."""
         self.__dict__.setdefault("_photo_decoding", set()).discard((str(path), int(box)))
         self._photo_date_recheck(path)                   # 클라우드에서 받아졌으면 날짜를 촬영일로(4.37, 261105-10)
+        try:
+            s = self.__dict__.get("_photo_strip")
+            if s is not None:
+                s.recheck_cloud(path)                    # 클라우드 전용으로 그린 칸이면 이제 원본으로(4.37, 261201-10)
+        except Exception:
+            pass
         try:
             cur = self.main_view.current_file() if self.main_view else None
             if cur and str(cur) == str(path):

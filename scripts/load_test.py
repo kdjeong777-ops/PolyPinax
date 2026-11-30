@@ -34,6 +34,18 @@ STALL_LIMIT = 1.0           # 응답성 SOT §5 통과 조건
 LEAK_LIMIT_MB = 20.0
 
 
+def spin(sec: float) -> None:
+    """`sec` 초 동안 이벤트를 돌린다 — 부하·오래 켜 두기 시험의 공용(261201-22, 릴리스 SOT §4.5).
+
+    짧은 이벤트 루프(`QEventLoop`, `QTest.qWait` 와 같다)를 돈다. 종전 `processEvents` 반복은 `app.exec()` 없이 최상위 코드
+    (조작이 곧바로 부른 앱 함수)에서 건 `deleteLater` 를 끝내 지우지 않아, 실제 앱에서는 지워지는 객체가 도구에서만 쌓여 메모리
+    증가가 부풀었다(261130-8). `sendPostedEvents(DeferredDelete)` 로 억지로 지우면 오래 켜 두기가 가끔 접근 위반으로 죽었다."""
+    from PyQt6.QtCore import QEventLoop, QTimer
+    loop = QEventLoop()
+    QTimer.singleShot(max(1, int(sec * 1000)), loop.quit)
+    loop.exec()
+
+
 def suite_targets():
     d = json.loads((WORK / "release_test_suite.json").read_text(encoding="utf-8"))
     base = Path(d.get("samples") or (WORK / "_samples"))
@@ -128,12 +140,6 @@ def main():
     hb.setInterval(20)
     hb.timeout.connect(tick)
     hb.start()
-
-    def spin(sec):
-        t0 = time.perf_counter()
-        while time.perf_counter() - t0 < sec:
-            app.processEvents()
-            time.sleep(0.005)
 
     rows = []
 

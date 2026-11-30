@@ -308,28 +308,120 @@ class _MainDrawOverlay(QWidget):
         return QPoint(int(pr.left() + fx * pr.width()),
                       int(pr.top() + fy * pr.height()))
 
+    # 261201-20: 끄는 동안 확정된 꾸밈은 한 번 그린 그림으로(편집 꾸밈 SOT §4.6.15) — 검사가 끄고 종전 그리기와 비교한다.
+    DRAG_CACHE = True
+
     def paintEvent(self, e):
         pr = self._pr()
         if pr is None or pr.width() <= 0:
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        self._paint_images(p, pr)          # 260611-15: 삽입 이미지(선긋기 아래)
-        strokes = list(self._owner._page_strokes)
-        if self._cur is not None:
-            strokes = strokes + [self._cur]
+        committed = self._owner._page_strokes
+        cur = self._cur
+        if cur is None or not self.DRAG_CACHE or not self._paint_dragging(p, pr, committed, cur):
+            self._base = None              # 끌지 않을 때는 종전 그대로 — 그려 둔 그림은 버린다
+            items = list(enumerate(committed))
+            if cur is not None:
+                items.append((len(committed), cur))
+            self._paint_deco(p, pr, items)
+        self._paint_marks(p, pr)
+
+    # ── 261201-20: 끄는 동안 — 확정된 꾸밈은 그려 둔 그림, 지금 획만(그 둘레만) 다시 ──
+    @staticmethod
+    def _has_flat(st) -> bool:
+        """이 획에 (색,투명도) 묶음으로 가는 투명한 부분이 있나 — _paint_deco 의 _add 조건과 같다."""
+        if st.get("shape"):
+            pa = int(st.get("alpha", 100)); fk = st.get("fill", "none")
+            return pa < 100 or (fk != "none" and pa * (0.30 if fk == "semi" else 1.0) < 100)
+        if st.get("text_box") or st.get("leader"):
+            return bool(st.get("bg")) and int(st.get("bg_alpha", 100)) < 100
+        if len(st.get("points", [])) >= 2:
+            return bool(st.get("hl")) or int(st.get("alpha", 100)) < 100
+        return False
+
+    def _view_box(self, st, pr):
+        """획을 넉넉히 감싼 뷰 사각형(정수). 못 구하면 None(= 어디에나 닿는다고 본다)."""
+        try:
+            if st.get("text_box") or st.get("leader") or float(st.get("rot", 0.0) or 0.0):
+                return None                # 글상자·지시선·돌린 도형은 늘 포함(드물다)
+            bb = (self._stroke_bbox_view(st, pr) if st.get("shape")
+                  else self._owner._stroke_bbox_view_any(st, pr))
+            if bb is None:
+                return None
+            m = int(st.get("width", 3)) + 3
+            return QRectF(bb).toAlignedRect().adjusted(-m, -m, m, m)
+        except Exception:
+            return None
+
+    def _drag_sig(self, pr, committed):
+        o = self._owner
+        return (self.width(), self.height(), self.devicePixelRatioF() or 1.0,
+                pr.left(), pr.top(), pr.width(), pr.height(),
+                id(committed), len(committed),
+                id(getattr(o, "_img_objects", None)), len(getattr(o, "_img_objects", []) or []),
+                getattr(o, "_img_selected", -1), o._text_edit_idx, o._highlight_alpha())
+
+    def _paint_dragging(self, p, pr, committed, cur) -> bool:
+        """끄는 중 그리기. 못 쓰는 상황(크롭 중 등)이면 False — 부른 쪽이 종전대로 그린다."""
+        if getattr(self._owner, "_crop_edit", None) is not None:
+            return False
+        from PyQt6.QtGui import QImage, QRegion
+        sig = self._drag_sig(pr, committed)
+        base = getattr(self, "_base", None)
+        if base is None or base["sig"] != sig:
+            dpr = sig[2]
+            img = QImage(max(1, int(self.width() * dpr)), max(1, int(self.height() * dpr)),
+                         QImage.Format.Format_ARGB32_Premultiplied)
+            img.setDevicePixelRatio(dpr); img.fill(0)
+            bp = QPainter(img)
+            bp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            keys = self._paint_deco(bp, pr, list(enumerate(committed)))
+            bp.end()
+            base = self._base = {"sig": sig, "img": img, "keys": keys,
+                                 "boxes": [self._view_box(st, pr) for st in committed]}
+        if not self._has_flat(cur):
+            # 불투명한 지금 획 — 종전에도 마지막 획이라 확정된 것 모두의 위였다
+            p.drawImage(0, 0, base["img"])
+            self._paint_deco(p, pr, [(len(committed), cur)], images=False)
+            return True
+        box = self._view_box(cur, pr)
+        box = self.rect() if box is None else box.intersected(self.rect())
+        if box.isEmpty():
+            p.drawImage(0, 0, base["img"])
+            return True
+        p.save()
+        p.setClipRegion(QRegion(self.rect()).subtracted(QRegion(box)))
+        p.drawImage(0, 0, base["img"])
+        p.restore()
+        # 투명한 지금 획 — 같은 (색,투명도) 확정 획과 겹쳐도 진해지지 않게 그 둘레만 종전 방식으로
+        boxes = base["boxes"]
+        items = [(i, st) for i, st in enumerate(committed)
+                 if boxes[i] is None or boxes[i].intersects(box)]
+        items.append((len(committed), cur))
+        p.save()
+        p.setClipRect(box)
+        self._paint_deco(p, pr, items, clip=box, key_order=base["keys"])
+        p.restore()
+        return True
+
+    def _paint_deco(self, p, pr, items, clip=None, key_order=None, images=True):
+        """확정·지금 꾸밈 그리기. items = [(획 번호, 획)]. clip 이면 그 사각형만(투명 묶음 그림도 그 크기),
+        key_order 는 묶음 합성 차례(쪽 전체 차례 — 둘레만 그릴 때 차례가 바뀌지 않게). 묶음 차례를 돌려준다."""
+        if images:
+            self._paint_images(p, pr)          # 260611-15: 삽입 이미지(선긋기 아래)
         hl_op = self._owner._highlight_alpha()
         edit_idx = self._owner._text_edit_idx
 
         # 260611-81/82: 투명한 펜·하이라이트·도형(채움/윤곽)·박스배경은 (색,투명도)별 레이어에
         #   '불투명'으로 모아 그린 뒤 한 번만 그 투명도로 합성 → 아무리 겹쳐도 누적(진해짐)되지
         #   않아 밑 글자가 끝까지 보인다(강조 의도 유지). 불투명 요소는 그 위에 기존대로 렌더.
-        flat = {}   # (color_hex, alpha%) -> [callable(layer_painter, opaque_color), ...]
+        flat = {k: [] for k in (key_order or ())}   # (color_hex, alpha%) -> [callable(layer_painter, opaque_color), ...]
 
         def _add(chex, a, fn):
             flat.setdefault((chex, max(1, min(99, int(round(a))))), []).append(fn)
 
-        for st in strokes:
+        for _si, st in items:
             if st.get("shape"):
                 col = st.get("color", "#ff3030"); pa = int(st.get("alpha", 100))
                 fk = st.get("fill", "none")
@@ -350,25 +442,29 @@ class _MainDrawOverlay(QWidget):
                 elif int(st.get("alpha", 100)) < 100:
                     _add(st.get("color", "#ff3030"), int(st.get("alpha", 100)),
                          lambda lp, oc, s=st: self._paint_line_geom(lp, s, pr, oc))
-        if flat:
+        if any(flat.values()):
             from PyQt6.QtGui import QImage
             dpr = self.devicePixelRatioF() or 1.0
+            area = clip if clip is not None else self.rect()   # 261201-20: 둘레만 그릴 때는 그 크기
             for (chex, a), fns in flat.items():
-                layer = QImage(max(1, int(self.width() * dpr)),
-                               max(1, int(self.height() * dpr)),
+                if not fns:
+                    continue
+                layer = QImage(max(1, int(area.width() * dpr)),
+                               max(1, int(area.height() * dpr)),
                                QImage.Format.Format_ARGB32_Premultiplied)
                 layer.setDevicePixelRatio(dpr); layer.fill(0)
                 lp = QPainter(layer)
                 lp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+                lp.translate(-area.x(), -area.y())
                 opaque = QColor(chex); opaque.setAlpha(255)
                 for fn in fns:
                     fn(lp, opaque)
                 lp.end()
                 p.setOpacity(max(0.05, min(1.0, a / 100.0)))
-                p.drawImage(0, 0, layer)
+                p.drawImage(area.x(), area.y(), layer)
                 p.setOpacity(1.0)
 
-        for si_idx, st in enumerate(strokes):
+        for si_idx, st in items:
             if st.get("shape"):
                 # 투명 채움/윤곽은 평탄화에서 그렸으니 여기선 불투명 부분만
                 pa = int(st.get("alpha", 100)); fk = st.get("fill", "none")
@@ -400,6 +496,10 @@ class _MainDrawOverlay(QWidget):
             p.setPen(pen); p.setBrush(Qt.BrushStyle.NoBrush)
             vp = [self._to_view(x, y, pr) for x, y in pts]
             p.drawPath(smooth_polyline_path(vp))   # 260611-83: 부드러운 곡선
+        return list(flat.keys())
+
+    def _paint_marks(self, p, pr):
+        """꾸밈 위 표식 — 지우개 원·지시선 작도·선택 상자·고무줄. 끝에 painter 를 닫는다."""
         # 260611-2: 지우개 작동 면적 미리보기(반투명 옅은 회색 원)
         tool = self._owner._draw_tool
         if (self._cursor_pt is not None and tool is not None and tool[0] == "erase"):

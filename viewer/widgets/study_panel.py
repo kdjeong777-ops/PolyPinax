@@ -139,6 +139,40 @@ FILTER_ORIG = "초기"
 RATES = [("느림", -4), ("보통", 0), ("빠름", 4), ("매우 빠름", 8)]
 READ_MODES = [READ_ONCE, READ_REPEAT, READ_ALL_ONCE, READ_ALL_REPEAT]
 
+# 261201-20(단어장 SOT §11, 응답성 SOT §6 '그림 파일을 원본 크기로'): 단어 그림 아이콘 —
+#   종전 QIcon(QPixmap(경로)) 는 사용자가 넣은 4000×3000 사진 하나를 286ms 들여 원본 크기로 풀었고, 창을 채울 때마다 다시 했다.
+#   아이콘 크기(트리 44px 의 2배 안)만 읽고 (경로, 수정 시각, 크기) 키로 기억한다 — 그림을 바꾸면 수정 시각이 달라 새로 읽는다.
+_ICON_PX = 88
+_ICON_CACHE_MAX = 256
+_icon_cache: dict = {}          # 넣은 차례 = 오래된 차례(쓸 때 맨 뒤로)
+
+
+def _word_icon(path: str):
+    """단어 그림 → 작은 QIcon(못 읽으면 None)."""
+    import os
+    from PyQt6.QtCore import QSize
+    from PyQt6.QtGui import QIcon, QImageReader, QPixmap
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    key = (path, st.st_mtime_ns, st.st_size)
+    ic = _icon_cache.pop(key, None)
+    if ic is None:
+        r = QImageReader(path)
+        sz = r.size()
+        if sz.isValid() and (sz.width() > _ICON_PX or sz.height() > _ICON_PX):
+            sz.scale(QSize(_ICON_PX, _ICON_PX), Qt.AspectRatioMode.KeepAspectRatio)
+            r.setScaledSize(sz)
+        img = r.read()
+        if img.isNull():
+            return None
+        ic = QIcon(QPixmap.fromImage(img))
+        while len(_icon_cache) >= _ICON_CACHE_MAX:
+            _icon_cache.pop(next(iter(_icon_cache)))
+    _icon_cache[key] = ic
+    return ic
+
 
 class StudyPanel(QWidget):
     buildRequested = pyqtSignal()
@@ -796,10 +830,10 @@ class StudyPanel(QWidget):
             if self.chk_img.isChecked() and (r.get("image") or "").strip():
                 try:
                     from viewer.study.image_fetch import image_path
-                    from PyQt6.QtGui import QIcon, QPixmap
                     p = image_path(r["image"])
-                    if p:
-                        top.setIcon(0, QIcon(QPixmap(p)))
+                    ic = _word_icon(p) if p else None   # 261201-20: 줄여 읽기 + 기억
+                    if ic is not None:
+                        top.setIcon(0, ic)
                 except Exception:
                     pass
             defs = r.get("definitions") or []

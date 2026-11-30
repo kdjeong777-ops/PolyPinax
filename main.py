@@ -332,6 +332,35 @@ def _repair_progids() -> None:
         pass
 
 
+REPAIR_DELAY_MS = 4000      # 261201-18: 창이 뜨고 첫 복원·첫 쪽이 지난 뒤(응답성 SOT §4.2)
+
+
+def _repair_progids_job() -> None:
+    """배경 스레드 본문 — 그 스레드에서 COM 을 초기화하고 `_repair_progids`(바로가기 `WScript.Shell`·셸 링크는 COM)."""
+    try:
+        import pythoncom
+        pythoncom.CoInitialize()
+    except Exception:
+        pythoncom = None
+    try:
+        _repair_progids()
+    finally:
+        if pythoncom is not None:
+            try:
+                pythoncom.CoUninitialize()
+            except Exception:
+                pass
+
+
+def _start_repair_bg():
+    """261201-18(응답성 SOT §4.2): 이사 판 뒷손질(레지스트리·바로가기)을 배경 스레드 하나로 — 종전 스플래시 중 메인에서
+    `win32com` 첫 import·`.lnk` 마다 COM 으로 약 0.2초 시작을 늦췄다. 앱은 그 결과를 쓰지 않는다."""
+    import threading
+    t = threading.Thread(target=_repair_progids_job, name="startup-repair", daemon=True)
+    t.start()
+    return t
+
+
 def _migrate_appdata() -> None:
     """v1.6.15: 프로그램명 변경(Smart PDF Viewer→PolyPDF)으로 AppData 경로가
     바뀌므로, 기존 settings.json/index.db/스크린샷을 신 폴더로 1회 복사.
@@ -686,7 +715,6 @@ def main():
         app.setWindowIcon(QIcon(_ico))    # v1.6.1 G1: 작업표시줄/타이틀바 아이콘
 
     _move_to_new_name()      # 261114-8: 이사 판 — 옛 이름(PolyPDF) 설정 폴더를 새 이름으로(스위치가 꺼져 있으면 아무것도 안 함)
-    _repair_progids()        # 261114-8: 이사 판 — 옛 HKCU ProgID 명령을 지금 실행 파일로
     _migrate_appdata()       # v1.6.15: 구 'Smart PDF Viewer' AppData 1회 이전
     _install_excepthook()    # 261008-1(§14.7.3): 처리 안 된 예외로 창이 사라지지 않게(앱 이름 뒤 — 기록 폴더)
     _install_crash_log()     # 261025-8(§14.7.3): 네이티브 크래시의 스택을 crash.log 에
@@ -735,6 +763,8 @@ def main():
     try:
         from PyQt6.QtCore import QTimer as _QT
         _QT.singleShot(300 if printed else 2500, win._vprinter_start)
+        # 261114-8 이사 판 뒷손질(옛 HKCU ProgID·사진 아이콘·옛 바로가기) — 261201-18: 창이 뜬 뒤 배경 스레드로(응답성 SOT §4.2)
+        _QT.singleShot(REPAIR_DELAY_MS, _start_repair_bg)
     except Exception:
         pass
     # 261009-22(마스터 §14.9): 휴대용 모드 안내 — 쓸 수 없는 폴더라 물러섰으면 그 까닭을

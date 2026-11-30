@@ -117,6 +117,29 @@ def _warm_read(path: str, chunk: int = 4 * 1024 * 1024) -> None:
     warm_read(path, chunk)
 
 
+def shot_save_photo_files(pairs) -> tuple:
+    """261201-18(응답성 SOT §4.8): 스크린샷 '사진으로 저장' 의 몸체 — **배경에서**(`_file_op_bg`). `pairs` = [(원본, 대상)].
+    확장자가 같거나 모르는 형식이면 복사, 아니면 대상 형식으로 인코딩해 쓴다. `([만든 대상], [(원본, 오류 글)])`."""
+    import shutil
+    out, bad = [], []
+    for s, dst in pairs:
+        try:
+            ext = Path(dst).suffix.lower()
+            if ext == Path(s).suffix.lower() or ext not in (".jpg", ".jpeg", ".webp", ".png"):
+                shutil.copyfile(s, dst)
+            else:
+                from PIL import Image
+                from viewer import image_tune
+                with Image.open(s) as im:
+                    data = image_tune.encode(im.convert("RGBA"), image_tune.fmt_of_path(dst))
+                with open(dst, "wb") as fh:
+                    fh.write(data)
+            out.append(dst)
+        except Exception as e:                       # noqa: BLE001
+            bad.append((s, str(e)))
+    return out, bad
+
+
 class _MergeThread(QThread):
     """260611-33: PDF 병합/2단 배치를 백그라운드 스레드에서 실행(UI '응답 없음' 방지).
     job(progress)=실제 작업. progress(done,total,label)->bool(계속). 취소는 cancel()."""
@@ -4478,9 +4501,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         w.finished.connect(dlg.close)
         dlg.canceled.connect(w.request_cancel)
         run_in_thread(w, self._thread_keep)
-        dlg.exec()
-        while 'ok' not in out and w.thread() is not None and dlg.isVisible():
-            QApplication.processEvents()
+        dlg.exec()      # 261201-18: 뒤의 processEvents 바쁜 루프는 지움 — 창이 닫힌 뒤라 돌지 않던 죽은 코드(응답성 SOT §4.4·§6)
         self._lang_repair_worker = None
         if out.get('ok'):
             QMessageBox.information(self, tr('OCR 언어 자료'), out.get('msg') or tr('준비했습니다.'))
@@ -6120,8 +6141,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         return QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation) or self._dialog_start_dir()
 
     def _shot_save_photo(self, paths) -> list:
-        """다듬지 않은 그대로 — 한 장이면 다른 이름으로 저장 창(PNG 기본), 여럿이면 폴더."""
-        import shutil
+        """다듬지 않은 그대로 — 한 장이면 다른 이름으로 저장 창(PNG 기본), 여럿이면 폴더.
+        261201-18(응답성 SOT §4.8): 복사·형식 바꿔 인코딩·쓰기는 배경(`_file_op_bg` → `shot_save_photo_files`) — 종전 메인에서
+        한 장 PNG 0.7~1.1초·WebP 1.8~2.8초 섰다."""
         from viewer.pathutil import unique_path
         if not paths:
             return []
@@ -6137,22 +6159,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if not d:
                 return []
             pairs = [(s, str(unique_path(Path(d) / (Path(s).stem + ".png")))) for s in paths]
-        out = []
-        for s, dst in pairs:
-            try:
-                ext = Path(dst).suffix.lower()
-                if ext == Path(s).suffix.lower() or ext not in (".jpg", ".jpeg", ".webp", ".png"):
-                    shutil.copyfile(s, dst)
-                else:
-                    from PIL import Image
-                    from viewer import image_tune
-                    with Image.open(s) as im:
-                        data = image_tune.encode(im.convert("RGBA"), image_tune.fmt_of_path(dst))
-                    with open(dst, "wb") as fh:
-                        fh.write(data)
-                out.append(dst)
-            except Exception as e:
-                self.status.showMessage(tr("저장하지 못했습니다: {err}").format(err=e), 6000)
+        res = {}
+        msg = tr("사진으로 저장")
+        self._file_op_bg(lambda: res.update(r=shot_save_photo_files(pairs)), msg, msg)
+        out, bad = res.get("r") or ([], [(s, "?") for s, _d in pairs])
+        if bad:
+            self.status.showMessage(tr("저장하지 못했습니다: {err}").format(err=bad[-1][1]), 6000)
         if out:
             self._prefs["shot_save_dir"] = str(Path(out[-1]).parent)
             self.status.showMessage(tr("사진 {n}장을 저장했습니다: {path}").format(n=len(out), path=Path(out[-1]).parent), 6000)

@@ -201,7 +201,12 @@ class RibbonRow(QToolBar):
             except (TypeError, RuntimeError):
                 pass
         self._watched = []
+        # 261130-8(응답성 SOT §6·§9.2): `QToolBar.clear()` 는 떼기만 한다 — 줄이 만든 빈 칸(`addWidget`)·구분선(`addSeparator`)은
+        #   줄이 부모라 지우지 않으면 다시 짤 때마다(최근 파일 메뉴가 바뀌어 파일 탭이 다시 짜이는 등) 쌓였다. 메뉴의 액션은 부모가 달라 그대로.
+        old = [a for a in self.actions() if a.parent() is self]
         self.clear()
+        for a in old:
+            a.deleteLater()
         self.lead = self.addWidget(self._spacer())
         pending_sep = False
         added = False

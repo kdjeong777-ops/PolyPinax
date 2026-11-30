@@ -740,7 +740,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         m.addSeparator()
         a = m.addAction(tr("사용자 크기 설정"))
         a.triggered.connect(self._edit_capture_sizes)
+        old = dd.menu()
         dd.setMenu(m)
+        if old is not None:
+            old.deleteLater()      # 261130-8(응답성 SOT §6): setMenu 는 옛 메뉴를 지우지 않는다 — 고를 때마다 단추 밑에 쌓였다(옛 메뉴의 항목에서 불리므로 늦춰 지운다)
         dd.setText(self._capture_mode_label())       # 261025-10(디자인 SOT §2.7): ▾ 는 Qt 메뉴 화살표 하나
 
     def _refresh_capture_labels(self):
@@ -7645,15 +7648,25 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._recent_folders = self._recent_folders[: self.MAX_RECENT_FOLDERS]
         self._refresh_recent_menu()
 
+    @staticmethod
+    def _clear_menu_later(m) -> None:
+        """261130-8(응답성 SOT §6·§9.2): 다시 짓는 메뉴의 옛 항목을 떼고 **늦춰** 지운다.
+        `QMenu.clear()` 는 메뉴가 가진 항목만, 그것도 바로 지운다 — 창을 부모로 둔 항목은 남아 파일을 열 때마다 쌓였고(오래 켜 두면
+        메모리 상한이 오름), 바로 지우면 누른 항목의 triggered 안에서 다시 지을 때 보내는 쪽이 사라진다. 그래서 떼고 deleteLater."""
+        for a in m.actions():
+            m.removeAction(a)
+            if a.parent() is m:
+                a.deleteLater()
+
     def _refresh_recent_menu(self):
-        self.menu_recent.clear()
+        self._clear_menu_later(self.menu_recent)          # 261130-8: 항목의 부모는 메뉴
         if not self._recent_folders:
-            a = QAction(tr("(최근 폴더 없음)"), self)
+            a = QAction(tr("(최근 폴더 없음)"), self.menu_recent)
             a.setEnabled(False)
             self.menu_recent.addAction(a)
             return
         for p in self._recent_folders:
-            act = QAction(p, self)
+            act = QAction(p, self.menu_recent)
             act.triggered.connect(lambda _checked=False, pp=p: self.open_folder(Path(pp)))
             self.menu_recent.addAction(act)
 
@@ -7670,14 +7683,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         m = getattr(self, "menu_recent_files", None)
         if m is None:
             return
-        m.clear()
+        self._clear_menu_later(m)          # 261130-8: 항목의 부모는 메뉴(창이면 열 때마다 남았다)
         if not self._recent_files:
-            a = QAction(tr("(최근 파일 없음)"), self)
+            a = QAction(tr("(최근 파일 없음)"), m)
             a.setEnabled(False)
             m.addAction(a)
             return
         for p in self._recent_files:
-            act = QAction(p, self)
+            act = QAction(p, m)
             act.triggered.connect(lambda _checked=False, pp=p: self._open_recent_file(pp))
             m.addAction(act)
 

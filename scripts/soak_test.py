@@ -324,11 +324,16 @@ def main():
                 stall_stacks.append([cur_op["name"], round(age, 2), st])
     threading.Thread(target=watchdog, daemon=True).start()
 
+    from PyQt6.QtCore import QEventLoop
+
     def spin(sec):
-        t0 = time.perf_counter()
-        while time.perf_counter() - t0 < sec:
-            app.processEvents()
-            time.sleep(0.005)
+        # 261130-8(릴리스 SOT §4.5): `app.exec()` 없이 processEvents 만 돌면 Qt 는 최상위 코드(op 가 곧바로 부른 앱 함수)에서 건
+        #   deleteLater 를 끝내 지우지 않는다 — 실제 앱(이벤트 루프 안)에서는 지워지는 인덱싱 창·다시 지은 메뉴 항목이 이 도구에서만 쌓여
+        #   메모리 상한이 오르는 것처럼 보였다. 그래서 짧은 이벤트 루프를 돈다(QTest.qWait 와 같다) — Qt 가 실제 앱과 같은 규칙으로 지운다.
+        #   `sendPostedEvents(DeferredDelete)` 로 억지로 지우면 60분 실행이 가끔 접근 위반으로 죽었다(2분 세 번 중 두 번).
+        loop = QEventLoop()
+        QTimer.singleShot(max(1, int(sec * 1000)), loop.quit)
+        loop.exec()
 
     stall_events = []   # 261129-36: [epoch, 조작, 초] — 1초+ 정지마다, 끝에 전원 사건과 맞춘다
     ops = {}            # 조작 이름 → {n, max_stall, errors, last_err}

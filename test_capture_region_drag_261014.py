@@ -16,6 +16,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from PyQt6.QtCore import QStandardPaths, Qt, QPoint, QRect
 QStandardPaths.setTestModeEnabled(True)
+import test_fixtures as _fx_app
+_fx_app.app_name("capture_region_drag_261014")   # 261201-8: 이 검사만 쓰는 설정 폴더(검사 작성 SOT §14.7.2 의 3)
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtTest import QTest
 

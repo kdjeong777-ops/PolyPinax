@@ -75,7 +75,8 @@ try:
 
     from viewer.app import MainWindow
     from viewer.study import tts_engine as _te
-    _te._ready = False          # 261108-33: 개발 폴더에 자연 음성이 설치돼 있어도 이 검사는 가짜 SAPI 로(엔진 고르기는 test_tts_neural)
+    import test_fixtures as _fx_tts
+    _fx_tts.tts_sapi_only()   # 261201-8: 자연 음성 모델이 있어도 SAPI 고정(검사 작성 SOT §14.7.2 의 27)
     from viewer.history import HistoryItem
     mw = MainWindow(); mw.resize(1800, 1000); mw.show(); app.processEvents()
     tts = FakeTts()

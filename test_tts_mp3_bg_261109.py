@@ -83,7 +83,8 @@ try:
     from viewer.app import MainWindow
     from viewer.history import HistoryItem
     from viewer.study import tts_engine as _te
-    _te._ready = False                                # 자연 음성 모델이 있어도 이 검사는 SAPI 길(합성은 가짜)
+    import test_fixtures as _fx_tts
+    _fx_tts.tts_sapi_only()   # 261201-8: 자연 음성 모델이 있어도 SAPI 고정(검사 작성 SOT §14.7.2 의 27)
     mw = MainWindow(); mw.resize(1600, 1000); mw.show(); app.processEvents()
     mw._load_main(HistoryItem(src, 0, "", "bookmark")); QTest.qWait(600)
     jobs_added = []

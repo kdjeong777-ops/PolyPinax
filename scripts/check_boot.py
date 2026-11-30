@@ -14,6 +14,16 @@
    `PYTHONUNBUFFERED` 가 **무시된다** — 출력이 파일 버퍼에 남아, 검사가 접근 위반으로 죽으면 로그가 통째로 비었다(261129-31 에서
    어디서 죽었는지 몰랐음). 그래서 여기서 stdout·stderr 를 **줄마다 비우고**(검사가 `reconfigure(encoding=…)` 만 해도 그대로)
    `faulthandler` 를 켜 죽은 자리의 파이썬 스택(모든 스레드)이 로그에 남게 한다. `-I` 는 그대로 둔다(격리가 목적).
+4. **스스로 정한 이름의 설정 폴더도 지우게** (261201-8) — 검사 대부분(379개)은 제 이름 `polypdf_<이름>_<pid>` 를 정해 2 를 이긴다.
+   그 폴더는 `polypdf_chk_` 가 아니라 실행기가 지우지 못해 `%APPDATA%\\qttest` 에 1만 7천 개가 쌓였다. 이 pid 를 임시 폴더의
+   `PID_FILE` 에 적어 두면 실행기가 `qttest` 아래 `polypdf_*_<pid>` 를 지운다.
+5. **`sys.exit` 로 끝나는 검사·그냥 끝나는 검사도 Qt 정리 없이** (261201-8) — 1 은 `os._exit` 만 바꾼다. `sys.exit` 는 파이썬 종료 절차의
+   Qt 정리에서 가끔 0xC0000409·0xC0000005 로 죽어(검사 작성 SOT §14.7) 'ALL PASS' 를 찍고도 병렬에서 실패로 적혔다
+   (`test_bizcard_gsync_photo_loop` 261129·`test_toc_page_move` 261124). `SystemExit` 를 받아 그 코드로 `os._exit`(→ 1) 한다.
+   잡히지 않은 예외는 그대로 둔다(파이썬이 스택을 찍고 1 로 끝난다).
+6. **pid 가 다시 쓰여도 옛 폴더를 읽지 않게** (261201-8) — 검사 이름은 `polypdf_<이름>_<pid>` 라, Windows 가 pid 를 다시 주면 죽은 실행이
+   남긴 폴더(설정·서명 ID 목록)를 그대로 읽었다(`test_security_sign_drafts` X1·U4 — 옛 '홍길동' ID 가 함께 열림, local_183ebbce 가 가림).
+   시작 전에 이 pid 로 끝나는 `qttest\\polypdf_*_<pid>` 를 지운다.
 """
 import ctypes
 import faulthandler
@@ -22,6 +32,20 @@ import runpy
 import sys
 
 CHK_PREFIX = "polypdf_chk_"
+PID_FILE = ".check_boot_pid"          # 검사마다 받은 임시 폴더(TMPDIR)에 이 프로세스 pid 를 적는다(위 4)
+
+
+def _drop_stale(pid: int):
+    """위 6 — 이 pid 로 끝나는 옛 검사 설정 폴더(`qttest\\polypdf_*_<pid>`)는 죽은 실행이 남긴 것이다 — 시작 전에 지운다."""
+    import glob
+    import shutil
+    for root in (os.environ.get("APPDATA"), os.environ.get("LOCALAPPDATA")):
+        if not root:
+            continue
+        q = os.path.join(root, "qttest")
+        for pat in ("polypdf_*_%d" % pid, os.path.join("*", "polypdf_*_%d" % pid)):
+            for d in glob.glob(os.path.join(q, pat)):
+                shutil.rmtree(d, ignore_errors=True)
 
 
 def _hard_exit(code=0):
@@ -62,7 +86,23 @@ def main():
         QCoreApplication.setApplicationName("%s%s_%d" % (CHK_PREFIX, os.path.splitext(os.path.basename(test))[0], os.getpid()))
     except Exception:
         pass
-    runpy.run_path(test, run_name="__main__")
+    _drop_stale(os.getpid())                                # 위 6
+    try:                                                    # 위 4 — 실행기가 이 pid 로 끝난 설정 폴더를 지운다
+        with open(os.path.join(os.environ.get("TMPDIR") or os.environ.get("TEMP") or ".", PID_FILE), "w") as f:
+            f.write(str(os.getpid()))
+    except Exception:
+        pass
+    try:
+        runpy.run_path(test, run_name="__main__")
+    except SystemExit as e:                                 # 위 5 — sys.exit 로 끝나는 검사도 Qt 정리 없이 끝낸다
+        code = e.code
+        if code is None:
+            code = 0
+        elif not isinstance(code, int):
+            print(code, file=sys.stderr)
+            code = 1
+        os._exit(code)
+    os._exit(0)                                             # 위 5 — 끝까지 흘러내린 검사도 같다
     return 0
 
 

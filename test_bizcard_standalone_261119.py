@@ -55,6 +55,7 @@ def finish():
 
 
 procs = []
+prof = ""
 try:
     from viewer.app import MainWindow
     import modal_guard
@@ -148,4 +149,7 @@ finally:
     for p in procs:
         if p.poll() is None:
             p.kill()
+    if prof:                                        # 261201-8: D 의 시험 프로필 폴더(LocalTools\<APP_ID>-bzt…)가 남던 것
+        import test_fixtures as _fx_prof
+        chk(_fx_prof.drop_profile(prof, procs), "D 끝나면 시험 프로필 폴더를 지운다", prof)
 finish()

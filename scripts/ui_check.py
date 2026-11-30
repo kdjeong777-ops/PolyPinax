@@ -491,6 +491,39 @@ def run_one(lang: str, out_root: Path, only=None, theme: str = "light"):
             return d
         capture("photo_crop", _photo_crop, note="합성 사진·5장 넘김")
 
+        # 261201-8(다국어 SOT §9 화면 검사): 전자서명 창 — 새 ID·ID 관리·본인 확인·서명 확정(문서 보안 SOT).
+        #   가짜 ID 하나를 이 실행의 시험 모드 설정 폴더(`signing\`)에 만든다 — 실제 인증서 저장소·Hello 는 건드리지 않는다.
+        os.environ["POLYPDF_FAKE_HELLO"] = "1"
+        import viewer.widgets.sign_dialogs as _sdlg
+        _sid = {}
+
+        def _sign_id():
+            if "fp" not in _sid:
+                from viewer import sign_core as _sc, sign_store as _st
+                pfx, info = _sc.create_id("홍길동", "Ui-Check-2026!", email="hong@example.com")
+                _st.add_id(pfx, info)
+                _sid["fp"] = info.fp
+            return _sid["fp"]
+        capture("sign_new_id", lambda: _sdlg._CreateIdDialog(mw, hello_ok=True), note="새 디지털 ID 만들기")
+
+        def _sign_ids():
+            _sign_id()
+            return _sdlg.DigitalIdDialog(mw, runner=mw._sign_bg, hello_ok=True)
+        capture("sign_id_manage", _sign_ids, note="가짜 ID 하나")
+        capture("sign_unlock", lambda: _sdlg.SignUnlockDialog(mw, hello_ok=True, hello_name="홍길동", n_ids=1))
+
+        def _sign_confirm():
+            fp = _sign_id()
+            return _sdlg.SignDialog(mw, file_name=pdf.name, page_count=3, current_page=0, ids=[fp], cur_fp=fp,
+                                    out_name=pdf.stem + "_서명.pdf")
+        _sd = capture("sign_confirm", _sign_confirm, note="서명 확정 — 가짜 ID", close=False)
+        if _sd is not None:
+            try:
+                _sd.stop_preview()            # 미리보기 배경 그리기를 멈추고 닫는다(검사와 같은 순서)
+            except Exception:
+                pass
+            _sd.done(0)
+
         pump(0.5)
 
         def _edit():

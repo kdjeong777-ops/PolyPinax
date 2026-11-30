@@ -488,6 +488,7 @@ SOLO_MARKS = re.compile(
 SOLO_TESTS = {            # 표시 글자로 못 잡는데 병렬에서 흔들린 검사 — 이름을 더한다(까닭은 검사 작성 SOT §14.7.6 표)
     "test_i18n_core.py",  # 저장소의 resources/locale/en/polypdf.mo 를 다시 만든다(compile) — 그 사이 읽는 test_i18n_external 이 흔들렸다
     "test_photo_color_cache_261104.py",   # 시간 비율 판정('0.3초 미만 더') — 표시 글자에 안 걸려 병렬에서 1.47 vs 1.00 으로 흔들렸다
+    "test_wheel_touchpad_261103.py",      # 261201-8: F1 이 실측 쓸기를 실제 시간대로 다시 보낸다 — 병렬에서 이벤트가 몰려 넘김 수가 8·10(셋 모두 F1)
 }
 
 
@@ -559,13 +560,18 @@ def last_durations() -> dict:
     return {}
 
 
-def drop_check_dirs(stem: str):
-    """검사가 쓴 Qt 시험 모드 설정 폴더(`%APPDATA%\\qttest\\…\\polypdf_chk_<검사>_<pid>`, check_boot.py)를 지운다."""
+def drop_check_dirs(stem: str, pid=None):
+    """검사가 쓴 Qt 시험 모드 설정 폴더(`%APPDATA%\\qttest\\…\\polypdf_chk_<검사>_<pid>`, check_boot.py)를 지운다.
+    261201-8: `pid`(check_boot.py 가 임시 폴더에 적은 검사 프로세스 번호)를 주면 검사가 스스로 정한 `polypdf_<이름>_<pid>` 도 —
+    검사 대부분이 제 이름을 정해 `qttest` 에 1만 7천 개가 쌓였다(검사 작성 SOT §14.7.6 ②)."""
+    pats = ["polypdf_chk_%s_*" % stem, "*/polypdf_chk_%s_*" % stem]
+    if pid:
+        pats += ["polypdf_*_%d" % int(pid), "*/polypdf_*_%d" % int(pid)]
     for root in (os.environ.get("APPDATA"), os.environ.get("LOCALAPPDATA")):
         if not root:
             continue
         q = Path(root) / "qttest"
-        for pat in ("polypdf_chk_%s_*" % stem, "*/polypdf_chk_%s_*" % stem):
+        for pat in pats:
             for d in q.glob(pat):
                 shutil.rmtree(d, ignore_errors=True)
 
@@ -624,8 +630,12 @@ def checks(ui: bool, only=None, jobs=None) -> int:
                 rc = "시간 초과"
             finally:
                 _close_job(job)
+        try:                                          # 261201-8: check_boot.py 가 적은 검사 pid — 그 pid 의 설정 폴더도 지운다
+            cpid = int((ttmp / ".check_boot_pid").read_text().strip())
+        except Exception:
+            cpid = None
         shutil.rmtree(ttmp, ignore_errors=True)
-        drop_check_dirs(t.stem)
+        drop_check_dirs(t.stem, cpid)
         sec = round(time.perf_counter() - s, 1)
         with lock:
             done["n"] += 1

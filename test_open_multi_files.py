@@ -44,6 +44,8 @@ if len(sys.argv) >= 3 and sys.argv[1] in ("--primary", "--launch"):
 import fitz
 from PyQt6.QtCore import QStandardPaths, QMimeData, QUrl, QPointF, Qt
 QStandardPaths.setTestModeEnabled(True)
+import test_fixtures as _fx_app
+_fx_app.app_name("open_multi_files")   # 261201-8: 이 검사만 쓰는 설정 폴더(검사 작성 SOT §14.7.2 의 3)
 from PyQt6.QtWidgets import QApplication, QMessageBox
 from PyQt6.QtGui import QDropEvent
 from PyQt6.QtTest import QTest

@@ -236,9 +236,16 @@ try:
     chk("err.jpg" in left, "G 오류 난 사진은 판정 '아직'(people NULL) — '사람 없음' 으로 굳지 않는다", "%s %s" % (left, prow))
     # 잇따른 오류 상한 — 워커 한 번을 직접(폴더 감시가 훑기를 한 번 더 부를 수 있어 앱 길로는 횟수가 흔들린다)
     from viewer.photo_controller import PhotoPeopleWorker
-    calls.clear()
-    PhotoPeopleWorker(str(pix), detect=flaky).run()
-    chk(len(calls) == PT.PEOPLE_ERR_MAX, "G 잇따른 오류는 PEOPLE_ERR_MAX 에서 그 훑기를 멈춘다", str(len(calls)))
+    # 261201-8: 앱 길의 훑기(폴더 감시가 다시 부른 것)가 배경에서 같은 `flaky` 를 부르면 `calls` 가 함께 늘었다 — 병렬 전체 검사에서
+    #   8·10번(상한 5)으로 실패. 앱 워커가 끝나기를 기다리고, 직접 돌린 워커만 따로 센다.
+    pump(lambda: mw.__dict__.get("_photo_peopler") is None, timeout=30)
+    own = []
+
+    def flaky_own(img):
+        own.append(1)
+        return None
+    PhotoPeopleWorker(str(pix), detect=flaky_own).run()
+    chk(len(own) == PT.PEOPLE_ERR_MAX, "G 잇따른 오류는 PEOPLE_ERR_MAX 에서 그 훑기를 멈춘다", str(len(own)))
     win_face.detect = fake_faces                       # 오류가 풀린 뒤 다음 훑기
     started.clear()
     mw._photo_people_start(str(mw._folder))

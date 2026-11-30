@@ -420,6 +420,64 @@ def autotag_off(mw=None) -> None:
     p.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+CHK_PREFIX = "polypdf_chk_"          # scripts/check_boot.py 와 같은 값 — 전체 검사 실행기가 이 이름의 폴더를 지운다
+
+
+def app_name(tag: str) -> str:
+    """261201-8(검사 작성 SOT §14.7.2 의 3): 이 검사만 쓰는 Qt 시험 모드 설정 폴더 — `MainWindow`·`settings_store` **전에** 부른다.
+    이름을 정하지 않으면 직접 돌린 검사들이 모두 `qttest/python` 하나를 나눠 써, 앞 검사가 남긴 즐겨찾기·설정이 다음 검사를
+    멈추게 했다(낡은 즐겨찾기로 모달 멈춤, 1226354). 전체 검사(`check_boot.py`)가 이미 `polypdf_chk_…` 이름을 정했으면 그대로 둔다 —
+    실행기가 끝나고 그 폴더를 지우게."""
+    from PyQt6.QtCore import QCoreApplication, QStandardPaths
+    QStandardPaths.setTestModeEnabled(True)
+    cur = QCoreApplication.applicationName()
+    if cur.startswith(CHK_PREFIX):
+        return cur
+    name = "polypdf_%s_%d" % (tag, os.getpid())
+    QCoreApplication.setApplicationName(name)
+    # pid 를 다시 받으면 죽은 실행이 남긴 같은 이름 폴더를 읽는다(옛 서명 ID·설정 — test_security_sign_drafts X1·U4) — 비우고 시작
+    import shutil
+    d = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
+    if d and "qttest" in d.lower() and os.path.isdir(d):
+        shutil.rmtree(d, ignore_errors=True)
+    return name
+
+
+def tts_sapi_only() -> None:
+    """261201-8(검사 작성 SOT §14.7.2 의 27): 읽기 엔진을 SAPI 로 고정 — 개발 폴더에 자연 음성 모델(`voices\\`)이 있으면
+    엔진 'auto' 가 자연 음성을 골라 가짜 SAPI 를 쓰는 검사가 흔들린다. 종전 `tts_engine._ready = False` 는 `invalidate()` 한 번에
+    풀렸다 — 함수를 바꿔 끼워 이 프로세스 끝까지 SAPI. 엔진 고르기 자체를 보는 검사(`test_tts_neural`·`test_tts_voice_menu`)는 쓰지 않는다."""
+    from viewer.study import tts_engine
+    tts_engine.neural_ready = lambda: False
+
+
+def drop_profile(prof: str, procs=(), timeout: float = 15.0) -> bool:
+    """261201-8(검사 작성 SOT §14.7.2 의 3): 자식 앱을 시험 프로필(`POLYPDF_PROFILE=<prof>`)로 띄운 검사가 끝에 그 설정 폴더
+    `%APPDATA%\\LocalTools\\<APP_ID>-<prof>` 를 지운다 — 띄운 프로세스(자손까지)를 먼저 끝낸다. 앱이 `crash.log` 를 끝까지 쥐므로
+    지워질 때까지 되풀이한다(검사 작성 SOT §14.7.3). `prof` 는 비지 않은 영숫자·`-`·`_` 만 — 사용자 실제 폴더(`<APP_ID>`)는 닿지 않는다."""
+    import re
+    import shutil
+    import subprocess
+    import time
+    if not prof or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", prof):
+        raise ValueError("시험 프로필 이름이 아니다: %r" % prof)
+    for p in procs:
+        try:
+            if p.poll() is None:
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True, timeout=15)
+                p.wait(5)
+        except Exception:
+            pass
+    from viewer.branding import APP_ID
+    d = Path(os.environ["APPDATA"]) / "LocalTools" / (APP_ID + "-" + prof)
+    end = time.monotonic() + timeout
+    while d.exists() and time.monotonic() < end:
+        shutil.rmtree(d, ignore_errors=True)
+        if d.exists():
+            time.sleep(0.25)
+    return not d.exists()
+
+
 if __name__ == "__main__":                                 # 수동 점검용
     import sys
     sys.stdout.reconfigure(encoding="utf-8")

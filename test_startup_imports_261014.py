@@ -40,7 +40,8 @@ class FakeTts:
         return ["Fake Voice A", "Fake Voice B"]
 mw._study_get_tts = lambda: FakeTts()
 from viewer.study import tts_engine as _te
-_te._ready = False      # 개발 폴더에 자연 음성 모델이 있어도 SAPI 목록을 보게(beta.9 전체 검사)
+import test_fixtures as _fx_tts
+_fx_tts.tts_sapi_only()   # 261201-8: 자연 음성 모델이 있어도 SAPI 고정(검사 작성 SOT §14.7.2 의 27)
 names = []
 for btn in mw._read_btns:                 # 261108-24: 읽기 분할 단추의 ▾ 메뉴
     m = btn.menu()

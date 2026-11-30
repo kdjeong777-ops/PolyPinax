@@ -42,8 +42,9 @@ try:
     new = [n for n in after - before if str(p.pid) in n]
     chk(not new, "B 실제 폴더의 창 기록에는 이 실행이 적히지 않는다", str(new))
 finally:
-    p.kill(); p.wait(10)
-    shutil.rmtree(pdir, ignore_errors=True)
+    # 261201-8: 한 번 지우기로는 앱이 쥔 crash.log 때문에 폴더가 남았다(PolyPinax-ptest…) — 자손까지 끝내고 지워질 때까지
+    import test_fixtures as _fx_prof
+    chk(_fx_prof.drop_profile(prof, [p]) and not pdir.exists(), "D 끝나면 시험 프로필 폴더를 지운다", str(pdir))
 
 os.environ["POLYPDF_PROFILE"] = ""
 os.environ.pop("POLYPDF_OPEN_GATHER_NAME", None)

@@ -20,6 +20,8 @@ from pathlib import Path
 
 from PyQt6.QtCore import QStandardPaths, QPoint, Qt
 QStandardPaths.setTestModeEnabled(True)
+import test_fixtures as _fx_app
+_fx_app.app_name("design_bk_status_count")   # 261201-8: 이 검사만 쓰는 설정 폴더(검사 작성 SOT §14.7.2 의 3)
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtTest import QTest
 

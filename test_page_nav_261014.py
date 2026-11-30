@@ -17,6 +17,8 @@ from pathlib import Path
 import fitz
 from PyQt6.QtCore import QStandardPaths, Qt, QModelIndex
 QStandardPaths.setTestModeEnabled(True)
+import test_fixtures as _fx_app
+_fx_app.app_name("page_nav_261014")   # 261201-8: 이 검사만 쓰는 설정 폴더(검사 작성 SOT §14.7.2 의 3)
 from PyQt6.QtWidgets import QApplication, QMessageBox
 from PyQt6.QtTest import QTest
 

@@ -115,11 +115,16 @@ try:
 
         # B
         st = mw.status
-        st.showMessage("짧음", 5000); pump()
-        chk(b0.isVisible(), "B 짧은 메시지는 정보 줄과 함께 보인다")
-        st.showMessage("아주 긴 진행 메시지 " * 30, 5000); pump()
-        chk(not b0.isVisible(), "B 정보 줄 자리까지 닿는 메시지가 떠 있는 동안 숨김")
-        st.clearMessage(); pump()
+        # 261201-8: 병렬 전체 검사에서만 B 가 흔들렸다 — 배경 일(색인·정보 줄 계산)이 늦게 끝나며 낸 앱 자신의 상태 메시지가
+        #   검사 메시지를 덮었다(원인 후보, 검사 작성 SOT §14.7.6). 상태 줄이 빌 때까지 기다리고, 판정도 조건으로 기다린다.
+        pump(lambda: not st.currentMessage(), timeout=15)
+        st.showMessage("짧음", 15000)
+        pump(lambda: b0.isVisible(), timeout=3)
+        chk(b0.isVisible(), "B 짧은 메시지는 정보 줄과 함께 보인다", repr(st.currentMessage()[:40]))
+        st.showMessage("아주 긴 진행 메시지 " * 30, 15000)
+        pump(lambda: not b0.isVisible(), timeout=3)
+        chk(not b0.isVisible(), "B 정보 줄 자리까지 닿는 메시지가 떠 있는 동안 숨김", repr(st.currentMessage()[:40]))
+        st.clearMessage(); pump(lambda: b0.isVisible(), timeout=3)
         chk(b0.isVisible() and abs(gx(b0, mw) - gx(mv0, mw)) <= 1, "B 메시지를 지우면 다시 그 자리")
 
         # F

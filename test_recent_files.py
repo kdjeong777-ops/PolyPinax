@@ -17,6 +17,8 @@ faulthandler.dump_traceback_later(180, exit=True)
 from pathlib import Path
 from PyQt6.QtCore import QStandardPaths
 QStandardPaths.setTestModeEnabled(True)
+import test_fixtures as _fx_app
+_fx_app.app_name("recent_files")   # 261201-8: 이 검사만 쓰는 설정 폴더(검사 작성 SOT §14.7.2 의 3)
 from PyQt6.QtWidgets import QApplication
 
 app = QApplication.instance() or QApplication(sys.argv[:1])

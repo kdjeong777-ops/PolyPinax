@@ -101,7 +101,8 @@ try:
     from viewer.history import HistoryItem
     from viewer.study import tts_engine as _te
     from viewer.study.study_store import file_key_for
-    _te._ready = False                                # 개발 폴더에 자연 음성 모델이 있어도 가짜 SAPI 로
+    import test_fixtures as _fx_tts
+    _fx_tts.tts_sapi_only()   # 261201-8: 자연 음성 모델이 있어도 SAPI 고정(검사 작성 SOT §14.7.2 의 27)
     mw = MainWindow(); mw.resize(1600, 1000); mw.show(); app.processEvents()
     tts = FakeTts()
     mw._study_get_tts = lambda: tts

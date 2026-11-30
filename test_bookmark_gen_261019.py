@@ -23,6 +23,8 @@ from PyQt6.QtWidgets import QApplication, QMessageBox, QAbstractItemView, QPushB
 from PyQt6.QtTest import QTest
 
 QStandardPaths.setTestModeEnabled(True)
+import test_fixtures as _fx_app
+_fx_app.app_name("bookmark_gen_261019")   # 261201-8: 이 검사만 쓰는 설정 폴더(검사 작성 SOT §14.7.2 의 3)
 fails = []
 def chk(c, m, extra=""):
     print(("PASS" if c else "FAIL"), "-", m, extra)

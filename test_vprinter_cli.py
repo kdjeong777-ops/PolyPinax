@@ -9,6 +9,7 @@ D. 스풀러 API 를 즉석 컴파일로 부르지 않는다 — PowerShell Add-
 E. 들여온 포트 모니터 원본이 우리 이름으로 고쳐져 있다(monitor_src/POLYPDF_PATCHES.md)
 G. 표준 출력이 없는 설치본에서도 `--vprinter` 가 끝난다
 H. 제거 — 프린터 핸들이 남았거나(3001·3008) DLL 만 지워진 뒤(3000)에도 등록이 남지 않는다(가짜 스풀러)
+I. 모니터 DLL 바꾸기 — 스풀러를 멈춘 채 두지 않고, DLL 이 물려 있어도 새 판을 놓는다(261130-1, 실제 파일·가짜 스풀러)
 F. main.py 는 `--vprinter` 를 PyQt 를 싣기 전에 처리한다(창 없이 빨리 끝나게)
 """
 import ctypes
@@ -204,13 +205,73 @@ try:
         raise PermissionError("물려 있음")
     vp.shutil.copy2 = bad_copy
     vp.info = lambda *a: None
+    vp._spooler_pid = lambda: 0                 # 261130-1 판의 프로세스 끝 기다리기 — 가짜 스풀러라 없음
     try:
         vp._replace_dll("a.dll", "b.dll")
         raised = False
-    except PermissionError:
+    except OSError:
         raised = True
     chk(raised and calls[-1] == "start" and "copy:stopped" in calls,
         "I1 복사가 실패해도 스풀러를 다시 시작하고, 멈춘 뒤에 복사한다", str(calls))
+    vp.shutil.copy2 = _copy2
+
+    # 261130-1 업그레이드 설치: 스풀러를 멈춘 직후에도 DLL 이 물려 있어 복사가 오류 32 로 실패했다.
+    #   물린 DLL(이미지 매핑)은 쓰기 공유가 없고 지우기 공유가 있다 — 실제 파일을 그렇게 열어 둔 채 바꾼다.
+    import tempfile
+    from ctypes import wintypes as _wt
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.argtypes = [_wt.LPCWSTR, _wt.DWORD, _wt.DWORD, ctypes.c_void_p, _wt.DWORD, _wt.DWORD, _wt.HANDLE]
+    k32.CreateFileW.restype = _wt.HANDLE
+    k32.CloseHandle.argtypes = [_wt.HANDLE]
+
+    def hold(path, share):                      # GENERIC_READ, OPEN_EXISTING
+        h = k32.CreateFileW(path, 0x80000000, share, None, 3, 0x80, None)
+        assert h and h != _wt.HANDLE(-1).value, ctypes.get_last_error()
+        return h
+
+    def write(p, b):
+        with open(p, "wb") as f:
+            f.write(b)
+
+    def body(p):
+        with open(p, "rb") as f:
+            return f.read()
+    tmp = tempfile.mkdtemp(prefix="vprinter_dll_")
+    src, dst = os.path.join(tmp, "new.dll"), os.path.join(tmp, "polypdfmon.dll")
+    write(src, b"NEW")
+    write(dst, b"OLD")
+    _sleep = vp.time.sleep
+    vp.time.sleep = lambda s: None
+    calls.clear()
+    h = hold(dst, 0x1 | 0x4)                    # FILE_SHARE_READ | FILE_SHARE_DELETE — 물린 DLL 처럼
+    try:
+        try:
+            how = vp._replace_dll(src, dst)
+        except OSError as ex:
+            how = repr(ex)
+    finally:
+        k32.CloseHandle(h)
+    chk(body(dst) == b"NEW" and calls[-1] == "start",
+        "I2 스풀러가 DLL 을 물고 있어도(쓰기 공유 없음) 옛 판을 비켜 두고 새 판을 놓는다", "%s %s" % (how, calls))
+    write(dst, b"OLD")
+    calls.clear()
+    h = hold(dst, 0x1)                          # 지우기 공유도 없음 — 끝내 못 바꾼다
+    try:
+        try:
+            vp._replace_dll(src, dst)
+            raised = False
+        except OSError:
+            raised = True
+    finally:
+        k32.CloseHandle(h)
+    chk(raised and body(dst) == b"OLD" and calls[-1] == "start",
+        "I3 끝내 못 바꾸면 예외, 옛 판은 제자리, 스풀러는 다시 시작", "%s %s" % (raised, calls))
+    vp.time.sleep = _sleep
+    import shutil as _sh
+    _sh.rmtree(tmp, ignore_errors=True)
+    src_ = read("viewer/vprinter.py")
+    chk("return EXIT_OK if dll_ok else EXIT_FAIL" in src_ and "옛 판으로 계속" in src_,
+        "I4 DLL 을 못 바꿔도 install 은 나머지 단계를 끝까지 하고 종료 코드 1")
 finally:
     for n, f in saved_ws.items():
         setattr(win32serviceutil, n, f)

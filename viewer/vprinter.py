@@ -324,17 +324,100 @@ def _restart_spooler() -> None:
     time.sleep(1.5)
 
 
-def _replace_dll(src: str, dst: str) -> None:
-    """등록된 모니터의 DLL 을 새 판으로 — 스풀러를 멈추고 **멈춤(STOPPED)을 기다린 뒤** 복사하고, 복사가 실패해도
-    **반드시 다시 시작**한다(261017-18 점검: 종전에는 복사가 실패하면 스풀러가 멈춘 채 남아 PC 전체 인쇄가 멈출 수 있었다)."""
+def _spooler_pid() -> int:
+    """스풀러 프로세스 번호(모르면 0)."""
+    try:
+        import win32service
+        scm = win32service.OpenSCManager(None, None, win32service.SC_MANAGER_CONNECT)
+        try:
+            h = win32service.OpenService(scm, "Spooler", win32service.SERVICE_QUERY_STATUS)
+            try:
+                return int(win32service.QueryServiceStatusEx(h).get("ProcessId") or 0)
+            finally:
+                win32service.CloseServiceHandle(h)
+        finally:
+            win32service.CloseServiceHandle(scm)
+    except Exception:
+        return 0
+
+
+def _wait_pid_exit(pid: int, timeout_s: float) -> bool:
+    """그 프로세스가 끝나기를 기다린다 — 이미 없으면 곧바로 True."""
+    if not pid:
+        return True
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k.WaitForSingleObject.restype = wintypes.DWORD
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    h = k.OpenProcess(0x00100000, False, pid)                   # SYNCHRONIZE
+    if not h:
+        return True
+    try:
+        return k.WaitForSingleObject(h, int(timeout_s * 1000)) == 0   # WAIT_OBJECT_0
+    finally:
+        k.CloseHandle(h)
+
+
+def _delete_or_schedule(path: str) -> bool:
+    """곧바로 지우고, 물려 있으면 재부팅 때 지우기 예약(MOVEFILE_DELAY_UNTIL_REBOOT). 곧바로 지웠으면 True."""
+    try:
+        os.remove(path)
+        return True
+    except OSError:
+        try:
+            ctypes.windll.kernel32.MoveFileExW(path, None, 0x4)
+        except Exception:
+            pass
+        return False
+
+
+def _clean_old_dlls() -> None:
+    """지난 바꾸기에서 비켜 둔 `polypdfmon.dll.<시각>.old` 를 치운다(261130-1)."""
+    for p in glob.glob(os.path.join(_sys32(), MONITOR_DLL + ".*.old")):
+        _delete_or_schedule(p)
+
+
+def _put_dll(src: str, dst: str, tries: int = 6) -> str:
+    """새 DLL 을 dst 에 — 복사를 몇 번 다시 해 보고, 그래도 '사용 중' 이면 옛 것을 `<dst>.<시각>.old` 로 비켜 두고 놓는다.
+    물린(실행 중) DLL 도 이름은 바뀐다 — 열 때 지우기 공유를 준다. 'copied'·'swapped' 를 돌려주고, 끝내 못 놓으면 예외(dst 는 옛 판 그대로)."""
+    for i in range(tries):
+        try:
+            shutil.copy2(src, dst)
+            return "copied"
+        except PermissionError:                                     # 32 사용 중 · 5 거부
+            if i + 1 < tries:
+                time.sleep(0.5)
+    old = "%s.%d.old" % (dst, int(time.time() * 1000))
+    os.replace(dst, old)
+    try:
+        shutil.copy2(src, dst)
+    except Exception:
+        try:
+            os.replace(old, dst)                                    # 옛 판을 제자리로
+        except OSError:
+            pass
+        raise
+    _delete_or_schedule(old)
+    return "swapped"
+
+
+def _replace_dll(src: str, dst: str) -> str:
+    """등록된 모니터의 DLL 을 새 판으로 — 스풀러를 멈추고 **멈춤(STOPPED)과 그 프로세스 끝을 기다린 뒤** 놓고, 실패해도
+    **반드시 다시 시작**한다(261017-18 점검: 종전에는 복사가 실패하면 스풀러가 멈춘 채 남아 PC 전체 인쇄가 멈출 수 있었다).
+    261130-1: 멈춘 직후에도 DLL 이 잠시 물려 있어 2초 만에 오류 32 로 실패했다(실측: spoolsv.exe 는 이미 끝났는데 첫 복사 32,
+    0.5초 뒤 됨) → 프로세스 끝을 기다리고 `_put_dll`(다시 해 보기·비켜 두기)."""
     import win32serviceutil
     try:
+        pid = _spooler_pid()
         win32serviceutil.StopService("Spooler")
         for _ in range(40):                                      # SERVICE_STOPPED = 1, 최대 20초
             if win32serviceutil.QueryServiceStatus("Spooler")[1] == 1:
                 break
             time.sleep(0.5)
-        shutil.copy2(src, dst)
+        _wait_pid_exit(pid, 20)
+        return _put_dll(src, dst)
     finally:
         try:
             win32serviceutil.StartService("Spooler")
@@ -405,10 +488,17 @@ def install(src: str | None = None) -> int:
     # 1) 모니터 DLL — 다를 때만, 이미 등록돼 있으면 스풀러를 멈추고 바꾼다(P0 ⑤)
     dll_dst = os.path.join(_sys32(), MONITOR_DLL)
     registered = _reg_exists(MON_KEY)
+    dll_ok = True
+    _clean_old_dlls()
     if not (os.path.exists(dll_dst) and _sha(dll_dst) == _sha(dll_src)):
         if registered:
-            _replace_dll(dll_src, dll_dst)
-            info("install", "모니터 DLL 새 판으로")
+            # 261130-1: 끝내 못 바꿔도 옛 판으로 나머지 단계를 끝까지 하고 종료 코드 1(SOT §4.5)
+            try:
+                how = _replace_dll(dll_src, dll_dst)
+                info("install", "모니터 DLL 새 판으로" + (" (옛 판은 비켜 둠)" if how == "swapped" else ""))
+            except OSError as ex:
+                dll_ok = False
+                info("install", "모니터 DLL 못 바꿈 — 옛 판으로 계속: %r" % (ex,))
         else:
             shutil.copy2(dll_src, dll_dst)
             info("install", "모니터 DLL 복사")
@@ -509,7 +599,7 @@ def install(src: str | None = None) -> int:
                 pass
             time.sleep(0.5)
     info("install", "설치 끝 " + json.dumps(state(), ensure_ascii=False))
-    return EXIT_OK
+    return EXIT_OK if dll_ok else EXIT_FAIL
 
 
 # ── 제거 ──────────────────────────────────────────────────────────────
@@ -580,6 +670,7 @@ def remove(keep: bool = False) -> int:
             # 그래도 물려 있으면 재부팅 때 지우기 예약(SOT §4.5, 261017-18) — MOVEFILE_DELAY_UNTIL_REBOOT
             ok = ctypes.windll.kernel32.MoveFileExW(dll, None, 0x4)
             info("remove", "모니터 DLL 못 지움: %s — 재부팅 때 지우기 예약 %s" % (ex, "됨" if ok else "실패"))
+    _clean_old_dlls()                                               # 261130-1: 바꾸기 때 비켜 둔 옛 판
     for p in glob.glob(os.path.join(_sys32(), "polypdfmon*.log")):
         try:
             os.remove(p)

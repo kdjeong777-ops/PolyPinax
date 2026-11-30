@@ -199,6 +199,49 @@ finally:
 chk(got2 and os.path.normcase(got2) == os.path.normcase(str(tgt)) and 'Dispatch("WScript' not in _insp.getsource(R._recent_lnk_target),
     "M2 최근 항목 바로가기는 셸 링크 API 로 읽는다(WScript.Shell 아님)", str(got2))
 
+# 261130-2(사용자 보고 '한글, 엑셀 모두' 기본 저장 폴더로 감): 엑셀·한글은 확장자 없는 이름만 작업 이름으로 넘긴다(이 PC 실측)
+#   → 같은 최근 항목 폴더의 '<이름>.<확장자>.lnk' 중 최근 것으로 찾는다. .pdf 는 빼고(가상 프린터가 만든 PDF 를 잡지 않게).
+
+
+def _mklnk(target, name, mtime):
+    _pc.CoInitialize()
+    lk =_pc.CoCreateInstance(_sh.CLSID_ShellLink, None, _pc.CLSCTX_INPROC_SERVER, _sh.IID_IShellLink)
+    lk.SetPath(str(target))
+    p = rec / (name + ".lnk")
+    lk.QueryInterface(_pc.IID_IPersistFile).Save(str(p), 0)
+    os.utime(p, (mtime, mtime))
+
+
+other_dir = root / "다른폴더"
+other_dir.mkdir()
+xl = orig_dir / "엑셀문서_vptest.xlsx"; xl.write_bytes(b"x")
+pdf_out = other_dir / "엑셀문서_vptest.pdf"; pdf_out.write_bytes(b"%PDF")
+hw_old = other_dir / "한글문서_vptest.hwp"; hw_old.write_bytes(b"x")
+hw_new = orig_dir / "한글문서_vptest.hwpx"; hw_new.write_bytes(b"x")
+dot = orig_dir / "보고.final.xlsm"; dot.write_bytes(b"x")
+_now = time.time()
+_mklnk(xl, "엑셀문서_vptest.xlsx", _now - 100)
+_mklnk(pdf_out, "엑셀문서_vptest.pdf", _now)              # 더 최근이어도 PDF 는 원래 파일이 아니다
+_mklnk(hw_old, "한글문서_vptest.hwp", _now - 200)
+_mklnk(hw_new, "한글문서_vptest.hwpx", _now - 50)
+_mklnk(dot, "보고.final.xlsm", _now - 10)
+try:
+    os.environ["APPDATA"] = str(root / "appdata2")
+    g_xl = R.find_original("엑셀문서_vptest")
+    g_hw = R.find_original("한글문서_vptest")
+    g_dot = R.find_original("보고.final")
+    g_bad = R.find_original("..\\엑셀문서_vptest")
+    plan = R.plan_save(str(spool / "5-0001 엑셀문서_vptest.ps"), "original", str(dflt))
+finally:
+    os.environ["APPDATA"] = _appdata
+_nc = lambda p: os.path.normcase(str(p or ""))
+chk(_nc(g_xl) == _nc(xl), "M3 확장자 없는 작업 이름(엑셀)도 최근 항목에서 원래 파일을 찾고, 더 최근의 같은 이름 PDF 는 잡지 않는다", str(g_xl))
+chk(_nc(g_hw) == _nc(hw_new), "M4 같은 이름이 여럿이면 가장 최근에 연 것(한글 hwp·hwpx)", str(g_hw))
+chk(_nc(g_dot) == _nc(dot), "M5 이름 끝이 확장자처럼 보여도(보고.final) 못 찾으면 확장자 없는 이름으로 다시 찾는다", str(g_dot))
+chk(g_bad is None, "M6 경로 문자가 든 작업 이름으로는 최근 항목 폴더 밖을 보지 않는다", str(g_bad))
+chk(_nc(plan["original"]) == _nc(xl) and plan["name"] == "엑셀문서_vptest",
+    "M7 저장 자리 계획 — 확장자 없는 작업 이름도 원래 파일·이름을 잡는다", str(plan))
+
 print("\n=== B·D·E. 창 흐름 ===")
 from viewer.app import MainWindow
 mw = MainWindow(); mw._skip_save_on_close = True

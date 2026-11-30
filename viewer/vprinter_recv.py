@@ -77,9 +77,13 @@ def safe_stem(name: str) -> str:
     return s[:150]
 
 
+def _recent_dir() -> str:
+    return os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Recent")
+
+
 def _recent_lnk_target(file_name: str):
     """Windows 최근 항목(`%APPDATA%\\Microsoft\\Windows\\Recent\\<이름>.lnk`)이 가리키는 경로."""
-    lnk = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Recent", file_name + ".lnk")
+    lnk = os.path.join(_recent_dir(), file_name + ".lnk")
     if not os.path.isfile(lnk):
         return None
     # 261108-19: 셸 링크 API(IShellLink)로 읽는다 — 종전 스크립트 호스트 COM(WScript.Shell)은 백신이 의심하는 모양
@@ -98,17 +102,46 @@ def _recent_lnk_target(file_name: str):
         return None
 
 
-def find_original(file_name: str):
-    """원래 파일의 전체 경로 — 확장자가 있는 이름일 때만, Windows 최근 항목에서만 찾는다. 실제로 있어야 한다.
-    261108-19(사용자 결정): Office 최근 파일 목록(레지스트리)은 읽지 않는다 — 정보 수집처럼 보이는 모양이라. 못 찾으면 기본 저장 폴더."""
-    if not file_name or not re.search(r"\.\w{2,5}$", file_name):
-        return None
+def _recent_names_for_stem(stem: str) -> list:
+    """확장자 없는 작업 이름(엑셀·한글 — 261130-2 실측)에 맞는 최근 항목 파일 이름 'stem.ext' — 바로가기가 최근에 바뀐 것부터.
+    `.pdf` 는 뺀다(가상 프린터가 만든 PDF·다른 PDF 를 원래 파일로 잡지 않게, SOT §4.3)."""
+    out = []
+    for lnk in glob.glob(os.path.join(_recent_dir(), glob.escape(stem) + ".*.lnk")):
+        name = os.path.basename(lnk)[:-4]
+        base, ext = os.path.splitext(name)
+        if base.lower() != stem.lower() or not re.fullmatch(r"\.\w{2,5}", ext) or ext.lower() == ".pdf":
+            continue
+        try:
+            out.append((os.path.getmtime(lnk), name))
+        except OSError:
+            pass
+    return [n for _t, n in sorted(out, reverse=True)]
+
+
+def _original_by_name(file_name: str):
     try:
         p = _recent_lnk_target(file_name)
     except Exception:
         p = None
     if p and os.path.isfile(p) and os.path.basename(p).lower() == file_name.lower():
         return p
+    return None
+
+
+def find_original(file_name: str):
+    """원래 파일의 전체 경로 — Windows 최근 항목에서만 찾는다. 실제로 있어야 한다.
+    확장자가 있으면 그 이름의 바로가기, 없으면(또는 그것으로 못 찾으면) '<이름>.<확장자>.lnk' 중 최근 것(261130-2 — 엑셀·한글은 확장자 없이 넘긴다).
+    261108-19(사용자 결정): Office 최근 파일 목록(레지스트리)은 읽지 않는다 — 정보 수집처럼 보이는 모양이라. 못 찾으면 기본 저장 폴더."""
+    if not file_name or not file_name.strip() or _BAD.search(file_name):   # 작업 이름은 믿을 수 없는 글 — 최근 항목 폴더 밖을 보지 않게
+        return None
+    if re.search(r"\.\w{2,5}$", file_name):
+        p = _original_by_name(file_name)
+        if p:
+            return p
+    for name in _recent_names_for_stem(file_name):
+        p = _original_by_name(name)
+        if p:
+            return p
     return None
 
 

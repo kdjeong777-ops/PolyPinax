@@ -37,6 +37,56 @@ def text_font_file():
 KR_FONT_MEMO = "_polypdf_kr_fonts"   # 261201-5: 문서 객체에 두는 '이 문서에 넣은 맑은 고딕 xref'(twoup._kr_text) — 부분집합 뒤엔 지운다
 
 
+class LazyGlyphs:
+    """261201-23(응답성 SOT §6, 인쇄·다단 SOT §11.10.6 '글꼴'): PyMuPDF 글자 폭 표의 **쓸 때 찾는** 대역.
+
+    `Page.insert_text` 는 글에 한글(코드 > 255)이 있으면 `Document.get_char_widths(xref, 가장 큰 코드+1)` 로
+    0 부터 그 코드까지(한글이면 5만여 칸) 글리프·폭을 **파이썬 반복**으로 채운다 — 문서마다·글꼴마다 0.1~0.45초,
+    배경 스레드라도 그동안 GIL 을 쥐어 메인이 섰다(1쪽 목차 만들기 정지의 대부분). 이 표는 같은 값
+    (`fz_encode_character`·`fz_advance_glyph`, `_get_char_widths` 와 같은 식)을 **쓰는 글자만** 찾아 기억한다.
+    값은 글꼴 파일의 성질이라 `fitz.Font`(프로세스에 하나)에서 읽는다 — 넣은 글꼴(같은 파일·색인 0)과 같다."""
+
+    __slots__ = ("_font", "_memo")
+    SIZE = 0x110000                     # 유니코드 전체 — `get_char_widths` 가 '이미 충분하다' 고 보게
+
+    def __init__(self, font) -> None:
+        self._font = font               # fitz.Font
+        self._memo: dict = {}
+
+    def __len__(self) -> int:
+        return self.SIZE
+
+    def __getitem__(self, i):
+        r = self._memo.get(i)
+        if r is None:
+            import pymupdf
+            f = self._font.this
+            g = pymupdf.mupdf.fz_encode_character(f, i)
+            r = (g, pymupdf.mupdf.fz_advance_glyph(f, g, 0)) if g > 0 else (g, 0.0)
+            self._memo[i] = r
+        return r
+
+
+def prime_lazy_glyphs(page, fontname: str, fontfile: str, font) -> None:
+    """`page.insert_text(fontfile=…)` **앞에** 부른다 — 그 글꼴을 쪽에 넣고(이미 있으면 그 xref), 문서의 글꼴 정보에
+    아직 폭 표가 없으면 `LazyGlyphs` 를 둔다. 그러면 `insert_text` 안의 `get_char_widths` 가 표를 새로 채우지 않는다.
+    PyMuPDF 내부(`Document.FontInfos`)를 쓰므로 모양이 다르면 아무것도 하지 않는다(종전대로 느릴 뿐 결과는 같다)."""
+    if font is None or not fontfile:
+        return
+    try:
+        xref = page.insert_font(fontname=fontname, fontfile=fontfile)
+        for fi in page.parent.FontInfos:
+            if fi[0] == xref:
+                d = fi[1]
+                # 처음 넣을 때 PyMuPDF 가 0~255 표(256칸, 1ms)를 만들어 둔다 — 그 위에 둔다(앞 256칸 값은 같다)
+                if not isinstance(d.get("glyphs"), LazyGlyphs) and not d.get("simple", True) \
+                        and d.get("ordering", 0) < 0:
+                    d["glyphs"] = LazyGlyphs(font)
+                return
+    except Exception:                            # noqa: BLE001
+        pass
+
+
 def subset_fonts_safely(doc) -> bool:
     """쓴 글자만 남긴다. 실패해도 저장은 해야 하므로 예외를 삼키고 False.
     (PyMuPDF 1.23 의 `subset_fonts` 는 fontTools 가 필요하다 — 1.24+ 는 MuPDF 자체 기능.)

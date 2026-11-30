@@ -1217,13 +1217,15 @@ def _kr_remember(page, name) -> None:
 
 def _kr_text(page, pt, text, fontsize, color=(0, 0, 0), bold=False):
     """한글 가능한 텍스트 삽입(맑은 고딕 → 실패 시 helv)."""
-    ff, _fo = _kr_font(bold)
+    ff, fo = _kr_font(bold)
     try:
         if ff:
             # 261116-14(마스터 §11.10.6): 굵은·보통은 다른 자원 이름 — 같은 이름이면 쪽에 먼저 넣은 글꼴이 재사용돼
             #   보통 글(목차 번호·점선)이 굵게 그려지고, 보통 글꼴로 잰 폭(`_kr_width`)과 어긋났다
             name = "krfb" if bold else "krf"
             _kr_link(page, name)                    # 261201-5: 앞 쪽에 넣은 것이 있으면 다시 넣지 않는다
+            from viewer.pdf_font import prime_lazy_glyphs
+            prime_lazy_glyphs(page, name, ff, fo)   # 261201-23: 한글 5만여 칸 폭 표를 채우지 않고 쓰는 글자만
             page.insert_text(pt, text, fontfile=ff, fontname=name, fontsize=fontsize, color=color)
             _kr_remember(page, name)
             return

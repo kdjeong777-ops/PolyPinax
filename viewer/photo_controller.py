@@ -3005,7 +3005,7 @@ class PhotoMixin:
             act(tr("일괄 작업"), lambda ps=list(photos): self._photo_batch_dialog(ps), not cached)
             tags = extra.get("tags") or ((lambda p=photos[0]: self.bookmark_tree._edit_file_tags(p)) if one and not cached else None)
             act(tr("해시태그 편집"), tags, tags is not None)
-        # 끝 — 즐겨찾기 · 보기설정 · (본문 편집) 입력 설정
+        # 끝 — 즐겨찾기 · 보기설정(261130-9: 본문 '도형·글쓰기 입력 설정' 은 뺐다 — ▾ 끝·꾸밈 개체 메뉴에서)
         menu.group("end")
         act(tr("현재 폴더를 즐겨찾기에 추가"), extra.get("fav_folder") or self._add_current_folder_favorite)
         fav_file = extra.get("fav_file") if where == "tree" else ((lambda p=one: self._add_file_favorite(p)) if one and not cached else None)

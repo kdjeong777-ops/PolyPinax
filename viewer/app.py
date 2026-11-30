@@ -6982,11 +6982,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             _k = (lambda t, sid: t) if staged else self._kt          # 261107-20: 붙여넣은 쪽은 '저장 후' — 키 칸 없음
             add("bm", _k(_pl(tr('책갈피 추가 (p.{page})'), tr("책갈피 추가 (붙여넣은 쪽)")), "add_bookmark"))
             add("hl", _k(_pl(tr('하이퍼링크 등록 (p.{page})'), tr("하이퍼링크 등록 (붙여넣은 쪽)")), "hyperlink"))
-        if edit:
-            menu.group("end")
-            # 입력 설정 — 같은 창(종전 '선과 텍스트 입력 설정…')의 선긋기·글쓰기 탭
-            add("cfg_line", tr("도형 입력 설정"))
-            add("cfg_text", tr("글쓰기 입력 설정"))
+        # 261130-9: 끝 묶음 '도형·글쓰기 입력 설정' 은 뺐다 — 도형·글쓰기 ▾ 끝과 꾸밈 개체 메뉴에서 연다(편집 꾸밈 SOT §4.6.10)
         chosen = menu.exec(global_pos)
         if chosen is None:
             return
@@ -7060,10 +7056,6 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             later(lambda: self._action_ocr_read(preset=(pidx, pidx)))
         elif key == "vocab_add" and word_ctx:
             later(lambda c=word_ctx: self._action_add_user_word(c["word"], c["sentence"], pidx))
-        elif key == "cfg_line":
-            self._open_line_text_settings(tab="line")
-        elif key == "cfg_text":
-            self._open_line_text_settings(tab="text")
 
     # ── 우클릭 메뉴 공통 줄 — PDF 썸네일창·본문이 같이 쓴다(디자인 SOT §2.9.8, 261107-2) ────────
     def _ctx_paste_items(self, menu, A=None) -> None:
@@ -7297,7 +7289,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
     def _deco_context_menu(self, global_pos, kind: str) -> None:
         """고른 꾸밈의 메뉴(마스터 §4.6.9) — 묶음 차례는 디자인 SOT §2.9.8(261107-2): 복사 → 모양(종류별·삭제) → 도구 → 끝(입력 설정).
-        설정 창은 글상자·지시선이면 '글쓰기 입력 설정', 선·도형이면 '도형 입력 설정' — 본문 메뉴와 같은 이름. PDF·사진 본문 공통."""
+        설정 창은 글상자·지시선이면 '글쓰기 입력 설정', 선·도형이면 '도형 입력 설정' — 글쓰기·도형 ▾ 끝과 같은 이름(본문 메뉴에는 없다, 261130-9). PDF·사진 본문 공통."""
         from viewer.widgets.ctx_menu import CtxMenu
         mv = self.main_view
         at = mv.deco_point_at(global_pos)

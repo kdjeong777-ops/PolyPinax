@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-11-29 07:35+0900\n"
+"POT-Creation-Date: 2026-12-01 06:22+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -188,15 +188,15 @@ msgid "전체"
 msgstr ""
 
 #: viewer/app.py
-msgid "스크린샷 전체를 PDF로"
-msgstr ""
-
-#: viewer/app.py
 msgid "책갈피 생성을 멈췄습니다. PDF 는 바뀌지 않았습니다."
 msgstr ""
 
 #: viewer/app.py viewer/photo_controller.py viewer/widgets/bookmark_tree.py
 msgid "원본으로 되돌리기"
+msgstr ""
+
+#: viewer/app.py viewer/widgets/image_tune_dialog.py
+msgid "사진으로 저장"
 msgstr ""
 
 #: viewer/app.py
@@ -533,6 +533,10 @@ msgid "본화면 맞춤 — 쪽·2장·폭·수동(2단이면 활성 창)"
 msgstr ""
 
 #: viewer/app.py
+msgid "스크린샷 전체를 PDF로"
+msgstr ""
+
+#: viewer/app.py
 msgid "PDF 폴더 선택"
 msgstr ""
 
@@ -691,7 +695,7 @@ msgid "다른 PolyPinax 창"
 msgstr ""
 
 #: viewer/app.py viewer/photo_controller.py
-#: viewer/widgets/bizcard_roster_dialog.py
+#: viewer/widgets/bizcard_roster_dialog.py viewer/widgets/main_view.py
 msgid "되돌리기"
 msgstr ""
 
@@ -747,10 +751,6 @@ msgstr ""
 
 #: viewer/app.py viewer/doc_info.py viewer/widgets/bookmark_tree.py
 msgid "복사"
-msgstr ""
-
-#: viewer/app.py viewer/photo_controller.py
-msgid "텍스트 복사"
 msgstr ""
 
 #: viewer/app.py viewer/photo_controller.py
@@ -1405,10 +1405,6 @@ msgid "붙여넣기는 편집모드(✏)에서만 됩니다."
 msgstr ""
 
 #: viewer/app.py viewer/widgets/image_tune_dialog.py
-msgid "사진으로 저장"
-msgstr ""
-
-#: viewer/app.py viewer/widgets/image_tune_dialog.py
 #: viewer/widgets/stamp_dialog.py
 msgid "그림을 열 수 없습니다."
 msgstr ""
@@ -1473,9 +1469,8 @@ msgstr ""
 msgid "스크린샷으로 복사 (붙여넣은 쪽)"
 msgstr ""
 
-#: viewer/app.py viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/pres_timer.py viewer/widgets/thumbs_list.py
-msgid "붙여넣기"
+#: viewer/app.py viewer/photo_controller.py
+msgid "텍스트 복사"
 msgstr ""
 
 #: viewer/app.py
@@ -1513,14 +1508,6 @@ msgstr ""
 msgid "사용자 단어장에 넣기"
 msgstr ""
 
-#: viewer/app.py viewer/photo_controller.py viewer/widgets/main_view.py
-msgid "도형 입력 설정"
-msgstr ""
-
-#: viewer/app.py viewer/photo_controller.py viewer/widgets/main_view.py
-msgid "글쓰기 입력 설정"
-msgstr ""
-
 #: viewer/app.py viewer/widgets/thumbs_list.py
 msgid "스크린샷 붙여넣기"
 msgstr ""
@@ -1533,6 +1520,11 @@ msgstr ""
 
 #: viewer/app.py
 msgid "잘라내기"
+msgstr ""
+
+#: viewer/app.py viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/pres_timer.py viewer/widgets/thumbs_list.py
+msgid "붙여넣기"
 msgstr ""
 
 #: viewer/app.py
@@ -1758,11 +1750,11 @@ msgstr ""
 msgid "항목 관리"
 msgstr ""
 
-#: viewer/app.py viewer/photo_controller.py viewer/widgets/bookmark_tree.py
+#: viewer/app.py
 msgid "현재 폴더를 즐겨찾기에 추가"
 msgstr ""
 
-#: viewer/app.py viewer/photo_controller.py viewer/widgets/bookmark_tree.py
+#: viewer/app.py
 msgid "현재 파일을 즐겨찾기에 추가"
 msgstr ""
 
@@ -1820,7 +1812,7 @@ msgid "검색은 폴더 컨텍스트에서만 등록됩니다."
 msgstr ""
 
 #: viewer/app.py
-msgid "이 창 캡처 (활성 창은 Ctrl+Shift+S)"
+msgid "이 창 캡처 — 단축키는 활성 창"
 msgstr ""
 
 #: viewer/app.py
@@ -2220,6 +2212,14 @@ msgstr ""
 msgid "일반 선"
 msgstr ""
 
+#: viewer/app.py viewer/widgets/main_view.py
+msgid "글쓰기 입력 설정"
+msgstr ""
+
+#: viewer/app.py viewer/widgets/main_view.py
+msgid "도형 입력 설정"
+msgstr ""
+
 #: viewer/app.py
 #, python-brace-format
 msgid "{text} — 누르면 지금 모양으로 붙입니다(모양은 ▸ 에서 골라 바로 붙임)"
@@ -2407,10 +2407,6 @@ msgstr ""
 msgid "즐겨찾기에 추가했습니다: {name} — {where}"
 msgstr ""
 
-#: viewer/app.py
-msgid "녹화를 마무리하는 중…"
-msgstr ""
-
 #: viewer/app.py viewer/widgets/capture_settings.py
 #, python-brace-format
 msgid "사용자{i}"
@@ -2467,11 +2463,11 @@ msgstr ""
 msgid "탐색"
 msgstr ""
 
-#: viewer/app.py
+#: viewer/app.py viewer/widgets/search_panel.py
 msgid "다음 매치"
 msgstr ""
 
-#: viewer/app.py
+#: viewer/app.py viewer/widgets/search_panel.py
 msgid "이전 매치"
 msgstr ""
 
@@ -2587,7 +2583,7 @@ msgstr ""
 msgid "편집모드"
 msgstr ""
 
-#: viewer/app.py
+#: viewer/app.py viewer/widgets/main_view.py
 msgid "다시실행"
 msgstr ""
 
@@ -2794,6 +2790,11 @@ msgstr ""
 #: viewer/app.py
 #, python-brace-format
 msgid "크롭 {n}쪽 — [저장] 을 누르면 PDF 에 들어갑니다(취소하면 되돌립니다)."
+msgstr ""
+
+#: viewer/app.py viewer/vprinter_controller.py
+#, python-brace-format
+msgid "저장하지 못했습니다: {err}"
 msgstr ""
 
 #: viewer/app.py
@@ -3373,11 +3374,6 @@ msgstr ""
 #: viewer/app.py viewer/photo_controller.py
 #, python-brace-format
 msgid "({n}장)"
-msgstr ""
-
-#: viewer/app.py viewer/vprinter_controller.py
-#, python-brace-format
-msgid "저장하지 못했습니다: {err}"
 msgstr ""
 
 #: viewer/app.py
@@ -4331,7 +4327,7 @@ msgstr ""
 msgid "눌러서 진행 중인 작업 보기·중단·취소"
 msgstr ""
 
-#: viewer/jobs_controller.py
+#: viewer/jobs_controller.py viewer/photo_controller.py
 msgid "OCR·단어장 결과 저장 중…"
 msgstr ""
 
@@ -5916,6 +5912,10 @@ msgid "녹화 설정 저장됨"
 msgstr ""
 
 #: viewer/present_controller.py
+msgid "녹화 준비 중…"
+msgstr ""
+
+#: viewer/present_controller.py
 msgid "녹화 불가"
 msgstr ""
 
@@ -5924,34 +5924,11 @@ msgid "ffmpeg 를 찾을 수 없습니다. 설정에서 ffmpeg 경로를 지정�
 msgstr ""
 
 #: viewer/present_controller.py
+msgid "녹화를 마무리하는 중…"
+msgstr ""
+
+#: viewer/present_controller.py
 msgid "녹화 실패"
-msgstr ""
-
-#: viewer/present_controller.py
-msgid "ffmpeg 를 찾을 수 없습니다. (구성요소 설치 또는 설정에서 경로 지정)"
-msgstr ""
-
-#: viewer/present_controller.py
-#, python-format
-msgid "녹화 파일이 생성되지 않았습니다 (ffmpeg 종료코드 %s)."
-msgstr ""
-
-#: viewer/present_controller.py
-msgid ""
-"\n"
-"\n"
-"ffmpeg 출력이 전혀 없습니다 — 백신(Windows Defender)이 ffmpeg 실행을 차단했을 수 있습니다. 설치 폴더의 ffmpeg.exe 를 보안 예외에 추가한 뒤 다시 시도하세요."
-msgstr ""
-
-#: viewer/present_controller.py
-msgid ""
-"화면 녹화는 정상입니다. 단, 선택한 오디오가 녹음되지 않았습니다.\n"
-"장치 선택을 확인하세요(시스템 소리는 Stereo Mix/가상 오디오 필요)."
-msgstr ""
-
-#: viewer/present_controller.py
-#, python-brace-format
-msgid "녹화 시작: {name}"
 msgstr ""
 
 #: viewer/present_controller.py
@@ -5959,19 +5936,9 @@ msgstr ""
 msgid "⚠ 녹화가 중단되었습니다{v} (디스크 공간·오디오 장치를 확인하세요)"
 msgstr ""
 
-#: viewer/present_controller.py
-msgid ""
-"ffmpeg 실행 파일이 없습니다(백신이 삭제·격리했을 수 있음).\n"
-"Windows 보안에서 ffmpeg.exe 를 허용/복원하거나 다시 설치하세요."
-msgstr ""
-
-#: viewer/present_controller.py
-msgid "테스트 시간 초과(녹화가 정상 종료되지 않음)."
-msgstr ""
-
-#: viewer/present_controller.py
+#: viewer/present_controller.py viewer/recorder.py
 #, python-brace-format
-msgid "테스트 성공 — 화면{v} 정상 녹화됩니다."
+msgid "녹화 시작 실패: {e}"
 msgstr ""
 
 #: viewer/present_controller.py
@@ -5981,31 +5948,12 @@ msgstr ""
 
 #: viewer/present_controller.py
 #, python-brace-format
-msgid "녹화 저장: {name}"
-msgstr ""
-
-#: viewer/present_controller.py
-#, python-format
-msgid ""
-"ffmpeg 을 실행할 수 없습니다(백신 차단 의심): %s\n"
-"설치 폴더의 ffmpeg.exe 를 Windows 보안 예외에 추가하세요."
+msgid "녹화 시작: {name}"
 msgstr ""
 
 #: viewer/present_controller.py
 #, python-brace-format
-msgid ""
-"\n"
-"\n"
-"[ffmpeg 오류]\n"
-"{tail}"
-msgstr ""
-
-#: viewer/present_controller.py
-msgid "·소리 모두"
-msgstr ""
-
-#: viewer/print_controller.py
-msgid "PDF 생성 중…"
+msgid "녹화 저장: {name}"
 msgstr ""
 
 #: viewer/print_controller.py
@@ -6216,6 +6164,28 @@ msgid "지금 쪽 OCR 이 끝나면 읽기 시작하고, 나머지 쪽은 읽는
 msgstr ""
 
 #: viewer/recorder.py
+msgid "ffmpeg 를 찾을 수 없습니다. (구성요소 설치 또는 설정에서 경로 지정)"
+msgstr ""
+
+#: viewer/recorder.py
+#, python-format
+msgid "녹화 파일이 생성되지 않았습니다 (ffmpeg 종료코드 %s)."
+msgstr ""
+
+#: viewer/recorder.py
+msgid ""
+"\n"
+"\n"
+"ffmpeg 출력이 전혀 없습니다 — 백신(Windows Defender)이 ffmpeg 실행을 차단했을 수 있습니다. 설치 폴더의 ffmpeg.exe 를 보안 예외에 추가한 뒤 다시 시도하세요."
+msgstr ""
+
+#: viewer/recorder.py
+msgid ""
+"화면 녹화는 정상입니다. 단, 선택한 오디오가 녹음되지 않았습니다.\n"
+"장치 선택을 확인하세요(시스템 소리는 Stereo Mix/가상 오디오 필요)."
+msgstr ""
+
+#: viewer/recorder.py
 msgid "이미 녹화 중입니다."
 msgstr ""
 
@@ -6228,8 +6198,38 @@ msgid "녹화 시작"
 msgstr ""
 
 #: viewer/recorder.py
+msgid ""
+"ffmpeg 실행 파일이 없습니다(백신이 삭제·격리했을 수 있음).\n"
+"Windows 보안에서 ffmpeg.exe 를 허용/복원하거나 다시 설치하세요."
+msgstr ""
+
+#: viewer/recorder.py
+msgid "테스트 시간 초과(녹화가 정상 종료되지 않음)."
+msgstr ""
+
+#: viewer/recorder.py
 #, python-brace-format
-msgid "녹화 시작 실패: {e}"
+msgid "테스트 성공 — 화면{v} 정상 녹화됩니다."
+msgstr ""
+
+#: viewer/recorder.py
+#, python-format
+msgid ""
+"ffmpeg 을 실행할 수 없습니다(백신 차단 의심): %s\n"
+"설치 폴더의 ffmpeg.exe 를 Windows 보안 예외에 추가하세요."
+msgstr ""
+
+#: viewer/recorder.py
+#, python-brace-format
+msgid ""
+"\n"
+"\n"
+"[ffmpeg 오류]\n"
+"{tail}"
+msgstr ""
+
+#: viewer/recorder.py
+msgid "·소리 모두"
 msgstr ""
 
 #: viewer/redact.py
@@ -6778,14 +6778,6 @@ msgstr ""
 msgid "다른 쪽에도 놓기"
 msgstr ""
 
-#: viewer/sign_draft_controller.py viewer/widgets/bizcard_dupe_dialog.py
-#: viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/bizcard_settings_dialog.py
-#: viewer/widgets/image_tune_dialog.py viewer/widgets/photo_label_dialog.py
-#: viewer/widgets/sign_dialogs.py viewer/widgets/stamp_dialog.py
-msgid "지우기"
-msgstr ""
-
 #: viewer/sign_draft_controller.py
 msgid "서명 중"
 msgstr ""
@@ -6811,6 +6803,14 @@ msgstr ""
 #: viewer/widgets/image_to_pdf_dialog.py viewer/widgets/sign_dialogs.py
 #: viewer/widgets/stamp_dialog.py
 msgid "이름"
+msgstr ""
+
+#: viewer/sign_draft_controller.py viewer/widgets/bizcard_dupe_dialog.py
+#: viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/bizcard_settings_dialog.py
+#: viewer/widgets/image_tune_dialog.py viewer/widgets/photo_label_dialog.py
+#: viewer/widgets/sign_dialogs.py viewer/widgets/stamp_dialog.py
+msgid "지우기"
 msgstr ""
 
 #: viewer/sign_draft_controller.py
@@ -12836,14 +12836,6 @@ msgstr ""
 msgid "청소(현재 페이지 선긋기 지움)"
 msgstr ""
 
-#: viewer/widgets/main_view.py viewer/widgets/tag_apply_dialog.py
-msgid "되돌리기 (Ctrl+Z)"
-msgstr ""
-
-#: viewer/widgets/main_view.py
-msgid "다시실행 (Ctrl+Y)"
-msgstr ""
-
 #: viewer/widgets/main_view.py
 msgid "이 파일의 암호 기억 (이 PC·계정에서만)"
 msgstr ""
@@ -12884,6 +12876,11 @@ msgstr ""
 #: viewer/widgets/main_view.py
 #, python-brace-format
 msgid "{get} — 클릭:선택/해제, 더블클릭:글쓰기↔지시선, ▾:스타일({text_style})"
+msgstr ""
+
+#: viewer/widgets/main_view.py
+#, python-brace-format
+msgid "선 {n} 선택"
 msgstr ""
 
 #: viewer/widgets/main_view.py viewer/widgets/presentation.py
@@ -14482,14 +14479,6 @@ msgid "정규식 — 예: \\d{4}-\\d{2} (날짜), 표\\s*\\d+ (표 번호)"
 msgstr ""
 
 #: viewer/widgets/search_panel.py
-msgid "이전 매치 (Shift+F3)"
-msgstr ""
-
-#: viewer/widgets/search_panel.py
-msgid "다음 매치 (F3)"
-msgstr ""
-
-#: viewer/widgets/search_panel.py
 msgid "현재 결과를 엑셀(.xlsx)로 저장"
 msgstr ""
 
@@ -14849,7 +14838,11 @@ msgid "녹화 저장 폴더"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
-msgid "녹화 테스트"
+msgid "오디오 장치 찾는 중…"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "녹화 테스트 중…"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -15123,6 +15116,10 @@ msgstr ""
 
 #: viewer/widgets/settings_dialog.py
 msgid "오디오 입력 장치를 찾지 못했습니다(ffmpeg 확인)."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "녹화 테스트"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -16461,6 +16458,10 @@ msgid "(모두)"
 msgstr ""
 
 #: viewer/widgets/tag_apply_dialog.py
+msgid "되돌리기 (Ctrl+Z)"
+msgstr ""
+
+#: viewer/widgets/tag_apply_dialog.py
 msgid "다시 실행 (Ctrl+Y)"
 msgstr ""
 
@@ -16585,11 +16586,11 @@ msgid "수동 태그(공백/쉼표 구분, # 생략 가능):"
 msgstr ""
 
 #: viewer/widgets/tag_edit_dialog.py
-msgid "기존 태그(클릭하면 추가):"
+msgid "자동 부여된 태그 — ✕ 지우면 다시 붙지 않고, 압정 단추로 고정하면 수동 태그가 됩니다:"
 msgstr ""
 
 #: viewer/widgets/tag_edit_dialog.py
-msgid "자동 부여된 태그 — ✕ 지우면 다시 붙지 않고, 압정 단추로 고정하면 수동 태그가 됩니다:"
+msgid "기존 태그(클릭하면 추가):"
 msgstr ""
 
 #: viewer/widgets/tag_edit_dialog.py
@@ -16907,11 +16908,6 @@ msgstr ""
 
 #: viewer/widgets/thumbs_list.py
 #, python-brace-format
-msgid "클립보드 붙여넣기 — {w}{v}"
-msgstr ""
-
-#: viewer/widgets/thumbs_list.py
-#, python-brace-format
 msgid "새 페이지 넣기 — {w}{v}"
 msgstr ""
 
@@ -16943,6 +16939,11 @@ msgstr ""
 #: viewer/widgets/thumbs_list.py
 #, python-brace-format
 msgid "스크린샷 붙여넣기 ({n}쪽) — {w}"
+msgstr ""
+
+#: viewer/widgets/thumbs_list.py
+#, python-brace-format
+msgid "클립보드 붙여넣기 — {w}{v}"
 msgstr ""
 
 #: viewer/widgets/thumbs_list.py
@@ -17236,11 +17237,6 @@ msgstr ""
 
 #: viewer/widgets/toc_review_dialog.py
 #, python-brace-format
-msgid "책갈피 삭제 ({n}개)"
-msgstr ""
-
-#: viewer/widgets/toc_review_dialog.py
-#, python-brace-format
 msgid "이 쪽에 책갈피 추가 (p.{pg})"
 msgstr ""
 
@@ -17270,6 +17266,11 @@ msgstr ""
 #: viewer/widgets/toc_review_dialog.py
 #, python-brace-format
 msgid "목차 쪽 {join} 에서 읽은"
+msgstr ""
+
+#: viewer/widgets/toc_review_dialog.py
+#, python-brace-format
+msgid "책갈피 삭제 ({n}개)"
 msgstr ""
 
 #: viewer/widgets/toc_review_dialog.py
@@ -18460,23 +18461,3 @@ msgctxt "installer"
 msgid "사용 안내 (API 키)"
 msgstr ""
 
-#: viewer/app.py
-msgid "이 창 캡처 — 단축키는 활성 창"
-msgstr ""
-
-#: viewer/widgets/main_view.py
-#, python-brace-format
-msgid "선 {n} 선택"
-msgstr ""
-
-#: viewer/present_controller.py
-msgid "녹화 준비 중…"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "오디오 장치 찾는 중…"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "녹화 테스트 중…"
-msgstr ""

@@ -18468,3 +18468,15 @@ msgstr ""
 #, python-brace-format
 msgid "선 {n} 선택"
 msgstr ""
+
+#: viewer/present_controller.py
+msgid "녹화 준비 중…"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "오디오 장치 찾는 중…"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "녹화 테스트 중…"
+msgstr ""

@@ -440,6 +440,12 @@ class AdvancedPanel(QWidget):
         }
 
 
+def _list_devices_job(ffmpeg_cfg: str) -> list:
+    """261201-16: 배경에서 — ffmpeg 찾기·dshow 장치 목록(영상·음성 SOT §2.1 ⑤)."""
+    from viewer import recorder
+    return recorder.list_audio_devices(recorder.find_ffmpeg(ffmpeg_cfg))
+
+
 class RecordingPanel(QWidget):
     """261025-6 → 261107-12(디자인 SOT §2.14): '고급 › 발표 녹화' 쪽 — 종전 '화면+음성 녹화 (발표 전체화면)' 묶음.
     키 이름·값 모양은 그대로(영상·음성 SOT)."""
@@ -483,6 +489,7 @@ class RecordingPanel(QWidget):
         self.cmb_sys = QComboBox(); self.cmb_sys.setEditable(True)
         self.cmb_sys.setEditText(str(self._prefs.get("recording_system", "")))
         b_dev = QPushButton(tr("오디오 장치 새로고침")); b_dev.clicked.connect(self._refresh_devices)
+        self._b_rec_dev = b_dev
         f.addRow(tr("마이크 장치:"), self.cmb_mic)
         f.addRow(tr("시스템 장치:"), self.cmb_sys)
         f.addRow("", b_dev)
@@ -497,6 +504,7 @@ class RecordingPanel(QWidget):
         f.addRow(tr("중지 단축키:"), self.ks_recstop)
 
         b_test = QPushButton(tr("녹화 테스트 (3초)")); b_test.clicked.connect(self._on_rec_test)
+        self._b_rec_test = b_test
         f.addRow("", b_test)
         info = QLabel(tr("<small>코덱 H.264/AAC·192kbps·30fps·CQ23 고정. 시스템 소리는 "
                          "Stereo Mix 또는 가상 오디오 장치가 있어야 녹음됩니다.</small>"))
@@ -510,13 +518,22 @@ class RecordingPanel(QWidget):
             self.ed_rec_dir.setText(d)
 
     def _refresh_devices(self):
-        try:
-            from viewer.recorder import (find_ffmpeg, list_audio_devices,
-                                         guess_mic_device, guess_system_device)
-            ff = find_ffmpeg(self._prefs.get("ffmpeg_path", ""))
-            devs = list_audio_devices(ff)
-        except Exception:
+        """261201-16(영상·음성 SOT §2.1 ⑤): ffmpeg 장치 목록(이 PC 0.8~3.4초, 상한 15초)은 배경 — 끝나면 `_devices_listed`."""
+        from viewer.present_controller import run_rec_call
+        b = self._b_rec_dev
+        b.setEnabled(False)
+        b.setText(tr("오디오 장치 찾는 중…"))
+        run_rec_call(_list_devices_job, self._prefs.get("ffmpeg_path", ""), done=self._devices_listed)
+
+    def _devices_listed(self, devs):
+        from viewer.recorder import guess_mic_device, guess_system_device
+        b = self._b_rec_dev
+        b.setEnabled(True)
+        b.setText(tr("오디오 장치 새로고침"))
+        if isinstance(devs, Exception) or not isinstance(devs, list):
             devs = []
+        if not self.window().isVisible():
+            return                      # 그새 창이 닫혔다
         if not devs:
             QMessageBox.information(self, tr("오디오 장치"),
                                     tr("오디오 입력 장치를 찾지 못했습니다(ffmpeg 확인)."))
@@ -531,20 +548,24 @@ class RecordingPanel(QWidget):
         self.cmb_sys.setEditText(cur_s or guess_system_device(devs))
 
     def _on_rec_test(self):
-        if self._host is None or not hasattr(self._host, "_test_recording"):
+        if self._host is None or not hasattr(self._host, "_start_rec_test"):
             return
         # 현재 값으로 임시 반영 후 테스트
         self._host._prefs["recording_audio_mode"] = self.cmb_audio.currentData()
         self._host._prefs["recording_mic"] = self.cmb_mic.currentText().strip()
         self._host._prefs["recording_system"] = self.cmb_sys.currentText().strip()
-        ok, msg = self._host._test_recording(self)
-        # 260611-25: 합격 결과 기록(녹화 시작 전 게이트에서 확인)
-        self._host._prefs["recording_test_ok"] = bool(ok)
-        try:
-            self._host._save_settings_now()
-        except Exception:
-            pass
-        (QMessageBox.information if ok else QMessageBox.warning)(self, tr("녹화 테스트"), msg)
+        # 261201-16(영상·음성 SOT §2.1 ⑤): 3초 녹화는 배경 — 도는 동안 단추를 끈다. 합격 결과 기록(260611-25)은 호스트가
+        b = self._b_rec_test
+        b.setEnabled(False)
+        b.setText(tr("녹화 테스트 중…"))
+        self._host._start_rec_test(self._rec_test_done)
+
+    def _rec_test_done(self, ok, msg):
+        b = self._b_rec_test
+        b.setEnabled(True)
+        b.setText(tr("녹화 테스트 (3초)"))
+        if self.window().isVisible():
+            (QMessageBox.information if ok else QMessageBox.warning)(self, tr("녹화 테스트"), msg)
 
     def result_prefs(self) -> dict:
         return {

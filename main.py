@@ -841,6 +841,12 @@ def main():
         bg_write.flush()
     except Exception:
         pass
+    # 261201-16(발표 SOT §9.1): 창을 닫을 때 배경으로 넘긴 녹화 마감(ffmpeg moov)이 끝나기 전에 끝내지 않는다 — 녹화를 했을 때만
+    if "viewer.recorder" in sys.modules:
+        try:
+            sys.modules["viewer.recorder"].wait_stops()
+        except Exception:
+            pass
     _close_dbs()
     try:
         sys.stdout.flush()

@@ -20417,3 +20417,14 @@ msgstr "Select Line {n}"
 #~ msgid "글 자료 {n}건을 적용했습니다. 사진·명함 그림 {m}건은 명함찾기 아래 줄에서 이어 올립니다 — 창을 닫아도 다음에 열 때 이어서 올립니다."
 #~ msgstr "Applied {n} text changes. {m} photos and card images are now uploading (shown at the bottom of Find Business Card) — if you close it, uploading continues the next time it opens."
 
+#: viewer/present_controller.py
+msgid "녹화 준비 중…"
+msgstr "Preparing recording…"
+
+#: viewer/widgets/settings_dialog.py
+msgid "오디오 장치 찾는 중…"
+msgstr "Finding audio devices…"
+
+#: viewer/widgets/settings_dialog.py
+msgid "녹화 테스트 중…"
+msgstr "Testing recording…"

@@ -3,8 +3,8 @@
 app.py 분할 후속(§11.11). 담당:
   - **화면+음성 녹화**: 출력 경로(`_recording_out_path`/`_present_record_path`),
     레코더 생성·시작/일시정지/정지(`_make_recorder`/`_on_record_*`), 버튼 상태
-    (`_update_rec_buttons`), 설정·사전 점검(`_open_recording_settings`/`_test_recording`/
-    `_ask_rec_test_gate`)
+    (`_update_rec_buttons`), 설정·사전 점검(`_open_recording_settings`/`_start_rec_test`/
+    `_ask_rec_test_gate`). ffmpeg 를 기다리는 일(시작·멈춤·테스트·장치 목록)은 모두 배경 — `run_rec_call`·`stop_rec_bg`(261201-16)
   - **발표 모드 보조**: 파일 경계 이동(`_presentation_sibling`), 상단 풀다운용 책갈피·
     하이퍼링크(`_presentation_bookmarks`/`_presentation_hyperlinks`), 종료 처리
     (`_on_presentation_closed`), 펜·포인터 설정(`_on_pen_settings`/`_on_pointer_settings`)
@@ -26,24 +26,61 @@ from viewer.i18n import tr
 __all__ = ["PresentMixin"]
 
 
-class _RecStopWorker(QObject):
-    """260628(발표 SOT B7): `ScreenRecorder.stop()` 을 **백그라운드에서** 수행.
+class _RecCallWorker(QObject):
+    """260628(발표 SOT B7) `_RecStopWorker` → 261201-16(응답성 SOT §4.4 녹화 일꾼 줄·§6, 영상·음성 SOT §2.1 ★):
+    녹화기의 ffmpeg 를 기다리는 일 — 시작(장치 목록 0.8~3.4초)·멈춤(최대 8+3초)·녹화 테스트(3초, 상한 30초)·
+    장치 목록(상한 15초) — 을 **배경에서** 하고 결과(예외면 그 예외)를 신호로 메인에 돌려준다."""
+    finished = pyqtSignal(object)
 
-    stop() 은 ffmpeg 에 'q' 를 보낸 뒤 **최대 8초** 종료를 기다린다. 발표 중 파일이 바뀌는
-    순간 이 대기가 UI 스레드에서 일어나면 화면이 멈춘다 → 스레드로 옮기고, 완료 시그널을
-    받아 **그때 새 녹화를 시작**한다(이전 파일 마감 → 새 파일 시작 순서는 그대로 보장)."""
-    finished = pyqtSignal(dict)
-
-    def __init__(self, rec):
+    def __init__(self, fn, args):
         super().__init__()
-        self._rec = rec
+        self._fn, self._args = fn, args
 
     def run(self):
         try:
-            self._rec.stop()
-        except Exception:
-            pass
-        self.finished.emit({})
+            res = self._fn(*self._args)
+        except Exception as e:
+            res = e
+        self.finished.emit(res)
+
+
+_KEEP: list = []        # 일꾼 참조 — 설정 쪽이 먼저 닫혀도 스레드가 살아 있게(끝나면 run_in_thread 가 뺀다)
+
+
+def run_rec_call(fn, *args, done=None):
+    """fn(*args) 를 배경에서 — 끝나면 done(결과) 를 메인에서. done 이 위젯의 메서드면 그 위젯이 지워질 때 연결도 끊긴다."""
+    w = _RecCallWorker(fn, args)
+    if done is not None:
+        w.finished.connect(done)
+    run_in_thread(w, _KEEP)
+    return w
+
+
+def _stop_job(rec):
+    try:
+        rec.stop()
+    finally:
+        from viewer import recorder
+        recorder.end_stop()
+
+
+def stop_rec_bg(rec, done=None):
+    """녹화 멈춤 한 길 — [멈춤]·파일 바뀜·발표 창 닫기·앱 종료(발표 SOT §9.1). 메인은 기다리지 않는다.
+    세는 것은 띄우기 전에(`begin_stop`) — 앱이 끝날 때 `main.py` 의 `wait_stops` 가 마감까지 기다린다."""
+    from viewer import recorder
+    recorder.begin_stop()
+    try:
+        return run_rec_call(_stop_job, rec, done=done)
+    except Exception:
+        recorder.end_stop()
+        raise
+
+
+def _start_job(rec):
+    """앞 녹화의 마감이 끝난 뒤 시작한다 — 두 ffmpeg 가 같은 오디오 장치를 잡지 않게(발표 SOT §9.3 순서)."""
+    from viewer import recorder
+    recorder.wait_stops()
+    return rec.start()
 
 
 class PresentMixin:
@@ -90,26 +127,50 @@ class PresentMixin:
         self._stop_rec_watch()             # 의도된 전환 → 중단 경고 대상 아님
         self._update_rec_buttons()
         self.status.showMessage(tr("녹화 전환 중… (이전 파일 마무리)"), 8000)
-        w = _RecStopWorker(r)
-        w.finished.connect(lambda _res=None, p=path: self._start_rec_after_switch(p))
-        run_in_thread(w, self._thread_keep)
+        stop_rec_bg(r, done=lambda _res=None, p=path: self._start_rec_after_switch(p))
 
     def _start_rec_after_switch(self, path):
-        """260628(B7): 이전 녹화 마감이 끝난 뒤 새 파일로 녹화 시작(UI 스레드)."""
+        """260628(B7): 이전 녹화 마감이 끝난 뒤 새 파일로 녹화 시작 — 261201-16: 시작도 배경(`_rec_start_bg`)."""
         if getattr(self, "_present", None) is None:
             return                          # 그새 발표가 끝났으면 새로 시작하지 않는다
+        if getattr(self, "_rec", None) is not None:
+            return                          # 그새 사용자가 [녹화] 로 새로 시작했다
         out = self._present_record_path(path)
-        self._rec, ff = self._make_recorder(out)
+        rec, ff = self._make_recorder(out)
         if not ff:
             self._rec = None
             self._update_rec_buttons()
             return
-        ok, _msg = self._rec.start()
+        self._rec_start_bg(rec, out, switch=True)
+
+    def _rec_start_bg(self, rec, out, switch=False):
+        """261201-16(영상·음성 SOT §2.1 ① ④): 녹화 시작을 배경에서 — `self._rec` 은 곧바로 이 녹화기(멈춤·닫기가 찾게),
+        끝나면 `_after_rec_start`. 그새 멈췄으면 녹화기 잠금이 띄우지 않거나 멈춤 쪽이 끈다."""
+        self._rec = rec
+        self._rec_starting = rec
+        if not switch:
+            self.status.showMessage(tr("녹화 준비 중…"))
+        run_rec_call(_start_job, rec,
+                     done=lambda res, rec=rec, out=out, sw=switch: self._after_rec_start(rec, out, res, sw))
+
+    def _after_rec_start(self, rec, out, res, switch=False):
+        if getattr(self, "_rec_starting", None) is rec:
+            self._rec_starting = None
+        if isinstance(res, Exception):
+            res = (False, tr('녹화 시작 실패: {e}').format(e=res))
+        ok, msg = res
+        if getattr(self, "_rec", None) is not rec:
+            return                          # 그새 멈춤·발표 창 닫기·앱 종료 — 그쪽이 stop_rec_bg 를 불렀다
         if not ok:
             self._rec = None
-        else:
-            self._start_rec_watch()        # 260628(B6)
-            self.status.showMessage(tr('녹화 전환: {name}').format(name=Path(out).name), 3000)
+            self.status.clearMessage()
+            self._update_rec_buttons()
+            if not switch:
+                QMessageBox.warning(self, tr("녹화 실패"), msg)
+            return
+        self._start_rec_watch()            # 260628(B6)
+        self.status.showMessage((tr('녹화 전환: {name}') if switch else tr('녹화 시작: {name}'))
+                                .format(name=Path(out).name), 3000)
         self._update_rec_buttons()
 
     def _make_recorder(self, out_path):
@@ -132,6 +193,8 @@ class PresentMixin:
 
     def _on_record_toggle(self):
         r = getattr(self, "_rec", None)
+        if r is not None and r is getattr(self, "_rec_starting", None):
+            return                           # 261201-16: 시작하는 중 — 다시 누름은 무시
         if r is not None and r.is_recording():
             if r.is_paused():
                 r.resume()
@@ -148,20 +211,13 @@ class PresentMixin:
         # 260611-23: 발표 중이면 파일명 기반(<파일>_날짜_시각)으로 저장
         out = (self._present_record_path() if getattr(self, "_present", None)
                else self._recording_out_path())
-        self._rec, ff = self._make_recorder(out)
+        rec, ff = self._make_recorder(out)
         if not ff:
             QMessageBox.warning(self, tr("녹화 불가"),
                                 tr("ffmpeg 를 찾을 수 없습니다. 설정에서 ffmpeg 경로를 지정하세요."))
             self._rec = None
             return
-        ok, msg = self._rec.start()
-        if not ok:
-            QMessageBox.warning(self, tr("녹화 실패"), msg)
-            self._rec = None
-            return
-        self.status.showMessage(tr('녹화 시작: {name}').format(name=Path(out).name), 3000)
-        self._start_rec_watch()            # 260628(B6)
-        self._update_rec_buttons()
+        self._rec_start_bg(rec, out)        # 261201-16: 장치 이름 풀기(ffmpeg 장치 목록)·띄우기는 배경
 
     def _ask_rec_test_gate(self):
         """260611-25: 녹화 테스트 합격 결과 없을 때 — 녹화없이 진행/설정진행/취소."""
@@ -236,62 +292,43 @@ class PresentMixin:
         if r is not None:
             out = r.out_path
             self._stop_rec_watch()         # 260628(B6): 의도된 정지 → 경고 대상 아님
-            r.stop()
             self._rec = None
-            self.status.showMessage(tr('녹화 저장: {name}').format(name=Path(out).name), 4000)
+            if getattr(self, "_rec_starting", None) is r:
+                self._rec_starting = None
+            # 261201-16(발표 SOT §9.1): 마감(최대 8+3초)은 배경 — 끝나면 '녹화 저장'
+            self.status.showMessage(tr("녹화를 마무리하는 중…"))
+            stop_rec_bg(r, done=lambda _res=None, o=out: self.status.showMessage(
+                tr('녹화 저장: {name}').format(name=Path(o).name), 4000))
         self._update_rec_buttons()
 
-    def _test_recording(self, parent=None):
-        """260609-17(F4)/260618-14: 3초 테스트 녹화 — 실패 시 ffmpeg 실제 오류·종료코드 표시.
-        출력이 비면 백신(Defender)의 ffmpeg 실행 차단을 의심해 안내(조용한 실패 방지)."""
-        import tempfile, subprocess
-        from viewer.recorder import (find_ffmpeg, build_command, CREATE_NO_WINDOW)
-        ff = find_ffmpeg(self._prefs.get("ffmpeg_path", ""))
-        if not ff:
-            return False, tr("ffmpeg 를 찾을 수 없습니다. (구성요소 설치 또는 설정에서 경로 지정)")
-        out = Path(tempfile.gettempdir()) / "polypdf_rectest.mp4"
+    def _start_rec_test(self, done=None):
+        """260609-17(F4)/260618-14 녹화 테스트 → 261201-16(영상·음성 SOT §2.1 ⑤): 3초 녹화(`recorder.record_test`)를 배경에서.
+        끝나면 합격 결과(`recording_test_ok`)를 기록·저장하고 done(합격, 글) — done 의 위젯이 그새 지워졌으면 부르지 않는다."""
+        from viewer import recorder
+        p = self._prefs
+        run_rec_call(recorder.record_test, p.get("ffmpeg_path", ""), p.get("recording_audio_mode", "mic"),
+                     p.get("recording_mic", ""), p.get("recording_system", ""),
+                     done=lambda res, d=done: self._rec_test_finished(res, d))
+
+    def _rec_test_finished(self, res, done):
+        if isinstance(res, Exception):
+            res = (False, str(res))
+        ok, msg = res
+        self._prefs["recording_test_ok"] = bool(ok)     # 260611-25: 녹화 시작 전 게이트가 본다
         try:
-            if out.exists():
-                out.unlink()
+            self._save_settings_now()
         except Exception:
             pass
-        am = self._prefs.get("recording_audio_mode", "mic")
-        cmd = build_command(ff, str(out), audio_mode=am,
-                            mic=self._prefs.get("recording_mic", ""),
-                            system=self._prefs.get("recording_system", ""), duration=3)
+        if done is None:
+            return
         try:
-            p = subprocess.run(cmd, capture_output=True, timeout=30,
-                               creationflags=CREATE_NO_WINDOW)
-            rc = p.returncode
-            err = (p.stderr or b"").decode("utf-8", "replace").strip()
-        except FileNotFoundError:
-            return False, (tr("ffmpeg 실행 파일이 없습니다(백신이 삭제·격리했을 수 있음).\n"
-                           "Windows 보안에서 ffmpeg.exe 를 허용/복원하거나 다시 설치하세요."))
-        except subprocess.TimeoutExpired:
-            return False, tr("테스트 시간 초과(녹화가 정상 종료되지 않음).")
-        except OSError as e:
-            return False, (tr("ffmpeg 을 실행할 수 없습니다(백신 차단 의심): %s\n"
-                           "설치 폴더의 ffmpeg.exe 를 Windows 보안 예외에 추가하세요.") % e)
-        if not out.exists() or out.stat().st_size < 1024:
-            tail = "\n".join(err.splitlines()[-6:]) if err else ""
-            msg = tr("녹화 파일이 생성되지 않았습니다 (ffmpeg 종료코드 %s).") % rc
-            if tail:
-                msg += tr('\n\n[ffmpeg 오류]\n{tail}').format(tail=tail)
-            else:
-                msg += (tr("\n\nffmpeg 출력이 전혀 없습니다 — 백신(Windows Defender)이 ffmpeg 실행을 "
-                        "차단했을 수 있습니다. 설치 폴더의 ffmpeg.exe 를 보안 예외에 추가한 뒤 다시 시도하세요."))
-            return False, msg
-        # 오디오 스트림 유무 확인
-        try:
-            pr = subprocess.run([ff, "-hide_banner", "-i", str(out)],
-                                capture_output=True, creationflags=CREATE_NO_WINDOW)
-            has_audio = "Audio:" in (pr.stderr or b"").decode("utf-8", "replace")
-        except Exception:
-            has_audio = False
-        if am != "none" and not has_audio:
-            return True, (tr("화면 녹화는 정상입니다. 단, 선택한 오디오가 녹음되지 않았습니다.\n"
-                          "장치 선택을 확인하세요(시스템 소리는 Stereo Mix/가상 오디오 필요)."))
-        return True, tr('테스트 성공 — 화면{v} 정상 녹화됩니다.').format(v=tr('·소리 모두') if am != 'none' else '')
+            from PyQt6 import sip
+            owner = getattr(done, "__self__", None)
+            if isinstance(owner, QObject) and sip.isdeleted(owner):
+                return                       # 설정 창이 그새 닫혔다 — 알림은 버린다
+            done(ok, msg)
+        except RuntimeError:
+            pass
 
     def _on_pen_settings(self):
         # 260611-2: 발표 펜 설정도 본문과 공유되는 동일 다이얼로그 사용 → 양쪽 동시 반영
@@ -355,13 +392,14 @@ class PresentMixin:
         """발표 창을 닫으면 마지막 파일·페이지를 메인 뷰에 동기화."""
         # 260609-17(F4): 녹화 중이면 안전 종료(파일 마감)
         r = getattr(self, "_rec", None)
-        if r is not None and r.is_recording():
+        if r is not None:                   # 261201-16: 시작하는 중이어도(아직 is_recording 아님) 멈춘다
             self._stop_rec_watch()          # 260628(B6): 의도된 종료
+            self._rec = None
+            self._rec_starting = None
             try:
-                r.stop()
+                stop_rec_bg(r)              # 261201-16(발표 SOT §9.1): 마감은 배경
             except Exception:
                 pass
-            self._rec = None
         w = getattr(self, "_present", None)
         if not w or not self.main_view:
             return

@@ -14,11 +14,39 @@ import re
 import sys
 import shutil
 import subprocess
+import threading
 import ctypes
 from pathlib import Path
 from viewer.i18n import tr
 
 CREATE_NO_WINDOW = 0x08000000
+
+# 261201-16(영상·음성 SOT §2.1 ★, 응답성 SOT §6 '다른 프로세스를 기다리기'): 이 모듈의 함수는 ffmpeg 를 띄우고 기다린다
+#   (장치 목록·녹화 테스트·멈춤) — 메인 스레드에서 부르지 않는다(`present_controller.run_rec_call`).
+#   배경에서 마감 중인 멈춤은 여기 센다 — 앱이 끝나기 전에 `main.py` 가 `wait_stops` 로 마감(moov)까지 기다린다.
+_STOPS = threading.Condition()
+_stops_pending = 0
+STOP_WAIT_S = 15.0          # 마감을 기다리는 상한 — stop() 의 8+3초보다 넉넉히
+
+
+def begin_stop() -> None:
+    """배경 멈춤을 띄우기 **전에**(메인에서) 센다 — 띄운 스레드가 아직 stop() 에 닿기 전에 앱이 끝나도 기다리게."""
+    global _stops_pending
+    with _STOPS:
+        _stops_pending += 1
+
+
+def end_stop() -> None:
+    global _stops_pending
+    with _STOPS:
+        _stops_pending = max(0, _stops_pending - 1)
+        _STOPS.notify_all()
+
+
+def wait_stops(timeout: float = STOP_WAIT_S) -> bool:
+    """마감 중인 멈춤이 모두 끝날 때까지(상한 timeout) — 다 끝났으면 True."""
+    with _STOPS:
+        return _STOPS.wait_for(lambda: _stops_pending == 0, timeout)
 
 
 FFMPEG_MIN_BYTES = 5 * 1024 * 1024   # 이보다 작은 ffmpeg.exe 는 진짜가 아니다(choco shim 392 KB, 진짜 정적 빌드 ~100 MB)
@@ -223,6 +251,9 @@ class ScreenRecorder:
         self.abitrate = abitrate
         self._proc = None
         self._paused = False
+        # 261201-16: 시작·멈춤이 서로 다른 배경 스레드에서 온다 — 멈춤이 먼저 오면 띄우지 않는다(고아 ffmpeg 없음)
+        self._lock = threading.Lock()
+        self._stopped = False
 
     def is_recording(self):
         return self._proc is not None and self._proc.poll() is None
@@ -242,10 +273,14 @@ class ScreenRecorder:
             return False, tr("ffmpeg 를 찾을 수 없습니다.")
         try:
             Path(self.out_path).parent.mkdir(parents=True, exist_ok=True)
-            self._proc = subprocess.Popen(
-                self.command(), stdin=subprocess.PIPE,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                creationflags=CREATE_NO_WINDOW)
+            cmd = self.command()            # 장치 이름 풀기 — ffmpeg 장치 목록(느림, 잠금 밖에서)
+            with self._lock:
+                if self._stopped:           # 시작 중에 멈춤·창 닫기가 왔다
+                    return False, ""
+                self._proc = subprocess.Popen(
+                    cmd, stdin=subprocess.PIPE,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    creationflags=CREATE_NO_WINDOW)
             self._paused = False
             return True, tr("녹화 시작")
         except Exception as e:
@@ -263,7 +298,9 @@ class ScreenRecorder:
                 self._paused = False
 
     def stop(self):
-        p = self._proc
+        with self._lock:
+            self._stopped = True
+            p = self._proc
         if p is None:
             return
         try:
@@ -287,3 +324,54 @@ class ScreenRecorder:
         finally:
             self._proc = None
             self._paused = False
+
+
+def record_test(ffmpeg_cfg: str = "", audio_mode: str = "mic", mic: str = "", system: str = ""):
+    """260609-17(F4)/260618-14: 3초 테스트 녹화 — (합격, 알림 글). 실패 시 ffmpeg 실제 오류·종료코드 표시.
+    출력이 비면 백신(Defender)의 ffmpeg 실행 차단을 의심해 안내(조용한 실패 방지).
+    261201-16: `present_controller._test_recording` 에서 옮김 — **배경에서만** 부른다(3초 녹화·장치 목록, 상한 30초)."""
+    import tempfile
+    ff = find_ffmpeg(ffmpeg_cfg)
+    if not ff:
+        return False, tr("ffmpeg 를 찾을 수 없습니다. (구성요소 설치 또는 설정에서 경로 지정)")
+    out = Path(tempfile.gettempdir()) / "polypdf_rectest.mp4"
+    try:
+        if out.exists():
+            out.unlink()
+    except Exception:
+        pass
+    am = audio_mode
+    cmd = build_command(ff, str(out), audio_mode=am, mic=mic, system=system, duration=3)
+    try:
+        p = subprocess.run(cmd, capture_output=True, timeout=30,
+                           creationflags=CREATE_NO_WINDOW)
+        rc = p.returncode
+        err = (p.stderr or b"").decode("utf-8", "replace").strip()
+    except FileNotFoundError:
+        return False, (tr("ffmpeg 실행 파일이 없습니다(백신이 삭제·격리했을 수 있음).\n"
+                       "Windows 보안에서 ffmpeg.exe 를 허용/복원하거나 다시 설치하세요."))
+    except subprocess.TimeoutExpired:
+        return False, tr("테스트 시간 초과(녹화가 정상 종료되지 않음).")
+    except OSError as e:
+        return False, (tr("ffmpeg 을 실행할 수 없습니다(백신 차단 의심): %s\n"
+                       "설치 폴더의 ffmpeg.exe 를 Windows 보안 예외에 추가하세요.") % e)
+    if not out.exists() or out.stat().st_size < 1024:
+        tail = "\n".join(err.splitlines()[-6:]) if err else ""
+        msg = tr("녹화 파일이 생성되지 않았습니다 (ffmpeg 종료코드 %s).") % rc
+        if tail:
+            msg += tr('\n\n[ffmpeg 오류]\n{tail}').format(tail=tail)
+        else:
+            msg += (tr("\n\nffmpeg 출력이 전혀 없습니다 — 백신(Windows Defender)이 ffmpeg 실행을 "
+                    "차단했을 수 있습니다. 설치 폴더의 ffmpeg.exe 를 보안 예외에 추가한 뒤 다시 시도하세요."))
+        return False, msg
+    # 오디오 스트림 유무 확인
+    try:
+        pr = subprocess.run([ff, "-hide_banner", "-i", str(out)],
+                            capture_output=True, timeout=15, creationflags=CREATE_NO_WINDOW)
+        has_audio = "Audio:" in (pr.stderr or b"").decode("utf-8", "replace")
+    except Exception:
+        has_audio = False
+    if am != "none" and not has_audio:
+        return True, (tr("화면 녹화는 정상입니다. 단, 선택한 오디오가 녹음되지 않았습니다.\n"
+                      "장치 선택을 확인하세요(시스템 소리는 Stereo Mix/가상 오디오 필요)."))
+    return True, tr('테스트 성공 — 화면{v} 정상 녹화됩니다.').format(v=tr('·소리 모두') if am != 'none' else '')

@@ -12346,14 +12346,16 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         #   발표창을 ESC 로 닫는 경로에는 이미 있었으나 앱 종료 경로에는 없었다.
         #   위치 주의: 위의 event.ignore() 분기(편집 저장 확인·업그레이드 취소)보다 **뒤**여야
         #   사용자가 종료를 취소했을 때 녹화가 끊기지 않는다.
+        #   261201-16(발표 SOT §9.1, 응답성 SOT §6): 마감(stdin 'q' → moov, 최대 8+3초)은 배경 — 창은 기다리지 않고 닫히고,
+        #   main.py 가 os._exit 전에 `recorder.wait_stops` 로 마감까지 기다린다(프로세스가 먼저 끝나지 않게). 시작하는 중이어도 멈춘다.
         try:
             self._stop_rec_watch()          # 260628(B6): 의도된 종료 → 경고 안 띄움
             _r = getattr(self, "_rec", None)
-            if _r is not None and _r.is_recording():
-                self.status.showMessage(tr("녹화를 마무리하는 중…"))
-                QApplication.processEvents()
-                _r.stop()                      # stdin 'q' → moov 정상 마감(최대 8초 대기)
+            if _r is not None:
                 self._rec = None
+                self._rec_starting = None
+                from viewer.present_controller import stop_rec_bg
+                stop_rec_bg(_r)
         except Exception:
             pass
 

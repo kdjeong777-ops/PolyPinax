@@ -197,7 +197,7 @@ try:
     if m is not None:
         labs = [label(a) for a in tops(m)]
         tl = [t for t in labs if t.startswith("OCR") or t in ("일괄 OCR", "책갈피 생성")]
-        chk(tl[:4] == ["OCR 로 읽기", "일괄 OCR", "OCR 로 글자층 생성", "책갈피 생성"],     # 261130-11: 일괄 OCR 이 글자층 생성 위
+        chk(tl[:4] == ["일괄 OCR", "OCR 로 읽기", "OCR 로 글자층 생성", "책갈피 생성"],     # 261201-3: 일괄 OCR 이 OCR 로 읽기 위
             "B PDF 책갈피창 도구 맨 앞 OCR 셋 차례(§5.2 의 3)", str(tl))
 
     # ── H. 여러 파일 병합 줄 이름(261111-24) ──

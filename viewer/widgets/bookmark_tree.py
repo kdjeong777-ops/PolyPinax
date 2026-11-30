@@ -3712,11 +3712,11 @@ class BookmarkTree(QWidget):
         menu.group("tool")
         if item is not None and item.data(0, self.DATA_ENCRYPTED):         # 260618-1: 암호 걸린 파일이면 맨 앞
             self._act(menu, tr("암호 입력"), lambda it=item, p=path: self._prompt_file_password(it, p))
+        self._act(menu, tr("일괄 OCR"), lambda p=path: self.createStudyBookmarksRequested.emit(p),
+                  tip=tr("OCR·단어장·책갈피를 한 번에 만듭니다."))       # 261130-11·261201-3(사용자 지시): OCR 셋의 맨 앞
         if not in_sub:
             self._act(menu, tr("OCR 로 읽기"), lambda p=path, r=ocr_range: self._file_action("ocr_read", [p], r),
                       tip=tr("파일은 바꾸지 않고, 읽은 글을 텍스트 창에 보입니다."), key="ocr_read")   # 261107-26: 키도 이 줄 파일 전체
-        self._act(menu, tr("일괄 OCR"), lambda p=path: self.createStudyBookmarksRequested.emit(p),
-                  tip=tr("OCR·단어장·책갈피를 한 번에 만듭니다."))       # 261130-11(사용자 지시): 글자층 생성 위
         self._add_ocr_layer_action(menu, files or [path])
         self._act(menu, tr("책갈피 생성"), lambda p=path: self.createBookmarksRequested.emit(p))
         if korea_only_visible():                    # 단어장·영→한 번역은 한국 전용(다국어 SOT §7)

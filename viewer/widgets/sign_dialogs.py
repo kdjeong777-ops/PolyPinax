@@ -1237,7 +1237,30 @@ class StoreCertDialog(QDialog):
 # 서명 시작 확인 — SOT §3.3·§6 (261031-1)
 # ---------------------------------------------------------------------------
 
-class SignUnlockDialog(QDialog):
+class _FitHeightMixin:
+    """디자인 SOT §2.15 — 줄바꿈 라벨이 있는 최상위 창은 지금 폭에서 필요한 높이를 스스로 받지 못한다.
+    보일 때·폭이 바뀔 때(다음 틱) `totalHeightForWidth` 를 최소 높이로 두고 모자라면 키운다(261201-11: 서명 확정·본인 확인 창이 함께)."""
+
+    def _fit_height(self):
+        lay = self.layout()
+        if lay is not None and lay.hasHeightForWidth():
+            lay.activate()
+            need = lay.totalHeightForWidth(self.width())
+            if need > self.height():
+                self.setMinimumHeight(need)
+                self.resize(self.width(), need)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._fit_height()
+        QTimer.singleShot(0, self._fit_height)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        QTimer.singleShot(0, self._fit_height)
+
+
+class SignUnlockDialog(_FitHeightMixin, QDialog):
     """서명을 시작할 때 한 번 — 비밀번호(붙여넣기 가능) 또는 Windows Hello 로 디지털 ID 를 연다.
     비밀번호는 맞는 ID 를 모두 연다(쓸 수 있는 ID), Hello 는 기본 ID(없으면 Hello 로 보관한 첫 ID) 하나를 연다.
     연 열쇠는 서명 확정·취소까지만 앱이 들고 있다(SOT §6.4). 결과: `mode` = "hello" | "password"."""
@@ -1301,7 +1324,7 @@ class SignUnlockDialog(QDialog):
 # 서명 창 — SOT §3.3
 # ---------------------------------------------------------------------------
 
-class SignDialog(QDialog):
+class SignDialog(_FitHeightMixin, QDialog):
     """서명 확정 창 — 디지털 ID(서명을 시작할 때 연 것만)·서명 그림(그 ID 의 것, 켜고 끔)·겉모양 글자·사유 → [서명 확정] / [다른 이름으로…].
     비밀번호는 묻지 않는다 — 서명을 시작할 때 한 번 확인했다(261031-1, SOT §3.3·§6). 그림·글자를 모두 끄면 확정하지 않는다.
     첫 서명 자리 크기(그림 상자 + 아래 글자 줄)로 실제 겉모양을 미리 보인다(보안 SOT §3.3·§3.10)."""
@@ -1501,23 +1524,6 @@ class SignDialog(QDialog):
             self.preview.setText(empty_appearance_text() if res == "empty_appearance"
                                  else tr("겉모양에 쓸 한글 글꼴이 없습니다 — 서명 그림을 고르거나 겉모양 글자를 끄세요.")
                                  if res == "no_font" else tr("미리보기를 만들지 못했습니다({e}).").format(e=res))
-
-    def _fit_height(self):
-        """디자인 SOT §2.15 — 줄바꿈 라벨이 있는 최상위 창은 지금 폭에서 필요한 높이를 스스로 받지 못한다."""
-        lay = self.layout()
-        if lay is not None and lay.hasHeightForWidth():
-            need = lay.totalHeightForWidth(self.width())
-            if need > self.height():
-                self.setMinimumHeight(need)
-                self.resize(self.width(), need)
-
-    def showEvent(self, e):
-        super().showEvent(e)
-        QTimer.singleShot(0, self._fit_height)
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        QTimer.singleShot(0, self._fit_height)
 
     def stop_preview(self):
         """그리는 중인 스레드를 기다린다 — 창이 먼저 지워지면 QThread 가 살아 있는 채 파괴된다."""

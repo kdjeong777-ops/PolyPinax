@@ -7,7 +7,9 @@
   0. **벤더링된 사본 `viewer._vendor.pdf_bookmarker`** — 별도 설치 불필요
   1. 이미 import 가능한 `pdf_bookmarker` (pip 설치 / 시스템)
   2. 형제 디렉터리 `<repo>/pdf_bookmarker/` (sys.path 추가)
-  3. `preferences.bookmarker_path` (파일/폴더 경로)
+
+경로를 받는 자리는 없다 — 설정 `bookmarker_path`·'모듈 경로' 칸은 지웠다
+(책갈피창·저장 SOT §4.4.6.1, 261201-31 에 남은 함수 인자도 뺌).
 
 라이브러리 의존성(`pdfplumber`/`pypdfium2`/`pypdf`)이 없으면 import 실패 →
 `is_available()=False`. 다이얼로그가 친절히 안내.
@@ -58,22 +60,12 @@ def _sibling_repo_root() -> Path:
     return Path(__file__).resolve().parent.parent.parent
 
 
-def _candidate_paths(extra: Optional[str] = None) -> Iterable[Path]:
-    """sys.path 후보 디렉터리. 다음을 차례로 yield.
+def _candidate_paths() -> Iterable[Path]:
+    """sys.path 후보 디렉터리 — 형제 폴더 `<repo>/pdf_bookmarker` 하나.
 
-    각 후보는 *그 안에 `pdf_bookmarker/__init__.py` 가 있는 디렉터리* 여야
-    Python 이 정상 패키지로 임포트.  사용자가 외부 프로젝트의 **루트**
-    (예: `.../MPDF`) 를 지정해도 `MPDF/pdf_bookmarker/` 가 자동으로 시도되도록
-    각 입력의 자기 자신과 `<input>/pdf_bookmarker` 를 모두 후보로 둔다.
+    후보는 *그 안에 `pdf_bookmarker/__init__.py` 가 있는 디렉터리* 여야 Python 이 정상 패키지로 임포트.
     """
     yield _sibling_repo_root() / "pdf_bookmarker"
-    if extra:
-        p = Path(extra).expanduser().resolve()
-        base = p if p.is_dir() else p.parent
-        yield base
-        sub = base / "pdf_bookmarker"
-        if sub.is_dir():
-            yield sub
 
 
 def _try_vendored() -> Optional[object]:
@@ -95,7 +87,7 @@ def _try_vendored() -> Optional[object]:
     return vendored
 
 
-def load(bookmarker_path: Optional[str] = None):
+def load():
     """패키지 로드 시도. 성공 시 모듈 반환, 실패 시 None.
 
     이미 로드되어 있으면 캐시 반환.
@@ -117,8 +109,8 @@ def load(bookmarker_path: Optional[str] = None):
         _loaded = m
         return m
 
-    # 2/3) 후보 경로를 sys.path 에 추가하며 재시도
-    for cand in _candidate_paths(bookmarker_path):
+    # 2) 후보 경로를 sys.path 에 추가하며 재시도
+    for cand in _candidate_paths():
         if not cand.exists():
             continue
         sp = str(cand)
@@ -133,16 +125,16 @@ def load(bookmarker_path: Optional[str] = None):
     return None
 
 
-def is_available(bookmarker_path: Optional[str] = None) -> bool:
-    return load(bookmarker_path) is not None
+def is_available() -> bool:
+    return load() is not None
 
 
-def recheck(bookmarker_path: Optional[str] = None) -> bool:
-    """캐시를 비우고 다시 로드 시도. UI가 경로 변경 후 호출."""
+def recheck() -> bool:
+    """캐시를 비우고 다시 로드 시도(책갈피 자동 생성 창의 다시 확인)."""
     global _loaded
     _loaded = None
     sys.modules.pop(_PKG_NAME, None)
-    return is_available(bookmarker_path)
+    return is_available()
 
 
 def get_status() -> str:

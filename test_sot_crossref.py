@@ -620,16 +620,33 @@ RENAMED = [
 ]
 # 화면 문구(tr("옛 이름…"))가 아직 남은 것 — 코드 결함으로 보고했고 고칠 세션이 이 줄을 지운다. 고쳤는데 남아 있으면 실패(목록은 줄기만).
 RENAMED_CODE_PENDING = set()                   # 261025-9 보고분(ribbon.py 모음 창 제목)은 261025-5 보완에서 고쳤다
-REN_OK = ("종전", "옛 ", "→", '*"', "개명", "이름이 바뀐")
+REN_OK = ("종전", "옛 ", '*"', "개명", "이름이 바뀐", "지시 '", "결정 '")
+REN_NEAR = 80
+
+
+def _ren_stale(ln, old, new):
+    """261201-31: 줄에 경위 표시가 있어도 **그 옛 이름 곁**에 있어야 넘긴다 — 종전에는 '→' 가 줄 어디든 있으면 줄을 통째로 빼
+    메뉴 길 화살표('≡ 메뉴 주소록 ▸ → 구글 주소록과 싱크')에 묻힌 옛 이름을 놓쳤다. '→' 는 바로 뒤에 새 이름이 올 때만 개명 표시."""
+    for m in re.finditer(re.escape(old), ln):
+        a, b = m.start(), m.end()
+        if any(k in ln[max(0, a - REN_NEAR):b + 40] for k in REN_OK):
+            continue
+        after = ln[b:b + 40 + len(new)]
+        if "→" in after and new.split()[0] in after.split("→", 1)[1]:   # '옛 → 새' (새 이름의 첫 낱말이 화살표 뒤에)
+            continue
+        return True
+    return False
+
+
 ren_sot, ren_test, ren_code, ren_help = [], [], set(), []
 for name, txt in LIVE.items():
     fence = False
     for ln in body(txt).splitlines():
         if ln.startswith("```"):
             fence = not fence
-        if fence or any(k in ln for k in REN_OK):
+        if fence or '*"' in ln:
             continue
-        ren_sot += ["%s: %s" % (name[:8], o) for o, _n, _w in RENAMED if o in ln]
+        ren_sot += ["%s: %s" % (name[:8], o) for o, n, _w in RENAMED if o in ln and _ren_stale(ln, o, n)]
 for p, src in CODE.items():
     if p.name == "test_sot_crossref.py":
         continue                                        # 이 표 자체
@@ -640,7 +657,7 @@ for p, src in CODE.items():
             lit = re.search(r"([\"'])%s(?:\.\.\.|…)?\1" % re.escape(o), code)
             if not lit:
                 continue
-            if is_test and "not in" not in code and not any(k in ln for k in REN_OK):
+            if is_test and "not in" not in code and not any(k in ln for k in REN_OK + ("→",)):   # 검사 파일은 줄 단위 그대로(261201-31 은 SOT 쪽만 좁힘)
                 ren_test.append("%s: %s" % (p.name, o))   # 검사가 옛 이름을 기대한다
             if not is_test and re.search(r"\btr\(\s*[\"']%s" % re.escape(o), code):
                 ren_code.add(o)

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""릴리스 전 시험 — **빌드 시험**과 **설치 시험**을 나눠 돌린다 (261009-18, 마스터 §14.5 U19).
+"""릴리스 전 시험 — **빌드 시험**과 **설치 시험**을 나눠 돌린다 (261009-18, 릴리스 SOT §14.5 U19).
 
   빌드 시험(build)   : 빌드된 프로그램을 **설치하지 않고** 그대로 띄워 잰다. UAC 없음.
                        --source local  이 PC 의 `dist\\<EXE_STEM>\\<EXE_NAME>`(branding — 지금 PolyPinax, --rebuild 면 build_ci.bat 부터)
@@ -1036,7 +1036,7 @@ def main():
         sys.stderr.reconfigure(encoding="utf-8")      # SystemExit 안내도
     except Exception:
         pass
-    ap = argparse.ArgumentParser(description="릴리스 전 시험 — 빌드 시험 / 설치 시험 (마스터 §14.5 U19)")
+    ap = argparse.ArgumentParser(description="릴리스 전 시험 — 빌드 시험 / 설치 시험 (릴리스 SOT §14.5 U19)")
     sub = ap.add_subparsers(dest="mode", required=True)
     for m in ("build", "install"):
         p = sub.add_parser(m)

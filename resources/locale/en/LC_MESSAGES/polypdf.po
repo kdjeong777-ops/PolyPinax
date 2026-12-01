@@ -17172,8 +17172,8 @@ msgid "본문에도 표시"
 msgstr "Show in body too"
 
 #: viewer/widgets/text_panel.py
-msgid "켜면 여기서 칠한 곳을 본문에도 칠합니다(그리기 도구의 선 1 색). 본문의 자국은 지우개로 지울 수 있습니다."
-msgstr "When on, highlights made here are also drawn on the page (line 1 color of the drawing tools). Marks on the page can be erased with the eraser."
+msgid "켜면 여기서 칠한 곳을 본문에도 칠합니다(고른 색상 버튼의 색, 없으면 선 1 색). 본문의 자국은 지우개로 지울 수 있습니다."
+msgstr "When on, highlights made here are also drawn on the page (in the selected color button's color, or line 1 if none is selected). Marks on the page can be erased with the eraser."
 
 #: viewer/widgets/text_panel.py
 msgid "스타일 적용"

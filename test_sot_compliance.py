@@ -356,7 +356,7 @@ if HAVE_SOT:
     # 마스터 소유(접두에 안 걸린 것)는 마스터 본문(§0 밖) 어딘가에 이름이 있어야 한다 — 261012-13 점검에서 37개가 아무 데도 없었다
     mbody = NL.join(re.sub(r"^## 0\..*?(?=^## [1-9])", "", SOTS.get(n, ""), flags=re.S | re.M) for n in MASTER_FAMILY)
     miss = [n for n in buckets.get("마스터", []) if n not in mbody and n[:-3] not in mbody]
-    chk(not miss, "마스터 소유 검사가 마스터(·책갈피창·저장·검사 작성·릴리스 SOT) 본문에 있다(없으면 검사 작성 SOT §14.7.1 '그 밖의 마스터 검사' 표에)",
+    chk(not miss, "마스터 소유 검사가 마스터(·책갈피창·저장·편집 꾸밈·인쇄·다단·검사 작성·릴리스 SOT) 본문에 있다(없으면 검사 작성 SOT §14.7.1 '그 밖의 마스터 검사' 표에)",
         "%d개 %s" % (len(miss), miss[:40]))
 
     # 260913-9(§14.7.1): SOT 본문에는 검사 항목 수를 적지 않는다 — 숫자는 곧 낡는다. §0 이력만 예외.

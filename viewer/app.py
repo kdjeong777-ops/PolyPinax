@@ -7838,7 +7838,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 finally:
                     st.close()
             except Exception as e:                       # 명함 경로는 싣지 않는다(§2.1)
-                print("[bizcard] follow failed:", type(e).__name__)
+                from viewer import settings_store   # 261201-31(마스터 §13): print 대신 error.log 한 줄 — 경로는 싣지 않는다
+                settings_store._log_error("[bizcard] follow failed: %s" % type(e).__name__)
             self._bizcard_follow_done = getattr(self, "_bizcard_follow_done", 0) + 1
         threading.Thread(target=_job, daemon=True, name="bizcard-follow").start()
 

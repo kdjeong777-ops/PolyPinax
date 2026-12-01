@@ -274,7 +274,7 @@ class BookmarkerDialog(QDialog):
 
     def _recheck_module(self):
         """260905(§4.4.6.1): 모듈 가용성 확인 — **실패했을 때만** 안내를 띄운다."""
-        ok = bridge.recheck(None)
+        ok = bridge.recheck()
         self._ok_btn.setEnabled(ok)
         if ok:
             self.warn.clear()

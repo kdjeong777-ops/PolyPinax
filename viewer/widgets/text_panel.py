@@ -257,12 +257,12 @@ class TextPanel(QWidget):
         self.btn_hl.setToolTip(tr("고른 글을 칠합니다"))
         self.btn_hl.clicked.connect(self._on_highlight)
         # 260912-7(사용자 지시): 켜 두면 여기서 칠할 때 **본문에도** 같은 자리를 칠한다.
-        #   본문 쪽 색은 그리기 도구의 **선 1**(입력 SOT §2.7) — 사용자가 펜 설정에서
-        #   바꾸면 그 색을 따른다. 기본은 꺼짐: 본문에 자국을 남기는 일이라 묻지 않고
+        #   본문 쪽 색은 고른 색상 버튼, 없으면 **선 1**(입력 SOT §2.7, `MainView._active_pen`) — 261201-31 툴팁도 그대로.
+        #   펜 설정에서 바꾸면 그 색을 따른다. 기본은 꺼짐: 본문에 자국을 남기는 일이라 묻지 않고
         #   하지 않는다.
         self.cb_mark_pdf = QCheckBox(tr("본문에도 표시"))
         self.cb_mark_pdf.setToolTip(
-            tr("켜면 여기서 칠한 곳을 본문에도 칠합니다(그리기 도구의 선 1 색). "
+            tr("켜면 여기서 칠한 곳을 본문에도 칠합니다(고른 색상 버튼의 색, 없으면 선 1 색). "
             "본문의 자국은 지우개로 지울 수 있습니다."))
         self.btn_style_apply = QPushButton(tr("스타일 적용"))
         self.btn_style_apply.setToolTip(tr("고른 줄을 위에서 고른 스타일(제목/내용)로 바꿉니다"))

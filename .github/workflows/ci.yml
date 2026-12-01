@@ -39,12 +39,12 @@ jobs:
             "test_panel_toolbar","test_capture","test_bookmark_panel","test_fullwidth",
             "test_present_draw","test_present_erase","test_present_options","test_present_split",
             "test_close_edit_confirm",
-            "test_i18n_core","test_i18n_packs","test_i18n_keys",
-            "test_i18n_coverage","test_i18n_switch","test_i18n_outputs","test_i18n_external","test_i18n_installer",
-            "test_i18n_settings_layout","test_i18n_panel_layout","test_i18n_bookmarker_layout","test_page_crop","test_design_text_btn","test_perf_study_reads","test_update_registry",
+            "test_page_crop","test_design_text_btn","test_perf_study_reads","test_update_registry",
             "test_index_corrupt_recover","test_startup_open_arg","test_present_decorations","test_kiwi_space","test_index_proc","test_profile_isolation","test_thumbs_rerender","test_portable_mode","test_release_plan",
             "test_release_notes_draft_261114"
           )
+          # 261201-31(다국어 SOT §3.5·§9): test_i18n_ 은 목록에 적지 않고 모두 — 새 검사가 빠지지 않게(종전 손 목록에 korea_only_handlers 가 빠졌다)
+          $tests += @(Get-ChildItem -Name "test_i18n_*.py" | Sort-Object | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) })
           $fail = 0
           foreach ($t in $tests) {
             Write-Host "=== $t ==="

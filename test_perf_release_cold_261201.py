@@ -10,8 +10,10 @@
 데우기가 끝나 본문이 파일을 쥐면 끝내 실패), '처음 보는' 판정은 `is_warm` 을 늘 False 로. 옮기기는 실제 `_transfer_files`(확인 창만 자동 예).
 W. x 줄을 실제 마우스로 눌러 데우는 중 → x 를 다른 폴더로 옮김 — 옮기기 성공, 끝나면 본문이 옮긴 경로, 옛 경로를 열지 않음
 Q. 표지 먼저 대기(`_quick_nav` 잇단 두 번 — 두 번째가 대기) 중 그 파일을 옮김 — 옮기기 성공, 본문이 옮긴 경로
-N. 데우는 중 옮기기가 실패하면(대상 폴더에 쓸 수 없음 흉내) 원래 경로로 연다
-(검사 작성 SOT §14.7.2 — 실제 이벤트·실제 길, 수정 전 코드로 W·Q 실패 확인 — 옮기기 실패·본문이 옛 경로를 쥠)
+N. 데우는 중 이름 바꾸기가 실패하면(쓸 수 없음 흉내) 원래 경로로 연다
+V. 데우는 중 '폴더로 이동'(`_transfer_files`)이 실패하면 원래 경로로 연다 — 거둔 열기가 남지 않는다(261201-35)
+B. 2단·활성 창 0 에서 아래 책갈피창의 표지 먼저 대기 중 옮기면 아래 창(창 1)에 연다 — 위 창은 그대로(261201-35)
+(검사 작성 SOT §14.7.2 — 실제 이벤트·실제 길, 수정 전 코드로 W·Q(261201-30)·V·B(261201-35) 실패 확인)
 """
 import os, sys, time, tempfile, shutil, faulthandler
 os.environ["QT_QPA_PLATFORM"] = "offscreen"          # 검사 작성 SOT §14.7
@@ -93,7 +95,7 @@ QMessageBox.warning = staticmethod(lambda *a, **k: warns.append(str(a[2] if len(
 root = Path(tempfile.mkdtemp(prefix="polypdf_release_cold_"))
 try:
     src = root / "src"; dst = root / "dst"; src.mkdir(); dst.mkdir()
-    for n in ("a", "x", "y", "z", "q"):
+    for n in ("a", "x", "y", "z", "q", "v", "w"):
         doc = fitz.open()
         for k in range(3):
             doc.new_page().insert_text((50, 80), f"{n} p{k}")
@@ -176,6 +178,40 @@ try:
     chk(warns and (src / "z.pdf").exists(), "N 이름 바꾸기 실패 알림·원본 그대로", str(warns))
     chk(cur() == src / "z.pdf", "N 본문이 원래 경로(z)", str(cur()))
     chk(not slot_errors, "N 예외 없음", str(slot_errors))
+
+    # ── V 데우는 중 '폴더로 이동' 실패 → 원래 경로로(261201-35) ──
+    del warns[:]
+    click("v"); spin(100)
+    chk(mw._main_opening(), "V 준비 — v 를 데우는 중")
+    FAIL_MOVE[0] = str(src / "v.pdf")
+    bt._transfer_files([str(src / "v.pdf")], dst, move=True)
+    FAIL_MOVE[0] = None
+    fx.wait_main_open(mw, 8); spin(6000, until=lambda: cur() == src / "v.pdf"); spin(500)
+    chk((src / "v.pdf").exists() and not (dst / "v.pdf").exists(), "V 옮기기 실패·원본 그대로")
+    chk(cur() == src / "v.pdf", "V 본문이 원래 경로(v) — 거둔 열기가 풀린다(수정 전: 끝내 안 열림)", str(cur()))
+    chk(not mw._main_opening() and not mw.__dict__.get("_release_cold"), "V 거둔 열기가 남지 않음",
+        str(mw.__dict__.get("_release_cold")))
+    chk(not slot_errors, "V 예외 없음", str(slot_errors))
+
+    # ── B 2단·활성 창 0 에서 아래 책갈피창의 표지 먼저 대기 중 옮김 → 창 1 에(261201-35) ──
+    rt = getattr(mw, "bookmark_tree_right", None)
+    if rt is not None:
+        mw._toggle_split(True); spin(300)
+        rt.load_folder(src); spin(1200)
+        mw._set_active_pane(0); spin(100)
+        left_before = mw._mv[0].current_file()
+        rt.QUICK_SETTLE_MS = 400
+        rt._quick_last_t = time.monotonic()
+        rt._quick_nav(str(src / "w.pdf"), 0)
+        chk(mw._split_on and rt.__dict__.get("_quick_pend") is not None and mw._active_pane == 0,
+            "B 준비 — 2단·활성 창 0·아래 책갈피창에 w 대기")
+        rt._transfer_files([str(src / "w.pdf")], dst, move=True)
+        right = lambda: Path(mw._mv[1].current_file()) if mw._mv[1].current_file() else None
+        fx.wait_main_open(mw, 8); spin(6000, until=lambda: right() == dst / "w.pdf"); spin(500)
+        chk(right() == dst / "w.pdf", "B 옮긴 w 는 아래 창(창 1)에", f"창1={right()} 창0={mw._mv[0].current_file()}")
+        chk(mw._mv[0].current_file() == left_before, "B 위 창(창 0)은 그대로", f"{mw._mv[0].current_file()} / 앞 {left_before}")
+        chk(not slot_errors, "B 예외 없음", str(slot_errors))
+        rt.QUICK_SETTLE_MS = type(rt).QUICK_SETTLE_MS
     WARM_DELAY[0] = 0.0
     COLD[0] = False
 finally:

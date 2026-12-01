@@ -3681,8 +3681,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._current_main = None
 
     def _on_release_file(self, path: str):
-        """파일 시스템 작업 전 호출 — 같은 파일을 열고 있다면 핸들 해제."""
-        self._released_state = None
+        """파일 시스템 작업 전 호출 — 같은 파일을 열고 있다면 핸들 해제.
+        261201-35: 놓음 기억(`_released_state`)은 열린 파일을 놓을 때만 새로 적는다 — 폴더 이름 변경처럼 잇달아 놓을 때 열린 파일의
+        기억을 다음 파일이 지우지 않게. 받는 쪽(`_on_file_op_completed`)은 그 경로의 신호만 받는다."""
         try:
             self._release_unopened(path)             # 261201-30: 데우는 중·책갈피창 이동 대기인 그 파일도
         except Exception:
@@ -3711,9 +3712,15 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """
         self._cold_follow([(old, new)])              # 261201-26: 아직 데우는 중인 그 파일의 열기도
         rel = self._released_state
-        self._released_state = None
         if not rel:
             return
+        try:                                         # 261201-35: 놓은 그 경로의 끝 신호만 — 다른 파일의 신호가 엉뚱한 파일·쪽을 열지 않게
+            from viewer.pathutil import norm_key
+            if norm_key(str(rel[0])) != norm_key(str(old)):
+                return
+        except Exception:
+            pass
+        self._released_state = None
         _old, page, pane = (tuple(rel) + (None,))[:3]
         target = new if new else None        # 삭제면 None
         try:
@@ -9227,8 +9234,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             except Exception:
                 pass
             held[k] = (pane, rec[0], rec[1], rec[2])
-        pane = self._active_pane if self._active_pane in (0, 1) else 0
-        for bt in (getattr(self, "bookmark_tree", None), getattr(self, "bookmark_tree_right", None)):
+        act = self._active_pane if self._active_pane in (0, 1) else 0
+        # 261201-35: 그 이동을 내보낸 책갈피창의 창 — 위 = 활성 창, 아래 = 창 1(`_on_bookmark_activated_right` 와 같게)
+        for bt, pane in ((getattr(self, "bookmark_tree", None), act), (getattr(self, "bookmark_tree_right", None), 1)):
             if bt is None:
                 continue
             for got in (bt.__dict__.get("_pending_nav_v"), bt.__dict__.get("_quick_pend")):

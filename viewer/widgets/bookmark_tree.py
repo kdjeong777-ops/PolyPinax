@@ -4902,6 +4902,8 @@ class BookmarkTree(QWidget):
         if e is not None:
             QMessageBox.warning(self, tr("이름 변경 실패"),
                                 tr('{name}: {e}\n다른 프로그램이 폴더 안 파일을 잡고 있을 수 있습니다.').format(name=folder.name, e=e))
+            for p in inside:                  # 261201-35(§4.7.14): 놓았으면 실패에도 끝 신호 — 원본 다시 열기
+                self.fileOpCompleted.emit(str(p), str(p))
             return
         pairs = []
         for old_p in inside:
@@ -5030,6 +5032,8 @@ class BookmarkTree(QWidget):
                 done += 1
             except Exception as e:
                 errors.append(f"{src.name}: {e}")
+                if move:                          # 261201-35(§4.7.14): 놓았으면 실패에도 끝 신호 — 원본 다시 열기
+                    self.fileOpCompleted.emit(str(src), str(src))
         if done and self.xfer_done is not None:
             try:
                 self.xfer_done(str(dst))          # 261112-18: 최근 복사·이동 폴더(모드마다 따로)

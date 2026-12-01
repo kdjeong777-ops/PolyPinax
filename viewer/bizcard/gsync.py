@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import time
 from datetime import datetime
@@ -15,6 +16,8 @@ from datetime import datetime
 from viewer.bizcard import people as P
 from viewer.bizcard import phone as PH
 from viewer.i18n import tr
+
+_log = logging.getLogger(__name__)
 
 SRC = "google"                                  # contact_src 출처·태그
 TAG = "구글"
@@ -1484,7 +1487,7 @@ def _folder_listing(api, folder_id) -> dict:
         for f in fn(folder_id) or []:
             out.setdefault(str(f.get("name") or "").lower(), []).append(f)
     except Exception as e:                                   # noqa: BLE001 — 못 읽어도 올리기는 한다
-        print("[bizcard] drive list failed:", _why(e))
+        _log.warning("[bizcard] drive list failed: %s", _why(e))   # 값 없이 갈래만(명함 SOT §2.1 의 7, 261201-32)
     return out
 
 

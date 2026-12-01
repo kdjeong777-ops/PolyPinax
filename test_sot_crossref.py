@@ -493,7 +493,7 @@ chk(not lost, "H1 모듈 §0 의 작업 번호(2026-10-12 부터)가 마스터 �
 
 resp = SOTS.get("응답성 작업 계획서.md", "")
 qt = sorted({m for p, s in CODE.items() if "viewer" in p.parts
-             for m in re.findall(r"^class\s+(\w+)\(QThread\)", s, re.M)})
+             for m in re.findall(r"^[ \t]*class\s+(\w+)\(QThread\)", s, re.M)})   # 함수 안 class 도(261201-32 — 들여쓴 _T 를 못 잡았다)
 unreg = [c for c in qt if c not in resp]
 chk(not unreg, "H2 QThread 를 직접 상속한 스레드가 응답성 SOT §4.4 에 등재돼 있다", str(unreg))
 # 응답성 §4.3: 직접 상속은 **신규 금지** — 잔존 허용 목록 밖에 새로 생기면 실패(261012-16: 전자서명 셋을 워커로 옮겼다).

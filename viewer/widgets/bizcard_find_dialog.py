@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import logging
 import math
 import os
 from pathlib import Path
@@ -27,6 +28,8 @@ from viewer.bizcard import phone as PH          # 번호 꼴 한 곳(§5.11 '번
 from viewer.bizcard import recognize as R
 from viewer.bizcard import vcard as V
 from viewer.widgets.page_dots import PageDots   # 쪽 점 표시(디자인 SOT §4.5 '쪽 점', 261117-57)
+
+_log = logging.getLogger(__name__)
 
 C_NAME, C_COMP, C_TITLE, C_PHONE, C_MAIL, C_DATE = range(6)   # 전화·메일 열(§5.9 '결과', 사용자 지시 261119)
 ROLE = Qt.ItemDataRole.UserRole
@@ -1704,7 +1707,7 @@ class BizcardFindDialog(QDialog):
             fn()
 
     def _fill_main_menu(self):
-        """≡ 메뉴를 열 때마다 — 새 명단 입력·전체 명단 관리·명함 OCR 관리(호스트 — 본 뷰어·PolyCardex 가 있을 때만)·중복 검토·주소록 ▸·명함 보기(그림 없는 명함이면 흐림),
+        """≡ 메뉴를 열 때마다 — 새 명단 입력·전체 명단 관리·명함 OCR 관리(호스트 — 본 뷰어·PolyCardex 가 있을 때만)·중복 검토·동기화 관리 ▸·명함 보기(그림 없는 명함이면 흐림),
         끝에 '종료'(§5.24.1 '≡ 메뉴' — 종전 아래 단추 줄은 261120-66 에 없앴다)."""
         m = self.main_menu
         m.clear()
@@ -1749,7 +1752,7 @@ class BizcardFindDialog(QDialog):
         return dlg
 
     def set_kakao(self, cards, on: bool) -> int:
-        """카톡 친구추가 방지 표시(§5.29) — 구글 이름 앞 '#' 는 다음 [구글 주소록과 싱크] 미리보기에서 [반영]."""
+        """카톡 친구추가 방지 표시(§5.29) — 구글 이름 앞 '#' 는 다음 [구글 주소록과 싱크] 미리보기에서 [적용]."""
         from viewer.bizcard import gsync as G
         n = G.kakao_set(self._store(), [c["id"] for c in cards if c], on)
         if "kakao" in self.kinds():
@@ -2851,7 +2854,7 @@ class BizcardFindDialog(QDialog):
         try:
             self._retag([x for x in (nf, nb) if x and os.path.exists(x)], old_auto, new_tags)
         except Exception as e:                         # 파일 태그만 못 맞춤 — 명함 저장은 된 것(되풀이 묻지 않게)
-            print("[bizcard] retag failed:", type(e).__name__)
+            _log.warning("[bizcard] retag failed: %s", type(e).__name__)   # 값 없이 예외 이름만(명함 SOT §2.1 의 7, 261201-32)
         return fields
 
     def _memo_date_before_typing(self):

@@ -69,6 +69,12 @@ try:
         p = pics / ("p%d.jpg" % (i + 1))
         Image.new("RGB", (320, 240), c).save(p)
         ph.append(p)
+    # 261201-37: 수정 시각을 몇 초씩 벌려 둔다 — 1ms 안에 쓴 세 장은 시스템 시계 틱(타이머 해상도에 따라 ~15.6ms)이 같으면
+    #   같은 시각이 되고, '수정일 순'(최근 먼저)의 같은 값은 이름 차례로 남아 p3·p1·p2 가 되었다 — D 의 p2 가 끝이라 '다음' 이 없었다
+    #   (1.1.1 전체 검사에서 처음·혼자 다시 모두 실패, 다른 때는 통과 — 다른 프로그램이 정한 타이머 해상도 따라)
+    _t0 = time.time() - 60
+    for i, p in enumerate(ph):
+        os.utime(p, (_t0 + 2 * i, _t0 + 2 * i))
 
     from viewer.app import MainWindow
     from viewer.history import HistoryItem

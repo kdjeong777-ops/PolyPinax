@@ -81,6 +81,9 @@ try:
     for nm in ("A", "B", "C", "D"):
         p = fm / f"{nm}.pdf"; make_pdf(p, nm); files.append(p)
     mw.open_pdfs(files[:2]); spin(15)
+    # 261201-24: 처음 보는 PDF 는 데운 뒤 연다(응답성 SOT §4.9) — 데우는 중에 이름을 바꾸면 옛 행이 돌아오는 앱 경쟁(따로 맡김)이
+    #   이 검사의 B 를 병렬에서 흔들었다. 이 검사는 이름 변경 길을 보므로 열기가 끝난 뒤 시작한다
+    chk(_TFX.wait_main_open(mw, 30), "준비 — 본문 열기 끝(파일 모드)")
     mw.add_pdfs([str(f) for f in files[2:]]); spin(5)
     chk(tops() == ["A", "B", "C", "D"], "준비 — 파일 모드 4개(2개 열고 2개 더함)", str(tops()))
 
@@ -113,6 +116,11 @@ try:
     disk = sorted(p.stem for p in fm.glob("*.pdf"))
     chk(not errs and sorted(tops()) == disk and len(disk) == 4,
         "B 연속 이름 변경 — 디스크와 목록이 같다", f"{tops()} vs {disk} {errs[:2]}")
+    # 261201-24: 태그 이름표를 다시 그리는 배경 일 뒤(색인 끝·태그 바꿈)에도 새 이름 — 종전에는 `_after_rename` 이
+    #   태그 접미의 바탕 이름(DATA_BASELABEL)을 옛 이름으로 두어 행이 옛 이름으로 돌아갔다(병렬에서 B 가 흔들린 까닭)
+    bt.refresh_tag_labels(); spin(2)
+    chk(sorted(t.split("   ")[0] for t in tops()) == disk,
+        "B 이름 바꾼 뒤 태그 이름표를 다시 그려도 새 이름(종전: 옛 바탕 이름으로 돌아감)", str(tops()))
     bt.refresh(); spin(10)
     chk(sorted(tops()) == disk, "B 파일 모드 ↻ 다시 읽기에도 새 이름 그대로(종전: 옛 경로로 다시 읽어 빠졌다)",
         str(tops()))
@@ -124,6 +132,7 @@ try:
     for nm in ("P", "Q", "R"):
         make_pdf(fo / f"{nm}.pdf", nm)
     mw.open_folder(fo); spin(20)
+    chk(_TFX.wait_main_open(mw, 30), "준비 — 본문 열기 끝(폴더 모드)")   # 261201-24
     chk(sorted(tops()) == ["P", "Q", "R"], "준비 — 폴더 모드 3개", str(tops()))
     for i in range(bt.tree.topLevelItemCount()):
         bt._edit_file_node(bt.tree.topLevelItem(i))
@@ -245,6 +254,7 @@ try:
     # 본문이 아닌 파일을 '저장(PolyPDF용)' 하면 본문의 쪽 편집을 가져가지 않는다
     from viewer.history import HistoryItem
     mw._load_main(HistoryItem(str(bt.all_file_paths()[0]), 0, "", "bookmark")); spin(5)
+    _TFX.wait_main_open(mw, 30)                      # 261201-24: 새 이름 경로는 처음 보는 파일 — 데운 뒤 연다
     main_file = mw.main_view.current_file()
     chk(bool(main_file), "준비 — 본문에 파일이 열려 있다")
     other = next(x for x in bt.all_file_paths() if str(x) != str(main_file))

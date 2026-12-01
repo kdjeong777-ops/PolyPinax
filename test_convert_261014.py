@@ -82,6 +82,7 @@ try:
     mw = MainWindow(); mw.resize(1300, 850); mw.show(); app.processEvents()
     mw.open_folder(root); spin(15)
     mw._load_main(HistoryItem(str(a), 0, "", "bookmark")); spin(10)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
 
     # ── G 를 함께 본다: 쓰기 함수가 어느 스레드에서 도는가 ─────────────────
     from viewer.convert import writers
@@ -153,6 +154,7 @@ try:
     chk(cancelled and not (root / "A (2)").exists(), "F 취소하면 만들던 결과(이미지 폴더)를 지운다")
     infos.clear()
     mw._load_main(HistoryItem(str(plain), 0, "", "bookmark")); spin(8)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mw.action_convert(fmt="xlsx"); spin(3)
     chk(not (root / "P.xlsx").exists() and any("표가 없습니다" in str(m) for m in infos),
         "F 표가 없으면 Excel 을 만들지 않고 알린다", str(infos[-1:]))
@@ -190,6 +192,7 @@ try:
         node = next(n for n in bt._iter_file_nodes() if Path(n.data(0, bt.DATA_FILE)).name == "A.pdf")
         bt._on_tree_context_menu(bt.tree.visualItemRect(node).center()); spin(2)
         mw._load_main(HistoryItem(str(a), 0, "", "bookmark")); spin(8)
+        __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
         L = mw.page_thumbs.list
         L.clearSelection(); L.item(0).setSelected(True)
         mw.page_thumbs._on_list_menu(L.visualItemRect(L.item(0)).center()); spin(2)

@@ -79,6 +79,12 @@ try:
         bt.tree.scrollToItem(it)
         QTest.mouseClick(bt.tree.viewport(), Qt.MouseButton.LeftButton, pos=bt.tree.visualItemRect(it).center())
         spin(20)
+        # 261201-27: 누른 파일이 **본문에 열릴 때까지** — 책갈피창 옮김은 잠깐 뒤 열기를 시작하고(표지 먼저), 처음 보는 PDF 는
+        #   데운 뒤 연다(검사 작성 SOT §14.7.2 의 28). 열기 전에 '핸들 풀기' 를 하면 늦게 열린 파일을 다시 쥔다
+        import time as _t
+        end = _t.monotonic() + 15
+        while shown() != Path(name).stem and _t.monotonic() < end:
+            __import__("test_fixtures").wait_main_open(); spin(2)
 
     def shown():
         f = mw._mv[0].current_file()
@@ -126,12 +132,14 @@ try:
     click("C")
     out = root / "out"; out.mkdir()
     bt._transfer_files([str(fo / "C.pdf")], out, move=True); spin(30)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 옮긴 뒤 다음 파일(D)을 여는 것도 데운 뒤 — 검사 작성 SOT §14.7.2 의 28
     chk((out / "C.pdf").exists() and row("C") is None, "C 준비 — 우클릭 '폴더로 이동' 으로 C 를 밖으로", str(sorted(p.name for p in fo.iterdir())))
     chk(picked() == "D", "C 옮긴 뒤 — 없어진 C 대신 다음 파일 D 를 고른다", str(picked()))
     chk(shown() == "D", "C 다음 파일 D 를 본문에 연다(본문 = 고른 줄)", str(shown()))
     click("E")
     mw._on_release_file(str(fo / "E.pdf")); spin(5)   # 다른 PolyPinax 창이 옮기려고 핸들을 풀게 했다(§4.7.8)
-    (fo / "E.pdf").replace(root / "E_밖.pdf")
+    from viewer.pathutil import rename_when_free   # 261201-27: 다른 창이 옮기는 실제 길 — 배경 일(썸네일·문서 정보)이 잠깐 잡고 있으면 기다렸다 다시(책갈피창·저장 SOT §4.7.14)
+    rename_when_free(fo / "E.pdf", root / "E_밖.pdf", move=True)
     bt.refresh(); spin(30)
     chk(picked() == "D" and shown() == "D", "C 마지막 파일 E 가 없어진 뒤 ↻ — 이전 파일 D 를 고르고 연다", f"{picked()} {shown()}")
 
@@ -147,6 +155,7 @@ try:
     QDialog.exec = fake_exec
     try:
         bt._edit_file_node(row("B")); spin(30)
+        __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지(새 이름은 처음 보는 파일) — 검사 작성 SOT §14.7.2 의 28
     finally:
         QDialog.exec = _old_exec
     chk((fo / "B2.pdf").exists(), "D 준비 — 이름 바꾸기 B → B2", str(sorted(p.name for p in fo.iterdir())))
@@ -181,6 +190,7 @@ try:
     for nm in ("P", "Q", "R"):
         p = fm / f"{nm}.pdf"; make_pdf(p, nm); fs.append(p)
     mw.open_pdfs(fs); spin(20)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     click("Q")
     bt.refresh(); spin(20)
     same("E 파일 모드 ↻ 뒤 Q 줄")

@@ -54,6 +54,7 @@ PDF = _fx.text_pdf()
 if os.path.exists(PDF):
     mw.bookmark_tree.load_single_pdf(PDF)      # 트리에 파일 노드+TOC
     mw._load_main(HistoryItem(PDF, 0, "", "bookmark"))
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     app.processEvents()
     mw._mv[0].go_to_page(20)                    # 21쪽으로
     app.processEvents()

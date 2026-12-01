@@ -73,6 +73,7 @@ try:
             for it in bt._iter_file_nodes():
                 if Path(str(it.data(0, bt.DATA_FILE))).name == name:
                     bt.tree.setCurrentItem(it); spin(15)
+                    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
                     return True
             spin(2)
         return False
@@ -104,6 +105,7 @@ try:
     chk(pick("A.pdf") and path_part() == f"{root}{SEP}A.pdf", "D 기준 바로 아래 파일은 종전 제목", repr(path_part()))
 
     mw.open_pdf(deep / "D.pdf"); spin(20)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     chk(bt._is_file_mode() and path_part() == f"{deep}{SEP}D.pdf",
         "E PDF 를 바로 열면 그 폴더가 기준(▸ 없음)", repr(path_part()))
     click(bt.btn_mode)

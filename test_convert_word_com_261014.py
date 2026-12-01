@@ -99,6 +99,7 @@ try:
         mw = MainWindow(); mw.show(); app.processEvents()
         mw.open_folder(root); QTest.qWait(300)
         mw._load_main(HistoryItem(str(src), 0, "", "bookmark")); QTest.qWait(300)
+        __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
 
         t0 = time.perf_counter()
         ok = mw.action_convert(fmt="docx_word"); QTest.qWait(300)

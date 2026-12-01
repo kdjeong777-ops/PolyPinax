@@ -134,6 +134,7 @@ try:
         mw.open_folder(folder)
         pump(lambda: sum(1 for _ in bt._iter_file_nodes()) == 1)
         mw.open_pdf(Path(pdf)); pump()
+        __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
         mw.show_doc_info()
         dlg = mw._doc_info_dlg
         t = dlg._table

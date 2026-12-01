@@ -5338,6 +5338,9 @@ class BookmarkTree(QWidget):
         node = it if alive else self._file_node_for_path(old_s)
         if node is not None:
             node.setText(0, new_path.stem)
+            # 261201-28: 태그 접미의 바탕 이름도 새 이름으로 — 옛 이름이 남으면 다음 `refresh_tag_labels`
+            #   (색인 끝·태그 바꿈 등 배경 일 뒤)가 행을 옛 이름으로 되돌렸다(책갈피창·저장 SOT §4.7.14 ①)
+            node.setData(0, self.DATA_BASELABEL, new_path.stem)
             node.setData(0, self.DATA_FILE, new_s)
             if node.toolTip(0) == old_s:
                 node.setToolTip(0, new_s)
@@ -5366,6 +5369,13 @@ class BookmarkTree(QWidget):
             elif self._single_file is not None:
                 self._reload_fn = lambda: self.load_single_pdf(self._single_file)
         self._after_move(old_path, new_path)                          # 태그 승계
+        if node is not None:
+            try:
+                from PyQt6 import sip
+                if not sip.isdeleted(node):
+                    self._apply_tag_label(node, new_s)                # 261201-28: 승계한 태그 접미를 새 이름 뒤에
+            except Exception:
+                pass
         self.fileOpCompleted.emit(old_s, new_s)                       # 본문 다시 열기
         self.filesRelocated.emit([[old_s, new_s]])                    # 색인·꾸밈·검색 범위
         self._notice(tr('이름 변경: {name} → {name1}').format(name=old_path.name, name1=new_path.name))

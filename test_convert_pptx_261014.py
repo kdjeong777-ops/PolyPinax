@@ -79,6 +79,7 @@ try:
     mw = MainWindow(); mw.resize(1300, 850); mw.show(); app.processEvents()
     mw.open_folder(root); spin(15)
     mw._load_main(HistoryItem(str(src), 0, "", "bookmark")); spin(10)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     ok = mw.action_convert(fmt="pptx_shape"); spin(3)
     out = root / "P.pptx"
     chk(ok and out.exists(), "준비 — PPTX 가 같은 폴더·같은 이름으로", str(infos[-1:]))

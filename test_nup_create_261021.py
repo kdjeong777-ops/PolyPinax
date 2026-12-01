@@ -170,6 +170,7 @@ try:
         "A 도구 메뉴 '다단 생성' 은 'PDF 병합' 바로 아래(261107-4: 메뉴 이름에 '…' 없음)", str(names[:12]))
     mw.open_folder(str(folder)); spin(0.8)
     mw._on_bookmark_activated(str(src), 0); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     QMessageBox.information = staticmethod(lambda *a_, **k: None)
     before = src.read_bytes()
     TwoUpSettingsDialog.exec = lambda self: (self.cmb_nup.setCurrentIndex(0), QDialog.DialogCode.Accepted)[1]
@@ -181,6 +182,7 @@ try:
     chk(out.exists() and fitz.open(str(out)).page_count == 6, "F2 새 파일(1-up 6쪽)", str(out.exists()))
     chk(src.read_bytes() == before, "F3 원본은 그대로")
     mw._on_bookmark_activated(str(src), 0); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     asked.clear()
     mw._edit_dirty = True
     mw.action_nup_create(); spin(0.5)

@@ -66,6 +66,7 @@ try:
     mw.resize(1300, 900); mw.show(); spin(0.3)
     mw.open_folder(str(folder)); spin(0.8)
     mw._on_bookmark_activated(str(a), 0); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     QMessageBox.question = staticmethod(lambda *a_, **k: QMessageBox.StandardButton.Yes)
     QMessageBox.information = staticmethod(lambda *a_, **k: None)
     mw._confirm_edit_save = lambda *a_, **k: "discard"
@@ -97,6 +98,7 @@ try:
 
     # C — 본문 Del
     mw._on_bookmark_activated(str(b), 0); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mv, pt = mw.main_view, mw.page_thumbs
     mv.go_to_page(1); spin(0.3)
     mv._multi_clear(); mv._stroke_selected = -1; mv._img_selected = -1

@@ -24,6 +24,10 @@
 6. **pid 가 다시 쓰여도 옛 폴더를 읽지 않게** (261201-8) — 검사 이름은 `polypdf_<이름>_<pid>` 라, Windows 가 pid 를 다시 주면 죽은 실행이
    남긴 폴더(설정·서명 ID 목록)를 그대로 읽었다(`test_security_sign_drafts` X1·U4 — 옛 '홍길동' ID 가 함께 열림, local_183ebbce 가 가림).
    시작 전에 이 pid 로 끝나는 `qttest\\polypdf_*_<pid>` 를 지운다.
+7. **늦춘 데우기 시험** (261201-27) — 환경 변수 `POLYPDF_CHK_SLOW_WARM=<초>` 가 있으면 처음 보는 PDF 의 배경 데우기
+   (`WarmReadWorker.run`, 응답성 SOT §4.9)를 그만큼 늦춘다. 본문 열기를 고정 시간만 기다리는 검사를 찾는 시험이다
+   (검사 작성 SOT §14.7.2 의 28). `is_warm` 은 그대로 둔다 — 저장 직후처럼 앱이 따뜻하다고 보는 길이 살아 있어야 한다.
+   평소 전체 검사에는 쓰지 않는다.
 """
 import ctypes
 import faulthandler
@@ -46,6 +50,28 @@ def _drop_stale(pid: int):
         for pat in ("polypdf_*_%d" % pid, os.path.join("*", "polypdf_*_%d" % pid)):
             for d in glob.glob(os.path.join(q, pat)):
                 shutil.rmtree(d, ignore_errors=True)
+
+
+def _slow_warm(sec):
+    """위 7 — 배경 데우기를 `sec` 초 늦춘다(값이 없거나 0 이면 아무것도 하지 않는다)."""
+    try:
+        sec = float(sec or 0)
+    except ValueError:
+        return
+    if sec <= 0:
+        return
+    import time
+    try:
+        import viewer.workers as w
+    except Exception:
+        return                                              # 앱을 쓰지 않는 검사
+    orig = w.WarmReadWorker.run
+
+    def run(self, *a, **k):
+        time.sleep(sec)
+        return orig(self, *a, **k)
+    w.WarmReadWorker.run = run
+    print("[check_boot] 늦춘 데우기 %.1f초" % sec)
 
 
 def _hard_exit(code=0):
@@ -92,6 +118,7 @@ def main():
             f.write(str(os.getpid()))
     except Exception:
         pass
+    _slow_warm(os.environ.get("POLYPDF_CHK_SLOW_WARM"))    # 위 7
     try:
         runpy.run_path(test, run_name="__main__")
     except SystemExit as e:                                 # 위 5 — sys.exit 로 끝나는 검사도 Qt 정리 없이 끝낸다

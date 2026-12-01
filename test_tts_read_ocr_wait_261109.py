@@ -134,6 +134,7 @@ try:
             ra.stop()
         OCR.clear(); tts.said.clear()
         mw._load_main(HistoryItem(src, 0, "", "bookmark")); QTest.qWait(500)
+        __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
         ra.mode = "전체"
         app.processEvents()
         mw.btn_read.click()

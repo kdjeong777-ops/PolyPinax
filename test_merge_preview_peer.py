@@ -52,6 +52,7 @@ if len(sys.argv) >= 4 and sys.argv[1] == "--peer":
     mw = MainWindow(); mw.resize(1200, 800); mw.show(); app.processEvents()
     mw.open_folder(src.parent); spin(15)
     mw._load_main(HistoryItem(str(src), 3, "", "bookmark")); spin(10)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     if mode == "dirty":
         if not mw._in_edit():
             mw.bookmark_tree.btn_edit.setChecked(True); spin(4)
@@ -209,6 +210,7 @@ try:
     tops = lambda: [stem(bt.tree.topLevelItem(i)) for i in range(bt.tree.topLevelItemCount())]
     after_calls.clear()
     mw.open_pdfs([root / "A.pdf", root / "B.pdf", root / "C.pdf"]); spin(10)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     chk(bt._is_file_mode() and tops() == ["A", "B", "C"], "준비 — 파일 모드 A·B·C", str(tops()))
     fm1 = root / "AB_filemode.pdf"                 # 책갈피창 기준 폴더 안(종전: 폴더를 다시 읽어 폴더 모드로 바뀜)
     run_merge(fm1)
@@ -258,6 +260,7 @@ try:
         asked = []
         mw._ask_peer_release = lambda name, holders: (asked.append((name, holders)), answer)[1]
         mw._load_main(HistoryItem(str(src), 0, "", "bookmark")); spin(10)
+        __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
         if not mw._in_edit():
             bt.btn_edit.setChecked(True); spin(4)
         pt = mw.page_thumbs

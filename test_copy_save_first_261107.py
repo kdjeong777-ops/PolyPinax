@@ -75,6 +75,7 @@ try:
     mw.resize(1300, 900); mw.show(); spin(0.3)
     mw.open_folder(str(folder)); spin(0.8)
     mw._on_bookmark_activated(str(a), 0); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     QMessageBox.question = staticmethod(lambda *a_, **k: QMessageBox.StandardButton.Yes)
     told = []
     QMessageBox.information = staticmethod(lambda *a_, **k: told.append(a_[2] if len(a_) > 2 else ""))

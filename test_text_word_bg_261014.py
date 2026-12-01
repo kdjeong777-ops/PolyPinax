@@ -53,6 +53,7 @@ try:
     mw = MainWindow(); mw.resize(1300, 850); mw.show(); app.processEvents()
     mw.open_folder(root); spin(15)
     mw._load_main(HistoryItem(str(src), 0, "", "bookmark")); spin(10)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
 
     # 고침 하나 — 2쪽(0-based 1) 의 'body line 3' 줄을 바꾼다(실제 줄 목록의 자리로)
     from viewer import text_extract2 as tx

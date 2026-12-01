@@ -265,6 +265,7 @@ try:
     mw.resize(1200, 820); mw.show(); spin(0.3)
     mw.open_folder(str(root)); spin(0.8)
     mw.open_pdfs([str(doc_path)]); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mv = mw.main_view
     chk(str(mv.current_file()) == str(doc_path), "D0 문서를 열었다")
     labels = []
@@ -433,6 +434,7 @@ try:
     here = root / "우클릭.pdf"
     shutil.copy(src, here)
     mw.open_pdfs([str(here)]); spin(0.8)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mv = mw.main_view
     mv.go_to_page(0); spin(0.3)
     z = mv._zoom or 1.0
@@ -639,6 +641,7 @@ try:
     mp = root / "여러쪽.pdf"
     shutil.copy(three, mp)
     mw.open_pdfs([str(mp)]); spin(0.8)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mv = mw.main_view; mv.go_to_page(0); spin(0.3)
 
     class _MultiDlg(_RealSign):
@@ -719,6 +722,7 @@ try:
     fd_path = root / "빈칸.pdf"
     shutil.copy(blank, fd_path)
     mw.open_pdfs([str(fd_path)]); spin(0.8)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mv = mw.main_view; mv.go_to_page(0); spin(0.3)
     labels = []
     for act in mw.menuBar().actions():
@@ -763,6 +767,7 @@ try:
     sc.add_empty_field(str(blank), str(_t1), page_index=0, box_pdf=(50, 600, 250, 660), name="갑")
     sc.add_empty_field(str(_t1), str(two_f), page_index=0, box_pdf=(300, 600, 500, 660), name="을")
     mw.open_pdfs([str(two_f)]); spin(0.8)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mv = mw.main_view; mv.go_to_page(0); spin(0.3)
     _d = fitz.open(str(two_f)); f_eul = next(f for f in sc.empty_fields(_d) if f.name == "을"); _d.close()
     picked["text"] = "새 자리 끌기"
@@ -780,6 +785,7 @@ try:
     cert_f = root / "인증빈칸.pdf"
     shutil.copy(e2, cert_f)
     mw.open_pdfs([str(cert_f)]); spin(0.8)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     seen_buttons.clear()
     picked["text"] = "취소"
     mw.action_sign_pdf(); spin(0.2)
@@ -814,6 +820,7 @@ try:
     lk = root / "잠금칸.pdf"
     shutil.copy(blank, lk)
     mw.open_pdfs([str(lk)]); spin(0.8)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mv = mw.main_view; mv.go_to_page(0); spin(0.3)
     mw.action_sign_field()
     z = mv._zoom or 1.0
@@ -969,6 +976,7 @@ try:
     ws_doc = root / "저장소서명.pdf"
     shutil.copy(blank, ws_doc)
     mw.open_pdfs([str(ws_doc)]); spin(0.8)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mv = mw.main_view; mv.go_to_page(0); spin(0.3)
 
     class _WinDlg(_RealSign):

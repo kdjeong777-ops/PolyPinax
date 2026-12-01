@@ -195,6 +195,7 @@ try:
     mw.open_folder(folder)
     pump(lambda: sum(1 for _ in bt._iter_file_nodes()) == 1)
     mw.open_pdf(pe); pump()
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     bt.btn_edit.setChecked(True); pump()
     m2 = mw.main_view
     QTest.mouseClick(m2._check_btn, Qt.MouseButton.LeftButton); pump()

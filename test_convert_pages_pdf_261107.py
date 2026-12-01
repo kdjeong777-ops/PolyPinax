@@ -74,6 +74,7 @@ try:
     mw.resize(1200, 820); mw.show(); spin(0.3)
     mw.open_folder(str(root)); spin(0.5)
     mw.open_pdfs([str(src)]); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mw._rotate_pages([2], +90); spin(0.8)                     # 3쪽 저장 전 회전
     ms = mw._ensure_page_meta_store()
     ms.set_drawings(str(src), 4, [dict(RED)])                 # 5쪽 꾸밈(고른 쪽)
@@ -99,6 +100,7 @@ try:
         (b for b in self.buttons() if "되돌리기" in b.text()), None)), 0)[1]
     QMessageBox.clickedButton = lambda self: getattr(self, "_pick", None)
     got = mw.action_pages_to_pdf(str(src), [4, 2, 6, 2]); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     chk(got and Path(got) == out and out.exists(), "준비 — 새 PDF 를 만들었다", str(got))
     if out.exists():
         with fitz.open(str(out)) as o:

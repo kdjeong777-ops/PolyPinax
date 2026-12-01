@@ -110,6 +110,7 @@ try:
     sc.add_empty_field(str(src), str(tmp_ef), page_index=1, box_pdf=(72, 600, 272, 660), name="승인자")
     shutil.move(str(tmp_ef), str(src))
     mw.open_pdfs([str(src)]); spin(1.0)
+    chk(_TFX.wait_main_open(mw, 30), "준비 — 본문 열기 끝(B)")   # 261201-24: 처음 보는 PDF 는 데운 뒤 연다(응답성 SOT §4.9) — 고정 1초로는 바쁜 기계에서 모자람
     mw._rotate_pages([0], +90); spin(0.8)                  # 저장 전 회전 → 보이는 합 180
     ms = mw._ensure_page_meta_store()
     ms.set_drawings(str(src), 0, [dict(RED)]); ms.save()
@@ -186,6 +187,7 @@ try:
     d.set_metadata({"keywords": "Author1; 저자키워드"})          # 원래(저자) 키워드 — 지켜야 한다(261011-5)
     d.save(str(dsrc)); d.close()
     mw.open_pdfs([str(dsrc)]); spin(1.0)
+    chk(_TFX.wait_main_open(mw, 30), "준비 — 본문 열기 끝(D)")   # 261201-24
     TB = {"text_box": True, "rect": [0.1, 0.6, 0.8, 0.66], "text": "LAYERONLYWORD", "size_pt": 14}
     ms.set_drawings(str(dsrc), 0, [dict(RED), TB]); ms.set_drawings(str(dsrc), 1, [dict(RED)]); ms.save()
     hs = mw._ensure_hyperlink_store()

@@ -104,6 +104,7 @@ try:
 
     def decorate_and_save(path):
         mw._on_bookmark_activated(str(path), 0); spin(1.0)
+        __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
         mv = mw.main_view
         mv.go_to_page(0); spin(0.3)
         mv._page_strokes = [dict(DECO)]
@@ -129,6 +130,7 @@ try:
 
     # R2 — 원본이 다른 프로그램에 잠겨 있으면 새 이름으로 빠진다 → 그 파일에서도 꾸밈이 보여야 한다
     mw._on_bookmark_activated(str(m3), 0); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mv = mw.main_view
     mv.go_to_page(0); spin(0.3)
     mv._page_strokes = [dict(DECO)]

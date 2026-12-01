@@ -83,6 +83,7 @@ try:
     mw._study_get_tts = lambda: tts
     mw._maybe_offer_ocr = lambda *a, **k: False
     mw._load_main(HistoryItem(src, 0, "", "bookmark")); QTest.qWait(800)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     m = mw.main_view
     ra = mw.read_aloud
     btn = mw.btn_read

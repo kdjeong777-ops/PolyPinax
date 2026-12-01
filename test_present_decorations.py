@@ -50,6 +50,7 @@ try:
     from viewer.app import MainWindow
     mw = MainWindow(); mw._skip_save_on_close = True
     mw.open_pdf(pdf); pump(0.8)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     try:
         mw.bookmark_tree.set_edit_mode(False)
     except Exception:

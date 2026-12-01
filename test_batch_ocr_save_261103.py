@@ -73,6 +73,7 @@ mw = MainWindow(); mw.show(); app.processEvents()
 bt = mw.bookmark_tree
 bt.load_pdf_files([str(other)]); app.processEvents()          # 책갈피창 목록에는 다른 파일만
 mw._load_main(HistoryItem(str(pdf), 0, "", "bookmark")); app.processEvents(); QTest.qWait(300)
+__import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
 chk(mw.main_view.current_file() and Path(mw.main_view.current_file()).name == "doc.pdf"
     and bt._file_node_for_path(str(pdf)) is None, "준비: 본문에 doc.pdf, 책갈피창 목록에는 없음")
 

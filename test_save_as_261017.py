@@ -72,6 +72,7 @@ try:
 
     # A — 쪽 편집 + 다른 이름으로 저장
     mw._on_bookmark_activated(str(a), 0); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     pt = mw.page_thumbs
     pt.list.clearSelection(); pt.list.item(1).setSelected(True); pt._delete_selected(); spin(0.3)
     h_a = sha(a)
@@ -83,6 +84,7 @@ try:
 
     # B — 꾸밈만 + 다른 이름으로 저장
     mw._on_bookmark_activated(str(b), 0); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mv = mw.main_view
     mv.go_to_page(0); spin(0.3)
     mv._page_strokes = [{"text_box": True, "rect": [0.1, 0.1, 0.4, 0.16], "text": "DECO", "size_pt": 12}]

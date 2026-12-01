@@ -85,6 +85,7 @@ try:
     mw = MainWindow(); mw.resize(1300, 850); mw.show(); app.processEvents()
     mw.open_folder(root); spin(15)
     mw._load_main(HistoryItem(str(src), 0, "", "bookmark")); spin(10)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
 
     # 진행 창 글을 20ms 마다 받아 적고, 조건이 되면 진행 창의 [취소] 단추를 누른다
     shot = {"labels": [], "cancel_when": None, "widths": []}
@@ -308,6 +309,7 @@ try:
         mw.act_export.trigger()                                    # 그 사이 또 '변환...'(창이 풀려 있었다면 사용자가 누를 수 있었다)
         QTimer.singleShot(30, lambda: fst.update(status=mw.status.currentMessage()))   # 안내는 부르는 쪽 글 다음 틱에
     mw._load_main(HistoryItem(str(src), 0, "", "bookmark")); spin(5)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     fp = QTimer(); fp.setInterval(20); fp.timeout.connect(f_poll); fp.start()
     want["range"] = None
     resF = mw._run_merge_job(slow_stop_job, "변환"); spin(5)

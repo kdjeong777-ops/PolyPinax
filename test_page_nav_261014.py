@@ -67,6 +67,7 @@ try:
     mw = MainWindow(); mw.resize(1300, 900); mw.show(); app.processEvents()
     mw.open_folder(root); spin(15)
     mw._load_main(HistoryItem(str(src), 0, "", "bookmark")); spin(10)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     if not mw._in_edit():
         mw.bookmark_tree.btn_edit.setChecked(True); spin(4)
     pt, L, mv = mw.page_thumbs, mw.page_thumbs.list, mw.main_view

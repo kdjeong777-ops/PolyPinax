@@ -219,6 +219,7 @@ try:
         return tp.rows()
 
     mw._load_main(HistoryItem(str(s4), 0, "", "bookmark")); app.processEvents()
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mw._vm_text(); app.processEvents()
     if mw._in_edit():
         mw.bookmark_tree.btn_edit.setChecked(False); app.processEvents()

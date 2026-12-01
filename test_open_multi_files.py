@@ -87,6 +87,7 @@ try:
     msgs = []
     QMessageBox.information = staticmethod(lambda *a, **k: msgs.append(a[2]))
     mw.open_pdfs([C, A, B, C, root / "없음.pdf"]); spin(10)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     chk(bt._is_file_mode() and tops() == ["A", "B", "C"],
         "A 여러 파일을 **파일 모드** 한 목록에 — **파일명 순**·중복·없는 파일 제외", str(tops()))
     chk(Path(mw.main_view.current_file()).name == "A.pdf", "A 이름 순 첫 파일을 본문에 연다")
@@ -106,12 +107,14 @@ try:
     chk(not bt._is_file_mode() and Path(bt._root_dir).name == "y", "A '폴더 모드로' 는 **선택된 파일**의 폴더",
         str(bt._root_dir))
     mw.open_pdf(B); spin(8)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     bt._single_file = A                            # 파일 모드로 연 파일과 선택이 다를 때(하나뿐이어도)
     bt._toggle_view_mode(); spin(15)
     chk(Path(bt._root_dir).name == "y", "A 파일 하나여도 **선택된 파일** 기준(종전: 파일 모드로 연 파일)",
         str(bt._root_dir))
 
     mw.open_pdf(A); spin(8)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     chk(bt._is_file_mode() and tops() == ["A"] and "단일 파일" in bt.count_text(), "A 하나만 열면 종전과 같다")
 
     def mime(*paths):

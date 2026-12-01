@@ -88,6 +88,7 @@ try:
     def prepare(key):
         p = files[key]
         mw._on_bookmark_activated(str(p), 0); spin(1.0)
+        __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
         mv = mw.main_view
         mv.go_to_page(0); spin(0.2)
         mv._page_strokes = [dict(DECO)]

@@ -107,6 +107,7 @@ try:
     mw.resize(1200, 900); mw.show(); spin(0.3)
     mw.open_folder(str(src)); spin(0.8)
     mw.open_pdfs([str(doc_path)]); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mv = mw.main_view
     mv.go_to_page(0); spin(0.3)
 
@@ -289,6 +290,7 @@ try:
 
     # T6 — 서명 편집 → 원본에 자리 되살림 → 옮겨 다시 확정 → [바꾸기]
     mw.action_sign_edit(); spin(1.0)
+    __import__("test_fixtures").wait_main_open(); spin(0.3)   # 261201-27: 서명 편집이 연 원본·바탕 파일은 처음 보는 PDF — 데운 뒤 열고 자리를 되살린다(검사 작성 SOT §14.7.2 의 28)
     chk(str(mw.main_view.current_file()) == str(doc_path) and len(sdr.drafts(doc_path)) == 3
         and sdr.out_of(doc_path) == str(out), "T6a 서명 편집 → 기록의 원본을 열고 자리 셋을 되살림",
         str((mw.main_view.current_file(), len(sdr.drafts(doc_path)))))
@@ -312,7 +314,9 @@ try:
     cp = src / "사본.pdf"
     shutil.copy(out, cp)
     mw.open_pdfs([str(cp)]); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mw.action_sign_edit(); spin(1.0)
+    __import__("test_fixtures").wait_main_open(); spin(0.3)   # 261201-27: 서명 편집이 연 원본·바탕 파일은 처음 보는 PDF — 데운 뒤 열고 자리를 되살린다(검사 작성 SOT §14.7.2 의 28)
     base = src / "사본_서명전.pdf"
     chk(base.exists() and str(mw.main_view.current_file()) == str(base) and len(sdr.drafts(base)) == 2
         and sdr.out_of(base) == str(cp), "T7a 기록 없음 → 바탕 '사본_서명전.pdf'(앞 판까지 자름)·전자서명 자리 둘",
@@ -327,6 +331,7 @@ try:
     two = src / "둘.pdf"
     sc.sign_pdf(str(out), str(two), pfx2, PW, page_index=2, box_pdf=(50, 50, 200, 100), appearance=sc.Appearance(font_path=sc.default_font()))
     mw.open_pdfs([str(two)]); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     infos.clear()
     mw.action_sign_edit(); spin(0.5)
     chk(any("다른 사람" in str(t) for t in infos) and str(mw.main_view.current_file()) == str(two),
@@ -425,6 +430,7 @@ try:
     plain = src / "옵션.pdf"
     shutil.copy(doc_path, plain)
     mw.open_pdfs([str(plain)]); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     mv = mw.main_view
     mv.go_to_page(0); spin(0.3)
     _Unlock.mode, _Unlock.pw = "password", PW

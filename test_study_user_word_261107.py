@@ -84,6 +84,7 @@ try:
     from viewer.history import HistoryItem
     mw = MainWindow(); mw.resize(1600, 1000); mw.show(); pump(0.3)
     mw._load_main(HistoryItem(src, 0, "", "bookmark")); pump(0.8)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     m = mw.main_view
     m._load_page_words()
     words = m._page_words or []

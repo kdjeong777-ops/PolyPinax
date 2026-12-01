@@ -34,6 +34,9 @@ mw = MainWindow(); mw.resize(1100, 800); mw.show(); app.processEvents()
 mw.open_folder(tmp); app.processEvents()
 files = mw.bookmark_tree.ordered_pdf_files()
 mw._on_bookmark_activated(files[0], 0); app.processEvents()
+# 261201-24: 처음 보는 PDF 는 배경에서 데운 뒤 연다(응답성 SOT §4.9) — 열기 전에 붙이면 _doc 가 없어 IndexError(병렬 묶음 흔들림)
+import test_fixtures as _fx_open
+chk(_fx_open.wait_main_open(mw), "준비 — 본문 열기 끝")
 mv = mw._mv[0]
 mv.set_image_edit(True); app.processEvents()
 pr = mv._page_view_rect()
@@ -74,7 +77,7 @@ chk(idx2 == 0 and h2 == "tl", "좌상단=리사이즈 핸들", f"h={h2}")
 
 # 6) 영속(page_meta 저장/로드)
 mw._on_bookmark_activated(files[0], 0)   # 같은 파일 재로드(go_to_page 경유)
-app.processEvents()
+app.processEvents(); _fx_open.wait_main_open(mw)   # 261201-24
 # 페이지 0 재로드 시 이미지 1개 복원
 imgs = mw._images_for(str(files[0]), 0)
 chk(len(imgs) == 1 and imgs[0].get("shape") == "circle" and "data" in imgs[0],

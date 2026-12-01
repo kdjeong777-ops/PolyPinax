@@ -138,6 +138,7 @@ try:
     on_main.clear()
     t = time.perf_counter()
     mw._load_main(HistoryItem(src, 1, "", "bookmark")); app.processEvents()
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     dt = time.perf_counter() - t
     chk(not mw.study_panel.isVisible(), "A0 단어장 창이 숨어 있다")
     chk(not on_main, "A1 숨은 창이면 열 때 메인에서 사전 전체(all_terms)·NLTK 를 읽지 않는다", str(on_main))
@@ -160,6 +161,7 @@ try:
     mw._spot_terms_cache = None
     on_main.clear()
     mw._load_main(HistoryItem(other, 1, "", "bookmark")); app.processEvents()
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     chk(not on_main, "B1 보이는 창이어도 열 때 메인에서 사전 전체를 읽지 않는다", str(on_main))
     chk("asphalt" in {lm for lm, _l in mw.study_panel.shown_lemmas()}, "B2 단어장 목록은 바로 그린다")
     ok = wait_until(lambda: "asphalt layer" in {lm for lm, _l in mw.study_panel.shown_lemmas()})

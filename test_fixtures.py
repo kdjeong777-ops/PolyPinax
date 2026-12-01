@@ -370,17 +370,32 @@ def toc_entries():
     return list(_TOC)
 
 
-def wait_main_open(mw, timeout: float = 10.0) -> bool:
+def wait_main_open(mw=None, timeout: float = 10.0) -> bool:
     """261108-22(응답성 SOT §4.9): 처음 보는 PDF 의 본문 열기는 배경에서 데운 뒤 일어난다 — 끝날 때까지 이벤트를 돌린다.
-    `open_pdf`·`_load_main` 바로 뒤에 본문을 보는 검사가 부른다(실제 길 그대로, 기다리기만). 다 열렸으면 True."""
+    `open_pdf`·`_load_main` 바로 뒤에 본문을 보는 검사가 부른다(실제 길 그대로, 기다리기만). 다 열렸으면 True.
+    261201-27: `mw` 를 주지 않으면 떠 있는 메인 창 모두를 기다린다(검사 작성 SOT §14.7.2 의 28)."""
     import time
     from PyQt6.QtWidgets import QApplication
+
+    def _wins():
+        if mw is not None:
+            return [mw]
+        return [w for w in QApplication.topLevelWidgets() if callable(getattr(w, "_main_opening", None))]
+
+    def _busy():
+        for w in _wins():
+            try:
+                if w._main_opening():
+                    return True
+            except RuntimeError:                      # 지워진 창
+                pass
+        return False
     t0 = time.perf_counter()
-    while mw._main_opening() and time.perf_counter() - t0 < timeout:
+    while _busy() and time.perf_counter() - t0 < timeout:
         QApplication.processEvents()
         time.sleep(0.01)
     QApplication.processEvents()
-    return not mw._main_opening()
+    return not _busy()
 
 
 def wait_thumbs(pt, timeout: float = 10.0) -> bool:

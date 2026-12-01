@@ -197,6 +197,61 @@ chk(not (_no_guard - MODAL_KNOWN), "§14.7.2-6 메인 창을 띄우는 새 검�
     str(sorted(_no_guard - MODAL_KNOWN)))
 chk(not (MODAL_KNOWN - _no_guard), "§14.7.2-6 modal_guard 로 옮긴(또는 없앤) 파일은 MODAL_KNOWN 에서 뺀다",
     str(sorted(MODAL_KNOWN - _no_guard)))
+# 261201-27(§14.7.2 의 28): 메인 창으로 본문에 PDF 를 여는 검사는 `test_fixtures.wait_main_open()` 으로 기다린다 — 처음 보는 PDF 는
+#   배경에서 데운 뒤 열려(응답성 SOT §4.9) 고정 `spin`·`processEvents` 로는 바쁜 기계에서 본문이 비어 있었다(병렬 흔들림).
+#   아래는 그 전부터 있던 것 — 늦춘 데우기(`POLYPDF_CHK_SLOW_WARM=1.5`)에서도 통과한 것만 남겼다. **줄기만 한다**:
+#   새 파일은 여기에 더하지 않고 `wait_main_open` 을 쓴다. 옮긴 파일은 여기서 뺀다.
+COLDOPEN_KNOWN = {
+    "test_bm_depth_261116.py", "test_bm_keymove_limit_261116.py", "test_bookmark_save_xref.py",
+    "test_boundary_e2e.py", "test_clipboard_formats_261112.py", "test_close_edit_confirm.py",
+    "test_ctx_menu_order.py", "test_deco_copy_paste.py", "test_deco_drag_axis_261112.py",
+    "test_deco_menu_dblclick_261116.py", "test_deco_textbox_one_box_261112.py", "test_design_fit_combo_261031.py",
+    "test_design_key_tips_261201.py", "test_design_menu_keys_261107.py", "test_design_menu_std_keys_261201.py",
+    "test_design_thumbs_top_261108.py", "test_doc_info_line_261107.py", "test_draw_paint.py", "test_draw_unify.py",
+    "test_edit_undo.py", "test_edit_undo2.py", "test_image_geom.py", "test_image_tools.py",
+    "test_img2pdf_photo_261111.py", "test_input_pdf_link_click_261116.py", "test_input_shortcut_swap_261128.py",
+    "test_main_draw_v2.py", "test_merge_title_261117.py", "test_new_window_261128.py",
+    "test_ocr_layer_check_261107.py", "test_ocr_layer_save_261107.py", "test_page_crop.py",
+    "test_page_edit_info_261107.py", "test_page_edit_save_bg.py", "test_page_rotate_save.py", "test_page_split.py",
+    "test_panel_input_261014.py", "test_pdf_backup_261107.py", "test_pdf_delete_fail_261117.py", "test_pen45.py",
+    "test_perf_deco_drag_261201.py", "test_perf_lite_flip.py", "test_perf_main_disk_write_261201.py",
+    "test_perf_mem_menu_261130.py", "test_perf_print_pdf_bg_261201.py", "test_perf_ribbon_fit_261201.py",
+    "test_perf_study_reads.py", "test_perf_tiled_page_261114.py", "test_photo_address_261111.py",
+    "test_photo_anim_261104.py", "test_photo_batch_261104.py", "test_photo_convert_261104.py",
+    "test_photo_convert_fmt_261107.py", "test_photo_crop_261105.py", "test_photo_crop_nav_261106.py",
+    "test_photo_crop_open_fast_261106.py", "test_photo_dates_261104.py", "test_photo_delete_261104.py",
+    "test_photo_delete_fail_261117.py", "test_photo_device_261104.py", "test_photo_dnd_vp_261104.py",
+    "test_photo_exif_display_261111.py", "test_photo_export_261104.py", "test_photo_fav_text_261116.py",
+    "test_photo_flat_exif_261111.py", "test_photo_handcheck_261104.py", "test_photo_image_tune_261112.py",
+    "test_photo_info_261104.py", "test_photo_label_style_261104.py", "test_photo_main_fs_261106.py",
+    "test_photo_map_261104.py", "test_photo_menu_single_261115.py", "test_photo_menus_261104.py",
+    "test_photo_mix_deco_261116.py", "test_photo_mix_lock_261116.py", "test_photo_mode_extras_261104.py",
+    "test_photo_mode_folder_261105.py", "test_photo_names_261104.py", "test_photo_ocr_261104.py",
+    "test_photo_ocr_many_261107.py", "test_photo_orient_save_261104.py", "test_photo_pair_261104.py",
+    "test_photo_share_261104.py", "test_photo_slideshow_261104.py", "test_photo_split_kind_261116.py",
+    "test_photo_split_return_261116.py", "test_photo_startup_261104.py", "test_photo_sync_261104.py",
+    "test_photo_text_select_261104.py", "test_photo_transfer_261105.py", "test_photo_view_261104.py",
+    "test_photo_warp_261106.py", "test_photo_warp_batch_261106.py", "test_photo_watch_261104.py",
+    "test_photo_xfer_carry_261201.py", "test_photo_zip_261104.py", "test_photo_zip_title_261104.py",
+    "test_present_backzone_261025.py", "test_recent_files.py", "test_review_fixes_261024.py", "test_revise_bm4.py",
+    "test_revise_bm4c.py", "test_save_as_pick_261031.py", "test_save_bg_open_261102.py", "test_security_resign.py",
+    "test_shortcut_keys_261107.py", "test_shortcuts_chrome_261021.py", "test_shot_clipboard_copy_261024.py",
+    "test_shot_list_bm_261115.py", "test_shot_pane_keep_261115.py", "test_shot_split_261112.py",
+    "test_shot_step_261115.py", "test_study_hover_tip_261107.py", "test_study_speak_click_261107.py",
+    "test_tag_filter_count_261107.py", "test_thumb_blank_page_261021.py", "test_thumb_drag_copy.py",
+    "test_thumb_drag_real_261016.py", "test_thumb_menu_261016.py", "test_thumbs_rerender.py",
+    "test_toc_link_move_261116.py", "test_toc_page_261116.py", "test_toc_page_move_261116.py",
+    "test_tool_cancel_jobs_bar_261106.py", "test_tree_print_261105.py", "test_tree_rotate_file_261107.py",
+    "test_two_page_staged_toc_261024.py", "test_zip_unpack_261106.py",
+}
+_OPEN_MAIN = re.compile(r"\.(open_pdfs?|_on_bookmark_activated(_right)?|_load_main)\(")
+_no_wait = {p.name for p in tests
+            if re.search(r"\bMainWindow\(", strip_comments(read(p))) and _OPEN_MAIN.search(strip_comments(read(p)))
+            and not re.search(r"wait_main_open|_main_opening|is_warm", strip_comments(read(p)))}
+chk(not (_no_wait - COLDOPEN_KNOWN), "§14.7.2-28 본문에 PDF 를 여는 새 검사는 wait_main_open 으로 열기를 기다린다",
+    str(sorted(_no_wait - COLDOPEN_KNOWN)))
+chk(not (COLDOPEN_KNOWN - _no_wait), "§14.7.2-28 wait_main_open 으로 옮긴(또는 없앤) 파일은 COLDOPEN_KNOWN 에서 뺀다",
+    str(sorted(COLDOPEN_KNOWN - _no_wait)))
 # 261025-9 보완(마스터 §14.7.2 의 21): `scripts/*.py` 가 한글·'—' 를 찍으면 시작에 `sys.stdout.reconfigure(encoding="utf-8")` —
 #   Windows 콘솔은 cp949 라 '—'(U+2014) 같은 글자에서 UnicodeEncodeError 로 멈춘다(`sot_row.py --dry-run`). stderr 로 한글을 내면
 #   (`SystemExit("…")`·`file=sys.stderr`) `sys.stderr.reconfigure` 도. 아래는 그 전부터 있던 것 — **줄기만 한다**.

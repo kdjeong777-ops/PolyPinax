@@ -77,12 +77,14 @@ try:
     mv = mw.main_view
     mv._fit_mode = mv.FIT_PAGE
     mw._on_bookmark_activated(a_path, 0); pump(timeout=1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
 
     # D 준비 — 회전 0 판에 선 하나
     _st = mw._ensure_page_meta_store()                     # 저장된 꾸밈(편집 저장 대기 없이)
     _st.set_drawings(a_path, 0, [{"points": [[0.1, 0.1], [0.9, 0.1]], "pen": 0, "width": 3}])
     _st.save()
     mw._on_bookmark_activated(a_path, 0); pump(timeout=0.5)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     chk(len(mv._page_strokes) == 1, "D 준비 — 회전 0 에서 선 1개가 보인다")
 
     # A
@@ -121,8 +123,10 @@ try:
 
     # C
     mw._on_bookmark_activated(str(tmp / "b 초록.jpg"), 0); pump(timeout=0.5)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     chk(mv._draw_bar.isEnabled(), "D 다른 사진에서도 꾸미기 줄이 켜져 있다")
     mw._on_bookmark_activated(a_path, 0); pump(timeout=0.5)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     chk(tuple(map(round, mv._doc.doc[0].rect[2:])) == (400, 800), "C 다른 사진을 갔다 와도 회전 그대로")
     mw._photo_rotate(absolute=0)
     # 261113-7(검사 작성 SOT §14.7.6): 고정 0.5초 대신 조건을 기다린다 — 병렬 전체 검사에서 0.5초 안에 끝나지 않아 흔들렸다
@@ -132,6 +136,7 @@ try:
 
     # F
     mw._on_bookmark_activated(a_path, 0); pump(timeout=0.5)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     seen = []
     orig_menu = mw._photo_context_menu
     mw._photo_context_menu = lambda gp: seen.append(gp)
@@ -153,6 +158,7 @@ try:
     mw._set_photo_mode(False); pump()
     pdf = str(tmp / "c 문서.pdf")
     mw._on_bookmark_activated(pdf, 1); pump(timeout=1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     QTest.keyClick(mw, Qt.Key.Key_BracketRight, Qt.KeyboardModifier.ControlModifier); pump(timeout=1.0)
     st = mw._ensure_page_meta_store()
     chk(st.rotations(pdf) == {1: 90}, "E PDF 에서는 지금 쪽(2쪽) 회전 — 쪽 메뉴와 같은 길", str(st.rotations(pdf)))

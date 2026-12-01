@@ -148,6 +148,7 @@ import shutil
 shutil.copy(txt, pdf)
 mw.bookmark_tree.load_pdf_files([str(pdf)]); app.processEvents()
 mw._load_main(HistoryItem(str(pdf), 2, "", "bookmark")); app.processEvents(); QTest.qWait(100)
+__import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
 chk(mw.main_view.current_file() and Path(mw.main_view.current_file()).name == "doc.pdf", "준비: 본문에 doc.pdf")
 
 # A. F2

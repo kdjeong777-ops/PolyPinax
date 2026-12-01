@@ -121,6 +121,7 @@ try:
 
     def open_and_edit():
         mw._load_main(HistoryItem(str(src), 0, "", "bookmark")); spin(15)
+        __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
         if not mw._in_edit():
             bt.btn_edit.setChecked(True); spin(5)
         pt.list.clearSelection(); pt.list.item(1).setSelected(True); pt._delete_selected()
@@ -157,6 +158,7 @@ try:
     src_b = root / "SLOW.pdf"
     mw.open_folder(root); spin(20)
     mw._load_main(HistoryItem(str(src_b), 0, "", "bookmark")); spin(10)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     if not mw._in_edit():
         bt.btn_edit.setChecked(True); spin(4)
     pt.list.clearSelection(); pt.list.item(1).setSelected(True); pt._delete_selected()

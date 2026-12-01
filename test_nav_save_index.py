@@ -48,6 +48,7 @@ pt = mw.page_thumbs; mv = mw.main_view
 
 # ── ① 이전 파일로 넘어가면 본문=마지막 쪽 + 썸네일도 마지막 쪽 선택 ────────
 mw._load_main(HistoryItem(str(root / "b.pdf"), 0, "", "bookmark")); app.processEvents(); QTest.qWait(150)
+__import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
 pt.list.setFocus(); pt.list.setCurrentRow(0); app.processEvents()
 QTest.keyClick(pt.list, Qt.Key.Key_Up); app.processEvents(); QTest.qWait(300); app.processEvents()
 chk(Path(mv.current_file()).name == "a.pdf" and mv.current_page() == 4,
@@ -59,6 +60,7 @@ chk(Path(mv.current_file()).name == "b.pdf" and mv.current_page() == 0 and pt.li
 
 # ── ② 편집모드: ↑/↓ 는 탐색, Alt+↑/↓ 만 페이지 순서 이동 ────────────────────
 mw._load_main(HistoryItem(str(root / "a.pdf"), 0, "", "bookmark")); app.processEvents(); QTest.qWait(150)
+__import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
 bt.btn_edit.setChecked(True); app.processEvents()
 pt.list.setFocus(); pt.list.setCurrentRow(1); app.processEvents()
 seq0 = pt.current_page_sequence()
@@ -74,13 +76,16 @@ chk(pt.is_page_dirty(), "② 재배열 후 페이지 편집 dirty")
 asked = []
 mw._confirm_edit_save = lambda switching=False: (asked.append(switching), "cancel")[1]
 mw._load_main(HistoryItem(str(root / "b.pdf"), 0, "", "bookmark")); app.processEvents()
+__import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
 chk(asked == [True] and Path(mv.current_file()).name == "a.pdf",
     "③ 페이지 편집 미저장 + 다른 파일 → 확인창, '계속 편집'이면 이동 취소", f"{asked}")
 # 되돌리기 → 썸네일 원상복구 후 이동
 asked.clear(); mw._confirm_edit_save = lambda switching=False: "discard"
 mw._load_main(HistoryItem(str(root / "b.pdf"), 0, "", "bookmark")); app.processEvents(); QTest.qWait(150)
+__import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
 chk(Path(mv.current_file()).name == "b.pdf", "③ '되돌리기' → 편집 버리고 이동")
 mw._load_main(HistoryItem(str(root / "a.pdf"), 0, "", "bookmark")); app.processEvents(); QTest.qWait(150)
+__import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
 chk(pt.current_page_sequence() == [0, 1, 2, 3, 4] and not pt.is_page_dirty(),
     "③ 되돌린 파일을 다시 열면 원래 순서(디스크 상태)", f"{pt.current_page_sequence()}")
 # 저장 → 현재 파일 기준으로 저장되는지(트리 선택은 새 파일이어도)
@@ -94,6 +99,7 @@ bt.tree.clearSelection()
 for node in bt._iter_file_nodes():                 # 트리 선택을 '새 파일'로 옮겨 둔다(실사용 순서)
     if node.text(0) == "b": bt.tree.setCurrentItem(node)
 mw._load_main(HistoryItem(str(root / "b.pdf"), 0, "", "bookmark")); app.processEvents()
+__import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
 chk(saved == ["a.pdf"], "③ '저장' → 트리 선택(b)이 아니라 **편집한 현재 파일(a)** 에 저장", f"{saved}")
 bt.btn_edit.setChecked(False); app.processEvents()
 

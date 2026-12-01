@@ -103,6 +103,7 @@ try:
     mw._maybe_online_enrich = lambda *a, **k: None
     mw._enrich_rows_with_dict = lambda rows: rows     # 기본 사전이 '전문용어' 로 바꾸지 않게 — 종류는 대역이 정한다
     mw._load_main(HistoryItem(src, 0, "", "bookmark")); wait()
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     m = mw.main_view
     tabs = mw.search_tabs
     mw.right_panel.setVisible(True); tabs.setVisible(True); wait()   # 오른쪽 창 열기(시험 프로필은 닫혀 시작)
@@ -198,6 +199,7 @@ try:
     chk(len(marks(m)) == 3, "G2a 그 쪽으로 다시 고치면 다시 긋는다")
     mw._study_get_store = lambda: FakeStore([[], []])    # 다른 파일의 같은 쪽 — 단어장 단어 없음
     mw._load_main(HistoryItem(other, 1, "", "bookmark")); wait()
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     m._render_current(); app.processEvents()
     chk(not marks(m), "G2 다른 파일로 바뀌면 앞 파일 밑줄을 다시 렌더해도 긋지 않는다")
 
@@ -207,6 +209,7 @@ try:
     mw._study_get_store = lambda: bigstore
     LEMMAS |= {"w%d" % i for i in range(0, 900, 3)}
     mw._load_main(HistoryItem(src, 0, "", "bookmark")); wait()
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     t = time.perf_counter()
     mw._refresh_study_panel(0); app.processEvents()
     dt = time.perf_counter() - t

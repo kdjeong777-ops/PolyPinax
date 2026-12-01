@@ -68,6 +68,7 @@ try:
     mw.open_folder(tmp)
     pump(lambda: sum(1 for _ in bt._iter_file_nodes()) >= 1)
     mw._load_main(HistoryItem(str(pdf), 1, "", "bookmark")); pump(timeout=0.5)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     chk(mv.current_file() and mv.current_file().endswith("보고서.pdf") and mv.current_page() == 1, "준비 — PDF 2쪽")
 
     gap, last = [0.0], [time.perf_counter()]
@@ -84,6 +85,7 @@ try:
     # 사진 보기
     pump(lambda: sum(1 for _ in bt._iter_file_nodes()) >= 1)
     mw._on_bookmark_activated(str(a), 0); pump(timeout=0.8)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     chk(mv.current_file() and mv.current_file().endswith("가 사진.jpg"), "사진을 연다")
 
     # B

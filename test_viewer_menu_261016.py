@@ -80,6 +80,7 @@ try:
     mw.resize(1300, 900); mw.show(); spin(0.3)
     mw.open_folder(str(folder)); spin(0.8)
     mw._on_bookmark_activated(str(a), 0); spin(1.0)
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     QMessageBox.question = staticmethod(lambda *a_, **k: QMessageBox.StandardButton.Yes)
     QMessageBox.information = staticmethod(lambda *a_, **k: None)
     mw._confirm_edit_save = lambda *a_, **k: "discard"
@@ -229,6 +230,7 @@ try:
     from viewer.history import HistoryItem
     mw._set_active_pane(1); spin(0.3)
     mw._load_main(HistoryItem(str(b), 2, "", "bookmark")); spin(1.2)      # 2창 → b.pdf 3쪽
+    __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     chk(Path(str(mw._mv[1].current_file())).name == "b.pdf" and mw._mv[1].current_page() == 2, "H0 2창 = b.pdf 3쪽")
     seen.clear()
     mw._on_viewer_context_menu(g); spin(0.1)

@@ -1776,7 +1776,6 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self.toolbar_search = QLineEdit()
         self.toolbar_search.setPlaceholderText(tr("검색"))
         self.toolbar_search.setClearButtonEnabled(True)
-        self.toolbar_search.setFixedWidth(220)
         self.toolbar_search.setObjectName("toolbarSearch")
         from viewer.widgets.icons import themed_icon as _themed_icon
         self._search_lead_action = self.toolbar_search.addAction(
@@ -1870,7 +1869,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             for a in m.actions():
                 if cmd_id(a):
                     ids.append(cmd_id(a))
-                if a.menu() is not None:         # 261025-1: 하위 묶음 안의 명령(도구 `설치·설정` 의 셋)도
+                if a.menu() is not None:         # 261025-1: 하위 묶음 안의 명령(도구 `설치·설정` 의 넷)도
                     ids += [cmd_id(b) for b in a.menu().actions() if cmd_id(b)]
             if ids:
                 cat.append((m.title(), ids))
@@ -1941,7 +1940,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._sync_right_layout()
 
     def _action_ocr_read(self, _checked=False, preset=None):
-        """260910(사용자 지시): 도구 패널의 [OCR] — 텍스트 창을 켜고 그 대화상자를 연다.
+        """260910(사용자 지시): `모음`·도구 탭의 `OCR`(종전 도구 패널의 [OCR]) — 텍스트 창을 켜고 그 대화상자를 연다.
 
         읽은 결과를 보여 줄 곳이 텍스트 창이므로, 창을 먼저 켜고 부른다.
         범위·언어·워터마크는 그 대화상자가 정한다(텍스트 창 SOT §3.1.2).
@@ -8031,19 +8030,20 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
     def _on_index_finished(self):
         self._index_recovering = False
-        if getattr(self, "_index_user_stopped", False):
-            # 261105-25(응답성 SOT §4.6): 사용자가 중단 — '완료' 라 하지 않고, 이어지는 태그 계산도 걸지 않는다
-            self._index_user_stopped = False
-            self.status.showMessage(tr("인덱싱 중단 — 다음에 폴더를 열면 남은 파일부터 이어서 색인합니다."), 8000)
-            return
-        self.status.showMessage(tr("인덱싱 완료"), 3000)
-        # 260908-5: 인덱싱 때문에 미뤄 둔 표 인식을 이제 마저 한다(응답성 SOT §4 ①).
+        # 260908-5: 인덱싱 때문에 미뤄 둔 표 인식을 이제 마저 한다(응답성 SOT §4 ①). 261201-36: 중단이어도 —
+        #   종전에는 아래 중단 분기가 먼저 돌아가 지금 쪽이 쪽을 넘길 때까지 표 없이 남았다(텍스트 창 SOT §3.0 규칙 5).
         if getattr(self, "_text_tables_deferred", False):
             self._text_tables_deferred = False
             try:
                 QTimer.singleShot(600, self._reload_text_panel)
             except Exception:
                 pass
+        if getattr(self, "_index_user_stopped", False):
+            # 261105-25(응답성 SOT §4.6): 사용자가 중단 — '완료' 라 하지 않고, 이어지는 태그 계산도 걸지 않는다
+            self._index_user_stopped = False
+            self.status.showMessage(tr("인덱싱 중단 — 다음에 폴더를 열면 남은 파일부터 이어서 색인합니다."), 8000)
+            return
+        self.status.showMessage(tr("인덱싱 완료"), 3000)
         # 260829 P2(태그 SOT §8.2): 인덱싱 직후 자동 부여 — 본문이 index.db 에 막
         # 들어간 시점이라 추가 I/O 가 없다. 실패해도 인덱싱 결과에는 영향 없음.
         try:

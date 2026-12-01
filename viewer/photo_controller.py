@@ -1277,7 +1277,7 @@ class PhotoMixin:
 
     # ── 책갈피창 줄 표기 — 날짜(4.37, 261104-12)·보기설정 스타일(4.38, 261104-13) ─────────────────
     def _photo_dates_start(self):
-        """목록의 사진·zip 줄 이름을 보기설정 스타일대로(기본 'YYYY-MM-DD 이름') — 날짜·가로×세로는 배경에서
+        """목록의 사진·zip 줄 이름을 보기설정 스타일대로(기본 '이름' — 날짜는 태그 꼬리, 261105-11) — 날짜·가로×세로는 배경에서
         (사진 정보 색인이 캐시 → 없거나 바뀐 것만 머리 읽기). 이름·확장자·용량은 바로. 읽은 것은 기억한다."""
         from viewer.workers import run_in_thread
         if not getattr(self, "_photo_mode", False):

@@ -97,7 +97,7 @@ EDGE_GAP = 1.5           # 본문과 이만큼(줄 높이 배) 떨어져 있어�
 #   ② 머리말·꼬리말은 자리만으로 가를 수 없다 — **옆 쪽에도 같은 것이 있어야** 한다.
 #     자리로만 가르니 단 마지막 줄(`demanding conditions.`)까지 꼬리말로 봤다.
 SIDE_SPREAD = 0.02       # 띠 조각들이 차지하는 가로 폭이 이 이내여야 '한 줄기'
-SIDE_VLINE_CHARS = 10    # 261108-31(§3.5.2 (가-2)): 세로로 쓴 한 줄 — 이만큼 글자가 있어야(가로 줄이 이렇게 좁고 길 수 없다)
+SIDE_VLINE_CHARS = 10    # 261108-31(§3.5.2 '세로로 쓴 한 줄'): 세로로 쓴 한 줄 — 이만큼 글자가 있어야(가로 줄이 이렇게 좁고 길 수 없다)
 #   실측: 진짜 세로 띠 **0.014~0.015** / 쪽 가장자의 표 칸 **0.024~0.059**.
 #   사이가 넉넉해 0.02 로 둔다 — 표 칸을 버리면 본문을 잃는다.
 EDGE_PEERS = 2           # 옆 쪽 이만큼을 둘러본다
@@ -1027,7 +1027,7 @@ def _tail_band_start(bands):
     med = pitches[len(pitches) // 2]
     if med <= 0:
         return None
-    for i in range(len(bands) - 1, max(0, len(bands) - 3) - 1, -1):
+    for i in range(len(bands) - 1, max(0, len(bands) - 2) - 1, -1):   # 261201-36: 남은 띠 두 개까지(종전 셋째까지 봤다)
         if i <= 0:
             break
         if (bands[i]["y0"] - bands[i - 1]["y1"]) >= 2.0 * med:
@@ -1346,7 +1346,7 @@ def _close_pending() -> None:
             pass
 
 
-TABLE_MIN_COLS = 2      # 열이 이보다 적으면 표가 아니다(SOT §3 규칙 9, 261014-30)
+TABLE_MIN_COLS = 2      # 열이 이보다 적으면 표가 아니다(SOT §3.0 규칙 9, 261014-30)
 
 
 def _real_tables(found) -> list:

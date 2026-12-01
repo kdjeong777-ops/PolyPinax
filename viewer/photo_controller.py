@@ -5364,12 +5364,17 @@ def _photo_date_of_ns(mtime_ns: int) -> str:
 
 
 def _photo_taken_ts(taken: str, mtime: float) -> float:
-    """색인의 촬영일(날짜만)의 정렬 시각 — 그날 0시 + 파일 시각의 하루 안 자리(같은 날 사진끼리는 파일 시각 차례)."""
+    """색인의 촬영일(날짜만)의 정렬 시각 — 그날 **현지** 0시 + 파일 시각의 **현지** 하루 안 자리(같은 날 사진끼리는 파일 시각 차례,
+    사진 보기 SOT §4.37). 촬영일이 파일 날짜와 같으면 파일 시각 그대로 — 머리를 읽은 사진(현지 EXIF 시각·파일 시각)과 섞여도 같은 기준.
+    261201-38: 종전 `mtime % 86400` 은 UTC 하루 안 자리라 한국 시간에서 9시간 앞섰다(현지 09시 앞뒤로 차례도 뒤집혔다)."""
     import time as _t
     d = (taken or "")[:10]
     try:
-        return _t.mktime((int(d[:4]), int(d[5:7]), int(d[8:10]), 0, 0, 0, 0, 0, -1)) + (float(mtime) % 86400)
-    except (ValueError, OverflowError):
+        m = float(mtime)
+        lt = _t.localtime(m)
+        tod = lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec + (m - int(m))
+        return _t.mktime((int(d[:4]), int(d[5:7]), int(d[8:10]), 0, 0, 0, 0, 0, -1)) + tod
+    except (ValueError, OverflowError, OSError):
         return float(mtime)
 
 

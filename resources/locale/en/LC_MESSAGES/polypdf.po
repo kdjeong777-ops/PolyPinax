@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-01 06:22+0900\n"
+"POT-Creation-Date: 2026-12-01 15:22+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -922,6 +922,14 @@ msgid "기타"
 msgstr "Other"
 
 #: viewer/app.py
+msgid "새 창에서 열까요?"
+msgstr "Open it in a new window?"
+
+#: viewer/app.py
+msgid "새 창에서 열기"
+msgstr "Open in New Window"
+
+#: viewer/app.py
 msgid "등록 폴더 ▾"
 msgstr "Saved Folders ▾"
 
@@ -1824,6 +1832,10 @@ msgstr "Button Name"
 #: viewer/app.py viewer/widgets/favorites_dialog.py
 msgid "즐겨찾기 탭 단추에 보일 이름 (비우면 자동):"
 msgstr "Name shown on the Favorites tab button (leave blank for automatic):"
+
+#: viewer/app.py
+msgid "첫 사진을 새 창에서 열까요?"
+msgstr "Open the first photo in a new window?"
 
 #: viewer/app.py viewer/widgets/bookmark_tree.py
 msgid "오류"
@@ -3139,6 +3151,11 @@ msgstr ""
 #: viewer/app.py
 msgid "기본값"
 msgstr "Defaults"
+
+#: viewer/app.py
+#, python-brace-format
+msgid "새 창에 {n}개 파일 목록으로 열까요?"
+msgstr "Open the {n} files as a list in a new window?"
 
 #: viewer/app.py
 #, python-brace-format
@@ -5524,6 +5541,16 @@ msgid "이미 그 폴더에 있는 사진입니다."
 msgstr "The photo is already in that folder."
 
 #: viewer/photo_controller.py
+#, python-brace-format
+msgid "사진 {n}장을 옮겼습니다: {dst}"
+msgstr "Moved {n} photos: {dst}"
+
+#: viewer/photo_controller.py
+#, python-brace-format
+msgid "사진 {n}장을 복사했습니다: {dst}"
+msgstr "Copied {n} photos: {dst}"
+
+#: viewer/photo_controller.py
 msgid "원래 크기"
 msgstr "Actual Size"
 
@@ -5764,16 +5791,6 @@ msgstr "Moving {n} photo(s) to the Recycle Bin"
 #, python-brace-format
 msgid "대상 폴더가 없습니다: {dst}"
 msgstr "Destination folder does not exist: {dst}"
-
-#: viewer/photo_controller.py
-#, python-brace-format
-msgid "사진 {n}장을 옮겼습니다: {dst}"
-msgstr "Moved {n} photos: {dst}"
-
-#: viewer/photo_controller.py
-#, python-brace-format
-msgid "사진 {n}장을 복사했습니다: {dst}"
-msgstr "Copied {n} photos: {dst}"
 
 #: viewer/photo_controller.py
 #, python-brace-format
@@ -20427,19 +20444,3 @@ msgstr "Getting Started"
 #~ msgid "PDF 생성 중…"
 #~ msgstr "Creating PDF…"
 
-#: viewer/app.py
-msgid "새 창에서 열까요?"
-msgstr "Open it in a new window?"
-
-#: viewer/app.py
-msgid "새 창에서 열기"
-msgstr "Open in New Window"
-
-#: viewer/app.py
-msgid "첫 사진을 새 창에서 열까요?"
-msgstr "Open the first photo in a new window?"
-
-#: viewer/app.py
-#, python-brace-format
-msgid "새 창에 {n}개 파일 목록으로 열까요?"
-msgstr "Open the {n} files as a list in a new window?"

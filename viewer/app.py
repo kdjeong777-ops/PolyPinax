@@ -3680,6 +3680,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """파일 시스템 작업 전 호출 — 같은 파일을 열고 있다면 핸들 해제."""
         self._released_state = None
         try:
+            self._release_unopened(path)             # 261201-30: 데우는 중·책갈피창 이동 대기인 그 파일도
+        except Exception:
+            pass
+        try:
             # 261008-1(§4.7.14): 표준 비교 키 — `resolve()` 는 디스크를 탄다(응답성 SOT §4.4).
             #   어느 창이 열고 있었는지도 적어 둔다 — 2단에서 아래 창 파일을 바꾸면 그 창에 다시 연다.
             from viewer.pathutil import norm_key
@@ -9091,6 +9095,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         pane = self._active_pane if self._active_pane in (0, 1) else 0
         toks = self.__dict__.setdefault("_cold_tok", [0, 0])
         toks[pane] += 1                                   # 이 창의 앞 '여는 중' 은 낡았다
+        held = self.__dict__.get("_release_cold")
+        if held:                                          # 261201-30: 놓아 주기가 거둔 이 창의 열기도 낡았다
+            for _k in [k for k, v in held.items() if v[0] == pane]:
+                held.pop(_k, None)
         pend = self.__dict__.setdefault("_cold_pending", {})
         if pend.pop(pane, None) is not None:
             try:
@@ -9156,12 +9164,27 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
     def _cold_follow(self, pairs) -> None:
         """261201-26(응답성 SOT §4.9, 책갈피창·저장 SOT §4.7.14): 데우는 중인 열기가 파일 작업을 따라간다 — 경로를 들고 있어서
         종전에는 데우기가 끝날 때 옛(없는) 경로로 열렸다. pairs = [(old, new), ...] — new 가 있으면 그 창에 새 경로로 **다시 데워**
-        열고(옛 데우기는 낡은 것), new 가 "" 면(지움) 그 열기를 버린다. 같은 경로(실패 — 원본 그대로)는 그대로 둔다."""
+        열고(옛 데우기는 낡은 것), new 가 "" 면(지움) 그 열기를 버린다. 같은 경로(실패 — 원본 그대로)는 그대로 둔다.
+        261201-30: 놓아 주기가 거둔 열기(`_release_cold`)는 여기서 새 경로로(실패면 원래 경로로) 다시 데워 연다 — 지웠으면 버린다."""
+        from dataclasses import replace
+        from viewer.pathutil import norm_key
+        held = self.__dict__.get("_release_cold")
+        if held:
+            photo_now = bool(getattr(self, "_photo_mode", False))
+            for o, n in pairs:
+                rec = held.pop(norm_key(str(o)), None) if o else None
+                if rec is None or not n:
+                    continue
+                hp, hitem, hthen, hphoto = rec
+                if hphoto != photo_now or (hp == 1 and not getattr(self, "_split_on", False)):
+                    continue
+                htoks = self.__dict__.setdefault("_cold_tok", [0, 0])
+                htoks[hp] += 1
+                self._open_cold(hp, htoks[hp], replace(hitem, file_path=str(n)), hthen)
+                self._cold_pending[hp] = (self._cold_pending[hp][0], hthen, hphoto)
         pend = self.__dict__.get("_cold_pending")
         if not pend:
             return
-        from dataclasses import replace
-        from viewer.pathutil import norm_key
         moves = {norm_key(str(o)): (str(n) if n else "") for o, n in pairs if o}
         for pane, (item, then, photo) in list(pend.items()):
             new = moves.get(norm_key(str(item.file_path)))
@@ -9179,6 +9202,38 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 except Exception:
                     pass
                 self.status.clearMessage()
+
+    def _release_unopened(self, path: str) -> None:
+        """261201-30(응답성 SOT §4.9, 책갈피창·저장 SOT §4.7.14): 놓아 주기 — 아직 본문에 열지 않은 그 파일도 놓는다. 데우는 중인 열기와
+        책갈피창이 아직 내보내지 않은 이동(`_pending_nav`·표지 먼저 `_quick_pend`)을 거두어 `_release_cold` 에 둔다 — 그대로 두면
+        데우기가 끝날 때 그 파일을 열어 다시 쥐어 옮기기·이름 바꾸기가 `WinError 32` 로 실패했다. 작업이 끝나면 `_cold_follow` 가 연다."""
+        from viewer.pathutil import norm_key
+        k = norm_key(str(path))
+        held = self.__dict__.setdefault("_release_cold", {})
+        photo = bool(getattr(self, "_photo_mode", False))
+        pend = self.__dict__.get("_cold_pending") or {}
+        for pane, rec in list(pend.items()):
+            if norm_key(str(rec[0].file_path)) != k:
+                continue
+            self.__dict__.setdefault("_cold_tok", [0, 0])[pane] += 1     # 데우기가 끝나도 열지 않는다
+            pend.pop(pane, None)
+            try:
+                self._mv[pane].set_empty_hint(None)
+            except Exception:
+                pass
+            held[k] = (pane, rec[0], rec[1], rec[2])
+        pane = self._active_pane if self._active_pane in (0, 1) else 0
+        for bt in (getattr(self, "bookmark_tree", None), getattr(self, "bookmark_tree_right", None)):
+            if bt is None:
+                continue
+            for got in (bt.__dict__.get("_pending_nav_v"), bt.__dict__.get("_quick_pend")):
+                if not got or norm_key(str(got[0])) != k:
+                    continue
+                if got is bt.__dict__.get("_pending_nav_v"):
+                    bt.__dict__["_pending_nav_v"] = None
+                else:
+                    bt._quick_cancel()
+                held.setdefault(k, (pane, HistoryItem(str(got[0]), int(got[1] or 0), "", "bookmark"), None, photo))
 
     def _load_main_now(self, item: HistoryItem):
         """메인 뷰어에 항목 로드 (BusyCursor). 261108-22: 직접 부르지 않는다 — `_load_main` 이 데운 PDF·그림·`sync=True` 만 보낸다."""

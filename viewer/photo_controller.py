@@ -4087,7 +4087,12 @@ class PhotoMixin:
         if move and new_cur and not inside(new_cur) and nxt:
             self._on_bookmark_activated(nxt, 0)                      # 보던 사진이 연 폴더 밖으로 — 다음(없으면 앞) 사진(§4.25 와 같다)
         k = len(done)
-        self.status.showMessage((tr('사진 {n}장을 옮겼습니다: {dst}') if move else tr('사진 {n}장을 복사했습니다: {dst}')).format(n=k, dst=dst), 6000)
+        msg = (tr('사진 {n}장을 옮겼습니다: {dst}') if move else tr('사진 {n}장을 복사했습니다: {dst}')).format(n=k, dst=dst)
+        self.status.showMessage(msg, 6000)
+        # 261201-33(4.41 '끝난 뒤 열기'): 새 창(사진 모드)에서 열지 묻는다 — PDF 길과 같은 앱 함수
+        offer = getattr(self, "_xfer_open_offer", None)
+        if offer is not None:
+            offer(tr("사진 이동") if move else tr("사진 복사"), msg, [nw for _o, nw in done], True)
         return done
 
     # ── 슬라이드쇼 (4.12, 261104-7 — 발표 창 재사용) ─────────────────

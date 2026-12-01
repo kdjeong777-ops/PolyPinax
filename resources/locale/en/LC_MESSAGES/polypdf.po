@@ -20427,3 +20427,19 @@ msgstr "Getting Started"
 #~ msgid "PDF 생성 중…"
 #~ msgstr "Creating PDF…"
 
+#: viewer/app.py
+msgid "새 창에서 열까요?"
+msgstr "Open it in a new window?"
+
+#: viewer/app.py
+msgid "새 창에서 열기"
+msgstr "Open in New Window"
+
+#: viewer/app.py
+msgid "첫 사진을 새 창에서 열까요?"
+msgstr "Open the first photo in a new window?"
+
+#: viewer/app.py
+#, python-brace-format
+msgid "새 창에 {n}개 파일 목록으로 열까요?"
+msgstr "Open the {n} files as a list in a new window?"

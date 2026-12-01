@@ -713,6 +713,7 @@ class BookmarkTree(QWidget):
         self.trash_runner = None        # 앱이 주입: ([경로]) -> {경로: None|예외} — 사진 휴지통 보내기를 배경·다시 시도로(사진 보기 SOT §4.25.1, 261117-4)
         self.xfer_quick = None          # 앱이 주입: (하위 메뉴, run(폴더)) -> bool — 폴더로 복사·이동 맨 위 즐겨찾기·최근 폴더(261112-18)
         self.xfer_done = None           # 앱이 주입: (대상 폴더) — 복사·이동이 되면 최근 폴더 맨 앞에(261112-18)
+        self.xfer_open_offer = None     # 앱이 주입: (제목, 완료 글, [새 경로], 사진?) -> 물었으면 True — 새 창에서 열지 묻기(261201-33, §4.7.14)
         self.save_first_check = None    # 앱이 주입: (파일들) -> True 면 저장 전 쪽 편집이 있어 알렸다 — 저장 ▸ 사본 넷 앞(261107-21, 마스터 §4.7.13)
         self.pdf_backup_of = None       # 앱이 주입: (PDF) -> 처음 원본 백업 경로|None — '원본으로 되돌리기' 를 보일지(261107-29, 마스터 §4.7.5)
         self.probe_db_path = None    # 앱이 주입: 조사 결과를 적어 둘 인덱스 DB
@@ -5043,6 +5044,10 @@ class BookmarkTree(QWidget):
         if errors:
             msg += tr('\n실패: {join}').format(join=', '.join(errors[:5]))
         self._notice(tr('파일 {done}개 {word}됨').format(done=done, word=word))
+        # 261201-33(§4.7.14): 하나라도 됐으면 완료 알림 대신 '새 창에서 열까요?' — 앱 상태(filesRelocated·filesCopied)를 맞춘 뒤
+        if done and self.xfer_open_offer is not None and self.xfer_open_offer(
+                tr('{word} 완료').format(word=word), msg, [n for _o, n in pairs], False):
+            return
         QMessageBox.information(self, tr('{word} 완료').format(word=word), msg)
 
     def _after_move(self, src: Path, dst: Path):

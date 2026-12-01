@@ -2628,6 +2628,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if f is not None and folder is not None:
             self.open_folder(folder)
             self._load_main(HistoryItem(str(f), page, "", "bookmark"), then=then)
+        elif f is not None and len(pdfs) > 1:
+            self.open_pdfs(pdfs)                     # 261201-33(§4.7.14): 복사·이동한 파일들만의 파일 모드 목록, 첫 파일이 본문
+            then()
         elif f is not None:
             self.open_pdf(f, page=page, then=then)
         elif folder is not None:
@@ -3102,6 +3105,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             _bt.bizcard_import = self._action_bizcard_import         # 261117-8(명함 SOT §5.10, D11): 사진 모드 폴더 줄 우클릭 '명함 OCR 관리'
             _bt.xfer_quick = self._xfer_fill_quick                   # 261112-18: 폴더로 복사·이동 맨 위 즐겨찾기 폴더 + 최근 폴더(사진과 한 함수)
             _bt.xfer_done = self._xfer_remember
+            _bt.xfer_open_offer = self._xfer_open_offer               # 261201-33(§4.7.14): 복사·이동 뒤 새 창에서 열지 묻기(사진과 한 함수)
         self.page_thumbs.convertPagesRequested.connect(
             lambda pages, k: self.action_convert(
                 files=[str(self.page_thumbs._doc.path)] if getattr(self.page_thumbs, "_doc", None) else None,
@@ -12114,6 +12118,36 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         pr = self._xfer_prefs()
         old = [str(x) for x in (pr.get("transfer_dirs") or []) if os.path.normcase(str(x)) != os.path.normcase(str(d))]
         pr["transfer_dirs"] = ([str(d)] + old)[:PHOTO_XFER_RECENT]
+
+    def _xfer_open_offer(self, title: str, msg: str, paths, photo: bool = False) -> bool:
+        """261201-33(책갈피창·저장 SOT §4.7.14 '복사·이동 뒤 새 창에서 열기', 사진 보기 SOT §4.41): 폴더로 복사·이동이 끝난 뒤
+        완료 글 + '새 창에서 열까요?' 를 묻는다(사용자 결정 '늘 묻기'). 열면 새 창 한 길(§4.9.5 `new_window.launch`) —
+        PDF 는 옮긴 파일 전부를 새 창의 파일 모드 목록으로, 사진은 사진 모드 새 창에 첫 사진. 열 것이 없으면 묻지 않고 False."""
+        from viewer import new_window
+        if photo:
+            files = [str(p) for p in paths or [] if p and os.path.isfile(str(p)) and self._is_photo_path(p)]
+        else:
+            files = [str(p) for p in paths or [] if p and str(p).lower().endswith(".pdf") and os.path.isfile(str(p))]
+        if not files:
+            return False
+        if len(files) == 1:
+            ask = tr("새 창에서 열까요?")
+        elif photo:
+            ask = tr("첫 사진을 새 창에서 열까요?")
+        else:
+            ask = tr("새 창에 {n}개 파일 목록으로 열까요?").format(n=len(files))
+        box = QMessageBox(QMessageBox.Icon.Question, title, (msg + "\n\n" + ask) if msg else ask, parent=self)
+        b_open = box.addButton(tr("새 창에서 열기"), QMessageBox.ButtonRole.AcceptRole)
+        b_close = box.addButton(tr("닫기"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(b_open)
+        box.setEscapeButton(b_close)
+        box.exec()
+        if box.clickedButton() is not b_open:
+            return True
+        args = new_window.build_args(file=files[0], photo=True) if photo else new_window.build_args(files=files)
+        if not new_window.launch(args):
+            QMessageBox.warning(self, tr("새 창"), tr("새 창을 열지 못했습니다."))
+        return True
 
     def _xfer_fill_quick(self, sub, run) -> bool:
         """'폴더로 복사 ▸'·'폴더로 이동 ▸' 맨 위 — ⭐ 지금 모드의 즐겨찾기 폴더(등록 차례) → 최근 폴더. 더한 것이 있으면 True.

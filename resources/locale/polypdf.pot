@@ -18461,3 +18461,19 @@ msgctxt "installer"
 msgid "사용 안내 (API 키)"
 msgstr ""
 
+#: viewer/app.py
+msgid "새 창에서 열까요?"
+msgstr ""
+
+#: viewer/app.py
+msgid "새 창에서 열기"
+msgstr ""
+
+#: viewer/app.py
+msgid "첫 사진을 새 창에서 열까요?"
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
+msgid "새 창에 {n}개 파일 목록으로 열까요?"
+msgstr ""

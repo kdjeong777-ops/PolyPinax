@@ -64,6 +64,7 @@ try:
     QMessageBox.warning = staticmethod(lambda *a, **k: warns.append(str(a[2]) if len(a) > 2 else ""))
     QDialog.exec = lambda dlg: (dlg.findChild(QLineEdit).setText(dlg.findChild(QLineEdit).text() + "_새")
                                 if dlg.findChild(QLineEdit) else None) or QDialog.DialogCode.Accepted
+    QMessageBox.exec = lambda box: 0                 # 261201-33: 이동 뒤 '새 창에서 열까요?' 는 [닫기](오프스크린에서 멈추지 않게)
     fo = root / "fo"; (fo / "sub").mkdir(parents=True)
     for nm in ("A", "B"):
         make_pdf(fo / f"{nm}.pdf", nm)

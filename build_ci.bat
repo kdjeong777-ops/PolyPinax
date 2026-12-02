@@ -199,6 +199,8 @@ python -m PyInstaller ^
     --collect-all pptx ^
     --collect-all lameenc ^
     --collect-all sherpa_onnx ^
+    --collect-all ctranslate2 ^
+    --collect-all sentencepiece ^
     --collect-all pi_heif ^
     --collect-submodules viewer ^
     --add-data "resources;resources" ^
@@ -246,6 +248,10 @@ REM 261109-3(릴리스 SOT §14.5 U16): 자연 음성 모델을 dist\%APP_EXE%\v
 REM   voices\ 는 CI 'Stage natural voice' 가 고정 SHA-256 으로 마련한다(로컬은 개발 폴더의 모델). 없으면 경고만 — CI 는 'Verify voice bundle' 이 막는다.
 python -m viewer.components bundle-voice voices dist\%APP_EXE%\voices
 if errorlevel 1 echo     ^^! 자연 음성 모델을 넣지 못했다 — 이 빌드의 설치본에는 자연 음성이 없다(구성요소 창으로 받아야 한다).
+REM 261202-1(텍스트 창 SOT §11·릴리스 SOT §14.5 U16): 오프라인 번역 모델(영→한·한→영)을 dist\%APP_EXE%\mt 에 — 자연 음성과 같은 길.
+REM   mt\ 는 CI 'Stage translation models' 가 고정 SHA-256 으로 마련한다(로컬은 개발 폴더의 모델). 없으면 경고만 — CI 는 'Verify translation bundle' 이 막는다.
+python -m viewer.components bundle-mt mt dist\%APP_EXE%\mt
+if errorlevel 1 echo     ^^! 번역 모델을 넣지 못했다 — 이 빌드의 번역창은 '번역 모델이 없습니다' 를 보인다(구성요소 창으로 받아야 한다).
 
 REM 260603: build\ 정리 — build\%APP_EXE%\%APP_EXE%.exe(불완전 부트로더, python DLL 누락) 오실행 방지.
 REM   실제 실행 파일은 dist\%APP_EXE%\%APP_EXE%.exe 하나뿐이 되도록.

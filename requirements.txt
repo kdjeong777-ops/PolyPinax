@@ -32,6 +32,10 @@ pi-heif==1.4.0            # 261104-2: 사진 모드 HEIC 읽기 — pillow-heif 
                           #   고정 판 — 올릴 때 pi_heif.libheif_version() 과 휠 라이선스를 다시 본다(사진 보기 SOT 4.9·§8.1 ④)
 pywin32>=306             # 260603: 음성 읽기(Windows SAPI, win32com) — Windows 전용
 anthropic>=0.40          # 260621-P0: PDF 번역·요약(Claude API)
+# 261202-1(텍스트 창 SOT §11): 번역창 내부 번역(오프라인) — CTranslate2(MIT, ctranslate2.dll·libiomp5md.dll 무서명 — 릴리스 SOT §8 A8)
+#   + sentencepiece(Apache-2.0). 고정 판 — 올릴 때 cp314 휠·빌드본 --selftest·자연 음성(onnxruntime)과 함께 번역을 확인한다.
+ctranslate2==4.9.1
+sentencepiece==0.2.3
 # 261010-21: 전자서명(보안 SOT §8) — pyHanko(MIT, PAdES 증분 서명·검증) + 겉모양 한글 글꼴(opentype: fontTools·uharfbuzz)
 pyHanko[opentype]>=0.29
 cryptography>=43        # 디지털 ID(RSA 3072·자체 서명 인증서·PBES2-AES256 .pfx), Hello 보관(HKDF·AES-GCM), 공동인증서 SEED(decrepit, 보안 SOT §3.8)

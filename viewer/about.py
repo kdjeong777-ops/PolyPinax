@@ -64,6 +64,11 @@ OSS = (
     ("ONNX Runtime 1.28.2", "MIT", tr_noop("Microsoft — sherpa-onnx 휠에 든 onnxruntime.dll"), ()),
     (tr_noop("Supertonic 3 음성 모델 (자연 음성)"), "OpenRAIL-M",
      tr_noop("Supertone Inc. — 설치 폴더 voices 에 라이선스 원문과 함께, 만든 소리는 AI 합성 음성이다. 사용 제한 조항을 따른다"), ()),
+    # 261202-1(텍스트 창 SOT §11): 번역창 내부 번역 — 엔진은 앱에, 모델은 설치 폴더 mt(출처 표시 NOTICE·모델마다 README·LICENSE)
+    ("CTranslate2 4.9.1", "MIT", "OpenNMT", ("ctranslate2",)),
+    ("SentencePiece 0.2.3", "Apache 2.0", "Google", ("sentencepiece",)),
+    (tr_noop("OPUS-MT tc-big 번역 모델 (영어↔한국어)"), "CC-BY 4.0",
+     tr_noop("헬싱키 대학교 언어기술연구팀 — CTranslate2 int8 로 바꿔 설치 폴더 mt 에(출처 NOTICE-OPUS-MT.txt)"), ()),
     # 261104-2(사진 보기 SOT 4.9): HEIC 읽기 — 동적 링크 DLL(libheif·libde265 LGPL v3, MinGW libstdc++ GCC 런타임 예외)
     ("pi-heif · libheif · libde265", "BSD-3-Clause / LGPL v3", "Pillow-Heif contributors · struktur AG", ("pi-heif",)),
     # 261017(가상 프린터 SOT §4.2): 가상 프린터 — 포트 모니터(원본을 고쳐 우리 이름으로 빌드)·PS→PDF 변환기

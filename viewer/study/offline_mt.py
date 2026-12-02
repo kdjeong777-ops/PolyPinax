@@ -1,0 +1,405 @@
+"""오프라인 번역(API 없음) — OPUS-MT tc-big(Marian) + CTranslate2 int8 (텍스트 창 SOT §11, 261202-1).
+
+- 모델 둘(영→한·한→영)은 **설치 폴더\\mt\\** 에 있다 — 설치본·휴대용·업그레이드에 함께 든다(릴리스 SOT §14.5, 사용자 결정 261202
+  '별도 판을 만들지 말고 지금 설치본·업그레이드에'). 개발 실행은 `public\\mt\\`(git 무시).
+- 엔진(ctranslate2·sentencepiece)은 앱 묶음에 든다. 없거나 모델이 없으면 번역창이 '번역 모델이 없습니다' 를 보인다.
+- ★ 모델 싣기·번역은 **배경 스레드에서만**(응답성 SOT §4.8 과 같은 규칙). `Engine` 은 메인 스레드에서 부르면 예외를 던진다.
+- 단어장(dict.db) 용어는 **자리표시**로 끼운다 — 원문의 용어를 `[n]` 으로 바꿔 번역한 뒤 되돌린다. 자리표시가 하나라도 사라지면
+  그 문장은 용어집 없이 다시 번역한다(OPUS 원문 어휘에 한글이 없어 한국어를 바로 넣으면 ⁇ 가 나온다 — 실측 `_review\\기획\\번역창 오프라인 번역.md`).
+"""
+from __future__ import annotations
+
+import re
+import threading
+from collections import OrderedDict
+from pathlib import Path
+
+# ── 모델(고정) — 바꾸면 SOT §11 표·릴리스 SOT §14.5·Licenses.txt 도 함께 ──
+MODELS = {
+    "en-ko": "opus-mt-tc-big-en-ko",
+    "ko-en": "opus-mt-tc-big-ko-en",
+}
+MODEL_FILES = ("model.bin", "config.json", "source.spm", "target.spm")
+ENGINE_NAME = "OPUS-MT tc-big (CC-BY 4.0) · CTranslate2 int8"
+PAIRS = ("en-ko", "ko-en")
+# 모델 묶음 — 우리 `components` 릴리스 사본(자연 음성과 같은 길, 릴리스 SOT §14.5 U16). 두 모델 폴더 + 출처 표시 NOTICE.
+#   만드는 법: scripts/make_mt_bundle.py(공식 Marian zip → int8). 묶음을 다시 만들면 이 해시·크기도 같은 커밋에서 고친다.
+MT_ARCHIVE = "polypdf-mt-opus-tc-big-int8-20220728.zip"
+MT_SHA256 = "92cd8dbcc4d2abd1fd266592b87c67dd7566215d631b0ef644ac4f1b594c1241"   # make_mt_bundle.py 가 알려 준 값(2026-12-02)
+MT_BYTES = 443766939
+NOTICE = "NOTICE-OPUS-MT.txt"   # 출처 표시(CC-BY 4.0) — 묶음 맨 위, 다 풀었다는 표시도 겸한다
+
+# ── 번역 설정 — 실측(이 PC 8코어): 스레드 2·4·8 차이 작음, 문단당 0.3~0.4초(스레드 4) ──
+THREADS = 4
+BEAM = 4
+MAX_DECODE = 400                # 토큰 — 문장 하나의 상한(긴 문장은 아래에서 쪼갠다)
+MAX_SRC_TOKENS = 250            # 이보다 긴 문장은 ; , 에서 쪼개 번역한다
+MAX_TERMS = 9                   # 한 문장에서 맞춰 볼 단어장 용어 상한
+TERM_NBEST = 4                  # 용어만 따로 번역한 후보 수 — 문장 속 꼴이 1등 후보와 다를 때가 많다
+CACHE_MAX = 4000                # (방향, 문장, 용어) → 번역 기억 수
+IDLE_UNLOAD_S = 300             # 이만큼 안 쓰면 모델을 놓는다(상주 약 +400MB)
+
+_HANGUL = re.compile(r"[가-힣]")
+_LATIN = re.compile(r"[A-Za-z]")
+_LETTER = re.compile(r"[A-Za-z가-힣]")
+
+
+def mt_dir() -> Path:
+    from viewer.updater import install_dir
+    return install_dir() / "mt"
+
+
+def model_dir(pair: str) -> Path:
+    return mt_dir() / MODELS[pair]
+
+
+def model_ready(pair: str, d: Path | None = None) -> bool:
+    d = Path(d) if d is not None else model_dir(pair)
+    try:
+        return all((d / n).is_file() for n in MODEL_FILES)
+    except OSError:
+        return False
+
+
+def engine_importable() -> bool:
+    """ctranslate2·sentencepiece 가 있는가 — 싣지 않고 찾기만(빠르다)."""
+    import importlib.util
+    try:
+        return (importlib.util.find_spec("ctranslate2") is not None
+                and importlib.util.find_spec("sentencepiece") is not None)
+    except Exception:
+        return False
+
+
+def detect_pair(texts) -> str:
+    """글 묶음의 언어로 방향을 고른다 — 한글이 라틴 글자보다 많으면 한→영, 라틴이 있으면 영→한, 둘 다 없으면 ''."""
+    h = l = 0
+    for t in texts or ():
+        s = str(t or "")
+        h += len(_HANGUL.findall(s))
+        l += len(_LATIN.findall(s))
+    if h == 0 and l == 0:
+        return ""
+    return "ko-en" if h >= l else "en-ko"
+
+
+def needs_translation(text: str, pair: str) -> bool:
+    """옮길 글자가 있는가 — 숫자·기호뿐이거나 이미 목표 언어뿐인 줄은 그대로 둔다."""
+    s = str(text or "")
+    if not _LETTER.search(s):
+        return False
+    if pair == "en-ko":
+        return bool(_LATIN.search(s))
+    return bool(_HANGUL.search(s))
+
+
+# ── 문장 나누기 ──
+_ABBR = ("e.g.", "i.e.", "etc.", "et al.", "Fig.", "Figs.", "Eq.", "Eqs.", "No.", "Nos.", "Vol.", "pp.", "p.",
+         "Dr.", "Mr.", "Ms.", "Prof.", "approx.", "vs.", "cf.", "Ref.", "Refs.", "Tab.", "Sec.", "Ch.", "U.S.", "St.")
+_SPLIT = re.compile(r"(?<=[.!?。])[\"'”’)\]]*\s+(?=[\"'“‘(\[]?[A-Z0-9가-힣])")
+
+
+def split_sentences(text: str) -> list[str]:
+    s = " ".join(str(text or "").split())
+    if not s:
+        return []
+    parts = _SPLIT.split(s)
+    out: list[str] = []
+    for p in parts:
+        if out and any(out[-1].endswith(a) for a in _ABBR):
+            out[-1] = out[-1] + " " + p          # 약어 뒤에서 자른 것은 되붙인다
+        else:
+            out.append(p)
+    return [p for p in out if p.strip()]
+
+
+# ── 단어장 용어 맞추기 ──
+def glossary_terms(store) -> list[tuple[str, str]]:
+    """dict.db 에서 번역에 끼울 (영, 한) 쌍 — 사용자 사전은 모두, 그 밖은 여러 낱말 용어만(한 낱말 큰 사전이
+    문장을 조각내지 않게). 긴 것부터. 배경 스레드에서 자기 `DictStore()` 로 부른다."""
+    if store is None:
+        return []
+    try:
+        rows = store.all_terms()
+    except Exception:
+        return []
+    from viewer.study.glossary_build import _primary_ko
+    seen: set = set()
+    out: list[tuple[str, str]] = []
+    for r in rows:
+        en = (r.get("term_en") or "").strip()
+        ko = _primary_ko((r.get("term_ko") or "").strip())
+        if not en or not ko or len(en) < 3:
+            continue
+        kind = (r.get("src_kind") or "")
+        if kind != "user" and " " not in en:
+            continue
+        k = en.lower()
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append((en, ko))
+    out.sort(key=lambda t: -len(t[0]))
+    return out
+
+
+def _term_re(term: str, pair: str):
+    if pair == "en-ko":
+        return re.compile(r"(?<![A-Za-z])" + re.escape(term) + r"(?:s|es)?(?![A-Za-z])", re.I)
+    return re.compile(re.escape(term))
+
+
+def terms_in(text: str, terms, pair: str) -> list[tuple[str, str]]:
+    """원문에 나오는 용어 → [(원문 쪽 용어, 목표 언어 용어)], 긴 것부터, `MAX_TERMS` 까지.
+    긴 용어에 덮인 짧은 용어(`asphalt` ⊂ `reclaimed asphalt pavement`)는 뺀다."""
+    out: list[tuple[str, str]] = []
+    if not terms:
+        return out
+    s = str(text or "")
+    low = s.lower()
+    taken: list[tuple[int, int]] = []
+    for en, ko in terms:
+        if len(out) >= MAX_TERMS:
+            break
+        src, dst = (en, ko) if pair == "en-ko" else (ko, en)
+        if (src.lower() if pair == "en-ko" else src) not in (low if pair == "en-ko" else s):
+            continue
+        m = _term_re(src, pair).search(s)
+        if not m or any(a <= m.start() < b for a, b in taken):
+            continue
+        taken.append((m.start(), m.end()))
+        out.append((src, dst))
+    return out
+
+
+TAG = "ZQX"                      # 자리표시 = 약어 꼴(ZQXA·ZQXB…) — 모델이 고유명처럼 그대로 옮긴다(실측 6/6). `[n]` 은 문장 첫머리에서 엉뚱한 글을 낳았다
+
+
+def protect(text: str, found, pair: str) -> tuple[str, dict]:
+    """`terms_in` 이 찾은 용어를 자리표시로 → (바꾼 글, {자리표시: 목표 언어 용어})."""
+    slots: dict = {}
+    s = str(text or "")
+    for src, dst in found:
+        tag = TAG + chr(65 + len(slots))
+        s2 = _term_re(src, pair).sub(tag, s)
+        if s2 != s:
+            s = s2
+            slots[tag] = dst
+    return s, slots
+
+
+def restore(out: str, slots: dict, pair: str) -> str | None:
+    """번역의 자리표시를 용어로(한국어면 조사도 맞춘다). 하나라도 사라졌거나 낯선 자리표시가 남으면 None."""
+    if not slots:
+        return out
+    s = out
+    for tag in slots:
+        if tag not in s:
+            return None
+    for tag in sorted(slots, reverse=True):
+        dst = slots[tag]
+        parts = s.split(tag)
+        buf = parts[0]
+        for p in parts[1:]:
+            buf += dst + (_fix_josa(dst, p) if pair == "en-ko" else p)
+        s = buf
+    if TAG.lower() in s.lower():
+        return None
+    return s
+
+
+def apply_terms(out: str, found, rendered: dict, pair: str) -> str:
+    """번역 `out` 에서 모델이 그 용어를 옮긴 꼴(`rendered[원문 용어]` — 용어만 따로 번역한 것)을 찾아 사전의 말로 바꾼다.
+    찾지 못하면 그대로 둔다 — 문장을 깨뜨리지 않는다(261202-1 실측: `[n]` 자리표시는 문장 첫머리에서 엉뚱한 글을 낳았다)."""
+    s = out
+    for src, dst in found:
+        if dst in s or (pair == "ko-en" and dst.lower() in s.lower()):
+            continue
+        cands = rendered.get(src) or ()
+        if isinstance(cands, str):
+            cands = (cands,)
+        hit, r = -1, ""
+        for c in sorted({str(c).strip().rstrip(".。") for c in cands}, key=len, reverse=True):
+            if len(c) < 2:
+                continue
+            hit = s.find(c) if pair == "en-ko" else s.lower().find(c.lower())
+            if hit >= 0:
+                r = c
+                break
+        if hit < 0:
+            continue
+        tail = s[hit + len(r):]
+        if pair == "en-ko":
+            tail = _fix_josa(dst, tail)
+        s = s[:hit] + dst + tail
+    return s
+
+
+# 한국어 조사 맞추기 — 자리에 넣은 용어의 끝소리(받침)에 따라
+_JOSA = (("을", "를"), ("은", "는"), ("이", "가"), ("과", "와"), ("으로", "로"))
+_JOSA_ALONE = ("이", "가")      # 이것은 뒤가 한글이 아닐 때만 조사로 본다('이다'·'가지' 를 건드리지 않게)
+
+
+def _has_batchim(word: str) -> bool | None:
+    w = str(word or "").rstrip()
+    if not w:
+        return None
+    c = w[-1]
+    if "가" <= c <= "힣":
+        return (ord(c) - 0xAC00) % 28 != 0
+    if c.isdigit():
+        return c in "013678"
+    return None
+
+
+def _fix_josa(term: str, tail: str) -> str:
+    """`term` 바로 뒤 `tail` 의 첫 조사를 받침에 맞게."""
+    b = _has_batchim(term)
+    if b is None:
+        return tail
+    cands = sorted(((c, pair) for pair in _JOSA for c in pair), key=lambda x: -len(x[0]))
+    for cand, (with_b, without_b) in cands:
+        if not tail.startswith(cand):
+            continue
+        nxt = tail[len(cand):len(cand) + 1]
+        if cand in _JOSA_ALONE and nxt and "가" <= nxt <= "힣":
+            continue
+        want = with_b if b else without_b
+        last = term.rstrip()[-1:]
+        if with_b == "으로" and b and "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 == 8:
+            want = "로"            # ㄹ 받침 + 로
+        return want + tail[len(cand):]
+    return tail
+
+
+def _on_main_thread() -> bool:
+    try:
+        from PyQt6.QtCore import QCoreApplication, QThread
+        app = QCoreApplication.instance()
+        return app is not None and QThread.currentThread() is app.thread()
+    except Exception:
+        return False
+
+
+class Engine:
+    """모델 싣기·번역 — **배경 스레드 전용**. 한 객체는 한 스레드에서만 쓴다."""
+
+    def __init__(self, threads: int = THREADS):
+        self._threads = int(threads)
+        self._tr: dict = {}          # 방향 → (Translator, sp_src, sp_tgt)
+        self._cache: OrderedDict = OrderedDict()
+        self._lock = threading.Lock()
+
+    def _guard(self):
+        if _on_main_thread():
+            raise RuntimeError("offline_mt.Engine 은 메인 스레드에서 부르지 않는다(응답성 SOT)")
+
+    def loaded(self) -> list[str]:
+        return list(self._tr)
+
+    def unload(self):
+        with self._lock:
+            self._tr.clear()
+
+    def _load(self, pair: str):
+        self._guard()
+        got = self._tr.get(pair)
+        if got is not None:
+            return got
+        d = model_dir(pair)
+        if not model_ready(pair, d):
+            raise FileNotFoundError(str(d))
+        import ctranslate2
+        import sentencepiece as spm
+        tr_ = ctranslate2.Translator(str(d), device="cpu", compute_type="int8",
+                                     inter_threads=1, intra_threads=self._threads)
+        sp_s = spm.SentencePieceProcessor(model_file=str(d / "source.spm"))
+        sp_t = spm.SentencePieceProcessor(model_file=str(d / "target.spm"))
+        # Marian 변환본은 엔진이 원문 끝에 </s> 를 스스로 붙인다(config add_source_eos) — 또 붙이면 번역이 무너진다(261202-1 실측)
+        try:
+            import json
+            auto_eos = bool(json.loads((d / "config.json").read_text(encoding="utf-8")).get("add_source_eos"))
+        except (OSError, ValueError):
+            auto_eos = False
+        got = (tr_, sp_s, sp_t, [] if auto_eos else ["</s>"])
+        self._tr[pair] = got
+        return got
+
+    def _raw(self, pair: str, sents: list[str], nbest: int = 1) -> list:
+        """문장 묶음을 그대로 번역(용어·기억 없이). nbest>1 이면 글마다 후보 튜플."""
+        if not sents:
+            return []
+        tr_, sp_s, sp_t, eos = self._load(pair)
+        toks = []
+        for s in sents:
+            t = sp_s.encode(s, out_type=str)
+            toks.append(t[:MAX_SRC_TOKENS * 2] + eos)
+        res = tr_.translate_batch(toks, beam_size=max(BEAM, nbest), max_decoding_length=MAX_DECODE,
+                                  num_hypotheses=nbest)
+        if nbest > 1:
+            return [tuple(sp_t.decode(h).strip() for h in r.hypotheses) for r in res]
+        return [sp_t.decode(r.hypotheses[0]).strip() for r in res]
+
+    def _pieces(self, pair: str, sent: str) -> list[str]:
+        """너무 긴 문장은 ; , 에서 쪼갠다."""
+        sp_s = self._load(pair)[1]
+        if len(sp_s.encode(sent)) <= MAX_SRC_TOKENS:
+            return [sent]
+        out, cur = [], ""
+        for chunk in re.split(r"(?<=[;,])\s+", sent):
+            if cur and len(sp_s.encode(cur + " " + chunk)) > MAX_SRC_TOKENS:
+                out.append(cur)
+                cur = chunk
+            else:
+                cur = (cur + " " + chunk).strip()
+        if cur:
+            out.append(cur)
+        return out
+
+    def translate_text(self, text: str, pair: str, terms=()) -> str:
+        """한 줄(문단·표 칸)을 번역한다. 표 줄(`" | "`)은 칸마다."""
+        self._guard()
+        if " | " in text:
+            return " | ".join(self.translate_text(c, pair, terms) if needs_translation(c, pair) else c
+                              for c in text.split(" | "))
+        if not needs_translation(text, pair):
+            return text
+        sents = []
+        for s in split_sentences(text):
+            sents.extend(self._pieces(pair, s))
+        found = [terms_in(s, terms, pair) for s in sents]
+        prot = [protect(s, f, pair) for s, f in zip(sents, found)]
+        got = self._cached(pair, [p for p, _sl in prot])  # 기억에 있으면 바로
+        outs: list = [restore(o, sl, pair) for o, (_p, sl) in zip(got, prot)]
+        bad = [i for i, o in enumerate(outs) if o is None]
+        if bad:
+            # 자리표시가 사라진 문장 — 용어 없이 옮기고, 모델이 그 용어를 옮긴 꼴(후보 몇 개)을 찾아 바꾼다
+            plain = self._cached(pair, [sents[i] for i in bad])
+            words = sorted({src for i in bad for src, _d in found[i]})
+            rendered = dict(zip(words, self._cached(pair, words, TERM_NBEST))) if words else {}
+            for i, o in zip(bad, plain):
+                outs[i] = apply_terms(o, found[i], rendered, pair)
+        return " ".join(o for o in outs if o)
+
+    def _cached(self, pair: str, texts: list[str], nbest: int = 1) -> list:
+        """기억(방향·글·후보 수 → 번역)을 거쳐 번역 — 없는 것만 한 묶음으로 모델에."""
+        outs: list = [None] * len(texts)
+        todo: list[int] = []
+        with self._lock:
+            for i, s in enumerate(texts):
+                key = (pair, s, nbest)
+                hit = self._cache.get(key)
+                if hit is None:
+                    todo.append(i)
+                else:
+                    self._cache.move_to_end(key)
+                    outs[i] = hit
+        if todo:
+            for i, o in zip(todo, self._raw(pair, [texts[i] for i in todo], nbest)):
+                outs[i] = o
+            with self._lock:
+                for i in todo:
+                    self._cache[(pair, texts[i], nbest)] = outs[i]
+                while len(self._cache) > CACHE_MAX:
+                    self._cache.popitem(last=False)
+        return outs

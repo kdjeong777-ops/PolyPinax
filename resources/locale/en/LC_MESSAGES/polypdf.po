@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-01 15:22+0900\n"
+"POT-Creation-Date: 2026-12-02 16:41+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -113,6 +113,14 @@ msgstr "Supertonic 3 voice model (natural voice)"
 #: viewer/about.py
 msgid "Supertone Inc. — 설치 폴더 voices 에 라이선스 원문과 함께, 만든 소리는 AI 합성 음성이다. 사용 제한 조항을 따른다"
 msgstr "Supertone Inc. — in the voices folder of the installation, with the license text; the sound it makes is AI-synthesized speech. Its use restrictions apply"
+
+#: viewer/about.py
+msgid "OPUS-MT tc-big 번역 모델 (영어↔한국어)"
+msgstr "OPUS-MT tc-big translation models (English↔Korean)"
+
+#: viewer/about.py
+msgid "헬싱키 대학교 언어기술연구팀 — CTranslate2 int8 로 바꿔 설치 폴더 mt 에(출처 NOTICE-OPUS-MT.txt)"
+msgstr "University of Helsinki, Language Technology Research Group — converted to CTranslate2 int8, in the install folder mt (attribution NOTICE-OPUS-MT.txt)"
 
 #: viewer/about.py
 msgid "Lorenzo Monti — 고쳐 빌드한 포트 모니터(printer/monitor_src)"
@@ -495,7 +503,7 @@ msgid "전자서명"
 msgstr "Digital Signature"
 
 #: viewer/app.py viewer/study_controller.py viewer/widgets/bookmark_tree.py
-#: viewer/widgets/translate_files_dialog.py
+#: viewer/widgets/text_panel.py viewer/widgets/translate_files_dialog.py
 msgid "번역"
 msgstr "Translate"
 
@@ -3754,8 +3762,26 @@ msgid "파일 확인 중…"
 msgstr "Checking files…"
 
 #: viewer/components.py
+msgid "푸는 중…"
+msgstr "Unpacking…"
+
+#: viewer/components.py
+msgid "이 판에는 번역 모델 내려받기가 아직 없습니다."
+msgstr "This version cannot download the translation models yet."
+
+#: viewer/components.py
 msgid "받은 묶음에 음성 모델 파일이 모두 있지 않습니다. 설치하지 않았습니다."
 msgstr "The downloaded package does not contain all the voice model files. Nothing was installed."
+
+#: viewer/components.py
+#, python-brace-format
+msgid "설치했습니다 — {name}"
+msgstr "Installed — {name}"
+
+#: viewer/components.py
+#, python-brace-format
+msgid "릴리스에서 파일을 찾지 못했습니다: {name}"
+msgstr "File not found in the release: {name}"
 
 #: viewer/components.py
 #, python-brace-format
@@ -7938,15 +7964,19 @@ msgstr "Recording (ffmpeg)"
 msgid "자연 음성 (한국어·영어)"
 msgstr "Natural voice (Korean · English)"
 
+#: viewer/update_controller.py
+msgid "번역 모델 (영어↔한국어)"
+msgstr "Translation models (English↔Korean)"
+
 # | 불필요)"
 # | 음성=Supertonic 3 약 123MB · 재시작 불필요)"
 #: viewer/update_controller.py
 msgid ""
-"설치본에는 세 구성요소가 모두 들어 있습니다. 빠졌거나 손상됐을 때 설치 폴더에 다시 내려받습니다.\n"
-"(녹화=ffmpeg, OCR=Tesseract, 자연 음성=Supertonic 3 약 123MB · 재시작 불필요)"
+"설치본에는 네 구성요소가 모두 들어 있습니다. 빠졌거나 손상됐을 때 설치 폴더에 다시 내려받습니다.\n"
+"(녹화=ffmpeg, OCR=Tesseract, 자연 음성=Supertonic 3 약 123MB, 번역=OPUS-MT 약 420MB · 재시작 불필요)"
 msgstr ""
-"The installer already includes all three components. Download one again into the installation folder if it is missing or damaged.\n"
-"(Recording = ffmpeg, OCR = Tesseract, Natural voice = Supertonic 3 about 123 MB · no restart needed)"
+"The installer includes all four components. If one is missing or damaged, download it again into the install folder.\n"
+"(Recording=ffmpeg, OCR=Tesseract, natural voice=Supertonic 3 about 123MB, translation=OPUS-MT about 420MB · no restart needed)"
 
 #: viewer/update_controller.py
 msgid ""
@@ -11946,7 +11976,8 @@ msgstr "TOC offset (adjust printed TOC page → actual page)"
 
 #: viewer/widgets/bookmarker_dialog.py viewer/widgets/image_tune_dialog.py
 #: viewer/widgets/ocr_options_dialog.py viewer/widgets/sign_dialogs.py
-#: viewer/widgets/stamp_dialog.py viewer/widgets/twoup_dialog.py
+#: viewer/widgets/stamp_dialog.py viewer/widgets/translate_pane.py
+#: viewer/widgets/twoup_dialog.py
 msgid "자동"
 msgstr "Auto"
 
@@ -17217,6 +17248,10 @@ msgid "고친 글을 OCR 텍스트층에 다시 적습니다(원본 백업)"
 msgstr "Write the corrected text back to the OCR text layer (original backed up)"
 
 #: viewer/widgets/text_panel.py
+msgid "오른쪽에 이 쪽의 번역을 보입니다(내부 번역, 인터넷·비용 없음)"
+msgstr "Show this page's translation on the right (built-in translation, no internet or cost)"
+
+#: viewer/widgets/text_panel.py
 msgid "이 명함의 메모 — 명함찾기 창과 같은 칸입니다"
 msgstr "Memo for this card — the same field as in Find Business Card"
 
@@ -18010,6 +18045,49 @@ msgstr ""
 #, python-brace-format
 msgid "저장 실패: {name__}: {e}"
 msgstr "Save failed: {name__}: {e}"
+
+#: viewer/widgets/translate_pane.py
+msgid "영어 → 한국어"
+msgstr "English → Korean"
+
+#: viewer/widgets/translate_pane.py
+msgid "한국어 → 영어"
+msgstr "Korean → English"
+
+#: viewer/widgets/translate_pane.py
+msgid "번역 방향 — 자동은 이 쪽의 글자로 고릅니다"
+msgstr "Translation direction — Auto picks it from this page's text"
+
+#: viewer/widgets/translate_pane.py
+msgid "내부 번역(오프라인) — 기계 번역이라 틀릴 수 있습니다"
+msgstr "Built-in translation (offline) — machine translation may contain errors"
+
+#: viewer/widgets/translate_pane.py
+msgid "번역 모델을 싣는 중…"
+msgstr "Loading translation model…"
+
+#: viewer/widgets/translate_pane.py
+msgid "번역 엔진이 없습니다 — 다시 설치해 주세요"
+msgstr "Translation engine is missing — please reinstall"
+
+#: viewer/widgets/translate_pane.py
+msgid "번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요"
+msgstr "Translation models are missing — check the mt folder in the install folder"
+
+#: viewer/widgets/translate_pane.py
+#, python-brace-format
+msgid "번역 중… ({n}줄)"
+msgstr "Translating… ({n} lines)"
+
+#: viewer/widgets/translate_pane.py
+#, python-brace-format
+msgid "번역하지 못했습니다 ({kind})"
+msgstr "Could not translate ({kind})"
+
+#: viewer/widgets/translate_pane.py
+#, python-brace-format
+msgid "내부 번역 · {dir}"
+msgstr "Built-in translation · {dir}"
 
 #: viewer/widgets/twoup_dialog.py
 msgid "용지 / 배치"

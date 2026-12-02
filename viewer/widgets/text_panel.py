@@ -301,6 +301,12 @@ class TextPanel(QWidget):
             a.triggered.connect(lambda _=False, k=key: self.exportWordRequested.emit(k))
         self.btn_word.setMenu(m)
         bar3.addWidget(self.btn_word)
+        # 261202-1(SOT §11, 사용자 지시): 오른쪽 번역창 — 내부 번역(API 없음). 켜면 원문·번역을 좌우로 나눈다.
+        self.btn_tr = QPushButton(tr("번역"))
+        self.btn_tr.setCheckable(True)
+        self.btn_tr.setToolTip(tr("오른쪽에 이 쪽의 번역을 보입니다(내부 번역, 인터넷·비용 없음)"))
+        self.btn_tr.toggled.connect(self._on_translate_toggled)
+        bar3.addWidget(self.btn_tr)
         v.addWidget(self.bar3_widget)
 
         # 261118(SOT §2.2, 명함 SOT §5.7): 명함 메모 칸 — 사진 모드에서 명함 정리본을 볼 때만 보인다
@@ -345,7 +351,18 @@ class TextPanel(QWidget):
         self.edit.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
         self.edit.cursorPositionChanged.connect(self._on_cursor)
         self.edit.textChanged.connect(self._on_text_changed)
-        v.addWidget(self.edit, 1)
+        # 261202-1(SOT §11): 원문 | 번역 — 번역창은 [번역] 을 켰을 때만 보이고, 그때만 번역한다
+        from PyQt6.QtWidgets import QSplitter
+        from viewer.widgets.translate_pane import TranslatePane
+        self.split = QSplitter(Qt.Orientation.Horizontal, self)
+        self.split.setChildrenCollapsible(False)
+        self.split.addWidget(self.edit)
+        self.tr_pane = TranslatePane(self)
+        self.split.addWidget(self.tr_pane)
+        self.tr_pane.setVisible(False)
+        self.split.setStretchFactor(0, 1)
+        self.split.setStretchFactor(1, 1)
+        v.addWidget(self.split, 1)
 
         self._sync_style_widgets()
 
@@ -475,6 +492,32 @@ class TextPanel(QWidget):
                 cur.setBlockFormat(bf)
         finally:
             self._loading = False
+        self.tr_pane.view.setFont(self._qfont("body"))     # 261202-1(SOT §11): 번역창은 '내용' 글꼴·배율
+
+    # ---------------- 261202-1(SOT §11): 번역창 ----------------
+    def _on_translate_toggled(self, on: bool):
+        self.tr_pane.setVisible(bool(on))
+        if on:
+            self.tr_pane.view.setFont(self._qfont("body"))
+            self._tr_sync()
+            self.tr_pane.set_current(self.current_line())
+
+    def _tr_sync(self):
+        """줄 목록이 바뀌었다 — 번역창이 켜져 있으면 넘긴다(꺼져 있으면 번역하지 않는다)."""
+        if self.btn_tr.isChecked():
+            self.tr_pane.set_rows([r.get("text", "") for r in self._rows])
+
+    def translate_enabled(self) -> bool:
+        return self.btn_tr.isChecked()
+
+    def set_translate_enabled(self, on: bool) -> None:
+        self.btn_tr.setChecked(bool(on))
+
+    def translate_direction(self) -> str:
+        return self.tr_pane.direction()
+
+    def set_translate_direction(self, key: str) -> None:
+        self.tr_pane.set_direction(key)
 
     # ---------------- 내용 ----------------
     # ---------------- 261129-10(SOT §4.1): 첫·끝 줄에서 앞·뒤 쪽 ----------------
@@ -575,6 +618,7 @@ class TextPanel(QWidget):
         finally:
             self._loading = False
         self._apply_styles()
+        self._tr_sync()                                   # 261202-1(SOT §11)
         n_t = sum(1 for r in self._rows if r.get("style") == "title")
         n_tb = sum(1 for r in self._rows if r.get("kind") == "table")
         msg = tr('p.{page} · {n}줄 (제목 {n_t}').format(page=self._page + 1, n=len(self._rows), n_t=n_t)
@@ -642,6 +686,8 @@ class TextPanel(QWidget):
         if self._loading:
             return
         i = self.current_line()
+        if self.btn_tr.isChecked():
+            self.tr_pane.set_current(i)                   # 261202-1(SOT §11): 번역 쪽 같은 줄
         if 0 <= i < len(self._rows):
             # 260910(SOT §3.7): 이은 줄은 **원래 줄들을 모두** 칠한다
             rcs = self._rows[i].get("rects") or (
@@ -669,6 +715,8 @@ class TextPanel(QWidget):
             self._rows[i].setdefault("orig", orig)
             self._rows[i]["text"] = txt
             self.lineEdited.emit(self._page, i, txt, orig)
+            if self.btn_tr.isChecked():
+                self.tr_pane.set_row(i, txt)              # 261202-1(SOT §11): 고친 줄만 잠시 뒤 다시
             rcs = self._rows[i].get("rects") or (
                 [self._rows[i]["rect"]] if self._rows[i].get("rect") else [])
             self.lineFocused.emit(self._page, list(rcs))
@@ -726,6 +774,7 @@ class TextPanel(QWidget):
             self._loading = False
         self.lineEdited.emit(self._page, i, merged, a.get("orig") or "")
         self.lineFocused.emit(self._page, list(rects))
+        self._tr_sync()                                   # 261202-1(SOT §11): 줄 수가 바뀌었다(번역은 문장 기억으로 빠르다)
         self.info.setText(tr("두 줄을 합쳤습니다 — 반영하면 두 자리가 하나로 들어갑니다."))
         return True
 

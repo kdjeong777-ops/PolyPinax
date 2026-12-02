@@ -269,6 +269,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # 260912-7(입력 SOT §2.7): 텍스트 창에서 칠하면 본문에도 표시할지.
             #   기본 꺼짐 — 본문에 자국을 남기는 일은 묻지 않고 하지 않는다.
             "text_hl_mark_pdf": False,
+            # 261202-1(텍스트 창 SOT §11): 오른쪽 번역창 켬·방향(auto|en-ko|ko-en)
+            "text_translate": False,
+            "text_translate_dir": "auto",
             # 260609-3: 하이퍼링크 URL 허용 도메인(youtube 등). 빈 값이면 모듈 기본 사용.
             "hyperlink_url_allowlist": [],
             # 260609-11(C8): 페이지 내 하이퍼링크 버튼의 상단 오프셋(px)
@@ -4107,6 +4110,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         try:
             tp.set_styles(self._prefs.get("text_panel_styles") or {})
             tp.set_mark_pdf(bool(self._prefs.get("text_hl_mark_pdf", False)))
+            tp.set_translate_direction(str(self._prefs.get("text_translate_dir") or "auto"))   # 261202-1(SOT §11)
+            tp.set_translate_enabled(bool(self._prefs.get("text_translate", False)))
         except Exception:
             pass
 
@@ -11284,6 +11289,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # 260912-7(§2.7): 허용목록에 빠지면 조용히 사라진다(마스터 §14.2 의 교훈)
             "text_hl_mark_pdf": bool(prefs.get("text_hl_mark_pdf",
                                                old.get("text_hl_mark_pdf", False))),
+            # 261202-1(텍스트 창 SOT §11): 번역창 — 허용목록에 빠지면 조용히 사라진다
+            "text_translate": bool(prefs.get("text_translate", old.get("text_translate", False))),
+            "text_translate_dir": str(prefs.get("text_translate_dir", old.get("text_translate_dir", "auto")) or "auto"),
             # 260829 P2: 태그 자동 부여 — 허용목록 미등재 시 조용히 유실(§14.2 함정)
             "auto_tag_enabled": bool(prefs.get("auto_tag_enabled",
                                                old.get("auto_tag_enabled", True))),
@@ -11652,6 +11660,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if tp is not None:
                 self._prefs["text_panel_styles"] = tp.styles()
                 self._prefs["text_hl_mark_pdf"] = tp.mark_pdf_enabled()
+                self._prefs["text_translate"] = tp.translate_enabled()          # 261202-1(SOT §11)
+                self._prefs["text_translate_dir"] = tp.translate_direction()
         except Exception:
             pass
         return self._prefs

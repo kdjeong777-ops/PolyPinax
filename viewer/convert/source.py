@@ -48,6 +48,11 @@ class PageSource:
         self._st = None
         self._key = None
         self._plumb = None          # 자기 pdfplumber 문서(텍스트 창 SOT §3 규칙 6) — 처음 표를 볼 때 연다
+        self._orig_doc = None       # 수식 표지 사본을 쓸 때 원본 문서(형식 변환 SOT §1.4)
+        self.conv_path = None       # 수식 표지 사본 파일 — `use_math`
+        self.math = {}              # {표지 번호: math_eq.Eq}
+        self.math_mode = None
+        self.eq_font = False        # 범위 쪽에 수식 글꼴이 있는가
 
     # ---- 열고 닫기 ------------------------------------------------------
     def __enter__(self):
@@ -150,7 +155,71 @@ class PageSource:
                 pass
         if self.doc is not None:
             self.doc.close()
+            self.doc = None
+        if self._orig_doc is not None:
+            try:
+                self._orig_doc.close()
+            except Exception:
+                pass
+            self._orig_doc = None
+        if self.conv_path:                        # 수식 표지 사본(형식 변환 SOT §1.4) — 전용 임시 폴더째
+            from pathlib import Path
+            from viewer.convert.proc import TEMP_PREFIX
+            from viewer.temp_sweep import remove_own_temp_dir
+            remove_own_temp_dir(Path(self.conv_path).parent, TEMP_PREFIX, who="convert")
+            self.conv_path = None
         return False
+
+    # ---- 수식 표지 사본(형식 변환 SOT §1.4) -----------------------------------------
+    def use_math(self, pages, tick=None, mode: str = "linear") -> bool:
+        """범위 쪽의 수식을 표지로 바꾼 사본으로 글·그림을 읽는다. 표 캐시·고침·OCR 열쇠는 원본 경로(`self.path`) 그대로.
+        `mode` — "linear"(줄·표 글에서 표지 → 한 줄 글) / "token"(표지를 남겨 쓰기 함수가 수식 개체로). 수식이 없으면 False."""
+        from viewer.convert import math_eq
+        try:
+            self.eq_font = bool(self.doc is not None and any(
+                math_eq.is_eq_font(f[3]) for p in pages for f in self.doc.load_page(int(p)).get_fonts()))
+        except Exception:
+            self.eq_font = False
+        if not self.eq_font:
+            return False
+        try:
+            got = math_eq.math_copy(self, list(pages), tick)
+        except Exception:
+            from viewer.convert import Cancelled
+            import sys
+            if isinstance(sys.exc_info()[1], Cancelled):
+                raise
+            got = None
+        if not got:
+            return False
+        import fitz
+        path, eqs = got
+        try:
+            doc = fitz.open(path)
+        except Exception:
+            from pathlib import Path
+            from viewer.convert.proc import TEMP_PREFIX
+            from viewer.temp_sweep import remove_own_temp_dir
+            remove_own_temp_dir(Path(path).parent, TEMP_PREFIX, who="convert")
+            return False
+        doc.polypdf_text_fix = math_eq.merge_token_lines     # 표지 조각을 제 줄에(텍스트 창 추출 `text_dict` 이 부른다)
+        self._orig_doc, self.doc = self.doc, doc
+        self.conv_path, self.math, self.math_mode = path, eqs, mode
+        return True
+
+    @property
+    def src_pdf(self) -> str:
+        """엔진(pdf2docx·Word)이 받을 파일 — 수식 표지 사본이 있으면 그것, 없으면 원본."""
+        return self.conv_path or self.path
+
+    def _math_text(self, text):
+        from viewer.convert import math_eq
+        if not isinstance(text, str):
+            return text
+        if self.math and self.math_mode == "linear":
+            text = math_eq.replace_tokens(text, self.math)
+        # 표지로 못 바꾼 수식 글자(그림 안 이름표·표 칸)는 글자 표로 — 수식 글꼴이 있는 문서만(다른 글꼴의 사용자 영역 글자는 그대로)
+        return math_eq.map_text(text) if self.eq_font else text
 
     @property
     def page_count(self) -> int:
@@ -199,13 +268,13 @@ class PageSource:
                              join_lines=join, ocr_peer_words=peers or None, edges_out=edges)
         for e in edges or ():
             if "text" in e:
-                e["text"] = xml_safe(e["text"])
+                e["text"] = xml_safe(self._math_text(e["text"]))
             if e.get("pieces"):
-                e["pieces"] = [(a, b, xml_safe(t)) for a, b, t in e["pieces"]]
+                e["pieces"] = [(a, b, xml_safe(self._math_text(t))) for a, b, t in e["pieces"]]
         rows = self.fix_rows(pg, rows)
         for r in rows:
             if isinstance(r.get("text"), str):
-                r["text"] = xml_safe(r["text"])
+                r["text"] = xml_safe(self._math_text(r["text"]))
         return rows
 
     def tables(self, pg) -> list:
@@ -221,5 +290,5 @@ class PageSource:
                 self._plumb = pdfplumber.open(self.path, password=pw)
             except Exception:
                 return []
-        return [(bb, [[xml_safe(c) if isinstance(c, str) else c for c in (row or [])] for row in rows])
+        return [(bb, [[xml_safe(self._math_text(c)) if isinstance(c, str) else c for c in (row or [])] for row in rows])
                 for bb, rows in tx._tables(self.path, int(pg), plumber=self._plumb)]

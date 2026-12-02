@@ -80,6 +80,115 @@ def no_hidden(path) -> dict:
     return n
 
 
+def put_math(path, eqs) -> int:
+    """수식 표지(`@@M<번호>@@`) → Word 수식 `m:oMath`(형식 변환 SOT §1.4, 261202-2). 본문·머리글·바닥글(표 칸 포함)을 훑어
+    표지가 든 글 조각을 나누고 그 자리에 수식을 끼운다. 표지가 두 조각에 걸치면 앞 조각으로 모은다. 넣은 수식 수."""
+    if not eqs:
+        return 0
+    import copy
+    import os
+    import tempfile
+    import zipfile
+    from lxml import etree
+    from viewer.convert import math_eq
+    q = lambda ns, t: "{%s}%s" % (ns, t)       # noqa: E731
+    wr, wt = q(_W, "r"), q(_W, "t")
+    done = 0
+    path = str(path)
+    zin = zipfile.ZipFile(path)
+    parts = {}
+
+    def gather(p):
+        """표지가 여러 조각(w:r)에 걸치면 첫 조각의 글로 모은다."""
+        runs = [r for r in p.iter(wr) if r.find(wt) is not None]
+        texts = ["".join(t.text or "" for t in r.iter(wt)) for r in runs]
+        full = "".join(texts)
+        starts, pos = [], 0
+        for s in texts:
+            starts.append(pos)
+            pos += len(s)
+        for m in math_eq.TOKEN_RE.finditer(full):
+            a = max(i for i, s0 in enumerate(starts) if s0 <= m.start())
+            b = max(i for i, s0 in enumerate(starts) if s0 < m.end())
+            if a == b:
+                continue
+            ts = [list(r.iter(wt)) for r in runs[a:b + 1]]
+            first = ts[0][0]
+            first.text = "".join(texts[a:b + 1])
+            first.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+            for t in ts[0][1:]:
+                t.text = ""
+            for tl in ts[1:]:
+                for t in tl:
+                    t.text = ""
+            return True
+        return False
+
+    for name in zin.namelist():
+        if not (name == "word/document.xml" or (name.startswith("word/header") or name.startswith("word/footer"))
+                and name.endswith(".xml")):
+            continue
+        root = etree.fromstring(zin.read(name))
+        hit = False
+        for p in list(root.iter(q(_W, "p"))):
+            if not math_eq.TOKEN_RE.search("".join(t.text or "" for t in p.iter(wt))):
+                continue
+            for _ in range(50):
+                if not gather(p):
+                    break
+            for r in list(p.iter(wr)):
+                ts = list(r.iter(wt))
+                if len(ts) != 1 or not math_eq.TOKEN_RE.search(ts[0].text or ""):
+                    continue
+                parent = r.getparent()
+                at = parent.index(r)
+                new = []
+                for text, num in math_eq.split_tokens(ts[0].text or ""):
+                    if num is None:
+                        if text:
+                            c = copy.deepcopy(r)
+                            t = c.find(wt) if c.find(wt) is not None else next(c.iter(wt))
+                            t.text = text
+                            t.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+                            new.append(c)
+                        continue
+                    e = eqs.get(num)
+                    if e is None:
+                        continue
+                    try:
+                        new.append(etree.fromstring(e.omml()))
+                        done += 1
+                    except Exception:
+                        c = copy.deepcopy(r)
+                        next(c.iter(wt)).text = e.linear()
+                        new.append(c)
+                parent.remove(r)
+                for k, el in enumerate(new):
+                    parent.insert(at + k, el)
+                hit = True
+        if hit:
+            parts[name] = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+    if not parts:
+        zin.close()
+        return 0
+    fd, tmp = tempfile.mkstemp(suffix=".docx", dir=os.path.dirname(path) or ".")
+    os.close(fd)
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+            for it in zin.infolist():
+                zout.writestr(it, parts.get(it.filename) or zin.read(it.filename))
+        zin.close()
+        os.replace(tmp, path)
+    except Exception:
+        zin.close()
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+    return done
+
+
 def set_hf_distance(sec, per_page) -> None:
     """머리글·바닥글 자리 = 원본 머리말 위쪽·꼬리말 아래쪽(쪽 높이 비율로 옮긴다)."""
     from docx.shared import Pt

@@ -18,6 +18,7 @@
   tiled_bg_pdf()   발표 슬라이드 꼴 — 첫 쪽 질감 배경을 4×4pt 내장 그림(BI) 6만 9천 번으로 깔아 쪽 훑기가 비싸다(261114-11, 응답성 SOT §6)
   paragraph_pdf()  양쪽 맞춤 한글 문단으로 꽉 찬 3쪽 + 제목·목록 줄, 설치 안 된 CJK 글꼴(261113-3, 형식 변환 쪽 맞춤·줄 잇기)
   tight_pdf()      촘촘한 문단·꼭 맞는 상자·꼭 맞는 표·눌러 그린 칸 글·문단 1쪽(261116-30, 변환 결과에서 글이 숨지 않는지)
+  math_pdf()       한글 수식 글꼴 꼴(사용자 영역 글자·늘린 막대 글자)의 수식 2쪽(261202-2, 형식 변환 SOT §1.4 — 업무 글꼴 없이 작은 글꼴을 만든다)
   ruled_table_pdf()  괘선이 **선으로 그려진** 3열 표 — pdfplumber 가 표로 인식한다
                  (텍스트 창 SOT §3.3 — 칸을 놓쳐도 글을 잃지 않는지)
   scanned_form_pdf() 스캔 서식 모사 — 그림 위에 **보이지 않는 글자**(render mode 3)로
@@ -265,6 +266,128 @@ def _build_tight_pdf(dst: Path) -> None:
         y += 10.0
     doc.save(str(dst))
     doc.close()
+
+
+MATH_LINEAR = ["1", "a_n", "x^2", "3/2", "√10", "∑_(k=1)^8 a_k"]   # math_pdf() 1쪽 수식 — 왼쪽부터(형식 변환 SOT §1.4)
+MATH_LINE1 = "첫째항이 1인 수열 a_n에서 x^2과 3/2의 합"            # 빈칸은 견주지 않는다
+MATH_LINE2 = "또 √10과 ∑_(k=1)^8 a_k의 값은?"
+
+
+def _math_font(dst: Path) -> None:
+    """한글 수식 글꼴(`HyhwpEQ`)의 사용자 영역 자리만 흉내 낸 작은 TrueType — 글자 모양은 네모, **분수 막대는 얇은 가로 띠**
+    (수식 구조는 글자 자리·크기로 읽고, 막대 높이만 그려 잰다 — 형식 변환 SOT §1.4). 업무 글꼴을 싣지 않는다."""
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+    upm = 1000
+    # 코드: (이름, 너비, 잉크 x0, y0, x1, y1) — 단위 1/1000 em
+    spec = {0xE034 + i: (f"d{i}", 500, 80, 0, 420, 670) for i in range(10)}             # 1–9·0
+    for ch, code in (("a", 0xE0E5), ("k", 0xE0EF), ("n", 0xE0F2), ("x", 0xE0FC)):
+        spec[code] = (f"i_{ch}", 520, 40, 0, 480, 450)
+    spec.update({0xE047: ("eq", 780, 60, 160, 720, 390), 0xE048: ("plus", 780, 60, 0, 720, 600),
+                 0xE046: ("minus", 760, 60, 260, 700, 300), 0xE06D: ("bar", 500, 0, 280, 500, 320),
+                 0xE05C: ("rad", 1000, 220, -200, 1000, 800), 0xE067: ("sum", 720, 50, 0, 660, 690)})
+    order = [".notdef"] + [v[0] for v in spec.values()]
+    fb = FontBuilder(upm, isTTF=True)
+    fb.setupGlyphOrder(order)
+    fb.setupCharacterMap({code: v[0] for code, v in spec.items()})
+    glyphs, metrics = {}, {".notdef": (500, 0)}
+    pen = TTGlyphPen(None)
+    glyphs[".notdef"] = pen.glyph()
+    for _code, (name, adv, x0, y0, x1, y1) in spec.items():
+        pen = TTGlyphPen(None)
+        pen.moveTo((x0, y0)); pen.lineTo((x0, y1)); pen.lineTo((x1, y1)); pen.lineTo((x1, y0)); pen.closePath()
+        glyphs[name] = pen.glyph()
+        metrics[name] = (adv, x0)
+    fb.setupGlyf(glyphs)
+    fb.setupHorizontalMetrics(metrics)
+    fb.setupHorizontalHeader(ascent=800, descent=-200)
+    fb.setupNameTable({"familyName": "HyhwpEQ", "styleName": "Regular", "psName": "HyhwpEQ"})
+    fb.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
+    fb.setupPost()
+    fb.save(str(dst))
+
+
+def _build_math_pdf(dst: Path) -> None:
+    """한글이 만든 수학 문제지 꼴 2쪽(261202-2, 형식 변환 SOT §1.4).
+    1쪽: 한글 글줄 둘 사이에 수식 — 글자(1)·아래 첨자(a_n)·위 첨자(x^2)·분수(3/2, 막대는 늘린 글자)·근호(√10)·∑ 범위.
+    2쪽: 머리 줄 + 가운데 세로줄이 두 단을 둘러싼 선 묶음 + 단마다 짧은 줄의 글 — 선 그림으로 보지 않아야 한다(§1)."""
+    import fitz
+    fpath = dst.with_name("math_eq_font.ttf")
+    _math_font(fpath)
+    kr = fitz.Font("korea")
+    doc = fitz.open()
+    pg = doc.new_page(width=595, height=842)
+    pg.insert_font(fontname="EQ", fontfile=str(fpath))
+    S, s = 11.0, 7.5
+    adv = {0xE06D: 0.5, 0xE05C: 1.0, 0xE067: 0.72, 0xE047: 0.78, 0xE048: 0.78, 0xE046: 0.76}
+
+    def eq(code, x, y, size=S, sx=1.0):
+        pt = fitz.Point(x, y)
+        pg.insert_text(pt, chr(code), fontname="EQ", fontsize=size, morph=(pt, fitz.Matrix(sx, 1)) if sx != 1.0 else None)
+        a = adv.get(code, 0.52 if code >= 0xE0E5 else 0.5)
+        return x + a * size * sx
+
+    def ko(text, x, y):
+        pg.insert_text((x, y), text, fontname="korea", fontsize=S)
+        # 실제 놓인 글자 상자 끝 — 글꼴 너비로 어림하면 다음 수식 글자가 앞 글자에 겹쳤다
+        words = [w for w in pg.get_text("words") if abs(w[3] - y) < S and w[0] >= x - 0.5]
+        end = max((w[2] for w in words if w[0] < x + kr.text_length(text, fontsize=S) + 1), default=None)
+        return (end + (0.3 * S if text.endswith(" ") else 0.5)) if end is not None else x + kr.text_length(text, fontsize=S)
+
+    D = lambda n: 0xE034 + (n - 1) % 10        # noqa: E731 — 숫자 1–9, 0
+    y = 140.0
+    x = ko("첫째항이 ", 72, y)
+    x = eq(D(1), x, y)
+    x = ko("인 수열 ", x, y)
+    x = eq(0xE0E5, x, y)                                   # a_n
+    x = eq(0xE0F2, x, y + 2.5, s)
+    x = ko("에서 ", x + 1, y)
+    x = eq(0xE0FC, x, y)                                   # x^2
+    x = eq(D(2), x, y - 4.5, s)
+    x = ko("과 ", x + 1, y)
+    bar = y - 0.30 * S                                     # 수학 축
+    eq(D(3), x + 1.0, bar - 1.5)                           # 3/2 — 막대는 늘린 글자(잉크 0.28~0.32 em)
+    eq(D(2), x + 1.0, bar + 1.5 + 7.4)
+    x = eq(0xE06D, x, y, S, sx=7.5 / (0.5 * S))
+    x = ko("의 합", x + 1, y)
+    y = 190.0
+    x = ko("또 ", 72, y)
+    rx = eq(0xE05C, x, y)                                  # √10 — 윗줄 막대는 근호 위 끝(0.8 em)
+    eq(D(1), rx, y)
+    eq(D(10), rx + 5.5, y)
+    eq(0xE06D, rx, y - 0.8 * S + 0.30 * S, S, sx=11.0 / (0.5 * S))
+    x = ko("과 ", rx + 12, y)
+    sx0 = x
+    x = eq(0xE067, x, y + 3, 16.0)                         # ∑ — 아래 k=1, 위 8
+    lx = sx0 + 0.36 * 16 - 0.5 * (0.52 + 0.78 + 0.5) * s
+    lx = eq(0xE0EF, lx, y + 3 + 7.5, s)
+    lx = eq(0xE047, lx, y + 3 + 7.5, s)
+    eq(D(1), lx, y + 3 + 7.5, s)
+    eq(D(8), sx0 + 0.36 * 16 - 0.25 * s, y + 3 - 11.0 - 2.0, s)
+    x = eq(0xE0E5, x + 1, y)                               # a_k
+    x = eq(0xE0EF, x, y + 2.5, s)
+    ko("의 값은?", x + 1, y)
+    # 2쪽 — 두 단을 둘러싼 선 묶음(머리 줄·가운데 세로줄·단 머리 밑줄 둘) + 단마다 짧은 글 줄
+    p2 = doc.new_page(width=595, height=842)
+    for a, b in (((60, 80), (535, 80)), ((297, 80), (297, 760)), ((70, 110), (120, 110)), ((310, 110), (360, 110))):
+        sh = p2.new_shape()                                # 선마다 따로(선 조각 넷 — §1 `FIG_MIN_PATHS`)
+        sh.draw_line(a, b)
+        sh.finish(color=(0, 0, 0), width=0.8)
+        sh.commit()
+    for k in range(14):
+        p2.insert_text((70, 140 + k * 30), f"왼쪽 단 {k + 1}번째 글 줄입니다", fontname="korea", fontsize=S)
+        p2.insert_text((310, 140 + k * 30), f"오른쪽 단 {k + 1}번째 글 줄", fontname="korea", fontsize=S)
+    doc.save(str(dst))
+    doc.close()
+
+
+def math_pdf() -> str:
+    """한글 수식 글꼴 꼴의 수식이 든 2쪽 PDF 경로(261202-2, 형식 변환 SOT §1.4) — 1쪽 수식은 `MATH_LINEAR`, 글 줄은 `MATH_LINE1·2`."""
+    d = _ensure_dir()
+    p = d / "sample_math.pdf"
+    if not p.exists() or p.stat().st_size == 0:
+        _build_math_pdf(p)
+    return str(p)
 
 
 def tight_pdf() -> str:

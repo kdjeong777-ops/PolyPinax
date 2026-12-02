@@ -126,6 +126,11 @@ class Hook:
         from viewer.convert.source import xml_safe
         return xml_safe(text)
 
+    def fix_raw(self, raw: dict) -> dict:
+        """고침 9 — 수식 표지 조각을 제 줄에(형식 변환 SOT §1.4). 표지가 없으면 그대로."""
+        from viewer.convert.math_eq import merge_token_lines
+        return merge_token_lines(raw)
+
     def width(self, text: str, size: float, name: str, flags: int, orig_w: float) -> float:
         """Word 가 그릴 너비(쪽 맞춤용 어림) — 설치된 글꼴이면 원본 너비, 아니면 바꿔 쓸 글꼴로 잰 너비. 둘 다 × `WIDTH_MARGIN`(§1.2)."""
         face, inst = resolve_font(name, flags)

@@ -41,6 +41,13 @@ def decide_breaks(rows):
         end_line.pp_sep = (hit[4] if len(hit) > 4 else '') if hit is not None else ''
 
 
+def fix_raw(raw):
+    '''POLYPDF 고침 9 — `RawPageFitz._preprocess_text`: 글자층 사전을 앱이 손본다(형식 변환 SOT §1.4 — 수식 표지 조각을 제 줄에).
+    걸이가 없거나 그 걸이에 `fix_raw` 가 없으면 그대로.'''
+    fn = getattr(HOOK, 'fix_raw', None) if HOOK is not None else None
+    return fn(raw) if fn is not None else raw
+
+
 def font_name(span):
     if HOOK is None:
         return span.font

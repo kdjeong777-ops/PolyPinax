@@ -276,7 +276,10 @@ def text_dict(page, raw: bool = True, **kw) -> dict:
     쪽당 0.8~1.4초였고, 그림을 빼면 0~1ms. 나머지 기본 플래그는 그대로라 글 블록은 같다. 그림 블록이 필요하면 `get_image_info`."""
     import fitz
     base = fitz.TEXTFLAGS_RAWDICT if raw else fitz.TEXTFLAGS_DICT
-    return page.get_text("rawdict" if raw else "dict", flags=base & ~fitz.TEXT_PRESERVE_IMAGES, **kw)
+    d = page.get_text("rawdict" if raw else "dict", flags=base & ~fitz.TEXT_PRESERVE_IMAGES, **kw)
+    # 261202-2(형식 변환 SOT §1.4): 형식 변환의 수식 표지 사본만 — 따로 떨어진 표지 조각을 제 줄에 넣는다(다른 문서는 이 속성이 없다)
+    fix = getattr(page.parent, "polypdf_text_fix", None)
+    return fix(d) if fix is not None else d
 
 
 def _line_items(page, edges_out=None):

@@ -103,6 +103,86 @@ def _hf_content_at(lines, left: float, right: float) -> list:
 
 
 _HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
+EQ_MARGIN = 56            # 수식 바깥 여백(HWPUNIT) — 한글 2022 가 넣는 값
+
+
+def _equation_el(parent, e, n: int):
+    """한글 수식 개체 `hp:equation` — 한글 2022 가 만든 꼴 그대로(형식 변환 SOT §1.4, 261202-2). 글자처럼(treatAsChar) 줄 안에 놓인다."""
+    x0, y0, x1, y1 = e.rect
+    w, h = max(1.0, x1 - x0), max(1.0, y1 - y0)
+    base_pct = int(max(0, min(100, round((e.base - y0) / h * 100))))
+    eq = parent.makeelement(_HP + "equation", {
+        "id": str(1700000000 + n), "zOrder": str(n), "numberingType": "EQUATION", "textWrap": "TOP_AND_BOTTOM",
+        "textFlow": "BOTH_SIDES", "lock": "0", "dropcapstyle": "None", "version": "Equation Version 60",
+        "baseLine": str(base_pct), "textColor": "#000000", "baseUnit": str(_u(e.size)), "lineMode": "CHAR",
+        "font": "HancomEQN"})
+    eq.append(eq.makeelement(_HP + "sz", {"width": str(_u(w)), "widthRelTo": "ABSOLUTE", "height": str(_u(h)),
+                                          "heightRelTo": "ABSOLUTE", "protect": "0"}))
+    eq.append(eq.makeelement(_HP + "pos", {
+        "treatAsChar": "1", "affectLSpacing": "0", "flowWithText": "1", "allowOverlap": "0", "holdAnchorAndSO": "0",
+        "vertRelTo": "PARA", "horzRelTo": "PARA", "vertAlign": "TOP", "horzAlign": "LEFT", "vertOffset": "0",
+        "horzOffset": "0"}))
+    eq.append(eq.makeelement(_HP + "outMargin", {"left": str(EQ_MARGIN), "right": str(EQ_MARGIN), "top": "0", "bottom": "0"}))
+    cm = eq.makeelement(_HP + "shapeComment", {})
+    cm.text = "수식입니다."                       # 한글이 넣는 개체 설명(문서 안 글 — 화면 문구 아님)
+    eq.append(cm)
+    sc = eq.makeelement(_HP + "script", {})
+    sc.text = e.hwp()
+    eq.append(sc)
+    return eq
+
+
+def _put_math(doc, eqs) -> int:
+    """저장 직전 — 모든 구역(본문·표 칸·머리말·꼬리말)의 `hp:t` 에서 수식 표지를 한글 수식 개체로(§1.4). 넣은 수 ."""
+    if not eqs:
+        return 0
+    from viewer.convert import math_eq
+    n = 0
+    for sec in doc.sections:
+        root = sec.element
+        hit = False
+        for t in list(root.iter(_HP + "t")):
+            if len(t) or not math_eq.TOKEN_RE.search(t.text or ""):
+                continue
+            run = t.getparent()
+            at = run.index(t)
+            pieces = math_eq.split_tokens(t.text or "")
+            new = []
+            for text, num in pieces:
+                if num is None:
+                    te = t.makeelement(_HP + "t", {})
+                    te.text = text
+                    new.append(te)
+                    continue
+                e = eqs.get(num)
+                if e is None:
+                    continue
+                n += 1
+                new.append(_equation_el(run, e, n))
+            run.remove(t)
+            for k, el in enumerate(new):
+                run.insert(at + k, el)
+            hit = True
+        if hit:
+            try:
+                sec.mark_dirty()
+            except Exception:
+                pass
+    return n
+
+
+def _plain(text: str, width: float, eqs) -> tuple:
+    """자간을 잴 글·너비 — 수식 표지는 빼고 그 수식 너비도 뺀다(수식 개체는 제 너비로 놓인다, §1.4)."""
+    if not eqs or "@" not in (text or ""):
+        return text, width
+    from viewer.convert import math_eq
+    out, w = [], float(width)
+    for t, num in math_eq.split_tokens(text):
+        if num is None:
+            out.append(t)
+        elif num in eqs:
+            w -= (eqs[num].rect[2] - eqs[num].rect[0]) + 2 * EQ_MARGIN / HWPUNIT_PER_PT
+    return "".join(out), max(1.0, w)
 
 
 def _page_num_ctrl(paragraph, pos: str, side: str, char_pr="0") -> None:
@@ -288,7 +368,7 @@ def _spacing(text: str, width: float, size: float, serif: bool) -> int:
     return int(max(SPACING_MIN, min(SPACING_MAX, round(sp))))
 
 
-def _joined_para(text, grp, size_pt, serif):
+def _joined_para(text, grp, size_pt, serif, eqs=None):
     """이은 문단 하나의 자리·크기 계획(형식 변환 SOT §1 'HWPX 편집 가능'·§1.2 쪽 맞춤, 261113-3).
     반환 (왼쪽 x, 첫 줄 들여쓰기, 오른쪽 끝 x, 첫 줄 가운데 y, 계획)."""
     first, rest = grp[0]["rect"], [b["rect"] for b in grp[1:]]
@@ -299,8 +379,13 @@ def _joined_para(text, grp, size_pt, serif):
     cys = [(b["rect"][1] + b["rect"][3]) / 2 for b in grp]
     gaps = sorted(b - a for a, b in zip(cys, cys[1:]) if b > a)
     pitch = gaps[len(gaps) // 2] if gaps else size_pt * 1.2
-    m = layout.measure_fit(text, size_pt, serif)
+    plain, _w = _plain(text, 0.0, eqs)
+    m = layout.measure_fit(plain, size_pt, serif)
     width = (m * HWP_WIDTH_K) if m else 0.0
+    if eqs and plain != text:                    # 수식 개체 너비(§1.4)
+        from viewer.convert import math_eq
+        width += sum((eqs[k].rect[2] - eqs[k].rect[0]) + 2 * EQ_MARGIN / HWPUNIT_PER_PT
+                     for _t, k in math_eq.split_tokens(text) if k in eqs)
     plan = layout.fit_plan(width, len(grp), max(1.0, x1 - x0), size_pt, pitch, indent=intent)
     return x0, intent, x1, cys[0], plan
 
@@ -309,6 +394,7 @@ def write_hwpx_shape(ps, pages, dst: Path, tick, join: bool = False) -> None:
     from hwpx import HwpxDocument
     doc = HwpxDocument.new()
     st = _Styles(doc)
+    eqs = getattr(ps, "math", None) or {}            # 수식 표지(§1.4)
     anchor_para = st.para(0, 0)
     anchor_run = st.run(ANCHOR_PT, 0, False, True)
     for i, pg in enumerate(pages):
@@ -414,7 +500,7 @@ def write_hwpx_shape(ps, pages, dst: Path, tick, join: bool = False) -> None:
             if k_band in first_of:
                 jtext, grp = first_of[k_band]
                 _t, _x, _w, size, bold, serif = layout.band_text(grp)
-                jx0, intent, jx1, cy0, plan = _joined_para(jtext, grp, size, serif)
+                jx0, intent, jx1, cy0, plan = _joined_para(jtext, grp, size, serif, eqs)
                 fsize = size * plan["scale"]
                 # 줄 간격 하한 = 글자 크기(LINE_PCT) — 그보다 좁으면 줄이 겹친다(§1.3, 261116-30 — 종전 하한 50 %)
                 pitch = max(plan["pitch"] * 1.0, fsize * LINE_PCT / 100.0)
@@ -437,13 +523,15 @@ def write_hwpx_shape(ps, pages, dst: Path, tick, join: bool = False) -> None:
             top = min(top, body_bottom - lh)
             prev = max(0.0, top - cur)
             cur = max(cur, top) + lh
+            ptext, pwidth = _plain(text, width, eqs)          # 수식 표지·너비는 빼고 잰다(§1.4)
             doc.add_paragraph(text, section=sec, para_pr_id_ref=st.para(x0 - left, prev),
-                              char_pr_id_ref=st.run(size, _spacing(text, width, size, serif), bold, serif))
+                              char_pr_id_ref=st.run(size, _spacing(ptext, pwidth, size, serif), bold, serif))
         for b in blocks:                           # 자리 없는 줄(좌표 없는 OCR) — 뒤에 이어서
             if b["kind"] == "line" and not b.get("rect"):
                 doc.add_paragraph(b["text"], section=sec, para_pr_id_ref=st.para(0, 0),
                                   char_pr_id_ref=st.run(b["size"], 0, b["bold"], b["serif"]))
     st.finish()
     tick(len(pages), len(pages), step_text("save"))
+    _put_math(doc, eqs)                         # 수식 표지 → 한글 수식 개체(§1.4)
     _sync_manifest(doc)                         # 쪽마다 구역 — 저장이 낡은 manifest 로 덮어써 그림이 빠졌다(§4.2, 261112-17)
     doc.save_to_path(str(dst))

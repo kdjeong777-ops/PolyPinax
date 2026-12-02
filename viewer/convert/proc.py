@@ -35,6 +35,11 @@ def remove_copy(src, orig) -> None:
     remove_own_temp_dir(Path(src).parent, TEMP_PREFIX, who="convert")
 
 
+def _src(ps) -> str:
+    """엔진이 받을 파일 — 수식 표지 사본(§1.4)이 있으면 그것(`PageSource.src_pdf`), 없으면 원본."""
+    return getattr(ps, "src_pdf", None) or ps.path
+
+
 def _layered_copy(ps, pages, tick) -> str | None:
     """범위 안의 스캔 쪽에 우리 OCR 글자층을 넣은 임시 사본. 넣을 쪽이 없으면 None(원본을 그대로 변환)."""
     from viewer import text_extract2 as tx
@@ -45,7 +50,7 @@ def _layered_copy(ps, pages, tick) -> str | None:
     from viewer.convert import step_text
     out = Path(tempfile.mkdtemp(prefix=TEMP_PREFIX)) / "layered.pdf"
     tmp, _stats = text_apply.build_layer_pdf(
-        ps.path, scan,
+        _src(ps), scan,                       # 수식 표지 사본이 있으면 그 위에(§1.4)
         rows_for=lambda _doc, pg: ps.lines(pg), fixes_for=lambda _pg, rows: rows,   # ps.lines 가 이미 고침을 얹었다
         out=str(out), progress=lambda k, n, pg: tick(0, 1, step_text(
             "ocr", min(int(k) + 1, int(n)), n, int(pg) + 1 if int(pg) >= 0 else None, ps.page_count)))
@@ -58,7 +63,7 @@ def convert_docx(ps, pages, dst: Path, tick, mode: str = "shape") -> None:
     from viewer import index_proc
     from viewer.convert import Cancelled, step_text
     from viewer.convert import word_fit
-    src = _layered_copy(ps, pages, tick) or ps.path
+    src = _layered_copy(ps, pages, tick) or _src(ps)      # 수식 표지 사본(§1.4)은 PageSource 가 지운다
     # 머리말·꼬리말(§1.1): 사본에서 그 글을 지우고 변환한 뒤 Word 머리글·바닥글 기능으로 다시 넣는다
     from viewer.convert import layout
     per_page = {}
@@ -69,7 +74,7 @@ def convert_docx(ps, pages, dst: Path, tick, mode: str = "shape") -> None:
         if mode == "edit":
             plan["pages"][int(pg)] = word_fit.page_plan(ps, pg)
     if any(per_page.values()):
-        src = _without_edges(src, ps.path, per_page)
+        src = _without_edges(src, ps.path, per_page, base=_src(ps))
     state = {"cancel": False, "err": None}
 
     def on_progress(done, total, label):
@@ -83,7 +88,7 @@ def convert_docx(ps, pages, dst: Path, tick, mode: str = "shape") -> None:
         ok = index_proc.run_job(job, on_progress, lambda: state["cancel"],
                                 server_arg=SERVER_ARG, key_env=KEY_ENV, what="Word")
     finally:
-        remove_copy(src, ps.path)
+        remove_copy(src, _src(ps))
     if state["cancel"]:
         raise Cancelled()
     if ok is None:
@@ -92,8 +97,9 @@ def convert_docx(ps, pages, dst: Path, tick, mode: str = "shape") -> None:
         raise RuntimeError(tr("Word 파일을 만들지 못했습니다"))
     if any(per_page.values()):
         _put_header_footer(dst, layout.edge_plan(per_page), per_page)
-    from viewer.convert.docx_writer import no_hidden
+    from viewer.convert.docx_writer import no_hidden, put_math
     no_hidden(dst)                             # 글이 숨지 않게 — 줄 간격·표 행 '최소'(§1.3, 261116-30)
+    put_math(dst, getattr(ps, "math", None))                     # 수식 표지 → Word 수식(§1.4)
 
 
 def _child_step(done, total, label, doc_pages) -> str:
@@ -110,10 +116,11 @@ def _child_step(done, total, label, doc_pages) -> str:
     return step_text("pages", None, None, page, doc_pages)
 
 
-def _without_edges(src: str, orig: str, per_page: dict) -> str:
-    """머리말·꼬리말 글을 지운 임시 사본(그림·선은 그대로). `src` 가 이미 임시 사본이면 그것을 고친다."""
+def _without_edges(src: str, orig: str, per_page: dict, base: str | None = None) -> str:
+    """머리말·꼬리말 글을 지운 임시 사본(그림·선은 그대로). `src` 가 이미 임시 사본이면 그것을 고친다.
+    `base`(수식 표지 사본, §1.4)는 PageSource 가 쥐고 지우는 것 — 그 폴더에 쓰지 않고 새 폴더에."""
     import fitz
-    if _is_original(src, orig):
+    if _is_original(src, orig) or (base and _is_original(src, base)):
         out = Path(tempfile.mkdtemp(prefix=TEMP_PREFIX)) / "noedge.pdf"
     else:
         out = Path(src).with_name("noedge.pdf")

@@ -70,6 +70,8 @@ class RawPageFitz(RawPage):
                     ,
                 sort=sort,
                 )
+        from ..polypdf_fit import fix_raw              # POLYPDF 고침 9: 수식 표지 조각을 제 줄에
+        raw = fix_raw(raw)
         text_blocks = raw.get('blocks', [])
 
         # potential UnicodeDecodeError issue when trying to filter hidden text:

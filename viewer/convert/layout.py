@@ -18,6 +18,7 @@ FIG_MIN_PATHS = 4       # 선 조각이 이만큼은 있어야 그림(글 상자
 FIG_MAX_TEXT = 0.5      # 영역 안 글 면적이 이 비율 이상이면 글 상자다
 FIG_TEXT_LINES = 2      # 영역 너비의 FIG_LINE_FRAC 넘는 긴 글 줄이 이만큼 있으면 글 상자다(테두리 친 문단 — 261014-30 표본 시험)
 FIG_LINE_FRAC = 0.5
+FIG_MAX_CHARS = 150     # 영역 안 글 줄의 글자(빈칸 뺌)가 이만큼이면 글 영역(261202-2 — 단을 둘러싼 선 묶음)
 BG_MIN_AREA = 0.8       # 쪽의 이만큼을 덮는 그림은 바탕(스캔 쪽 그림·장식) — 넣지 않는다
 IMG_MIN_PT = 4          # 이보다 작은 그림은 장식
 
@@ -25,6 +26,9 @@ SERIF_FILE = "batang.ttc"     # Windows 에 늘 있는 글꼴 — 문서에 쓰�
 SANS_FILE = "malgun.ttf"
 SERIF_FACE = "바탕"            # 문서 안 글꼴 이름(화면 문구가 아니다)
 SANS_FACE = "맑은 고딕"
+
+
+from viewer.convert.math_eq import TOKEN_RE as _TOKEN_RE    # noqa: E402 — 수식 표지(§1.4)
 
 
 def _area(r) -> float:
@@ -53,6 +57,9 @@ def _span_styles(page) -> list:
             for sp in ln.get("spans", []) or []:
                 t = (sp.get("text") or "").strip()
                 if not t:
+                    continue
+                if _TOKEN_RE.fullmatch(t):                 # 수식 표지(§1.4) — 글꼴(Helvetica)로 줄의 바탕/돋움을 정하지 않는다
+                    out.append((tuple(sp.get("bbox", (0, 0, 0, 0))), False, True, 0, t))
                     continue
                 bold, serif = font_kind(sp.get("font", ""), sp.get("flags", 0))
                 out.append((tuple(sp.get("bbox", (0, 0, 0, 0))), bold, serif, len(t), t))
@@ -102,6 +109,10 @@ def _figures(page, tables, lines) -> list:
         # 테두리·바탕을 친 문단 — 글 줄은 가늘어 면적 비율로는 못 가린다(실제 지침 PDF 에서 본문이 그림으로 들어갔다)
         long_lines = sum(1 for ln in inside if (ln["rect"][2] - ln["rect"][0]) >= FIG_LINE_FRAC * (r[2] - r[0]))
         if long_lines >= FIG_TEXT_LINES:
+            continue
+        # 261202-2: 글자가 많으면 글 영역 — 2단 시험지는 머리 줄·가운데 세로줄이 본문 전체를 한 선 묶음으로 둘러, 단마다 짧은 줄뿐이면
+        #   본문이 그림 한 장이 되었다(그래프 이름표는 몇 글자뿐이다)
+        if sum(len(str(ln.get("text", "")).replace(" ", "")) for ln in inside) >= FIG_MAX_CHARS:
             continue
         out.append(r)
     return out
@@ -176,7 +187,11 @@ def _split_pieces(text, rect, spans) -> list:
                  key=lambda sp: sp[0][0])
     xs, k = [], 0
     for part in parts:
-        head = part.strip()[:4]
+        head = part.strip()
+        m = _TOKEN_RE.search(head)                     # 수식 표지(§1.4) 앞까지만 — 표지 조각은 따로 있다
+        if m and m.start() > 0:
+            head = head[:m.start()].strip()
+        head = head[:4]
         while k < len(row) and not row[k][4].startswith(head):
             k += 1
         if k >= len(row) or not head:

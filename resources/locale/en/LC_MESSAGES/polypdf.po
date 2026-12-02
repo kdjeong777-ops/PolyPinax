@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-02 16:41+0900\n"
+"POT-Creation-Date: 2026-12-02 17:06+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -3868,6 +3868,10 @@ msgstr "OCR text layer"
 #: viewer/convert/__init__.py
 msgid "머리말·꼬리말 찾기"
 msgstr "Finding headers and footers"
+
+#: viewer/convert/__init__.py
+msgid "수식 찾기"
+msgstr "Finding equations"
 
 #: viewer/convert/__init__.py
 msgid "Word 로 변환"

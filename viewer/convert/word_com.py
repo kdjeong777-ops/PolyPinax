@@ -108,12 +108,12 @@ def _press_ok(pids) -> int:
 def convert_word(ps, pages, dst: Path, tick) -> None:
     """배경 스레드에서. `tick` 이 `Cancelled` 를 던지면 Word 를 끝내고 다시 던진다(부르는 쪽이 결과를 지운다)."""
     from viewer.convert import Cancelled, step_text
-    from viewer.convert.proc import TEMP_PREFIX, _layered_copy, remove_copy
+    from viewer.convert.proc import TEMP_PREFIX, _layered_copy, _src, remove_copy
     tmpdir = Path(tempfile.mkdtemp(prefix=TEMP_PREFIX))
     layered = None
     try:
         layered = _layered_copy(ps, pages, tick)              # 스캔 쪽은 우리 OCR 글자층(§4.1 과 같은 길)
-        src = layered or ps.path
+        src = layered or _src(ps)                              # 수식 표지 사본(§1.4)
         # Word 에는 **매번 새 이름의 사본**을 준다 — 중지·시간 상한으로 Word 를 끝낸 뒤 같은 파일을 다시 열면 Word 가
         #   '지난번에 열 때 오류가 났다, 그래도 열까요?' 창을 띄워 멈춘다(261014-20 실측)
         part = tmpdir / f"polypdf_{uuid.uuid4().hex[:12]}.pdf"
@@ -186,5 +186,5 @@ def convert_word(ps, pages, dst: Path, tick) -> None:
         if state["cancel"]:
             raise Cancelled()
     finally:
-        remove_copy(layered, ps.path)                          # 전용 임시 폴더일 때만(형식 변환 SOT §4.1, 261112-14)
+        remove_copy(layered, _src(ps))                         # 전용 임시 폴더일 때만(형식 변환 SOT §4.1, 261112-14)
         shutil.rmtree(tmpdir, ignore_errors=True)              # 이 함수가 방금 만든 폴더(마스터 §14.8.1 규칙 1)

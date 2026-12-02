@@ -82,6 +82,7 @@ STAGES = {
     "make": tr_noop("Word 쓰기"),
     "ocr": tr_noop("OCR 글자층"),
     "edges": tr_noop("머리말·꼬리말 찾기"),
+    "math": tr_noop("수식 찾기"),          # 261202-2(§1.4)
     "save": tr_noop("저장"),
     "word": tr_noop("Word 로 변환"),
 }
@@ -171,6 +172,10 @@ def parse_range(text: str, n: int) -> list:
     return res
 
 
+# 261202-2(§1.4): 수식을 무엇으로 — "token" 은 쓰기가 표지를 제 형식의 수식 개체로, "linear" 는 줄·표 글에서 한 줄 글로
+MATH_KEYS = {"docx_shape": "token", "docx_edit": "token", "docx_word": "token", "hwpx_shape": "token",
+             "hwpx_edit": "token", "pptx_shape": "linear", "xlsx": "linear", "txt": "linear"}
+
 PHOTO_KEYS = ("docx_shape", "docx_edit", "hwpx_shape", "hwpx_edit", "txt")   # 사진에 뜻 있는 형식(사진 보기 SOT §4.35)
 
 
@@ -189,6 +194,8 @@ def run(src, key: str, pages=None, *, fixes=None, forced_pages=(), progress=None
 
     with PageSource(src, fixes=fixes, forced_pages=forced_pages, photo_rot=photo_rot, photo_crop=photo_crop) as ps:
         pg = list(pages) if pages else list(range(ps.page_count))
+        if key in MATH_KEYS:
+            ps.use_math(pg, tick, mode=MATH_KEYS[key])      # 수식 → 표지 사본(§1.4). 없으면 그대로
         if key == "png":
             opts = image_opts(image)
             dst = image_out(src, pg, opts)

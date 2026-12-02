@@ -129,10 +129,16 @@ def fmt(key: str) -> Format:
     raise KeyError(key)
 
 
-def out_path(src, key: str) -> Path:
+def _base(src, out_dir=None) -> Path:
+    """결과 이름의 바탕 — 원본 옆, `out_dir` 를 주면 그 폴더(폴더 변환의 고른 폴더, §2.5)의 같은 이름."""
+    s = Path(src)
+    return Path(out_dir) / s.name if out_dir else s
+
+
+def out_path(src, key: str, out_dir=None) -> Path:
     """같은 폴더·같은 이름 — 이미 있으면 ` (2)`, ` (3)` …(형식 변환 SOT §2.3). 이미지는 폴더(장 수에 따른 자리는 `image_out`)."""
     from viewer.pathutil import unique_path
-    s = Path(src)
+    s = _base(src, out_dir)
     f = fmt(key)
     return unique_path(s.with_name(s.stem + f.ext) if f.ext else s.with_name(s.stem), first=2)
 
@@ -141,13 +147,36 @@ def image_ext(fmt_key: str) -> str:
     return next((e for k, _n, e in IMAGE_FORMATS if k == fmt_key), ".jpg")
 
 
-def image_out(src, pages, opts) -> Path:
+def image_out(src, pages, opts, out_dir=None) -> Path:
     """이미지 결과 자리(§2.3.1) — 여러 장이면 `<이름>` 폴더(있으면 ` (2)`), 한 장이면 폴더 없이 `<이름>_p<쪽>.<확장자>`(겹치면 ` (2)`)."""
     from viewer.pathutil import unique_path
-    s = Path(src)
+    s = _base(src, out_dir)
     if len(pages) == 1:
         return unique_path(s.with_name(f"{s.stem}_p{int(pages[0]) + 1:04d}{image_ext(opts['fmt'])}"), first=2)
     return unique_path(s.with_name(s.stem), first=2)
+
+
+def fresh_result(src, key: str, image=None, out_dir=None) -> Path | None:
+    """폴더 변환의 건너뛰기(§2.5) — 저장 자리에 같은 형식의 결과(겹침 번호 없는 이름)가 있고 원본보다 같거나 늦으면 그 경로.
+    이미지는 `<이름>` 폴더 또는 `<이름>_p0001.<확장자>`(문서 전체를 바꾼 결과)."""
+    s = _base(src, out_dir)
+    if key == "png":
+        ext = image_ext(image_opts(image)["fmt"])
+        cands = [s.with_name(s.stem), s.with_name(f"{s.stem}_p0001{ext}")]
+    else:
+        f = fmt(key)
+        cands = [s.with_name(s.stem + f.ext) if f.ext else s.with_name(s.stem)]
+    try:
+        t0 = os.stat(src).st_mtime
+    except OSError:
+        return None
+    for c in cands:
+        try:
+            if os.stat(c).st_mtime >= t0:
+                return c
+        except OSError:
+            continue
+    return None
 
 
 def parse_range(text: str, n: int) -> list:
@@ -180,9 +209,9 @@ PHOTO_KEYS = ("docx_shape", "docx_edit", "hwpx_shape", "hwpx_edit", "txt")   # �
 
 
 def run(src, key: str, pages=None, *, fixes=None, forced_pages=(), progress=None, photo_rot: int = 0, photo_crop=None,
-        image=None) -> Path:
+        image=None, out_dir=None) -> Path:
     """한 파일을 변환해 결과 경로를 돌려준다. 배경 스레드에서 부른다. 사진이면 `photo_rot`(보기 회전)·`photo_crop`(보기 크롭)대로 구운 1쪽으로.
-    이미지(`png` 키)는 `image`={"fmt","quality","dpi"}(§2.3.1, 없으면 처음 값)."""
+    이미지(`png` 키)는 `image`={"fmt","quality","dpi"}(§2.3.1, 없으면 처음 값). `out_dir` — 결과를 둘 폴더(없으면 원본 옆, 폴더 변환 §2.5 — 없으면 만든다)."""
     from viewer.convert import writers
     from viewer.convert.source import PageSource
     if not available(key):
@@ -192,6 +221,8 @@ def run(src, key: str, pages=None, *, fixes=None, forced_pages=(), progress=None
         if progress is not None and progress(i, n, label) is False:
             raise Cancelled()
 
+    if out_dir:
+        os.makedirs(str(out_dir), exist_ok=True)
     with PageSource(src, fixes=fixes, forced_pages=forced_pages, photo_rot=photo_rot, photo_crop=photo_crop) as ps:
         pg = list(pages) if pages else list(range(ps.page_count))
         if key in MATH_KEYS:
@@ -201,10 +232,10 @@ def run(src, key: str, pages=None, *, fixes=None, forced_pages=(), progress=None
                 ps.prepare_ocr(pg, tick)                    # 글자층 없는 쪽 — 글·수식 함께 읽기(§1.4 2단계, 261202-3)
         if key == "png":
             opts = image_opts(image)
-            dst = image_out(src, pg, opts)
+            dst = image_out(src, pg, opts, out_dir)
             write = lambda *a: writers.WRITERS[key](*a, opts=opts)  # noqa: E731
         else:
-            dst = out_path(src, key)
+            dst = out_path(src, key, out_dir)
             write = writers.WRITERS[key]
         try:
             write(ps, pg, dst, tick)

@@ -423,6 +423,7 @@ class BookmarkTree(QWidget):
     flattenFileRequested = pyqtSignal(str)      # 260930-2(§4.7.13): 파일 우클릭 '평탄화해서 내보내기'(261011-2 이름)
     saveAsFileRequested = pyqtSignal(str)       # 261008-1(§4.7.13): 파일 우클릭 '다른 이름으로 저장'
     convertFilesRequested = pyqtSignal(object, str)  # 261014-11(형식 변환 SOT §2.1): ([파일], 형식 키)
+    convertFolderRequested = pyqtSignal(str)         # 261202-6(형식 변환 SOT §2.5): 폴더 줄 '변환 (폴더)' — 폴더 경로
     ocrLayerFilesRequested = pyqtSignal(object)      # 261014-16(텍스트 창 SOT §5.5): [파일] — OCR 글자층 일괄
     compressFilesRequested = pyqtSignal(object)      # 261014-21(마스터 §4.7.19): [파일] — PDF 압축
     redactFileRequested = pyqtSignal(str)            # 261014-22(보안 SOT §14): 파일 — 가림(개인정보 지우기)
@@ -3840,14 +3841,19 @@ class BookmarkTree(QWidget):
         chk = self.save_first_check
         return not (chk is not None and chk(list(files or [])))
 
-    def _tree_save_menu(self, menu, target, files, *, folder_files=None, merge=None) -> None:
-        """책갈피창 PDF 줄의 '저장 ▸'(디자인 SOT §2.9.8 의 3) — 모두 **누른 줄의 파일**에(260930-2·261008-1)."""
+    def _tree_save_menu(self, menu, target, files, *, folder_files=None, merge=None, folder=None) -> None:
+        """책갈피창 PDF 줄의 '저장 ▸'(디자인 SOT §2.9.8 의 3) — 모두 **누른 줄의 파일**에(260930-2·261008-1).
+        폴더 줄이면(`folder`) 용량 줄인 사본(읽은 파일이 있을 때)·'변환 (폴더)'(형식 변환 SOT §2.5, 261202-6)."""
         from viewer.widgets.ctx_menu import add_save_menu
-        if folder_files:
-            n = len(folder_files)
-            add_save_menu(menu, copies=[{"text": tr("용량 줄인 사본 ({n}개 파일)").format(n=n),
-                                         "cb": lambda fs=list(folder_files): self._copy_ok(fs) and self.compressFilesRequested.emit(fs),
-                                         "tip": tr("그림 해상도·품질을 낮춰 용량을 줄인 새 파일을 만듭니다 — 글자는 그대로, 원본은 그대로.")}])
+        if folder is not None:
+            n = len(folder_files or [])
+            cp = ([{"text": tr("용량 줄인 사본 ({n}개 파일)").format(n=n),
+                    "cb": lambda fs=list(folder_files): self._copy_ok(fs) and self.compressFilesRequested.emit(fs),
+                    "tip": tr("그림 해상도·품질을 낮춰 용량을 줄인 새 파일을 만듭니다 — 글자는 그대로, 원본은 그대로.")}]
+                  if folder_files else [])
+            add_save_menu(menu, copies=cp,
+                          make=[{"text": tr("변환 (폴더)"), "cb": lambda d=str(folder): self.convertFolderRequested.emit(d),
+                                 "tip": tr("이 폴더 안 PDF 를 한 번에 Word·한글·Excel·PowerPoint·이미지·텍스트로 바꿉니다 — 형식·하위 폴더·저장 위치는 변환 창에서 고릅니다.")}])
             return
         n = len(files)
         nn = "" if n == 1 else " " + tr("({n}개 파일)").format(n=n)
@@ -4011,8 +4017,8 @@ class BookmarkTree(QWidget):
             _ff = [str(f.data(0, self.DATA_FILE)) for f in self._iter_folder_files(item)]
         if _dir_target and not pm:
             self._tree_save_menu(menu, _dir_target, files, merge=merge if merge else [_dir_target])
-        elif _ff:
-            self._tree_save_menu(menu, None, [], folder_files=_ff)
+        elif _folder_row is not None and not pm:     # 261202-6: 읽은 파일이 없는(접힌) 폴더에도 '변환 (폴더)'
+            self._tree_save_menu(menu, None, [], folder_files=_ff, folder=_folder_row)
         # 보기 — 260618-27: 1단=‘2단 보기’(진입), 2단=이 창의 파일·쪽을 반대 창에 연다('옆 창에 열기', 261016-2)
         menu.group("view")
         if self._split_on:

@@ -65,12 +65,92 @@ class ConvertMixin:
         except Exception:
             n = 0
         dlg = ConvertDialog(self, files=files, page_count=n, preset=fmt, picked_pages=pages,
-                            prefs=self._prefs.setdefault("convert_image", {}))      # 261117-5(§2.3.1) 이미지 고른 값 기억
+                            prefs=self._prefs.setdefault("convert_image", {}),      # 261117-5(§2.3.1) 이미지 고른 값 기억
+                            folder_prefs=self._prefs.setdefault("convert_folder", {}))
         if dlg.exec() != dlg.DialogCode.Accepted:
             return False
         key = dlg.format_key()
+        if dlg.folder():                                    # [폴더…] 로 폴더를 골랐다(§2.5)
+            return self._run_convert_folder(dlg.folder(), key, dlg.image_options(), dlg.folder_options())
         sel = dlg.pages() if len(files) == 1 else None
         return self._run_convert(files, key, sel, image=dlg.image_options())
+
+    def action_convert_folder(self, folder, fmt: str | None = None) -> bool:
+        """폴더 변환(형식 변환 SOT §2.5, 261202-6) — 책갈피창 폴더 줄 '변환 (폴더)'. 같은 변환 창을 폴더 모드로 연다."""
+        from viewer.widgets.convert_dialog import ConvertDialog
+        folder = str(folder or "")
+        if getattr(self, "_photo_mode", False) or not folder or not os.path.isdir(folder):
+            return False
+        self._lite_heavy_notice(tr("변환"))
+        dlg = ConvertDialog(self, files=(), preset=fmt, folder=folder,
+                            prefs=self._prefs.setdefault("convert_image", {}),
+                            folder_prefs=self._prefs.setdefault("convert_folder", {}))
+        if dlg.exec() != dlg.DialogCode.Accepted:
+            return False
+        return self._run_convert_folder(dlg.folder() or folder, dlg.format_key(), dlg.image_options(), dlg.folder_options())
+
+    def _run_convert_folder(self, root, key, image, opts) -> bool:
+        """폴더 안 PDF 를 `folder_batch.run_queue` 로 하나씩(응답성 SOT §4.10) — 저장 위치·건너뛰기는 §2.5."""
+        from viewer import convert, folder_batch
+        from viewer.text_word import snapshot_fixes
+        from viewer.twoup import MergeCancelled
+        root = str(root)
+        dest = opts.get("dest_dir") or None
+        skip = bool(opts.get("skip", True))
+        fixes = snapshot_fixes()
+        forced_all = getattr(self, "_text_force_ocr", None) or set()
+
+        def _do_one(src, progress, _cancelled):
+            out_dir = None
+            if dest:                                         # 고른 폴더 — 원본 폴더 아래 하위 구조 그대로
+                rel = os.path.relpath(os.path.dirname(src), root)
+                out_dir = os.path.normpath(os.path.join(dest, rel)) if rel != "." else dest
+            if skip:
+                old = convert.fresh_result(src, key, image, out_dir)
+                if old is not None:
+                    return folder_batch.SKIP, tr("결과가 이미 있습니다: {name}").format(name=old.name), str(old)
+            forced = {int(p) for (f, p) in forced_all if str(f) == str(src)}
+            try:
+                out = convert.run(src, key, None, fixes=fixes, forced_pages=forced, progress=progress,
+                                  image=image, out_dir=out_dir)
+            except convert.Cancelled:
+                raise MergeCancelled()
+            except convert.NothingToWrite:
+                return folder_batch.FAIL, tr("표가 없습니다"), None
+            return folder_batch.OK, None, str(out)
+
+        res = folder_batch.run_queue(self, _do_one, title=tr("변환"), root=root, subfolders=bool(opts.get("sub", True)))
+        if res.get("busy"):
+            return False
+        c = folder_batch.counts(res)
+        if res.get("cancelled"):
+            self.status.showMessage(tr("변환을 취소했습니다 — 만들던 파일은 지웠습니다.") + "  "
+                                    + tr('변환 {ok}개 · 건너뜀 {skip}개 · 실패 {bad}개').format(
+                                        ok=c["ok"], skip=c["skip"], bad=c["fail"]), 8000)
+            return c["ok"] > 0
+        if res.get("err") and not res.get("done"):
+            QMessageBox.warning(self, tr("변환"), res.get("err"))
+            return False
+        if not res.get("done"):
+            QMessageBox.information(self, tr("변환"), tr("변환할 PDF 가 없습니다."))
+            return False
+        bad = [(p, w) for p, s, w, _r in res["done"] if s == folder_batch.FAIL]
+        msg = (tr('변환 {ok}개 · 건너뜀 {skip}개 · 실패 {bad}개').format(ok=c["ok"], skip=c["skip"], bad=c["fail"])
+               + "".join("\n· %s — %s" % (Path(p).name, w) for p, w in bad[:folder_batch.SUMMARY_LIST]))
+        if c["ok"]:
+            self.status.showMessage(msg.split("\n")[0], 8000)
+            if QMessageBox.question(self, tr("변환"), msg + "\n\n" + tr("폴더를 열까요?")) == QMessageBox.StandardButton.Yes:
+                self._open_folder_path(dest or root)
+        else:
+            QMessageBox.information(self, tr("변환"), msg)
+        return c["ok"] > 0
+
+    def _open_folder_path(self, folder) -> None:
+        """폴더 변환의 끝 — 결과 폴더(원본 옆이면 고른 폴더)를 탐색기로 연다."""
+        try:
+            os.startfile(str(folder))                     # noqa: S606 — 사용자가 고른 폴더
+        except Exception:
+            pass
 
     def _photo_convert(self, files, fmt=None) -> bool:
         """사진 모드 '변환'(사진 보기 SOT §4.46, 261112-15 사용자 결정 '창 하나에 두 묶음') — 변환 창: 그림으로 저장(형식·바탕 지우기·

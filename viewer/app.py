@@ -3090,6 +3090,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 261014-11(형식 변환 SOT §2.1): 책갈피창 우클릭 '변환...'(261016-1 → 261025-5, 여러 파일이면 일괄) · 썸네일 '선택한 쪽 변환 ▸'
         for _bt in (self.bookmark_tree, self.bookmark_tree_right):
             _bt.convertFilesRequested.connect(lambda files, k: self.action_convert(files=files, fmt=k))
+            _bt.convertFolderRequested.connect(lambda d: self.action_convert_folder(d))   # 261202-6(형식 변환 SOT §2.5)
             _bt.ocrLayerFilesRequested.connect(self.action_ocr_batch)   # 261014-16(텍스트 창 SOT §5.5)
             _bt.compressFilesRequested.connect(self.action_compress)    # 261014-21(마스터 §4.7.19)
             _bt.redactFileRequested.connect(self.action_redact)         # 261014-22(보안 SOT §14)
@@ -11275,6 +11276,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "image_tune": dict(prefs.get("image_tune", old.get("image_tune", {})) or {}),
             # 261117-5(형식 변환 SOT §2.3.1): 변환 창 이미지 — 마지막 형식·화질·크기(fmt·quality·dpi)
             "convert_image": dict(prefs.get("convert_image", old.get("convert_image", {})) or {}),
+            # 261202-6(형식 변환 SOT §2.5): 폴더 변환 — 하위 폴더·건너뛰기·저장 위치(sub·skip·dest·dest_dir)
+            "convert_folder": dict(prefs.get("convert_folder", old.get("convert_folder", {})) or {}),
+            # 261202-6(응답성 SOT §4.10): 폴더 일괄 작업이 중단 때 남긴 목록 — {작업 키: {root, files, at}}
+            "folder_batch": dict(prefs.get("folder_batch", old.get("folder_batch", {})) or {}),
             # 261017-15(§8.2, 점검): 환경설정 창이 모르는 기능 설정 — 빠져 있어 재시작·[확인] 뒤 사라졌다.
             #   값 모양은 그 기능이 소유(가상 프린터 SOT §4.3·마스터 §4.7.15) — 여기서는 그대로 넘긴다
             "vprinter": prefs.get("vprinter", old.get("vprinter")),

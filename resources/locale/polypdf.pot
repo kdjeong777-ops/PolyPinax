@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-02 20:17+0900\n"
+"POT-Creation-Date: 2026-12-02 21:37+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -3819,6 +3819,10 @@ msgid "변환할 PDF 를 먼저 여세요."
 msgstr ""
 
 #: viewer/convert_controller.py
+msgid "변환할 PDF 가 없습니다."
+msgstr ""
+
+#: viewer/convert_controller.py
 msgid "변환할 사진을 먼저 여세요."
 msgstr ""
 
@@ -3844,6 +3848,11 @@ msgstr ""
 
 #: viewer/convert_controller.py
 #, python-brace-format
+msgid "변환 {ok}개 · 건너뜀 {skip}개 · 실패 {bad}개"
+msgstr ""
+
+#: viewer/convert_controller.py
+#, python-brace-format
 msgid "변환했습니다: {name}"
 msgstr ""
 
@@ -3865,6 +3874,14 @@ msgstr ""
 #: viewer/convert_controller.py
 #, python-brace-format
 msgid "PDF 저장: {name} ({n}쪽)"
+msgstr ""
+
+#: viewer/convert_controller.py
+msgid "표가 없습니다"
+msgstr ""
+
+#: viewer/convert_controller.py
+msgid "폴더를 열까요?"
 msgstr ""
 
 #: viewer/convert_controller.py viewer/photo_controller.py
@@ -3894,10 +3911,6 @@ msgid "변환 {ok}개 · 실패 {bad}개"
 msgstr ""
 
 #: viewer/convert_controller.py
-msgid "폴더를 열까요?"
-msgstr ""
-
-#: viewer/convert_controller.py
 #, python-brace-format
 msgid "원본의 서명 {n}개는 고른 쪽만 담은 새 파일에서 맞지 않아 뺐습니다."
 msgstr ""
@@ -3907,7 +3920,8 @@ msgid "쪽 담기"
 msgstr ""
 
 #: viewer/convert_controller.py
-msgid "표가 없습니다"
+#, python-brace-format
+msgid "결과가 이미 있습니다: {name}"
 msgstr ""
 
 #: viewer/doc_info.py viewer/widgets/bizcard_roster_dialog.py
@@ -4250,6 +4264,20 @@ msgstr ""
 msgid ""
 "\n"
 "크롭한 {n}쪽은 바깥 내용을 지우고 쪽 크기를 줄였습니다."
+msgstr ""
+
+#: viewer/folder_batch.py
+#, python-brace-format
+msgid "성공 {ok}개 · 건너뜀 {skip}개 · 실패 {bad}개"
+msgstr ""
+
+#: viewer/folder_batch.py viewer/widgets/bookmark_tree.py
+#, python-brace-format
+msgid "… 외 {n}개"
+msgstr ""
+
+#: viewer/folder_batch.py
+msgid "파일 찾는 중…"
 msgstr ""
 
 #: viewer/hyperlinks.py
@@ -8940,7 +8968,8 @@ msgstr ""
 msgid "다른 명함으로 복사"
 msgstr ""
 
-#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/tag_export_dialog.py
+#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/convert_dialog.py
+#: viewer/widgets/tag_export_dialog.py
 msgid "저장할 폴더"
 msgstr ""
 
@@ -10699,8 +10728,8 @@ msgstr ""
 msgid "책갈피 새로고침 (외부에서 파일이 추가/변경된 경우)"
 msgstr ""
 
-#: viewer/widgets/bookmark_tree.py viewer/widgets/favorites_dialog.py
-#: viewer/widgets/settings_dialog.py
+#: viewer/widgets/bookmark_tree.py viewer/widgets/convert_dialog.py
+#: viewer/widgets/favorites_dialog.py viewer/widgets/settings_dialog.py
 msgid "폴더"
 msgstr ""
 
@@ -11246,11 +11275,6 @@ msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
 #, python-brace-format
-msgid "… 외 {n}개"
-msgstr ""
-
-#: viewer/widgets/bookmark_tree.py
-#, python-brace-format
 msgid "고른 {n}개 풀기"
 msgstr ""
 
@@ -11445,6 +11469,14 @@ msgid "번역 ({n}개 파일)"
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
+msgid "변환 (폴더)"
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
+msgid "이 폴더 안 PDF 를 한 번에 Word·한글·Excel·PowerPoint·이미지·텍스트로 바꿉니다 — 형식·하위 폴더·저장 위치는 변환 창에서 고릅니다."
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
 #, python-brace-format
 msgid "({n}개 병합)"
 msgstr ""
@@ -11504,6 +11536,11 @@ msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
 #, python-brace-format
+msgid "용량 줄인 사본 ({n}개 파일)"
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
+#, python-brace-format
 msgid "옮기는 중: {name}"
 msgstr ""
 
@@ -11518,11 +11555,6 @@ msgid ""
 "OCR 글자층을 만들지 못했습니다 — 넣지 않고 저장합니다.\n"
 "\n"
 "원인: {e}"
-msgstr ""
-
-#: viewer/widgets/bookmark_tree.py
-#, python-brace-format
-msgid "용량 줄인 사본 ({n}개 파일)"
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
@@ -11732,6 +11764,14 @@ msgid "{lbl} 내용 검색"
 msgstr ""
 
 #: viewer/widgets/convert_dialog.py
+msgid "폴더…"
+msgstr ""
+
+#: viewer/widgets/convert_dialog.py
+msgid "폴더 안 PDF 를 한 번에 변환합니다 — 하위 폴더까지."
+msgstr ""
+
+#: viewer/widgets/convert_dialog.py
 msgid "화질"
 msgstr ""
 
@@ -11748,7 +11788,35 @@ msgid "예: 3-12 또는 1,4,7-9"
 msgstr ""
 
 #: viewer/widgets/convert_dialog.py
+msgid "하위 폴더 포함"
+msgstr ""
+
+#: viewer/widgets/convert_dialog.py
+msgid "결과가 원본보다 새로 있으면 건너뛰기"
+msgstr ""
+
+#: viewer/widgets/convert_dialog.py
+msgid "원본 옆에 저장"
+msgstr ""
+
+#: viewer/widgets/convert_dialog.py
+msgid "다른 폴더에 저장 (하위 구조 그대로)"
+msgstr ""
+
+#: viewer/widgets/convert_dialog.py
+msgid "고르기…"
+msgstr ""
+
+#: viewer/widgets/convert_dialog.py
+msgid "변환할 폴더"
+msgstr ""
+
+#: viewer/widgets/convert_dialog.py
 msgid "형식을 고르세요."
+msgstr ""
+
+#: viewer/widgets/convert_dialog.py
+msgid "저장할 폴더를 고르세요."
 msgstr ""
 
 #: viewer/widgets/convert_dialog.py
@@ -11764,6 +11832,11 @@ msgstr ""
 #: viewer/widgets/convert_dialog.py
 #, python-brace-format
 msgid "고른 쪽 ({n}쪽)"
+msgstr ""
+
+#: viewer/widgets/convert_dialog.py
+#, python-brace-format
+msgid "대상: 폴더 {name}"
 msgstr ""
 
 #: viewer/widgets/convert_dialog.py

@@ -441,6 +441,34 @@ def text_pdf() -> str:
     return str(p)
 
 
+def small_pdf(dst, tag: str = "doc", pages: int = 2) -> str:
+    """작은 디지털 PDF(쪽마다 제목·본문 두 줄) — 폴더 일괄 검사가 여러 개 만든다(261202-6)."""
+    import fitz
+    doc = fitz.open()
+    for i in range(pages):
+        pg = doc.new_page(width=420, height=595)
+        pg.insert_text((50, 70), f"{tag} heading {i + 1}", fontsize=14)
+        pg.insert_text((50, 110), f"{tag} body line of page {i + 1}", fontsize=10)
+    Path(dst).parent.mkdir(parents=True, exist_ok=True)
+    doc.save(str(dst))
+    doc.close()
+    return str(dst)
+
+
+def pdf_tree(root) -> dict:
+    """폴더 일괄 검사용 나무(261202-6, 응답성 SOT §4.10·형식 변환 SOT §2.5) — 만든 경로를 이름별로 돌려준다.
+
+    root/a.pdf · root/B.PDF(대문자 확장자) · root/sub/c.pdf · root/sub/deep/d.pdf (모두 PDF)
+    root/~$tmp.pdf(Office 임시 — 빠져야 함) · root/note.txt(PDF 아님) · root/_원본/e.pdf(원본 백업 폴더 — 내려가지 않음)"""
+    r = Path(root)
+    out = {"a": small_pdf(r / "a.pdf", "AAA"), "B": small_pdf(r / "B.PDF", "BBB"),
+           "c": small_pdf(r / "sub" / "c.pdf", "CCC"), "d": small_pdf(r / "sub" / "deep" / "d.pdf", "DDD"),
+           "tmp": small_pdf(r / "~$tmp.pdf", "TMP"), "e": small_pdf(r / "_원본" / "e.pdf", "EEE")}
+    (r / "note.txt").write_text("not a pdf", encoding="utf-8")
+    out["txt"] = str(r / "note.txt")
+    return out
+
+
 def scanned_pdf() -> str:
     """스캔 모사 PDF(이미지 전용, 14쪽) 경로 — `_pdf_is_scanned` 가 True 로 본다."""
     d = _ensure_dir()

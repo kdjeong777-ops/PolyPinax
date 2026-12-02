@@ -4,13 +4,14 @@
 왼쪽 분류 목록 '문서'·'이미지'(`convert.GROUPS`, 보이는 분류가 하나면 숨김), 오른쪽 세부:
 문서 = 다 만든 문서 형식(`convert.ready_formats`), 이미지 = 형식(JPG·PNG·WebP)·화질·크기(§2.3.1, 고른 값은 `prefs` 에 기억).
 범위는 두 분류 공통 — 문서 전체 / 쪽 범위(`3-12`·`1,4,7-9`) / 고른 쪽(썸네일에서 왔을 때). 여러 파일(책갈피창 일괄)이면 문서 전체만.
+폴더 모드(261202-6, §2.5) — 대상 줄 [폴더…] 또는 `folder=` 로 열면 '폴더' 묶음(하위 폴더·건너뛰기·저장 위치)이 보이고 범위는 문서 전체만.
 모양은 디자인 SOT §2.24.
 """
 from __future__ import annotations
 
 from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QGroupBox, QRadioButton, QLineEdit,
                              QLabel, QDialogButtonBox, QButtonGroup, QListWidget, QStackedWidget,
-                             QFormLayout, QWidget, QAbstractItemView)
+                             QFormLayout, QWidget, QAbstractItemView, QCheckBox, QPushButton, QFileDialog)
 
 from viewer.i18n import tr
 from viewer import convert
@@ -18,21 +19,34 @@ from viewer import convert
 
 class ConvertDialog(QDialog):
     def __init__(self, parent=None, *, files=(), page_count: int = 0, preset: str | None = None,
-                 picked_pages=None, keys=None, prefs: dict | None = None):
+                 picked_pages=None, keys=None, prefs: dict | None = None, folder=None,
+                 folder_prefs: dict | None = None):
         super().__init__(parent)
         self.setWindowTitle(tr("변환"))
         self.setMinimumWidth(420)
         self._n = int(page_count or 0)
         self._picked = list(picked_pages or [])
         self._prefs = prefs
+        self._fprefs = folder_prefs
+        self._folder = None
         files = list(files)
+        self._files = files
         lay = QVBoxLayout(self)
         from pathlib import Path
         who = (tr('대상: {name}').format(name=Path(files[0]).name) if len(files) == 1
                else tr('대상: {n}개 파일').format(n=len(files)))
         self.lbl_target = QLabel(who)
         self.lbl_target.setWordWrap(True)
-        lay.addWidget(self.lbl_target)
+        row_t = QHBoxLayout()
+        row_t.addWidget(self.lbl_target, 1)
+        self.btn_folder = QPushButton(tr("폴더…"))
+        self.btn_folder.setObjectName("convert_folder")
+        self.btn_folder.setToolTip(tr("폴더 안 PDF 를 한 번에 변환합니다 — 하위 폴더까지."))
+        self.btn_folder.clicked.connect(self._pick_folder)
+        # 사진 변환 창·썸네일 고른 쪽에서는 폴더 모드가 뜻이 없다(§2.5 자리)
+        self.btn_folder.setVisible(keys is None and not self._picked)
+        row_t.addWidget(self.btn_folder)
+        lay.addLayout(row_t)
 
         shown = [f for f in convert.ready_formats() if keys is None or f.key in keys]   # 사진은 뜻 있는 형식만(사진 보기 SOT §4.35)
         self._groups = [g for g, _n in convert.GROUPS if any(f.group == g for f in shown)]
@@ -148,6 +162,33 @@ class ConvertDialog(QDialog):
             self.rb_range.setEnabled(False); self.ed_range.setEnabled(False)
         lay.addWidget(g_rng)
 
+        # ── 폴더 모드(§2.5) ──
+        fp = folder_prefs if isinstance(folder_prefs, dict) else {}
+        self.g_folder = QGroupBox(tr("폴더"))
+        fl2 = QVBoxLayout(self.g_folder)
+        self.chk_sub = QCheckBox(tr("하위 폴더 포함"))
+        self.chk_sub.setChecked(bool(fp.get("sub", True)))
+        self.chk_skip = QCheckBox(tr("결과가 원본보다 새로 있으면 건너뛰기"))
+        self.chk_skip.setChecked(bool(fp.get("skip", True)))
+        fl2.addWidget(self.chk_sub); fl2.addWidget(self.chk_skip)
+        self.rb_dest_src = QRadioButton(tr("원본 옆에 저장"))
+        self.rb_dest_dir = QRadioButton(tr("다른 폴더에 저장 (하위 구조 그대로)"))
+        self._dest_grp = QButtonGroup(self.g_folder)
+        self._dest_grp.addButton(self.rb_dest_src); self._dest_grp.addButton(self.rb_dest_dir)
+        fl2.addWidget(self.rb_dest_src)
+        row_d = QHBoxLayout()
+        row_d.addWidget(self.rb_dest_dir)
+        self.ed_dest = QLineEdit(str(fp.get("dest_dir") or ""))
+        self.ed_dest.setReadOnly(True)
+        self.btn_dest = QPushButton(tr("고르기…"))
+        self.btn_dest.clicked.connect(self._pick_dest)
+        row_d.addWidget(self.ed_dest, 1); row_d.addWidget(self.btn_dest)
+        fl2.addLayout(row_d)
+        (self.rb_dest_dir if fp.get("dest") == "dir" and self.ed_dest.text() else self.rb_dest_src).setChecked(True)
+        self.g_folder.setVisible(False)
+        lay.addWidget(self.g_folder)
+        self._g_rng = g_rng
+
         self.lbl_err = QLabel("")
         self.lbl_err.setStyleSheet("color:#b3261e;")
         lay.addWidget(self.lbl_err)
@@ -156,8 +197,43 @@ class ConvertDialog(QDialog):
         bb.accepted.connect(self._accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
+        if folder:
+            self.set_folder(folder)
         # 정한 최소 폭이 레이아웃 최소를 덮으면 이미지 쪽 라디오 줄 글이 잘린다 — 둘 중 큰 쪽(디자인 SOT §2.24)
         self.setMinimumWidth(max(420, lay.minimumSize().width()))
+
+    # ── 폴더 모드 ──
+    def set_folder(self, path) -> None:
+        """폴더 모드로 — 대상 줄·'폴더' 묶음, 범위는 문서 전체만."""
+        from pathlib import Path
+        self._folder = str(path)
+        self.lbl_target.setText(tr('대상: 폴더 {name}').format(name=Path(self._folder).name or self._folder))
+        self.lbl_target.setToolTip(self._folder)
+        self.g_folder.setVisible(True)
+        self.rb_all.setChecked(True)
+        self._g_rng.setEnabled(False)
+
+    def _pick_folder(self):
+        from pathlib import Path
+        start = self._folder or (str(Path(self._files[0]).parent) if self._files else "")
+        d = QFileDialog.getExistingDirectory(self, tr("변환할 폴더"), start)
+        if d:
+            self.set_folder(d)
+
+    def _pick_dest(self):
+        d = QFileDialog.getExistingDirectory(self, tr("저장할 폴더"), self.ed_dest.text() or (self._folder or ""))
+        if d:
+            self.ed_dest.setText(d)
+            self.rb_dest_dir.setChecked(True)
+
+    def folder(self) -> str | None:
+        """폴더 모드면 그 폴더, 아니면 None."""
+        return self._folder
+
+    def folder_options(self) -> dict:
+        """{"sub", "skip", "dest_dir"} — dest_dir 이 None 이면 원본 옆(§2.5)."""
+        dest = self.ed_dest.text().strip() if self.rb_dest_dir.isChecked() else ""
+        return {"sub": self.chk_sub.isChecked(), "skip": self.chk_skip.isChecked(), "dest_dir": dest or None}
 
     def _on_group(self, row: int):
         if 0 <= row < len(self._groups):
@@ -206,6 +282,13 @@ class ConvertDialog(QDialog):
         except ValueError:
             self.lbl_err.setText(tr('쪽 범위는 1~{n} 안에서 3-12 처럼 적어 주세요.').format(n=self._n))
             return
+        if self._folder and self.rb_dest_dir.isChecked() and not self.ed_dest.text().strip():
+            self.lbl_err.setText(tr("저장할 폴더를 고르세요."))
+            return
+        if self._folder and isinstance(self._fprefs, dict):       # 다음 폴더 변환의 처음 값(settings.json `convert_folder`)
+            self._fprefs.update({"sub": self.chk_sub.isChecked(), "skip": self.chk_skip.isChecked(),
+                                 "dest": "dir" if self.rb_dest_dir.isChecked() else "src",
+                                 "dest_dir": self.ed_dest.text().strip()})
         if self.group() == "image" and self._prefs is not None:
             self._prefs.clear()
             self._prefs.update(self.image_options())       # 다음 창의 처음 값(settings.json `convert_image`)

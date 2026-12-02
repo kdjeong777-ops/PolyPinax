@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from viewer.i18n import tr
 from viewer.convert import layout
 from viewer.convert import page_step, step_text  # 진행 창 글(형식 변환 SOT §5, 261026-2)
 
@@ -124,7 +125,8 @@ def _equation_el(parent, e, n: int):
         "horzOffset": "0"}))
     eq.append(eq.makeelement(_HP + "outMargin", {"left": str(EQ_MARGIN), "right": str(EQ_MARGIN), "top": "0", "bottom": "0"}))
     cm = eq.makeelement(_HP + "shapeComment", {})
-    cm.text = "수식입니다."                       # 한글이 넣는 개체 설명(문서 안 글 — 화면 문구 아님)
+    # 개체 설명(한글의 '개체 설명' 칸) — 앱이 만드는 결과물 글이라 만드는 때의 화면 언어(다국어 SOT §8, 261202-2 고침)
+    cm.text = tr("수식입니다.")
     eq.append(cm)
     sc = eq.makeelement(_HP + "script", {})
     sc.text = e.hwp()

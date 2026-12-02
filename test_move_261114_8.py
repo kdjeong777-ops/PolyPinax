@@ -155,9 +155,10 @@ try:
     ab = importlib.import_module("viewer.about")
     chk(ab.SOURCE_URL == "https://github.com/" + b.UPDATE_REPO, "L 정보 창 소스코드 주소 = 지금 저장소(이사 판부터 새 저장소)", ab.SOURCE_URL)
     comp = importlib.import_module("viewer.components")
-    chk(comp.repo_or_default("") == "kdjeong777-ops/PolyPDF", "L 구성요소는 옛 저장소 그대로(보관해도 받는다)")
+    # 261202-1(사용자 결정): 옛 저장소가 보관(읽기 전용)이라 새 자산을 올릴 수 없어 components 를 새 저장소로 옮겼다(같은 바이트)
+    chk(comp.repo_or_default("") == "kdjeong777-ops/PolyPinax", "L 구성요소는 새 저장소 components(261202-1 옮김)")
     nt = importlib.import_module("viewer.study.neural_tts")
-    chk(nt.COMPONENTS_BASE.startswith("https://github.com/kdjeong777-ops/PolyPDF/"), "L 자연 음성 구성요소 주소도 옛 저장소")
+    chk(nt.COMPONENTS_BASE.startswith("https://github.com/kdjeong777-ops/PolyPinax/"), "L 자연 음성 구성요소 주소도 새 저장소")
     # ── M ── 다리 판 안내는 언어 절 **안**에 — 앱 업데이트 창(split_lang_sections)은 첫 언어 표시 앞 글을 버린다(SOT 점검 261114)
     sys.path.insert(0, os.path.join(HERE, "scripts"))
     rn = importlib.import_module("release_notes")
@@ -180,10 +181,12 @@ try:
     ry2 = read(".github/workflows/release.yml")
     chk("$move +" not in ry2 and "APP_BRIDGE" in read("scripts/release_notes.py"),
         "M release.yml 은 노트 맨 앞에 붙이지 않고 release_notes.py 가 다리 판이면 절마다 넣는다")
-    # ── O ── (261114-24) 새 저장소에서 돌아도 구성요소(ffmpeg·Tesseract·자연 음성)는 branding.COMPONENTS_REPO(옛 저장소)에서 받는다
-    chk("components -R $env:GITHUB_REPOSITORY" not in ry2 and ry2.count("components -R $env:COMPONENTS_REPO") == 3
-        and "from viewer.branding import COMPONENTS_REPO" in ry2,
-        "O release.yml 구성요소 내려받기 세 곳이 branding.COMPONENTS_REPO 를 본다(새 저장소엔 components 릴리스가 없다)")
+    # ── O ── (261114-24) 구성요소(ffmpeg·Tesseract·자연 음성·번역 모델)는 branding.COMPONENTS_REPO 에서 받는다
+    #   (261202-1: 값이 새 저장소로 바뀌었다 — 옛 저장소가 보관이라 번역 모델을 올릴 수 없어 옮김. 받는 곳은 여전히 branding 한 곳)
+    from viewer import branding as _br
+    chk("components -R $env:GITHUB_REPOSITORY" not in ry2 and ry2.count("components -R $env:COMPONENTS_REPO") == 4
+        and "from viewer.branding import COMPONENTS_REPO" in ry2 and _br.COMPONENTS_REPO == _br.NEW_REPO,
+        "O release.yml 구성요소 내려받기 네 곳이 branding.COMPONENTS_REPO(261202-1 부터 새 저장소)를 본다")
     chk("kdjeong777-ops/PolyPDF" not in ry2.replace("(kdjeong777-ops/PolyPDF)", ""),
         "O release.yml 에 옛 저장소 이름을 박지 않는다(다리 판 판정도 branding.OLD_REPO)")
     chk("kdjeong777-ops/PolyPDF\"" not in read("scripts/stable_check.py") and 'dist\\PolyPDF' not in read("scripts/make_release_zip.ps1")

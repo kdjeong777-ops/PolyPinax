@@ -29,9 +29,9 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller pillow
 
-      # 261114-24(릴리스 SOT §14.5 U26): 구성요소(`components` 릴리스 — ffmpeg·Tesseract·자연 음성 모델)는 옛 저장소에만 있다.
-      #   이 워크플로가 새 저장소(kdjeong777-ops/PolyPinax)에서 돌아도 branding.COMPONENTS_REPO 에서 받는다(다리 판·새 판 같은 값).
-      #   공개 저장소라 이 실행의 GITHUB_TOKEN 으로 읽힌다(보관(archive)해도 릴리스는 받을 수 있다).
+      # 261114-24(릴리스 SOT §14.5 U26): 구성요소(`components` 릴리스 — ffmpeg·Tesseract·자연 음성·번역 모델)는 branding.COMPONENTS_REPO 에서 받는다.
+      #   261202-1: 옛 저장소가 보관(읽기 전용)이라 새 자산을 올릴 수 없어 새 저장소(PolyPinax)의 components 로 옮겼다(같은 바이트) — 값은 branding 한 곳.
+      #   공개 저장소라 이 실행의 GITHUB_TOKEN 으로 읽힌다.
       - name: Components repo from branding
         shell: pwsh
         run: |

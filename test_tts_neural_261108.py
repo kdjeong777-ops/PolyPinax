@@ -341,7 +341,7 @@ if tts_engine is not None:
         chk(components.sha256_ok("x", b"") is False and neural_tts.MODEL_SHA256 ==
             "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427",
             "(D) 앱에 박은 모델 해시 = 실측 묶음 해시")
-        base = "https://github.com/kdjeong777-ops/PolyPDF/releases/download/components/"
+        base = "https://github.com/kdjeong777-ops/PolyPinax/releases/download/components/"   # 261202-1: components 를 새 저장소로 옮김
         chk(neural_tts.MODEL_URL == base + neural_tts.MODEL_ARCHIVE and neural_tts.LICENSE_URL == base + neural_tts.LICENSE_ASSET,
             "(D) 받는 곳은 우리 components 릴리스 사본(모델·라이선스)", neural_tts.MODEL_URL)
         chk(neural_tts.LICENSE_SHA256 == "0d944a9110fed9a9602d60e0423a272903e7bd21ab060490774efc77c2275e9f",

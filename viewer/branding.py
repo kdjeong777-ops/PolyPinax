@@ -23,9 +23,11 @@ OLD_ID = "PolyPDF"                             # 이사 전 제품 단위 내부
 NEW_ID = "PolyPinax"
 OLD_REPO = "kdjeong777-ops/PolyPDF"
 NEW_REPO = "kdjeong777-ops/PolyPinax"
-# 구성요소(ffmpeg·Tesseract — `components` 릴리스)·자연 음성 모델(`neural_tts.COMPONENTS_BASE`)은 옛 저장소에 그대로 둔다 —
-#   이사 판 뒤 옛 저장소는 지우지 않고 보관(archive)만 해 계속 받을 수 있다. 새 저장소로 옮기면 이 줄과 neural_tts 주소를 함께.
-COMPONENTS_REPO = OLD_REPO
+# 구성요소(`components` 릴리스 — ffmpeg·Tesseract·자연 음성·번역 모델)를 받는 저장소. 자연 음성 주소(`neural_tts.COMPONENTS_BASE`)도 이 값.
+#   261202-1(사용자 결정 'PolyPinax 에 components 릴리스를 새로 만들고 번역 묶음과 기존 구성요소를 이전하여 관리'): 옛 저장소가 보관(읽기 전용)이라
+#   새 자산을 올릴 수 없어 새 저장소로 옮겼다(같은 바이트, 고정 SHA-256 그대로). 1.1.1 이하 판은 옛 저장소의 components 를 계속 받는다 —
+#   그래서 옛 저장소와 그 릴리스는 지우지 않는다.
+COMPONENTS_REPO = NEW_REPO
 
 
 def ids(moved: bool) -> dict:

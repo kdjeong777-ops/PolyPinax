@@ -139,6 +139,16 @@ def _images(ps, page, figs) -> list:
             by_shape.setdefault((it[2], it[3], it[4]), []).append(it[0])     # (가로, 세로, bpc) → xref
     except Exception:
         return out
+    # 261202-3: 쪽 그림을 조각(타일) 여럿으로 나눈 스캔 — 조각 하나하나는 작아 아래 바탕 규칙에 안 걸리고 OCR 글·수식을 덮었다.
+    #   글자층 없는 쪽에서 그림들이 함께 쪽의 BG_MIN_AREA 이상을 덮으면 모두 바탕(§1 '바탕 그림은 넣지 않는다')
+    try:
+        from viewer.text_extract2 import has_text_layer
+        tot = sum(_area(tuple(fitz.Rect(i.get("bbox") or (0, 0, 0, 0)) & prect)) for i in infos)
+        if (tot >= BG_MIN_AREA * parea and not has_text_layer(getattr(ps, "judge_doc", ps.doc), int(page.number))
+                and (ps.ocr_words(int(page.number))[0] or ps.ocr_text(int(page.number)).strip())):
+            return out                                 # 그 쪽 글을 OCR 로 낼 때만 — OCR 글 없는 그림 쪽(가상 프린터·사진→PDF)은 그림이 전부다
+    except Exception:
+        pass
     for info in infos:
         cand = by_shape.get((info.get("width"), info.get("height"), info.get("bpc")), [])
         xref = cand[0] if len(set(cand)) == 1 else 0            # 짝이 하나로 정해질 때만 원본 바이트 — 아니면 그 자리를 그린다

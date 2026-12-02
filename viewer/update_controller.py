@@ -493,7 +493,9 @@ class UpdateMixin:
                 # 261108-28(영상·음성 SOT §1.10): 자연 음성 모델 123MB — 고정 URL·SHA-256, 풀기까지 배경
                 "voice": (tr("자연 음성 (한국어·영어)"), components.voice_installed, components.install_voice),
                 # 261202-1(텍스트 창 SOT §11): 오프라인 번역 모델 영↔한 약 420MB — 고정 SHA-256, 풀기까지 배경
-                "mt": (tr("번역 모델 (영어↔한국어)"), components.mt_installed, components.install_mt)}
+                "mt": (tr("번역 모델 (영어↔한국어)"), components.mt_installed, components.install_mt),
+                # 261202-3(단어학습 SOT §14.26): 수식 OCR 모델 약 150MB — 고정 SHA-256, 풀기까지 배경
+                "math": (tr("수식 OCR 모델"), components.math_installed, components.install_math)}
 
     def _open_components_installer(self, *_a, parent=None):
         """260618-12: 녹화(ffmpeg)·OCR(Tesseract) 구성요소를 릴리스에서 설치 폴더로 받기.

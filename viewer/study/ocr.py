@@ -1473,7 +1473,8 @@ def build_page(doc: "fitz.Document", page_index: int, *,
         return res
     img, _, _ = render_page(doc, page_index, dpi=dpi,
                             drop_watermark_bg=drop_watermark_bg)
-    res = ocr_image(img, lang=resolve_lang(lang), dpi=dpi)
+    formulas = _read_math(img)                         # 261202-3(§14.26): 수식 자리를 먼저 — 그 자리는 가리고 Tesseract
+    res = ocr_image(_mask_math(img, formulas), lang=resolve_lang(lang), dpi=dpi)
     if "kor" in resolve_lang(lang).split("+"):
         # 261102-2(§14.8.4): 목차 쪽이면 제목의 잡글 낱말(`Ds Fi`=`1. 서 론`)을 `kor` 로 — 텍스트 창·글자층·책갈피가 같은 글을 쓴다
         try:
@@ -1483,4 +1484,44 @@ def build_page(doc: "fitz.Document", page_index: int, *,
         except Exception:
             pass
     res.update(source="ocr", dpi=dpi, engine="tesseract", why=why)
+    if formulas:
+        _put_math_words(res, formulas, dpi)
     return res
+
+
+def _read_math(img):
+    """수식 OCR(§14.26) — 못 쓰면 None(조용히 Tesseract 만)."""
+    try:
+        from viewer import math_ocr
+        if not math_ocr.available():
+            return None
+        return math_ocr.read(img) or None
+    except Exception:
+        return None
+
+
+def _mask_math(img, formulas):
+    if not formulas:
+        return img
+    try:
+        from viewer import math_ocr
+        return math_ocr.mask(img, formulas)
+    except Exception:
+        return img
+
+
+def _put_math_words(res: dict, formulas, dpi: int) -> None:
+    """수식을 낱말 하나씩 넣고(§14.26 ⑤) 쪽 글을 낱말로 다시 만든다 — 수식이 검색·텍스트 창 글에 제자리로 든다."""
+    try:
+        from viewer import math_ocr
+        from viewer import text_extract2 as tx
+        mw = math_ocr.words(formulas, dpi)
+        if not mw:
+            return
+        res["words"] = list(res.get("words") or []) + mw
+        rows = tx.lines_from_words(res["words"], dpi=dpi)
+        if rows:
+            res["text"] = "\n".join(str(r.get("text", "")) for r in rows)
+        res["engine"] = "tesseract+math"
+    except Exception:
+        pass

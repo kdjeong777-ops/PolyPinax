@@ -200,6 +200,7 @@ python -m PyInstaller ^
     --collect-all lameenc ^
     --collect-all sherpa_onnx ^
     --collect-all ctranslate2 ^
+    --collect-all onnxruntime ^
     --collect-all sentencepiece ^
     --collect-all pi_heif ^
     --collect-submodules viewer ^
@@ -252,6 +253,10 @@ REM 261202-1(텍스트 창 SOT §11·릴리스 SOT §14.5 U16): 오프라인 번
 REM   mt\ 는 CI 'Stage translation models' 가 고정 SHA-256 으로 마련한다(로컬은 개발 폴더의 모델). 없으면 경고만 — CI 는 'Verify translation bundle' 이 막는다.
 python -m viewer.components bundle-mt mt dist\%APP_EXE%\mt
 if errorlevel 1 echo     ^^! 번역 모델을 넣지 못했다 — 이 빌드의 번역창은 '번역 모델이 없습니다' 를 보인다(구성요소 창으로 받아야 한다).
+REM 261202-3(단어학습 SOT §14.26·릴리스 SOT §14.5 U16): 수식 OCR 모델(Pix2Text MFD·MFR)을 dist\%APP_EXE%\mathocr 에 — 번역 모델과 같은 길.
+REM   mathocr\ 는 CI 'Stage math OCR models' 가 고정 SHA-256 으로 마련한다(로컬은 개발 폴더의 모델). 없으면 경고만 — CI 는 'Verify math OCR bundle' 이 막는다.
+python -m viewer.components bundle-math mathocr dist\%APP_EXE%\mathocr
+if errorlevel 1 echo     ^^! 수식 OCR 모델을 넣지 못했다 — 이 빌드는 그림 속 수식을 글자 OCR 로만 읽는다(구성요소 창으로 받아야 한다).
 
 REM 260603: build\ 정리 — build\%APP_EXE%\%APP_EXE%.exe(불완전 부트로더, python DLL 누락) 오실행 방지.
 REM   실제 실행 파일은 dist\%APP_EXE%\%APP_EXE%.exe 하나뿐이 되도록.

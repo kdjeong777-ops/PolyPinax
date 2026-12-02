@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-02 17:06+0900\n"
+"POT-Creation-Date: 2026-12-02 19:51+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -3738,16 +3738,16 @@ msgstr ""
 "{n} changes — click one to move both panes to it."
 
 #: viewer/components.py
+msgid "받은 파일이 손상되었거나 바뀌었습니다(무결성 검증 실패). 설치하지 않았습니다."
+msgstr "The downloaded file is damaged or has been altered (integrity check failed). It was not installed."
+
+#: viewer/components.py
 msgid "릴리스에서 ffmpeg.exe 자산을 찾지 못했습니다."
 msgstr "ffmpeg.exe asset not found in the release."
 
 #: viewer/components.py
 msgid "다운로드가 취소되었거나 실패했습니다."
 msgstr "Download was canceled or failed."
-
-#: viewer/components.py
-msgid "받은 파일이 손상되었거나 바뀌었습니다(무결성 검증 실패). 설치하지 않았습니다."
-msgstr "The downloaded file is damaged or has been altered (integrity check failed). It was not installed."
 
 #: viewer/components.py
 msgid "릴리스에서 tesseract.zip 자산을 찾지 못했습니다."
@@ -3768,6 +3768,10 @@ msgstr "Unpacking…"
 #: viewer/components.py
 msgid "이 판에는 번역 모델 내려받기가 아직 없습니다."
 msgstr "This version cannot download the translation models yet."
+
+#: viewer/components.py
+msgid "이 판에는 수식 OCR 모델 내려받기가 아직 없습니다."
+msgstr "This version does not offer the formula OCR model download yet."
 
 #: viewer/components.py
 msgid "받은 묶음에 음성 모델 파일이 모두 있지 않습니다. 설치하지 않았습니다."
@@ -7971,6 +7975,10 @@ msgstr "Natural voice (Korean · English)"
 #: viewer/update_controller.py
 msgid "번역 모델 (영어↔한국어)"
 msgstr "Translation models (English↔Korean)"
+
+#: viewer/update_controller.py
+msgid "수식 OCR 모델"
+msgstr "Formula OCR model"
 
 # | 불필요)"
 # | 음성=Supertonic 3 약 123MB · 재시작 불필요)"

@@ -36,6 +36,9 @@ anthropic>=0.40          # 260621-P0: PDF 번역·요약(Claude API)
 #   + sentencepiece(Apache-2.0). 고정 판 — 올릴 때 cp314 휠·빌드본 --selftest·자연 음성(onnxruntime)과 함께 번역을 확인한다.
 ctranslate2==4.9.1
 sentencepiece==0.2.3
+# 261202-3(단어학습 SOT §14.26·릴리스 SOT §14.5): 수식 OCR(Pix2Text MFD·MFR ONNX) — onnxruntime(MIT). 자연 음성의 sherpa_onnx 와 같은 이름의
+#   다른 판 onnxruntime.dll 이라 **자식 프로세스(--math-server)에서만** 싣는다. 고정 판 — 올릴 때 빌드본에서 두 DLL 자리와 수식 변환을 확인한다.
+onnxruntime==1.32.0
 # 261010-21: 전자서명(보안 SOT §8) — pyHanko(MIT, PAdES 증분 서명·검증) + 겉모양 한글 글꼴(opentype: fontTools·uharfbuzz)
 pyHanko[opentype]>=0.29
 cryptography>=43        # 디지털 ID(RSA 3072·자체 서명 인증서·PBES2-AES256 .pfx), Hello 보관(HKDF·AES-GCM), 공동인증서 SEED(decrepit, 보안 SOT §3.8)

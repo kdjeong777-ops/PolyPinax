@@ -19,6 +19,7 @@
   paragraph_pdf()  양쪽 맞춤 한글 문단으로 꽉 찬 3쪽 + 제목·목록 줄, 설치 안 된 CJK 글꼴(261113-3, 형식 변환 쪽 맞춤·줄 잇기)
   tight_pdf()      촘촘한 문단·꼭 맞는 상자·꼭 맞는 표·눌러 그린 칸 글·문단 1쪽(261116-30, 변환 결과에서 글이 숨지 않는지)
   math_pdf()       한글 수식 글꼴 꼴(사용자 영역 글자·늘린 막대 글자)의 수식 2쪽(261202-2, 형식 변환 SOT §1.4 — 업무 글꼴 없이 작은 글꼴을 만든다)
+  math_image_pdf() 그 1쪽을 그림으로만 다시 만든 스캔 꼴(조각 나눈 판 포함, 261202-3 — 그림 속 수식, 단어학습 SOT §14.26)
   ruled_table_pdf()  괘선이 **선으로 그려진** 3열 표 — pdfplumber 가 표로 인식한다
                  (텍스트 창 SOT §3.3 — 칸을 놓쳐도 글을 잃지 않는지)
   scanned_form_pdf() 스캔 서식 모사 — 그림 위에 **보이지 않는 글자**(render mode 3)로
@@ -387,6 +388,38 @@ def math_pdf() -> str:
     p = d / "sample_math.pdf"
     if not p.exists() or p.stat().st_size == 0:
         _build_math_pdf(p)
+    return str(p)
+
+
+MATH_LATEX = ["1", "a_{n}", "x^{2}", "\\frac{3}{2}", "\\sqrt{10}", "\\sum_{k=1}^{8} a_{k}"]   # MATH_LINEAR 와 같은 차례
+
+
+def _build_math_image_pdf(dst: Path, tiles: int) -> None:
+    """`math_pdf()` 1쪽을 그림으로만 다시 만든 스캔 꼴(글자층 없음, 261202-3). `tiles` 가 2 이상이면 쪽 그림을 조각 tiles×tiles 로 나눠 놓는다
+    (조각 하나는 작아 '바탕 그림' 규칙에 안 걸리던 꼴 — 형식 변환 SOT §1)."""
+    import fitz
+    src = fitz.open(math_pdf())
+    pg = src[0]
+    w, h = pg.rect.width, pg.rect.height
+    dpi = 200
+    doc = fitz.open()
+    out = doc.new_page(width=w, height=h)
+    for iy in range(tiles):
+        for ix in range(tiles):
+            clip = fitz.Rect(w * ix / tiles, h * iy / tiles, w * (ix + 1) / tiles, h * (iy + 1) / tiles)
+            pix = pg.get_pixmap(dpi=dpi, clip=clip, alpha=False)
+            out.insert_image(clip, stream=pix.tobytes("png"))
+    doc.save(str(dst))
+    doc.close()
+    src.close()
+
+
+def math_image_pdf(tiles: int = 1) -> str:
+    """`math_pdf()` 1쪽의 그림 판(스캔 꼴, 1쪽) 경로 — 수식 자리는 `math_pdf()` 의 수식 자리와 같다(pt)."""
+    d = _ensure_dir()
+    p = d / f"sample_math_image_{int(tiles)}.pdf"
+    if not p.exists() or p.stat().st_size == 0:
+        _build_math_image_pdf(p, int(tiles))
     return str(p)
 
 

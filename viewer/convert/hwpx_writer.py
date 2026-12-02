@@ -394,7 +394,9 @@ def write_hwpx_shape(ps, pages, dst: Path, tick, join: bool = False) -> None:
     from hwpx import HwpxDocument
     doc = HwpxDocument.new()
     st = _Styles(doc)
-    eqs = getattr(ps, "math", None) or {}            # 수식 표지(§1.4)
+    eqs = getattr(ps, "math", None)                  # 수식 표지(§1.4) — 같은 사전(그림 쪽 수식은 줄을 읽을 때 채워진다)
+    if eqs is None:
+        eqs = {}
     anchor_para = st.para(0, 0)
     anchor_run = st.run(ANCHOR_PT, 0, False, True)
     for i, pg in enumerate(pages):

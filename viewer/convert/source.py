@@ -22,6 +22,10 @@ def xml_safe(text: str) -> str:
 
 
 PHOTO_TMP_PREFIX = "polypdf_photosrc_"
+# 261202-3(형식 변환 SOT §1.4 2단계): 변환 중에 읽은 쪽의 OCR 을 쓰는 조건 — 신뢰도 CONV_OCR_MIN_CONF 이상 낱말이 CONV_OCR_MIN_WORDS 개 이상
+#   (또는 수식 낱말이 있음). 모자라면 그 쪽은 그림 쪽 그대로(사진만 있는 쪽이 잡글로 사진을 잃지 않게)
+CONV_OCR_MIN_WORDS = 8
+CONV_OCR_MIN_CONF = 60.0
 
 
 def _sweep_photo_tmp() -> None:
@@ -53,6 +57,8 @@ class PageSource:
         self.math = {}              # {표지 번호: math_eq.Eq}
         self.math_mode = None
         self.eq_font = False        # 범위 쪽에 수식 글꼴이 있는가
+        self._conv_ocr = {}         # 변환 중에 읽은 쪽 {쪽: (낱말, dpi, 글)} — 저장하지 않는다(형식 변환 SOT §1.4 2단계)
+        self._ocr_tok = {}          # 쪽마다 수식 낱말을 표지로 바꾼 결과(번호가 바뀌지 않게)
 
     # ---- 열고 닫기 ------------------------------------------------------
     def __enter__(self):
@@ -208,6 +214,12 @@ class PageSource:
         return True
 
     @property
+    def judge_doc(self):
+        """글자층이 있나(스캔 쪽인가)를 가르는 문서 — 언제나 **원본**. 수식 표지 사본은 수식 글자를 지워 글이 적어져, 수식이 많은 쪽이
+        스캔 쪽으로 잘못 판정되고 OCR 로 다시 읽혀 수식이 빠졌다(261202-3, 검사 도구 환경에서 드러남)."""
+        return self._orig_doc if self._orig_doc is not None else self.doc
+
+    @property
     def src_pdf(self) -> str:
         """엔진(pdf2docx·Word)이 받을 파일 — 수식 표지 사본이 있으면 그것, 없으면 원본."""
         return self.conv_path or self.path
@@ -229,23 +241,119 @@ class PageSource:
     def ocr_text(self, pg) -> str:
         if self._photo is not None:
             return self._photo_text if int(pg) == 0 else ""
+        if int(pg) in self._conv_ocr:                 # 변환 중에 읽은 쪽(형식 변환 SOT §1.4 2단계)
+            return self._conv_ocr[int(pg)][2]
         try:
             return (self._st.get_page_text(self._key, int(pg)) or "") if self._st else ""
         except Exception:
             return ""
 
+    def _stored_words(self, k):
+        k = int(k)
+        if k in self._conv_ocr:
+            w, d, _t = self._conv_ocr[k]
+            return list(w), int(d)
+        if self._st is None:
+            return [], 0
+        try:
+            return self._st.get_page_words(self._key, k), int(self._st.get_page_dpi(self._key, k) or 0)
+        except Exception:
+            return [], 0
+
     def ocr_words(self, pg):
         """`(낱말상자, dpi)` — 판단은 `pick_ocr_words` 한 곳(텍스트 창 SOT §3.1)."""
         if self._photo is not None:                  # 사진 — 우리 OCR 낱말만(돈 판 px = pt)
             return (list(self._photo_words), 72) if int(pg) == 0 and self._photo_words else ([], 0)
-        if self._st is None:
+        if self._st is None and not self._conv_ocr:
             return ([], 0)
         from viewer import text_extract2 as tx
-        st, key = self._st, self._key
-        return tx.pick_ocr_words(
-            self.doc, int(pg),
-            lambda k: (st.get_page_words(key, int(k)), int(st.get_page_dpi(key, int(k)) or 0)),
-            forced=int(pg) in self.forced)
+        got = tx.pick_ocr_words(self.judge_doc, int(pg), self._stored_words, forced=int(pg) in self.forced)
+        return self._tok_words(int(pg), got)
+
+    # ---- 그림 쪽 수식(형식 변환 SOT §1.4 2단계, 단어학습 SOT §14.26) ----------------------
+    def _tok_words(self, pg: int, got):
+        """수식 낱말(`lemma` = `math:`) → 표지 + `self.math` 의 수식 — 쓰기 함수가 수식 개체로 바꾸는 길(token)일 때만.
+        한 줄 글 길(linear)은 낱말 글(`surface` = 한 줄 글) 그대로. 쪽마다 한 번 정해 기억한다(번호가 바뀌지 않게)."""
+        words, dpi = got
+        if self.math_mode != "token" or not words:
+            return got
+        if pg in self._ocr_tok:
+            return self._ocr_tok[pg]
+        from viewer import math_ocr
+        from viewer.convert import math_eq
+        if not any(math_ocr.is_math_word(w) for w in words):
+            self._ocr_tok[pg] = got
+            return got
+        k = 72.0 / float(dpi or 72)
+        out = []
+        for w in words:
+            if not math_ocr.is_math_word(w):
+                out.append(w)
+                continue
+            x0, y0, x1, y1 = (float(w[c]) * k for c in ("x0", "y0", "x1", "y1"))
+            n = self._next_tok = getattr(self, "_next_tok", 100000) + 1
+            self.math[n] = math_eq.NodeEq(math_eq.from_latex(math_ocr.word_latex(w)), (x0, y0, x1, y1),
+                                          size=max(6.0, min(14.0, (y1 - y0) * 0.75)))
+            d = dict(w)
+            d["surface"] = math_eq.TOKEN_FMT.format(n)
+            out.append(d)
+        self._ocr_tok[pg] = (out, dpi)
+        return self._ocr_tok[pg]
+
+    def prepare_ocr(self, pages, tick=None) -> int:
+        """변환 범위의 글자층 없는 쪽 — 저장 OCR 이 없으면 지금 읽고(수식 OCR 포함), 있는데 수식 낱말이 없으면 수식 자리만 더한다.
+        결과는 저장하지 않는다(OCR 은 [저장] 때만 남는다, 단어학습 SOT §14.21). 읽은 쪽 수."""
+        if self.doc is None or self._photo is not None:
+            return 0
+        from viewer import text_extract2 as tx
+        jd = self.judge_doc
+
+        def _blank(p) -> bool:
+            # 글자가 하나도 없는 쪽만 — 글자층이 있는데 판정상 'OCR 쪽'(§14.18)인 쪽을 지금 읽으면 멀쩡한 글을 OCR 글로 덮었다
+            try:
+                return not jd.load_page(int(p)).get_text("text").strip()
+            except Exception:
+                return False
+        todo = [int(p) for p in pages if not tx.has_text_layer(jd, int(p)) and _blank(p)]
+        if not todo:
+            return 0
+        from viewer.study import ocr
+        from viewer import math_ocr
+        from viewer.convert import step_text
+        picker = None
+        n = 0
+        for k, pg in enumerate(todo):
+            if tick is not None:
+                tick(0, 1, step_text("ocr", k + 1, len(todo), pg + 1, self.page_count))
+            words, dpi = self._stored_words(pg)
+            try:
+                if not words:
+                    picker = picker or ocr.LangPicker(ocr.default_lang())
+                    res = picker.read(self.doc, pg, dpi=300, force_ocr=True)
+                    ws = res.get("words") or []
+                    good = sum(1 for w in ws if float(w.get("conf") or 0) >= CONV_OCR_MIN_CONF)
+                    # 사진만 있는 쪽은 Tesseract 의 잡글 몇 개로 '글 쪽' 이 되어 사진을 잃지 않게 — 믿을 낱말이 모자라면 그림 쪽 그대로
+                    if good >= CONV_OCR_MIN_WORDS or any(math_ocr.is_math_word(w) for w in ws):
+                        self._conv_ocr[pg] = (ws, int(res.get("dpi") or 300), res.get("text") or "")
+                        n += 1
+                elif not any(math_ocr.is_math_word(w) for w in words) and math_ocr.available():
+                    img, _a, _b = ocr.render_page(self.doc, pg, dpi=int(dpi or 300))
+                    forms = math_ocr.read(img) or []
+                    if forms:
+                        def hit(w):
+                            cx, cy = (float(w["x0"]) + float(w["x1"])) / 2, (float(w["y0"]) + float(w["y1"])) / 2
+                            return any(f["box"][0] - 2 <= cx <= f["box"][2] + 2 and f["box"][1] - 2 <= cy <= f["box"][3] + 2
+                                       for f in forms)
+                        keep = [w for w in words if not hit(w)] + math_ocr.words(forms, int(dpi or 300))
+                        self._conv_ocr[pg] = (keep, int(dpi or 300), self.ocr_text(pg))
+                        n += 1
+            except Exception:
+                from viewer.convert import Cancelled
+                import sys as _sys
+                if isinstance(_sys.exc_info()[1], Cancelled):
+                    raise
+                continue
+        return n
 
     def fix_rows(self, pg, rows):
         if self.fixes is None:
@@ -259,7 +367,7 @@ class PageSource:
         """쪽 줄 목록(고침 반영) — 텍스트 창이 보이는 것과 같다. `join=False` 는 원본 줄(형식 변환 '모양 그대로').
         `edges` 에 list 를 주면 텍스트 창이 버리는 머리말·꼬리말 줄을 채운다(텍스트 창 SOT §3.5.2, 형식 변환 SOT §1.1)."""
         from viewer import text_extract2 as tx
-        ocr = "" if tx.has_text_layer(self.doc, int(pg)) else self.ocr_text(pg)
+        ocr = "" if tx.has_text_layer(self.judge_doc, int(pg)) else self.ocr_text(pg)
         ws, dpi = self.ocr_words(pg)
         # 옆 쪽 OCR 낱말 — 스캔 쪽의 꼬리말 되풀이 판정(텍스트 창과 같게, 261014-15)
         peers = tx._peer_words(self.ocr_words, int(pg), self.page_count) if ws else None
@@ -278,8 +386,15 @@ class PageSource:
         return rows
 
     def tables(self, pg) -> list:
-        """`[(영역, 행 목록)]` — index.db `page_tables` 캐시를 먼저 본다(검색 SOT). 스캔 쪽은 보통 없다."""
+        """`[(영역, 행 목록)]` — index.db `page_tables` 캐시를 먼저 본다(검색 SOT).
+        글자층 없는 쪽(스캔·이미지)은 찾지 않는다 — 칸 글이 있을 수 없고, 그림 조각 사이의 보이지 않는 선이 빈 표가 되어
+        그 자리 OCR 글·수식을 '표 안 글' 로 빼 버렸다(261202-3, 형식 변환 SOT §3)."""
         from viewer import text_extract2 as tx
+        try:
+            if self.doc is not None and self._photo is None and not tx.has_text_layer(self.judge_doc, int(pg)):
+                return []
+        except Exception:
+            pass
         if self._plumb is None:
             try:
                 import pdfplumber

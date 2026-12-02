@@ -168,6 +168,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "번역 모델 확인·풀기 실패(SHA-256 불일치 등)" }
           Remove-Item .\_mt -Recurse -Force
 
+      # 261202-3(단어학습 SOT §14.26·릴리스 SOT §14.5 U16, 사용자 결정 '설치본에 넣기'): 수식 OCR 모델(Pix2Text MFD·MFR)도
+      #   번역 모델과 같은 길 — components 의 묶음을 앱과 같은 고정 SHA-256(math_ocr.MATH_SHA256)으로 확인하고 public\mathocr\ 에 푼다.
+      - name: Stage math OCR models (Pix2Text)
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download components -R $env:COMPONENTS_REPO -p "polypdf-mathocr-pix2text-*.zip" -D .\_math --clobber
+          $arc = Get-ChildItem .\_math -Filter "polypdf-mathocr-pix2text-*.zip" | Select-Object -First 1
+          if (-not $arc) { throw "components 릴리스에 수식 OCR 모델 묶음이 없다" }
+          python -m viewer.components stage-math $arc.FullName .\mathocr
+          if ($LASTEXITCODE -ne 0) { throw "수식 OCR 모델 확인·풀기 실패(SHA-256 불일치 등)" }
+          Remove-Item .\_math -Recurse -Force
+
       - name: Stage NLTK WordNet (vocab) — optional
         continue-on-error: true
         run: python -m nltk.downloader -d nltk_data wordnet omw-1.4
@@ -255,6 +270,13 @@ jobs:
           python -m viewer.components check-mt "dist\$env:APP_EXE\mt"
           if ($LASTEXITCODE -ne 0) { throw "dist\$env:APP_EXE\mt 에 번역 모델이 없습니다 - 번역 없는 배포본은 내지 않는다" }
 
+      # 261202-3(단어학습 SOT §14.26): 수식 OCR 모델이 빠진 배포본은 내지 않는다(번역 모델과 같은 까닭)
+      - name: Verify math OCR bundle (fail the release if missing)
+        shell: pwsh
+        run: |
+          python -m viewer.components check-math "dist\$env:APP_EXE\mathocr"
+          if ($LASTEXITCODE -ne 0) { throw "dist\$env:APP_EXE\mathocr 에 수식 OCR 모델이 없습니다 - 수식 OCR 없는 배포본은 내지 않는다" }
+
       # 261020-2(긴급, 릴리스 SOT §5): 빌드본이 실제로 뜨는지 — 시작 때 싣는 모듈을 그대로 싣는 자가 시험.
       #   beta.293 은 PyMuPDF 2.0(빠진 레이아웃 모델 파일)으로 설치본이 시작하자마자 꺼졌는데 CI 는 성공으로 끝났다.
       - name: Self-test built exe (fail the release if it cannot start)
@@ -294,6 +316,8 @@ jobs:
           # 261202-1(텍스트 창 SOT §11): 번역 모델(설치 폴더\mt, 약 420MB)도 같은 까닭으로 뺀다 — 설치본 업그레이드는 설치본 전체라 들어 있고,
           #   휴대용은 zip 을 덮어써 기존 mt\ 가 남는다. 1.1.1 이하 휴대용에서 올라온 경우만 없다 → 구성요소 창 '번역 모델' 또는 새 휴대용 zip.
           if (Test-Path "$stage\mt") { Remove-Item "$stage\mt" -Recurse -Force }
+          # 261202-3(단어학습 SOT §14.26): 수식 OCR 모델(설치 폴더\mathocr, 약 160MB)도 같은 까닭으로 뺀다.
+          if (Test-Path "$stage\mathocr") { Remove-Item "$stage\mathocr" -Recurse -Force }
           $tess = Join-Path "$stage\_internal" "tesseract"
           if (Test-Path $tess) {
             Get-ChildItem $tess -Force | Where-Object { $_.Name -ne "tessdata" } |

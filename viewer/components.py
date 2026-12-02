@@ -523,6 +523,122 @@ def bundle_mt(src_mt, dest_mt) -> int:
     return 0 if check_mt(dst) else 1
 
 
+# --- 261202-3(단어학습 SOT §14.26·릴리스 SOT §14.5 U16): 수식 OCR 모델 — 번역 모델과 같은 길 -------------------------
+def math_installed() -> bool:
+    """수식 OCR 엔진(onnxruntime)과 두 모델·출처 표시가 있는가."""
+    try:
+        from viewer import math_ocr
+        return math_ocr.engine_importable() and check_math(math_ocr.math_dir())
+    except Exception:
+        return False
+
+
+def check_math(d) -> bool:
+    """`mathocr\\` 에 위치 찾기·인식 모델 파일과 출처 표시 NOTICE 가 있는가."""
+    from viewer import math_ocr
+    d = Path(d)
+    return math_ocr.models_ready(d) and (d / math_ocr.NOTICE).is_file()
+
+
+def _place_math(archive: Path, base: Path, progress=None) -> tuple[bool, str]:
+    """해시를 이미 확인한 묶음(zip) → `base\\`(= 설치 폴더\\mathocr). 임시 폴더에 풀고 확인한 뒤 제자리로(`_place_mt` 와 같은 순서)."""
+    import shutil
+    from viewer import math_ocr
+    _ph = _phase_fn(progress)
+    base = Path(base)
+    tmp = base.parent / ".unpack_mathocr"
+    old = base.parent / ".old_mathocr"
+    bad = tr("받은 파일이 손상되었거나 바뀌었습니다(무결성 검증 실패). 설치하지 않았습니다.")
+    for p in (tmp, old):
+        shutil.rmtree(p, ignore_errors=True)
+    try:
+        _ph(tr("푸는 중…"), -1)
+        with zipfile.ZipFile(archive) as zf:
+            root = tmp.resolve()
+            for info in zf.infolist():                 # zip slip 막기
+                dest = (tmp / info.filename).resolve()
+                if root != dest and root not in dest.parents:
+                    return False, bad
+            zf.extractall(tmp)
+        if not check_math(tmp):
+            shutil.rmtree(tmp, ignore_errors=True)
+            return False, bad
+        if base.exists():
+            base.rename(old)
+        tmp.rename(base)
+        shutil.rmtree(old, ignore_errors=True)
+    except (OSError, zipfile.BadZipFile) as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        if old.exists() and not base.exists():
+            try:
+                old.rename(base)
+            except OSError:
+                pass
+        return False, tr('저장 실패: {e}').format(e=e)
+    return True, tr("설치했습니다 — {name}").format(name=math_ocr.ENGINE_NAME)
+
+
+def install_math(repo: str = "", progress=None, *, url: str = "", sha256: str = "") -> tuple[bool, str]:
+    """components 릴리스의 수식 OCR 모델 묶음을 **고정 SHA-256** 으로 확인하고 설치 폴더\\mathocr 에 둔다(구성요소 창)."""
+    from viewer import math_ocr
+    want = (sha256 or math_ocr.MATH_SHA256).lower()
+    if not want:
+        return False, tr("이 판에는 수식 OCR 모델 내려받기가 아직 없습니다.")
+    if not url:
+        url = _assets(repo_or_default(repo)).get(math_ocr.MATH_ARCHIVE, "")
+    if not url:
+        return False, tr("릴리스에서 파일을 찾지 못했습니다: {name}").format(name=math_ocr.MATH_ARCHIVE)
+    base = math_ocr.math_dir()
+    try:
+        base.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        return False, tr('저장 실패: {e}').format(e=e)
+    part = base.parent / (math_ocr.MATH_ARCHIVE + ".part")
+    _ph = _phase_fn(progress)
+    try:
+        got = _download_to(url, part, progress)
+        if got is None:
+            return False, tr("다운로드가 취소되었거나 실패했습니다.")
+        _ph(tr("무결성 확인 중…"), 100)
+        if got.lower() != want:
+            return False, tr("받은 파일이 손상되었거나 바뀌었습니다(무결성 검증 실패). 설치하지 않았습니다.")
+        return _place_math(part, base, progress)
+    finally:
+        try:
+            part.unlink()
+        except OSError:
+            pass
+
+
+def stage_math(archive, dest, *, sha256: str = "") -> tuple[bool, str]:
+    """CI 'Stage math OCR models' — 묶음을 고정 SHA-256 으로 확인하고 `dest` 에 푼다. 다르면 아무것도 쓰지 않는다."""
+    from viewer import math_ocr
+    want = (sha256 or math_ocr.MATH_SHA256).lower()
+    if not want:
+        return False, "MATH_SHA256 not pinned"
+    try:
+        if _file_sha256(archive) != want:
+            return False, "math archive SHA-256 mismatch"
+    except OSError as e:
+        return False, "read failed: %s" % e
+    Path(dest).parent.mkdir(parents=True, exist_ok=True)
+    return _place_math(Path(archive), Path(dest))
+
+
+def bundle_math(src, dest) -> int:
+    """빌드 끝에 `mathocr` 폴더를 `dist\\<EXE>\\mathocr` 로 복사(build_ci.bat). 0 복사함 · 3 원본 없음(경고) · 1 실패."""
+    import shutil
+    if not check_math(src):
+        return 3
+    dst = Path(dest)
+    try:
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(Path(src), dst, ignore=shutil.ignore_patterns(".*", "*.part"))
+    except OSError:
+        return 1
+    return 0 if check_math(dst) else 1
+
+
 if __name__ == "__main__":                               # CI·build_ci.bat 가 부른다
     import sys
     a = sys.argv[1:]
@@ -554,6 +670,18 @@ if __name__ == "__main__":                               # CI·build_ci.bat 가 
     if len(a) == 2 and a[0] == "check-mt":                # 261202-1: check-mt <mt 폴더>
         ok = check_mt(a[1])
         print("check-mt %s: %s" % ("ok" if ok else "MISSING", a[1]))
+        sys.exit(0 if ok else 1)
+    if len(a) == 3 and a[0] == "stage-math":              # 261202-3: stage-math <묶음 zip> <mathocr 폴더>
+        ok, msg = stage_math(a[1], a[2])
+        print("stage-math ok" if ok else ("stage-math FAILED: %s" % msg).encode("ascii", "replace").decode())
+        sys.exit(0 if ok else 1)
+    if len(a) == 3 and a[0] == "bundle-math":             # 261202-3: bundle-math <원본 mathocr> <dist mathocr>
+        rc = bundle_math(a[1], a[2])
+        print("bundle-math %s" % {0: "ok", 3: "SKIPPED (no models in %s)" % a[1]}.get(rc, "FAILED"))
+        sys.exit(rc)
+    if len(a) == 2 and a[0] == "check-math":              # 261202-3: check-math <mathocr 폴더>
+        ok = check_math(a[1])
+        print("check-math %s: %s" % ("ok" if ok else "MISSING", a[1]))
         sys.exit(0 if ok else 1)
     print("usage: python -m viewer.components verify <name> <file> | stage-voice <archive> <license> <voices>"
           " | bundle-voice <src voices> <dest voices> | check-voice <voices>")

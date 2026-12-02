@@ -44,6 +44,11 @@ if __name__ == "__main__" and len(sys.argv) >= 3 and sys.argv[1] == "--convert-s
     from viewer.convert.proc import serve as _convert_serve
     _convert_serve(sys.argv[2])
     os._exit(0)
+# 261202-3(단어학습 SOT §14.26): 수식 OCR 자식 프로세스 — onnxruntime 이 자연 음성과 같은 이름 DLL 이라 이 프로세스에 싣지 않는다.
+if __name__ == "__main__" and len(sys.argv) >= 3 and sys.argv[1] == "--math-server":
+    from viewer.math_ocr import serve as _math_serve
+    _math_serve(sys.argv[2])
+    os._exit(0)
 # 261017(가상 프린터 SOT §4.5): 가상 프린터 설치·제거·상태 — 설치 프로그램과 도구 메뉴가 부른다. 창은 띄우지 않는다.
 if __name__ == "__main__" and len(sys.argv) >= 2 and sys.argv[1] == "--vprinter":
     from viewer.vprinter import run_cli as _vprinter_cli

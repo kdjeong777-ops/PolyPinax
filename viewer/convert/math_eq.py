@@ -993,6 +993,308 @@ class Eq:
         return re.sub(r"\s+", " ", _hw(self.nodes)).strip()
 
 
+class NodeEq(Eq):
+    """구조(마디)를 바로 받은 수식 — 그림 속 수식(수식 OCR 의 LaTeX, 단어학습 SOT §14.26). 자리·크기는 OCR 낱말 상자에서."""
+
+    def __init__(self, nodes, rect, size: float, base: float | None = None):
+        self.glyphs = []
+        self.nodes = list(nodes or [])
+        self.rect = tuple(float(v) for v in rect)
+        self.size = max(4.0, float(size))
+        self.base = float(base) if base is not None else self.rect[3] - 0.25 * (self.rect[3] - self.rect[1])
+
+
+# ---- LaTeX → 구조 (수식 OCR, 단어학습 SOT §14.26) ----------------------------------------
+_LX_SYM = {
+    "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ", "epsilon": "ϵ", "varepsilon": "ε", "zeta": "ζ", "eta": "η",
+    "theta": "θ", "vartheta": "ϑ", "iota": "ι", "kappa": "κ", "lambda": "λ", "mu": "μ", "nu": "ν", "xi": "ξ", "pi": "π",
+    "varpi": "ϖ", "rho": "ρ", "sigma": "σ", "varsigma": "ς", "tau": "τ", "upsilon": "υ", "phi": "ϕ", "varphi": "φ",
+    "chi": "χ", "psi": "ψ", "omega": "ω", "Gamma": "Γ", "Delta": "Δ", "Theta": "Θ", "Lambda": "Λ", "Xi": "Ξ", "Pi": "Π",
+    "Sigma": "Σ", "Upsilon": "Υ", "Phi": "Φ", "Psi": "Ψ", "Omega": "Ω",
+    "le": "≤", "leq": "≤", "leqslant": "≤", "ge": "≥", "geq": "≥", "geqslant": "≥", "ne": "≠", "neq": "≠",
+    "times": "×", "div": "÷", "cdot": "⋅", "pm": "±", "mp": "∓", "infty": "∞", "to": "→", "rightarrow": "→",
+    "leftarrow": "←", "Rightarrow": "⇒", "Leftrightarrow": "⇔", "leftrightarrow": "↔", "angle": "∠", "circ": "∘",
+    "cap": "∩", "cup": "∪", "subset": "⊂", "supset": "⊃", "subseteq": "⊆", "supseteq": "⊇", "in": "∈", "notin": "∉",
+    "perp": "⊥", "parallel": "∥", "sim": "∼", "approx": "≈", "equiv": "≡", "cdots": "⋯", "ldots": "…", "dots": "…",
+    "therefore": "∴", "because": "∵", "partial": "∂", "nabla": "∇", "prime": "′", "emptyset": "∅", "varnothing": "∅",
+    "forall": "∀", "exists": "∃", "neg": "¬", "mid": "|", "vert": "|", "lvert": "|", "rvert": "|", "Vert": "‖",
+    "triangle": "△", "square": "□", "degree": "°", "ell": "ℓ", "hbar": "ℏ", "{": "{", "}": "}", "|": "‖",
+    "%": "%", "#": "#", "&": "&", "_": "_", "$": "$", "langle": "⟨", "rangle": "⟩", "lbrace": "{", "rbrace": "}",
+    "lbrack": "[", "rbrack": "]", "backslash": "\\", "setminus": "∖", "colon": ":",
+}
+_LX_FUN = {"sin", "cos", "tan", "cot", "sec", "csc", "log", "ln", "lg", "exp", "max", "min", "sinh", "cosh", "tanh",
+           "arcsin", "arccos", "arctan", "det", "gcd", "deg", "dim", "ker", "arg", "Pr", "lim", "sup", "inf", "mod"}
+_LX_BIG = {"sum": "∑", "prod": "∏", "coprod": "∐", "int": "∫", "iint": "∬", "iiint": "∭", "oint": "∮", "bigcup": "∪",
+           "bigcap": "∩"}
+_LX_SPACE = {",", ";", ":", "!", " ", "quad", "qquad", "enspace", "thinspace", "medspace", "thickspace", "~"}
+_LX_STYLE = {"mathrm": "up", "textrm": "up", "text": "txt", "mathit": "it", "mathbf": None, "boldsymbol": None,
+             "mathbb": None, "mathcal": None, "mathsf": "up", "textbf": "txt", "operatorname": "txt", "textsc": "up",
+             "displaystyle": None, "scriptstyle": None, "textstyle": None, "rm": "up", "bf": None, "it": None}
+_LX_DROP = {"left", "right", "big", "Big", "bigg", "Bigg", "bigl", "bigr", "Bigl", "Bigr", "biggl", "biggr", "middle",
+            "limits", "nolimits", "mathstrut", "strut", "hfill", "phantom", "hphantom", "vphantom"}
+
+
+def _lx_tokens(s: str) -> list:
+    out, i, n = [], 0, len(s or "")
+    while i < n:
+        c = s[i]
+        if c == "\\":
+            m = re.match(r"\\([A-Za-z]+)\*?", s[i:])
+            if m:
+                out.append(("cmd", m.group(1)))
+                i += m.end()
+                continue
+            if i + 1 < n:
+                out.append(("cmd", s[i + 1]))
+                i += 2
+                continue
+            i += 1
+            continue
+        if c.isspace():
+            i += 1
+            continue
+        out.append(("ch", c))
+        i += 1
+    return out
+
+
+class _LxParser:
+    def __init__(self, s: str):
+        self.t = _lx_tokens(s)
+        self.i = 0
+
+    def peek(self):
+        return self.t[self.i] if self.i < len(self.t) else None
+
+    def take(self):
+        tk = self.peek()
+        self.i += 1
+        return tk
+
+    def group(self) -> list:
+        """`{…}` 하나 또는 낱개 하나."""
+        tk = self.peek()
+        if tk is None:
+            return []
+        if tk == ("ch", "{"):
+            self.take()
+            body = self.seq(stop={("ch", "}")})
+            if self.peek() == ("ch", "}"):
+                self.take()
+            return body
+        return self.one() or []
+
+    def text_arg(self) -> str:
+        """`{글}` 의 날 글(\\text·\\operatorname)."""
+        tk = self.peek()
+        if tk != ("ch", "{"):
+            one = self.take()
+            return one[1] if one else ""
+        self.take()
+        depth, out = 1, []
+        while self.peek() is not None:
+            k, v = self.take()
+            if (k, v) == ("ch", "{"):
+                depth += 1
+            elif (k, v) == ("ch", "}"):
+                depth -= 1
+                if depth == 0:
+                    break
+            out.append(v if k == "ch" else _LX_SYM.get(v, v))
+        return "".join(out)
+
+    def seq(self, stop=frozenset()) -> list:
+        out = []
+        while True:
+            tk = self.peek()
+            if tk is None or tk in stop:
+                break
+            if tk == ("cmd", "end") or tk == ("cmd", "right") and ("cmd", "right") in stop:
+                break
+            if tk in (("ch", "^"), ("ch", "_")):
+                self.take()
+                arg = self.group()
+                base = out.pop() if out else None
+                out.append(_lx_attach(base, tk[1], arg))
+                continue
+            got = self.one()
+            if got:
+                out.extend(got)
+        return _merge_text(out)
+
+    def one(self) -> list:
+        tk = self.take()
+        if tk is None:
+            return []
+        k, v = tk
+        if k == "ch":
+            if v == "{":
+                body = self.seq(stop={("ch", "}")})
+                if self.peek() == ("ch", "}"):
+                    self.take()
+                return body
+            if v == "}":
+                return []
+            if v == "'":
+                return [("t", "′", "op")]
+            if v == "-":
+                return [("t", "−", "op")]
+            if v.isdigit() or v == ".":
+                return [("t", v, "num")]
+            if v.isalpha():
+                return [("t", v, "it")]
+            if v == "&":
+                return [("amp",)]
+            return [("t", v, "op")]
+        # 명령
+        if v in ("frac", "dfrac", "tfrac", "cfrac"):
+            a = self.group()
+            b = self.group()
+            return [("frac", a, b)]
+        if v == "sqrt":
+            idx = None
+            if self.peek() == ("ch", "["):
+                self.take()
+                idx = self.seq(stop={("ch", "]")})
+                if self.peek() == ("ch", "]"):
+                    self.take()
+            return [("sqrt", self.group(), idx)]
+        if v in _LX_BIG:
+            return [("big", _LX_BIG[v], None, None)]
+        if v in _LX_FUN:
+            return [("t", v, "txt")]
+        if v in ("overline", "bar", "widebar"):
+            return [("over", self.group(), "‾")]
+        if v in ("vec", "overrightarrow", "overleftrightarrow"):
+            return [("over", self.group(), "→")]
+        if v in ("hat", "widehat", "tilde", "widetilde", "dot", "ddot", "underline"):
+            return self.group()
+        if v in _LX_STYLE:
+            if v in ("text", "operatorname", "textrm", "textbf", "mathrm", "textsc", "mathsf", "rm"):
+                if v == "rm":
+                    return []
+                s = self.text_arg()
+                kind = "txt" if (v in ("text", "textbf") or s in _LX_FUN or s.islower()) else "up"
+                return [("t", s, kind)] if s else []
+            return self.group() if self.peek() == ("ch", "{") else []
+        if v == "left":
+            d = self.take()
+            left = "" if d is None else (d[1] if d[0] == "ch" else _LX_SYM.get(d[1], d[1]))
+            body = self.seq(stop={("cmd", "right")})
+            right = ""
+            if self.peek() == ("cmd", "right"):
+                self.take()
+                d = self.take()
+                right = "" if d is None else (d[1] if d[0] == "ch" else _LX_SYM.get(d[1], d[1]))
+            if left == "." :
+                left = ""
+            if right == ".":
+                right = ""
+            if left == "{" and not right and len(body) == 1 and body[0][0] == "cases":
+                return body
+            out = ([("t", left, "op")] if left else []) + body + ([("t", right, "op")] if right else [])
+            return out
+        if v == "begin":
+            env = self.text_arg()
+            if env in ("array", "aligned", "matrix", "pmatrix", "bmatrix", "cases", "gathered", "split", "align"):
+                if env == "array" and self.peek() == ("ch", "{"):
+                    self.text_arg()                         # 열 꼴 {ll}
+                rows = self._env_rows()
+                return [("cases", rows)]
+            return self.seq(stop={("cmd", "end")}) + self._end()
+        if v in _LX_DROP:
+            return []
+        if v in _LX_SPACE:
+            return [("sp",)]
+        if v == "\\":
+            return [("row",)]
+        if v in _LX_SYM:
+            s = _LX_SYM[v]
+            kind = "it" if s.isalpha() and len(s) == 1 else "op"
+            return [("t", s, kind)]
+        return [("t", v, "txt")]                           # 모르는 명령은 이름 그대로
+
+    def _end(self) -> list:
+        if self.peek() == ("cmd", "end"):
+            self.take()
+            self.text_arg()
+        return []
+
+    def _env_rows(self) -> list:
+        body = self.seq(stop={("cmd", "end")})
+        self._end()
+        rows, row, cell = [], [], []
+        for n in body + [("row",)]:
+            if n[0] == "row":
+                row.append(cell)
+                if any(c for c in row):
+                    rows.append([_merge_text(c) for c in row])
+                row, cell = [], []
+            elif n[0] == "amp":
+                row.append(cell)
+                cell = []
+            else:
+                cell.append(n)
+        return rows
+
+
+def _lx_attach(base, which: str, arg: list):
+    """`^`·`_` 를 앞 마디에 — 큰 연산자·lim 이면 범위로."""
+    if base is None:
+        base = ("t", "", "op")
+    if base[0] == "big":
+        lo, hi = base[2], base[3]
+        return ("big", base[1], arg if which == "_" else lo, arg if which == "^" else hi)
+    if base[0] == "t" and base[1] in ("lim", "max", "min", "sup", "inf") and which == "_":
+        return ("under", [base], arg)
+    if base[0] == "scr":
+        lo, hi = base[2], base[3]
+        if which == "_" and lo is None:
+            return ("scr", base[1], arg, hi)
+        if which == "^" and hi is None:
+            return ("scr", base[1], lo, arg)
+    return ("scr", [base], arg if which == "_" else None, arg if which == "^" else None)
+
+
+def _lx_clean(nodes) -> list:
+    """남은 `amp`·`row` 표시를 지운다(cases 밖) — 깨진 OCR 꼬리 대비."""
+    out = []
+    for n in nodes or []:
+        if n[0] in ("amp", "row"):
+            continue
+        if n[0] == "frac":
+            n = ("frac", _lx_clean(n[1]), _lx_clean(n[2]))
+        elif n[0] == "sqrt":
+            n = ("sqrt", _lx_clean(n[1]), _lx_clean(n[2]) if n[2] else None)
+        elif n[0] == "scr":
+            n = ("scr", _lx_clean(n[1]), _lx_clean(n[2]) if n[2] else None, _lx_clean(n[3]) if n[3] else None)
+        elif n[0] == "big":
+            n = ("big", n[1], _lx_clean(n[2]) if n[2] else None, _lx_clean(n[3]) if n[3] else None)
+        elif n[0] in ("under", "over"):
+            n = (n[0], _lx_clean(n[1]), _lx_clean(n[2]) if n[0] == "under" else n[2])
+        elif n[0] == "cases":
+            n = ("cases", [[_lx_clean(c) for c in r] for r in n[1]])
+        out.append(n)
+    return out
+
+
+def from_latex(latex: str) -> list:
+    """LaTeX(수식 OCR 결과) → 1단계와 같은 마디 목록. 깨진 꼬리(짝 없는 `]`·`\\circ` 같은 끝 잡글)는 버리지 않고 글자로 남긴다."""
+    s = latex or ""
+    # 인식기가 상자 끝 티를 읽은 꼬리(`… = 0 \circ ]`·`\2 ]`·`\mathbf{.}`) — 짝 없는 `]` 로 끝나거나 끝의 점·`\circ`
+    for _ in range(3):
+        t = re.sub(r"(\\circ|\\[0-9]|\\mathbf\s*\{\s*\.\s*\}|\\,|\s)+\]?\s*$", "", s) if (
+            s.rstrip().endswith("]") and s.count("[") < s.count("]")) or re.search(r"\\circ\s*\]?\s*$", s) else s
+        t = re.sub(r"\s*\]\s*$", "", t) if t.count("[") < t.count("]") else t
+        if t == s:
+            break
+        s = t
+    try:
+        return _lx_clean(_LxParser(s).seq())
+    except Exception:
+        return [("t", latex or "", "txt")]
+
+
 # ---- 한 줄 유니코드 --------------------------------------------------------------------
 def _is_simple(s: str) -> bool:
     s = s.strip()

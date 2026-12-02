@@ -43,7 +43,7 @@ def _src(ps) -> str:
 def _layered_copy(ps, pages, tick) -> str | None:
     """범위 안의 스캔 쪽에 우리 OCR 글자층을 넣은 임시 사본. 넣을 쪽이 없으면 None(원본을 그대로 변환)."""
     from viewer import text_extract2 as tx
-    scan = [p for p in pages if not tx.has_text_layer(ps.doc, int(p)) and ps.ocr_text(p)]
+    scan = [p for p in pages if not tx.has_text_layer(getattr(ps, "judge_doc", ps.doc), int(p)) and ps.ocr_text(p)]
     if not scan:
         return None
     from viewer import text_apply

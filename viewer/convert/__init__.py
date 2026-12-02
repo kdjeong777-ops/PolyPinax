@@ -195,7 +195,10 @@ def run(src, key: str, pages=None, *, fixes=None, forced_pages=(), progress=None
     with PageSource(src, fixes=fixes, forced_pages=forced_pages, photo_rot=photo_rot, photo_crop=photo_crop) as ps:
         pg = list(pages) if pages else list(range(ps.page_count))
         if key in MATH_KEYS:
+            ps.math_mode = MATH_KEYS[key]
             ps.use_math(pg, tick, mode=MATH_KEYS[key])      # 수식 → 표지 사본(§1.4). 없으면 그대로
+            if key != "xlsx":
+                ps.prepare_ocr(pg, tick)                    # 글자층 없는 쪽 — 글·수식 함께 읽기(§1.4 2단계, 261202-3)
         if key == "png":
             opts = image_opts(image)
             dst = image_out(src, pg, opts)

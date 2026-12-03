@@ -70,6 +70,11 @@ class _LockedLinesEdit(QTextEdit):
         if e.modifiers() & Qt.KeyboardModifier.ControlModifier or self._wheel_cb is None:
             super().wheelEvent(e)
             return
+        # 261203-3(SOT §4.1, 사용자 지시 '여분의 스크롤 무시'): 쪽을 넘긴 흐름의 남은 휠·관성은 버린다 — 새 쪽의 처음·끝이 그대로 보이게
+        gate = getattr(self, "_swallow_cb", None)
+        if gate is not None and gate(e):
+            e.accept()
+            return
         sb = self.verticalScrollBar()
         before = sb.value()
         super().wheelEvent(e)
@@ -166,6 +171,8 @@ class TextPanel(QWidget):
     cardMemoEdited = pyqtSignal(int, str)
     # 261129-10(SOT §4.1): 첫·끝 줄에서 더 갔다 — 앱이 본문의 한 쪽 넘김(±1)을 부른다
     pageStepRequested = pyqtSignal(int)
+    # 261203-3(SOT §11.6): 쪽이 바뀌어 첫(끝) 줄이 현재 위치가 됐다 — (쪽, [사각형…]). 앱은 본문이 그 쪽일 때만 칠하고 쪽을 옮기지 않는다
+    currentLineShown = pyqtSignal(int, object)
     FLIP_WAIT_MS = 1500     # 넘김을 낸 뒤 새 쪽 줄이 올 때까지 다음 넘김을 내지 않는 상한
     LAND_MS = 5000          # 새 쪽 자리 잡기(첫 줄/끝 줄) 표식이 사는 상한 — 줄 뽑기가 늦은 PDF 도 넉넉히
 
@@ -302,9 +309,28 @@ class TextPanel(QWidget):
         self.btn_word.setMenu(m)
         bar3.addWidget(self.btn_word)
         # 261202-1(SOT §11, 사용자 지시): 오른쪽 번역창 — 내부 번역(API 없음). 켜면 원문·번역을 좌우로 나눈다.
-        self.btn_tr = QPushButton(tr("번역"))
+        # 261203-3(SOT §11.5, 사용자 결정): 분할 단추 — 본체는 기억한 보기로 켜기·끄기, ▾ 는 나란히·번역만
+        from PyQt6.QtGui import QActionGroup
+        from viewer.widgets.icons import split_button
+        self._tr_mode = "side"
+        self.btn_tr = QToolButton()
+        self.btn_tr.setText(tr("번역"))
         self.btn_tr.setCheckable(True)
-        self.btn_tr.setToolTip(tr("오른쪽에 이 쪽의 번역을 보입니다(내부 번역, 인터넷·비용 없음)"))
+        self.btn_tr.setToolTip(tr("이 쪽의 번역을 보입니다(내부 번역, 인터넷·비용 없음) — ▾ 에서 나란히·번역만"))
+        split_button(self.btn_tr)
+        self.btn_tr.setFixedHeight(self.btn_apply.sizeHint().height())
+        mt = QMenu(self.btn_tr)
+        grp = QActionGroup(mt)
+        grp.setExclusive(True)
+        self._tr_actions = {}
+        for key, label in (("side", tr("나란히 (원문 + 번역)")), ("only", tr("번역만"))):
+            a = mt.addAction(label)
+            a.setCheckable(True)
+            grp.addAction(a)
+            a.triggered.connect(lambda _=False, k=key: self._pick_translate_mode(k))
+            self._tr_actions[key] = a
+        self._tr_actions["side"].setChecked(True)
+        self.btn_tr.setMenu(mt)
         self.btn_tr.toggled.connect(self._on_translate_toggled)
         bar3.addWidget(self.btn_tr)
         v.addWidget(self.bar3_widget)
@@ -340,6 +366,7 @@ class TextPanel(QWidget):
         self.edit._merge_cb = self._merge_line_with_next
         self.edit._step_cb = self._request_page_step          # 261129-10(SOT §4.1)
         self.edit._wheel_cb = self._wheel_flow
+        self.edit._swallow_cb = self._wheel_swallow                # 261203-3(SOT §4.1)
         self._tw_last = -1e18     # 마지막 휠 처리 시각(ms, perf_counter) — 흐름 끊김 판정
         self._tw_spent = False    # 이 흐름에서 이미 넘겼다
         self._tw_moved = set()    # 이 흐름이 스크롤을 옮긴 방향(+1 아래, -1 위) — 그쪽 끝으로는 이 흐름이 넘기지 않는다
@@ -350,6 +377,7 @@ class TextPanel(QWidget):
         self.edit.setAcceptRichText(False)
         self.edit.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
         self.edit.cursorPositionChanged.connect(self._on_cursor)
+        self.edit.cursorPositionChanged.connect(self._paint_current)   # 261203-3(SOT §11.6): 현재 줄 바탕
         self.edit.textChanged.connect(self._on_text_changed)
         # 261202-1(SOT §11): 원문 | 번역 — 번역창은 [번역] 을 켰을 때만 보이고, 그때만 번역한다
         from PyQt6.QtWidgets import QSplitter
@@ -358,6 +386,7 @@ class TextPanel(QWidget):
         self.split.setChildrenCollapsible(False)
         self.split.addWidget(self.edit)
         self.tr_pane = TranslatePane(self)
+        self.tr_pane.lineClicked.connect(self.select_line)        # 261203-3(SOT §11.6): 번역 줄을 누르면 그 줄이 현재 위치
         self.split.addWidget(self.tr_pane)
         self.tr_pane.setVisible(False)
         self.split.setStretchFactor(0, 1)
@@ -496,11 +525,33 @@ class TextPanel(QWidget):
 
     # ---------------- 261202-1(SOT §11): 번역창 ----------------
     def _on_translate_toggled(self, on: bool):
-        self.tr_pane.setVisible(bool(on))
+        self._apply_tr_view()
         if on:
             self.tr_pane.view.setFont(self._qfont("body"))
             self._tr_sync()
             self.tr_pane.set_current(self.current_line())
+
+    def _apply_tr_view(self):
+        """261203-3(SOT §11.5): 꺼짐 = 원문만 · 켜짐 + side = 나란히 · 켜짐 + only = 번역만(원문 칸 숨김)."""
+        on = self.btn_tr.isChecked()
+        self.tr_pane.setVisible(on)
+        self.edit.setVisible(not (on and self._tr_mode == "only"))
+
+    def _pick_translate_mode(self, key: str):
+        """▾ 에서 고름 — 그 보기로 켜고 기억한다."""
+        self.set_translate_mode(key)
+        if not self.btn_tr.isChecked():
+            self.btn_tr.setChecked(True)          # → _on_translate_toggled
+
+    def translate_mode(self) -> str:
+        return self._tr_mode
+
+    def set_translate_mode(self, key: str) -> None:
+        self._tr_mode = "only" if key == "only" else "side"
+        a = self._tr_actions.get(self._tr_mode)
+        if a is not None:
+            a.setChecked(True)
+        self._apply_tr_view()
 
     def _tr_sync(self):
         """줄 목록이 바뀌었다 — 번역창이 켜져 있으면 넘긴다(꺼져 있으면 번역하지 않는다)."""
@@ -524,6 +575,22 @@ class TextPanel(QWidget):
     @staticmethod
     def _now_ms() -> float:
         return time.perf_counter() * 1000.0      # 처리 시각끼리만 잰다(입력 SOT §2.12 W2)
+
+    def _wheel_swallow(self, e) -> bool:
+        """261203-3(SOT §4.1): 이 휠이 **쪽을 넘긴 흐름의 나머지**인가 — 그러면 스크롤하지 않고 버린다.
+        흐름이 끝나면(휠이 `EDGE_IDLE_MS` 쉼·`ScrollBegin`) 아니다. Ctrl+휠(확대·축소)은 여기 오지 않는다."""
+        if not self._tw_spent:
+            return False
+        from viewer.widgets.main_view import _PdfGraphicsView as _V
+        now = self._now_ms()
+        try:
+            ph = e.phase()
+        except Exception:
+            ph = Qt.ScrollPhase.NoScrollPhase
+        if ph == Qt.ScrollPhase.ScrollBegin or now - self._tw_last > _V.EDGE_IDLE_MS:
+            return False                          # 새 흐름 — `_wheel_flow` 가 상태를 푼다
+        self._tw_last = now                       # 흐름이 이어지는 동안은 계속 버린다
+        return True
 
     def _wheel_flow(self, e, moved_px: int) -> None:
         """편집기가 휠로 스크롤한 **뒤** 부른다. 끝(첫) 줄에 닿게 한 흐름은 넘기지 않고, `EDGE_IDLE_MS` 쉰 뒤
@@ -604,6 +671,7 @@ class TextPanel(QWidget):
     def set_page(self, path: str, page: int, rows: list, note: str = ""):
         """앱이 뽑아 준 줄 목록을 표시(SOT §3)."""
         moved_page = (str(path or ""), int(page)) != (self._path, self._page)
+        keep_line = -1 if moved_page else self.current_line()     # 261203-3(SOT §11.6): 같은 쪽을 다시 그리면 현재 줄을 지킨다
         self._path, self._page, self._rows = str(path or ""), int(page), list(rows or [])
         # 260908-6(SOT §5.1.1): **줄 하나에 블록 하나**. 글 안의 줄바꿈은 공백으로 —
         #   블록 수와 `_rows` 길이가 어긋나면 그 뒤의 편집이 엉뚱한 줄에 기록된다.
@@ -632,8 +700,81 @@ class TextPanel(QWidget):
         if moved_page:
             self._flip_wait = 0.0
             land, self._land = self._land, None
-            if land and self._now_ms() <= land[1]:
-                self._apply_land(land[0])
+            kind = land[0] if (land and self._now_ms() <= land[1]) else "top"
+            self._apply_land(kind)
+            # 261203-3(SOT §11.6): 새 쪽의 첫(앞 쪽으로 왔으면 끝) 줄이 현재 위치 — 본문은 그 쪽일 때만 칠한다(앱)
+            self._announce_current()
+        elif 0 <= keep_line < len(self._rows):
+            self._loading = True
+            try:
+                c = QTextCursor(self.edit.document().findBlockByNumber(keep_line))
+                self.edit.setTextCursor(c)
+            finally:
+                self._loading = False
+        self._paint_current()
+
+    # ---------------- 261203-3(SOT §11.6): 현재 위치 ----------------
+    def _row_rects(self, i: int) -> list:
+        if not (0 <= i < len(self._rows)):
+            return []
+        r = self._rows[i]
+        return list(r.get("rects") or ([r["rect"]] if r.get("rect") else []))
+
+    def _announce_current(self) -> None:
+        i = self.current_line()
+        rcs = self._row_rects(i)
+        if rcs:
+            self.currentLineShown.emit(self._page, rcs)
+
+    def _paint_current(self) -> None:
+        """원문 칸·번역창의 현재 줄 바탕 — 같은 색(translate_pane.cur_line_color)."""
+        from viewer.widgets.translate_pane import cur_line_color
+        i = self.current_line() if self._rows else -1
+        sels = []
+        blk = self.edit.document().findBlockByNumber(i) if i >= 0 else None
+        if blk is not None and blk.isValid():
+            from PyQt6.QtGui import QTextFormat
+            s = QTextEdit.ExtraSelection()
+            s.format.setBackground(cur_line_color(self))
+            s.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
+            s.cursor = QTextCursor(blk)
+            sels.append(s)
+        self.edit.setExtraSelections(sels)
+        if self.btn_tr.isChecked():
+            self.tr_pane.set_current(i)
+
+    def select_line(self, i: int) -> bool:
+        """줄 i 를 현재 위치로(번역창·본문 누름) — 원문 칸 커서를 옮겨 종전 길(`lineFocused`)로 본문까지 칠한다."""
+        if not (0 <= i < len(self._rows)):
+            return False
+        blk = self.edit.document().findBlockByNumber(int(i))
+        if not blk.isValid():
+            return False
+        self.edit.setTextCursor(QTextCursor(blk))
+        if self.current_line() == i:
+            self._on_cursor()                    # 이미 그 줄이었으면 커서 신호가 없다 — 칠하기를 다시
+        return True
+
+    def line_at_point(self, x: float, y: float, slack: float = 6.0) -> int:
+        """본문 PDF 좌표 (x, y) 가 든 줄 — 사각형 안이 먼저, 없으면 사각형까지 `slack` pt 안의 가장 가까운 줄, 없으면 -1."""
+        best, bestd = -1, slack * slack
+        for i in range(len(self._rows)):
+            for rc in self._row_rects(i):
+                try:
+                    x0, y0, x1, y1 = (float(v) for v in rc[:4])
+                except (TypeError, ValueError):
+                    continue
+                dx = max(x0 - x, 0.0, x - x1)
+                dy = max(y0 - y, 0.0, y - y1)
+                d = dx * dx + dy * dy
+                if d == 0.0:
+                    return i
+                if d <= bestd:
+                    best, bestd = i, d
+        return best
+
+    def page(self) -> int:
+        return self._page
 
     def set_busy(self, msg: str) -> None:
         """260908-3: 워커가 뽑는 동안 무엇을 하는지 알린다(응답성 SOT §4 ④)."""

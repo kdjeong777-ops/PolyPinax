@@ -272,6 +272,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # 261202-1(텍스트 창 SOT §11): 오른쪽 번역창 켬·방향(auto|en-ko|ko-en)
             "text_translate": False,
             "text_translate_dir": "auto",
+            "text_translate_mode": "side",   # 261203-3(텍스트 창 SOT §11.5): side(나란히)|only(번역만) — [번역] 본체가 켤 때 쓰는 보기
             # 260609-3: 하이퍼링크 URL 허용 도메인(youtube 등). 빈 값이면 모듈 기본 사용.
             "hyperlink_url_allowlist": [],
             # 260609-11(C8): 페이지 내 하이퍼링크 버튼의 상단 오프셋(px)
@@ -1609,6 +1610,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         mv.wordClicked.connect(                                      # 261107-39(단어장 SOT §11.5)
             lambda lemma, i=idx: (i == self._active_pane)
             and self._on_main_word_clicked(lemma))
+        mv.pageClicked.connect(                                      # 261203-3(텍스트 창 SOT §11.6): 누른 줄 = 현재 위치
+            lambda x, y, i=idx: (i == self._active_pane) and self._on_main_click_text_line(x, y))
         mv.pageClicked.connect(
             lambda x, y, i=idx: (self.read_aloud.is_active()
                                  and getattr(self.read_aloud, "_view", None) is self._mv[i]
@@ -4091,6 +4094,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
     def _wire_text_panel(self):
         tp = self.text_panel
         tp.lineFocused.connect(self._on_text_line_focused)
+        tp.currentLineShown.connect(self._on_text_current_shown)    # 261203-3(텍스트 창 SOT §11.6)
         tp.highlightMarked.connect(self._on_text_highlight_mark)   # 260912-7(§2.7)
         tp.lineEdited.connect(self._on_text_line_edited)
         tp.applyToPdfRequested.connect(self._on_text_apply_pdf)
@@ -4113,6 +4117,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             tp.set_styles(self._prefs.get("text_panel_styles") or {})
             tp.set_mark_pdf(bool(self._prefs.get("text_hl_mark_pdf", False)))
             tp.set_translate_direction(str(self._prefs.get("text_translate_dir") or "auto"))   # 261202-1(SOT §11)
+            tp.set_translate_mode(str(self._prefs.get("text_translate_mode") or "side"))      # 261203-3(SOT §11.5)
             tp.set_translate_enabled(bool(self._prefs.get("text_translate", False)))
         except Exception:
             pass
@@ -4324,6 +4329,47 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             pass
         if _where(self.main_view) == before:
             tp.cancel_page_step()
+
+    def _text_panel_shown(self):
+        """텍스트 창이 지금 보이는가(오른쪽 창이 열려 있고 텍스트 탭) — 아니면 None."""
+        tp = getattr(self, "text_panel", None)
+        try:
+            if tp is not None and self.search_tabs.currentWidget() is tp and tp.isVisible():
+                return tp
+        except RuntimeError:
+            pass
+        return None
+
+    def _on_text_current_shown(self, page, rects):
+        """261203-3(텍스트 창 SOT §11.6): 새 쪽의 첫(끝) 줄이 현재 위치가 됐다 — 본문이 **그 쪽에 있을 때만** 칠한다.
+        쪽을 옮기지 않는다: 줄 뽑기가 늦어 본문이 이미 다른 쪽으로 갔으면 끌고 오지 않는다."""
+        mv = self.main_view
+        tp = getattr(self, "text_panel", None)
+        if mv is None or tp is None or not rects:
+            return
+        try:
+            if mv.current_page() != page or os.path.normcase(str(mv.current_file() or "")) \
+                    != os.path.normcase(str(getattr(tp, "_path", "") or "")):
+                return
+            mv.highlight_word_rects([tuple(r) for r in rects if r], style="select", scroll=False, src="text_panel")
+        except Exception:
+            pass
+
+    def _on_main_click_text_line(self, x: float, y: float):
+        """261203-3(입력 SOT §2.6 덧붙임, 텍스트 창 SOT §11.6): 텍스트 창이 보일 때 본문을 누르면(클릭) 그 점의 줄이 현재 위치."""
+        tp = self._text_panel_shown()
+        mv = self.main_view
+        if tp is None or mv is None or getattr(mv, "_draw_tool", None) is not None:
+            return
+        try:
+            if mv.current_page() != tp.page() or os.path.normcase(str(mv.current_file() or "")) \
+                    != os.path.normcase(str(getattr(tp, "_path", "") or "")):
+                return
+            i = tp.line_at_point(float(x), float(y))
+            if i >= 0:
+                tp.select_line(i)
+        except Exception:
+            pass
 
     def _on_text_line_focused(self, page, rects):
         """텍스트 창에서 줄을 고르거나 고쳤다 → **본문에서 그 자리를 강조**(사용자 요청)."""
@@ -11300,6 +11346,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # 261202-1(텍스트 창 SOT §11): 번역창 — 허용목록에 빠지면 조용히 사라진다
             "text_translate": bool(prefs.get("text_translate", old.get("text_translate", False))),
             "text_translate_dir": str(prefs.get("text_translate_dir", old.get("text_translate_dir", "auto")) or "auto"),
+            "text_translate_mode": str(prefs.get("text_translate_mode", old.get("text_translate_mode", "side")) or "side"),   # 261203-3
             # 260829 P2: 태그 자동 부여 — 허용목록 미등재 시 조용히 유실(§14.2 함정)
             "auto_tag_enabled": bool(prefs.get("auto_tag_enabled",
                                                old.get("auto_tag_enabled", True))),
@@ -11670,6 +11717,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 self._prefs["text_hl_mark_pdf"] = tp.mark_pdf_enabled()
                 self._prefs["text_translate"] = tp.translate_enabled()          # 261202-1(SOT §11)
                 self._prefs["text_translate_dir"] = tp.translate_direction()
+                self._prefs["text_translate_mode"] = tp.translate_mode()       # 261203-3(SOT §11.5)
         except Exception:
             pass
         return self._prefs

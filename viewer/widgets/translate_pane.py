@@ -16,6 +16,13 @@ from PyQt6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QTextEdit, QVBoxLay
 from viewer.i18n import tr, tr_noop
 
 PENDING = "…"
+
+
+def cur_line_color(w) -> QColor:
+    """261203-3(텍스트 창 SOT §11.6): 현재 줄 바탕 — 원문 칸·번역창이 같은 색. 밝은 테마는 강조색 옅게, 어두운 테마는 짙게."""
+    pal = w.palette()
+    hi = pal.highlight().color()
+    return hi.lighter(170) if pal.window().color().lightness() > 128 else hi.darker(160)
 GLOSSARY_TTL_S = 60.0          # 단어장 용어를 다시 읽는 간격(사용자가 단어장을 고친 뒤 늦어도 이만큼 뒤 반영)
 
 
@@ -117,7 +124,8 @@ class _MtWorker(QObject):
 class TranslatePane(QWidget):
     """원문 줄과 같은 차례로 번역을 보인다."""
 
-    DIRS = (("auto", tr_noop("자동")), ("en-ko", tr_noop("영어 → 한국어")), ("ko-en", tr_noop("한국어 → 영어")))
+    lineClicked = pyqtSignal(int)       # 261203-3(텍스트 창 SOT §11.6): 번역 줄을 눌렀다(끌지 않은 클릭) — 줄 번호
+    DIRS =(("auto", tr_noop("자동")), ("en-ko", tr_noop("영어 → 한국어")), ("ko-en", tr_noop("한국어 → 영어")))
     START_MS = 150          # 쪽을 바꾼 뒤 이만큼 기다렸다 시작(빨리 넘길 때 앞 쪽은 하지 않는다)
     EDIT_MS = 800           # 줄을 고친 뒤 이만큼 멈추면 그 줄만 다시
 
@@ -153,6 +161,8 @@ class TranslatePane(QWidget):
         self.view.setAcceptRichText(False)
         self.view.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
         self.view.setToolTip(tr("내부 번역(오프라인) — 기계 번역이라 틀릴 수 있습니다"))
+        self.view.viewport().installEventFilter(self)       # 261203-3: 줄 누름 → 현재 위치
+        self._press = None
         v.addWidget(self.view, 1)
 
         self._start = QTimer(self)
@@ -235,6 +245,23 @@ class TranslatePane(QWidget):
             return False
 
     # ---------- 안 ----------
+    def eventFilter(self, obj, ev):
+        """번역 줄을 누르고 뗀 클릭(끌어 고르기가 아닌 것)이면 그 줄 번호를 알린다 — 고르기·복사는 그대로 된다."""
+        from PyQt6.QtCore import QEvent, Qt as _Qt
+        if obj is self.view.viewport():
+            t = ev.type()
+            if t == QEvent.Type.MouseButtonPress and ev.button() == _Qt.MouseButton.LeftButton:
+                self._press = ev.position().toPoint()
+            elif t == QEvent.Type.MouseButtonRelease and ev.button() == _Qt.MouseButton.LeftButton \
+                    and self._press is not None:
+                p0, self._press = self._press, None
+                p = ev.position().toPoint()
+                if (p - p0).manhattanLength() <= 4 and self.view.document().blockCount() == len(self._out):
+                    i = self.view.cursorForPosition(p).blockNumber()
+                    if 0 <= i < len(self._out):
+                        self.lineClicked.emit(i)
+        return super().eventFilter(obj, ev)
+
     def showEvent(self, e):
         super().showEvent(e)
         if any(o == PENDING for o in self._out):
@@ -363,9 +390,7 @@ class TranslatePane(QWidget):
         blk = self.view.document().findBlockByNumber(self._cur) if self._cur >= 0 else None
         if blk is not None and blk.isValid():
             s = QTextEdit.ExtraSelection()
-            s.format.setBackground(self.palette().highlight().color().lighter(170)
-                                   if self.palette().window().color().lightness() > 128
-                                   else self.palette().highlight().color().darker(160))
+            s.format.setBackground(cur_line_color(self))
             s.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
             s.cursor = QTextCursor(blk)
             sels.append(s)

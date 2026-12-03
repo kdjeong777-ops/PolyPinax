@@ -7,7 +7,7 @@ A. Word 편집 가능 — 261113-3 부터 모양 그대로(pdf2docx) 기반: 쪽
 B. HWPX 편집 가능(실제 처리기 `action_convert`) — 261113-3 부터 모양 그대로 배치 쓰기 기반: 쪽마다 구역·원본 쪽 크기, 문단, 표, 그림,
    표 자리 표시 줄이 글로 새지 않는다
 C. HWPX 모양 그대로 — 쪽마다 구역(쪽 크기 = PDF 쪽), 원본 줄마다 문단, 왼쪽 여백 = 줄의 x, 위 간격, 글자 크기·굵기, 자간,
-   나란한 줄은 한 문단에 빈칸으로, 그림·표는 종이 기준 원본 자리에 띄움, 바탕 그림은 뺌
+   나란한 줄은 한 문단에 빈칸으로, 그림·표는 종이 기준 원본 자리에 띄움, 바탕 그림은 본문에서 빼고 바탕쪽으로(261203-2)
 D. 만든 HWPX 를 python-hwpx 로 다시 열 수 있다(한글에서 여는 확인은 사용자 PC — 형식 변환 SOT §7)
 E. 머리말·꼬리말(261014-15, §1.1) — Word·HWPX 의 머리말·꼬리말 기능으로, 쪽 번호는 필드(원본 번호부터), 자리는 원본대로,
    본문에는 남지 않는다. Word 모양 그대로(pdf2docx)도.
@@ -149,10 +149,14 @@ try:
     sizes = re.findall(r'<hp:pagePr[^>]*width="(\d+)"[^>]*height="(\d+)"', full)
     chk(len(xs) == 2 and sizes == [("59500", "84200"), ("84200", "59500")],
         "C 쪽마다 구역, 쪽 크기 = PDF 쪽(HWPUNIT)", str(sizes))
-    chk("<hp:pic" in full and z.namelist().count("BinData/BIN0001.png") == 1
-        and len([n for n in z.namelist() if n.startswith("BinData/")]) == 2,
-        "C 그림 둘(선 그림 + 박힌 그림) — 바탕 그림은 뺀다, 쪽 그림 한 장이 아니다",
-        str([n for n in z.namelist() if n.startswith("BinData/")]))
+    # 261203-2: 바탕 그림은 본문에서 빼고 바탕쪽(배경 기능)으로 — 형식 변환 SOT §1.6. 본문 그림은 둘 그대로.
+    body_pics = sum(re.sub(r"<hp:(header|footer)\b.*?</hp:\1>", "", s, flags=re.S).count("<hp:pic") for s in xs)
+    masters = [z.read(n).decode("utf-8") for n in z.namelist() if "masterpage" in n.lower() and n.endswith(".xml")]
+    chk(body_pics == 2 and z.namelist().count("BinData/BIN0001.png") == 1,
+        "C 본문 그림 둘(선 그림 + 박힌 그림) — 바탕 그림은 본문에 없다, 쪽 그림 한 장이 아니다",
+        f"{body_pics} {[n for n in z.namelist() if n.startswith('BinData/')]}")
+    chk(any("<hp:pic" in m and "BEHIND_TEXT" in m for m in masters), "C 바탕 그림은 바탕쪽 그림(글 뒤)으로",
+        str(len(masters)))
 
     def para_of(text):
         for m in re.finditer(r'<hp:p [^>]*>(?:(?!<hp:p ).)*?</hp:p>', full, re.S):

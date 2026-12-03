@@ -38,6 +38,7 @@ class Section(BaseCollection):
         """
         self.space = space
         self.before_space = 0.0
+        self.sep = False        # POLYPDF 고침 10: 단 구분선(w:sep — 형식 변환 SOT §1.5)
         super().__init__(columns, parent)
     
 
@@ -86,6 +87,9 @@ class Section(BaseCollection):
         section = doc.sections[-1]
         width_list = [c.bbox[2]-c.bbox[0] for c in self]
         set_columns(section, width_list, self.space)
+        if self.sep and len(width_list) > 1:          # POLYPDF 고침 10
+            from docx.oxml.ns import qn
+            section._sectPr.xpath('./w:cols')[0].set(qn('w:sep'), '1')
 
         # add create each column
         for column in self:

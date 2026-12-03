@@ -50,7 +50,7 @@ class Sections(BaseCollection):
             create_dummy_paragraph_for_section(section)
         
         # create first section
-        if section.num_cols==2: 
+        if section.num_cols>=2:     # POLYPDF 고침 10: 단 수 제한 없음(원본은 ==2)
             doc.add_section(WD_SECTION.CONTINUOUS)
         section.make_docx(doc)
 

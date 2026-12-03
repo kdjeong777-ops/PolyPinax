@@ -261,3 +261,48 @@ def _header_footer(out, sec, plan) -> None:
         pg = OxmlElement("w:pgNumType")
         pg.set(qn("w:start"), str(int(start)))
         sec._sectPr.append(pg)
+
+
+# ---- 배경(형식 변환 SOT §1.6, 261203-2) ---------------------------------------------------
+_EMU_PER_PT = 12700
+
+
+def put_background(part, bgs) -> int:
+    """머리글(`part` — 머리글 개체)에 배경 그림을 **글 뒤로·쪽 기준 원본 자리**로 띄운다 — Word 의 워터마크와 같은 방식(§1.6).
+    python-docx 로 줄 안 그림을 넣은 뒤 `wp:inline` 을 `wp:anchor behindDoc="1"` 로 바꾼다. 넣은 수."""
+    import io
+    from copy import deepcopy
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls, qn
+    from docx.shared import Pt
+    part.is_linked_to_previous = False
+    p = part.paragraphs[0] if part.paragraphs else part.add_paragraph()
+    n = 0
+    for b in bgs or ():
+        x0, y0, x1, y1 = b["rect"]
+        try:
+            run = p.add_run()
+            run.add_picture(io.BytesIO(b["data"]), width=Pt(x1 - x0), height=Pt(y1 - y0))
+        except Exception:
+            continue
+        inline = run._r.find(".//" + qn("wp:inline"))
+        if inline is None:
+            continue
+        anchor = parse_xml(
+            '<wp:anchor %s distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" '
+            'locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>'
+            '<wp:positionH relativeFrom="page"><wp:posOffset>%d</wp:posOffset></wp:positionH>'
+            '<wp:positionV relativeFrom="page"><wp:posOffset>%d</wp:posOffset></wp:positionV></wp:anchor>'
+            % (nsdecls("wp"), int(round(x0 * _EMU_PER_PT)), int(round(y0 * _EMU_PER_PT))))
+        for tag in ("wp:extent", "wp:effectExtent"):
+            e = inline.find(qn(tag))
+            if e is not None:
+                anchor.append(deepcopy(e))
+        anchor.append(parse_xml('<wp:wrapNone %s/>' % nsdecls("wp")))
+        for tag in ("wp:docPr", "wp:cNvGraphicFramePr", "a:graphic"):
+            e = inline.find(qn(tag))
+            if e is not None:
+                anchor.append(deepcopy(e))
+        inline.getparent().replace(inline, anchor)
+        n += 1
+    return n

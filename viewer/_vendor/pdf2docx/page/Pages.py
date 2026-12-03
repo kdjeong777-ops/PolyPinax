@@ -79,6 +79,8 @@ class Pages(BaseCollection):
             raw_page.margin = page.margin = margin
 
             # page section
+            from .. import polypdf_fit      # POLYPDF 고침 10: 이 쪽의 계획(다단 구역)을 구역 판정 전에
+            polypdf_fit.begin_page(page.id)
             sections = raw_page.parse_section(**settings)
             page.sections.extend(sections)
     

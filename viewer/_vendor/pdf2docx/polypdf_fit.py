@@ -41,6 +41,11 @@ def decide_breaks(rows):
         end_line.pp_sep = (hit[4] if len(hit) > 4 else '') if hit is not None else ''
 
 
+def regions():
+    '''POLYPDF 고침 10 — 이 쪽의 구역(다단, 형식 변환 SOT §1.5) `[{"y0","y1","cols":[[x0,x1],…],"sep"}]` 또는 None(원본 판정 그대로).'''
+    return (CUR or {}).get('regions') or None
+
+
 def fix_raw(raw):
     '''POLYPDF 고침 9 — `RawPageFitz._preprocess_text`: 글자층 사전을 앱이 손본다(형식 변환 SOT §1.4 — 수식 표지 조각을 제 줄에).
     걸이가 없거나 그 걸이에 `fix_raw` 가 없으면 그대로.'''

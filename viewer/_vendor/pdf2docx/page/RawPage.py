@@ -161,6 +161,12 @@ class RawPage(BasePage, ABC):
         elements.extend(self.shapes)
         if not elements: return
 
+        # POLYPDF 고침 10: 앱이 준 쪽 구역(다단 — 형식 변환 SOT §1.5)이 있으면 그대로
+        from .. import polypdf_fit
+        regions = polypdf_fit.regions()
+        if regions:
+            return self._sections_from_regions(regions, elements, (X0, X1), Y0)
+
         # to create section with collected lines
         lines = Collection()
         sections = []
@@ -243,6 +249,60 @@ class RawPage(BasePage, ABC):
         # don't forget the final section
         close_section(current_num_col, lines, y_ref)
 
+        return sections
+
+
+    @staticmethod
+    def _sections_from_regions(regions, elements, h_range:tuple, y_ref:float):
+        '''POLYPDF 고침 10 — 앱의 쪽 구역(위→아래, 쪽 전체를 덮음)대로 Section 을 만든다(형식 변환 SOT §1.5).
+        요소는 가운데 높이로 구역에(벗어나면 가까운 구역), 다단 구역의 단 경계 = 이웃 단 사이 빈 곳의 가운데(원본 판정과 같이
+        단 사이 간격 0 — 단 안 들여쓰기가 그 경계에서 잰 값이라 Word 자리가 맞는다). 단 수 제한 없음. 단 구분선은 `sep`.'''
+        X0, X1 = h_range
+        groups = [Collection() for _ in regions]
+        for e in elements:
+            cy = (e.bbox[1] + e.bbox[3]) / 2.0
+            k = next((i for i, g in enumerate(regions) if g['y0'] <= cy < g['y1']), None)
+            if k is None:
+                k = min(range(len(regions)), key=lambda i: min(abs(cy - regions[i]['y0']), abs(cy - regions[i]['y1'])))
+            groups[k].append(e)
+        # 줄 없이 도형만 든 구역(스캔 그림 조각 등)은 빈 Section 이 되어 다음 구역 쓰기의 doc.paragraphs[-2] 가
+        # 없어 그 쪽 전체가 빠졌다(261203-2 스캔 표본) — 그 요소를 가장 가까운 줄 있는 구역으로 옮긴다
+        from ..text.Line import Line
+        has_line = [any(isinstance(e, Line) for e in els) for els in groups]
+        if any(has_line):
+            for i, els in enumerate(groups):
+                if els and not has_line[i]:
+                    j = min((t for t in range(len(groups)) if has_line[t]), key=lambda t: abs(t - i))
+                    for e in els:
+                        groups[j].append(e)
+                    groups[i] = Collection()
+        sections = []
+        for g, els in zip(regions, groups):
+            if not els:
+                continue
+            cols = g.get('cols') or []
+            x0, y0, x1, y1 = els.bbox
+            if len(cols) < 2:
+                if sections and sections[-1].num_cols == 1:          # 이웃한 1단은 하나로(원본 판정과 같이)
+                    column = sections[-1][0]
+                    column.union_bbox(els)
+                    column.add_elements(els)
+                    continue
+                column = Column().update_bbox((X0, y0, X1, y1))
+                column.add_elements(els)
+                section = Section(space=0, columns=[column])
+            else:
+                cuts = [X0] + [(a[1] + b[0]) / 2.0 for a, b in zip(cols, cols[1:])] + [X1]
+                columns = []
+                for a, b in zip(cuts, cuts[1:]):
+                    column = Column().update_bbox((a, y0, b, y1))
+                    column.add_elements(els)
+                    columns.append(column)
+                section = Section(space=0, columns=columns)
+                section.sep = bool(g.get('sep'))
+            # 앞 구역의 요소가 경계를 조금 넘으면 음수 — Word 문단 간격은 0 이상이라 쓰기가 실패했다
+            section.before_space = max(0.0, round(y0 - (max(c.bbox[3] for c in sections[-1]) if sections else y_ref), 1))
+            sections.append(section)
         return sections
 
 

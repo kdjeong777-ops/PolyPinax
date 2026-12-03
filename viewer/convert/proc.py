@@ -71,10 +71,14 @@ def convert_docx(ps, pages, dst: Path, tick, mode: str = "shape") -> None:
     for k, pg in enumerate(pages):
         tick(0, 1, step_text("edges", k + 1, len(pages), int(pg) + 1, ps.page_count))
         per_page[int(pg)] = layout.page_edges(ps, pg)
+        regs = layout.word_regions(ps, pg)          # 다단 구역(§1.5) — pdf2docx 가 제 판정 대신 쓴다(고침 10)
+        if regs:
+            plan.setdefault("regions", {})[int(pg)] = regs
         if mode == "edit":
             plan["pages"][int(pg)] = word_fit.page_plan(ps, pg)
-    if any(per_page.values()):
-        src = _without_edges(src, ps.path, per_page, base=_src(ps))
+    bgs = layout.backgrounds(ps, pages)            # 배경 그림(§1.6) — 사본에서 빼고 머리글에 '글 뒤로'
+    if any(per_page.values()) or bgs:
+        src = _without_edges(src, ps.path, per_page, base=_src(ps), bgs=bgs)
     state = {"cancel": False, "err": None}
 
     def on_progress(done, total, label):
@@ -95,8 +99,8 @@ def convert_docx(ps, pages, dst: Path, tick, mode: str = "shape") -> None:
         raise RuntimeError(tr("변환 프로세스를 띄우지 못했습니다"))
     if not Path(dst).exists():
         raise RuntimeError(tr("Word 파일을 만들지 못했습니다"))
-    if any(per_page.values()):
-        _put_header_footer(dst, layout.edge_plan(per_page), per_page)
+    if any(per_page.values()) or bgs:
+        _put_header_footer(dst, layout.edge_plan(per_page), per_page, bgs)
     from viewer.convert.docx_writer import no_hidden, put_math
     no_hidden(dst)                             # 글이 숨지 않게 — 줄 간격·표 행 '최소'(§1.3, 261116-30)
     put_math(dst, getattr(ps, "math", None))                     # 수식 표지 → Word 수식(§1.4)
@@ -116,8 +120,9 @@ def _child_step(done, total, label, doc_pages) -> str:
     return step_text("pages", None, None, page, doc_pages)
 
 
-def _without_edges(src: str, orig: str, per_page: dict, base: str | None = None) -> str:
+def _without_edges(src: str, orig: str, per_page: dict, base: str | None = None, bgs=None) -> str:
     """머리말·꼬리말 글을 지운 임시 사본(그림·선은 그대로). `src` 가 이미 임시 사본이면 그것을 고친다.
+    `bgs`(배경 그림 §1.6 `{쪽: [..]}`)의 그림도 그 쪽에서 지운다 — 머리글 배경과 본문에 두 번 들어가지 않게.
     `base`(수식 표지 사본, §1.4)는 PageSource 가 쥐고 지우는 것 — 그 폴더에 쓰지 않고 새 폴더에."""
     import fitz
     if _is_original(src, orig) or (base and _is_original(src, base)):
@@ -136,10 +141,35 @@ def _without_edges(src: str, orig: str, per_page: dict, base: str | None = None)
             for e in edges:
                 page.add_redact_annot(fitz.Rect(e["rect"]) + (-0.5, -0.5, 0.5, 0.5))
             page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE)
+        for pg, items in (bgs or {}).items():
+            _drop_images(doc, int(pg), {int(b["xref"]) for b in items if b.get("xref")})
         doc.save(str(out))
     finally:
         doc.close()
     return str(out)
+
+
+def _drop_images(doc, pg: int, xrefs: set) -> None:
+    """그 쪽 내용에서 그림 `xrefs` 를 그리는 명령(`/이름 Do`)만 지운다(§1.6 배경). 가림(redact)은 겹친 글·다른 그림까지 지우고,
+    `delete_image` 는 빈 그림 자리를 남겨 pdf2docx 가 본문에 넣어 쪽이 늘었다(261203-2 실측 3 → 6쪽). 쪽에 바로 놓인 그림만(양식 안 것은 그대로)."""
+    import re
+    if not xrefs:
+        return
+    try:
+        page = doc.load_page(pg)
+        names = {str(it[7]) for it in page.get_images(full=True) if int(it[0]) in xrefs and int(it[9] or 0) == 0}
+        if not names:
+            return
+        page.clean_contents()
+        for cx in page.get_contents():
+            data = doc.xref_stream(cx)
+            new = data
+            for nm in names:
+                new = re.sub(rb"/" + re.escape(nm.encode("latin-1")) + rb"\s+Do\b", b"", new)
+            if new != data:
+                doc.update_stream(cx, new)
+    except Exception:
+        pass
 
 
 def _blank_part(part) -> None:
@@ -156,7 +186,7 @@ def _blank_part(part) -> None:
             r.font.size = Pt(1)
 
 
-def _put_header_footer(dst, plan, per_page) -> None:
+def _put_header_footer(dst, plan, per_page, bgs=None) -> None:
     """pdf2docx 가 만든 docx 에 머리글·바닥글 — **원본에 머리말·꼬리말이 있던 쪽의 구역에만**, 자리는 그 쪽의 자리로(§1.1·§1.2).
     pdf2docx 는 쪽마다 새 쪽 구역 하나 + 단 나눔용 이어지는 구역을 만든다 — 새 쪽 구역의 차례 = 변환한 쪽의 차례.
     261113-3: 종전에는 첫 구역 틀을 모든 구역이 따라, 머리말 없던 표지·목차 쪽(위 여백 22 pt)에도 머리글(거리 63 pt)이 들어가
@@ -164,7 +194,7 @@ def _put_header_footer(dst, plan, per_page) -> None:
     from docx import Document
     from docx.enum.section import WD_SECTION
     from docx.shared import Pt
-    from viewer.convert.docx_writer import _header_footer, set_hf_distance
+    from viewer.convert.docx_writer import _header_footer, put_background, set_hf_distance
     out = Document(str(dst))
     secs = list(out.sections)
     if not secs:
@@ -172,7 +202,8 @@ def _put_header_footer(dst, plan, per_page) -> None:
     pages = sorted(int(p) for p in per_page)
     k = -1
     for i, s in enumerate(secs):
-        if i == 0 or s.start_type != WD_SECTION.CONTINUOUS:
+        new_page = i == 0 or s.start_type not in (WD_SECTION.CONTINUOUS, WD_SECTION.NEW_COLUMN)   # 단 나눔 구역은 같은 쪽(§1.5)
+        if new_page:
             k += 1
         pg = pages[min(k, len(pages) - 1)] if pages else None
         edges = per_page.get(pg) or []
@@ -190,6 +221,10 @@ def _put_header_footer(dst, plan, per_page) -> None:
                     s.footer_distance = Pt(0)
         set_hf_distance(s, {pg: edges} if pg is not None else per_page)
         _bottom_slack(s, edges, has["foot"])
+        if new_page and (bgs or {}).get(pg):        # 배경(§1.6) — 그 쪽을 여는 구역의 머리글에 '글 뒤로'
+            put_background(s.header, bgs[pg])
+            if out.settings.odd_and_even_pages_header_footer:
+                put_background(s.even_page_header, bgs[pg])
     for p in out.paragraphs:                    # 구역 끝 빈 문단(pdf2docx 가 쪽 끝에 둔다) — 넘치면 빈 쪽이 생긴다(§1.2)
         ppr = p._p.pPr
         if ppr is not None and ppr.sectPr is not None and not p.text.strip():

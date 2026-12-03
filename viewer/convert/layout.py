@@ -166,6 +166,8 @@ def _images(ps, page, figs) -> list:
             continue
         if any(_inside(r, f) for f in figs):
             continue
+        if _is_bg(ps, page.number, r):                 # 배경 기능으로 넣는 그림(§1.6) — 본문에 다시 넣지 않는다
+            continue
         upright = abs(m.b) < 1e-3 and abs(m.c) < 1e-3 and m.a > 0 and m.d > 0 and rr == rect
         data, fmt = None, "png"
         if upright and xref > 0:
@@ -319,12 +321,16 @@ def _size_in(page, rect) -> float:
     return round(statistics.median(sizes) * 2) / 2 if sizes else TABLE_PT_DEFAULT
 
 
-def page_blocks(ps, pg, *, join: bool, edges=None) -> list:
+def page_blocks(ps, pg, *, join: bool, edges=None, regions=None) -> list:
     """쪽 하나의 블록 목록(읽는 차례). 형식 변환 SOT §1·§3.
-    `edges` 에 list 를 주면 머리말·꼬리말 줄(§1.1 — 본문 블록에는 없다)을 굵기·세리프를 붙여 채운다."""
+    `edges` 에 list 를 주면 머리말·꼬리말 줄(§1.1 — 본문 블록에는 없다)을 굵기·세리프를 붙여 채운다.
+    `regions` 에 list 를 주면 쪽 구역(다단 §1.5 — 쪽 전체를 덮게 채운 것, 다단이 없으면 빈 채로)을 채우고, 블록마다 `sect`·`col` 을 단다."""
     page = ps.doc.load_page(int(pg))
     raw_edges = [] if edges is not None else None
     rows = ps.lines(pg, tables="omit", join=join, edges=raw_edges)
+    regs = cover(ps.columns(pg) if hasattr(ps, "columns") else [], page.rect.width, page.rect.height)
+    if regions is not None:
+        regions.extend(regs)
     tables = ps.tables(pg)
     spans = _span_styles(page)
     serif_n = sum(k for _b, _bo, se, k, _t in spans if se)
@@ -349,6 +355,9 @@ def page_blocks(ps, pg, *, join: bool, edges=None) -> list:
             lines.append({"kind": "line", "rect": prect, "rects": rects, "text": ptext, "style": r.get("style", "body"),
                           "size": max(4.0, size), "bold": bold, "serif": serif})
     figs = _figures(page, tables, lines)
+    if regs:     # 단 구분선으로 쓸 세로선만으로 된 선 그림은 넣지 않는다(§1.5)
+        seps = [r for g in regs if multi(g) and any(col_lines(page, g)) for r in col_line_rects(page, g)]
+        figs = [f for f in figs if not (seps and all(_inside(s, f) for s in seps) and (f[2] - f[0]) <= 2 * COL_LINE_PAD + 3)]
     if figs:
         lines = [ln for ln in lines if not (ln["rect"] and any(_inside(ln["rect"], f) for f in figs))]
     objs = [{"kind": "table", "rect": tuple(b), "rows": [list(x) for x in rows_ if x], "size": _size_in(page, tuple(b)),
@@ -374,6 +383,9 @@ def page_blocks(ps, pg, *, join: bool, edges=None) -> list:
                 at = k
                 break
         out.insert(at, o)
+    if regs:
+        for b in out:
+            b["sect"], b["col"] = place(b.get("rect"), regs)
     return out
 
 
@@ -642,6 +654,201 @@ def edge_plan(per_page: dict) -> dict:
     return plan
 
 
+# ---- 배경(형식 변환 SOT §1.6, 261203-2) -----------------------------------------------------
+BG_REPEAT_MIN = 0.5        # 변환하는 쪽의 이만큼 이상(두 쪽 이상)에 같은 자리로 나오는 그림은 배경
+BG_POS_TOL = 3.0           # 같은 자리로 보는 네 변 차(pt)
+
+
+def _bg_bytes(doc, xref: int):
+    """배경 그림 바이트 — jpg·png 원본(투명 없음)은 그대로, 아니면 PNG 로. 못 꺼내면 None."""
+    import fitz
+    try:
+        img = doc.extract_image(xref)
+        ext = str((img or {}).get("ext", "")).lower()
+        if img and img.get("image") and ext in ("png", "jpeg", "jpg") and not img.get("smask"):
+            return img["image"], ("jpg" if ext != "png" else "png")
+        pix = fitz.Pixmap(doc, xref)
+        if pix.n - pix.alpha >= 4:
+            pix = fitz.Pixmap(fitz.csRGB, pix)
+        return pix.tobytes("png"), "png"
+    except Exception:
+        return None
+
+
+def backgrounds(ps, pages) -> dict:
+    """쪽마다 배경 그림 `{쪽: [{"rect","data","fmt","key"}]}`(§1.6) — 되풀이 그림(같은 xref·같은 자리가 쪽의 `BG_REPEAT_MIN` 이상·두 쪽 이상)과
+    글자층 있는 쪽의 바탕 그림(`BG_MIN_AREA` 이상). 글자층 없는 쪽(스캔·이미지)은 넣지 않는다 — 그 쪽 그림은 종전대로(§1·§1.4).
+    결과는 `ps` 에 두고(`ps._bg`) 본문 그림(`_images`)이 그 그림을 빼는 데 쓴다."""
+    cached = getattr(ps, "_bg", None)
+    if cached is not None:
+        return cached
+    import math
+    from viewer.text_extract2 import has_text_layer
+    seen = {}            # (xref, 둥근 자리) → 쪽 목록
+    per = {}
+    for pg in pages:
+        try:
+            if not has_text_layer(getattr(ps, "judge_doc", ps.doc), int(pg)):
+                continue
+            page = ps.doc.load_page(int(pg))
+            parea = _area(tuple(page.rect))
+            mine = set()
+            for it in page.get_images(full=True):
+                xref = int(it[0])
+                for r in page.get_image_rects(xref):
+                    r = r & page.rect
+                    if r.is_empty or r.width < IMG_MIN_PT or r.height < IMG_MIN_PT:
+                        continue
+                    key = (xref, tuple(int(round(v / BG_POS_TOL)) for v in (r.x0, r.y0, r.x1, r.y1)))
+                    if key in mine:
+                        continue
+                    mine.add(key)
+                    seen.setdefault(key, []).append(int(pg))
+                    per.setdefault(int(pg), []).append((key, (r.x0, r.y0, r.x1, r.y1), _area((r.x0, r.y0, r.x1, r.y1)) >= BG_MIN_AREA * parea))
+        except Exception:
+            continue
+    need = max(2, int(math.ceil(BG_REPEAT_MIN * max(1, len(pages)))))
+    out, data = {}, {}
+    for pg, items in per.items():
+        for key, rect, big in items:
+            if not (big or len(seen.get(key, ())) >= need):
+                continue
+            if key not in data:
+                data[key] = _bg_bytes(ps.doc, key[0])
+            if data[key] is None:
+                continue
+            out.setdefault(pg, []).append({"rect": rect, "data": data[key][0], "fmt": data[key][1], "xref": key[0],
+                                           "key": "%d@%s" % (key[0], ",".join(map(str, key[1])))})
+    try:
+        ps._bg = out
+    except Exception:
+        pass
+    return out
+
+
+def _is_bg(ps, pg: int, r) -> bool:
+    """본문 그림 자리 `r` 가 그 쪽 배경(§1.6)으로 넣은 그림인가."""
+    for b in (getattr(ps, "_bg", None) or {}).get(int(pg), ()):
+        if all(abs(a - c) <= BG_POS_TOL for a, c in zip(b["rect"], r)):
+            return True
+    return False
+
+
+# ---- 다단 구역(형식 변환 SOT §1.5, 261203-2) ------------------------------------------------
+COL_LINE_MIN = 0.6         # 단 사이 세로선을 단 구분선으로 보는 길이(구역 높이에 대한 비율)
+COL_LINE_PAD = 2.0         # 단 사이 빈 곳의 여유(pt) — 선이 단 끝에 붙어 있어도
+
+
+def cover(regions, w: float, h: float) -> list:
+    """구역 사이·위·아래의 빈 곳을 1단 구역으로 채워 쪽 전체를 덮는다 — 다단 구역 밖 줄(제목·꼬리 글)이 단에 끌려가지 않게."""
+    if not regions:
+        return []
+    out, y = [], 0.0
+    for g in regions:
+        if g["y0"] > y + 0.5:
+            out.append({"y0": y, "y1": g["y0"], "cols": [[0.0, float(w)]]})
+        out.append(dict(g, y0=max(y, g["y0"])))
+        y = max(y, g["y1"])
+    if y < h - 0.5:
+        out.append({"y0": y, "y1": float(h), "cols": [[0.0, float(w)]]})
+    # 이웃한 1단 구역은 하나로
+    merged = []
+    for g in out:
+        if merged and not multi(g) and not multi(merged[-1]):
+            merged[-1] = dict(merged[-1], y1=g["y1"])
+        else:
+            merged.append(g)
+    return merged
+
+
+def word_regions(ps, pg) -> list:
+    """Word(pdf2docx 고침 10)에 넘길 쪽 구역 — 쪽 전체를 덮게 채우고 다단 구역에 단 구분선(`sep`). 다단이 없으면 `[]`(pdf2docx 판정 그대로)."""
+    regs = ps.columns(pg) if hasattr(ps, "columns") else []
+    if not regs:
+        return []
+    page = ps.doc.load_page(int(pg))
+    out = []
+    for g in cover(regs, page.rect.width, page.rect.height):
+        g = {"y0": float(g["y0"]), "y1": float(g["y1"]), "cols": [[float(a), float(b)] for a, b in g["cols"]]}
+        if multi(g):
+            g["sep"] = any(col_lines(page, g))
+        out.append(g)
+    return out
+
+
+def place(rect, regions) -> tuple:
+    """상자 → (구역 번호, 단 번호). 구역은 가운데 높이로(벗어나면 가까운 구역), 단은 가운데 x 로(단 사이면 가까운 단).
+    구역이 없으면 (-1, 0) — 종전대로 쪽 하나."""
+    if not regions or not rect:
+        return (-1, 0)
+    cy = (rect[1] + rect[3]) / 2
+    si = next((i for i, g in enumerate(regions) if g["y0"] <= cy < g["y1"]), None)
+    if si is None:
+        si = min(range(len(regions)), key=lambda i: min(abs(cy - regions[i]["y0"]), abs(cy - regions[i]["y1"])))
+    cols = regions[si].get("cols") or []
+    if len(cols) < 2:
+        return (si, 0)
+    cx = (rect[0] + rect[2]) / 2
+    ci = next((k for k, c in enumerate(cols) if c[0] <= cx <= c[1]), None)
+    if ci is None:
+        ci = min(range(len(cols)), key=lambda k: min(abs(cx - cols[k][0]), abs(cx - cols[k][1])))
+    return (si, ci)
+
+
+def multi(region) -> bool:
+    return len((region or {}).get("cols") or []) >= 2
+
+
+def col_lines(page, region) -> list:
+    """다단 구역의 단 사이마다 원본 세로선이 있는가 `[bool]`(단 수 − 1개) — 있으면 단 구분선(§1.5)."""
+    cols = region.get("cols") or []
+    out = []
+    try:
+        draws = [d["rect"] for d in page.get_drawings()]
+    except Exception:
+        draws = []
+    need = COL_LINE_MIN * max(1.0, region["y1"] - region["y0"])
+    for a, b in zip(cols, cols[1:]):
+        lo, hi = a[1] - COL_LINE_PAD, b[0] + COL_LINE_PAD
+        hit = sum(max(0.0, min(r.y1, region["y1"]) - max(r.y0, region["y0"]))
+                  for r in draws if r.width <= 3 and lo <= (r.x0 + r.x1) / 2 <= hi)
+        out.append(hit >= need)
+    return out
+
+
+def col_line_rects(page, region) -> list:
+    """단 구분선으로 쓴 원본 세로선 상자들 — 선 그림으로 따로 넣지 않게(§1.5)."""
+    cols = region.get("cols") or []
+    out = []
+    try:
+        draws = [d["rect"] for d in page.get_drawings()]
+    except Exception:
+        return out
+    for a, b in zip(cols, cols[1:]):
+        lo, hi = a[1] - COL_LINE_PAD, b[0] + COL_LINE_PAD
+        out += [(r.x0, r.y0, r.x1, r.y1) for r in draws
+                if r.width <= 3 and lo <= (r.x0 + r.x1) / 2 <= hi and r.y1 > region["y0"] and r.y0 < region["y1"]]
+    return out
+
+
+def col_spans(region, left: float, right: float) -> list:
+    """다단 구역의 단마다 (시작 x, 끝 x) — 첫 단은 글 영역 왼쪽 `left` 부터, 끝 단은 `right` 까지, 사이는 원본 단 끝(§1.5).
+    단 사이 간격 = 다음 단 시작 − 앞 단 끝(음수면 0)."""
+    cols = [list(c) for c in region.get("cols") or []]
+    if not cols:
+        return [(left, right)]
+    # 첫 단 시작·끝 단 끝 = 글 영역(쪽 여백) 끝 — 한글은 단 너비 몫을 글 영역 너비에 곱한다. 원본 단 끝(540)이 글 영역 끝(469)보다
+    #   넓은 채로 몫을 내면 오른쪽 단이 42 pt 왼쪽에 놓였다(261203-2 한글 대조)
+    cols[0][0] = left
+    cols[-1][1] = right
+    out = []
+    for k, c in enumerate(cols):
+        x0 = max(c[0], out[-1][1]) if out else c[0]
+        x0 = min(x0, right - 1.0 * (len(cols) - k))
+        out.append((x0, max(x0 + 1.0, min(c[1], right) if k + 1 < len(cols) else right)))
+    return out
+
+
 # ---- 모양 그대로의 줄 묶음(HWPX·PPTX 공용, 형식 변환 SOT §1) ------------------------------
 GAP_SPACES_MAX = 60        # 나란한 줄 사이를 벌리는 빈칸 수 상한
 BAND_OVERLAP = 0.3         # 나란한 줄로 묶는 세로 겹침(낮은 줄 높이에 대한 비율)
@@ -662,7 +869,9 @@ def bands(lines) -> list:
             f = last[0]["rect"]
             ov = min(f[3], b["rect"][3]) - max(f[1], b["rect"][1])
             hmin = max(0.1, min(f[3] - f[1], b["rect"][3] - b["rect"][1]))
-            if (abs(cy - lcy) <= tol or ov >= BAND_OVERLAP * hmin) and all(b["rect"][0] >= q["rect"][2] - 1 or b["rect"][2] <= q["rect"][0] + 1 for q in last):
+            # 261203-2(§1.5): 다단 구역의 다른 단 줄은 묶지 않는다 — 한 줄에 두 단을 섞지 않게
+            same_col = (b.get("sect"), b.get("col")) == (last[0].get("sect"), last[0].get("col"))
+            if same_col and (abs(cy - lcy) <= tol or ov >= BAND_OVERLAP * hmin) and all(b["rect"][0] >= q["rect"][2] - 1 or b["rect"][2] <= q["rect"][0] + 1 for q in last):
                 last.append(b)
                 continue
         bands.append([b])

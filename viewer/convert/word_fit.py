@@ -111,9 +111,10 @@ class Hook:
         plan = plan or {}
         self.mode = plan.get("mode", "shape")
         self.pages = {int(k): v for k, v in (plan.get("pages") or {}).items()}
+        self.regions = {int(k): v for k, v in (plan.get("regions") or {}).items()}   # 다단 구역(§1.5, 고침 10)
 
     def plan(self, pid: int) -> dict:
-        return {"mode": self.mode, "cont": self.pages.get(int(pid), [])}
+        return {"mode": self.mode, "cont": self.pages.get(int(pid), []), "regions": self.regions.get(int(pid))}
 
     def font(self, name: str, flags: int = 0) -> tuple:
         return resolve_font(name, flags)

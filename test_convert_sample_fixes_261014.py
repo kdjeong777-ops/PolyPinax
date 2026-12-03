@@ -67,9 +67,16 @@ try:
     d.save(str(b2)); d.close()
     with PageSource(str(b2), tables="off") as ps:
         lines = [b for b in layout.page_blocks(ps, 0, join=False) if b["kind"] == "line"]
+        regs = ps.columns(0)
     bs = layout.bands(lines)
-    chk(len(lines) == 40 and len(bs) == 20, "B 2단 — 줄 높이가 5 pt 어긋나도 나란한 줄로 묶는다(쌓지 않는다)",
-        f"lines={len(lines)} bands={len(bs)}")
+    # 261203-2(형식 변환 SOT §1.5): 텍스트 창이 다단으로 판정한 쪽은 단마다 따로 — 두 단 줄을 한 묶음에 섞지 않는다.
+    # 판정이 1단이면 종전대로 줄 높이가 5 pt 어긋나도 나란한 줄로 묶는다(쌓지 않는다)
+    if regs:
+        chk(len(lines) == 40 and len(bs) == 40 and all(len({(x.get("sect"), x.get("col")) for x in g}) == 1 for g in bs),
+            "B 2단(다단 판정) — 단마다 따로, 한 묶음에 두 단 줄이 섞이지 않는다", f"lines={len(lines)} bands={len(bs)}")
+    else:
+        chk(len(lines) == 40 and len(bs) == 20, "B 2단 — 줄 높이가 5 pt 어긋나도 나란한 줄로 묶는다(쌓지 않는다)",
+            f"lines={len(lines)} bands={len(bs)}")
 
     # ── C. 1열 '표' ──────────────────────────────────────────────
     from viewer import text_extract2 as tx

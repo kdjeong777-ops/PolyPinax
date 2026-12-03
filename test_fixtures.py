@@ -20,6 +20,7 @@
   tight_pdf()      촘촘한 문단·꼭 맞는 상자·꼭 맞는 표·눌러 그린 칸 글·문단 1쪽(261116-30, 변환 결과에서 글이 숨지 않는지)
   math_pdf()       한글 수식 글꼴 꼴(사용자 영역 글자·늘린 막대 글자)의 수식 2쪽(261202-2, 형식 변환 SOT §1.4 — 업무 글꼴 없이 작은 글꼴을 만든다)
   math_image_pdf() 그 1쪽을 그림으로만 다시 만든 스캔 꼴(조각 나눈 판 포함, 261202-3 — 그림 속 수식, 단어학습 SOT §14.26)
+  columns_pdf()    전폭 제목 → 2단 본문(가운데 세로선) → 전폭 꼬리 글, 머리말·쪽 번호, 쪽마다 같은 로고 그림 3쪽(261203-2, 변환 단 기능·배경)
   ruled_table_pdf()  괘선이 **선으로 그려진** 3열 표 — pdfplumber 가 표로 인식한다
                  (텍스트 창 SOT §3.3 — 칸을 놓쳐도 글을 잃지 않는지)
   scanned_form_pdf() 스캔 서식 모사 — 그림 위에 **보이지 않는 글자**(render mode 3)로
@@ -438,6 +439,44 @@ def text_pdf() -> str:
     p = d / "sample_text.pdf"
     if not p.exists() or p.stat().st_size == 0:
         _build_text_pdf(p)
+    return str(p)
+
+
+COLS_PAGES = 3
+COLS_REGIONS = [{"y0": 100.0, "y1": 712.0, "cols": [[60.0, 285.0], [310.0, 540.0]]}]   # columns_pdf 의 다단 구역(쪽마다 같다)
+COLS_LOGO = (480.0, 14.0, 540.0, 40.0)                                                 # columns_pdf 의 되풀이 그림 자리
+
+
+def _build_columns_pdf(dst: Path) -> None:
+    """261203-2(형식 변환 SOT §1.5·§1.6): 다단 쪽 — 전폭 제목 → **2단 본문**(두 단 줄이 같은 높이, 가운데 세로선) → 전폭 꼬리 글,
+    쪽마다 같은 머리말·쪽 번호, 쪽마다 **같은 자리 같은 그림**(로고 — 배경). 낱말 `L<쪽><줄>`·`R<쪽><줄>` 로 단을 가린다."""
+    import fitz
+    doc = fitz.open()
+    logo = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 60, 26), False)
+    logo.set_rect(logo.irect, (40, 90, 200))
+    logo_png = logo.tobytes("png")
+    for i in range(COLS_PAGES):
+        pg = doc.new_page(width=595, height=842)
+        pg.insert_image(fitz.Rect(*COLS_LOGO), stream=logo_png)
+        pg.insert_text((72, 30), "COLS HEADER TEXT", fontsize=9)
+        pg.insert_text((72, 80), ("Alpha chapter opening", "Beta section begins", "Gamma part starts")[i % 3], fontsize=16)
+        pg.draw_line((297.5, 105), (297.5, 705), width=0.6)
+        for k in range(12):
+            y = 130 + k * 46
+            pg.insert_text((62, y), f"L{i + 1}{k:02d} left column words go here", fontsize=10)
+            pg.insert_text((312, y), f"R{i + 1}{k:02d} right column words go here", fontsize=10)
+        pg.insert_text((72, 740), f"WIDE{i + 1} full width closing line under both columns", fontsize=10)
+        pg.insert_text((290, 815), f"- {i + 1} -", fontsize=9)
+    doc.save(str(dst))
+    doc.close()
+
+
+def columns_pdf() -> str:
+    """다단(2단) 쪽 3장 + 머리말·쪽 번호 + 되풀이 로고 그림 PDF 경로 — 변환의 단 기능·배경(261203-2)."""
+    d = _ensure_dir()
+    p = d / "sample_columns.pdf"
+    if not p.exists() or p.stat().st_size == 0:
+        _build_columns_pdf(p)
     return str(p)
 
 

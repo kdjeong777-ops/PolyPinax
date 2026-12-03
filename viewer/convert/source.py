@@ -25,7 +25,74 @@ PHOTO_TMP_PREFIX = "polypdf_photosrc_"
 # 261202-3(형식 변환 SOT §1.4 2단계): 변환 중에 읽은 쪽의 OCR 을 쓰는 조건 — 신뢰도 CONV_OCR_MIN_CONF 이상 낱말이 CONV_OCR_MIN_WORDS 개 이상
 #   (또는 수식 낱말이 있음). 모자라면 그 쪽은 그림 쪽 그대로(사진만 있는 쪽이 잡글로 사진을 잃지 않게)
 CONV_OCR_MIN_WORDS = 8
-CONV_OCR_MIN_CONF = 60.0
+CONV_OCR_MIN_CONF = 0.6     # 낱말 `conf` 는 0~1(ocr.py 가 Tesseract 값을 100 으로 나눔) — 60 으로 두어 일반 스캔 쪽 OCR 이 늘 버려졌다(261203-2)
+
+
+_TAKES_COLS = []
+
+
+def _takes_cols() -> bool:
+    """텍스트 창 `page_lines` 가 단 판정(`layout_out`)을 내 주는가 — 판정은 텍스트 창 SOT §3.6.4 소유(261203-1), 없는 판에서는 종전대로."""
+    if not _TAKES_COLS:
+        try:
+            import inspect
+            from viewer import text_extract2 as tx
+            _TAKES_COLS.append("layout_out" in inspect.signature(tx.page_lines).parameters)
+        except Exception:
+            _TAKES_COLS.append(False)
+    return _TAKES_COLS[0]
+
+
+def _region_cols(g) -> list:
+    """텍스트 창 구역 하나 → 단 x 범위 `[[x0,x1],…]`(왼→오). `cols_x` 가 단 수만큼 있으면 그대로, 한 단에만 글이 있으면
+    경계(`gutter`)로 나머지 단을 세운다. 1단 구역은 `[]`(빈 자리는 `layout.cover` 가 1단으로 채운다)."""
+    n = int(g.get("cols") or 1) if not isinstance(g.get("cols"), (list, tuple)) else len(g["cols"])
+    if isinstance(g.get("cols"), (list, tuple)):          # 예전 꼴 `cols:[[x0,x1],…]`(검사가 주입)
+        xs = [list(c) for c in g["cols"]]
+    else:
+        xs = [list(c) for c in (g.get("cols_x") or ())]
+    xs = sorted([float(a), float(b)] for a, b in xs if float(b) > float(a))
+    if n < 2:
+        return []
+    if len(xs) >= 2:
+        return xs
+    gx = g.get("gutter")
+    if gx is None or not xs:
+        return []
+    gx = float(gx)
+    a, b = xs[0]
+    if (a + b) / 2.0 < gx:                                 # 왼쪽 단만 — 오른쪽 단은 경계에서 왼쪽 단 너비만큼
+        return [[a, b], [gx + (gx - b), gx + (gx - a)]]
+    return [[gx - (b - gx), gx - (a - gx)], [a, b]]
+
+
+def clean_regions(got) -> list:
+    """받은 판정(`layout_out` dict 또는 구역 목록)을 변환 구역 `[{"y0","y1","cols":[[x0,x1],…]}]` 으로 — 위→아래, 다단 구역만,
+    y 가 겹치는 다단 구역(단 가운데 전폭 줄로 쪼개진 것)은 합친다. **다단 구역이 하나도 없으면 `[]`**
+    (1단뿐인 쪽은 종전과 똑같이 쓴다 — 형식 변환 SOT §1.5)."""
+    if isinstance(got, dict):
+        got = got.get("regions") or ()
+    out = []
+    for g in got or ():
+        try:
+            cols = _region_cols(g)
+            y0, y1 = float(g["y0"]), float(g["y1"])
+        except (TypeError, ValueError, KeyError, IndexError, AttributeError):
+            continue
+        if y1 > y0 and len(cols) >= 2:
+            out.append({"y0": y0, "y1": y1, "cols": cols})
+    out.sort(key=lambda g: g["y0"])
+    merged = []
+    for g in out:
+        m = merged[-1] if merged else None
+        if m and g["y0"] < m["y1"] and len(g["cols"]) == len(m["cols"]):
+            m["y1"] = max(m["y1"], g["y1"])
+            m["cols"] = [[min(a[0], b[0]), max(a[1], b[1])] for a, b in zip(m["cols"], g["cols"])]
+        elif m and g["y0"] < m["y1"]:
+            continue                                       # 단 수가 다른 겹침 — 앞 구역을 둔다
+        else:
+            merged.append(g)
+    return merged
 
 
 def _sweep_photo_tmp() -> None:
@@ -59,6 +126,7 @@ class PageSource:
         self.eq_font = False        # 범위 쪽에 수식 글꼴이 있는가
         self._conv_ocr = {}         # 변환 중에 읽은 쪽 {쪽: (낱말, dpi, 글)} — 저장하지 않는다(형식 변환 SOT §1.4 2단계)
         self._ocr_tok = {}          # 쪽마다 수식 낱말을 표지로 바꾼 결과(번호가 바뀌지 않게)
+        self._cols = {}             # 쪽마다 텍스트 창이 판정한 구역(다단, 형식 변환 SOT §1.5) — `columns`
 
     # ---- 열고 닫기 ------------------------------------------------------
     def __enter__(self):
@@ -364,17 +432,33 @@ class PageSource:
         except Exception:
             return rows
 
+    def columns(self, pg) -> list:
+        """쪽 구역 `[{"y0","y1","cols":[[x0,x1],…]}]`(위→아래) — 텍스트 창이 판정한 다단(`page_lines(layout_out=)` 의 regions·cols_x, 형식 변환 SOT §1.5).
+        변환은 단을 다시 판정하지 않는다. 판정이 없거나 모두 1단이면 `[]`(종전대로 쪽 하나)."""
+        k = int(pg)
+        if k not in self._cols:
+            try:
+                self.lines(k, join=False)
+            except Exception:
+                self._cols[k] = []
+        return self._cols.get(k) or []
+
     def lines(self, pg, *, tables: str | None = None, join: bool = True, edges=None) -> list:
         """쪽 줄 목록(고침 반영) — 텍스트 창이 보이는 것과 같다. `join=False` 는 원본 줄(형식 변환 '모양 그대로').
-        `edges` 에 list 를 주면 텍스트 창이 버리는 머리말·꼬리말 줄을 채운다(텍스트 창 SOT §3.5.2, 형식 변환 SOT §1.1)."""
+        `edges` 에 list 를 주면 텍스트 창이 버리는 머리말·꼬리말 줄을 채운다(텍스트 창 SOT §3.5.2, 형식 변환 SOT §1.1).
+        텍스트 창이 판정한 쪽 구역(다단)은 함께 받아 두고 `columns` 가 돌려준다."""
         from viewer import text_extract2 as tx
         ocr = "" if tx.has_text_layer(self.judge_doc, int(pg)) else self.ocr_text(pg)
         ws, dpi = self.ocr_words(pg)
         # 옆 쪽 OCR 낱말 — 스캔 쪽의 꼬리말 되풀이 판정(텍스트 창과 같게, 261014-15)
         peers = tx._peer_words(self.ocr_words, int(pg), self.page_count) if ws else None
+        got = {}
+        kw = {"layout_out": got} if _takes_cols() else {}
         rows = tx.page_lines(self.doc, self.path, int(pg), tables=(tables or self.tables_mode),
                              ocr_text=ocr, ocr_words=ws or None, ocr_dpi=int(dpi or 0),
-                             join_lines=join, ocr_peer_words=peers or None, edges_out=edges)
+                             join_lines=join, ocr_peer_words=peers or None, edges_out=edges, **kw)
+        if int(pg) not in self._cols:
+            self._cols[int(pg)] = clean_regions(got)
         for e in edges or ():
             if "text" in e:
                 e["text"] = xml_safe(self._math_text(e["text"]))

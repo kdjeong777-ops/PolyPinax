@@ -33,7 +33,7 @@ class OcrBatchDialog(QDialog):
         self.lbl_head = QLabel(head)
         self.lbl_head.setWordWrap(True)
         row_t.addWidget(self.lbl_head, 1)
-        self.btn_folder = QPushButton(tr("폴더…"))
+        self.btn_folder = QPushButton(tr("폴더 고르기"))
         self.btn_folder.setObjectName("ocr_folder")
         self.btn_folder.setToolTip(tr("폴더 안 PDF 를 한 번에 — 하위 폴더까지."))
         self.btn_folder.clicked.connect(self._pick_folder)

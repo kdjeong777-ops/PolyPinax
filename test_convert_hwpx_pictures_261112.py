@@ -20,7 +20,7 @@ from viewer import convert
 # 261202-3(형식 변환 SOT §1.4 2단계): 변환은 글자 없는 쪽을 읽고, 글이 읽히면 쪽을 덮는 그림 조각을 바탕으로 뺀다 — 이 픽스처의 그림 띠에는
 #   글('photo 0-20')이 그려져 있어 그림이 빠진다. 이 검사는 그림 목록(manifest) 등록을 보므로 변환 중 OCR 을 끈다(그 길은 test_math_ocr_261202 E)
 from viewer.convert.source import PageSource
-PageSource.prepare_ocr = lambda self, pages, tick=None: 0
+PageSource.prepare_ocr = lambda self, pages, tick=None, **_kw: 0     # 261202-4: math= 등 새 인자도 받는다
 
 OPF ="{http://www.idpf.org/2007/opf/}"
 fails = []

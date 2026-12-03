@@ -117,6 +117,8 @@ EDGE_GAP_NUM = 1.0      # 쪽 번호를 단 줄은 본문과 줄 높이 이만�
 EDGE_REP_MIN = 2
 EDGE_REP_Y = 0.01
 EDGE_GAP_REP = 0.8
+# 261202-4(SOT §3.5.2): 그림·표 설명 줄 — 머리말·꼬리말 후보에서 뺀다
+_CAPTION_RE = re.compile(r"\s*(?:그림|표|사진|도표|Fig(?:ure)?\.?|Table|Photo)\s*[\dIVX]", re.I)
 # 260913-4(SOT §3.5.2, 사용자 보고 "AASHTO 하단이 반복되는데 꼬리말로 인식 못한다"):
 #   종전에는 **같은 자리의 글자끼리** 견줬다(0.60). OCR 이 쪽마다 한 글자만 더 읽어도
 #   그 뒤가 전부 밀려 같은 꼬리말이 0.10~0.36 이 됐다. 순서 유사도로는 0.73~0.95.
@@ -535,6 +537,10 @@ def drop_edge_frags(frags, page, *, side: bool = True, edge: bool = True,
             if gap >= lh * EDGE_GAP_TOP and _page_number_row(i):
                 edge.update(row)
 
+    # 261202-4(§3.5.2): **그림·표 설명 줄**(`그림 2.2 …`·`Table 3 …`)은 머리말·꼬리말이 아니다 — 옆 쪽 설명과 글이 비슷해
+    #   되풀이로 보였다(정답 쌍 D11 `그림 2.2 텍사스주 미끄럼저항 측정장비` ↔ `그림 2.3 인디애나주 … 측정장비`).
+    if edge:
+        edge = {i for i in edge if not _CAPTION_RE.match(_row_text(i))}
     # **되풀이되는가** — 머리말·꼬리말은 옆 쪽에도 거의 같은 글이 같은 자리에 있다.
     #   자리만으로 가르면 단의 마지막 줄까지 꼬리말로 본다(실측: `demanding conditions.`).
     if edge:
@@ -1143,6 +1149,22 @@ def _is_cjk_pair(left, right) -> bool:
     b = (right or '').lstrip()[:1]
     return bool((a and _is_cjk(a)) or (b and _is_cjk(b)))
 
+def _is_ko_latin_pair(left, right) -> bool:
+    """맞닿는 두 글자가 한글 음절과 라틴 글자인가(어느 쪽이든) — OCR 낱말 줄의 붙이기 판정(SOT §3.6.13, 261202-4)."""
+    a = (left or '').rstrip()[-1:]
+    b = (right or '').lstrip()[:1]
+    if not a or not b:
+        return False
+
+    def _ko(c):
+        return 0xAC00 <= ord(c) <= 0xD7A3
+
+    def _lat(c):
+        return c.isascii() and c.isalpha()
+    # 한글↔숫자는 넣지 않는다 — `제13조` 처럼 붙여 쓰는 법령 문서에서 잉여 빈칸이 두 배(정답 쌍 D09 68 → 137)
+    return (_ko(a) and _lat(b)) or (_lat(a) and _ko(b))
+
+
 def _is_num_pair(left, right) -> bool:
     """숫자가 한 자씩 흩어진 자리인가 (SOT §3.6.2).
 
@@ -1333,7 +1355,9 @@ def _merge_rows(frags, cjk_gap=None):
                 continue
             ref = max(1.0, size or (rect[3] - rect[1]))
             gap = rect[0] - x1
-            if _is_cjk_pair(text, piece):
+            if row_ref is not None and _is_ko_latin_pair(text, piece):
+                glue = None         # 261202-4(SOT §3.6.13): OCR 의 한글↔라틴 사이는 Tesseract 가 이미 갈랐다(`타설시 Tokyo`)
+            elif _is_cjk_pair(text, piece):
                 if row_ref is not None:
                     glue, ref = cjk_gap, row_ref
                 else:
@@ -1822,6 +1846,88 @@ def _kiwi_spaces(probe: str):
         else:
             n += 1
     return pos
+
+
+# 261202-4(SOT §3.6.3 ⑦): OCR 한글 획 혼동 — 정답 쌍 실측 상위 짝만. `율/을`·`률/를`·`조/소`·`충/중` 은 kiwi 가
+#   틀리게 바꿨다(`재현율`→`재현을`·`기조`→`기소`·`중간충용`→`중간중용`) — 넣지 않는다.
+KO_CONFUSE = (("초", "조"), ("층", "충"), ("증", "중"), ("험", "혐"), ("합", "함"), ("측", "즉"),
+              ("원", "윈"), ("등", "능"), ("폐", "페"), ("다", "나"))
+KO_CONFUSE_MARGIN = 4.0     # 후보의 kiwi 점수(로그 확률)가 원래 낱말보다 이만큼 높을 때만 바꾼다
+_KO_SUB: dict = {}
+for _a, _b in KO_CONFUSE:
+    _KO_SUB.setdefault(_a, set()).add(_b)
+    _KO_SUB.setdefault(_b, set()).add(_a)
+
+
+def _kiwi_scores(words):
+    """kiwi 낱말 점수 — 자식 프로세스에 묻는다(`_kiwi_space` 와 같은 길). 못 물으면 None."""
+    if _KIWI["bad"] or not words:
+        return None
+    from viewer import kiwi_space as _ks
+    out = _ks.scores(words)
+    if out is not None or not _ks.failed() or _ks.on_ui_thread():
+        return out
+    k = _local_kiwi()
+    if k is None:
+        return None
+    try:
+        return [float(k.analyze(w, top_n=1)[0][1]) for w in words]
+    except Exception:
+        _KIWI["bad"] = True
+        return None
+
+
+def _ko_confuse_cands(w):
+    out = []
+    for i, c in enumerate(w):
+        for d in _KO_SUB.get(c, ()):
+            if c == "나" and (i == 0 or w[i - 1] == "이"):
+                continue                          # `…이나` 는 조사·어미 그대로
+            out.append(w[:i] + d + w[i + 1:])
+    return out
+
+
+def fix_ko_confusion(text: str) -> str:
+    """한 줄 — `fix_ko_confusion_rows` 를 보라."""
+    return fix_ko_confusion_rows([text])[0]
+
+
+def fix_ko_confusion_rows(texts):
+    """OCR 한글 줄의 획 하나 혼동(`시혐`→`시험`·`혼함물`→`혼합물`·`…한나`→`…한다`)을 말뭉치 점수로 고친다(SOT §3.6.3 ⑦, 261202-4).
+
+    두 음절 이상 한글 토막에서 `KO_CONFUSE` 짝 한 글자를 바꾼 후보 가운데 kiwi 점수가 원래보다 `KO_CONFUSE_MARGIN` 넘게
+    높은 것이 있으면 바꾼다. kiwi 를 못 쓰면 그대로. **쪽의 줄을 한 번에** 묻는다(자식 프로세스 왕복 한 번).
+    정답 쌍 실측 clean300 130곳 바꿈, CER 16.55 → 16.47%."""
+    texts = list(texts)
+    ask, plan = [], []                       # plan: (줄 번호, match, 후보 시작, 후보 수)
+    for ti, text in enumerate(texts):
+        if not text or not any(c in _KO_SUB for c in text):
+            continue
+        for m in re.finditer(r"[가-힣]{2,}", text):
+            cands = _ko_confuse_cands(m.group(0))
+            if cands:
+                plan.append((ti, m, len(ask), len(cands)))
+                ask.append(m.group(0))
+                ask.extend(cands)
+    if not plan:
+        return texts
+    sc = _kiwi_scores(ask)
+    if sc is None:
+        return texts
+    pieces = {}                              # 줄 번호 → [(시작, 끝, 새 낱말)]
+    for ti, m, k, n in plan:
+        j = max(range(k + 1, k + 1 + n), key=lambda q: sc[q])
+        if sc[j] - sc[k] >= KO_CONFUSE_MARGIN:
+            pieces.setdefault(ti, []).append((m.start(), m.end(), ask[j]))
+    for ti, subs in pieces.items():
+        t, out, last = texts[ti], [], 0
+        for a, b, w in subs:
+            out.append(t[last:a])
+            out.append(w)
+            last = b
+        out.append(t[last:])
+        texts[ti] = "".join(out)
+    return texts
 
 
 def fix_ko_spacing(text: str) -> str:
@@ -2630,7 +2736,7 @@ def page_lines(doc, pdf_path, page_index: int, *, tables: str = "lines",
     return fix_toc_numbers(rows_out)
 
 
-FIG_KEEP_WORDS = 4      # §3.6.4 — 그림 자리 안이라도 이만큼 낱말이 이어진 줄은 본문 글로 남긴다
+FIG_KEEP_WORDS = 4     # §3.6.4 — 그림 자리 안이라도 이만큼 낱말이 이어진 줄은 본문 글로 남긴다
 FIG_KEEP_CHARS = 16     #          (그리고 글자가 이만큼, 그 절반은 문자) — 그래프 눈금·범례는 짧다. 표·설명 문단을 그림으로 묶은 쪽(정답 쌍 D07)
 FIG_KEEP_GAP = 1.5      #          낱말 사이가 글자 높이의 이 배 안이면 한 줄로 잇는다
 
@@ -2734,6 +2840,9 @@ def lines_from_words(words, *, dpi: int = 0, page=None, peer_words=None, edges_o
     items = [(r, fix_ko_spacing(t), sz) for r, t, sz in items]
     # 261202-4(SOT §3.6.3 ⑤⑥): `1`·`I`·`l` 을 문맥으로 — OCR 줄에만
     items = [(r, fix_one_ell_ocr(t), sz) for r, t, sz in items]
+    # 261202-4(SOT §3.6.3 ⑦): 한글 획 하나 혼동 — 말뭉치 점수로
+    _fixed = fix_ko_confusion_rows([t for _r, t, _sz in items])
+    items = [(r, t, sz) for (r, _t, sz), t in zip(items, _fixed)]
     # 261101-1(SOT §3.5.4): 줄 첫머리 목록 기호 뒤에는 빈칸 — 기호와 한글이 붙어(`•화를`) 목록으로 보이지 않았다
     items = [(r, re.sub(r"^([•■])(?=\S)", r"\1 ", t), sz) for r, t, sz in items]
     # 261101-1(SOT §3.6.14, 표본 조사): **본문 쪽**의 ` | ` 는 표 칸이 아니라 버려진 낱말의 빈자리다 — ` | ` 가 든 줄이

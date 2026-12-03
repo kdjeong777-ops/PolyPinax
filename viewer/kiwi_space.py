@@ -173,8 +173,20 @@ def _boot() -> None:
         _fail()
 
 
+def scores(words):
+    """낱말마다 kiwi 형태소 분석 첫 결과의 점수(로그 확률) 목록. 못 쓰면 None (텍스트 창 SOT §3.6.3, 261202-4)."""
+    out = _ask(("score", list(words)))
+    return out if isinstance(out, list) and len(out) == len(words) else None
+
+
 def space(text: str):
     """kiwi 가 띄어 쓴 글. 못 쓰면 None — 부르는 쪽이 다른 길로 간다."""
+    out = _ask(text)
+    return out if isinstance(out, str) else None
+
+
+def _ask(msg):
+    """자식에게 하나 묻고 답을 받는다 — 준비 전·UI 스레드 규칙은 `space` 와 같다."""
     if _state["bad"]:
         return None
     if not _ready.is_set():
@@ -193,7 +205,7 @@ def space(text: str):
         try:
             import time
             _state["last"] = time.monotonic()
-            conn.send(text)
+            conn.send(msg)
             if not conn.poll(CALL_TIMEOUT_S):
                 raise TimeoutError("kiwi-space")
             out = conn.recv()
@@ -202,7 +214,7 @@ def space(text: str):
             return None
     finally:
         _io_lock.release()
-    return out if isinstance(out, str) else None
+    return out
 
 
 def serve(address: str) -> None:
@@ -226,7 +238,10 @@ def serve(address: str) -> None:
         except (EOFError, OSError):
             return                       # 부모가 끝났다
         try:
-            out = k.space(text)
+            if isinstance(text, tuple) and text and text[0] == "score":
+                out = [float(k.analyze(w, top_n=1)[0][1]) for w in text[1]]   # 261202-4: 낱말 점수(혼동 글자 교정)
+            else:
+                out = k.space(text)
         except Exception:
             out = None
         try:

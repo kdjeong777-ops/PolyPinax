@@ -652,7 +652,7 @@ def _join_words_by_gap(parts) -> str:
         from viewer.text_extract2 import (CJK_GLUE_GAP, NUM_GLUE_GAP,
                                           CJK_GLUE_TOP, CJK_GLUE_MIN,
                                           CJK_GLUE_MAX, CJK_GLUE_MIN_N,
-                                          _is_cjk_pair, _is_num_pair,
+                                          _is_cjk_pair, _is_num_pair, _is_ko_latin_pair,
                                           fix_number_spaces, fix_number_ocr)
     except Exception:              # 모듈을 못 불러오면 종전대로 공백
         out = ''
@@ -710,7 +710,9 @@ def _join_words_by_gap(parts) -> str:
             else:
                 ref = max(1.0, float(q['y1']) - float(q['y0']))
                 gap = float(q['x0']) - float(prev['x1'])
-                if _is_cjk_pair(text, t):
+                if _is_ko_latin_pair(text, t):
+                    glue = None      # 261202-4(텍스트 창 SOT §3.6.13): 한글↔라틴 — 화면 줄 목록과 같게 언제나 빈칸
+                elif _is_cjk_pair(text, t):
                     glue, ref = cjk_gap, row_ref
                 elif _is_num_pair(text, t):
                     glue = NUM_GLUE_GAP
@@ -1542,7 +1544,7 @@ OCR_PARALLEL = 2        # §14.B — 일괄·폴더 OCR 이 동시에 읽는 쪽
 # ── 그림·표 자리(§14.27 '그림·표 자리 찾기', 261202-4) ──
 REGION_CELL = 6               # §14.B — 300dpi 쪽 그림을 6px 칸(50dpi)으로 묶는다
 REGION_TABLE_LINES = 2        # §14.B — 긴 가로줄 이만큼 이상 …
-REGION_TABLE_TEXT = 0.35      # §14.B — … 이고 글 몫이 이 이상이면 표
+REGION_TABLE_TEXT = 0.2       # §14.B — … 이고 글 몫이 이 이상이면 표(0.35 → 0.2: 표 재현율 46 → 63%, 그림 그대로)
 REGION_FIG_TEXT = 0.6         # §14.B — 글 몫이 이 미만이면 그림
 _REGION_INK = 140             # 이보다 어두운 화소가 잉크
 _REGION_MIN_W, _REGION_MIN_H = 25, 20          # 칸 — 이보다 작은 덩어리는 버림(글자 티·밑줄)

@@ -8,7 +8,7 @@ from typing import Any, Optional
 from PyQt6.QtCore import QStandardPaths
 
 
-CURRENT_SCHEMA = 15
+CURRENT_SCHEMA = 16
 
 # 260611-91: 배포용 기본값 프로파일 — '설정/스타일'만 담고 개인·머신 항목은 제외.
 #   설정 키(이 항목들만 기본값에 포함/초기화 대상):
@@ -418,6 +418,16 @@ def _migrate_v14_to_v15(d: dict) -> dict:
     return d
 
 
+def _migrate_v15_to_v16(d: dict) -> dict:
+    """261203-5(텍스트 창 SOT §11.5, 사용자 결정 '한 번 켜고 이후 기억'): 텍스트 창 번역의 기본이 켬으로 바뀌었다 —
+    종전 기본(꺼짐)으로 저장된 `text_translate` 를 **한 번** 켬으로. 판 16 뒤로는 사용자가 끈 것을 그대로 둔다. idempotent."""
+    pr = d.get("preferences")
+    if isinstance(pr, dict) and "text_translate" in pr:
+        pr["text_translate"] = True
+    d["schema_version"] = 16
+    return d
+
+
 def _migrate(d: dict) -> dict:
     v = d.get("schema_version", 1)
     if v < 2:
@@ -448,6 +458,8 @@ def _migrate(d: dict) -> dict:
         d = _migrate_v13_to_v14(d)
     if v < 15:
         d = _migrate_v14_to_v15(d)
+    if v < 16:
+        d = _migrate_v15_to_v16(d)
     return d
 
 

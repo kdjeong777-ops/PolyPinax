@@ -173,6 +173,8 @@ class TextPanel(QWidget):
     pageStepRequested = pyqtSignal(int)
     # 261203-3(SOT §11.6): 쪽이 바뀌어 첫(끝) 줄이 현재 위치가 됐다 — (쪽, [사각형…]). 앱은 본문이 그 쪽일 때만 칠하고 쪽을 옮기지 않는다
     currentLineShown = pyqtSignal(int, object)
+    # 261203-5(SOT §11.5 폭): 보이게 됐거나 보기가 바뀌었다 — 앱이 본문 : 오른쪽 창 폭을 `width_ratio()` 로 맞춘다
+    widthWanted = pyqtSignal()
     FLIP_WAIT_MS = 1500     # 넘김을 낸 뒤 새 쪽 줄이 올 때까지 다음 넘김을 내지 않는 상한
     LAND_MS = 5000          # 새 쪽 자리 잡기(첫 줄/끝 줄) 표식이 사는 상한 — 줄 뽑기가 늦은 PDF 도 넉넉히
 
@@ -330,6 +332,19 @@ class TextPanel(QWidget):
             a.triggered.connect(lambda _=False, k=key: self._pick_translate_mode(k))
             self._tr_actions[key] = a
         self._tr_actions["side"].setChecked(True)
+        # 261203-5(SOT §11.1 방향): 둘째 묶음 — 번역 방향(종전 번역창 위 고르개)
+        mt.addSeparator()
+        gdir = QActionGroup(mt)
+        gdir.setExclusive(True)
+        self._dir_actions = {}
+        from viewer.widgets.translate_pane import TranslatePane as _TP
+        for key, label in _TP.DIRS:
+            a = mt.addAction(tr(label))
+            a.setCheckable(True)
+            gdir.addAction(a)
+            a.triggered.connect(lambda _=False, k=key: self._pick_translate_dir(k))
+            self._dir_actions[key] = a
+        self._dir_actions["auto"].setChecked(True)
         self.btn_tr.setMenu(mt)
         self.btn_tr.toggled.connect(self._on_translate_toggled)
         bar3.addWidget(self.btn_tr)
@@ -388,6 +403,13 @@ class TextPanel(QWidget):
         self.tr_pane = TranslatePane(self)
         self.tr_pane.lineClicked.connect(self.select_line)        # 261203-3(SOT §11.6): 번역 줄을 누르면 그 줄이 현재 위치
         self.tr_pane.view.viewport().installEventFilter(self)     # 261203-4(SOT §11.5): 번역만 보기 — 번역창 휠도 쪽 넘김
+        # 261203-5(SOT §11.7): 나란히 보기 — 서로 따라 스크롤, 알림은 정보 줄에
+        self.edit.verticalScrollBar().valueChanged.connect(self._sync_from_edit)
+        self.tr_pane.view.verticalScrollBar().valueChanged.connect(self._sync_from_pane)
+        self.tr_pane.contentChanged.connect(self._sync_from_edit)
+        # 화면 줄 수는 배치(폭·글꼴·배율)에 따라 바뀐다 — 다시 배치되면 현재 줄 바탕을 다시(블록의 모든 화면 줄, §11.6)
+        self.edit.document().documentLayout().documentSizeChanged.connect(lambda _s: self._repaint_current_soon())
+        self.tr_pane.statusChanged.connect(self._on_tr_status)
         self.split.addWidget(self.tr_pane)
         self.tr_pane.setVisible(False)
         self.split.setStretchFactor(0, 1)
@@ -522,15 +544,18 @@ class TextPanel(QWidget):
                 cur.setBlockFormat(bf)
         finally:
             self._loading = False
-        self.tr_pane.view.setFont(self._qfont("body"))     # 261202-1(SOT §11): 번역창은 '내용' 글꼴·배율
+        self.tr_pane.view.setFont(self._qfont("body"))     # 261202-1(SOT §11): 번역창 기본 글꼴
+        self.tr_pane.set_row_formats(self._row_formats())   # 261203-5(SOT §11.1 글꼴): 줄마다 원문 칸과 같은 스타일
 
     # ---------------- 261202-1(SOT §11): 번역창 ----------------
     def _on_translate_toggled(self, on: bool):
         self._apply_tr_view()
         if on:
             self.tr_pane.view.setFont(self._qfont("body"))
+            self.tr_pane.set_row_formats(self._row_formats())
             self._tr_sync()
-            self.tr_pane.set_current(self.current_line())
+            self.tr_pane.set_current(self.current_line(), reveal=self._translation_only())
+            self._sync_from_edit()
 
     def _translation_only(self) -> bool:
         return self.btn_tr.isChecked() and self._tr_mode == "only"
@@ -562,6 +587,17 @@ class TextPanel(QWidget):
         on = self.btn_tr.isChecked()
         self.tr_pane.setVisible(on)
         self.edit.setVisible(not (on and self._tr_mode == "only"))
+        if self.isVisible():
+            self.widthWanted.emit()               # 261203-5(SOT §11.5 폭): 보기가 바뀌면 그 비로 다시
+
+    def width_ratio(self) -> float:
+        """261203-5(SOT §11.5 폭): 본문 몫 — 나란히 0.5, 그 밖(번역만·원문만) 0.7."""
+        return 0.5 if self._side_by_side() else 0.7
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if not e.spontaneous():
+            self.widthWanted.emit()               # 보이게 됐다(오른쪽 창을 열거나 텍스트 탭으로) — 앱이 폭을 맞춘다
 
     def _pick_translate_mode(self, key: str):
         """▾ 에서 고름 — 그 보기로 켜고 기억한다."""
@@ -595,6 +631,73 @@ class TextPanel(QWidget):
 
     def set_translate_direction(self, key: str) -> None:
         self.tr_pane.set_direction(key)
+        a = self._dir_actions.get(self.tr_pane.direction())
+        if a is not None:
+            a.setChecked(True)
+
+    def _pick_translate_dir(self, key: str):
+        """261203-5: ▾ 의 방향 묶음에서 고름 — 그 방향으로 켜고 기억한다."""
+        self.set_translate_direction(key)
+        if not self.btn_tr.isChecked():
+            self.btn_tr.setChecked(True)
+
+    # ---------------- 261203-5(SOT §11.7): 나란히 보기 — 서로 따라 스크롤 ----------------
+    def _side_by_side(self) -> bool:
+        return self.btn_tr.isChecked() and self._tr_mode == "side"
+
+    @staticmethod
+    def _top_anchor(view):
+        """화면 맨 위에 걸친 블록 번호와 그 블록 안 비율(0~1)."""
+        doc = view.document()
+        sb = view.verticalScrollBar()
+        y = sb.value()
+        lay = doc.documentLayout()
+        blk = view.cursorForPosition(view.viewport().rect().topLeft()).block()
+        if not blk.isValid():
+            return 0, 0.0
+        r = lay.blockBoundingRect(blk)
+        frac = (y - r.top()) / r.height() if r.height() > 0 else 0.0
+        return blk.blockNumber(), max(0.0, min(1.0, frac))
+
+    def _sync_scroll(self, src, dst) -> None:
+        if getattr(self, "_sync_busy", False) or not self._side_by_side():
+            return
+        ssb, dsb = src.verticalScrollBar(), dst.verticalScrollBar()
+        self._sync_busy = True
+        try:
+            if ssb.value() >= ssb.maximum() and ssb.maximum() > ssb.minimum():
+                dsb.setValue(dsb.maximum())
+            elif ssb.value() <= ssb.minimum():
+                dsb.setValue(dsb.minimum())
+            else:
+                i, frac = self._top_anchor(src)
+                blk = dst.document().findBlockByNumber(i)
+                if blk.isValid():
+                    r = dst.document().documentLayout().blockBoundingRect(blk)
+                    dsb.setValue(int(round(r.top() + frac * r.height())))
+        finally:
+            self._sync_busy = False
+
+    def _sync_from_edit(self, *_a):
+        self._sync_scroll(self.edit, self.tr_pane.view)
+
+    def _sync_from_pane(self, *_a):
+        self._sync_scroll(self.tr_pane.view, self.edit)
+
+    def _on_tr_status(self, text: str):
+        """261203-5: 번역창 알림(모델 싣는 중·없음·실패) — 정보 줄 뒤에 붙인다(번역창 위 설명 줄은 없앴다)."""
+        base = getattr(self, "_info_base", "") or ""
+        self.info.setText(base + ((" · " + text) if text and base else (text or "")))
+
+    def _row_formats(self) -> list:
+        """줄마다 (QFont, 줄간격 배수) — 원문 칸과 같은 스타일(§11.1 글꼴, 261203-5)."""
+        out = []
+        for r in self._rows:
+            key = r.get("style", "body")
+            if key not in self._styles:
+                key = "body"
+            out.append((self._qfont(key), float(self._styles[key].get("line_spacing", 1.2))))
+        return out
 
     # ---------------- 내용 ----------------
     # ---------------- 261129-10(SOT §4.1): 첫·끝 줄에서 앞·뒤 쪽 ----------------
@@ -720,7 +823,8 @@ class TextPanel(QWidget):
         if n_tb:
             msg += tr(' · 표 {n_tb}').format(n_tb=n_tb)
         msg += ")"
-        self.info.setText(note or msg)
+        self._info_base = note or msg                     # 261203-5: 번역창 알림은 이 뒤에 붙인다
+        self._on_tr_status(self.tr_pane.status_text() if self.btn_tr.isChecked() else "")
         # 260908-8: 단추는 늘 보인다(위 참조). 글자가 아예 없을 때만 문구를 바꿔 안내한다.
         self.btn_ocr.setText(tr("OCR 로 읽기") if not self._rows else tr("OCR 다시 읽기"))
         # 261129-10(SOT §4.1): 넘긴 뒤 새 쪽이 왔다 — 자리 잡기(같은 쪽을 다시 그린 것이면 표식을 남겨 둔다)
@@ -739,7 +843,7 @@ class TextPanel(QWidget):
             finally:
                 self._loading = False
         self._paint_current()
-        if moved_page and self.btn_tr.isChecked():
+        if moved_page and self._translation_only():   # 나란히면 원문 칸을 따라간다(§11.7)
             self.tr_pane.land(kind)                       # 261203-4(SOT §11.5): 번역창도 새 쪽 맨 위·끝에서
 
     # ---------------- 261203-3(SOT §11.6): 현재 위치 ----------------
@@ -757,20 +861,24 @@ class TextPanel(QWidget):
 
     def _paint_current(self) -> None:
         """원문 칸·번역창의 현재 줄 바탕 — 같은 색(translate_pane.cur_line_color)."""
-        from viewer.widgets.translate_pane import cur_line_color
+        from viewer.widgets.translate_pane import cur_line_color, block_selections
         i = self.current_line() if self._rows else -1
-        sels = []
         blk = self.edit.document().findBlockByNumber(i) if i >= 0 else None
-        if blk is not None and blk.isValid():
-            from PyQt6.QtGui import QTextFormat
-            s = QTextEdit.ExtraSelection()
-            s.format.setBackground(cur_line_color(self))
-            s.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
-            s.cursor = QTextCursor(blk)
-            sels.append(s)
-        self.edit.setExtraSelections(sels)
+        # 261203-5(SOT §11.6): 블록의 모든 화면 줄 — 본문이 칠하는 범위와 같게
+        self.edit.setExtraSelections(block_selections(self.edit, blk, cur_line_color(self)))
         if self.btn_tr.isChecked():
-            self.tr_pane.set_current(i)
+            self.tr_pane.set_current(i, reveal=self._translation_only())   # 나란히면 서로 따라 스크롤이 맞춘다(§11.7)
+
+    def _repaint_current_soon(self) -> None:
+        """배치가 바뀌었다 — 이벤트 한 바퀴 뒤 한 번(잇단 배치 변경을 모은다)."""
+        if getattr(self, "_repaint_pending", False):
+            return
+        self._repaint_pending = True
+
+        def _go():
+            self._repaint_pending = False
+            self._paint_current()
+        QTimer.singleShot(0, _go)
 
     def select_line(self, i: int) -> bool:
         """줄 i 를 현재 위치로(번역창·본문 누름) — 원문 칸 커서를 옮겨 종전 길(`lineFocused`)로 본문까지 칠한다."""
@@ -857,7 +965,7 @@ class TextPanel(QWidget):
             return
         i = self.current_line()
         if self.btn_tr.isChecked():
-            self.tr_pane.set_current(i)                   # 261202-1(SOT §11): 번역 쪽 같은 줄
+            self.tr_pane.set_current(i, reveal=self._translation_only())   # 261202-1(SOT §11): 번역 쪽 같은 줄
         if 0 <= i < len(self._rows):
             # 260910(SOT §3.7): 이은 줄은 **원래 줄들을 모두** 칠한다
             rcs = self._rows[i].get("rects") or (

@@ -75,6 +75,8 @@ try:
     mw.bookmark_tree.btn_edit.setChecked(False); pump(50)
     mw._vm_text(); pump(100)
     tp = mw.text_panel
+    # 261203-5: 번역이 기본 켬(나란히)이 되어 원문 칸이 좁아진다 — 이 검사는 원문 칸 하나의 쪽 넘김을 본다(번역창 쪽은 test_text_translate_view_261203)
+    tp.set_translate_enabled(False); pump(100)
     te = tp.edit
     sb = te.verticalScrollBar()
     mv = mw.main_view
@@ -122,7 +124,13 @@ try:
 
     # ── A 휠: 끝에 닿게 한 흐름은 넘기지 않는다 ─────────────────────────────
     sb.setValue(sb.minimum()); rest()
-    stream(-120, 60)                                 # 맨 위에서 끝까지 + 한참 더(남은 휠·관성 꼬리 흉내)
+    # 맨 위에서 끝까지 + 한참 더(남은 휠·관성 꼬리 흉내). 261203-5: 텍스트 창 폭(7:3)이 바뀌어 줄 수가 달라질 수 있다 —
+    #   정해진 칸 수가 아니라 끝에 닿을 때까지 한 흐름으로 굴리고, 닿은 뒤 20칸 더
+    for _ in range(600):
+        if at_bottom():
+            break
+        wheel(-120); pump(30)
+    stream(-120, 20)
     chk(at_bottom(), "A 준비 — 그 흐름으로 끝 줄까지 내려왔다")
     chk(where() == ("A.pdf", 0), "A 끝에 닿게 한 흐름은 계속 굴려도 쪽을 넘기지 않는다", str(where()))
 

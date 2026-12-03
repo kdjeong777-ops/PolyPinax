@@ -83,8 +83,9 @@ try:
         return False
 
     def sel_block(edit):
+        """칠한 블록 번호들 — 261203-5 부터 블록의 화면 줄마다 하나씩이라 겹친 것은 하나로."""
         s = edit.extraSelections()
-        return [x.cursor.blockNumber() for x in s]
+        return sorted({x.cursor.blockNumber() for x in s})
 
     def mv_rects():
         if getattr(mv, "_word_hl_src", None) != "text_panel" or not getattr(mv, "_word_hl_groups", None):

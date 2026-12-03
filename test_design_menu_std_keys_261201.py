@@ -110,7 +110,8 @@ try:
     mw._sc_objs["edit_undo"][1].activated.connect(lambda: undo_hits.append(1))
     fields = [("검색 칸", mw.search_bar.findChildren(QLineEdit)[0], None),
               ("책갈피창 찾기 칸", bt.search_edit, None)]
-    te = [w for w in mw.text_panel.findChildren(QTextEdit)]
+    # 261203-5: 텍스트 창 안에는 번역창(읽기 전용 QTextEdit)도 있다 — 찾기 차례에 기대지 않고 원문 칸을 바로 쓴다
+    te = [mw.text_panel.edit] if isinstance(getattr(mw.text_panel, "edit", None), QTextEdit) else []
     if te:
         fields.append(("텍스트 창 편집기", te[0], te[0].viewport()))
     for name, w, tgt in fields:

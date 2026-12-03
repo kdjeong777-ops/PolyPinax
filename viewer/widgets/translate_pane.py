@@ -11,11 +11,31 @@ import time
 
 from PyQt6.QtCore import QObject, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QTextCursor, QTextCharFormat, QTextFormat
-from PyQt6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QTextEdit, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import QTextEdit, QVBoxLayout, QWidget
 
 from viewer.i18n import tr, tr_noop
 
 PENDING = "…"
+
+
+def block_selections(edit, blk, color) -> list:
+    """261203-5(텍스트 창 SOT §11.6): 블록 하나의 **모든 화면 줄**을 전체 폭으로 칠하는 ExtraSelection 목록.
+    커서가 선택 없이 FullWidthSelection 이면 그 커서가 있는 화면 줄 하나만 칠한다 — 화면 줄마다 하나씩 만든다
+    (종전에는 블록 첫 화면 줄만 칠해, 본문이 세 줄을 칠할 때 텍스트 창은 한 줄뿐이었다)."""
+    out = []
+    if blk is None or not blk.isValid():
+        return out
+    lay = blk.layout()
+    starts = [lay.lineAt(k).textStart() for k in range(lay.lineCount())] if lay is not None else []
+    for st in (starts or [0]):
+        s = QTextEdit.ExtraSelection()
+        s.format.setBackground(color)
+        s.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
+        c = QTextCursor(blk)
+        c.setPosition(blk.position() + st)
+        s.cursor = c
+        out.append(s)
+    return out
 
 
 def cur_line_color(w) -> QColor:
@@ -125,6 +145,8 @@ class TranslatePane(QWidget):
     """원문 줄과 같은 차례로 번역을 보인다."""
 
     lineClicked = pyqtSignal(int)       # 261203-3(텍스트 창 SOT §11.6): 번역 줄을 눌렀다(끌지 않은 클릭) — 줄 번호
+    statusChanged = pyqtSignal(str)     # 261203-5: 알림 글(모델 싣는 중·없음·실패, 없으면 '') — 텍스트 창 정보 줄에
+    contentChanged = pyqtSignal()       # 261203-5(§11.7): 번역이 채워져 줄 높이가 바뀌었다 — 나란히면 원문 칸에 다시 맞춘다
     DIRS =(("auto", tr_noop("자동")), ("en-ko", tr_noop("영어 → 한국어")), ("ko-en", tr_noop("한국어 → 영어")))
     START_MS = 150          # 쪽을 바꾼 뒤 이만큼 기다렸다 시작(빨리 넘길 때 앞 쪽은 하지 않는다)
     EDIT_MS = 800           # 줄을 고친 뒤 이만큼 멈추면 그 줄만 다시
@@ -141,27 +163,22 @@ class TranslatePane(QWidget):
         self._qthread: QThread | None = None
         self._keep: list = []                     # run_in_thread 참조 보존
 
+        # 261203-5(텍스트 창 SOT §11.1 방향·§11.5): 번역창 위 고르개·설명 줄을 없앴다 — 방향은 [번역 ▾] 메뉴가 고르고,
+        #   알림(모델 싣는 중·없음·실패)은 `statusChanged` 로 텍스트 창 정보 줄에. 그래서 원문 칸과 같은 높이에서 시작한다.
+        self._dir = "auto"
+        self._row_fmt: list = []                  # 줄마다 (QFont, 줄간격 배수) — 원문 칸과 같은 스타일(§11.1 글꼴)
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(3)
-        top = QHBoxLayout()
-        top.setSpacing(3)
-        self.cmb_dir = QComboBox()
-        for key, label in self.DIRS:
-            self.cmb_dir.addItem(tr(label), key)
-        self.cmb_dir.setToolTip(tr("번역 방향 — 자동은 이 쪽의 글자로 고릅니다"))
-        self.cmb_dir.currentIndexChanged.connect(lambda _i: self.retranslate())
-        top.addWidget(self.cmb_dir)
-        self.status = QLabel("")
-        self.status.setStyleSheet("color:#666;")
-        top.addWidget(self.status, 1)
-        v.addLayout(top)
+        v.setSpacing(0)
         self.view = QTextEdit()
         self.view.setReadOnly(True)
         self.view.setAcceptRichText(False)
         self.view.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
         self.view.setToolTip(tr("내부 번역(오프라인) — 기계 번역이라 틀릴 수 있습니다"))
         self.view.viewport().installEventFilter(self)       # 261203-3: 줄 누름 → 현재 위치
+        # 261203-5(§11.6): 다시 배치되면(폭·글꼴) 화면 줄 수가 바뀐다 — 현재 줄 바탕을 다시(끌어가지 않고)
+        self.view.document().documentLayout().documentSizeChanged.connect(
+            lambda _s: QTimer.singleShot(0, lambda: self._paint_current(reveal=False)))
         self._press = None
         self._land = None                                     # 261203-4: 'end' 이면 채워지는 동안 끝에 붙어 있다
         v.addWidget(self.view, 1)
@@ -184,13 +201,48 @@ class TranslatePane(QWidget):
 
     # ---------- 바깥에서 ----------
     def direction(self) -> str:
-        return str(self.cmb_dir.currentData() or "auto")
+        return self._dir
 
     def set_direction(self, key: str) -> None:
-        i = self.cmb_dir.findData(str(key or "auto"))
-        self.cmb_dir.blockSignals(True)
-        self.cmb_dir.setCurrentIndex(max(0, i))
-        self.cmb_dir.blockSignals(False)
+        """방향을 바꾼다 — 바뀌었으면 다시 번역(보일 때)."""
+        key = key if key in dict(self.DIRS) else "auto"
+        if key != self._dir:
+            self._dir = key
+            if self._rows:
+                self.retranslate()
+
+    def _set_status(self, text: str) -> None:
+        self._status = str(text or "")
+        self.statusChanged.emit(self._status)
+
+    def status_text(self) -> str:
+        return getattr(self, "_status", "")
+
+    def set_row_formats(self, fmts) -> None:
+        """261203-5(§11.1 글꼴): 줄마다 (QFont, 줄간격 배수) — 원문 칸과 같은 스타일을 번역창 블록에도."""
+        self._row_fmt = list(fmts or [])
+        self._apply_formats()
+
+    def _apply_formats(self) -> None:
+        doc = self.view.document()
+        for i, fm in enumerate(self._row_fmt):
+            blk = doc.findBlockByNumber(i)
+            if not blk.isValid():
+                break
+            self._format_block(blk, fm, gray=(i < len(self._out) and self._out[i] == PENDING))
+
+    def _format_block(self, blk, fm, gray: bool = False) -> None:
+        font, ls = fm
+        c = QTextCursor(blk)
+        c.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
+        f = QTextCharFormat()
+        f.setFont(font)
+        if gray:
+            f.setForeground(QColor("#999"))
+        c.setCharFormat(f)
+        bf = c.blockFormat()
+        bf.setLineHeight(float(ls) * 100.0, 1)        # 1 = ProportionalHeight(원문 칸과 같은 길)
+        c.setBlockFormat(bf)
 
     def set_rows(self, texts) -> None:
         """새 쪽(또는 다시 뽑은 줄)의 원문 — 같은 글이면 그대로 둔다."""
@@ -208,10 +260,10 @@ class TranslatePane(QWidget):
         self._dirty_rows.add(int(i))
         self._edit.start()
 
-    def set_current(self, i: int) -> None:
-        """원문에서 고른 줄 — 번역 쪽 같은 블록을 칠하고 보이게."""
+    def set_current(self, i: int, reveal: bool = True) -> None:
+        """원문에서 고른 줄 — 번역 쪽 같은 블록을 칠하고(reveal 이면) 보이게. 나란히 보기는 서로 따라 스크롤(§11.7)이 맞추므로 reveal=False."""
         self._cur = int(i)
-        self._paint_current()
+        self._paint_current(reveal=reveal)
 
     def text_of(self, i: int) -> str:
         return self._out[i] if 0 <= i < len(self._out) else ""
@@ -284,7 +336,7 @@ class TranslatePane(QWidget):
 
     def _on_loading(self, gen: int):
         if gen == self._gen:
-            self.status.setText(tr("번역 모델을 싣는 중…"))
+            self._set_status(tr("번역 모델을 싣는 중…"))
 
     def _pick_pair(self) -> str:
         d = self.direction()
@@ -296,17 +348,17 @@ class TranslatePane(QWidget):
     def _check_ready(self, pair: str) -> bool:
         from viewer.study import offline_mt as mt
         if not mt.engine_importable():
-            self.status.setText(tr("번역 엔진이 없습니다 — 다시 설치해 주세요"))
+            self._set_status(tr("번역 엔진이 없습니다 — 다시 설치해 주세요"))
             return False
         if not mt.model_ready(pair):
-            self.status.setText(tr("번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요"))
+            self._set_status(tr("번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요"))
             return False
         return True
 
     def _kick(self):
         if not self.isVisible() or not self._rows:
             if not self._rows:
-                self.status.setText("")
+                self._set_status("")
             return
         self._pair = self._pick_pair()
         from viewer.study.offline_mt import needs_translation
@@ -318,11 +370,11 @@ class TranslatePane(QWidget):
                 self._out[i] = t           # 숫자·기호뿐이거나 이미 목표 언어 — 그대로
         self._render()
         if not items:
-            self.status.setText("")
+            self._set_status("")
             return
         if not self._check_ready(self._pair):
             return
-        self.status.setText(tr("번역 중… ({n}줄)").format(n=len(items)))
+        self._set_status("")                  # 261203-5: 진행은 회색 … 로 보인다 — 설명 줄 없음
         th = self._ensure_thread()
         th.set_gen(self._gen)
         th.submit(self._gen, self._pair, items)
@@ -351,14 +403,13 @@ class TranslatePane(QWidget):
         if gen != self._gen:
             return
         if err == "model":
-            self.status.setText(tr("번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요"))
+            self._set_status(tr("번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요"))
         elif err == "engine":
-            self.status.setText(tr("번역 엔진이 없습니다 — 다시 설치해 주세요"))
+            self._set_status(tr("번역 엔진이 없습니다 — 다시 설치해 주세요"))
         elif err:
-            self.status.setText(tr("번역하지 못했습니다 ({kind})").format(kind=err))
+            self._set_status(tr("번역하지 못했습니다 ({kind})").format(kind=err))
         else:
-            label = dict(self.DIRS).get(self._pair, "")
-            self.status.setText(tr("내부 번역 · {dir}").format(dir=tr(label)) if label else "")
+            self._set_status("")              # 261203-5(사용자 지시): '내부 번역 · 방향' 설명 줄은 없앤다
 
     def _render(self):
         sb = self.view.verticalScrollBar()
@@ -368,15 +419,17 @@ class TranslatePane(QWidget):
         gray = QTextCharFormat()
         gray.setForeground(QColor("#999"))
         for i, o in enumerate(self._out):
-            if o == PENDING:
+            if o == PENDING and i >= len(self._row_fmt):
                 blk = doc.findBlockByNumber(i)
                 if blk.isValid():
                     c = QTextCursor(blk)
                     c.select(QTextCursor.SelectionType.BlockUnderCursor)
                     c.mergeCharFormat(gray)
+        self._apply_formats()                 # 261203-5: 줄마다 원문 칸 스타일(대기 줄은 회색)
         sb.setValue(keep)
         self._paint_current(reveal=False)
         self._hold_land()
+        self.contentChanged.emit()
 
     def _set_block(self, i: int, text: str):
         doc = self.view.document()
@@ -386,8 +439,11 @@ class TranslatePane(QWidget):
         c = QTextCursor(blk)
         c.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
         c.insertText(text.replace(chr(10), " "), QTextCharFormat())
+        if i < len(self._row_fmt):
+            self._format_block(doc.findBlockByNumber(i), self._row_fmt[i])   # 261203-5: 그 줄 스타일
         self._paint_current(reveal=False)      # 번역이 채워질 때마다 현재 줄로 끌어가지 않는다(사용자가 굴린 자리를 지킨다)
         self._hold_land()
+        self.contentChanged.emit()
 
     # ---------- 261203-4(텍스트 창 SOT §11.5): 번역만 보기의 쪽 넘김 뒤 자리 ----------
     def land(self, kind: str) -> None:
@@ -409,14 +465,9 @@ class TranslatePane(QWidget):
         sb.setValue(sb.minimum() if kind == "top" else sb.maximum())
 
     def _paint_current(self, reveal: bool = True):
-        sels = []
         blk = self.view.document().findBlockByNumber(self._cur) if self._cur >= 0 else None
+        sels = block_selections(self.view, blk, cur_line_color(self))   # 261203-5: 블록의 모든 화면 줄
         if blk is not None and blk.isValid():
-            s = QTextEdit.ExtraSelection()
-            s.format.setBackground(cur_line_color(self))
-            s.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
-            s.cursor = QTextCursor(blk)
-            sels.append(s)
             # 보이게 — 커서를 옮기지 않고 그 블록 자리로 스크롤(현재 줄이 바뀔 때만 — 261203-4)
             r = self.view.document().documentLayout().blockBoundingRect(blk)
             sb = self.view.verticalScrollBar()

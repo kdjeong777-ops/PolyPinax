@@ -147,7 +147,7 @@ else:
     tp.edit.setFocus()
     click_row(2)
     sels = tp.tr_pane.view.extraSelections()
-    chk(tp.current_line() == 2 and len(sels) == 1 and sels[0].cursor.blockNumber() == 2,
+    chk(tp.current_line() == 2 and sels and {s_.cursor.blockNumber() for s_ in sels} == {2},   # 261203-5: 화면 줄마다 하나
         "C 원문 셋째 줄을 누르면 번역 쪽 셋째 블록이 칠해진다", str([s_.cursor.blockNumber() for s_ in sels]))
     # 넷째 줄 끝에서 글을 쳐서 고치면 그 줄만 다시
     click_row(3)

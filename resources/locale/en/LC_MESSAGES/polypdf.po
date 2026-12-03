@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-03 17:59+0900\n"
+"POT-Creation-Date: 2026-12-03 19:08+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -18213,10 +18213,6 @@ msgid "한국어 → 영어"
 msgstr "Korean → English"
 
 #: viewer/widgets/translate_pane.py
-msgid "번역 방향 — 자동은 이 쪽의 글자로 고릅니다"
-msgstr "Translation direction — Auto picks it from this page's text"
-
-#: viewer/widgets/translate_pane.py
 msgid "내부 번역(오프라인) — 기계 번역이라 틀릴 수 있습니다"
 msgstr "Built-in translation (offline) — machine translation may contain errors"
 
@@ -18234,18 +18230,8 @@ msgstr "Translation models are missing — check the mt folder in the install fo
 
 #: viewer/widgets/translate_pane.py
 #, python-brace-format
-msgid "번역 중… ({n}줄)"
-msgstr "Translating… ({n} lines)"
-
-#: viewer/widgets/translate_pane.py
-#, python-brace-format
 msgid "번역하지 못했습니다 ({kind})"
 msgstr "Could not translate ({kind})"
-
-#: viewer/widgets/translate_pane.py
-#, python-brace-format
-msgid "내부 번역 · {dir}"
-msgstr "Built-in translation · {dir}"
 
 #: viewer/widgets/twoup_dialog.py
 msgid "용지 / 배치"
@@ -20679,4 +20665,13 @@ msgstr "Getting Started"
 
 #~ msgid "PDF 생성 중…"
 #~ msgstr "Creating PDF…"
+
+#~ msgid "번역 방향 — 자동은 이 쪽의 글자로 고릅니다"
+#~ msgstr "Translation direction — Auto picks it from this page's text"
+
+#~ msgid "번역 중… ({n}줄)"
+#~ msgstr "Translating… ({n} lines)"
+
+#~ msgid "내부 번역 · {dir}"
+#~ msgstr "Built-in translation · {dir}"
 

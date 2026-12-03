@@ -106,7 +106,7 @@ try:
     chk(out["draw_pen_1"] == "Ctrl+Shift+1" and out["draw_pen_2"] == "Ctrl+Shift+2" and out["draw_pen_3"] == "Alt+3",
         "D2 선 — 옛 기본값만 Ctrl+Shift+숫자로", str(out))
     chk(out["view_search"] == "Ctrl+Shift+5", "D3 새 키가 사용자가 다른 일에 둔 키면 옛 값 그대로(빼앗지 않는다)", str(out))
-    chk(ss._migrate(dict(dct))["schema_version"] == ss.CURRENT_SCHEMA == 15, "D4 판 15·다시 돌려도 같다")
+    chk(ss._migrate(dict(dct))["schema_version"] == ss.CURRENT_SCHEMA >= 15, "D4 판 15 이상(261203-5 에 16)·다시 돌려도 같다")
 finally:
     shutil.rmtree(root, ignore_errors=True)
 

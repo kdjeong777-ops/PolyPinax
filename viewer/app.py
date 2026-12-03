@@ -270,7 +270,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             #   기본 꺼짐 — 본문에 자국을 남기는 일은 묻지 않고 하지 않는다.
             "text_hl_mark_pdf": False,
             # 261202-1(텍스트 창 SOT §11): 오른쪽 번역창 켬·방향(auto|en-ko|ko-en)
-            "text_translate": False,
+            "text_translate": True,   # 261203-5(텍스트 창 SOT §11.5): 기본 켬(종전 꺼짐 — 저장된 값은 설정 판 16 이 한 번 켬으로)
             "text_translate_dir": "auto",
             "text_translate_mode": "side",   # 261203-3(텍스트 창 SOT §11.5): side(나란히)|only(번역만) — [번역] 본체가 켤 때 쓰는 보기
             # 260609-3: 하이퍼링크 URL 허용 도메인(youtube 등). 빈 값이면 모듈 기본 사용.
@@ -4095,6 +4095,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         tp = self.text_panel
         tp.lineFocused.connect(self._on_text_line_focused)
         tp.currentLineShown.connect(self._on_text_current_shown)    # 261203-3(텍스트 창 SOT §11.6)
+        tp.widthWanted.connect(self._fit_text_panel_width)          # 261203-5(텍스트 창 SOT §11.5 폭)
         tp.highlightMarked.connect(self._on_text_highlight_mark)   # 260912-7(§2.7)
         tp.lineEdited.connect(self._on_text_line_edited)
         tp.applyToPdfRequested.connect(self._on_text_apply_pdf)
@@ -4118,7 +4119,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             tp.set_mark_pdf(bool(self._prefs.get("text_hl_mark_pdf", False)))
             tp.set_translate_direction(str(self._prefs.get("text_translate_dir") or "auto"))   # 261202-1(SOT §11)
             tp.set_translate_mode(str(self._prefs.get("text_translate_mode") or "side"))      # 261203-3(SOT §11.5)
-            tp.set_translate_enabled(bool(self._prefs.get("text_translate", False)))
+            tp.set_translate_enabled(bool(self._prefs.get("text_translate", True)))
         except Exception:
             pass
 
@@ -4339,6 +4340,26 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         except RuntimeError:
             pass
         return None
+
+    def _fit_text_panel_width(self):
+        """261203-5(텍스트 창 SOT §11.5 폭, 사용자 지시·결정): 텍스트 창이 보이게 될 때(또는 보기를 바꿀 때) 본문 : 오른쪽 창 =
+        나란히 50:50, 그 밖 7:3. 책갈피창·썸네일 칸은 그대로. 오른쪽 창이 서랍이면 맞추지 않는다. 배치가 끝난 뒤(다음 이벤트)에."""
+        def _do():
+            tp = getattr(self, "text_panel", None)
+            if tp is None or self._panel_in_drawer or not tp.isVisible():
+                return
+            sp = self.splitter
+            k_main, k_right = sp.indexOf(self.main_split), sp.indexOf(self.right_panel)
+            if k_main < 0 or k_right < 0:
+                return
+            sizes = sp.sizes()
+            total = sizes[k_main] + sizes[k_right]
+            if total <= 0:
+                return
+            main_w = int(round(total * tp.width_ratio()))
+            sizes[k_main], sizes[k_right] = main_w, total - main_w
+            sp.setSizes(sizes)
+        QTimer.singleShot(0, _do)
 
     def _on_text_current_shown(self, page, rects):
         """261203-3(텍스트 창 SOT §11.6): 새 쪽의 첫(끝) 줄이 현재 위치가 됐다 — 본문이 **그 쪽에 있을 때만** 칠한다.
@@ -11344,7 +11365,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "text_hl_mark_pdf": bool(prefs.get("text_hl_mark_pdf",
                                                old.get("text_hl_mark_pdf", False))),
             # 261202-1(텍스트 창 SOT §11): 번역창 — 허용목록에 빠지면 조용히 사라진다
-            "text_translate": bool(prefs.get("text_translate", old.get("text_translate", False))),
+            "text_translate": bool(prefs.get("text_translate", old.get("text_translate", True))),
             "text_translate_dir": str(prefs.get("text_translate_dir", old.get("text_translate_dir", "auto")) or "auto"),
             "text_translate_mode": str(prefs.get("text_translate_mode", old.get("text_translate_mode", "side")) or "side"),   # 261203-3
             # 260829 P2: 태그 자동 부여 — 허용목록 미등재 시 조용히 유실(§14.2 함정)

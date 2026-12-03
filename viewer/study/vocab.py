@@ -57,6 +57,22 @@ _LEMMATIZER = None
 _WN_READY: Optional[bool] = None
 
 
+def _skip_wn30_map() -> None:
+    """261203-14(응답성 SOT §4.4 `SpotTermsWorker` 행): wordnet 을 열 때 WN3.0 대응표를 짓지 않는다.
+
+    NLTK 3.9 는 열 때마다 `map_wn()` 으로 WN3.0→지금 판 대응표를 짓는다 — 판 '3.0' 을 'wordnet' 과 비교하는 결함이라
+    같은 판이어도 `index.sense` 를 두 번 읽는다. 이 표는 OMW(다국어 wordnet) 표를 읽을 때만 쓰이는데 PolyPDF 는 영어만
+    쓴다. 짓는 동안(배경 4.4~5.5초) 파이썬 반복문이 GIL 을 나눠 가져 메인이 섰다(단어장 목록 휠 하나 최장 약 1초).
+    끄면 열기 1.7~2.1초, 열자마자 굴린 휠 최장 0.57~0.98초 → 0.26~0.67초. 대응표가 없는 판(속성이 없음)이면 그대로 둔다."""
+    try:
+        from nltk.corpus.reader.wordnet import WordNetCorpusReader
+    except Exception:
+        return
+    if hasattr(WordNetCorpusReader, "map_wn") and not getattr(WordNetCorpusReader, "_polypdf_no_map", False):
+        WordNetCorpusReader.map_wn = lambda self, version="wordnet": None
+        WordNetCorpusReader._polypdf_no_map = True
+
+
 def _ensure_nltk():
     global _LEMMATIZER, _WN_READY
     if _WN_READY is not None:
@@ -70,6 +86,7 @@ def _ensure_nltk():
                 nltk.data.path.insert(0, bundled)
         from nltk.stem import WordNetLemmatizer
         from nltk.corpus import wordnet as wn
+        _skip_wn30_map()
         wn.synsets("test")  # 데이터 로드 확인
         _LEMMATIZER = WordNetLemmatizer()
         _WN_READY = True

@@ -4239,8 +4239,23 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 260913-6(SOT §5.1.4): 원천이 바뀌어 겹침으로도 못 찾은 고침 — 조용히 숨기지 않는다
         if st_.get("unmatched") and not self._text_store().is_applied(path, page):
             note = tr('{v}옛 고침 {unmatched}개가 지금 줄과 맞지 않습니다').format(v=note + ' · ' if note else '', unmatched=st_['unmatched'])
+        self._text_mt_remember(tp, path)
         tp.set_page(path, page, rows, note)
         tp.restore_highlights(self._text_store().get_highlights(path, page))
+
+    def _text_mt_remember(self, tp, path) -> None:
+        """261203-15(텍스트 창 SOT §11.8): 열기 암호를 물은 PDF 의 번역은 번역 기억에 남기지 않는다.
+        본문에 열린 그 문서로 판단 — 같은 파일인지 확인할 수 없으면 남기지 않는다(안전한 쪽)."""
+        try:
+            doc = getattr(self.main_view, "_doc", None)
+            same = doc is not None and os.path.normcase(os.path.abspath(str(doc.path))) == \
+                os.path.normcase(os.path.abspath(str(path)))
+            tp.tr_pane.set_remember(bool(same and not getattr(doc, "password_protected", False)))
+        except Exception:
+            try:
+                tp.tr_pane.set_remember(False)
+            except Exception:
+                pass
 
     def _view_ocr_words(self, path, page: int):
         """이 쪽에 쓸 **우리 OCR** `(낱말목록, dpi)` — 본문·텍스트 창·Word 가 함께 쓴다.
@@ -5053,12 +5068,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         styles, omit = tp.styles(), tp.omit_tables()
         fixes = snapshot_fixes()
         forced = {int(p) for (f, p) in (getattr(self, "_text_force_ocr", None) or set()) if str(f) == str(cur)}
+        remember = not getattr(mv._doc, "password_protected", True)   # 261203-15(텍스트 창 SOT §11.8)
         out = {}
 
         def _job(progress):
             ok_, msg_, made_ = export_docx_views_job(cur, pages, styles, paths=paths, direction=direction,
                                                      omit_tables=omit, fixes=fixes, forced_pages=forced,
-                                                     progress=progress)
+                                                     progress=progress, remember=remember)
             if not ok_ and not msg_:
                 raise MergeCancelled()
             out["r"] = (ok_, msg_, made_)

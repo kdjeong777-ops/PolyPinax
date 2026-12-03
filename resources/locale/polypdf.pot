@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-03 19:42+0900\n"
+"POT-Creation-Date: 2026-12-03 21:30+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -14786,6 +14786,11 @@ msgid "브라우저에서 로그인 완료를 기다리는 중…"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
+#, python-brace-format
+msgid "{mb:.1f}MB"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
 msgctxt "settings"
 msgid "일반"
 msgstr ""
@@ -15272,6 +15277,18 @@ msgid "설정 초기화(기본값으로 되돌리기)"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
+msgid "번역 기억"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "번역 기억 지우기"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "지우는 중…"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
 msgid "외부 언어팩 사용"
 msgstr ""
 
@@ -15381,6 +15398,14 @@ msgid "둘 다 지금 저장된 설정을 다룹니다 — 이 창에서 바꾼 
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
+msgid "번역창이 옮긴 문장을 남겨 두어 다시 볼 때 바로 보입니다(최대 200MB, 넘으면 오래 안 쓴 것부터 지움). 열 때 암호를 묻는 PDF 의 번역은 남기지 않습니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "지울까요?"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
 msgid "먼저 지금의 명함 폴더를 고르세요."
 msgstr ""
 
@@ -15407,6 +15432,20 @@ msgstr ""
 
 #: viewer/widgets/settings_dialog.py
 msgid "모음 메뉴 정보가 없습니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+#, python-brace-format
+msgid "지금 크기: {size}"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "남겨 둔 번역을 모두 지웁니다. 되돌릴 수 없습니다 — 다음에 볼 때 다시 번역합니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+#, python-brace-format
+msgid "지웠습니다 — 지금 크기: {size}"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -17019,6 +17058,10 @@ msgstr ""
 
 #: viewer/widgets/text_panel.py
 msgid "번역만"
+msgstr ""
+
+#: viewer/widgets/text_panel.py
+msgid "스타일 칸에서 제목·내용 중 하나를 고른 뒤 적용하세요."
 msgstr ""
 
 #: viewer/widgets/text_panel.py

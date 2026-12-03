@@ -64,8 +64,9 @@ class _MtWorker(QObject):
     def set_gen(self, g: int):
         self._gen = int(g)
 
-    def submit(self, gen: int, pair: str, items: list):
-        self._q.put((int(gen), str(pair), list(items)))
+    def submit(self, gen: int, pair: str, items: list, remember: bool = True):
+        # 261203-15(SOT §11.8): remember=False(열기 암호 PDF)면 새 번역을 번역 기억 DB 에 남기지 않는다
+        self._q.put((int(gen), str(pair), list(items), bool(remember)))
 
     def stop(self):
         self._q.put(None)
@@ -94,6 +95,11 @@ class _MtWorker(QObject):
         try:
             self._loop()
         finally:
+            try:
+                if self._engine is not None and self._engine.memory is not None:
+                    self._engine.memory.close()          # 이 스레드의 번역 기억 연결(SOT §11.8)
+            except Exception:
+                pass
             self._engine = None
             self.finished.emit()
 
@@ -115,16 +121,17 @@ class _MtWorker(QObject):
                     if nxt is None:
                         return
                     if nxt[0] >= job[0]:
-                        job = nxt if nxt[0] > job[0] else (job[0], job[1], job[2] + nxt[2])
+                        job = nxt if nxt[0] > job[0] else (job[0], job[1], job[2] + nxt[2], job[3] and nxt[3])
             except queue.Empty:
                 pass
-            gen, pair, items = job
+            gen, pair, items, remember = job
             if gen != self._gen:
                 continue
             err = ""
             try:
                 if self._engine is None:
                     self._engine = mt.Engine()
+                self._engine.remember = remember
                 if pair not in self._engine.loaded():
                     self.loading.emit(gen)
                 terms = self._glossary()
@@ -156,6 +163,7 @@ class TranslatePane(QWidget):
         self._rows: list[str] = []
         self._out: list[str] = []
         self._gen = 0
+        self._remember = True     # 261203-15(SOT §11.8): 지금 문서의 번역을 번역 기억 DB 에 남기나(열기 암호 PDF 면 False)
         self._pair = ""
         self._cur = -1
         self._dirty_rows: set = set()
@@ -243,6 +251,10 @@ class TranslatePane(QWidget):
         bf = c.blockFormat()
         bf.setLineHeight(float(ls) * 100.0, 1)        # 1 = ProportionalHeight(원문 칸과 같은 길)
         c.setBlockFormat(bf)
+
+    def set_remember(self, on: bool) -> None:
+        """261203-15(SOT §11.8): 지금 문서의 새 번역을 번역 기억에 남길지 — 열기 암호를 물은 PDF 면 False."""
+        self._remember = bool(on)
 
     def set_rows(self, texts) -> None:
         """새 쪽(또는 다시 뽑은 줄)의 원문 — 같은 글이면 그대로 둔다."""
@@ -377,7 +389,7 @@ class TranslatePane(QWidget):
         self._set_status("")                  # 261203-5: 진행은 회색 … 로 보인다 — 설명 줄 없음
         th = self._ensure_thread()
         th.set_gen(self._gen)
-        th.submit(self._gen, self._pair, items)
+        th.submit(self._gen, self._pair, items, self._remember)
 
     def _kick_edits(self):
         rows, self._dirty_rows = sorted(self._dirty_rows), set()
@@ -391,7 +403,7 @@ class TranslatePane(QWidget):
                 self._out[i] = PENDING if any(j == i for j, _ in items) else self._rows[i]
         self._render()
         if items and self._check_ready(self._pair):
-            self._ensure_thread().submit(self._gen, self._pair, items)
+            self._ensure_thread().submit(self._gen, self._pair, items, self._remember)
 
     def _on_row(self, gen: int, i: int, text: str):
         if gen != self._gen or not (0 <= i < len(self._out)):

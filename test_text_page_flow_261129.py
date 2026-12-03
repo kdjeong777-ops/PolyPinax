@@ -211,7 +211,8 @@ try:
     asked.clear(); answer["v"] = False
     wheel(-120); pump(100)
     chk(asked == [("B.pdf", True)], "H 끝 쪽 끝 줄에서 더 내리면 본화면과 같은 물음(다음 파일 B)", str(asked))
-    chk(where() == ("A.pdf", 29) and tp._land is None, "H '아니오' — 그대로, 자리 잡기 표식 지움", str((where(), tp._land)))
+    # 261203-12: 쪽 넘김 상태는 공용 도우미(`EdgeWheelPager`)가 갖는다
+    chk(where() == ("A.pdf", 29) and tp._pager.land is None, "H '아니오' — 그대로, 자리 잡기 표식 지움", str((where(), tp._pager.land)))
     rest(); answer["v"] = True
     wheel(-120)
     chk(wait_text(B, 0), "H '예' — B 첫 쪽으로, 텍스트 창도", str(where()))

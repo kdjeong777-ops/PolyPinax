@@ -368,11 +368,20 @@ def _on_main_thread() -> bool:
 class Engine:
     """모델 싣기·번역 — **배경 스레드 전용**. 한 객체는 한 스레드에서만 쓴다."""
 
-    def __init__(self, threads: int = THREADS):
+    def __init__(self, threads: int = THREADS, memory="default"):
         self._threads = int(threads)
         self._tr: dict = {}          # 방향 → (Translator, sp_src, sp_tgt)
         self._cache: OrderedDict = OrderedDict()
         self._lock = threading.Lock()
+        # 261203-15(SOT §11.8): 메모리 기억 아래 둘째 층 — 앱을 다시 켜도 남는 번역 기억 DB. None 이면 쓰지 않는다
+        if memory == "default":
+            try:
+                from viewer.study import mt_memory
+                memory = mt_memory.default()
+            except Exception:
+                memory = None
+        self.memory = memory
+        self.remember = True         # False 면 새 번역을 DB 에 남기지 않는다(열기 암호 PDF — SOT §11.8)
 
     def _guard(self):
         if _on_main_thread():
@@ -520,12 +529,30 @@ class Engine:
                 else:
                     self._cache.move_to_end(key)
                     outs[i] = hit
+        mem = self.memory
+        if todo and mem is not None:                 # 261203-15(SOT §11.8): 번역 기억 DB
+            got = mem.get_many(pair, nbest, [texts[i] for i in todo])
+            if got:
+                left = []
+                with self._lock:
+                    for i in todo:
+                        o = got.get(texts[i])
+                        if o is None:
+                            left.append(i)
+                        else:
+                            outs[i] = o
+                            self._cache[(pair, texts[i], nbest)] = o
+                todo = left
         if todo:
-            for i, o in zip(todo, self._raw(pair, [texts[i] for i in todo], nbest)):
+            new = self._raw(pair, [texts[i] for i in todo], nbest)
+            for i, o in zip(todo, new):
                 outs[i] = o
+            if mem is not None and self.remember:
+                mem.put_many(pair, nbest, [(texts[i], outs[i]) for i in todo])
             with self._lock:
                 for i in todo:
                     self._cache[(pair, texts[i], nbest)] = outs[i]
-                while len(self._cache) > CACHE_MAX:
-                    self._cache.popitem(last=False)
+        with self._lock:
+            while len(self._cache) > CACHE_MAX:
+                self._cache.popitem(last=False)
         return outs

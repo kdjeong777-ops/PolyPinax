@@ -213,6 +213,8 @@ class PdfDocument:
             self._authed = not bool(self.doc.needs_pass)
         except Exception:
             self._authed = True
+        # 261203-15(텍스트 창 SOT §11.8): 열 때 암호를 물은 문서인가 — 인증한 뒤에도 그대로(번역 기억에 남기지 않는다)
+        self.password_protected = not self._authed
         self.cache = cache or GLOBAL_PAGE_CACHE      # 260829: 기본 = 전역 캐시(§19.11)
         # 260829: 캐시 태그 — mtime 포함으로 파일 변경 시 낡은 픽셀 재사용 방지.
         try:

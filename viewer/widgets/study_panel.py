@@ -428,6 +428,11 @@ class StudyPanel(QWidget):
         self.tree.itemClicked.connect(self._on_item_clicked)
         self.tree.currentItemChanged.connect(self._on_current_changed)
         self.tree.installEventFilter(self)     # ▲▼ 키 = 저장/삭제(플래시카드식 분류)
+        # 261203-12(단어장 SOT §11.7, 사용자 지시 '단어장에서 스크롤하여 위/아래 페이지로 … 텍스트창의 스크롤과 동일하게'):
+        #   목록 끝에서 휠 → 앞·뒤 쪽 — 텍스트 창과 같은 공용 도우미, 넘김은 종전 키 ↑↓ 끝 넘김과 같은 길(crossPageRequested)
+        from viewer.widgets.wheel_pager import EdgeWheelPager
+        self._pager = EdgeWheelPager(self._wheel_step)
+        self.tree.viewport().installEventFilter(self)
         root.addWidget(self.tree, 1)
 
         self._bold = QFont()
@@ -571,6 +576,21 @@ class StudyPanel(QWidget):
                 self.tree.doItemsLayout()
             except Exception:
                 pass
+        if obj is self.tree.viewport() and ev.type() == QEvent.Type.Wheel \
+                and not (ev.modifiers() & Qt.KeyboardModifier.ControlModifier):
+            # 261203-12(단어장 SOT §11.7): 텍스트 창과 같은 판정 — 넘긴 흐름의 남은 휠은 버리고, 끝에서 멈췄다 한 번 더면 넘긴다
+            ev.accept()
+            if self._pager.swallow(ev):
+                return True
+            # 거르개 안에서는 기본 스크롤 뒤를 볼 수 없다 — 막대를 Qt 와 같은 양(줄 수 × 한 칸, 한 화면 상한)만큼 옮기고 판정
+            from PyQt6.QtWidgets import QApplication
+            sb = self.tree.verticalScrollBar()
+            step = min(QApplication.wheelScrollLines() * sb.singleStep(), sb.pageStep())
+            before = sb.value()
+            sb.setValue(int(round(before - ev.angleDelta().y() / 120.0 * step)))
+            self._pager.flow(ev, sb.value() - before, sb)
+            self._pager.done()                         # 쉼은 처리가 끝난 때부터(배치가 느린 목록)
+            return True
         if obj is self.tree and ev.type() == QEvent.Type.KeyPress:
             k = ev.key()
             n = self.tree.topLevelItemCount()
@@ -581,6 +601,11 @@ class StudyPanel(QWidget):
             if k == Qt.Key.Key_Down and idx == n - 1 and n > 0:
                 self.crossPageRequested.emit(+1); return True   # 마지막 → 다음 페이지
         return super().eventFilter(obj, ev)
+
+    def _wheel_step(self, d: int) -> None:
+        """261203-12: 휠 끝 넘김 — 종전 키 끝 넘김과 같은 길. 앱이 그 자리에서(동기) 새 쪽 목록을 넣으므로 바로 기다림을 푼다."""
+        self.crossPageRequested.emit(1 if d > 0 else -1)
+        self._pager.arrived()
 
     def select_first(self) -> None:
         if self.tree.topLevelItemCount():
@@ -729,9 +754,16 @@ class StudyPanel(QWidget):
         return [(r["lemma"], r.get("lang", "eng")) for r in self._shown_rows()]
 
     def set_page_words(self, page: int, rows: list[dict]) -> None:
+        # 261203-12(단어장 SOT §11.7): 같은 쪽을 다시 그리면 고른 단어를 지킨다 — 쪽 넘김(키·휠)이 첫/끝 단어를 고른 뒤
+        #   본문 쪽 바뀜이 늦게 같은 쪽 목록을 다시 넣어 고른 것이 풀렸다(종전 키 ↑↓ 끝 넘김도 같았다)
+        keep = self.current_lemma() if page == getattr(self, "_page", None) else None
         self._page = page
         self._rows = rows or []
         self._render()
+        if keep:
+            it = self._find_item(keep)
+            if it is not None:
+                self.tree.setCurrentItem(it)
 
     def selected_levels(self) -> list[str]:
         return [lv for lv in _LEVELS if self._chk[lv].isChecked()]

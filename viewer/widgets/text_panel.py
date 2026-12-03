@@ -175,8 +175,7 @@ class TextPanel(QWidget):
     currentLineShown = pyqtSignal(int, object)
     # 261203-5(SOT §11.5 폭): 보이게 됐거나 보기가 바뀌었다 — 앱이 본문 : 오른쪽 창 폭을 `width_ratio()` 로 맞춘다
     widthWanted = pyqtSignal()
-    FLIP_WAIT_MS = 1500     # 넘김을 낸 뒤 새 쪽 줄이 올 때까지 다음 넘김을 내지 않는 상한
-    LAND_MS = 5000          # 새 쪽 자리 잡기(첫 줄/끝 줄) 표식이 사는 상한 — 줄 뽑기가 늦은 PDF 도 넉넉히
+    # 261203-12: 쪽 넘김 상수(FLIP_WAIT_MS·SWALLOW_MAX_MS·LAND_MS)는 공용 도우미 `wheel_pager.EdgeWheelPager` 가 갖는다
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -382,17 +381,15 @@ class TextPanel(QWidget):
         self.edit._step_cb = self._request_page_step          # 261129-10(SOT §4.1)
         self.edit._wheel_cb = self._wheel_flow
         self.edit._swallow_cb = self._wheel_swallow                # 261203-3(SOT §4.1)
-        self._tw_last = -1e18     # 마지막 휠 처리 시각(ms, perf_counter) — 흐름 끊김 판정
-        self._tw_spent = False    # 이 흐름에서 이미 넘겼다
-        self._tw_moved = set()    # 이 흐름이 스크롤을 옮긴 방향(+1 아래, -1 위) — 그쪽 끝으로는 이 흐름이 넘기지 않는다
-        self._tw_armed = 0        # 끝에서 쌓는 방향
-        self._tw_sum = 0          # 끝에서 쌓인 휠 양
-        self._flip_wait = 0.0     # 이 시각(ms)까지 다음 넘김을 내지 않는다 — set_page 가 푼다
-        self._land = None         # ("top"|"end", 상한 ms) — 새 쪽이 오면 그 자리로
+        # 261203-12(SOT §4.1, 단어장 SOT §11.7): 휠 쪽 넘김 상태는 공용 도우미 하나(단어장 창과 같은 규칙)
+        from viewer.widgets.wheel_pager import EdgeWheelPager
+        self._pager = EdgeWheelPager(self.pageStepRequested.emit)
         self.edit.setAcceptRichText(False)
         self.edit.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
         self.edit.cursorPositionChanged.connect(self._on_cursor)
         self.edit.cursorPositionChanged.connect(self._paint_current)   # 261203-3(SOT §11.6): 현재 줄 바탕
+        self.edit.cursorPositionChanged.connect(self._follow_style)    # 261203-13(SOT §3.4): 스타일 칸이 커서 줄을 따른다
+        self.edit.selectionChanged.connect(self._follow_style)
         self.edit.textChanged.connect(self._on_text_changed)
         # 261202-1(SOT §11): 원문 | 번역 — 번역창은 [번역] 을 켰을 때만 보이고, 그때만 번역한다
         from PyQt6.QtWidgets import QSplitter
@@ -464,6 +461,32 @@ class TextPanel(QWidget):
     def _cur_style_key(self) -> str:
         return self.cmb_style.currentData() or "body"
 
+    def _style_blank(self) -> bool:
+        """261203-13(SOT §3.4): 선택이 여러 스타일에 걸쳐 칸이 빈칸 — 어느 스타일도 고치거나 적용하지 않는다."""
+        return self.cmb_style.currentIndex() < 0
+
+    def _follow_style(self):
+        """261203-13(SOT §3.4): 커서·선택이 놓인 줄(들)의 스타일을 칸에 보인다 — 하나면 그 스타일, 섞이면 빈칸.
+        칸만 바꾼다(신호를 막아 줄의 스타일·스타일 값은 그대로)."""
+        if not self._rows:
+            return
+        cur = self.edit.textCursor()
+        a, b = sorted((cur.selectionStart(), cur.selectionEnd()))
+        doc = self.edit.document()
+        i0 = doc.findBlock(a).blockNumber()
+        i1 = doc.findBlock(b).blockNumber()
+        keys = {self._rows[i].get("style") or "body" for i in range(max(0, i0), min(i1, len(self._rows) - 1) + 1)}
+        if not keys:
+            return
+        idx = self.cmb_style.findData(keys.pop()) if len(keys) == 1 else -1
+        if idx == self.cmb_style.currentIndex():
+            return
+        self.cmb_style.blockSignals(True)
+        self.cmb_style.setCurrentIndex(idx)
+        self.cmb_style.blockSignals(False)
+        if idx >= 0:
+            self._sync_style_widgets()
+
     def _sync_style_widgets(self):
         st = self._styles[self._cur_style_key()]
         for w in (self.cmb_font, self.sp_size, self.btn_bold, self.sp_sp, self.sp_ls):
@@ -486,6 +509,9 @@ class TextPanel(QWidget):
         SOT 표에는 있었는데 코드에 없었다 — 콤보가 '어느 스타일을 편집할지' 만 골랐다.
         OCR 폴백에는 글자 크기가 없어 전부 '내용' 으로 잡히므로, 손으로 제목을 지정하는
         길이 반드시 필요하다(SOT §3.4)."""
+        if self._style_blank():                     # 261203-13: 섞인 선택(빈칸)에는 적용하지 않는다
+            self.info.setText(tr("스타일 칸에서 제목·내용 중 하나를 고른 뒤 적용하세요."))
+            return
         key = self._cur_style_key()
         cur = self.edit.textCursor()
         a, b = sorted((cur.selectionStart(), cur.selectionEnd()))
@@ -501,6 +527,8 @@ class TextPanel(QWidget):
         self.info.setText(tr("{n}줄을 '{v}' 으로 바꿨습니다.").format(n=n, v=tr('제목') if key == 'title' else tr('내용')))
 
     def _set_style(self, key, value):
+        if self._style_blank():                     # 261203-13: 빈칸이면 어느 스타일 값도 바꾸지 않는다
+            return
         self._styles[self._cur_style_key()][key] = value
         self._apply_styles()
 
@@ -561,16 +589,34 @@ class TextPanel(QWidget):
         return self.btn_tr.isChecked() and self._tr_mode == "only"
 
     def eventFilter(self, obj, ev):
-        """261203-4(SOT §11.5, 사용자 지시 '번역만 보기에서도 휠로 쪽 넘김 되게 해'): 번역만 보기에서 번역창의 휠 —
-        원문 칸과 같은 판정(§4.1)을 번역창 스크롤 막대로. 나란히 보기에서는 손대지 않는다(번역창은 스크롤만)."""
+        """261203-4(SOT §11.5, 사용자 지시 '번역만 보기에서도 휠로 쪽 넘김 되게 해'): 번역창의 휠 — 원문 칸과 같은 판정(§4.1)을
+        번역창 스크롤 막대로. 261203-11(사용자 보고 '스크롤이 될 때도 있는데 안될 때도'): 나란히 보기에서도 — 두 칸이 서로 따라
+        스크롤하니 번역 칸에서 굴리는 일이 잦은데 종전에는 그 칸 휠이 스크롤만 해 쪽이 넘어가지 않았다."""
         from PyQt6.QtCore import QEvent
         try:
             vp = self.tr_pane.view.viewport()
         except RuntimeError:
             return False
-        if obj is vp and ev.type() == QEvent.Type.Wheel and self._translation_only() \
+        if obj is vp and ev.type() == QEvent.Type.Wheel and self.btn_tr.isChecked() \
                 and not (ev.modifiers() & Qt.KeyboardModifier.ControlModifier):
             self.tr_pane.release_land()                       # 사용자가 굴렸다 — 끝에 붙어 있기를 그만
+            if self._side_by_side():
+                # 261203-11: 나란히 — 번역창 휠은 **원문 칸 휠**로 옮긴다. 원문 칸이 스크롤하고(번역창은 §11.7 로 따라옴)
+                #   끝 판정·쪽 넘김도 원문 칸 하나가 한다. 번역창 막대로 판정하면 번역이 덜 채워져 짧은 번역창이
+                #   원문 끝보다 먼저 '끝' 이 되어 쪽이 일찍(두 번) 넘어갔다(실측).
+                #   휠 이벤트를 원문 칸에 다시 보내면 Qt 가 휠 처리 안에서 다른 창으로 보낸 휠을 버려 스크롤되지 않았다(실측) —
+                #   원문 칸 막대를 Qt 와 같은 양(줄 수 × 한 칸, 한 화면 상한)만큼 직접 옮기고 같은 판정을 부른다.
+                ev.accept()
+                if self._wheel_swallow(ev):
+                    return True
+                from PyQt6.QtWidgets import QApplication
+                sb = self.edit.verticalScrollBar()
+                dy = ev.angleDelta().y()
+                step = min(QApplication.wheelScrollLines() * sb.singleStep(), sb.pageStep())
+                before = sb.value()
+                sb.setValue(int(round(before - dy / 120.0 * step)))
+                self._wheel_flow(ev, sb.value() - before, sb)
+                return True
             if self._wheel_swallow(ev):
                 ev.accept()
                 return True
@@ -705,77 +751,27 @@ class TextPanel(QWidget):
     def _now_ms() -> float:
         return time.perf_counter() * 1000.0      # 처리 시각끼리만 잰다(입력 SOT §2.12 W2)
 
+    # 261203-12: 판정은 공용 도우미 `EdgeWheelPager`(텍스트 창 SOT §4.1 표 — 값·규칙은 그 모듈 한 곳)
+    @property
+    def _tw_spent(self) -> bool:
+        return self._pager.spent
+
     def _wheel_swallow(self, e) -> bool:
-        """261203-3(SOT §4.1): 이 휠이 **쪽을 넘긴 흐름의 나머지**인가 — 그러면 스크롤하지 않고 버린다.
-        흐름이 끝나면(휠이 `EDGE_IDLE_MS` 쉼·`ScrollBegin`) 아니다. Ctrl+휠(확대·축소)은 여기 오지 않는다."""
-        if not self._tw_spent:
-            return False
-        from viewer.widgets.main_view import _PdfGraphicsView as _V
-        now = self._now_ms()
-        try:
-            ph = e.phase()
-        except Exception:
-            ph = Qt.ScrollPhase.NoScrollPhase
-        if ph == Qt.ScrollPhase.ScrollBegin or now - self._tw_last > _V.EDGE_IDLE_MS:
-            return False                          # 새 흐름 — `_wheel_flow` 가 상태를 푼다
-        self._tw_last = now                       # 흐름이 이어지는 동안은 계속 버린다
-        return True
+        """쪽을 넘긴 흐름의 남은 휠인가(넘긴 뒤 0.8초까지) — 그러면 스크롤하지 않고 버린다."""
+        return self._pager.swallow(e)
 
     def _wheel_flow(self, e, moved_px: int, sb=None) -> None:
-        """편집기가 휠로 스크롤한 **뒤** 부른다. 끝(첫) 줄에 닿게 한 흐름은 넘기지 않고, `EDGE_IDLE_MS` 쉰 뒤
-        **새 흐름**이 끝 쪽으로 한 칸(`EDGE_PUSH`) 쌓이면 넘긴다. 한 흐름에 한 쪽."""
-        from viewer.wheel_latch import wheel_dy
-        from viewer.widgets.main_view import _PdfGraphicsView as _V   # 본문과 같은 상수(입력 SOT §2.2)
-        now = self._now_ms()
-        try:
-            ph = e.phase()
-        except Exception:
-            ph = Qt.ScrollPhase.NoScrollPhase
-        if ph == Qt.ScrollPhase.ScrollBegin or now - self._tw_last > _V.EDGE_IDLE_MS:
-            self._tw_spent = False                # 새 흐름
-            self._tw_moved = set()
-            self._tw_armed = 0
-            self._tw_sum = 0
-        self._tw_last = now
-        if ph == Qt.ScrollPhase.ScrollMomentum:    # 손을 뗀 뒤의 관성은 넘기지 않는다(입력 SOT §2.3 규칙 3)
-            return
-        dy = wheel_dy(e)
-        if not dy:
-            return
-        d = 1 if dy < 0 else -1                   # 아래로 굴림(음수) = 다음 쪽
-        if moved_px:
-            self._tw_moved.add(1 if moved_px > 0 else -1)
-            self._tw_armed = 0
-            self._tw_sum = 0
-            return
-        if self._tw_spent or d in self._tw_moved:
-            return
-        if sb is None:
-            sb = self.edit.verticalScrollBar()    # 261203-4: 번역만 보기에서는 번역창 막대를 넘겨 준다
-        if not (sb.value() >= sb.maximum() if d > 0 else sb.value() <= sb.minimum()):
-            return
-        if self._tw_armed != d:
-            self._tw_armed, self._tw_sum = d, 0
-        self._tw_sum += abs(dy)
-        if self._tw_sum >= _V.EDGE_PUSH:
-            self._tw_spent = True
-            self._tw_sum = 0
-            self._request_page_step(d)
+        """편집기가 휠로 스크롤한 **뒤** 부른다 — 끝(첫) 줄에서 멈췄다 한 번 더면 넘긴다(한 흐름 한 쪽)."""
+        self._pager.flow(e, moved_px, sb if sb is not None else self.edit.verticalScrollBar())
+        self._pager.done()                         # 쉼은 휠 처리가 끝난 때부터(배치가 느릴 때 한 흐름이 갈리지 않게)
 
     def _request_page_step(self, d: int) -> bool:
-        """쪽 넘김을 낸다 — 앞서 낸 넘김의 새 쪽 줄이 아직 안 왔으면(`FLIP_WAIT_MS` 안) 내지 않는다."""
-        now = self._now_ms()
-        if now < self._flip_wait:
-            return False
-        self._flip_wait = now + self.FLIP_WAIT_MS
-        self._land = ("top" if d > 0 else "end", now + self.LAND_MS)
-        self.pageStepRequested.emit(1 if d > 0 else -1)
-        return True
+        """쪽 넘김을 낸다(키 ↓↑·PageDown/PageUp) — 앞서 낸 넘김의 새 쪽 줄이 아직 안 왔으면 내지 않는다."""
+        return self._pager.request(d)
 
     def cancel_page_step(self) -> None:
         """앱: 본문이 넘어가지 않았다(문서 끝·파일 물음 '아니오') — 기다림·자리 잡기 표식을 지운다."""
-        self._flip_wait = 0.0
-        self._land = None
+        self._pager.cancel()
 
     def _apply_land(self, kind: str) -> None:
         """새 쪽에서 자리 잡기 — 다음 쪽은 맨 위·첫 줄, 앞 쪽은 끝 줄이 보이게. 강조 신호는 내지 않는다."""
@@ -829,9 +825,7 @@ class TextPanel(QWidget):
         self.btn_ocr.setText(tr("OCR 로 읽기") if not self._rows else tr("OCR 다시 읽기"))
         # 261129-10(SOT §4.1): 넘긴 뒤 새 쪽이 왔다 — 자리 잡기(같은 쪽을 다시 그린 것이면 표식을 남겨 둔다)
         if moved_page:
-            self._flip_wait = 0.0
-            land, self._land = self._land, None
-            kind = land[0] if (land and self._now_ms() <= land[1]) else "top"
+            kind = self._pager.arrived() or "top"     # 261203-12: 이 창이 넘겼으면 그 자리, 아니면 첫 줄
             self._apply_land(kind)
             # 261203-3(SOT §11.6): 새 쪽의 첫(앞 쪽으로 왔으면 끝) 줄이 현재 위치 — 본문은 그 쪽일 때만 칠한다(앱)
             self._announce_current()
@@ -859,15 +853,17 @@ class TextPanel(QWidget):
         if rcs:
             self.currentLineShown.emit(self._page, rcs)
 
-    def _paint_current(self) -> None:
-        """원문 칸·번역창의 현재 줄 바탕 — 같은 색(translate_pane.cur_line_color)."""
+    def _paint_current(self, reveal: bool = True) -> None:
+        """원문 칸·번역창의 현재 줄 바탕 — 같은 색(translate_pane.cur_line_color).
+        `reveal` 은 **현재 줄이 바뀔 때만** 참이다 — 다시 배치(번역이 채워짐·배율)로 다시 칠할 때 번역창을 현재 줄로 끌어가면,
+        번역만 보기에서 끝까지 굴리는 도중 고른 줄로 되돌아가 쪽이 넘어가지 않았다(261203-11, 사용자 보고 '아래 내용을 선택한 상태에서 …')."""
         from viewer.widgets.translate_pane import cur_line_color, block_selections
         i = self.current_line() if self._rows else -1
         blk = self.edit.document().findBlockByNumber(i) if i >= 0 else None
         # 261203-5(SOT §11.6): 블록의 모든 화면 줄 — 본문이 칠하는 범위와 같게
         self.edit.setExtraSelections(block_selections(self.edit, blk, cur_line_color(self)))
         if self.btn_tr.isChecked():
-            self.tr_pane.set_current(i, reveal=self._translation_only())   # 나란히면 서로 따라 스크롤이 맞춘다(§11.7)
+            self.tr_pane.set_current(i, reveal=bool(reveal) and self._translation_only())   # 나란히면 서로 따라 스크롤이 맞춘다(§11.7)
 
     def _repaint_current_soon(self) -> None:
         """배치가 바뀌었다 — 이벤트 한 바퀴 뒤 한 번(잇단 배치 변경을 모은다)."""
@@ -877,7 +873,7 @@ class TextPanel(QWidget):
 
         def _go():
             self._repaint_pending = False
-            self._paint_current()
+            self._paint_current(reveal=False)     # 261203-11: 다시 칠하기만 — 굴리던 자리를 끌어가지 않는다
         QTimer.singleShot(0, _go)
 
     def select_line(self, i: int) -> bool:

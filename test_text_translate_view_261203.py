@@ -192,9 +192,11 @@ try:
     while time.perf_counter() - t0 < 4.0:            # 한 흐름 — 30ms 마다 계속 굴린다(넘김 + 새 쪽이 온 뒤에도 남은 휠)
         wheel(-120)
         pump(30)
-        if tp._page == start + 1 and tp._rows:
+        if tp._page == start + 1 and tp._rows and not arrived:
             arrived = True
-        if arrived and time.perf_counter() - t0 > 1.5:
+            t_arr = time.perf_counter()
+        # 261203-11: 남은 휠을 버리는 것은 넘긴 뒤 SWALLOW_MAX_MS(0.8초)까지 — 그 안(0.4초)만 굴린다
+        if arrived and time.perf_counter() - t_arr > 0.4:
             break
     chk(arrived, "E 끝에서 쉰 뒤 굴리면 다음 쪽으로", str(tp._page))
     chk(sb.value() <= sb.minimum() and te.textCursor().blockNumber() == 0,
@@ -240,9 +242,10 @@ try:
         while time.perf_counter() - t0 < 4.0:        # 한 흐름 — 넘김 + 새 쪽이 온 뒤에도 남은 휠
             pwheel(-120)
             pump(30)
-            if tp._page == start + 1 and tp._rows:
+            if tp._page == start + 1 and tp._rows and not arrived:
                 arrived = True
-            if arrived and time.perf_counter() - t0 > 1.5:
+                t_arr = time.perf_counter()
+            if arrived and time.perf_counter() - t_arr > 0.4:     # 261203-11: 버리는 상한 0.8초 안에서만
                 break
         chk(arrived and mv.current_page() == start + 1, "F 번역창 끝에서 쉰 뒤 굴리면 다음 쪽(본문도)", str((tp._page, mv.current_page())))
         chk(psb.value() <= psb.minimum() and tp.current_line() == 0,
@@ -268,7 +271,8 @@ try:
         for _ in range(8):
             pwheel(-120); pump(30)
         pump(300)
-        chk(tp._page == pg, "F 나란히 보기의 번역창 휠은 쪽을 넘기지 않는다(스크롤만)", str((pg, tp._page)))
+        # 261203-11(사용자 보고 '스크롤이 될 때도 있는데 안될 때도'): 나란히 보기의 번역창 휠도 쪽을 넘긴다(원문 칸 판정) — 한 쪽만
+        chk(tp._page == pg + 1, "F 나란히 보기의 번역창 휠도 쪽을 넘긴다(261203-11, 한 쪽)", str((pg, tp._page)))
     tp.tr_pane.shutdown()
 finally:
     shutil.rmtree(root, ignore_errors=True)

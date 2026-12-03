@@ -173,7 +173,8 @@ def view_paths(base: str, orig_lang: str, want_orig: bool, want_tr: bool) -> dic
     return out
 
 
-def translate_page_rows(per_page, direction: str, *, progress=None, total=None, done0: int = 0, doc_pages=None):
+def translate_page_rows(per_page, direction: str, *, progress=None, total=None, done0: int = 0, doc_pages=None,
+                        remember: bool = True):
     """261203-6(SOT §7.1): [(쪽, 줄들)] 의 줄 글을 내부 번역(텍스트 창 SOT §11)으로 — **배경 스레드에서만**(Engine 이 메인을 막는다).
     방향이 'auto' 면 쪽마다 그 쪽 글로 고른다. 단어장 용어는 이 스레드 전용 `DictStore()`. 취소면 None."""
     from viewer.study import offline_mt as mt
@@ -191,6 +192,16 @@ def translate_page_rows(per_page, direction: str, *, progress=None, total=None, 
     except Exception:
         terms = []
     eng = mt.Engine()
+    eng.remember = bool(remember)        # 261203-15(SOT §11.8): 같은 번역 기억 — 열기 암호 PDF 면 남기지 않는다
+    try:
+        return _translate_pages(eng, mt, per_page, direction, terms, progress, total, done0, doc_pages)
+    finally:
+        eng.unload()
+        if eng.memory is not None:
+            eng.memory.close()           # 이 배경 스레드의 연결
+
+
+def _translate_pages(eng, mt, per_page, direction, terms, progress, total, done0, doc_pages):
     out = []
     n = total or len(per_page)
     for i, (pg, rows) in enumerate(per_page):
@@ -205,12 +216,11 @@ def translate_page_rows(per_page, direction: str, *, progress=None, total=None, 
             r2["text"] = eng.translate_text(t, pair, terms) if mt.needs_translation(t, pair) else t
             new_rows.append(r2)
         out.append((pg, new_rows))
-    eng.unload()
     return out
 
 
 def export_docx_views_job(pdf_path, pages, styles, *, paths: dict, direction: str = "auto", omit_tables: bool = False,
-                          fixes=None, forced_pages=(), progress=None) -> tuple:
+                          fixes=None, forced_pages=(), progress=None, remember: bool = True) -> tuple:
     """261203-6(SOT §7.1): 지금 보기대로 원문·번역 docx — `paths` = {"orig": 경로?, "tr": 경로?}. 배경 스레드에서.
     반환 (성공, 글, [쓴 경로]). 취소면 (False, "", []) — **아무 파일도 쓰지 않는다**(둘 다 만든 뒤 쓴다)."""
     from viewer.convert.source import PageSource
@@ -233,7 +243,7 @@ def export_docx_views_job(pdf_path, pages, styles, *, paths: dict, direction: st
     if want_tr:
         try:
             tr_pages = translate_page_rows(per_page, direction, progress=progress, total=n_all, done0=len(pages),
-                                           doc_pages=doc_pages)
+                                           doc_pages=doc_pages, remember=remember)
         except FileNotFoundError:
             return False, tr("번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요"), []
         except Exception as e:                   # noqa: BLE001

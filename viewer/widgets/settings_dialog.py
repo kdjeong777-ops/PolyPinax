@@ -8,7 +8,7 @@ v1.6.2: 히스토리 패널 제거 — 관련 옵션(`restore_history`, `history
 from __future__ import annotations
 import os
 
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtCore import Qt, QThread, QObject, pyqtSignal
 from viewer.i18n import tr, trp, tr_noop, korea_only_visible
 
 
@@ -128,6 +128,29 @@ PAGES = (
     ("manage", tr_noop("관리"), "advanced"),
 )
 GROUP_NAMES = {"general": tr_noop("일반"), "advanced": tr_noop("고급")}
+
+
+class _MtMemoryClearWorker(QObject):
+    """261203-15(텍스트 창 SOT §11.8): 번역 기억을 배경에서 비운다 — 메인은 DB 를 열지 않는다(응답성 SOT §4 ⑤)."""
+    done = pyqtSignal(int)          # 비운 뒤 크기(바이트)
+    finished = pyqtSignal()
+
+    def run(self):
+        size = 0
+        try:
+            from viewer.study import mt_memory
+            mem = mt_memory.default()
+            mem.clear()
+            size = mem.size_bytes()
+            mem.close()
+        except Exception:
+            pass
+        self.done.emit(int(size))
+        self.finished.emit()
+
+
+def mt_memory_size_text(nbytes: int) -> str:
+    return tr("{mb:.1f}MB").format(mb=max(0, int(nbytes)) / (1024 * 1024))
 
 
 def page_name(key: str) -> str:
@@ -1098,6 +1121,48 @@ class SettingsDialog(QDialog):
             self.btn_save_default.setEnabled(False)
             self.btn_reset_default.setEnabled(False)
         layout.addWidget(grp_def)
+        # 261203-15(텍스트 창 SOT §11.8, 사용자 결정 '지우기 단추는 환경설정'): 번역창 내부 번역의 문장 단위 기억
+        grp_mt = QGroupBox(tr("번역 기억"))
+        ml = QVBoxLayout(grp_mt)
+        self.lbl_mt_memory = QLabel("")
+        self.btn_mt_memory_clear = QPushButton(tr("번역 기억 지우기"))
+        self.btn_mt_memory_clear.clicked.connect(self._clear_mt_memory)
+        row = QHBoxLayout(); row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.lbl_mt_memory, 1); row.addWidget(self.btn_mt_memory_clear)
+        ml.addLayout(row)
+        ml.addWidget(_small(tr("번역창이 옮긴 문장을 남겨 두어 다시 볼 때 바로 보입니다(최대 200MB, 넘으면 오래 안 쓴 것부터 지움). "
+                               "열 때 암호를 묻는 PDF 의 번역은 남기지 않습니다.")))
+        layout.addWidget(grp_mt)
+        self._mt_keep: list = []
+        self._show_mt_memory_size()
+
+    def _show_mt_memory_size(self) -> None:
+        """파일 크기만 본다(stat) — DB 는 열지 않는다."""
+        try:
+            from viewer.study import mt_memory
+            p = mt_memory.default_path()
+            n = sum(q.stat().st_size for q in (p, p.with_name(p.name + "-wal")) if q.exists())
+        except Exception:
+            n = 0
+        self.lbl_mt_memory.setText(tr("지금 크기: {size}").format(size=mt_memory_size_text(n)))
+
+    def _clear_mt_memory(self) -> None:
+        ans = QMessageBox.question(
+            self, tr("번역 기억 지우기"),
+            tr("남겨 둔 번역을 모두 지웁니다. 되돌릴 수 없습니다 — 다음에 볼 때 다시 번역합니다.") + "\n\n" + tr("지울까요?"),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if ans != QMessageBox.StandardButton.Yes:
+            return
+        from viewer.workers import run_in_thread
+        self.btn_mt_memory_clear.setEnabled(False)
+        self.lbl_mt_memory.setText(tr("지우는 중…"))
+        w = _MtMemoryClearWorker()
+        w.done.connect(self._on_mt_memory_cleared)
+        run_in_thread(w, self._mt_keep)
+
+    def _on_mt_memory_cleared(self, size: int) -> None:
+        self.btn_mt_memory_clear.setEnabled(True)
+        self.lbl_mt_memory.setText(tr("지웠습니다 — 지금 크기: {size}").format(size=mt_memory_size_text(size)))
 
     # ── 목록·쪽 ──────────────────────────────────────────────
     def page_ids(self) -> list:

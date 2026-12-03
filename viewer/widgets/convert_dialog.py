@@ -4,7 +4,7 @@
 왼쪽 분류 목록 '문서'·'이미지'(`convert.GROUPS`, 보이는 분류가 하나면 숨김), 오른쪽 세부:
 문서 = 다 만든 문서 형식(`convert.ready_formats`), 이미지 = 형식(JPG·PNG·WebP)·화질·크기(§2.3.1, 고른 값은 `prefs` 에 기억).
 범위는 두 분류 공통 — 문서 전체 / 쪽 범위(`3-12`·`1,4,7-9`) / 고른 쪽(썸네일에서 왔을 때). 여러 파일(책갈피창 일괄)이면 문서 전체만.
-폴더 모드(261202-6, §2.5) — 대상 줄 [폴더…] 또는 `folder=` 로 열면 '폴더' 묶음(하위 폴더·건너뛰기·저장 위치)이 보이고 범위는 문서 전체만.
+폴더 모드(261202-6, §2.5) — 대상 줄 [폴더 고르기] 또는 `folder=` 로 열면 '폴더' 묶음(하위 폴더·건너뛰기·저장 위치)이 보이고 범위는 문서 전체만.
 모양은 디자인 SOT §2.24.
 """
 from __future__ import annotations
@@ -39,7 +39,7 @@ class ConvertDialog(QDialog):
         self.lbl_target.setWordWrap(True)
         row_t = QHBoxLayout()
         row_t.addWidget(self.lbl_target, 1)
-        self.btn_folder = QPushButton(tr("폴더…"))
+        self.btn_folder = QPushButton(tr("폴더 고르기"))
         self.btn_folder.setObjectName("convert_folder")
         self.btn_folder.setToolTip(tr("폴더 안 PDF 를 한 번에 변환합니다 — 하위 폴더까지."))
         self.btn_folder.clicked.connect(self._pick_folder)
@@ -188,7 +188,7 @@ class ConvertDialog(QDialog):
         row_d.addWidget(self.rb_dest_dir)
         self.ed_dest = QLineEdit(str(fp.get("dest_dir") or ""))
         self.ed_dest.setReadOnly(True)
-        self.btn_dest = QPushButton(tr("고르기…"))
+        self.btn_dest = QPushButton(tr("고르기"))
         self.btn_dest.clicked.connect(self._pick_dest)
         row_d.addWidget(self.ed_dest, 1); row_d.addWidget(self.btn_dest)
         fl2.addLayout(row_d)

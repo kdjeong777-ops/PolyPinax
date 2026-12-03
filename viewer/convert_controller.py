@@ -73,7 +73,7 @@ class ConvertMixin:
             return False
         key = dlg.format_key()
         self._prefs[_MK] = dlg.math_ocr()                   # 261202-4(단어학습 SOT §14.26): OCR 창과 한 값
-        if dlg.folder():                                    # [폴더…] 로 폴더를 골랐다(§2.5)
+        if dlg.folder():                                    # [폴더 고르기] 로 폴더를 골랐다(§2.5)
             return self._run_convert_folder(dlg.folder(), key, dlg.image_options(), dlg.folder_options(),
                                             math=dlg.math_ocr())
         sel = dlg.pages() if len(files) == 1 else None

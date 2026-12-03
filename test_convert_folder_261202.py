@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
 """261202-6: 폴더 변환 — 폴더 안 PDF 를 한 번에 (형식 변환 SOT §2.5, 틀은 응답성 SOT §4.10).
 
-사용자 지시 "변환도 폴더로 실행될 수 있게 해" · 결정: 공용 틀 하나 / 변환 창 [폴더…] + 책갈피창 폴더 줄 둘 다 /
+사용자 지시 "변환도 폴더로 실행될 수 있게 해" · 결정: 공용 틀 하나 / 변환 창 [폴더 고르기] + 책갈피창 폴더 줄 둘 다 /
 저장 위치 고르게(처음 원본 옆, 고른 폴더면 하위 구조 그대로) / 하위 폴더 포함·PDF 만·결과가 새로 있으면 건너뜀.
 `test_fixtures.pdf_tree()` 폴더를 실제 `action_convert_folder`·`action_convert`(변환 창 exec·끝 창만 가짜 응답)로:
-  A  변환 창 [폴더…] — 파일 창에 있음, 사진 창·고른 쪽 창에는 없음 · 폴더 모드(폴더 묶음 보임·범위 문서 전체만) · 고른 값 기억(`convert_folder`)
+  A  변환 창 [폴더 고르기] — 파일 창에 있음, 사진 창·고른 쪽 창에는 없음 · 폴더 모드(폴더 묶음 보임·범위 문서 전체만) · 고른 값 기억(`convert_folder`)
   B  원본 옆 — 하위 폴더 포함(넷)/뺌(둘), `~` 파일·PDF 아닌 파일·원본 백업 폴더는 변환하지 않음
   C  고른 폴더 — 하위 구조 그대로
   D  결과가 새로 있으면 건너뜀(` (2)` 없음) · 끄면 ` (2)` · 원본이 더 새로우면 다시
   E  한 파일 실패(깨진 PDF)가 일괄을 멈추지 않음 · 끝 글에 수
-  F  책갈피창 폴더 줄 `저장 ▸` '변환 (폴더)' → `action_convert_folder`, 파일 창 [폴더…] 로 고른 폴더도 같은 길
+  F  책갈피창 폴더 줄 `저장 ▸` '변환 (폴더)' → `action_convert_folder`, 파일 창 [폴더 고르기] 로 고른 폴더도 같은 길
 **수정 전 코드로 실패.**
 """
 import os, shutil, sys, tempfile, time
@@ -65,12 +65,12 @@ try:
     d1 = ConvertDialog(None, files=[one], page_count=2)
     d1.show(); app.processEvents()
     btn = getattr(d1, "btn_folder", None)
-    chk(btn is not None and btn.isVisible(), "A 파일 변환 창에 [폴더…]")
+    chk(btn is not None and btn.isVisible(), "A 파일 변환 창에 [폴더 고르기]")
     d2 = ConvertDialog(None, files=[one], page_count=1, keys=convert.PHOTO_KEYS)
     d3 = ConvertDialog(None, files=[one], page_count=2, picked_pages=[0])
     d2.show(); d3.show(); app.processEvents()
     chk(getattr(d2, "btn_folder", None) is not None and not d2.btn_folder.isVisible()
-        and not d3.btn_folder.isVisible(), "A 사진 창·고른 쪽 창에는 [폴더…] 없음")
+        and not d3.btn_folder.isVisible(), "A 사진 창·고른 쪽 창에는 [폴더 고르기] 없음")
     d2.close(); d3.close()
     if hasattr(d1, "set_folder"):
         d1.set_folder(str(TMP))
@@ -192,7 +192,7 @@ try:
     run_folder(r5)
     chk(infos and ("없습니다" in infos[-1] or "no" in infos[-1].lower()), "E PDF 가 없으면 '변환할 PDF 가 없습니다'", str(infos))
 
-    # ── F. 책갈피창 폴더 줄·파일 창 [폴더…] ──
+    # ── F. 책갈피창 폴더 줄·파일 창 [폴더 고르기] ──
     from viewer.widgets.ctx_menu import CtxMenu
     bt = mw.bookmark_tree
     menu = CtxMenu(bt)
@@ -214,7 +214,7 @@ try:
         acts[0].trigger(); spin(2)
     chk(called == [str(r2)], "F '변환 (폴더)' → action_convert_folder(그 폴더)", str(called))
     del mw.action_convert_folder
-    # 파일 창 [폴더…] 로 고른 폴더 → 같은 폴더 변환 길
+    # 파일 창 [폴더 고르기] 로 고른 폴더 → 같은 폴더 변환 길
     r6 = TMP / "r6"
     test_fixtures.small_pdf(r6 / "x.pdf", "XXX")
 
@@ -223,7 +223,7 @@ try:
         dlg.set_folder(str(r6))
     setup["fn"] = pick
     mw.action_convert(files=[one], fmt="txt"); spin(3)
-    chk((r6 / "x.txt").exists() and not (TMP / "one.txt").exists(), "F 파일 창에서 [폴더…] 로 고르면 그 폴더를 변환",
+    chk((r6 / "x.txt").exists() and not (TMP / "one.txt").exists(), "F 파일 창에서 [폴더 고르기] 로 고르면 그 폴더를 변환",
         str(rel_all(r6)))
     mw.close(); spin(2)
 finally:

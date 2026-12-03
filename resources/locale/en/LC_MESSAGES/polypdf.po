@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-03 19:08+0900\n"
+"POT-Creation-Date: 2026-12-03 19:17+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -10388,7 +10388,8 @@ msgstr "Choose photo or PDF files"
 msgid "폴더째 입력"
 msgstr "Enter a whole folder"
 
-#: viewer/widgets/bizcard_new_dialog.py viewer/widgets/settings_dialog.py
+#: viewer/widgets/bizcard_new_dialog.py viewer/widgets/convert_dialog.py
+#: viewer/widgets/settings_dialog.py
 msgid "고르기"
 msgstr "Choose"
 
@@ -12162,8 +12163,9 @@ msgid "{lbl} 내용 검색"
 msgstr "Search {lbl} content"
 
 #: viewer/widgets/convert_dialog.py viewer/widgets/ocr_batch_dialog.py
-msgid "폴더…"
-msgstr "Folder…"
+#: viewer/widgets/sign_dialogs.py
+msgid "폴더 고르기"
+msgstr "Choose Folder"
 
 #: viewer/widgets/convert_dialog.py
 msgid "폴더 안 PDF 를 한 번에 변환합니다 — 하위 폴더까지."
@@ -12200,10 +12202,6 @@ msgstr "Save next to the original"
 #: viewer/widgets/convert_dialog.py
 msgid "다른 폴더에 저장 (하위 구조 그대로)"
 msgstr "Save to another folder (keep subfolder structure)"
-
-#: viewer/widgets/convert_dialog.py
-msgid "고르기…"
-msgstr "Choose…"
 
 #: viewer/widgets/convert_dialog.py
 msgid "변환할 폴더"
@@ -16072,10 +16070,6 @@ msgstr "Back Up and Delete"
 #: viewer/widgets/sign_dialogs.py
 msgid "가져올 인증서를 고르세요. 원래 인증서 폴더는 건드리지 않고 PolyPinax 디지털 ID 로 복사합니다."
 msgstr "Choose the certificate to import. PolyPinax copies it as a digital ID without touching the original certificate folder."
-
-#: viewer/widgets/sign_dialogs.py
-msgid "폴더 고르기"
-msgstr "Choose Folder"
 
 #: viewer/widgets/sign_dialogs.py
 msgid "인증서 비밀번호"
@@ -20674,4 +20668,7 @@ msgstr "Getting Started"
 
 #~ msgid "내부 번역 · {dir}"
 #~ msgstr "Built-in translation · {dir}"
+
+#~ msgid "고르기…"
+#~ msgstr "Choose…"
 

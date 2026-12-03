@@ -591,8 +591,8 @@ class TextPanel(QWidget):
             self.widthWanted.emit()               # 261203-5(SOT §11.5 폭): 보기가 바뀌면 그 비로 다시
 
     def width_ratio(self) -> float:
-        """261203-5(SOT §11.5 폭): 본문 몫 — 나란히 0.5, 그 밖(번역만·원문만) 0.7."""
-        return 0.5 if self._side_by_side() else 0.7
+        """261203-5(SOT §11.5 폭): 본문 몫 — 나란히 0.5, 그 밖(번역만·원문만) 0.6(261203-9 — 처음 0.7)."""
+        return 0.5 if self._side_by_side() else 0.6
 
     def showEvent(self, e):
         super().showEvent(e)

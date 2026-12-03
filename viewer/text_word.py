@@ -43,13 +43,26 @@ def export_pages_to_docx(pdf_path, doc_fitz, pages, dst, styles, *,
 
     `progress(했음, 전체, 글) -> bool` 이 False 를 주면 멈추고 `(False, "")` 를 돌려준다(취소 — 파일을 쓰지 않는다)."""
     try:
-        from docx import Document
-        from docx.shared import Pt
+        from docx import Document  # noqa: F401
     except Exception as e:                       # noqa: BLE001
         return False, f"python-docx 없음: {e}"
-    from viewer import text_extract2 as tx
+    try:
+        per_page = collect_page_rows(pdf_path, doc_fitz, pages, omit_tables=omit_tables, fix_rows=fix_rows,
+                                     ocr_lookup=ocr_lookup, words_lookup=words_lookup, progress=progress)
+        if per_page is None:
+            return False, ""
+        write_docx(per_page, pages, dst, styles)
+        return True, ""
+    except Exception as e:                       # noqa: BLE001
+        return False, str(e)
 
-    out = Document()
+
+def collect_page_rows(pdf_path, doc_fitz, pages, *, omit_tables: bool = False, fix_rows=None,
+                      ocr_lookup=None, words_lookup=None, progress=None, stage=None, total=None, done0: int = 0):
+    """261203-6(SOT §7.1): 쪽마다 Word 로 낼 줄 목록 — [(쪽, 줄들)]. 취소면 None. (종전 export_pages_to_docx 안의 차례 그대로)"""
+    from viewer import text_extract2 as tx
+    stage = stage or tr(STAGE_WRITE)
+    total = total or len(pages)
     if words_lookup is not None:
         # 옆 쪽 낱말도 읽으므로(머리말 판정, 텍스트 창 SOT §3.5.2) 한 쪽을 여러 번 묻지 않게 기억한다
         _raw, _memo = words_lookup, {}
@@ -58,46 +71,49 @@ def export_pages_to_docx(pdf_path, doc_fitz, pages, dst, styles, *,
             if k not in _m:
                 _m[k] = _f(k) or ([], 0)
             return _m[k]
-    try:
-        per_page = []
-        for i, pg in enumerate(pages):
-            # 261026-2(디자인 SOT §2.7): 날 글 `p.12` 대신 `쪽 쓰기 3/10 · 원본 12쪽`
-            if progress is not None and progress(i, len(pages), step(tr(STAGE_WRITE), i + 1, len(pages), pg + 1,
-                                                                     doc_fitz.page_count)) is False:
-                return False, ""
-            ocr = ""
-            if not tx.has_text_layer(doc_fitz, pg):
-                ocr = (ocr_lookup(pg) if ocr_lookup else "") or ""
-            # 260913-6(텍스트 창 SOT §3.1·§7): 원천은 창과 같다 — 스캔 쪽은 우리 OCR
-            ws, wdpi = ((words_lookup(pg) or ([], 0)) if words_lookup else ([], 0))
-            # 261101-1(텍스트 창 SOT §3.5.2): 옆 쪽 낱말로 머리말·꼬리말을 거른다 — 창과 같게(종전에는 빠져 있었다)
-            peers = tx._peer_words(words_lookup, pg, doc_fitz.page_count) if (ws and words_lookup) else None
-            rows = tx.page_lines(doc_fitz, pdf_path, pg,
-                                 tables=("omit" if omit_tables else "lines"),
-                                 ocr_text=ocr, ocr_words=ws or None, ocr_dpi=int(wdpi or 0),
-                                 ocr_peer_words=peers or None)
-            # 260913-4(텍스트 창 SOT §5.1.3): 줄 번호가 아니라 **자리로** 얹는다(합친 줄 포함).
-            #   `fix_rows(쪽, 줄목록) -> 줄목록` — 창·본문 읽기·단어장과 같은 함수를 쓴다.
-            if fix_rows is not None:
-                try:
-                    rows = fix_rows(pg, rows)
-                except Exception:
-                    pass
-            rows = tx.as_body([dict(r) for r in rows or []])   # 261102-2(SOT §3.4·§7): 창과 같게 본문 하나
-            # 261101-1(텍스트 창 SOT §3.7.12): 쪽 끝에서 끊긴 문장은 다음 쪽 첫 줄과 잇는다 — 이어진 쪽끼리만
-            if per_page and per_page[-1][0] + 1 == pg:
-                tx.page_carry(per_page[-1][1], rows)
-            per_page.append((pg, rows))
-        for pg, rows in per_page:
-            if not rows:
-                continue
-            _write_rows(out, rows, styles)
-            if pg != pages[-1]:
-                out.add_page_break()
-        out.save(str(dst))
-        return True, ""
-    except Exception as e:                       # noqa: BLE001
-        return False, str(e)
+    per_page = []
+    for i, pg in enumerate(pages):
+        # 261026-2(디자인 SOT §2.7): 날 글 `p.12` 대신 `쪽 쓰기 3/10 · 원본 12쪽`
+        if progress is not None and progress(done0 + i, total, step(stage, i + 1, len(pages), pg + 1,
+                                                                    doc_fitz.page_count)) is False:
+            return None
+        ocr = ""
+        if not tx.has_text_layer(doc_fitz, pg):
+            ocr = (ocr_lookup(pg) if ocr_lookup else "") or ""
+        # 260913-6(텍스트 창 SOT §3.1·§7): 원천은 창과 같다 — 스캔 쪽은 우리 OCR
+        ws, wdpi = ((words_lookup(pg) or ([], 0)) if words_lookup else ([], 0))
+        # 261101-1(텍스트 창 SOT §3.5.2): 옆 쪽 낱말로 머리말·꼬리말을 거른다 — 창과 같게(종전에는 빠져 있었다)
+        peers = tx._peer_words(words_lookup, pg, doc_fitz.page_count) if (ws and words_lookup) else None
+        rows = tx.page_lines(doc_fitz, pdf_path, pg,
+                             tables=("omit" if omit_tables else "lines"),
+                             ocr_text=ocr, ocr_words=ws or None, ocr_dpi=int(wdpi or 0),
+                             ocr_peer_words=peers or None)
+        # 260913-4(텍스트 창 SOT §5.1.3): 줄 번호가 아니라 **자리로** 얹는다(합친 줄 포함).
+        #   `fix_rows(쪽, 줄목록) -> 줄목록` — 창·본문 읽기·단어장과 같은 함수를 쓴다.
+        if fix_rows is not None:
+            try:
+                rows = fix_rows(pg, rows)
+            except Exception:
+                pass
+        rows = tx.as_body([dict(r) for r in rows or []])   # 261102-2(SOT §3.4·§7): 창과 같게 본문 하나
+        # 261101-1(텍스트 창 SOT §3.7.12): 쪽 끝에서 끊긴 문장은 다음 쪽 첫 줄과 잇는다 — 이어진 쪽끼리만
+        if per_page and per_page[-1][0] + 1 == pg:
+            tx.page_carry(per_page[-1][1], rows)
+        per_page.append((pg, rows))
+    return per_page
+
+
+def write_docx(per_page, pages, dst, styles) -> None:
+    """[(쪽, 줄들)] → docx 하나(쪽 사이 쪽 나눔)."""
+    from docx import Document
+    out = Document()
+    for pg, rows in per_page:
+        if not rows:
+            continue
+        _write_rows(out, rows, styles)
+        if pg != pages[-1]:
+            out.add_page_break()
+    out.save(str(dst))
 
 
 def _write_rows(out, rows, styles) -> None:
@@ -134,6 +150,118 @@ def export_docx_job(pdf_path, pages, dst, styles, *, omit_tables: bool = False,
         return export_pages_to_docx(str(pdf_path), ps.doc, list(pages), dst, styles, omit_tables=omit_tables,
                                     fix_rows=fix, ocr_lookup=ps.ocr_text, words_lookup=ps.ocr_words,
                                     progress=progress)
+
+
+STAGE_TRANSLATE = tr_noop("번역")        # 261203-6(SOT §7.1): 진행 창 단계 이름
+
+
+def suffix_for(lang: str) -> str:
+    """파일 이름 끝 — 한국어 `_한글`, 영어 `_eng`(사용자 지시 261203-6)."""
+    return "_한글" if lang == "ko" else "_eng"
+
+
+def view_paths(base: str, orig_lang: str, want_orig: bool, want_tr: bool) -> dict:
+    """261203-6(SOT §7.1): 고른 이름(확장자·꼬리 뺀 것) → {"orig": 경로, "tr": 경로}. 꼬리가 이미 있으면 떼고 붙인다."""
+    import re
+    b = re.sub(r"(_한글|_eng)$", "", str(base), flags=re.I)
+    tr_lang = "en" if orig_lang == "ko" else "ko"
+    out = {}
+    if want_orig:
+        out["orig"] = b + suffix_for(orig_lang) + ".docx"
+    if want_tr:
+        out["tr"] = b + suffix_for(tr_lang) + ".docx"
+    return out
+
+
+def translate_page_rows(per_page, direction: str, *, progress=None, total=None, done0: int = 0, doc_pages=None):
+    """261203-6(SOT §7.1): [(쪽, 줄들)] 의 줄 글을 내부 번역(텍스트 창 SOT §11)으로 — **배경 스레드에서만**(Engine 이 메인을 막는다).
+    방향이 'auto' 면 쪽마다 그 쪽 글로 고른다. 단어장 용어는 이 스레드 전용 `DictStore()`. 취소면 None."""
+    from viewer.study import offline_mt as mt
+    terms = []
+    try:
+        from viewer.study.dict_store import DictStore
+        ds = DictStore()
+        try:
+            terms = mt.glossary_terms(ds)
+        finally:
+            try:
+                ds.close()
+            except Exception:
+                pass
+    except Exception:
+        terms = []
+    eng = mt.Engine()
+    out = []
+    n = total or len(per_page)
+    for i, (pg, rows) in enumerate(per_page):
+        if progress is not None and progress(done0 + i, n, step(tr(STAGE_TRANSLATE), i + 1, len(per_page), pg + 1,
+                                                                doc_pages)) is False:
+            return None
+        texts = [str(r.get("text", "")) for r in rows]
+        pair = direction if direction in ("en-ko", "ko-en") else (mt.detect_pair(texts) or "en-ko")
+        new_rows = []
+        for r, t in zip(rows, texts):
+            r2 = dict(r)
+            r2["text"] = eng.translate_text(t, pair, terms) if mt.needs_translation(t, pair) else t
+            new_rows.append(r2)
+        out.append((pg, new_rows))
+    eng.unload()
+    return out
+
+
+def export_docx_views_job(pdf_path, pages, styles, *, paths: dict, direction: str = "auto", omit_tables: bool = False,
+                          fixes=None, forced_pages=(), progress=None) -> tuple:
+    """261203-6(SOT §7.1): 지금 보기대로 원문·번역 docx — `paths` = {"orig": 경로?, "tr": 경로?}. 배경 스레드에서.
+    반환 (성공, 글, [쓴 경로]). 취소면 (False, "", []) — **아무 파일도 쓰지 않는다**(둘 다 만든 뒤 쓴다)."""
+    from viewer.convert.source import PageSource
+    import os
+    import tempfile
+    want_tr = "tr" in paths
+    with PageSource(pdf_path, fixes=fixes, forced_pages=forced_pages) as ps:
+        fix = (lambda pg, rows: ps.fix_rows(pg, rows)) if fixes is not None else None
+        n_all = len(pages) * (2 if want_tr else 1)
+        try:
+            per_page = collect_page_rows(str(pdf_path), ps.doc, list(pages), omit_tables=omit_tables, fix_rows=fix,
+                                         ocr_lookup=ps.ocr_text, words_lookup=ps.ocr_words, progress=progress,
+                                         total=n_all)
+        except Exception as e:                   # noqa: BLE001
+            return False, str(e), []
+        doc_pages = ps.doc.page_count
+    if per_page is None:
+        return False, "", []
+    tr_pages = None
+    if want_tr:
+        try:
+            tr_pages = translate_page_rows(per_page, direction, progress=progress, total=n_all, done0=len(pages),
+                                           doc_pages=doc_pages)
+        except FileNotFoundError:
+            return False, tr("번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요"), []
+        except Exception as e:                   # noqa: BLE001
+            return False, str(e), []
+        if tr_pages is None:
+            return False, "", []
+    # 둘 다 임시 파일로 만든 뒤 제자리로 — 하나만 남지 않게
+    made, tmps = [], []
+    try:
+        for key, data in (("orig", per_page), ("tr", tr_pages)):
+            if key not in paths or data is None:
+                continue
+            dst = paths[key]
+            fd, tmp = tempfile.mkstemp(suffix=".docx", dir=os.path.dirname(dst) or None)
+            os.close(fd)
+            tmps.append((tmp, dst))
+            write_docx(data, list(pages), tmp, styles)
+        for tmp, dst in tmps:
+            os.replace(tmp, dst)
+            made.append(dst)
+        return True, "", made
+    except Exception as e:                       # noqa: BLE001
+        for tmp, _d in tmps:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        return False, str(e), made
 
 
 def snapshot_fixes():

@@ -1886,6 +1886,7 @@ class _SignBand(QFrame):
 class MainView(QWidget):
     """1:1 직접 렌더링 메인 뷰어 (v1.4.2)."""
     pageChanged = pyqtSignal(int)
+    documentClosed = pyqtSignal()                # 261203-7(텍스트 창 SOT §2.3): 문서를 놓아 빈 화면이 됐다(close_document)
     matchPositionChanged = pyqtSignal(int, int)
     wordHovered = pyqtSignal(str)                # 260603: 단어장 단어 위 마우스 호버
     wordClicked = pyqtSignal(str)                # 261107-39: 단어장 단어를 눌렀다(뷰 clickWord 재방출)
@@ -2413,6 +2414,7 @@ class MainView(QWidget):
         self.spin_page.setMaximum(1)
         self.lbl_page_total.setText("/ 0")
         self._update_empty_label()
+        self.documentClosed.emit()           # 261203-7(텍스트 창 SOT §2.3): 앱이 오른쪽 창(텍스트·번역·단어장)을 비운다
 
     def load_image(self, file_path):
         if self._doc is not None:

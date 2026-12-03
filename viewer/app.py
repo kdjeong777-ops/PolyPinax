@@ -1610,6 +1610,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         mv.wordClicked.connect(                                      # 261107-39(단어장 SOT §11.5)
             lambda lemma, i=idx: (i == self._active_pane)
             and self._on_main_word_clicked(lemma))
+        mv.documentClosed.connect(                                   # 261203-7(텍스트 창 SOT §2.3): 활성 창이 비면 오른쪽 창도
+            lambda i=idx: (i == self._active_pane) and self._clear_doc_panes())
         mv.pageClicked.connect(                                      # 261203-3(텍스트 창 SOT §11.6): 누른 줄 = 현재 위치
             lambda x, y, i=idx: (i == self._active_pane) and self._on_main_click_text_line(x, y))
         mv.pageClicked.connect(
@@ -3730,6 +3732,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._released_state = None
         _old, page, pane = (tuple(rel) + (None,))[:3]
         target = new if new else None        # 삭제면 None
+        if target is None:
+            self._clear_doc_panes()          # 261203-7(텍스트 창 SOT §2.3·책갈피창·저장 SOT §4.7.14): 지웠다 — 오른쪽 창도 비운다
         try:
             if target and Path(target).exists():
                 if (pane is not None and getattr(self, "_split_on", False)
@@ -4330,6 +4334,26 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             pass
         if _where(self.main_view) == before:
             tp.cancel_page_step()
+
+    def _clear_doc_panes(self):
+        """261203-7(텍스트 창 SOT §2.3, 단어장 SOT §11.6, 사용자 지시): 본문에 문서가 없다 — 오른쪽 창(텍스트·번역·명함 메모·단어장)을 비운다.
+        늦게 오는 결과는 막는다: 텍스트 줄은 요청 표를 올리고, 번역은 빈 줄로 새 세대, 단어장은 `_study_pdf` 를 비운다."""
+        self._text_token = getattr(self, "_text_token", 0) + 1
+        tp = getattr(self, "text_panel", None)
+        if tp is not None:
+            try:
+                tp.set_card(None)
+                tp.set_page("", 0, [], tr("PDF 를 먼저 여세요."))
+            except Exception:
+                pass
+        self._study_pdf = None
+        sp = getattr(self, "study_panel", None)
+        if sp is not None:
+            try:
+                sp.set_page_words(0, [])
+                sp.set_status("")
+            except Exception:
+                pass
 
     def _text_panel_shown(self):
         """텍스트 창이 지금 보이는가(오른쪽 창이 열려 있고 텍스트 탭) — 아니면 None."""
@@ -4986,35 +5010,67 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 return
         if not pages:
             return
+        # 261203-6(텍스트 창 SOT §7.1, 사용자 지시): 지금 보이는 글 — 원문만·번역만·나란히(둘 다), 이름 끝 _한글/_eng
+        from viewer.text_word import export_docx_views_job, snapshot_fixes, view_paths, suffix_for
+        from viewer.study import offline_mt as _mt
+        tp = self.text_panel
+        on = tp.translate_enabled()
+        want_tr = on
+        want_orig = (not on) or tp.translate_mode() == "side"
+        direction = tp.translate_direction()
+        if want_tr and not (_mt.engine_importable() and all(_mt.model_ready(p) for p in _mt.PAIRS)):
+            ans = QMessageBox.question(
+                self, tr("Word 로 저장"),
+                tr("번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요") + "\n\n" + tr("원문만 저장할까요?"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.Yes)
+            if ans != QMessageBox.StandardButton.Yes:
+                return
+            want_tr, want_orig = False, True
+        if direction in ("en-ko", "ko-en"):
+            pair = direction
+        else:
+            pair = _mt.detect_pair([r.get("text", "") for r in tp.rows()]) or "en-ko"
+        orig_lang = "ko" if pair == "ko-en" else "en"
+        first_lang = orig_lang if want_orig else ("en" if orig_lang == "ko" else "ko")
         from PyQt6.QtWidgets import QFileDialog
         dst, _ = QFileDialog.getSaveFileName(
-            self, tr("Word 로 저장"), str(Path(cur).with_suffix("")) + ".docx",
+            self, tr("Word 로 저장"), str(Path(cur).with_suffix("")) + suffix_for(first_lang) + ".docx",
             tr("Word 문서 (*.docx)"))
         if not dst:
             return
+        base = str(Path(dst).with_suffix("")) if dst.lower().endswith(".docx") else str(dst)
+        paths = view_paths(base, orig_lang, want_orig, want_tr)
+        others = [p for p in paths.values() if os.path.normcase(p) != os.path.normcase(dst) and os.path.exists(p)]
+        if others:
+            ans = QMessageBox.question(
+                self, tr("Word 로 저장"),
+                tr("이미 있는 파일을 덮어씁니다:\n{names}").format(names="\n".join(Path(p).name for p in others)),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+            if ans != QMessageBox.StandardButton.Yes:
+                return
         # 261014-5(텍스트 창 SOT §7, 응답성 SOT §4): 배경 스레드 + 진행창(취소) — 종전에는 메인이 바쁨 커서로 멈춰 있었다.
-        from viewer.text_word import export_docx_job, snapshot_fixes
         from viewer.twoup import MergeCancelled
-        tp = self.text_panel
         styles, omit = tp.styles(), tp.omit_tables()
         fixes = snapshot_fixes()
         forced = {int(p) for (f, p) in (getattr(self, "_text_force_ocr", None) or set()) if str(f) == str(cur)}
         out = {}
 
         def _job(progress):
-            ok_, msg_ = export_docx_job(cur, pages, dst, styles, omit_tables=omit, fixes=fixes,
-                                        forced_pages=forced, progress=progress)
+            ok_, msg_, made_ = export_docx_views_job(cur, pages, styles, paths=paths, direction=direction,
+                                                     omit_tables=omit, fixes=fixes, forced_pages=forced,
+                                                     progress=progress)
             if not ok_ and not msg_:
                 raise MergeCancelled()
-            out["r"] = (ok_, msg_)
-            progress(len(pages), len(pages), tr("완료"))
+            out["r"] = (ok_, msg_, made_)
+            progress(1, 1, tr("완료"))
         res = self._run_merge_job(_job, tr("Word 로 저장"), counts=False)   # 글이 'k/n' 을 말한다(디자인 SOT §2.7, 261026-2)
         if res.get("cancelled"):
             self.status.showMessage(tr("Word 저장을 취소했습니다."), 4000)
             return
-        ok, msg = out.get("r") or (False, res.get("err") or tr("알 수 없는 오류"))
+        ok, msg, made = out.get("r") or (False, res.get("err") or tr("알 수 없는 오류"), [])
         if ok:
-            self.status.showMessage(tr('Word 저장: {name} ({n}쪽)').format(name=Path(dst).name, n=len(pages)), 6000)
+            self.status.showMessage(tr('Word 저장: {name} ({n}쪽)').format(
+                name=" · ".join(Path(p).name for p in made), n=len(pages)), 8000)
         else:
             QMessageBox.warning(self, tr("Word 저장"), tr('실패: {msg}').format(msg=msg))
 
@@ -7584,14 +7640,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         try:
             if not keep_panes:
                 # 메인 뷰어 — 260606-8: 두 창 모두 비움
+                # 261203-7(텍스트 창 SOT §2.3): 손으로 닫지 않고 `close_document` 한 길로 — 빈 화면 안내·`documentClosed`
+                #   (→ 오른쪽 창 비우기)가 함께 온다. 종전에는 문서만 닫아 텍스트 창·단어장에 앞 폴더 글이 남았다.
                 for mv in self._mv:
-                    if mv._doc is not None:
-                        mv._doc.close()
-                        mv._doc = None
-                    mv.scene.clear()
-                    mv._page_item = None
-                    mv.spin_page.setMaximum(1)
-                    mv.lbl_page_total.setText("/ 0")
+                    mv.close_document()
                 # 페이지 썸네일 — 260616-21: 리스트만 비우면 '동일 파일' 가드로 재채움이 안 됨 → 상태도 초기화.
                 self.page_thumbs.clear_document()      # 260901: 초기화 로직 일원화
                 self._current_main = None

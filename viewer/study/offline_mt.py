@@ -208,6 +208,90 @@ def restore(out: str, slots: dict, pair: str) -> str | None:
     return s
 
 
+# ── 261203-10(텍스트 창 SOT §11.1 '모르는 글자·수식'·'그림·표 번호') ──
+SYM_TAG = "ZQY"                  # 모르는 글자 낱말의 자리표시 — 용어(ZQX…)와 다른 이름
+UNK_OUT = "⁇"               # sentencepiece 가 <unk> 를 옮기는 글자 ⁇
+_WORD3 = re.compile(r"[A-Za-z]{3,}")
+# 내장 용어(단어장보다 낮은 순위) — 번호가 붙은 그림·표·식. (원문 정규식, 영→한 바꿀 말, 한→영 바꿀 말)
+BUILTIN_EN_KO = ((re.compile(r"\b(?:Figure|Fig\.)\s*(\d+[a-z]?)", re.I), "그림 {0}"),
+                 (re.compile(r"\bTable\s*(\d+[a-z]?)", re.I), "표 {0}"),
+                 (re.compile(r"\b(?:Equation|Eq\.)\s*\(?(\d+[a-z]?)\)?", re.I), "식 {0}"))
+BUILTIN_KO_EN = ((re.compile(r"그림\s*(\d+[a-z]?)"), "Figure {0}"),
+                 (re.compile(r"(?<![가-힣])표\s*(\d+[a-z]?)"), "Table {0}"),
+                 (re.compile(r"(?<![가-힣])식\s*\(?(\d+[a-z]?)\)?"), "Eq. {0}"))
+
+
+def is_formula(text: str, pair: str) -> bool:
+    """글 낱말이 없는 수식 줄인가 — 영→한에서 3글자 넘는 라틴 낱말이 없으면(`Δh(t) = h1 − h0`). 번역하지 않고 그대로."""
+    if pair != "en-ko":
+        return False
+    return not _WORD3.search(str(text or ""))
+
+
+def protect_builtin(text: str, pair: str, start: int) -> tuple[str, dict]:
+    """그림·표·식 번호를 자리표시로(용어 자리표시 뒤 번호부터). → (글, {자리표시: 바꿀 말})."""
+    slots: dict = {}
+    s = str(text or "")
+    rules = BUILTIN_EN_KO if pair == "en-ko" else BUILTIN_KO_EN
+    for rx, fmt in rules:
+        def _sub(m, fmt=fmt):
+            tag = TAG + chr(65 + start + len(slots))
+            slots[tag] = fmt.format(m.group(1))
+            return tag
+        if start + len(slots) >= 26:
+            break
+        s = rx.sub(_sub, s)
+    return s, slots
+
+
+def protect_symbols(text: str, unknown) -> tuple[str, dict]:
+    """모델이 모르는 글자(`unknown(ch)` 가 참)가 든 띄어쓰기 낱말을 통째로 `ZQYA…` 로 → (글, {자리표시: 원래 낱말})."""
+    slots: dict = {}
+    out = []
+    for tok in re.split(r"(\s+)", str(text or "")):
+        if tok and not tok.isspace() and any(unknown(c) for c in tok) and len(slots) < 26:
+            # 앞뒤 문장부호는 밖에 둔다 — `Δh(t).` 의 마침표까지 감추면 문장 끝을 잃어 번역이 무너졌다(실측)
+            m = re.match(r"^([\"'“‘(\[]*)(.*?)([.,;:!?\"'”’]*)$", tok)
+            lead, core, trail = (m.group(1), m.group(2), m.group(3)) if m else ("", tok, "")
+            if not core or not any(unknown(c) for c in core):
+                out.append(tok)
+                continue
+            tag = SYM_TAG + chr(65 + len(slots))
+            slots[tag] = core
+            out.append(lead + tag + trail)
+        else:
+            out.append(tok)
+    return "".join(out), slots
+
+
+def restore_symbols(out: str, slots: dict) -> str | None:
+    """`ZQY…` 를 원래 낱말로. 하나라도 사라졌으면 None."""
+    if not slots:
+        return out
+    for tag in slots:
+        if tag not in out:
+            return None
+    s = out
+    for tag in sorted(slots, reverse=True):
+        s = s.replace(tag, slots[tag])
+    if SYM_TAG.lower() in s.lower():
+        return None
+    return s
+
+
+def fix_unknown(out: str, src_words: list) -> str:
+    """남은 `⁇` — 원문의 모르는 글자 낱말과 개수가 같으면 차례대로 그 낱말로, 아니면 지운다(자리표시가 사라졌을 때의 물러설 길)."""
+    if UNK_OUT not in out:
+        return out
+    parts = out.split(UNK_OUT)
+    if len(parts) - 1 == len(src_words):
+        buf = parts[0]
+        for w, p in zip(src_words, parts[1:]):
+            buf += w + p
+        return re.sub(r"\s{2,}", " ", buf).strip()
+    return re.sub(r"\s{2,}", " ", out.replace(UNK_OUT, "")).strip()
+
+
 def apply_terms(out: str, found, rendered: dict, pair: str) -> str:
     """번역 `out` 에서 모델이 그 용어를 옮긴 꼴(`rendered[원문 용어]` — 용어만 따로 번역한 것)을 찾아 사전의 말로 바꾼다.
     찾지 못하면 그대로 둔다 — 문장을 깨뜨리지 않는다(261202-1 실측: `[n]` 자리표시는 문장 첫머리에서 엉뚱한 글을 낳았다)."""
@@ -364,22 +448,64 @@ class Engine:
                               for c in text.split(" | "))
         if not needs_translation(text, pair):
             return text
+        if is_formula(text, pair):
+            return text                                  # 261203-10: 수식 줄은 그대로(SOT §11.1)
         sents = []
         for s in split_sentences(text):
             sents.extend(self._pieces(pair, s))
-        found = [terms_in(s, terms, pair) for s in sents]
-        prot = [protect(s, f, pair) for s, f in zip(sents, found)]
-        got = self._cached(pair, [p for p, _sl in prot])  # 기억에 있으면 바로
-        outs: list = [restore(o, sl, pair) for o, (_p, sl) in zip(got, prot)]
-        bad = [i for i, o in enumerate(outs) if o is None]
+        unknown = self._unknown_fn(pair)
+        outs: list = [None] * len(sents)
+        idx, srcs, slot_list, sym_words = [], [], [], []
+        for i, s in enumerate(sents):
+            if is_formula(s, pair):
+                outs[i] = s
+                continue
+            found = terms_in(s, terms, pair)
+            p, sl = protect(s, found, pair)                         # 단어장 용어(ZQXA…)
+            p, sl_b = protect_builtin(p, pair, len(sl))             # 내장 그림·표·식 번호(ZQX 다음 글자)
+            p, sl_s = protect_symbols(p, unknown)                   # 모르는 글자 낱말(ZQYA…)
+            idx.append(i); srcs.append(p); slot_list.append((found, {**sl, **sl_b}, sl_s))
+            sym_words.append(list(sl_s.values()) or [w for w in s.split() if any(unknown(c) for c in w)])
+        got = self._cached(pair, srcs)                              # 기억에 있으면 바로
+        bad = []
+        for k, (i, o) in enumerate(zip(idx, got)):
+            found, sl, sl_s = slot_list[k]
+            r = restore_symbols(o, sl_s)
+            r = restore(r, sl, pair) if r is not None else None
+            if r is None:
+                bad.append(k)
+            else:
+                outs[i] = fix_unknown(r, sym_words[k])
         if bad:
-            # 자리표시가 사라진 문장 — 용어 없이 옮기고, 모델이 그 용어를 옮긴 꼴(후보 몇 개)을 찾아 바꾼다
-            plain = self._cached(pair, [sents[i] for i in bad])
-            words = sorted({src for i in bad for src, _d in found[i]})
+            # 자리표시가 사라진 문장 — 용어 없이 옮기고, 모델이 그 용어를 옮긴 꼴(후보 몇 개)을 찾아 바꾼다.
+            #   모르는 글자는 남은 ⁇ 를 원문 낱말로 되돌린다(261203-10)
+            plain = self._cached(pair, [sents[idx[k]] for k in bad])
+            words = sorted({src for k in bad for src, _d in slot_list[k][0]})
             rendered = dict(zip(words, self._cached(pair, words, TERM_NBEST))) if words else {}
-            for i, o in zip(bad, plain):
-                outs[i] = apply_terms(o, found[i], rendered, pair)
+            for k, o in zip(bad, plain):
+                outs[idx[k]] = fix_unknown(apply_terms(o, slot_list[k][0], rendered, pair), sym_words[k])
         return " ".join(o for o in outs if o)
+
+    def _unknown_fn(self, pair: str):
+        """261203-10: 이 방향 모델이 모르는 글자인가 — ASCII·한글이 아니고 원문·번역 sentencepiece 어느 쪽이든 낱 조각이 없는 것."""
+        _tr, sp_s, sp_t, _eos = self._load(pair)
+        memo: dict = {}
+
+        def unknown(c: str) -> bool:
+            if c in memo:
+                return memo[c]
+            o = ord(c)
+            if o < 128 or 0xAC00 <= o <= 0xD7A3 or c.isspace():
+                memo[c] = False
+                return False
+            r = False
+            for sp in (sp_s, sp_t):
+                if sp.unk_id() in sp.encode("a" + c + "a"):     # 그 글자를 나눌 조각이 없다 → <unk>
+                    r = True
+                    break
+            memo[c] = r
+            return r
+        return unknown
 
     def _cached(self, pair: str, texts: list[str], nbest: int = 1) -> list:
         """기억(방향·글·후보 수 → 번역)을 거쳐 번역 — 없는 것만 한 묶음으로 모델에."""

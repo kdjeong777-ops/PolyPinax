@@ -174,7 +174,7 @@ class TranslatePane(QWidget):
         self.view.setReadOnly(True)
         self.view.setAcceptRichText(False)
         self.view.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
-        self.view.setToolTip(tr("내부 번역(오프라인) — 기계 번역이라 틀릴 수 있습니다"))
+        # 261203-8(텍스트 창 SOT §11.1 품질, 사용자 지시 '내부번역~는 안보이게'): 본문 위 풍선 도움말은 글을 가려 두지 않는다
         self.view.viewport().installEventFilter(self)       # 261203-3: 줄 누름 → 현재 위치
         # 261203-5(§11.6): 다시 배치되면(폭·글꼴) 화면 줄 수가 바뀐다 — 현재 줄 바탕을 다시(끌어가지 않고)
         self.view.document().documentLayout().documentSizeChanged.connect(

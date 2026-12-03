@@ -66,7 +66,8 @@ try:
 
     threads, beats = [], []
     import viewer.text_word as tw
-    real = tw.export_pages_to_docx
+    # 261203-6(텍스트 창 SOT §7.1): Word 저장은 보기에 맞춘 `export_docx_views_job` → 쪽 줄 뽑기 `collect_page_rows` 를 지난다
+    real = tw.collect_page_rows
 
     import inspect as _insp
     _has_prog = "progress" in _insp.signature(real).parameters   # 수정 전 코드에도 같은 조건으로 돌게
@@ -83,13 +84,13 @@ try:
             return prog(i, n, lbl) if prog else True
         k["progress"] = slow
         return real(*a, **k)
-    tw.export_pages_to_docx = spy
+    tw.collect_page_rows = spy
     hb = QTimer(); hb.timeout.connect(lambda: beats.append(time.monotonic())); hb.start(20)
     spin(5)                                           # 저장 **전** 박동을 쌓는다 — 없으면 메인이 선 구간이 틈으로 안 잡힌다
 
-    dst = root / "out.docx"
-    QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (str(dst), ""))
-    mw.text_panel  # 존재 확인
+    QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (str(root / "out.docx"), ""))
+    mw.text_panel.set_translate_enabled(False)      # 261203-6: 원문만 보기 → 원문 파일 하나(이름 끝 _eng — 영어 글)
+    dst = root / "out_eng.docx"
     mw._on_text_export_word("all"); spin(5)
     hb.stop()
     chk(threads and threads[0] is False, "A 쪽 추출이 메인이 아닌 스레드에서 돈다", str(threads))
@@ -104,17 +105,17 @@ try:
         f"beats={len(beats)} maxgap={max(gaps or [0]):.2f}")
 
     # ── C. 취소 ──────────────────────────────────────────────────
-    dst2 = root / "cancel.docx"
-    QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (str(dst2), ""))
+    dst2 = root / "cancel_eng.docx"
+    QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (str(root / "cancel.docx"), ""))
 
     def spy_cancel(*a, **k):
         k["progress"] = lambda i, n, lbl: False       # 진행창 [취소] 와 같은 결과
         return real(*a, **k)
-    tw.export_pages_to_docx = spy_cancel
+    tw.collect_page_rows = spy_cancel
     mw._on_text_export_word("all"); spin(5)
     chk(not dst2.exists(), "C 취소하면 파일을 쓰지 않는다")
     chk("취소" in mw.status.currentMessage(), "C 취소를 상태줄에 알린다", mw.status.currentMessage())
-    tw.export_pages_to_docx = real
+    tw.collect_page_rows = real
 finally:
     try:
         from viewer.text_fix_store import store as _s

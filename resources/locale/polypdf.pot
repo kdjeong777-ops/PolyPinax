@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-03 19:17+0900\n"
+"POT-Creation-Date: 2026-12-03 19:42+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -499,8 +499,9 @@ msgstr ""
 msgid "전자서명"
 msgstr ""
 
-#: viewer/app.py viewer/study_controller.py viewer/widgets/bookmark_tree.py
-#: viewer/widgets/text_panel.py viewer/widgets/translate_files_dialog.py
+#: viewer/app.py viewer/study_controller.py viewer/text_word.py
+#: viewer/widgets/bookmark_tree.py viewer/widgets/text_panel.py
+#: viewer/widgets/translate_files_dialog.py
 msgid "번역"
 msgstr ""
 
@@ -2041,6 +2042,10 @@ msgstr ""
 msgid "쪽 범위"
 msgstr ""
 
+#: viewer/app.py
+msgid "원문만 저장할까요?"
+msgstr ""
+
 #: viewer/app.py viewer/edit_controller.py viewer/toc_page_flow.py
 msgid "알 수 없는 오류"
 msgstr ""
@@ -2715,6 +2720,17 @@ msgstr ""
 #: viewer/app.py
 #, python-brace-format
 msgid "저장한 파일: {name}"
+msgstr ""
+
+#: viewer/app.py viewer/text_word.py viewer/widgets/translate_pane.py
+msgid "번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요"
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
+msgid ""
+"이미 있는 파일을 덮어씁니다:\n"
+"{names}"
 msgstr ""
 
 #: viewer/app.py
@@ -17773,19 +17789,11 @@ msgid "한국어 → 영어"
 msgstr ""
 
 #: viewer/widgets/translate_pane.py
-msgid "내부 번역(오프라인) — 기계 번역이라 틀릴 수 있습니다"
-msgstr ""
-
-#: viewer/widgets/translate_pane.py
 msgid "번역 모델을 싣는 중…"
 msgstr ""
 
 #: viewer/widgets/translate_pane.py
 msgid "번역 엔진이 없습니다 — 다시 설치해 주세요"
-msgstr ""
-
-#: viewer/widgets/translate_pane.py
-msgid "번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요"
 msgstr ""
 
 #: viewer/widgets/translate_pane.py

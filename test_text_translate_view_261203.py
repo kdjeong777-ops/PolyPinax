@@ -203,6 +203,71 @@ try:
         wheel(-120); pump(30)
     chk(sb.value() > sb.minimum() and tp._page == start + 1, "E 쉰 뒤 새 흐름은 새 쪽 안을 스크롤한다",
         str((sb.value(), tp._page)))
+
+    # ── F 번역만 보기 — 번역창 휠로 쪽 넘김(261203-4) ──
+    from viewer.study import offline_mt as _mt
+    from viewer.widgets import translate_pane as _tpm
+    if not (_mt.engine_importable() and all(_mt.model_ready(p) for p in _mt.PAIRS)):
+        print("SKIP - F 번역만 보기 휠 — 번역 모델(public\\mt)·엔진이 없다")
+    else:
+        pick_menu(tp.btn_tr, "번역만")
+        psb = pane.view.verticalScrollBar()
+
+        def filled(timeout=60.0):
+            t0 = time.perf_counter()
+            while time.perf_counter() - t0 < timeout:
+                pump(30)
+                if pane._out and all(o != _tpm.PENDING for o in pane._out):
+                    pump(80)
+                    return True
+            return False
+
+        def pwheel(dy):
+            vp = pane.view.viewport()
+            c = QPointF(vp.rect().center())
+            ev = QWheelEvent(c, QPointF(vp.mapToGlobal(c.toPoint())), QPoint(0, 0), QPoint(0, dy),
+                             Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False)
+            QApplication.sendEvent(vp, ev)
+            app.processEvents()
+
+        chk(tp._translation_only() and not te.isVisible() and filled(), "F 준비 — 번역만 보기, 번역이 다 채워졌다")
+        chk(psb.maximum() > psb.minimum() + 50, "F 준비 — 번역창에 스크롤할 자리", str((psb.minimum(), psb.maximum())))
+        start = tp._page
+        psb.setValue(psb.maximum()); pump(350)
+        t0 = time.perf_counter()
+        arrived = False
+        while time.perf_counter() - t0 < 4.0:        # 한 흐름 — 넘김 + 새 쪽이 온 뒤에도 남은 휠
+            pwheel(-120)
+            pump(30)
+            if tp._page == start + 1 and tp._rows:
+                arrived = True
+            if arrived and time.perf_counter() - t0 > 1.5:
+                break
+        chk(arrived and mv.current_page() == start + 1, "F 번역창 끝에서 쉰 뒤 굴리면 다음 쪽(본문도)", str((tp._page, mv.current_page())))
+        chk(psb.value() <= psb.minimum() and tp.current_line() == 0,
+            "F 넘긴 흐름의 남은 휠은 버린다 — 번역창은 새 쪽 맨 위·첫 줄", str((psb.value(), tp.current_line())))
+        filled()
+        pump(350)
+        for _ in range(3):
+            pwheel(-120); pump(30)
+        chk(psb.value() > psb.minimum() and tp._page == start + 1, "F 쉰 뒤 새 흐름은 번역창 안을 스크롤한다",
+            str((psb.value(), tp._page)))
+        psb.setValue(psb.minimum()); pump(350)
+        pwheel(+120)
+        t0 = time.perf_counter()
+        while tp._page != start and time.perf_counter() - t0 < 10:
+            pump(30)
+        chk(tp._page == start, "F 번역창 맨 위에서 쉰 뒤 위로 — 앞 쪽", str(tp._page))
+        chk(filled() and psb.value() >= psb.maximum() and tp.current_line() == len(tp._rows) - 1,
+            "F 앞 쪽은 번역이 다 채워진 뒤에도 번역창 끝·끝 줄", str((psb.value(), psb.maximum(), tp.current_line())))
+        pick_menu(tp.btn_tr, "나란히 (원문 + 번역)")
+        vb = psb.value()
+        psb.setValue(psb.maximum()); pump(350)
+        pg = tp._page
+        for _ in range(8):
+            pwheel(-120); pump(30)
+        pump(300)
+        chk(tp._page == pg, "F 나란히 보기의 번역창 휠은 쪽을 넘기지 않는다(스크롤만)", str((pg, tp._page)))
     tp.tr_pane.shutdown()
 finally:
     shutil.rmtree(root, ignore_errors=True)

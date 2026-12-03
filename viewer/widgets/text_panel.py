@@ -387,6 +387,7 @@ class TextPanel(QWidget):
         self.split.addWidget(self.edit)
         self.tr_pane = TranslatePane(self)
         self.tr_pane.lineClicked.connect(self.select_line)        # 261203-3(SOT §11.6): 번역 줄을 누르면 그 줄이 현재 위치
+        self.tr_pane.view.viewport().installEventFilter(self)     # 261203-4(SOT §11.5): 번역만 보기 — 번역창 휠도 쪽 넘김
         self.split.addWidget(self.tr_pane)
         self.tr_pane.setVisible(False)
         self.split.setStretchFactor(0, 1)
@@ -531,6 +532,31 @@ class TextPanel(QWidget):
             self._tr_sync()
             self.tr_pane.set_current(self.current_line())
 
+    def _translation_only(self) -> bool:
+        return self.btn_tr.isChecked() and self._tr_mode == "only"
+
+    def eventFilter(self, obj, ev):
+        """261203-4(SOT §11.5, 사용자 지시 '번역만 보기에서도 휠로 쪽 넘김 되게 해'): 번역만 보기에서 번역창의 휠 —
+        원문 칸과 같은 판정(§4.1)을 번역창 스크롤 막대로. 나란히 보기에서는 손대지 않는다(번역창은 스크롤만)."""
+        from PyQt6.QtCore import QEvent
+        try:
+            vp = self.tr_pane.view.viewport()
+        except RuntimeError:
+            return False
+        if obj is vp and ev.type() == QEvent.Type.Wheel and self._translation_only() \
+                and not (ev.modifiers() & Qt.KeyboardModifier.ControlModifier):
+            self.tr_pane.release_land()                       # 사용자가 굴렸다 — 끝에 붙어 있기를 그만
+            if self._wheel_swallow(ev):
+                ev.accept()
+                return True
+            view = self.tr_pane.view
+            sb = view.verticalScrollBar()
+            before = sb.value()
+            view.wheelEvent(ev)                               # 편집기 기본 스크롤 그대로
+            self._wheel_flow(ev, sb.value() - before, sb)
+            return True
+        return super().eventFilter(obj, ev)
+
     def _apply_tr_view(self):
         """261203-3(SOT §11.5): 꺼짐 = 원문만 · 켜짐 + side = 나란히 · 켜짐 + only = 번역만(원문 칸 숨김)."""
         on = self.btn_tr.isChecked()
@@ -592,7 +618,7 @@ class TextPanel(QWidget):
         self._tw_last = now                       # 흐름이 이어지는 동안은 계속 버린다
         return True
 
-    def _wheel_flow(self, e, moved_px: int) -> None:
+    def _wheel_flow(self, e, moved_px: int, sb=None) -> None:
         """편집기가 휠로 스크롤한 **뒤** 부른다. 끝(첫) 줄에 닿게 한 흐름은 넘기지 않고, `EDGE_IDLE_MS` 쉰 뒤
         **새 흐름**이 끝 쪽으로 한 칸(`EDGE_PUSH`) 쌓이면 넘긴다. 한 흐름에 한 쪽."""
         from viewer.wheel_latch import wheel_dy
@@ -621,7 +647,8 @@ class TextPanel(QWidget):
             return
         if self._tw_spent or d in self._tw_moved:
             return
-        sb = self.edit.verticalScrollBar()
+        if sb is None:
+            sb = self.edit.verticalScrollBar()    # 261203-4: 번역만 보기에서는 번역창 막대를 넘겨 준다
         if not (sb.value() >= sb.maximum() if d > 0 else sb.value() <= sb.minimum()):
             return
         if self._tw_armed != d:
@@ -712,6 +739,8 @@ class TextPanel(QWidget):
             finally:
                 self._loading = False
         self._paint_current()
+        if moved_page and self.btn_tr.isChecked():
+            self.tr_pane.land(kind)                       # 261203-4(SOT §11.5): 번역창도 새 쪽 맨 위·끝에서
 
     # ---------------- 261203-3(SOT §11.6): 현재 위치 ----------------
     def _row_rects(self, i: int) -> list:

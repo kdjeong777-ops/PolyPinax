@@ -163,6 +163,7 @@ class TranslatePane(QWidget):
         self.view.setToolTip(tr("내부 번역(오프라인) — 기계 번역이라 틀릴 수 있습니다"))
         self.view.viewport().installEventFilter(self)       # 261203-3: 줄 누름 → 현재 위치
         self._press = None
+        self._land = None                                     # 261203-4: 'end' 이면 채워지는 동안 끝에 붙어 있다
         v.addWidget(self.view, 1)
 
         self._start = QTimer(self)
@@ -252,6 +253,7 @@ class TranslatePane(QWidget):
             t = ev.type()
             if t == QEvent.Type.MouseButtonPress and ev.button() == _Qt.MouseButton.LeftButton:
                 self._press = ev.position().toPoint()
+                self.release_land()
             elif t == QEvent.Type.MouseButtonRelease and ev.button() == _Qt.MouseButton.LeftButton \
                     and self._press is not None:
                 p0, self._press = self._press, None
@@ -373,7 +375,8 @@ class TranslatePane(QWidget):
                     c.select(QTextCursor.SelectionType.BlockUnderCursor)
                     c.mergeCharFormat(gray)
         sb.setValue(keep)
-        self._paint_current()
+        self._paint_current(reveal=False)
+        self._hold_land()
 
     def _set_block(self, i: int, text: str):
         doc = self.view.document()
@@ -383,9 +386,29 @@ class TranslatePane(QWidget):
         c = QTextCursor(blk)
         c.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
         c.insertText(text.replace(chr(10), " "), QTextCharFormat())
-        self._paint_current()
+        self._paint_current(reveal=False)      # 번역이 채워질 때마다 현재 줄로 끌어가지 않는다(사용자가 굴린 자리를 지킨다)
+        self._hold_land()
 
-    def _paint_current(self):
+    # ---------- 261203-4(텍스트 창 SOT §11.5): 번역만 보기의 쪽 넘김 뒤 자리 ----------
+    def land(self, kind: str) -> None:
+        """새 쪽 — 'top' 은 맨 위, 'end' 는 끝. 끝은 번역이 채워져 길어지는 동안 끝에 붙어 있는다(`release_land` 까지)."""
+        self._land = kind if kind in ("top", "end") else None
+        self._hold_land()
+        if self._land == "top":
+            self._land = None                  # 위는 아래가 길어져도 그대로 — 한 번이면 된다
+
+    def release_land(self) -> None:
+        """사용자가 굴리거나 눌렀다 — 끝에 붙어 있기를 그만둔다."""
+        self._land = None
+
+    def _hold_land(self) -> None:
+        kind = getattr(self, "_land", None)
+        if not kind:
+            return
+        sb = self.view.verticalScrollBar()
+        sb.setValue(sb.minimum() if kind == "top" else sb.maximum())
+
+    def _paint_current(self, reveal: bool = True):
         sels = []
         blk = self.view.document().findBlockByNumber(self._cur) if self._cur >= 0 else None
         if blk is not None and blk.isValid():
@@ -394,10 +417,10 @@ class TranslatePane(QWidget):
             s.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
             s.cursor = QTextCursor(blk)
             sels.append(s)
-            # 보이게 — 커서를 옮기지 않고 그 블록 자리로 스크롤
+            # 보이게 — 커서를 옮기지 않고 그 블록 자리로 스크롤(현재 줄이 바뀔 때만 — 261203-4)
             r = self.view.document().documentLayout().blockBoundingRect(blk)
             sb = self.view.verticalScrollBar()
             top, h = sb.value(), self.view.viewport().height()
-            if r.top() < top or r.bottom() > top + h:
+            if reveal and (r.top() < top or r.bottom() > top + h):
                 sb.setValue(int(max(0, r.top() - h / 3)))
         self.view.setExtraSelections(sels)

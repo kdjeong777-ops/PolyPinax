@@ -209,9 +209,10 @@ PHOTO_KEYS = ("docx_shape", "docx_edit", "hwpx_shape", "hwpx_edit", "txt")   # �
 
 
 def run(src, key: str, pages=None, *, fixes=None, forced_pages=(), progress=None, photo_rot: int = 0, photo_crop=None,
-        image=None, out_dir=None) -> Path:
+        image=None, out_dir=None, math_ocr: bool = False) -> Path:
     """한 파일을 변환해 결과 경로를 돌려준다. 배경 스레드에서 부른다. 사진이면 `photo_rot`(보기 회전)·`photo_crop`(보기 크롭)대로 구운 1쪽으로.
-    이미지(`png` 키)는 `image`={"fmt","quality","dpi"}(§2.3.1, 없으면 처음 값). `out_dir` — 결과를 둘 폴더(없으면 원본 옆, 폴더 변환 §2.5 — 없으면 만든다)."""
+    이미지(`png` 키)는 `image`={"fmt","quality","dpi"}(§2.3.1, 없으면 처음 값). `out_dir` — 결과를 둘 폴더(없으면 원본 옆, 폴더 변환 §2.5 — 없으면 만든다).
+    `math_ocr` — 그림 쪽에서 수식도 찾는다(§1.4 2단계, 단어학습 SOT §14.26 켜고 끄기 — 기본 끔, 261202-4). 글자층 수식은 늘 쓴다."""
     from viewer.convert import writers
     from viewer.convert.source import PageSource
     if not available(key):
@@ -229,7 +230,7 @@ def run(src, key: str, pages=None, *, fixes=None, forced_pages=(), progress=None
             ps.math_mode = MATH_KEYS[key]
             ps.use_math(pg, tick, mode=MATH_KEYS[key])      # 수식 → 표지 사본(§1.4). 없으면 그대로
             if key != "xlsx":
-                ps.prepare_ocr(pg, tick)                    # 글자층 없는 쪽 — 글·수식 함께 읽기(§1.4 2단계, 261202-3)
+                ps.prepare_ocr(pg, tick, math=math_ocr)     # 글자층 없는 쪽 — 글·수식 함께 읽기(§1.4 2단계, 261202-3)
         if key == "png":
             opts = image_opts(image)
             dst = image_out(src, pg, opts, out_dir)

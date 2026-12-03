@@ -183,6 +183,26 @@ def fix_ligature(s):
     return None
 
 
+# 261202-4(SOT §3.5.5 '글 사이 기호 하나도 살린다'): `환경 경영 - 전과정` 의 `-`·`동‧식물` 의 `‧`·`10 ~ 20` 의 `~`
+INLINE_SYMS = frozenset("-–—~/=+·‧∙:%&*#")
+INLINE_MAX = 2          # 글자 수
+INLINE_CONF = 0.6
+INLINE_W = 24.0         # pt — 이보다 넓으면 괘선 토막
+INLINE_W_MIN = 0.8      # pt — 이보다 좁으면 티
+INLINE_H = 16.0         # pt
+
+
+def inline_symbol_ok(surface, x0, y0, x1, y1, conf, *, scale: float = 1.0) -> bool:
+    """글 사이 기호 하나(`-`·`~`·`/`·`‧` 등)인가 — 기호만이라고 버리지 않는다(SOT §3.5.5)."""
+    s = (surface or "").strip()
+    if not s or len(s) > INLINE_MAX or any(ch not in INLINE_SYMS for ch in s):
+        return False
+    if conf is None or float(conf) < INLINE_CONF:
+        return False
+    wpt, hpt = (float(x1) - float(x0)) * scale, (float(y1) - float(y0)) * scale
+    return INLINE_W_MIN <= wpt <= INLINE_W and hpt <= INLINE_H
+
+
 def keep_ocr_word(surface, x0, y0, x1, y1, conf, *, scale: float = 1.0,
                   min_conf: float = MIN_CONF, min_h: float = MIN_H_PT) -> bool:
     """OCR 낱말 하나를 남길지. 좌표는 픽셀이어도 되고 `scale` 로 pt 로 환산한다.
@@ -192,6 +212,8 @@ def keep_ocr_word(surface, x0, y0, x1, y1, conf, *, scale: float = 1.0,
     261101-1(SOT §3.5.3): 단 **영어 사전 낱말**은 신뢰도가 낮아도 남긴다 — 곧은 따옴표(`What's`)는
     conf 가 0 언저리로 나와 진짜 낱말이 사라지고 그 빈자리가 표 칸 구분(` | `)이 됐다. 모양(①③)은 그대로 본다.
     """
+    if inline_symbol_ok(surface, x0, y0, x1, y1, conf, scale=scale):
+        return True
     if conf is not None and float(conf) < min_conf and not known_word(surface):
         return False
     if is_symbol_only(surface):

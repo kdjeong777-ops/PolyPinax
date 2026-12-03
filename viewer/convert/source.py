@@ -300,8 +300,9 @@ class PageSource:
         self._ocr_tok[pg] = (out, dpi)
         return self._ocr_tok[pg]
 
-    def prepare_ocr(self, pages, tick=None) -> int:
-        """변환 범위의 글자층 없는 쪽 — 저장 OCR 이 없으면 지금 읽고(수식 OCR 포함), 있는데 수식 낱말이 없으면 수식 자리만 더한다.
+    def prepare_ocr(self, pages, tick=None, *, math: bool = False) -> int:
+        """변환 범위의 글자층 없는 쪽 — 저장 OCR 이 없으면 지금 읽고(`math` 면 수식 OCR 포함), 있는데 수식 낱말이 없으면
+        `math` 일 때만 수식 자리를 더한다(단어학습 SOT §14.26 켜고 끄기, 261202-4 — 기본 끔).
         결과는 저장하지 않는다(OCR 은 [저장] 때만 남는다, 단어학습 SOT §14.21). 읽은 쪽 수."""
         if self.doc is None or self._photo is not None:
             return 0
@@ -329,16 +330,16 @@ class PageSource:
             try:
                 if not words:
                     picker = picker or ocr.LangPicker(ocr.default_lang())
-                    res = picker.read(self.doc, pg, dpi=300, force_ocr=True)
+                    res = picker.read(self.doc, pg, dpi=300, force_ocr=True, math=bool(math))
                     ws = res.get("words") or []
                     good = sum(1 for w in ws if float(w.get("conf") or 0) >= CONV_OCR_MIN_CONF)
                     # 사진만 있는 쪽은 Tesseract 의 잡글 몇 개로 '글 쪽' 이 되어 사진을 잃지 않게 — 믿을 낱말이 모자라면 그림 쪽 그대로
                     if good >= CONV_OCR_MIN_WORDS or any(math_ocr.is_math_word(w) for w in ws):
                         self._conv_ocr[pg] = (ws, int(res.get("dpi") or 300), res.get("text") or "")
                         n += 1
-                elif not any(math_ocr.is_math_word(w) for w in words) and math_ocr.available():
+                elif math and not any(math_ocr.is_math_word(w) for w in words) and math_ocr.available():
                     img, _a, _b = ocr.render_page(self.doc, pg, dpi=int(dpi or 300))
-                    forms = math_ocr.read(img) or []
+                    forms = [f for f in (math_ocr.read(img) or []) if ocr._math_ok(f, words)]   # §14.26 오탐 거르기
                     if forms:
                         def hit(w):
                             cx, cy = (float(w["x0"]) + float(w["x1"])) / 2, (float(w["y0"]) + float(w["y1"])) / 2

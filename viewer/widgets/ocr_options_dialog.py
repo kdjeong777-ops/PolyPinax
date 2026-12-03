@@ -107,6 +107,10 @@ class OcrOptionsDialog(QDialog):
             "그림이 섞인 쪽은 건너뛰지 않고, 그림 속 글만 더해 줍니다."))
         v.addWidget(self.cb_skip)
 
+        from viewer.widgets.ocr_math_check import make_check     # 261202-4(단어학습 SOT §14.26): 기본 끔
+        self.cb_math = make_check(bool(last.get("math", False)))
+        v.addWidget(self.cb_math)
+
         self.lbl_note = QLabel("")
         self.lbl_note.setWordWrap(True)
         v.addWidget(self.lbl_note)
@@ -152,6 +156,7 @@ class OcrOptionsDialog(QDialog):
                 "lang": self.cmb_lang.currentData() or "",
                 "watermark": self.cb_wm.isChecked(),
                 "skip_text": self.cb_skip.isChecked(),
+                "math": self.cb_math.isChecked(),
                 "revert": self._revert}
 
     def _update_note(self):

@@ -25,7 +25,7 @@ SKIP_NO_TEXT = tr_noop("OCR 로 읽은 글이 없습니다")
 SKIP_OPEN = tr_noop("열 수 없는 PDF")
 
 
-def run_file(path, *, lang: str, drop_watermark: bool, tick, cancelled, db_path=None) -> dict:
+def run_file(path, *, lang: str, drop_watermark: bool, tick, cancelled, db_path=None, math: bool = False) -> dict:
     """파일 하나: 글자층 없는 쪽을 OCR(이미 읽은 쪽은 건너뜀) → 글자층 다시 쓰기 → 임시 PDF.
 
     `tick(했음, 전체, 글)` — 진행(중지면 예외를 던져도 된다). `cancelled() -> bool`.
@@ -68,14 +68,56 @@ def run_file(path, *, lang: str, drop_watermark: bool, tick, cancelled, db_path=
         npg = doc.page_count
         # 261026-2(디자인 SOT §2.7): 글은 '단계 k/n · 원본 p쪽' — 파일 이름은 부르는 쪽이 1줄에
         from viewer.progress_text import step
-        for i, pg in enumerate(todo):
-            if cancelled():
-                raise _Stop()
-            tick(i, n, step(tr(STAGE_OCR), i + 1, len(todo), pg + 1, npg))
-            r = picker.read(doc, pg, dpi=OCR_DPI, force_ocr=True, drop_watermark_bg=bool(drop_watermark))
-            store.save_page(fkey, pg, r["text"], dpi=r["dpi"], engine=r["engine"], source=r["source"],
-                            conf=r["conf"], words=r.get("words") or [], lang=r.get("lang") or want)   # 쪽마다 바로 — 중지해도 남는다
-            res["ocr"] += 1
+        kw = dict(dpi=OCR_DPI, force_ocr=True, drop_watermark_bg=bool(drop_watermark),
+                  math=bool(math))               # 261202-4(단어학습 SOT §14.26): 수식도 찾기 — 기본 끔
+        # 261202-4(단어학습 SOT §14.B `OCR_PARALLEL`): 곁 스레드 둘이 이 쪽과 다음 쪽을 함께 읽고, 이 스레드는
+        # 차례대로 받아 저장한다 — Tesseract 는 코어 하나만 쓰므로 둘이면 거의 두 배. 곁 스레드는 문서를 쪽마다
+        # 따로 열고 닫는다(PyMuPDF 문서는 스레드끼리 나누지 않는다).
+        # 언어 고르기(`LangPicker`)는 이 스레드에서 차례대로 — 언어가 바뀌었으면 미리 읽은 것을 버리고 다시 읽는다.
+        # 수식 켬은 수식 자식 프로세스가 하나라 한 쪽씩. 수는 `batch_parallel()`(논리 코어 넷에 하나, 많아야 둘),
+        # Tesseract 는 '보통 아래' 우선순위(`low_priority`) — 사용자 지시 '메모리와 CPU 의 점유를 너무 높지 않게'.
+        npar = study_ocr.batch_parallel()
+        ahead = None
+        if npar > 1 and not math and len(todo) > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            ahead = ThreadPoolExecutor(max_workers=npar, thread_name_prefix="ocr-ahead")
+        futs = {}
+
+        def _ahead(p, lang):
+            with study_ocr.low_priority():
+                d = fitz.open(path)
+                try:
+                    return (lang, study_ocr.build_page(d, p, lang=lang, **kw))
+                finally:
+                    d.close()
+        prio = study_ocr.low_priority()
+        prio.__enter__()
+        try:
+            for i, pg in enumerate(todo):
+                if cancelled():
+                    raise _Stop()
+                if ahead is not None:
+                    for q in todo[i:i + npar]:   # 늘 쪽 npar 개가 돈다
+                        if q not in futs:
+                            futs[q] = ahead.submit(_ahead, q, picker.lang)
+                tick(i, n, step(tr(STAGE_OCR), i + 1, len(todo), pg + 1, npg))
+                f = futs.pop(pg, None)
+                pre = None
+                if f is not None:
+                    try:
+                        pre = f.result()
+                    except Exception:
+                        pre = None               # 곁 스레드 실패 — 이 스레드에서 다시 읽는다
+                r = picker.read(doc, pg, pre=pre, **kw)
+                store.save_page(fkey, pg, r["text"], dpi=r["dpi"], engine=r["engine"], source=r["source"],
+                                conf=r["conf"], words=r.get("words") or [], lang=r.get("lang") or want)   # 쪽마다 바로 — 중지해도 남는다
+                res["ocr"] += 1
+        finally:
+            prio.__exit__(None, None, None)
+            if ahead is not None:
+                for f in futs.values():
+                    f.cancel()
+                ahead.shutdown(wait=True)        # 하던 쪽은 끝내고 문서를 닫는다 — 저장 전에 파일을 놓아야 한다
         doc.close()
         doc = None
 

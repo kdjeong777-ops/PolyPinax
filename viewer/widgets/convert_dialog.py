@@ -20,7 +20,7 @@ from viewer import convert
 class ConvertDialog(QDialog):
     def __init__(self, parent=None, *, files=(), page_count: int = 0, preset: str | None = None,
                  picked_pages=None, keys=None, prefs: dict | None = None, folder=None,
-                 folder_prefs: dict | None = None):
+                 folder_prefs: dict | None = None, math: bool | None = None):
         super().__init__(parent)
         self.setWindowTitle(tr("변환"))
         self.setMinimumWidth(420)
@@ -145,6 +145,14 @@ class ConvertDialog(QDialog):
             self.lst_groups.setCurrentRow(self._groups.index(start))
             self._on_group(self._groups.index(start))
 
+        # 261202-4(단어학습 SOT §14.26·형식 변환 SOT §1.4 2단계): 그림 쪽 수식도 찾기 — OCR 창과 한 값, 기본 끔. 사진 변환(None)엔 없다
+        self.cb_math = None
+        if math is not None:
+            from viewer.widgets.ocr_math_check import make_check
+            self.cb_math = make_check(bool(math))
+            self.cb_math.setObjectName("convert_math")
+            lay.addWidget(self.cb_math)
+
         g_rng = QGroupBox(tr("범위"))
         rl = QVBoxLayout(g_rng)
         self.rb_all = QRadioButton(tr("문서 전체"))
@@ -229,6 +237,10 @@ class ConvertDialog(QDialog):
     def folder(self) -> str | None:
         """폴더 모드면 그 폴더, 아니면 None."""
         return self._folder
+
+    def math_ocr(self) -> bool:
+        """[수식도 찾기 (느림)] — 없거나 흐리면 False."""
+        return bool(self.cb_math is not None and self.cb_math.isEnabled() and self.cb_math.isChecked())
 
     def folder_options(self) -> dict:
         """{"sub", "skip", "dest_dir"} — dest_dir 이 None 이면 원본 옆(§2.5)."""

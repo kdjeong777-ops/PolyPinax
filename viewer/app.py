@@ -3092,6 +3092,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             _bt.convertFilesRequested.connect(lambda files, k: self.action_convert(files=files, fmt=k))
             _bt.convertFolderRequested.connect(lambda d: self.action_convert_folder(d))   # 261202-6(형식 변환 SOT §2.5)
             _bt.ocrLayerFilesRequested.connect(self.action_ocr_batch)   # 261014-16(텍스트 창 SOT §5.5)
+            _bt.ocrFolderRequested.connect(lambda d: self.action_ocr_folder(d))   # 261202-4(텍스트 창 SOT §5.5.1)
             _bt.compressFilesRequested.connect(self.action_compress)    # 261014-21(마스터 §4.7.19)
             _bt.redactFileRequested.connect(self.action_redact)         # 261014-22(보안 SOT §14)
             _bt.shareFilesRequested.connect(self.action_share_files)    # 261105-9(§4.7.23) 전달 묶음
@@ -4463,13 +4464,15 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             n_pages = page + 1
         from PyQt6.QtWidgets import QDialog, QProgressDialog
         from viewer.widgets.ocr_options_dialog import OcrOptionsDialog
-        dlg = OcrOptionsDialog(self, page=page, page_count=n_pages,
-                               last=getattr(self, '_ocr_opts', None), preset=preset)
+        from viewer.widgets.ocr_math_check import PREF_KEY as _MK, pref_on as _math_on
+        last = dict(getattr(self, '_ocr_opts', None) or {}, math=_math_on(self._prefs))
+        dlg = OcrOptionsDialog(self, page=page, page_count=n_pages, last=last, preset=preset)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
         opts = dlg.values()
         self._ocr_opts = {'lang': opts['lang'], 'watermark': opts['watermark'],
                           'skip_text': opts.get('skip_text', True)}
+        self._prefs[_MK] = bool(opts.get('math'))          # 261202-4(단어학습 SOT §14.26): 세 창 한 값
         if opts.get('revert'):      # 260909-2: 이 문서를 원래 글자층으로 되돌린다
             forced = getattr(self, '_text_force_ocr', None) or set()
             self._text_force_ocr = {k for k in forced if k[0] != str(cur)}
@@ -4478,7 +4481,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return
         lang = opts['lang'] or self._ocr_lang_for(cur)
         self._start_text_ocr(cur, opts['pages'], lang, opts['watermark'],
-                             opts.get('skip_text', True))
+                             opts.get('skip_text', True), math=bool(opts.get('math')))
 
     def _offer_ocr_lang_repair(self, miss, lang) -> bool:
         """모자란 OCR 언어 자료를 지금 받겠냐고 묻고, 받는다 (단어학습 SOT §14.17).
@@ -4562,7 +4565,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
         return True
 
-    def _start_text_ocr(self, path, pages, lang, watermark, skip_text=True):
+    def _start_text_ocr(self, path, pages, lang, watermark, skip_text=True, math=False):
         """OCR 워커를 띄운다. 여러 쪽이면 진행창(취소 가능)을 붙인다."""
         from PyQt6.QtWidgets import QProgressDialog
         if not self._ensure_ocr_langs(lang, skip_text):
@@ -4586,7 +4589,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                     else tr('OCR 로 읽는 중… ({n}개 쪽)').format(n=len(pages)))
         from viewer.workers import TextOcrPageWorker, run_in_thread
         w = TextOcrPageWorker(path, pages, lang=lang, db_path=None, token=tok,
-                              drop_watermark=watermark, skip_text_pages=skip_text)
+                              drop_watermark=watermark, skip_text_pages=skip_text, math=bool(math))
         self._text_ocr_worker = w
         w.done.connect(self._on_text_ocr_done)
         w.error.connect(lambda msg, t: tp.set_busy(tr('OCR 실패: %s') % msg)

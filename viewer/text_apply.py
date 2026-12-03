@@ -282,7 +282,7 @@ def layer_rows_for(doc_path, look, forced=()):
                  if ws else None)
         return tx.page_lines(doc, str(doc_path), p, tables="off", join_lines=False,
                              ocr_words=ws or None, ocr_dpi=dpi,
-                             ocr_peer_words=peers)
+                             ocr_peer_words=peers, keep_figs=True)   # 그림 속 글도 검색되게(261202-4)
     return rows_for
 
 

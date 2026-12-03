@@ -101,7 +101,12 @@ try:
             img_pdf = ROOT / "그림수식.pdf"
             shutil.copy(tf.math_image_pdf(1), img_pdf)
             d = fitz.open(str(img_pdf))
-            res = study_ocr.build_page(d, 0, lang=study_ocr.default_lang(), dpi=300, force_ocr=True)
+            # 261202-4(§14.26 켜고 끄기): 기본은 끔 — 수식 인식을 부르지 않고 수식 낱말도 없다
+            n0 = calls["n"]
+            off = study_ocr.build_page(d, 0, lang=study_ocr.default_lang(), dpi=300, force_ocr=True)
+            chk(calls["n"] == n0 and not any(math_ocr.is_math_word(w) for w in off["words"]) and off["engine"] == "tesseract",
+                "C0 수식 찾기 끔(기본) — 수식 인식을 부르지 않는다", f"calls {calls['n'] - n0} engine {off.get('engine')}")
+            res = study_ocr.build_page(d, 0, lang=study_ocr.default_lang(), dpi=300, force_ocr=True, math=True)
             d.close()
             mw = [w for w in res["words"] if math_ocr.is_math_word(w)]
             chk(sorted(w["surface"] for w in mw) == sorted(tf.MATH_LINEAR), "C 수식 낱말이 수식 수만큼·한 줄 글로",
@@ -112,17 +117,17 @@ try:
             # D. 변환 — 저장 OCR 없이
             from viewer import convert
             before = set(glob.glob(os.path.join(tempfile.gettempdir(), "polypdf_conv_*")))
-            out = convert.run(str(img_pdf), "txt")
+            out = convert.run(str(img_pdf), "txt", math_ocr=True)     # 261202-4: 수식 찾기는 켰을 때만(§14.26)
             txt = Path(out).read_text(encoding="utf-8-sig")
             chk(all(flat(x) in flat(txt) for x in tf.MATH_LINEAR) and "첫째" in flat(txt), "D 텍스트 — 그림 쪽도 읽어 수식은 한 줄 글로",
                 repr(txt[:200]))
-            out = convert.run(str(img_pdf), "hwpx_shape")
+            out = convert.run(str(img_pdf), "hwpx_shape", math_ocr=True)
             z = zipfile.ZipFile(str(out))
             x = "".join(z.read(n).decode("utf-8") for n in z.namelist() if re.match(r"Contents/section\d+\.xml$", n))
             sc = re.findall(r"<hp:script>([^<]*)</hp:script>", x)
             chk(x.count("<hp:equation") == len(tf.MATH_LINEAR) and any("over" in s for s in sc) and "@@" not in x,
                 "D HWPX — 한글 수식 개체", str(sc))
-            out = convert.run(str(img_pdf), "docx_shape")
+            out = convert.run(str(img_pdf), "docx_shape", math_ocr=True)
             x = zipfile.ZipFile(str(out)).read("word/document.xml").decode("utf-8")
             chk(x.count("<m:oMath") == len(tf.MATH_LINEAR) and "<m:f>" in x and "<m:nary>" in x and "@@" not in x,
                 "D Word — Word 수식", str(x.count("<m:oMath")))
@@ -131,7 +136,7 @@ try:
             # E. 조각 나눈 스캔
             tiled = ROOT / "조각.pdf"
             shutil.copy(tf.math_image_pdf(3), tiled)
-            out = convert.run(str(tiled), "hwpx_shape")
+            out = convert.run(str(tiled), "hwpx_shape", math_ocr=True)
             z = zipfile.ZipFile(str(out))
             x = "".join(z.read(n).decode("utf-8") for n in z.namelist() if re.match(r"Contents/section\d+\.xml$", n))
             chk("<hp:pic" not in x and x.count("<hp:equation") == len(tf.MATH_LINEAR), "E 조각들이 쪽을 덮으면 바탕 — 그림 없이 글·수식",

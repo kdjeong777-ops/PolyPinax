@@ -78,6 +78,8 @@ class _HiddenSubprocess:
     def _inject(self, kwargs):
         if os.name == "nt":
             kwargs["creationflags"] = kwargs.get("creationflags", 0) | 0x08000000  # CREATE_NO_WINDOW
+            if getattr(_LOW_PRIO, "on", False):     # 일괄·폴더 OCR(261202-4) — 사용자 작업에 CPU 를 양보
+                kwargs["creationflags"] |= 0x00004000  # BELOW_NORMAL_PRIORITY_CLASS
             si = kwargs.get("startupinfo") or self._real.STARTUPINFO()
             si.dwFlags |= self._real.STARTF_USESHOWWINDOW
             si.wShowWindow = self._real.SW_HIDE
@@ -93,6 +95,30 @@ class _HiddenSubprocess:
 
     def check_output(self, *a, **k):
         return self._real.check_output(*a, **self._inject(k))
+
+
+_LOW_PRIO = threading.local()
+
+
+class low_priority:
+    """이 스레드가 띄우는 Tesseract 를 '보통 아래' 우선순위로(단어학습 SOT §14.B `OCR_PARALLEL`, 261202-4).
+
+    일괄·폴더 OCR 은 오래 돈다 — 사용자가 다른 일을 하면 CPU 를 먼저 내준다(사용자 지시 '메모리와 CPU 의 점유를
+    너무 높지 않게'). 텍스트 창 한 쪽 읽기는 그대로(기다리는 사람이 있다)."""
+
+    def __enter__(self):
+        self._old = getattr(_LOW_PRIO, "on", False)
+        _LOW_PRIO.on = True
+        return self
+
+    def __exit__(self, *exc):
+        _LOW_PRIO.on = self._old
+        return False
+
+
+def batch_parallel() -> int:
+    """일괄·폴더 OCR 이 동시에 읽는 쪽 수 — `OCR_PARALLEL` 을 넘지 않고, 논리 코어 넷에 하나(CPU 를 4분의 1 넘게 쓰지 않게)."""
+    return max(1, min(OCR_PARALLEL, (os.cpu_count() or 1) // 4))
 
 
 def _harden_pytesseract_subprocess(pytesseract) -> None:
@@ -1361,15 +1387,16 @@ class LangPicker:
         self._streak = 0
         self.changed = ""           # 바뀌었으면 사람이 읽을 알림(부르는 쪽이 진행 글에 보인다)
 
-    def read(self, doc, page_index: int, **kw) -> dict:
-        return self._read(lambda lang: build_page(doc, page_index, lang=lang, **kw))
+    def read(self, doc, page_index: int, *, pre=None, **kw) -> dict:
+        """`pre=(언어, 결과)` — 미리 읽어 둔 결과(일괄 OCR 의 쪽 동시 읽기, 261202-4). 지금 언어와 같을 때만 쓴다."""
+        return self._read(lambda lang: build_page(doc, page_index, lang=lang, **kw), pre=pre)
 
     def read_photo(self, path, rot: int = 0) -> dict:
         """사진 한 장(단어학습 SOT §14.22) — 언어 고르기는 PDF 와 같다."""
         return self._read(lambda lang: build_photo(path, lang=lang, rot=rot))
 
-    def _read(self, fn) -> dict:
-        res = fn(self.lang)
+    def _read(self, fn, pre=None) -> dict:
+        res = pre[1] if (pre and pre[0] == self.lang and pre[1] is not None) else fn(self.lang)
         used = self.lang
         self.changed = ""
         if self.adapt and res.get("source") == "ocr":
@@ -1462,9 +1489,11 @@ def build_photo(path, *, lang: str = "eng", rot: int = 0) -> dict:
 def build_page(doc: "fitz.Document", page_index: int, *,
                lang: str = "eng", dpi: int = 300,
                force_ocr: bool = False,
-               drop_watermark_bg: bool = False) -> dict:
+               drop_watermark_bg: bool = False,
+               math: bool = False) -> dict:
     """한 페이지를 처리해 {source, text, conf, words, dpi, engine} 반환.
-    source='layer' 면 텍스트 레이어 사용, 'ocr' 면 Tesseract."""
+    source='layer' 면 텍스트 레이어 사용, 'ocr' 면 Tesseract.
+    `math` — 수식도 찾는다(§14.26 켜고 끄기, 261202-4: 설정 `ocr_math`, 기본 끔). 끄면 수식 자식 프로세스를 띄우지 않는다."""
     page = doc.load_page(page_index)
     src, why = ("ocr", {"reason": "forced"}) if force_ocr else decide_source(page)
     if src == "layer":
@@ -1473,8 +1502,14 @@ def build_page(doc: "fitz.Document", page_index: int, *,
         return res
     img, _, _ = render_page(doc, page_index, dpi=dpi,
                             drop_watermark_bg=drop_watermark_bg)
-    formulas = _read_math(img)                         # 261202-3(§14.26): 수식 자리를 먼저 — 그 자리는 가리고 Tesseract
-    res = ocr_image(_mask_math(img, formulas), lang=resolve_lang(lang), dpi=dpi)
+    res = ocr_image(img, lang=resolve_lang(lang), dpi=dpi)
+    formulas = None
+    if math:
+        # 261202-4(§14.26 오탐 거르기): Tesseract 를 먼저 읽어 두고, 찾은 수식 중 한글을 덮은 것·뜻 없는 것은 버린다.
+        #   남은 수식이 있을 때만 그 자리를 가리고 다시 읽는다(261202-3 의 '가리고 읽기' 그대로).
+        formulas = [f for f in (_read_math(img) or []) if _math_ok(f, res.get("words") or [])]
+        if formulas:
+            res = ocr_image(_mask_math(img, formulas), lang=resolve_lang(lang), dpi=dpi)
     if "kor" in resolve_lang(lang).split("+"):
         # 261102-2(§14.8.4): 목차 쪽이면 제목의 잡글 낱말(`Ds Fi`=`1. 서 론`)을 `kor` 로 — 텍스트 창·글자층·책갈피가 같은 글을 쓴다
         try:
@@ -1486,6 +1521,7 @@ def build_page(doc: "fitz.Document", page_index: int, *,
     res.update(source="ocr", dpi=dpi, engine="tesseract", why=why)
     if formulas:
         _put_math_words(res, formulas, dpi)
+    mark_regions(res, img)                             # 261202-4(§14.27): 그림·표 안 낱말 표시
     return res
 
 
@@ -1498,6 +1534,151 @@ def _read_math(img):
         return math_ocr.read(img) or None
     except Exception:
         return None
+
+
+MATH_HAN_MAX = 2        # §14.B — 수식 상자 안 Tesseract 한글이 이만큼이면 오탐(`가스`→`η|λ`)
+OCR_PARALLEL = 2        # §14.B — 일괄·폴더 OCR 이 동시에 읽는 쪽 수(Tesseract 는 코어 하나만 쓴다, 261202-4). 수식 켬이면 1
+
+# ── 그림·표 자리(§14.27 '그림·표 자리 찾기', 261202-4) ──
+REGION_CELL = 6               # §14.B — 300dpi 쪽 그림을 6px 칸(50dpi)으로 묶는다
+REGION_TABLE_LINES = 2        # §14.B — 긴 가로줄 이만큼 이상 …
+REGION_TABLE_TEXT = 0.35      # §14.B — … 이고 글 몫이 이 이상이면 표
+REGION_FIG_TEXT = 0.6         # §14.B — 글 몫이 이 미만이면 그림
+_REGION_INK = 140             # 이보다 어두운 화소가 잉크
+_REGION_MIN_W, _REGION_MIN_H = 25, 20          # 칸 — 이보다 작은 덩어리는 버림(글자 티·밑줄)
+_REGION_AREA = (0.012, 0.9)   # 쪽 넓이 대비 — 너무 작거나 쪽 전체(테두리)는 버림
+_REGION_MIN_INK = 60          # 칸 — 잉크가 이보다 적으면 버림
+_REGION_RULE = 0.6            # 덩어리 폭(높이)의 이만큼 이상 이어진 줄이 긴 가로(세로)줄
+FIG_LEMMA, TABLE_LEMMA = "fig:", "tbl:"        # 그림·표 안 낱말 표시(study.db `ocr_word.lemma`) — 수식은 `math:`
+
+
+def find_regions(img, words) -> tuple:
+    """쪽 그림에서 **글 낱말 상자를 지운 잉크** 덩어리 → (그림 상자들, 표 상자들) 픽셀(§14.27)."""
+    import numpy as np
+    a = np.asarray(img.convert("L"))
+    C = REGION_CELL
+    H, W = a.shape
+    gh, gw = H // C, W // C
+    if gh < 2 or gw < 2:
+        return [], []
+    g = (a[:gh * C, :gw * C] < _REGION_INK).reshape(gh, C, gw, C).any(axis=(1, 3))
+    ink0 = g.copy()
+    for w in words or []:
+        s = str(w.get("surface", ""))
+        if float(w.get("conf", 0)) < 0.5 or not re.search(r"[0-9A-Za-z가-힣]", s):
+            continue
+        x0, y0 = int(w["x0"]) // C, int(w["y0"]) // C
+        x1, y1 = int(w["x1"]) // C + 1, int(w["y1"]) // C + 1
+        g[max(0, y0):y1, max(0, x0):x1] = False
+    d = g.copy()                                    # 한 칸 넓혀 이웃 잉크를 잇는다
+    d[1:] |= g[:-1]
+    d[:-1] |= g[1:]
+    d[:, 1:] |= g[:, :-1]
+    d[:, :-1] |= g[:, 1:]
+    lab = np.zeros(d.shape, dtype=np.int32)
+    comps = []
+    ys, xs = np.nonzero(d)
+    for sy, sx in zip(ys.tolist(), xs.tolist()):
+        if lab[sy, sx]:
+            continue
+        n = len(comps) + 1
+        stack = [(sy, sx)]
+        lab[sy, sx] = n
+        minx = maxx = sx
+        miny = maxy = sy
+        while stack:
+            y, x = stack.pop()
+            minx, maxx, miny, maxy = min(minx, x), max(maxx, x), min(miny, y), max(maxy, y)
+            for yy in (y - 1, y, y + 1):
+                if 0 <= yy < gh:
+                    for xx in (x - 1, x, x + 1):
+                        if 0 <= xx < gw and d[yy, xx] and not lab[yy, xx]:
+                            lab[yy, xx] = n
+                            stack.append((yy, xx))
+        comps.append((minx, miny, maxx + 1, maxy + 1))
+    figs, tabs = [], []
+    for x0, y0, x1, y1 in comps:
+        bw, bh = x1 - x0, y1 - y0
+        if (bw < _REGION_MIN_W or bh < _REGION_MIN_H or bw * bh < _REGION_AREA[0] * gw * gh
+                or bw * bh > _REGION_AREA[1] * gw * gh):
+            continue
+        sub = g[y0:y1, x0:x1]
+        if sub.sum() < _REGION_MIN_INK:
+            continue
+        hl = int((sub.mean(axis=1) >= _REGION_RULE).sum())       # 긴 가로줄
+        txt = 1.0 - sub.sum() / max(1, ink0[y0:y1, x0:x1].sum())  # 이 상자 잉크 중 글자 몫
+        box = (x0 * C, y0 * C, x1 * C, y1 * C)
+        if hl >= REGION_TABLE_LINES and txt >= REGION_TABLE_TEXT:
+            tabs.append(box)
+        elif txt < REGION_FIG_TEXT:
+            figs.append(box)
+    return _merge_boxes(figs), _merge_boxes(tabs)
+
+
+def _merge_boxes(boxes) -> list:
+    """겹치는 상자를 하나로 — 넓혀 잇기가 한 그림을 여럿으로 갈랐을 때."""
+    out = [list(b) for b in boxes]
+    changed = True
+    while changed:
+        changed = False
+        for i in range(len(out)):
+            for j in range(i + 1, len(out)):
+                a, b = out[i], out[j]
+                if a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]:
+                    out[i] = [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
+                    del out[j]
+                    changed = True
+                    break
+            if changed:
+                break
+    return [tuple(b) for b in out]
+
+
+def mark_regions(res: dict, img) -> None:
+    """그림·표 안 낱말에 표시(`lemma`)를 단다(§14.27) — 낱말은 그대로 남긴다(study.db·검색·단어장).
+    텍스트 창은 그림 안 낱말을 본문에서 빼고, 표 안 낱말은 두 단 판정에서 뺀다(텍스트 창 SOT §3.6.4)."""
+    words = res.get("words") or []
+    try:
+        figs, tabs = find_regions(img, words)
+    except Exception:
+        return
+    if not figs and not tabs:
+        return
+    for w in words:
+        if str(w.get("lemma") or ""):
+            continue                                # 수식 낱말은 그대로
+        cx, cy = (w["x0"] + w["x1"]) / 2, (w["y0"] + w["y1"]) / 2
+        if any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in figs):
+            w["lemma"] = FIG_LEMMA
+        elif any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in tabs):
+            w["lemma"] = TABLE_LEMMA
+
+
+def _math_junk(latex: str) -> bool:
+    """뜻 없는 수식(§14.26 오탐 거르기 ②③) — 같은 토막만 되풀이(점선·괘선) · 그리스·기호 명령뿐."""
+    toks = re.findall(r"\\[A-Za-z]+|\S", latex or "")
+    if len(toks) >= 20 and len(set(toks)) / len(toks) < 0.25:
+        return True
+    if re.search(r"\\(vdots|cal|stackrel|linethick|put)\b", latex or "") and len(toks) >= 15:
+        return True
+    t = re.sub(r"\\(left|right|big+l?r?|mathbf|mathrm|bf|rm|operatorname\*?)\b|[{}\s]", "", latex or "")
+    return not re.sub(r"\\[A-Za-z]+|[|.,;:]", "", t)
+
+
+def _math_ok(f: dict, words) -> bool:
+    """찾은 수식 하나를 쓸지(§14.26 오탐 거르기) — ① 상자 안 한글(신뢰도 ≥ 0.5)이 `MATH_HAN_MAX` 이상이면 버린다."""
+    try:
+        x0, y0, x1, y1 = f["box"]
+    except Exception:
+        return False
+    han = 0
+    for w in words:
+        cx, cy = (w["x0"] + w["x1"]) / 2, (w["y0"] + w["y1"]) / 2
+        if x0 <= cx <= x1 and y0 <= cy <= y1 and float(w.get("conf", 0)) >= 0.5:
+            han += len(_HANGUL_RE.findall(str(w.get("surface", ""))))
+    if han >= MATH_HAN_MAX:
+        return False
+    return not _math_junk(str(f.get("latex", "")))
 
 
 def _mask_math(img, formulas):

@@ -424,6 +424,7 @@ class BookmarkTree(QWidget):
     saveAsFileRequested = pyqtSignal(str)       # 261008-1(§4.7.13): 파일 우클릭 '다른 이름으로 저장'
     convertFilesRequested = pyqtSignal(object, str)  # 261014-11(형식 변환 SOT §2.1): ([파일], 형식 키)
     convertFolderRequested = pyqtSignal(str)         # 261202-6(형식 변환 SOT §2.5): 폴더 줄 '변환 (폴더)' — 폴더 경로
+    ocrFolderRequested = pyqtSignal(str)             # 261202-4(텍스트 창 SOT §5.5.1): 폴더 줄 'OCR 로 글자층 생성 (폴더)'
     ocrLayerFilesRequested = pyqtSignal(object)      # 261014-16(텍스트 창 SOT §5.5): [파일] — OCR 글자층 일괄
     compressFilesRequested = pyqtSignal(object)      # 261014-21(마스터 §4.7.19): [파일] — PDF 압축
     redactFileRequested = pyqtSignal(str)            # 261014-22(보안 SOT §14): 파일 — 가림(개인정보 지우기)
@@ -3853,7 +3854,12 @@ class BookmarkTree(QWidget):
                   if folder_files else [])
             add_save_menu(menu, copies=cp,
                           make=[{"text": tr("변환 (폴더)"), "cb": lambda d=str(folder): self.convertFolderRequested.emit(d),
-                                 "tip": tr("이 폴더 안 PDF 를 한 번에 Word·한글·Excel·PowerPoint·이미지·텍스트로 바꿉니다 — 형식·하위 폴더·저장 위치는 변환 창에서 고릅니다.")}])
+                                 "tip": tr("이 폴더 안 PDF 를 한 번에 Word·한글·Excel·PowerPoint·이미지·텍스트로 바꿉니다 — 형식·하위 폴더·저장 위치는 변환 창에서 고릅니다.")},
+                                # 261202-4(텍스트 창 SOT §5.5.1): 폴더 OCR — 창은 메뉴가 닫힌 뒤에
+                                {"text": tr("OCR 로 글자층 생성 (폴더)"),
+                                 "cb": lambda d=str(folder): QTimer.singleShot(0, lambda: self.ocrFolderRequested.emit(d)),
+                                 "tip": tr("이 폴더 안 스캔 PDF 에 OCR 글자층을 넣습니다 — 하위 폴더·자리를 비우면 시작은 창에서 고릅니다. "
+                                           "파일마다 끝나는 대로 저장하고, 멈추면 다음에 이어서 합니다.")}])
             return
         n = len(files)
         nn = "" if n == 1 else " " + tr("({n}개 파일)").format(n=n)

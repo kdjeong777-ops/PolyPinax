@@ -24,6 +24,27 @@ from viewer.i18n import tr
 OK, SKIP, FAIL = "ok", "skip", "fail"
 STATE_SAVE_S = 20.0          # 남은 목록을 설정에 쓰는 간격의 하한(§4.8 — 파일마다 쓰지 않는다)
 SUMMARY_LIST = 10            # 끝 글에 적는 실패 줄 수
+IDLE_START_MIN = 5           # 쉴 때 실행(§4.10 `idle_only`, 261202-4) — 마지막 입력 뒤 이만큼(분) 지나면 다음 파일을 시작
+IDLE_POLL_S = 5.0            # 기다리는 동안 입력 시각을 묻는 간격(배경 스레드 — 메인을 깨우지 않는다)
+
+
+def idle_seconds() -> float:
+    """마지막 마우스·키보드 입력 뒤 지난 초(Windows `GetLastInputInfo`). 모르면 0(= 사용 중으로 본다)."""
+    if sys.platform != "win32":
+        return 0.0
+    try:
+        import ctypes
+
+        class _LII(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+        lii = _LII()
+        lii.cbSize = ctypes.sizeof(_LII)
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(lii)):
+            return 0.0
+        now = ctypes.windll.kernel32.GetTickCount() & 0xFFFFFFFF
+        return ((now - lii.dwTime) & 0xFFFFFFFF) / 1000.0
+    except Exception:
+        return 0.0
 
 
 # ── 찾기 ──────────────────────────────────────────────────────────────
@@ -137,14 +158,13 @@ def run_queue(mw, do_one, *, title: str, files=None, root=None, exts=(".pdf",), 
     - `do_one` 의 예외는 그 파일만 "fail". `MergeCancelled` 는 일괄을 멈춘다(하던 파일은 남은 쪽에).
     - `on_file_done(path, 상태, 까닭, 결과)` — 파일 하나 끝날 때마다 **메인에서**. 예외를 내면 그 파일을 "skip"(까닭 = 예외 글).
     - `state_key` — 남은 목록을 `settings.json` 의 `folder_batch[state_key]` 에(시작·간격마다·멈출 때), 다 끝나면 지운다.
-    - `idle_only` — 자리만(쉴 때 실행, OCR 품질 쪽이 채운다).
+    - `idle_only` — 쉴 때 실행(§4.10, 261202-4): 파일마다 시작 전에 마지막 입력 뒤 `IDLE_START_MIN` 분이 지날 때까지 기다린다.
+      하던 파일은 입력이 와도 끝낸다.
 
     돌려줌: {"done": [(경로, 상태, 까닭, 결과)…], "remaining": [...], "cancelled", "err", "busy"}."""
     from PyQt6.QtCore import QObject, pyqtSignal
     from viewer.progress_text import file_head
     from viewer.twoup import MergeCancelled
-
-    del idle_only                                # 자리만(§4.10) — 아직 쓰지 않는다
 
     done = []                                    # (경로, 상태, 까닭, 결과) — 메인에서만 고친다
     st = {"files": list(files) if files is not None else None, "next": 0, "stop": False,
@@ -179,6 +199,16 @@ def run_queue(mw, do_one, *, title: str, files=None, root=None, exts=(".pdf",), 
 
     relay.fileDone.connect(_on_done)
     relay.listed.connect(_on_listed)
+
+    def _wait_idle(prog, left):
+        """사용자가 자리를 비울 때까지(배경 스레드) — 기다리는 동안도 [취소] 를 받는다."""
+        label = tr("자리를 비우면 시작합니다 · 남은 {n}개").format(n=left)
+        while idle_seconds() < IDLE_START_MIN * 60.0:
+            t_end = time.monotonic() + IDLE_POLL_S
+            while time.monotonic() < t_end:
+                if prog(0, 1, label) is False:       # [취소] 는 0.5초 안에
+                    raise MergeCancelled()
+                time.sleep(0.5)
 
     def _job(progress):
         def _cancelled():
@@ -217,6 +247,8 @@ def run_queue(mw, do_one, *, title: str, files=None, root=None, exts=(".pdf",), 
 
                 if prog(0, 1) is False:
                     raise MergeCancelled()
+                if idle_only:
+                    _wait_idle(prog, n - i)
                 try:
                     status, why, result = do_one(path, prog, _cancelled)
                 except MergeCancelled:

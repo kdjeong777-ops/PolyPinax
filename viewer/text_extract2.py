@@ -70,6 +70,10 @@ COL_FULL = 0.60
 #   실측: 목차 0.06~0.09 / 진짜 2단 0.45~1.87.
 COL_WIDTH_MIN = 0.25
 COL_WIDE_SHARE = 0.5     # 261108-31(§3.6.4): 단 정렬·폭은 그 쪽 가장 넓은 조각의 이 비율 이상인 조각으로 잰다
+# 261202-4(§3.6.4): OCR 낱말로 만든 줄의 정렬은 너그럽게 — 가장 많은 왼쪽 끝 x 에서 −PT ~ +글자 높이 EM 배 안에 든 조각의 몫.
+#   실측(정답 쌍 두 단 29쪽): OCR 줄 조각의 왼쪽 끝이 ±2pt 흔들리고 들여쓰기·목록 기호로 갈려 정렬 몫이 0.1~0.38 이었다.
+COL_ALIGN_OCR_PT = 3.0
+COL_ALIGN_OCR_EM = 2.0
 # 260910-9(SOT §3.6.5): 표의 **가로 줄**로 행을 가른다. 그 행 안의 어느 칸이든
 #   두 줄 이상이면 **칸 단위로** 읽는다 — 줄 단위로 이으면 칸끼리 뒤섞인다.
 CELL_GAP = 6.0          # 칸 사이 가로 빈틈(pt). 이보다 벌어지면 다른 칸
@@ -108,6 +112,11 @@ EDGE_SIM = 0.70          # 빈칸을 뺀 **순서 유사도**가 이만큼이면
 EDGE_NUM_WORDS = 8
 EDGE_NUM_OFFSET = 50     # 인쇄된 쪽 번호와 PDF 쪽 순서의 차이 상한(앞붙이) — 넘으면 쪽 번호가 아니라 본문의 수(차례 항목)
 EDGE_GAP_NUM = 1.0      # 쪽 번호를 단 줄은 본문과 줄 높이 이만큼만 떨어져도 머리말·꼬리말 후보(표본 조사: 성격심리 1.1~1.3배)
+# 261202-4(SOT §3.5.2 '되풀이가 확실하면'): 옆 쪽 이만큼 이상에 같은 높이(쪽 높이 ±EDGE_REP_Y)로 되풀이되면 본문과
+#   줄 높이 EDGE_GAP_REP 배만 떨어져도 머리말·꼬리말 — 머리말(6.6%) 바로 아래 큰 제목(9.9%)이 오는 쪽(정답 쌍 남은 2줄)
+EDGE_REP_MIN = 2
+EDGE_REP_Y = 0.01
+EDGE_GAP_REP = 0.8
 # 260913-4(SOT §3.5.2, 사용자 보고 "AASHTO 하단이 반복되는데 꼬리말로 인식 못한다"):
 #   종전에는 **같은 자리의 글자끼리** 견줬다(0.60). OCR 이 쪽마다 한 글자만 더 읽어도
 #   그 뒤가 전부 밀려 같은 꼬리말이 0.10~0.36 이 됐다. 순서 유사도로는 0.73~0.95.
@@ -387,7 +396,7 @@ def _line_items(page, edges_out=None):
 
 
 def drop_edge_frags(frags, page, *, side: bool = True, edge: bool = True,
-                    peers=None, ocr: bool = False):
+                    peers=None, ocr: bool = False, peer_rows=None):
     """세로 띠·머리말·꼬리말 조각을 버린다 → `(남은 조각, 버린 수)` (SOT §3.5.2).
 
     `ocr=True`(OCR 낱말로 만든 줄): 쪽 번호 모양 줄의 완화(본문과 `EDGE_GAP_NUM`, 쪽의 맨 위·맨 아래 줄)를 함께 건다 —
@@ -476,6 +485,15 @@ def drop_edge_frags(frags, page, *, side: bool = True, edge: bool = True,
         if "page" not in _toc:
             _toc["page"] = toc_text_lines(list({_row_text(j) for j in rest}))
         return not (_toc["page"] and _toc_numbered(t))
+    _rep = {}
+
+    def _repeats_here(i):
+        """261202-4(§3.5.2): 옆 쪽 `EDGE_REP_MIN` 줄 이상이 같은 높이(±`EDGE_REP_Y`)에서 같은 글인가 — 옆 쪽 OCR 줄(`peer_rows`)·글자층."""
+        if "rows" not in _rep:
+            _rep["rows"] = list(peer_rows or []) + list(_edge_peer_texts(page, with_y=True) or [])
+        y = frags[i][0][1] / ph
+        near = [t for t, py in _rep["rows"] if abs(py - y) <= EDGE_REP_Y]
+        return sum(1 for t in near if _looks_repeated(frags[i][1], [t])) >= EDGE_REP_MIN
     pno = set()
     if body and do_edge:
         body_top = min(frags[i][0][1] for i in body)
@@ -493,6 +511,8 @@ def drop_edge_frags(frags, page, *, side: bool = True, edge: bool = True,
             if gap >= lh * EDGE_GAP:
                 edge.add(i)
             elif ocr and gap >= lh * EDGE_GAP_NUM and _page_number_row(i):
+                edge.add(i)
+            elif gap >= lh * EDGE_GAP_REP and _repeats_here(i):
                 edge.add(i)
     # 261101-1(표본 조사, 심리검사의이해 12쪽 모두): 머리말 위끝이 8.3~8.6% 라 띠 밖이었고, 그래서 본문으로 잡혀 '본문과
     #   떨어짐' 도 잴 수 없었다. **쪽의 맨 위·맨 아래 줄**은 `HEAD_EXT`·`FOOT_EXT` 까지 보고, 쪽 번호 모양이며 바로 옆 줄과
@@ -628,8 +648,9 @@ def _looks_repeated(t: str, peers) -> bool:
     return False
 
 
-def _edge_peer_texts(page):
-    """옆 쪽들의 **위·아래 띠** 글. 못 보면 None(그때는 버리지 않는다)."""
+def _edge_peer_texts(page, with_y: bool = False):
+    """옆 쪽들의 **위·아래 띠** 글. 못 보면 None(그때는 버리지 않는다).
+    `with_y` — `(글, 위끝/쪽 높이)` 로(같은 높이 되풀이, 261202-4)."""
     try:
         doc = page.parent
         n = int(doc.page_count)
@@ -655,7 +676,7 @@ def _edge_peer_texts(page):
                     if (y1 / ph2) <= HEAD_BAND or (y0 / ph2) >= FOOT_BAND:
                         t = "".join(sp.get("text", "") for sp in ln.get("spans", []))
                         if t.strip():
-                            out.append(_norm_edge(t.strip()))
+                            out.append((_norm_edge(t.strip()), y0 / ph2) if with_y else _norm_edge(t.strip()))
             seen += 1
         except Exception:
             continue
@@ -699,6 +720,11 @@ def _gutter_x(bands, page, x0=None, x1=None):
         mid = (lo_b + hi_b) / 2.0
     except Exception:
         return None
+    # 261202-4(SOT §3.6.4): OCR 쪽의 **표 자리 조각은 판정에서 뺀다** — 너그러운 정렬이 표 칸 사이 빈 줄을 단 사이로 보지 않게
+    skip = getattr(_ocr_col(), "skip", None)
+    if skip:
+        bands = [dict(bd, items=it) for bd in bands
+                 for it in [[f for f in bd["items"] if id(f) not in skip]] if it]
     if w <= 0 or len(bands) < 6:
         return None
     # 260910-8(SOT §3.6.4): **전폭 조각은 세지 않는다.** 제목·머리띠·넓은 캡션이
@@ -779,8 +805,33 @@ def _median_w(frags) -> float:
     return ws[len(ws) // 2]
 
 
+def _left_edge_share_ocr(frags) -> float:
+    """OCR 줄 조각의 왼쪽 끝 정렬 몫(SOT §3.6.4, 261202-4) — 낱말 상자 x 가 들쭉날쭉하고(±2pt) 문단 첫 줄 들여쓰기·목록 기호가 있어,
+    가장 많은 왼쪽 끝 x 에서 [x − `COL_ALIGN_OCR_PT`, x + 글자 높이 × `COL_ALIGN_OCR_EM`] 안에 든 조각의 몫."""
+    if not frags:
+        return 0.0
+    xs = sorted(f[0][0] for f in frags)
+    hs = sorted(f[0][3] - f[0][1] for f in frags)
+    em = max(4.0, hs[len(hs) // 2])
+    best = 0
+    for x in xs:
+        best = max(best, sum(1 for v in xs if x - COL_ALIGN_OCR_PT <= v <= x + COL_ALIGN_OCR_EM * em))
+    return best / float(len(xs))
+
+
+# 낱말로 만든 줄의 단 가르기 동안(`_by_column(word_level=True)`) — 스레드마다(텍스트 창·변환이 함께 돌 수 있다)
+import threading as _thr_col                                   # noqa: E402
+_OCR_COL = _thr_col.local()
+
+
+def _ocr_col():
+    return _OCR_COL
+
+
 def _left_edge_share(frags) -> float:
-    """왼쪽 끝(2pt 로 반올림)이 가장 흔한 값과 같은 조각의 비율."""
+    """왼쪽 끝(2pt 로 반올림)이 가장 흔한 값과 같은 조각의 비율. OCR 낱말 줄을 가르는 동안은 너그러운 판(§3.6.4)."""
+    if getattr(_ocr_col(), "on", False):
+        return _left_edge_share_ocr(frags)
     if not frags:
         return 0.0
     counts = {}
@@ -922,7 +973,21 @@ def _line_pieces(frags):
     return out
 
 
-def _by_column(blocks, page, word_level: bool = False):
+def _by_column(blocks, page, word_level: bool = False, skip_words=None):
+    """`_by_column_impl` — OCR 낱말(`word_level`)이면 그동안 정렬을 너그럽게 재고, `skip_words`(표 자리 낱말 조각의 id)로 만든
+    줄 조각은 단 판정에서 뺀다(SOT §3.6.4, 261202-4). 글자층 줄은 그대로."""
+    if not word_level:
+        return _by_column_impl(blocks, page, False)
+    ctx = _ocr_col()
+    prev = (getattr(ctx, "on", False), getattr(ctx, "skip", None), getattr(ctx, "skip_words", None))
+    ctx.on, ctx.skip, ctx.skip_words = True, None, (skip_words or None)
+    try:
+        return _by_column_impl(blocks, page, True)
+    finally:
+        ctx.on, ctx.skip, ctx.skip_words = prev
+
+
+def _by_column_impl(blocks, page, word_level: bool = False):
     """[[조각…]] — 읽는 차례대로 나눈 묶음들 (SOT §3.6.4).
 
     260910-8(사용자 보고 "2단인데 위에 전체 내용이 있거나 중간에 사진이 있을 경우
@@ -954,6 +1019,10 @@ def _by_column(blocks, page, word_level: bool = False):
                 pieces.append(pc)
                 owners[id(pc)] = g
         frags = pieces
+        sw = getattr(_ocr_col(), "skip_words", None)
+        if sw:                                       # 낱말 절반 넘게 표 자리면 그 줄 조각은 단 판정에서 뺀다(§3.6.4)
+            _ocr_col().skip = {id(pc) for pc in pieces
+                               if 2 * sum(1 for f in owners[id(pc)] if id(f) in sw) > len(owners[id(pc)])}
     bands = sorted(_row_bands(frags), key=lambda b: (b["y0"], b["y1"]))
 
     def _restore(groups):
@@ -1156,6 +1225,39 @@ def fix_number_ocr(text: str) -> str:
         out.append(run)
         i = j
     return ''.join(out)
+
+_MID_L = re.compile(r"(?<=[a-z])1(?=[a-z])")
+
+
+def fix_one_ell_ocr(text: str) -> str:
+    """OCR 줄의 `1`·`I`·`l` 을 문맥으로(SOT §3.6.3 ⑤⑥, 261202-4) — **OCR 낱말 줄에만** 쓴다(글자층 글은 원문 그대로).
+    ⑤ 숫자 곁에 홀로 선 `I`·`l`(앞이나 뒤가 숫자, 반대쪽이 영문이 아님)은 `1` — `제 I 장`(곁에 숫자 없음)·`KS I 3005`(곁이 영문)는 그대로.
+       `|` 는 표 칸 구분(` | `)이라 건드리지 않는다.
+    ⑥ 소문자 영문 사이의 `1`(`fi1e`·`a1so`)은 `l` — 바꾼 낱말이 영어 사전 낱말일 때만(`h1n1` 은 그대로)."""
+    if not text:
+        return text
+    out = [m.group(0) for m in re.finditer(r"\S+|\s+", text)]
+    for k, tok in enumerate(out):
+        if "1" in tok and _MID_L.search(tok):
+            core = re.sub(r"^\W+|\W+$", "", tok)
+            fixed = _MID_L.sub("l", core)
+            if fixed != core and fixed.isalpha() and _noise.known_word(fixed) and not _noise.known_word(core):
+                out[k] = tok.replace(core, fixed)
+            continue
+        if tok not in ("I", "l"):                     # ⑤ 낱말 단위 — 홀로 선 한 글자만
+            continue
+        prev = out[k - 2] if k >= 2 else ""
+        nxt = out[k + 2] if k + 2 < len(out) else ""
+        pd = bool(prev) and prev[-1].isdigit()
+        nd = bool(nxt) and nxt[0].isdigit()
+        if not (pd or nd):
+            continue
+        other = nxt if pd else prev
+        if other and _is_ascii_letter(other[-1] if other is prev else other[0]):
+            continue                                  # `KS I 3005` — 곁이 영문
+        out[k] = "1"
+    return "".join(out)
+
 
 def cjk_gap_threshold(frags, bands=None):
     """이 쪽의 **낱말 사이 빈틈 문턱**을 빈틈 분포에서 뽑는다 (SOT §3.6.12, 260916-1).
@@ -2445,8 +2547,10 @@ def _classify(items):
 def page_lines(doc, pdf_path, page_index: int, *, tables: str = "lines",
                ocr_text: str = "", tables_cached_only: bool = False,
                ocr_words=None, ocr_dpi: int = 0, join_lines: bool = True,
-               ocr_peer_words=None, edges_out=None) -> list:
+               ocr_peer_words=None, edges_out=None, keep_figs: bool = False) -> list:
     """쪽 하나의 줄 목록(SOT §3). `tables` = "lines"(기본) / "omit" / "off".
+
+    `keep_figs` — 스캔 쪽 OCR 의 그림 안 낱말도 남긴다(보이지 않는 글자층 — 다른 프로그램의 검색, 텍스트 창 SOT §5.4).
 
     `edges_out` 에 list 를 주면 §3.5.2 로 버린 머리말·꼬리말 줄(`edge_rows`)을 거기 채운다 — 형식 변환이 머리말·꼬리말
     기능으로 넣는 데 쓴다(형식 변환 SOT §1.1). 주지 않으면 지금과 똑같다.
@@ -2461,13 +2565,16 @@ def page_lines(doc, pdf_path, page_index: int, *, tables: str = "lines",
         # 260908-8: [OCR 다시 읽기] 로 새로 읽은 쪽.
         # 260913-4(§3.5.2): 옆 쪽 OCR 낱말 — 꼬리말 되풀이를 알아보는 데 쓴다
         _ocr_edges = [] if edges_out is not None else None
+        # 261202-4(단어학습 SOT §14.27): 스캔 쪽 본문에서는 그림 안 낱말을 뺀다 — 글자층 쪽은 그림 속 글을 채우는 것이 OCR 의 몫(§3.1.3)
+        _scan = not has_text_layer(doc, page_index)
         rows = lines_from_words(ocr_words, dpi=ocr_dpi, page=page,
-                                peer_words=ocr_peer_words, edges_out=_ocr_edges)
+                                peer_words=ocr_peer_words, edges_out=_ocr_edges,
+                                drop_figs=_scan and keep_figs is False)
         if rows:
             _NOISE["n"] = 0
             if join_lines:
                 rows = join_hyphens(join_columns(join_sentences(rows)))   # 261101-1(SOT §3.7.4): 남은 분철도 · 261108-31(§3.7.16): 단 넘김
-            if not has_text_layer(doc, page_index):
+            if _scan:
                 if edges_out is not None:
                     edges_out.extend(_ocr_edges)
                 return fix_toc_numbers(rows)    # 스캔 쪽 — OCR 이 전부다
@@ -2523,7 +2630,57 @@ def page_lines(doc, pdf_path, page_index: int, *, tables: str = "lines",
     return fix_toc_numbers(rows_out)
 
 
-def lines_from_words(words, *, dpi: int = 0, page=None, peer_words=None, edges_out=None) -> list:
+FIG_KEEP_WORDS = 4      # §3.6.4 — 그림 자리 안이라도 이만큼 낱말이 이어진 줄은 본문 글로 남긴다
+FIG_KEEP_CHARS = 16     #          (그리고 글자가 이만큼, 그 절반은 문자) — 그래프 눈금·범례는 짧다. 표·설명 문단을 그림으로 묶은 쪽(정답 쌍 D07)
+FIG_KEEP_GAP = 1.5      #          낱말 사이가 글자 높이의 이 배 안이면 한 줄로 잇는다
+
+
+def _fig_prose(words) -> set:
+    """그림 자리(`fig:`) 낱말 가운데 **문장 줄**을 이루는 것의 번호(261202-4, 텍스트 창 SOT §3.6.4).
+
+    그림 찾기가 표와 그 아래 설명 문단까지 한 덩어리로 묶으면 본문 글이 통째로 빠진다(실측 D07 CER 19 → 26%).
+    같은 높이에서 낱말 사이가 글자 높이 1.5배 안으로 이어진 무리가 `FIG_KEEP_WORDS` 낱말·`FIG_KEEP_CHARS` 자 이상이면 남긴다."""
+    figs = []
+    for i, w in enumerate(words):
+        if str(w.get("lemma") or "") != "fig:":
+            continue
+        try:
+            x0, y0, x1, y1 = float(w["x0"]), float(w["y0"]), float(w["x1"]), float(w["y1"])
+        except Exception:
+            continue
+        figs.append((i, x0, y0, x1, y1, str(w.get("surface") or "")))
+    figs.sort(key=lambda t: ((t[2] + t[4]) / 2, t[1]))
+    keep, used = set(), set()
+
+    def _texty(grp):
+        s = "".join(g[5] for g in grp)
+        return (len(grp) >= FIG_KEEP_WORDS and len(s.strip()) >= FIG_KEEP_CHARS
+                and sum(1 for c in s if c.isalpha()) >= FIG_KEEP_CHARS // 2)   # 눈금 숫자 줄(`0 5 10 15 20`)은 글이 아니다
+    for a in figs:
+        if a[0] in used:
+            continue
+        h = max(1.0, a[4] - a[2])
+        cy = (a[2] + a[4]) / 2
+        row = sorted((b for b in figs if b[0] not in used and abs((b[2] + b[4]) / 2 - cy) <= h * 0.5),
+                     key=lambda t: t[1])
+        grp = []
+        for b in row:
+            if grp and b[1] - grp[-1][3] > h * FIG_KEEP_GAP:
+                if _texty(grp):
+                    keep.update(g[0] for g in grp)
+                grp = []
+            grp.append(b)
+            used.add(b[0])
+        if _texty(grp):
+            keep.update(g[0] for g in grp)
+    # 그림 자리 낱말의 절반 넘게가 글 줄이면 그 쪽의 '그림' 은 글 덩어리(표·설명 문단·차례)를 잘못 본 것 — 모두 남긴다
+    if figs and len(keep) * 2 >= len(figs):
+        return {a[0] for a in figs}
+    return keep
+
+
+def lines_from_words(words, *, dpi: int = 0, page=None, peer_words=None, edges_out=None,
+                     drop_figs: bool = False) -> list:
     """OCR 낱말 상자 → **줄 목록**(SOT §3.1·§3.6, 260908-8).
 
     종전 OCR 폴백은 저장된 본문을 줄바꿈으로 쪼개기만 해서 **좌표가 없었다** —
@@ -2531,23 +2688,33 @@ def lines_from_words(words, *, dpi: int = 0, page=None, peer_words=None, edges_o
     태울 수 있어 좌표가 살아 있고, 잡음 규칙도 같은 것이 적용된다.
 
     `dpi` 가 0 이면 좌표가 이미 pt 다(디지털 레이어). 아니면 픽셀 → pt 로 환산한다.
+    `drop_figs` — 그림 안 낱말(`lemma` = `fig:`, 단어학습 SOT §14.27)을 본문에서 뺀다(스캔 쪽 본문, 사용자 결정 2026-12-03).
+    표 안 낱말(`tbl:`)은 두 단 판정에서만 뺀다(§3.6.4).
     """
     if not words:
         return []
     k = 1.0 if not dpi else 72.0 / float(dpi)
     frags = []
-    for w in words:
+    tbl_ids = set()
+    keep_fig = _fig_prose(words) if drop_figs else set()
+    for wi, w in enumerate(words):
         try:
             x0, y0 = float(w['x0']) * k, float(w['y0']) * k
             x1, y1 = float(w['x1']) * k, float(w['y1']) * k
             t = str(w.get('surface') or '')
+            lm = str(w.get('lemma') or '')
         except Exception:
             continue
         if not t.strip():
             continue
+        if drop_figs and lm == "fig:" and wi not in keep_fig:
+            continue
         if _noise.is_noise_box(t, x0, y0, x1, y1):
             continue
-        frags.append(((x0, y0, x1, y1), t, max(1.0, y1 - y0)))
+        f = ((x0, y0, x1, y1), t, max(1.0, y1 - y0))
+        if lm == "tbl:":
+            tbl_ids.add(id(f))
+        frags.append(f)
     if not frags:
         return []
     # 260913-4(SOT §3.5.2): 세로 띠는 **낱말 단계**에서 버린다 — 잇고 나면 본문 줄에 붙는다.
@@ -2560,11 +2727,13 @@ def lines_from_words(words, *, dpi: int = 0, page=None, peer_words=None, edges_o
         cjk_gap = CJK_GLUE_GAP
     items = []
     for col in ([frags] if page is None
-                else _by_column([((0, 0, 0, 0), frags)], page, word_level=True)):
+                else _by_column([((0, 0, 0, 0), frags)], page, word_level=True, skip_words=tbl_ids)):
         items.extend(_merge_rows(col, cjk_gap=cjk_gap))
     items = [it for it in items if not _noise.is_symbol_only(it[1])]
     # 261101-1(SOT §3.6.15): 홀로 선 한글 한 음절(`가 족이나`)은 앞뒤 경계만 말뭉치에 물어 붙인다
     items = [(r, fix_ko_spacing(t), sz) for r, t, sz in items]
+    # 261202-4(SOT §3.6.3 ⑤⑥): `1`·`I`·`l` 을 문맥으로 — OCR 줄에만
+    items = [(r, fix_one_ell_ocr(t), sz) for r, t, sz in items]
     # 261101-1(SOT §3.5.4): 줄 첫머리 목록 기호 뒤에는 빈칸 — 기호와 한글이 붙어(`•화를`) 목록으로 보이지 않았다
     items = [(r, re.sub(r"^([•■])(?=\S)", r"\1 ", t), sz) for r, t, sz in items]
     # 261101-1(SOT §3.6.14, 표본 조사): **본문 쪽**의 ` | ` 는 표 칸이 아니라 버려진 낱말의 빈자리다 — ` | ` 가 든 줄이
@@ -2576,8 +2745,13 @@ def lines_from_words(words, *, dpi: int = 0, page=None, peer_words=None, edges_o
     # 머리말·꼬리말은 **줄을 이은 뒤** 줄 단위로 — 낱말 하나는 옆 쪽 꼬리말 한 줄과 같을 수 없다.
     if page is not None and items:
         _before = items
+        try:
+            _ph = float(page.rect.height)
+        except Exception:
+            _ph = 0.0
         items, _n = drop_edge_frags(items, page, side=False, ocr=True,
-                                    peers=peer_texts_from_words(peer_words))
+                                    peers=peer_texts_from_words(peer_words),
+                                    peer_rows=peer_texts_from_words(peer_words, _ph) if _ph else None)
         if edges_out is not None and _n:
             _ok = {id(f) for f in items}
             edges_out.extend(edge_rows([f for f in _before if id(f) not in _ok], page))
@@ -2586,17 +2760,24 @@ def lines_from_words(words, *, dpi: int = 0, page=None, peer_words=None, edges_o
     return [{'text': t, 'style': st, 'rect': r, 'kind': 'text', 'size': sz, 'ocr': True}
             for (r, t, sz), st in zip(items, styles)]
 
-def peer_texts_from_words(peer_words) -> list:
+def peer_texts_from_words(peer_words, ph: float = 0.0) -> list:
     """옆 쪽들의 OCR 낱말 `[(낱말상자, dpi), …]` → 줄 글 목록(§3.5.2 되풀이 판정용).
 
     되풀이 판정은 빈칸을 빼고 견주므로 줄 안의 띄어쓰기는 따지지 않는다 — 같은 높이의
-    낱말을 왼쪽부터 이어 붙이기만 한다. 좌표 단위(dpi)는 줄을 가르는 데 쓰이지 않는다."""
+    낱말을 왼쪽부터 이어 붙이기만 한다. 좌표 단위(dpi)는 줄을 가르는 데 쓰이지 않는다.
+    `ph`(이 쪽 높이 pt)를 주면 `(되풀이 견줄 글, 줄 위끝/쪽 높이)` 로 — 같은 높이 되풀이(261202-4)."""
     out = []
     for ent in peer_words or []:
         try:
             pair = isinstance(ent, (tuple, list)) and len(ent) == 2
             ws = ent[0] if pair and not isinstance(ent[0], dict) else ent
+            dpi = float(ent[1] or 0) if pair and not isinstance(ent[0], dict) else 0.0
         except Exception:
+            continue
+        if ph:
+            k = (72.0 / dpi) if dpi else 1.0
+            for ln in _peer_lines(ws):
+                out.append((_norm_edge("".join(t for _x, t in sorted(ln[1]))), ln[0] * k / ph))
             continue
         boxes = []
         for w in ws or []:
@@ -2619,6 +2800,32 @@ def peer_texts_from_words(peer_words) -> list:
             line.append((x0, t))
         if line:
             out.append("".join(tt for _x, tt in sorted(line)))
+    return out
+
+
+def _peer_lines(ws) -> list:
+    """낱말 → `[(줄 위끝, [(x0, 글)…])…]` — `peer_texts_from_words` 와 같은 줄 묶기(같은 높이 되풀이용)."""
+    boxes = []
+    for w in ws or []:
+        try:
+            t = str(w.get("surface") or "").strip()
+            y0, y1, x0 = float(w["y0"]), float(w["y1"]), float(w["x0"])
+        except Exception:
+            continue
+        if t:
+            boxes.append(((y0 + y1) / 2.0, max(1e-6, y1 - y0), x0, t, y0))
+    boxes.sort()
+    out, line, yc, hh, top = [], [], None, 0.0, 0.0
+    for c, h, x0, t, y0 in boxes:
+        if yc is not None and abs(c - yc) > 0.5 * max(h, hh):
+            out.append((top, line))
+            line = []
+        if not line:
+            yc, hh, top = c, h, y0
+        line.append((x0, t))
+        top = min(top, y0)
+    if line:
+        out.append((top, line))
     return out
 
 

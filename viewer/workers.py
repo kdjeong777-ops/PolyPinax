@@ -650,8 +650,10 @@ class TextOcrPageWorker(QObject):
 
     def __init__(self, doc_path, pages, *, lang: str = '',
                  dpi: int = 300, db_path=None, token: int = 0,
-                 drop_watermark: bool = True, skip_text_pages: bool = True):
+                 drop_watermark: bool = True, skip_text_pages: bool = True,
+                 math: bool = False):
         super().__init__()
+        self.math = bool(math)          # 261202-4(단어학습 SOT §14.26): 수식도 찾기 — 기본 끔
         self.doc_path = str(doc_path)
         self.pages = [int(p) for p in (pages if isinstance(pages, (list, tuple))
                                        else [pages])]
@@ -713,7 +715,7 @@ class TextOcrPageWorker(QObject):
                         continue
                     self.progress.emit(i, total, tr('{pg}쪽 읽는 중…').format(pg=pg + 1))
                     res = picker.read(doc, pg, dpi=self.dpi, force_ocr=True,
-                                      drop_watermark_bg=self.drop_watermark)
+                                      drop_watermark_bg=self.drop_watermark, math=self.math)
                     words = res.get('words') or []
                     if store is not None:      # 쪽마다 바로 — 취소해도 남는다
                         try:

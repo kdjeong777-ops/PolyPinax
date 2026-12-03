@@ -64,16 +64,20 @@ class ConvertMixin:
             d.close()
         except Exception:
             n = 0
+        from viewer.widgets.ocr_math_check import PREF_KEY as _MK, pref_on as _math_on
         dlg = ConvertDialog(self, files=files, page_count=n, preset=fmt, picked_pages=pages,
                             prefs=self._prefs.setdefault("convert_image", {}),      # 261117-5(§2.3.1) 이미지 고른 값 기억
-                            folder_prefs=self._prefs.setdefault("convert_folder", {}))
+                            folder_prefs=self._prefs.setdefault("convert_folder", {}),
+                            math=_math_on(self._prefs))
         if dlg.exec() != dlg.DialogCode.Accepted:
             return False
         key = dlg.format_key()
+        self._prefs[_MK] = dlg.math_ocr()                   # 261202-4(단어학습 SOT §14.26): OCR 창과 한 값
         if dlg.folder():                                    # [폴더…] 로 폴더를 골랐다(§2.5)
-            return self._run_convert_folder(dlg.folder(), key, dlg.image_options(), dlg.folder_options())
+            return self._run_convert_folder(dlg.folder(), key, dlg.image_options(), dlg.folder_options(),
+                                            math=dlg.math_ocr())
         sel = dlg.pages() if len(files) == 1 else None
-        return self._run_convert(files, key, sel, image=dlg.image_options())
+        return self._run_convert(files, key, sel, image=dlg.image_options(), math=dlg.math_ocr())
 
     def action_convert_folder(self, folder, fmt: str | None = None) -> bool:
         """폴더 변환(형식 변환 SOT §2.5, 261202-6) — 책갈피창 폴더 줄 '변환 (폴더)'. 같은 변환 창을 폴더 모드로 연다."""
@@ -82,14 +86,18 @@ class ConvertMixin:
         if getattr(self, "_photo_mode", False) or not folder or not os.path.isdir(folder):
             return False
         self._lite_heavy_notice(tr("변환"))
+        from viewer.widgets.ocr_math_check import PREF_KEY as _MK, pref_on as _math_on
         dlg = ConvertDialog(self, files=(), preset=fmt, folder=folder,
                             prefs=self._prefs.setdefault("convert_image", {}),
-                            folder_prefs=self._prefs.setdefault("convert_folder", {}))
+                            folder_prefs=self._prefs.setdefault("convert_folder", {}),
+                            math=_math_on(self._prefs))
         if dlg.exec() != dlg.DialogCode.Accepted:
             return False
-        return self._run_convert_folder(dlg.folder() or folder, dlg.format_key(), dlg.image_options(), dlg.folder_options())
+        self._prefs[_MK] = dlg.math_ocr()
+        return self._run_convert_folder(dlg.folder() or folder, dlg.format_key(), dlg.image_options(), dlg.folder_options(),
+                                        math=dlg.math_ocr())
 
-    def _run_convert_folder(self, root, key, image, opts) -> bool:
+    def _run_convert_folder(self, root, key, image, opts, math: bool = False) -> bool:
         """폴더 안 PDF 를 `folder_batch.run_queue` 로 하나씩(응답성 SOT §4.10) — 저장 위치·건너뛰기는 §2.5."""
         from viewer import convert, folder_batch
         from viewer.text_word import snapshot_fixes
@@ -112,7 +120,7 @@ class ConvertMixin:
             forced = {int(p) for (f, p) in forced_all if str(f) == str(src)}
             try:
                 out = convert.run(src, key, None, fixes=fixes, forced_pages=forced, progress=progress,
-                                  image=image, out_dir=out_dir)
+                                  image=image, out_dir=out_dir, math_ocr=bool(math))
             except convert.Cancelled:
                 raise MergeCancelled()
             except convert.NothingToWrite:
@@ -210,7 +218,7 @@ class ConvertMixin:
         return self._run_convert(files, dlg.format_key(), None, rots={f: self._photo_rot_for(f) for f in files},
                                  crops={f: self._photo_crop_for(f) for f in files})     # 보기 크롭(사진 보기 SOT §4.40)
 
-    def _run_convert(self, files, key, pages, rots=None, crops=None, image=None) -> bool:
+    def _run_convert(self, files, key, pages, rots=None, crops=None, image=None, math: bool = False) -> bool:
         from viewer import convert
         from viewer.text_word import snapshot_fixes
         from viewer.twoup import MergeCancelled
@@ -234,7 +242,7 @@ class ConvertMixin:
                 try:
                     out = convert.run(src, key, pages, fixes=fixes, forced_pages=forced, progress=prog,
                                       photo_rot=int((rots or {}).get(src, 0) or 0), photo_crop=(crops or {}).get(src),
-                                      image=image)
+                                      image=image, math_ocr=bool(math))
                     results.append((src, out, None))
                 except convert.Cancelled:
                     raise MergeCancelled()

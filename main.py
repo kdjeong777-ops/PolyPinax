@@ -103,9 +103,24 @@ if __name__ == "__main__" and len(sys.argv) >= 3 and sys.argv[1] == "--selftest"
         from winrt.windows.media.ocr import OcrEngine as _OEn               # noqa: F401
         from winrt.windows.graphics.imaging import SoftwareBitmap as _SBm   # noqa: F401
         _winrt = "winrt face=%s" % bool(_FDt.is_supported)
+        # 261203-20(릴리스 SOT §14.2·§14.5 U16): 번역 엔진 — CTranslate2(libiomp5md 등 DLL)·SentencePiece 가 빌드 묶음에 빠지면
+        #   [번역] 이 조용히 빈다. CI 의 'Verify translation bundle' 은 모델 파일만 보므로 엔진은 여기서 싣는다
+        import ctranslate2 as _ct2
+        import sentencepiece as _spm                          # noqa: F401
+        _mt = "mt %s" % getattr(_ct2, "__version__", "?")
+        # 261203-20: 수식 OCR — onnxruntime 1.32.0 은 자식(--math-server)에서만 싣는다(자연 음성의 onnxruntime 과 이름이 같다).
+        #   모델이 있으면 자식을 실제로 띄워 'ready' 를 한 번 받는다(DLL·모델 읽기까지). 없으면(개발 실행) nomodel — CI 는 math ready 를 요구
+        from viewer import math_ocr as _mo
+        if _mo.models_ready():
+            if not _mo._boot():
+                raise RuntimeError("수식 OCR 자식이 ready 를 보내지 않음(--math-server)")
+            _mo._retire()
+            _math = "math ready"
+        else:
+            _math = "math nomodel"
         with open(_out, "w", encoding="utf-8") as _f:
-            _f.write("ok %s pymupdf %s %s %s %s %s %s\n" % (_ver, _fz.VersionBind, _heif, _qimg, _sherpa, _winrt,
-                                                         "text" if "selftest" in _txt else "notext"))
+            _f.write("ok %s pymupdf %s %s %s %s %s %s %s %s\n" % (_ver, _fz.VersionBind, _heif, _qimg, _sherpa, _winrt,
+                                                               _mt, _math, "text" if "selftest" in _txt else "notext"))
         os._exit(0)
     except BaseException:
         import traceback as _tb

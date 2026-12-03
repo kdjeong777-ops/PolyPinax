@@ -289,6 +289,11 @@ jobs:
           if ($p.ExitCode -ne 0 -or -not (Test-Path $out) -or -not ((Get-Content $out -Encoding UTF8 -TotalCount 1) -like 'ok *')) {
             throw "빌드본 자가 시험 실패(종료 코드 $($p.ExitCode))"
           }
+          # 261203-20(릴리스 SOT §14.2): 번역 엔진이 실리고, 수식 OCR 자식이 모델을 읽어 ready 했어야 한다(모델은 위 단계가 확인)
+          $first = Get-Content $out -Encoding UTF8 -TotalCount 1
+          if (-not ($first -like '* mt *') -or -not ($first -like '* math ready *')) {
+            throw "빌드본 자가 시험 — 번역 엔진(mt) 또는 수식 OCR 자식(math ready)이 없음: $first"
+          }
 
       - name: Package zips (full + update)
         id: pkg

@@ -11418,6 +11418,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "convert_folder": dict(prefs.get("convert_folder", old.get("convert_folder", {})) or {}),
             # 261202-6(응답성 SOT §4.10): 폴더 일괄 작업이 중단 때 남긴 목록 — {작업 키: {root, files, at}}
             "folder_batch": dict(prefs.get("folder_batch", old.get("folder_batch", {})) or {}),
+            # 261203-16(단어학습 SOT §14.26, 텍스트 창 SOT §5.5.1): 수식도 찾기 한 값·폴더 OCR 창 고른 값 — 빠져 있어 재시작·[확인] 뒤 사라졌다
+            "ocr_math": bool(prefs.get("ocr_math", old.get("ocr_math", False))),
+            "ocr_folder": dict(prefs.get("ocr_folder", old.get("ocr_folder", {})) or {}),
             # 261017-15(§8.2, 점검): 환경설정 창이 모르는 기능 설정 — 빠져 있어 재시작·[확인] 뒤 사라졌다.
             #   값 모양은 그 기능이 소유(가상 프린터 SOT §4.3·마스터 §4.7.15) — 여기서는 그대로 넘긴다
             "vprinter": prefs.get("vprinter", old.get("vprinter")),

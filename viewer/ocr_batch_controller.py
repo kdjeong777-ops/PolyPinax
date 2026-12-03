@@ -114,7 +114,7 @@ class OcrBatchMixin:
         opts = self._ocr_batch_dialog(files=files)
         if opts is None:
             return False
-        if opts.get("folder"):                           # [폴더…] 로 폴더를 골랐다(§5.5.1)
+        if opts.get("folder"):                           # [폴더 고르기] 로 폴더를 골랐다(§5.5.1)
             return self._run_ocr_folder(opts["folder"], opts)
         results = []                                     # (원본, run_file 결과 | 예외 문자열)
 

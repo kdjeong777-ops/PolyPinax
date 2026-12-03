@@ -90,6 +90,8 @@ try:
     # ── ④ 환경설정 창이 **모르는** 키도 남는다(261017-15, 점검) ─────────────
     #   기능이 스스로 `self._prefs["키"] = …` 로 넣는 값(가상 프린터·크롭 스타일 …)은 환경설정 창 [확인]·다시 시작의
     #   `_apply_prefs` 를 지나도 남아야 한다. 종전 검사는 ①(창이 내보내는 키)만 봐 이것을 못 잡았다.
+    #   261203-16(SOT 점검): 글자 꼴 `self._prefs["키"] =` 만 보던 탓에 `setdefault("키", …)` 로 넣는 값(폴더 OCR 창 `ocr_folder`)과
+    #   상수 별칭 `PREF_KEY = "키"` 로 쓰는 값(수식 찾기 `ocr_math` — `self._prefs[_MK] = …`)을 못 잡았다 → 셋 다 모은다
     root = os.path.dirname(os.path.abspath(__file__))
     own = set()
     for dp, _dn, fns in os.walk(os.path.join(root, "viewer")):
@@ -97,8 +99,10 @@ try:
             if fn.endswith(".py"):
                 t = io.open(os.path.join(dp, fn), encoding="utf-8").read()
                 own |= set(re.findall(r'self\._prefs\["([a-z0-9_]+)"\]\s*=(?!=)', t))
-    own.add("vprinter")                                 # `self._prefs[PREF_KEY] = …`(vprinter_controller)
+                own |= set(re.findall(r'_prefs\.setdefault\(\s*"([a-z0-9_]+)"', t))
+                own |= set(re.findall(r'^PREF_KEY\s*=\s*"([a-z0-9_]+)"', t, re.M))
     own -= set(KEYS)
+    mw._apply_prefs({})                                 # 허용 목록이 아는 키는 제 모양(bool·dict)으로 — 값 모양을 지금 값에서 본다
     probe4 = {}
     for k in sorted(own):
         cur = mw._prefs.get(k)                          # 값 모양은 지금 값을 따른다(①과 같게 — 형 변환하는 키가 있다)

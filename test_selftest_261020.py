@@ -34,6 +34,14 @@ chk(r.returncode == 0 and first.startswith("ok ") and first.endswith(" text"),
 chk(" heif " in first, "A2 HEIC 해독기(pi-heif)도 싣는다 - 빌드 묶음에 DLL 이 빠지면 여기서 잡힌다(261104-2, 사진 보기 SOT 4.9)", first)
 chk(" qimg jpeg,tiff,webp,gif " in first,
     "A3 Qt 그림 플러그인(qjpeg·qtiff·qwebp·qgif)으로 실제 그림을 푼다 - 빌드 묶음에 imageformats 가 빠지면 잡힌다(261104-14)", first)
+chk(re.search(r" mt \S+ ", first) is not None,
+    "A4 번역 엔진(ctranslate2·sentencepiece)을 싣는다 - DLL 이 빠지면 잡힌다(261203-20)", first)
+_mathdir = ROOT / "mathocr"
+chk((" math ready " in first) if (_mathdir / "NOTICE-PIX2TEXT.txt").exists() else (" math nomodel " in first or " math ready " in first),
+    "A5 수식 OCR 모델이 있으면 자식(--math-server)이 ready 한다, 없으면 nomodel(261203-20)", first)
+_wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+chk("* math ready *" in _wf and "* mt *" in _wf and _wf.find("* math ready *") > _wf.find("check-math"),
+    "C2 CI 는 모델 확인 뒤 자가 시험 결과에 mt·math ready 를 요구한다(261203-20)")
 
 req = (ROOT / "requirements.txt").read_text(encoding="utf-8")
 m = re.search(r"^pymupdf-lite\s*([=<>!~]=?)\s*([\w.]+)", req, re.M | re.I)

@@ -316,11 +316,24 @@ def _line_items(page, edges_out=None):
     restore = raw and not ocr_layer
     noise = 0
     blocks = []
+    # 261203-1(SOT §3.6.4): 단 사이 괘선을 가로지르는 줄(좌·우 단 글이 한 줄로 묶인 것)은 괘선에서 둘로 — 잇기 전에
+    # 줄이 6개 미만인 쪽은 그려진 줄을 읽지 않는다 — 작은 그림 수만 개로 깐 쪽에서 `get_drawings` 가 0.2~0.54초(§3.6.5 와 같은 까닭)
+    _nln = sum(len(b.get("lines", []) or []) for b in d.get("blocks", []) if b.get("type") == 0)
+    rule = col_rule(page) if _nln >= 6 else None
+
+    def _lines_of(b):
+        for ln in b.get("lines", []):
+            bb = ln.get("bbox") or (0, 0, 0, 0)
+            if rule is not None and bb[0] < rule[0] - 1.0 and bb[2] > rule[0] + 1.0 \
+                    and rule[1] <= (bb[1] + bb[3]) / 2.0 <= rule[2]:
+                yield from _split_line_at(ln, rule[0])
+            else:
+                yield ln
     for b in d.get("blocks", []):
         if b.get("type") != 0:                  # 0=텍스트
             continue
         lines = []
-        for ln in b.get("lines", []):
+        for ln in _lines_of(b):
             spans = ln.get("spans", []) or []
             txt = _line_text(ln, restore)
             if not txt.strip():
@@ -497,6 +510,17 @@ def drop_edge_frags(frags, page, *, side: bool = True, edge: bool = True,
         near = [t for t, py in _rep["rows"] if abs(py - y) <= EDGE_REP_Y]
         return sum(1 for t in near if _looks_repeated(frags[i][1], [t])) >= EDGE_REP_MIN
     pno = set()
+    # 261203-1(SOT §3.5.2): 단 사이 괘선 쪽(문제지)은 괘선 위·아래 줄이 머리말·꼬리말 후보다 — 괘선이 본문과 가르는 선이라
+    #   띠(8%)·빈틈을 따지지 않는다(문제지 머리말 `2 | 짝수형` 은 쪽 9.2%, 본문과 1.3줄). 되풀이·쪽 번호 거르기는 아래 그대로.
+    rule = col_rule(page, image=ocr) if do_edge and (ocr or len(frags) >= 6) else None
+    if rule is not None:
+        _in = [i for i in rest if rule[1] <= (frags[i][0][1] + frags[i][0][3]) / 2.0 <= rule[2]]
+        if _in:
+            body = _in
+            for i in rest:
+                r = frags[i][0]
+                if r[3] <= rule[1] + 1.0 or r[1] >= rule[2] - 1.0:
+                    edge.add(i)
     if body and do_edge:
         body_top = min(frags[i][0][1] for i in body)
         body_bot = max(frags[i][0][3] for i in body)
@@ -876,6 +900,163 @@ def _hrules(page) -> list:
         return []
 
 
+# 261203-1(SOT §3.6.4 '단 사이 괘선'): 시험 문제지·한글 두 단 문서는 단 사이에 **세로 괘선**을 긋는다. 그 쪽은 단마다 줄이 적고
+#   (문항 사이 풀이 여백) 글자층이 좌·우 단의 같은 높이 글을 한 줄로 묶어 줘서, 빈 띠·정렬로 재는 `_gutter_x` 가 수학 문제지
+#   396쪽 중 53쪽만 갈랐다. 긴 세로 줄이 **쪽에 하나뿐**이고 쪽 가운데에 있으면 그 줄이 단 경계다 — 표는 세로 줄이 여럿이거나
+#   (D08·D09) 가운데에서 비껴 있다(D05 대비표 0.35).
+VRULE_SPAN = 0.30        # 쪽 높이의 이 비율 넘게 내려가는 세로 줄
+VRULE_MID = 0.08         # 쪽 가운데에서 쪽 폭의 이 비율 안
+VRULE_EDGE = 0.04        # 쪽 가장자리 이 비율 안의 줄(테두리·스캔 그림자)은 세지 않는다
+VRULE_TABLE_OVERLAP = 0.8   # 괘선 세로 구간의 이만큼을 함께 덮는 다른 긴 세로 줄이 있으면 표
+VRULE_DPI = 50           # 스캔 쪽은 이 해상도 그림에서 찾는다(쪽당 20~60ms)
+_VRULE_CACHE = {}        # (파일, 쪽, 크기) -> (x, y0, y1) | None
+_VRULE_CACHE_MAX = 128
+
+
+def _vrule_pick(lines, pw):
+    """긴 세로 줄 [(x, y0, y1)] → 단 사이 괘선 하나 또는 None — 붙은 줄(2pt)은 하나로, 가장자리는 뺀다."""
+    xs = []
+    for x, y0, y1 in sorted(lines):
+        if not (VRULE_EDGE * pw < x < (1.0 - VRULE_EDGE) * pw):
+            continue
+        if xs and x - xs[-1][0] <= 2.0:
+            px, py0, py1 = xs[-1]
+            xs[-1] = (px, min(py0, y0), max(py1, y1))
+        else:
+            xs.append((x, y0, y1))
+    mid = [v for v in xs if abs(v[0] - pw / 2.0) <= VRULE_MID * pw]
+    if not mid:
+        return None
+    x, y0, y1 = max(mid, key=lambda v: v[2] - v[1])      # 가운데 가까이 상자 테두리가 있어도 가장 긴 줄이 괘선
+    # 다른 긴 세로 줄이 괘선과 거의 같은 높이로 뻗어 있으면 표의 칸 줄이다(D08·D09) — 한쪽 단 안의 상자 테두리(문제지 〈보기〉)는 짧다
+    for ox, oy0, oy1 in xs:
+        if ox != x and (min(y1, oy1) - max(y0, oy0)) >= VRULE_TABLE_OVERLAP * (y1 - y0):
+            return None
+    return (float(x), float(y0), float(y1))
+
+
+def _vrule_from_drawings(page):
+    pw, ph = float(page.rect.width), float(page.rect.height)
+    out = []
+    for d in page.get_drawings():
+        for it in d.get("items", []):
+            if it[0] == "l":
+                a, b = it[1], it[2]
+                if abs(a.x - b.x) < 1.0 and abs(a.y - b.y) > VRULE_SPAN * ph:
+                    out.append((float(a.x), float(min(a.y, b.y)), float(max(a.y, b.y))))
+            elif it[0] == "re":
+                r = it[1]
+                if r.width < 3.0 and r.height > VRULE_SPAN * ph:
+                    out.append((float(r.x0 + r.x1) / 2.0, float(r.y0), float(r.y1)))
+    return _vrule_pick(out, pw)
+
+
+def _vrule_from_image(page):
+    """스캔 쪽 그림의 긴 세로 잉크 줄기(이웃 두 열 합침, 빈틈 두 칸까지 이음)."""
+    import numpy as np
+    import fitz
+    pm = page.get_pixmap(dpi=VRULE_DPI, colorspace=fitz.csGRAY)
+    a = np.frombuffer(pm.samples, dtype=np.uint8).reshape(pm.height, pm.stride)[:, :pm.width]
+    H, W = a.shape
+    if H < 10 or W < 10:
+        return None
+    ink = 255 - a.astype(np.int16)
+    col = (ink[:, :-1] + ink[:, 1:]) >= 120      # 이웃 두 열의 잉크 합 — 가는 줄은 낮은 해상도에서 두 열에 옅게 갈린다
+    n = col.shape[1]
+    best = np.zeros(n, dtype=np.int32)
+    lo = np.zeros(n, dtype=np.int32)
+    miss = np.zeros(n, dtype=np.int32)
+    start = np.zeros(n, dtype=np.int32)
+    for y in range(H):
+        miss = np.where(col[y], 0, miss + 1)
+        brk = miss > 2
+        start = np.where(brk, y + 1, start)
+        run = np.where(brk, 0, y + 1 - start)
+        upd = run > best
+        lo = np.where(upd, start, lo)
+        best = np.where(upd, run, best)
+    k = 72.0 / VRULE_DPI
+    xs = np.nonzero(best >= VRULE_SPAN * H)[0].tolist()
+    return _vrule_pick([((x + 1.0) * k, lo[x] * k, (lo[x] + best[x]) * k) for x in xs], W * k)
+
+
+def col_rule(page, image: bool = False):
+    """단 사이 세로 괘선 `(x, y0, y1)`(pt) 또는 None (SOT §3.6.4, 261203-1). 그려진 줄에서 찾고, `image`(OCR 쪽)면 못 찾을 때
+    쪽 그림에서도 찾는다. 쪽마다 한 번만 잰다 — 쪽 객체에 붙여 두고(한 번 읽는 동안 세 곳이 묻는다), 이름 있는 파일은 열쇠로도."""
+    _attr = "_pp_col_rule_img" if image else "_pp_col_rule"
+    _hit = getattr(page, _attr, False)
+    if _hit is not False:
+        return _hit
+    r = _col_rule_cached(page, image)
+    try:
+        setattr(page, _attr, r)
+    except Exception:
+        pass
+    return r
+
+
+def _col_rule_cached(page, image: bool):
+    try:
+        _nm = str(page.parent.name or "")
+        if _nm:
+            import os as _os
+            try:
+                _mt = _os.path.getmtime(_nm)     # 저장(덮어쓰기)으로 쪽이 바뀌면 다시 잰다
+            except OSError:
+                _mt = 0.0
+            key = (_nm, _mt, int(page.number), round(float(page.rect.width)), round(float(page.rect.height)), bool(image))
+        else:
+            key = None
+    except Exception:
+        key = None                       # 이름 없는(메모리) 문서는 잴 때마다 — 다른 문서와 열쇠가 겹친다
+    if key is not None and key in _VRULE_CACHE:
+        return _VRULE_CACHE[key]
+    try:
+        r = _vrule_from_drawings(page)
+        if r is None and image:
+            r = _vrule_from_image(page)
+    except Exception:
+        r = None
+    if key is not None:
+        if len(_VRULE_CACHE) >= _VRULE_CACHE_MAX:
+            _VRULE_CACHE.clear()
+        _VRULE_CACHE[key] = r
+    return r
+
+
+def _split_line_at(ln, x):
+    """글자층 줄(rawdict) 하나를 x 에서 둘로 — 단 사이 괘선을 가로지른 줄(좌·우 단 글을 한 줄로 묶은 것, 261203-1)."""
+    parts = ([], [])
+    for sp in ln.get("spans", []) or []:
+        chs = sp.get("chars") or []
+        if not chs:
+            bb = sp.get("bbox") or (0, 0, 0, 0)
+            parts[0 if (bb[0] + bb[2]) / 2.0 < x else 1].append(sp)
+            continue
+        side = ([], [])
+        for ch in chs:
+            bb = ch.get("bbox") or (0, 0, 0, 0)
+            side[0 if (bb[0] + bb[2]) / 2.0 < x else 1].append(ch)
+        for k in (0, 1):
+            if side[k]:
+                s2 = dict(sp)
+                s2["chars"] = side[k]
+                s2.pop("text", None)
+                s2["bbox"] = (min(c["bbox"][0] for c in side[k]), min(c["bbox"][1] for c in side[k]),
+                              max(c["bbox"][2] for c in side[k]), max(c["bbox"][3] for c in side[k]))
+                parts[k].append(s2)
+    out = []
+    for sps in parts:
+        if not sps:
+            continue
+        l2 = dict(ln)
+        l2["spans"] = sps
+        l2["bbox"] = (min(s["bbox"][0] for s in sps), min(s["bbox"][1] for s in sps),
+                      max(s["bbox"][2] for s in sps), max(s["bbox"][3] for s in sps))
+        out.append(l2)
+    return out or [ln]
+
+
 def _split_cols(frags) -> list:
     """한 행 안의 조각을 **가로 빈틈**으로 칸마다 나눈다 (SOT §3.6.5).
 
@@ -979,6 +1160,58 @@ def _line_pieces(frags):
     return out
 
 
+VRULE_SIDE_MIN = 1       # 괘선 세로 구간 안 양쪽에 줄 조각이 이만큼은 있어야 단 경계로 쓴다(한쪽이 비면 단이 아니다 — 문제지는 한 단에 문항 하나뿐인 쪽도 있다)
+_LAYOUT = _thr_col.local()   # 261203-1: 쪽 하나를 읽는 동안 단 판정 기록(`page_lines(layout_out=…)`)
+
+
+def _rule_sides(frags, rule) -> bool:
+    x, y0, y1 = rule
+    inside = [f for f in frags if y0 <= (f[0][1] + f[0][3]) / 2.0 <= y1]
+    return (sum(1 for f in inside if f[0][2] <= x + 1.0) >= VRULE_SIDE_MIN
+            and sum(1 for f in inside if f[0][0] >= x - 1.0) >= VRULE_SIDE_MIN)
+
+
+def _note_layout(gx, rule, frags) -> None:
+    notes = getattr(_LAYOUT, "notes", None)
+    if notes is not None:
+        notes.append({"gutter": gx, "rule": rule, "n": len(frags)})
+
+
+def _layout_from(notes, rows) -> dict:
+    """단 판정 기록·읽는 차례의 줄 → `layout_out`(형식 변환이 단 기능에 쓴다, SOT §3.6.4) — 줄마다 `col`·`region` 도 단다."""
+    main = max((n for n in notes if n["gutter"] is not None), key=lambda n: n["n"], default=None)
+    gx = main["gutter"] if main else None
+    rule = main["rule"] if main else None
+    regions = []
+    for r in rows:
+        rc = r.get("rect")
+        col = 0
+        if gx is not None and rc:
+            inside = rule is None or rule[1] <= (rc[1] + rc[3]) / 2.0 <= rule[2]
+            # 경계를 양쪽으로 넉넉히(글자 높이) 넘는 줄만 전폭 — 괘선에서 가른 줄은 빈칸이 경계 쪽에 남는다
+            _h = max(2.0, rc[3] - rc[1])
+            if inside and not (rc[0] < gx - _h and rc[2] > gx + _h):
+                col = 1 if (rc[0] + rc[2]) / 2.0 < gx else 2
+        r["col"] = col
+        y0, y1 = (rc[1], rc[3]) if rc else (0.0, 0.0)
+        two = col != 0
+        if regions and regions[-1]["cols"] == (2 if two else 1):
+            g = regions[-1]
+            g["y0"], g["y1"] = min(g["y0"], y0), max(g["y1"], y1)
+        else:
+            regions.append({"y0": y0, "y1": y1, "cols": 2 if two else 1, "gutter": gx if two else None})
+        r["region"] = len(regions) - 1
+        if rc:
+            g = regions[-1].setdefault("_x", {})
+            lo, hi = g.get(col, (rc[0], rc[2]))
+            g[col] = (min(lo, rc[0]), max(hi, rc[2]))
+    for g in regions:                        # 단마다 x 범위(왼→오) — 형식 변환의 단 너비
+        xs = g.pop("_x", {})
+        g["cols_x"] = [list(xs[c]) for c in sorted(xs)] if xs else []
+    return {"cols": 2 if any(g["cols"] == 2 for g in regions) else 1, "gutter": gx, "rule": rule,
+            "regions": regions}
+
+
 def _by_column(blocks, page, word_level: bool = False, skip_words=None):
     """`_by_column_impl` — OCR 낱말(`word_level`)이면 그동안 정렬을 너그럽게 재고, `skip_words`(표 자리 낱말 조각의 id)로 만든
     줄 조각은 단 판정에서 뺀다(SOT §3.6.4, 261202-4). 글자층 줄은 그대로."""
@@ -1014,10 +1247,17 @@ def _by_column_impl(blocks, page, word_level: bool = False):
     #   는 오른쪽). 조각으로 묶으면 제목 한 줄이 통째로 전폭이 된다.
     #   내보낼 때는 **원래 낱말로 되돌린다** — `_merge_rows` 의 간격 규칙이 살아야 한다.
     owners = None
+    rule = (col_rule(page, image=word_level) if page is not None and (word_level or len(frags) >= 6) else None)
     if word_level:
         pieces, owners = [], {}
         for bd in _row_bands(frags):
-            for grp in _split_cols(bd["items"]):
+            grps = _split_cols(bd["items"])
+            if rule is not None and rule[1] <= (bd["y0"] + bd["y1"]) / 2.0 <= rule[2]:
+                # 261203-1(§3.6.4): 괘선 양쪽 낱말은 한 줄 조각으로 묶지 않는다
+                grps = [s for grp in grps
+                        for s in ([q for q in grp if (q[0][0] + q[0][2]) / 2.0 < rule[0]],
+                                  [q for q in grp if (q[0][0] + q[0][2]) / 2.0 >= rule[0]]) if s]
+            for grp in grps:
                 g = sorted(grp, key=lambda q: q[0][0])
                 rect = (min(f[0][0] for f in g), min(f[0][1] for f in g),
                         max(f[0][2] for f in g), max(f[0][3] for f in g))
@@ -1044,10 +1284,18 @@ def _by_column_impl(blocks, page, word_level: bool = False):
             return groups
         return [[w for pc in g for w in owners.get(id(pc), [pc])] for g in groups]
 
-    gx = _gutter_x(bands, page)
+    ry = None
+    if rule is not None and _rule_sides(frags, rule):
+        gx, ry = rule[0], (rule[1], rule[2])        # 261203-1(§3.6.4): 괘선이 단 경계 — 괘선 세로 구간 밖 줄은 전폭
+    else:
+        gx = _gutter_x(bands, page)
     if gx is None:
+        _note_layout(None, None, frags)
         return _restore([frags])
-    tail = _tail_band_start(bands)     # 260910-10: 꼬리말 띠는 단에 넣지 않는다
+    _note_layout(gx, rule if ry else None, frags)
+    # 260910-10: 꼬리말 띠는 단에 넣지 않는다 — 괘선 쪽은 괘선 아래가 이미 전폭이고, 문항 사이 풀이 여백(큰 빈틈)을
+    #   꼬리말 앞 빈틈으로 보면 아래 문항이 단 밖으로 나간다(261203-1)
+    tail = None if ry is not None else _tail_band_start(bands)
     groups, left, right = [], [], []
 
     def _flush():
@@ -1075,8 +1323,9 @@ def _by_column_impl(blocks, page, word_level: bool = False):
         if tail is not None and i >= tail:
             groups.append(list(bd["items"]))
             continue
-        # 가운데를 실제로 가로지르는 조각이 있으면 그 줄은 전폭이다.
-        if any(_crosses(f) for f in bd["items"]):
+        # 가운데를 실제로 가로지르는 조각이 있으면 그 줄은 전폭이다. 괘선 쪽은 괘선 위·아래 줄도(제목·꼬리말).
+        if any(_crosses(f) for f in bd["items"]) or (
+                ry is not None and not (ry[0] <= (bd["y0"] + bd["y1"]) / 2.0 <= ry[1])):
             _flush()                      # 앞 구역을 좌→우 차례로 닫고
             groups.append(list(bd["items"]))   # 전폭 줄을 제 자리에 둔다
             continue
@@ -1698,6 +1947,7 @@ JOIN_PITCH = 2.2
 #   그래서 그런 쪽은 **종전 크기 기준으로 되돌린다**. 실측 중앙줄거리÷크기: 보통 쪽
 #   1.12~2.50 / 성긴 서식 4.29 → 경계 3.0.
 JOIN_PITCH_REL = 1.45    # 그 쪽의 중앙 줄거리의 이 배를 넘으면 남남으로 본다
+JOIN_TALL = 1.4         # 261203-1(§3.7.9): 앞 줄 상자가 뒷줄의 이 배 넘게 높으면(키 큰 수식) ⑥ 줄 거리를 아래끝에서 잰다
 JOIN_PITCH_SPARSE = 3.0  # 중앙 줄거리가 글자 크기의 이 배를 넘으면 '성긴 쪽'
 JOIN_PITCH_MIN_N = 4     # 줄이 이보다 적으면 중앙값을 믿지 않는다(종전 크기 기준)
 JOIN_SIZE_TOL = 0.20     # 글자 크기가 이만큼 안에서 같아야 한다(OCR 줄에는 보지 않는다 — SOT §3.7.11)
@@ -2602,6 +2852,11 @@ def _can_join(a, b, margin, span: float = 0.0, med_pitch: float = 0.0, para: boo
     if a.get('ocr') and span > 0 and ra[0] - rb[0] > span * JOIN_LEFT_MAX:
         return _no(why, '⑤')
     pitch = rb[1] - ra[1]                               # ⑥ 줄 사이 거리
+    # 261203-1(SOT §3.7.9): 앞 줄에 **키 큰 수식**(분수·적분)이 들어 상자가 뒷줄보다 `JOIN_TALL` 배 넘게 높으면 위끝이 위로 솟아
+    #   줄 거리가 부푼다(문제지 `…크기가 [분수]인` ⏎ `부채꼴 OAB …` 34pt, 보통 19pt). 그때는 앞 줄 **아래끝**에서 잰다(아래끝 + 뒷줄 높이).
+    _hb = rb[3] - rb[1]
+    if _hb > 0 and (ra[3] - ra[1]) > JOIN_TALL * _hb:
+        pitch = min(pitch, (rb[1] - ra[3]) + _hb)
     if pitch <= 0:
         return _no(why, '⑥')
     # 260916-1(SOT §3.7.9): 그 쪽의 **보통 줄 거리**로 잰다 — 없거나 쪽이 성기면 크기로.
@@ -2650,10 +2905,28 @@ def _classify(items):
     return ["title" if (s > 0 and s >= thr) else "body" for _r, _t, s in items]
 
 
-def page_lines(doc, pdf_path, page_index: int, *, tables: str = "lines",
-               ocr_text: str = "", tables_cached_only: bool = False,
-               ocr_words=None, ocr_dpi: int = 0, join_lines: bool = True,
-               ocr_peer_words=None, edges_out=None, keep_figs: bool = False) -> list:
+def page_lines(doc, pdf_path, page_index: int, *, layout_out=None, **kw) -> list:
+    """쪽 하나의 줄 목록(SOT §3) — `_page_lines` 참고.
+
+    `layout_out` 에 dict 를 주면 단 판정을 채운다(261203-1, SOT §3.6.4 — 형식 변환이 한글·워드 단 기능에 쓴다):
+    `{"cols": 1|2, "gutter": x|None, "rule": (x, y0, y1)|None, "regions": [{"y0","y1","cols","gutter"}…]}`, 그리고 줄마다
+    `col`(0 전폭·한 단, 1 왼쪽 단, 2 오른쪽 단)·`region`(regions 번호). 머리말·꼬리말은 `edges_out`."""
+    if layout_out is None:
+        return _page_lines(doc, pdf_path, page_index, **kw)
+    prev = getattr(_LAYOUT, "notes", None)
+    _LAYOUT.notes = []
+    try:
+        rows = _page_lines(doc, pdf_path, page_index, **kw)
+        layout_out.update(_layout_from(_LAYOUT.notes, rows))
+    finally:
+        _LAYOUT.notes = prev
+    return rows
+
+
+def _page_lines(doc, pdf_path, page_index: int, *, tables: str = "lines",
+                ocr_text: str = "", tables_cached_only: bool = False,
+                ocr_words=None, ocr_dpi: int = 0, join_lines: bool = True,
+                ocr_peer_words=None, edges_out=None, keep_figs: bool = False) -> list:
     """쪽 하나의 줄 목록(SOT §3). `tables` = "lines"(기본) / "omit" / "off".
 
     `keep_figs` — 스캔 쪽 OCR 의 그림 안 낱말도 남긴다(보이지 않는 글자층 — 다른 프로그램의 검색, 텍스트 창 SOT §5.4).

@@ -132,20 +132,20 @@ GROUP_NAMES = {"general": tr_noop("일반"), "advanced": tr_noop("고급")}
 
 class _MtMemoryClearWorker(QObject):
     """261203-15(텍스트 창 SOT §11.8): 번역 기억을 배경에서 비운다 — 메인은 DB 를 열지 않는다(응답성 SOT §4 ⑤)."""
-    done = pyqtSignal(int)          # 비운 뒤 크기(바이트)
+    done = pyqtSignal(int, bool)    # 비운 뒤 크기(바이트), 비웠나(261203-18 — 못 비웠으면 '지웠습니다' 를 띄우지 않는다)
     finished = pyqtSignal()
 
     def run(self):
-        size = 0
+        size, ok = 0, False
         try:
             from viewer.study import mt_memory
             mem = mt_memory.default()
-            mem.clear()
+            ok = bool(mem.clear())
             size = mem.size_bytes()
             mem.close()
         except Exception:
             pass
-        self.done.emit(int(size))
+        self.done.emit(int(size), ok)
         self.finished.emit()
 
 
@@ -1160,9 +1160,13 @@ class SettingsDialog(QDialog):
         w.done.connect(self._on_mt_memory_cleared)
         run_in_thread(w, self._mt_keep)
 
-    def _on_mt_memory_cleared(self, size: int) -> None:
+    def _on_mt_memory_cleared(self, size: int, ok: bool = True) -> None:
         self.btn_mt_memory_clear.setEnabled(True)
-        self.lbl_mt_memory.setText(tr("지웠습니다 — 지금 크기: {size}").format(size=mt_memory_size_text(size)))
+        if ok:
+            self.lbl_mt_memory.setText(tr("지웠습니다 — 지금 크기: {size}").format(size=mt_memory_size_text(size)))
+        else:                                    # 261203-18: 다른 창이 쥐고 있는 등 — 그대로임을 알린다
+            self.lbl_mt_memory.setText(tr("지우지 못했습니다(다른 창이 쓰는 중일 수 있습니다) — 지금 크기: {size}").format(
+                size=mt_memory_size_text(size)))
 
     # ── 목록·쪽 ──────────────────────────────────────────────
     def page_ids(self) -> list:

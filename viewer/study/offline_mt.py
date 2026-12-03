@@ -222,7 +222,7 @@ BUILTIN_KO_EN = ((re.compile(r"그림\s*(\d+[a-z]?)"), "Figure {0}"),
 
 
 def is_formula(text: str, pair: str) -> bool:
-    """글 낱말이 없는 수식 줄인가 — 영→한에서 3글자 넘는 라틴 낱말이 없으면(`Δh(t) = h1 − h0`). 번역하지 않고 그대로."""
+    """글 낱말이 없는 수식 줄인가 — 영→한에서 3글자 이상 라틴 낱말(`_WORD3`)이 없으면(`Δh(t) = h1 − h0`). 번역하지 않고 그대로."""
     if pair != "en-ko":
         return False
     return not _WORD3.search(str(text or ""))

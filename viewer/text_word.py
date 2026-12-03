@@ -245,7 +245,7 @@ def export_docx_views_job(pdf_path, pages, styles, *, paths: dict, direction: st
             tr_pages = translate_page_rows(per_page, direction, progress=progress, total=n_all, done0=len(pages),
                                            doc_pages=doc_pages, remember=remember)
         except FileNotFoundError:
-            return False, tr("번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요"), []
+            return False, tr("번역 모델이 없습니다 — 도구 › 구성요소 설치에서 번역 모델을 받을 수 있습니다"), []
         except Exception as e:                   # noqa: BLE001
             return False, str(e), []
         if tr_pages is None:

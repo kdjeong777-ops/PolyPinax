@@ -363,7 +363,7 @@ class TranslatePane(QWidget):
             self._set_status(tr("번역 엔진이 없습니다 — 다시 설치해 주세요"))
             return False
         if not mt.model_ready(pair):
-            self._set_status(tr("번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요"))
+            self._set_status(tr("번역 모델이 없습니다 — 도구 › 구성요소 설치에서 번역 모델을 받을 수 있습니다"))
             return False
         return True
 
@@ -415,7 +415,7 @@ class TranslatePane(QWidget):
         if gen != self._gen:
             return
         if err == "model":
-            self._set_status(tr("번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요"))
+            self._set_status(tr("번역 모델이 없습니다 — 도구 › 구성요소 설치에서 번역 모델을 받을 수 있습니다"))
         elif err == "engine":
             self._set_status(tr("번역 엔진이 없습니다 — 다시 설치해 주세요"))
         elif err:

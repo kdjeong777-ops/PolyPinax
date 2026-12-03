@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-03 21:30+0900\n"
+"POT-Creation-Date: 2026-12-03 22:02+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -1171,7 +1171,7 @@ msgstr "Remove Default App Entries"
 msgid "이 앱이 이 사용자 계정에 쓴 기본 앱 후보(PDF·사진)를 지웁니다 — 휴대용 폴더를 지우기 전에"
 msgstr "Removes the default-app entries (PDF · photos) this app wrote for this user account — use before deleting a portable folder"
 
-#: viewer/app.py viewer/update_controller.py
+#: viewer/app.py
 msgid "구성요소 설치 (녹화·OCR)"
 msgstr "Install Components (recording · OCR)"
 
@@ -2793,8 +2793,8 @@ msgid "저장한 파일: {name}"
 msgstr "Saved file: {name}"
 
 #: viewer/app.py viewer/text_word.py viewer/widgets/translate_pane.py
-msgid "번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요"
-msgstr "Translation models are missing — check the mt folder in the install folder"
+msgid "번역 모델이 없습니다 — 도구 › 구성요소 설치에서 번역 모델을 받을 수 있습니다"
+msgstr "The translation model is not installed — get it from Tools › Install components."
 
 #: viewer/app.py
 #, python-brace-format
@@ -8046,13 +8046,14 @@ msgstr "Formula OCR model"
 
 # | 불필요)"
 # | 음성=Supertonic 3 약 123MB · 재시작 불필요)"
+# | 재시작 불필요)"
 #: viewer/update_controller.py
 msgid ""
-"설치본에는 네 구성요소가 모두 들어 있습니다. 빠졌거나 손상됐을 때 설치 폴더에 다시 내려받습니다.\n"
-"(녹화=ffmpeg, OCR=Tesseract, 자연 음성=Supertonic 3 약 123MB, 번역=OPUS-MT 약 420MB · 재시작 불필요)"
+"설치본에는 다섯 구성요소가 모두 들어 있습니다. 빠졌거나 손상됐을 때, 휴대용 판을 업데이트해 없을 때 설치 폴더에 내려받습니다.\n"
+"(녹화=ffmpeg, OCR=Tesseract, 자연 음성=Supertonic 3 약 123MB, 번역=OPUS-MT 약 420MB, 수식 OCR=Pix2Text 약 160MB · 재시작 불필요)"
 msgstr ""
-"The installer includes all four components. If one is missing or damaged, download it again into the install folder.\n"
-"(Recording=ffmpeg, OCR=Tesseract, natural voice=Supertonic 3 about 123MB, translation=OPUS-MT about 420MB · no restart needed)"
+"The installer includes all five components. If one is missing or damaged, or missing after updating the portable version, download it into the install folder.\n"
+"(Recording=ffmpeg, OCR=Tesseract, natural voice=Supertonic 3 about 123MB, translation=OPUS-MT about 420MB, equation OCR=Pix2Text about 160MB · no restart needed)"
 
 #: viewer/update_controller.py
 msgid ""
@@ -15863,11 +15864,6 @@ msgstr "All kept translations will be removed. This cannot be undone — pages w
 
 #: viewer/widgets/settings_dialog.py
 #, python-brace-format
-msgid "지웠습니다 — 지금 크기: {size}"
-msgstr "Cleared — current size: {size}"
-
-#: viewer/widgets/settings_dialog.py
-#, python-brace-format
 msgid ""
 "로그인하지 못했습니다.\n"
 "{msg}"
@@ -15884,6 +15880,16 @@ msgstr "<span style='color:#0a0'>OK ✓ (input tokens: {n}) — translation requ
 #, python-brace-format
 msgid "<span style='color:#c00'>실패: {msg}</span>"
 msgstr "<span style='color:#c00'>Failed: {msg}</span>"
+
+#: viewer/widgets/settings_dialog.py
+#, python-brace-format
+msgid "지웠습니다 — 지금 크기: {size}"
+msgstr "Cleared — current size: {size}"
+
+#: viewer/widgets/settings_dialog.py
+#, python-brace-format
+msgid "지우지 못했습니다(다른 창이 쓰는 중일 수 있습니다) — 지금 크기: {size}"
+msgstr "Could not clear (another window may be using it) — current size: {size}"
 
 #: viewer/widgets/settings_dialog.py
 #, python-brace-format
@@ -20727,4 +20733,7 @@ msgstr "Getting Started"
 
 #~ msgid "내부 번역(오프라인) — 기계 번역이라 틀릴 수 있습니다"
 #~ msgstr "Built-in translation (offline) — machine translation may contain errors"
+
+#~ msgid "번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요"
+#~ msgstr "Translation models are missing — check the mt folder in the install folder"
 

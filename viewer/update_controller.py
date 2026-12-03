@@ -516,12 +516,13 @@ class UpdateMixin:
                 self._comp_dlg = None
         dlg = QDialog(owner)
         dlg.setObjectName("componentsDialog")
-        dlg.setWindowTitle(tr("구성요소 설치 (녹화·OCR)"))
+        dlg.setWindowTitle(tr("구성요소 설치"))     # 261203-17: 다섯 구성요소 — 무엇인지는 아래 안내 글에
         dlg.resize(460, 200)
         v = QVBoxLayout(dlg)
-        # 261109-3(릴리스 SOT §14.5 U16): 설치본·휴대용에는 셋 다 들어 있다 — 이 창은 빠졌거나 손상됐을 때 다시 받는 길
-        v.addWidget(QLabel(tr("설치본에는 네 구성요소가 모두 들어 있습니다. 빠졌거나 손상됐을 때 설치 폴더에 다시 내려받습니다.\n"
-                           "(녹화=ffmpeg, OCR=Tesseract, 자연 음성=Supertonic 3 약 123MB, 번역=OPUS-MT 약 420MB · 재시작 불필요)")))
+        # 261109-3(릴리스 SOT §14.5 U16): 설치본·새 휴대용 zip 에는 다 들어 있다 — 이 창은 빠졌거나 손상됐을 때 다시 받는 길.
+        # 261203-17: 휴대용 업데이트 zip 은 큰 모델(자연 음성·번역·수식)을 빼므로, 옛 휴대용에서 올라온 사용자도 여기서 받는다
+        v.addWidget(QLabel(tr("설치본에는 다섯 구성요소가 모두 들어 있습니다. 빠졌거나 손상됐을 때, 휴대용 판을 업데이트해 없을 때 설치 폴더에 내려받습니다.\n"
+                           "(녹화=ffmpeg, OCR=Tesseract, 자연 음성=Supertonic 3 약 123MB, 번역=OPUS-MT 약 420MB, 수식 OCR=Pix2Text 약 160MB · 재시작 불필요)")))
         dlg._rows = {}
         for key, (title, _inst, _fn) in self._comp_specs().items():
             row = QHBoxLayout()

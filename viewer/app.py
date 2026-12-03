@@ -4382,7 +4382,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
     def _fit_text_panel_width(self):
         """261203-5(텍스트 창 SOT §11.5 폭, 사용자 지시·결정): 텍스트 창이 보이게 될 때(또는 보기를 바꿀 때) 본문 : 오른쪽 창 =
-        나란히 50:50, 그 밖 7:3. 책갈피창·썸네일 칸은 그대로. 오른쪽 창이 서랍이면 맞추지 않는다. 배치가 끝난 뒤(다음 이벤트)에."""
+        나란히 50:50, 그 밖 6:4(261203-9). 책갈피창·썸네일 칸은 그대로. 오른쪽 창이 서랍이면 맞추지 않는다. 배치가 끝난 뒤(다음 이벤트)에."""
         def _do():
             tp = getattr(self, "text_panel", None)
             if tp is None or self._panel_in_drawer or not tp.isVisible():
@@ -5036,7 +5036,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if want_tr and not (_mt.engine_importable() and all(_mt.model_ready(p) for p in _mt.PAIRS)):
             ans = QMessageBox.question(
                 self, tr("Word 로 저장"),
-                tr("번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요") + "\n\n" + tr("원문만 저장할까요?"),
+                tr("번역 모델이 없습니다 — 도구 › 구성요소 설치에서 번역 모델을 받을 수 있습니다") + "\n\n" + tr("원문만 저장할까요?"),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.Yes)
             if ans != QMessageBox.StandardButton.Yes:
                 return

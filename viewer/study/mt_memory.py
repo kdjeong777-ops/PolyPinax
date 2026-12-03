@@ -6,11 +6,12 @@
 - 무효화: `meta.model` 이 `model_id()` 와 다르면 열 때 통째로 비운다(모델 묶음 해시·`MEMORY_RULES`·디코딩 설정).
 - 상한: `MEMORY_MAX_BYTES`(200MB) — 넘으면 오래 안 쓴 것(`used` — 마지막으로 쓴 날)부터 지워 `MEMORY_TRIM_RATIO` 로.
 - ★ 배경 스레드 전용(응답성 SOT §4 ⑤) — 스레드마다 자기 연결(WAL·busy_timeout). 메인 스레드에서 부르면 아무것도 하지 않는다.
-- 실패하면 조용히 기억 없이(번역은 계속).
+- 실패하면 그 호출만 기억 없이(번역은 계속) — 손상이면 파일을 지우고 한 번 새로, 잠김이면 `RETRY_S` 뒤 다시(261203-18).
 """
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -23,6 +24,19 @@ MEMORY_RULES = 1                          # 같은 모델이라도 출력이 달
 CHECK_EVERY = 400                         # 이만큼 쓸 때마다 크기를 본다
 BUSY_MS = 3000                            # 번역 일꾼이 기다릴 상한 — 못 얻으면 기억 없이
 _CHUNK = 400                              # IN (...) 한 번에 묻는 개수(SQLite 변수 상한 아래)
+RETRY_S = 10.0                            # 잠겨서 못 열었으면 이만큼 뒤 다시(그 사이 호출은 기억 없이 — 매번 3초 기다리지 않게)
+_SIDECARS = ("", "-wal", "-shm", "-journal")
+
+
+def _is_corrupt(e: BaseException) -> bool:
+    from viewer import dbutil
+    return isinstance(e, sqlite3.DatabaseError) and dbutil.is_corrupt_error(e)
+
+
+def _is_busy(e: BaseException) -> bool:
+    """잠김·바쁨 — 일시적이라 고장으로 두지 않는다(dbutil '손상만 재생성' 규칙)."""
+    msg = str(e).lower()
+    return isinstance(e, sqlite3.OperationalError) and ("locked" in msg or "busy" in msg)
 
 
 def model_id() -> str:
@@ -56,7 +70,9 @@ class MtMemory:
         self._mid = mid
         self._local = threading.local()
         self._lock = threading.Lock()
+        self._open_lock = threading.Lock()   # 여는 일(새 파일 VACUUM·손상 파일 지우기)은 한 스레드씩
         self._written = 0
+        self._retry_at = 0.0
         self.broken = False
 
     @property
@@ -67,17 +83,39 @@ class MtMemory:
 
     # ── 연결 ──
     def _conn(self):
-        """이 스레드의 연결 — 메인 스레드·고장이면 None."""
+        """이 스레드의 연결 — 메인 스레드·고장·잠김 뒤 기다리는 중이면 None.
+
+        261203-18(텍스트 창 SOT §11.8 '실패'): 종전에는 어떤 예외든 `broken` 이 되어 그 실행 내내 기억 없이 번역했다
+        (잠깐 잠김·새 파일 VACUUM 경합만으로도). 손상은 지우고 한 번 새로, 잠김은 `RETRY_S` 뒤 다시, 그 밖만 고장."""
         if self.broken or _on_main_thread():
             return None
         c = getattr(self._local, "conn", None)
         if c is not None:
             return c
+        if time.monotonic() < self._retry_at:
+            return None
+        with self._open_lock:
+            try:
+                c = self._open()
+            except Exception as e:
+                if not _is_corrupt(e):
+                    return self._failed(e)
+                if not self._remove_files():          # 다른 스레드가 쥐고 있으면(Windows) 못 지운다
+                    self.broken = True
+                    return None
+                try:
+                    c = self._open()
+                except Exception as e2:
+                    return self._failed(e2)
+        self._local.conn = c
+        return c
+
+    def _open(self):
+        from viewer import dbutil
+        c = dbutil.connect(self.path, BUSY_MS, row_factory=False)   # WAL·busy_timeout(응답성 SOT §4 ⑤)
         try:
-            from viewer import dbutil
-            c = dbutil.connect(self.path, BUSY_MS, row_factory=False)   # WAL·busy_timeout(응답성 SOT §4 ⑤)
             if c.execute("PRAGMA auto_vacuum").fetchone()[0] != 2:
-                # WAL 이 먼저 켜져 auto_vacuum 은 VACUUM 을 거쳐야 먹는다 — 새 파일(빈 DB)에서 한 번뿐
+                # WAL 이 먼저 켜져 auto_vacuum 은 VACUUM 을 거쳐야 먹는다 — 새 파일(빈 DB)에서 한 번뿐(_open_lock 안)
                 c.execute("PRAGMA auto_vacuum = INCREMENTAL")
                 c.execute("VACUUM")
             c.execute("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)")
@@ -95,11 +133,42 @@ class MtMemory:
                 except sqlite3.Error:
                     pass
             c.commit()
-        except Exception:
-            self.broken = True
-            return None
-        self._local.conn = c
+        except BaseException:
+            try:
+                c.close()                     # 놓아야 손상 파일을 지울 수 있다(Windows)
+            except Exception:
+                pass
+            raise
         return c
+
+    def _failed(self, e: BaseException):
+        if _is_busy(e):
+            self._retry_at = time.monotonic() + RETRY_S
+        else:
+            self.broken = True
+        return None
+
+    def _remove_files(self) -> bool:
+        """db·-wal·-shm·-journal 을 지운다 — 다 없어졌으면 True."""
+        ok = True
+        for suf in _SIDECARS:
+            p = str(self.path) + suf
+            try:
+                os.remove(p)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                ok = False
+        return ok
+
+    def _on_error(self, e: BaseException) -> None:
+        """쓰는 중 실패 — 손상이면 이 연결을 놓고 파일을 지운다(다음 호출이 새로 연다). 잠김 등은 그 호출만 건너뜀."""
+        if not _is_corrupt(e):
+            return
+        self.close()
+        with self._open_lock:
+            if not self._remove_files():
+                self.broken = True
 
     def close(self) -> None:
         """이 스레드의 연결을 닫는다(일꾼이 끝날 때)."""
@@ -134,7 +203,8 @@ class MtMemory:
                     with c:
                         c.executemany("UPDATE mt SET used=? WHERE pair=? AND nbest=? AND src=?",
                                       [(today, pair, int(nbest), s) for s in stale])
-        except Exception:
+        except Exception as e:
+            self._on_error(e)
             return out
         return out
 
@@ -150,7 +220,8 @@ class MtMemory:
                 c.executemany("INSERT OR REPLACE INTO mt(pair, nbest, src, out, used) VALUES(?,?,?,?,?)",
                               [(pair, int(nbest), s, json.dumps(list(o) if int(nbest) > 1 else o, ensure_ascii=False),
                                 today) for s, o in items])
-        except Exception:
+        except Exception as e:
+            self._on_error(e)
             return
         with self._lock:
             self._written += len(items)
@@ -214,25 +285,41 @@ class MtMemory:
                 c.execute("PRAGMA incremental_vacuum")
             except sqlite3.Error:
                 pass
-        except Exception:
+        except Exception as e:
+            self._on_error(e)
             return removed
         return removed
 
-    def clear(self) -> None:
-        """모두 지운다(환경설정 [번역 기억 지우기]) — 파일은 두고 내용만, 빈 쪽을 돌려준다."""
+    def clear(self) -> bool:
+        """모두 지운다(환경설정 [번역 기억 지우기]) — 비웠으면 True.
+
+        보통은 파일은 두고 내용만(일꾼이 열어 둔 채여도 된다). 261203-18: 연결을 못 열면(손상·고장) 파일째 지운다 —
+        종전에는 아무것도 안 하고 창에 '지웠습니다' 가 떴다. 비운 뒤에는 고장 표식도 풀어 다음 번역부터 다시 남긴다."""
+        if _on_main_thread():
+            return False
+        self.broken = False
+        self._retry_at = 0.0
         c = self._conn()
-        if c is None:
-            return
-        try:
-            with c:
-                c.execute("DELETE FROM mt")
-            c.execute("PRAGMA incremental_vacuum")
+        if c is not None:
             try:
-                c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-            except sqlite3.Error:
-                pass
-        except Exception:
-            pass
+                with c:
+                    c.execute("DELETE FROM mt")
+                c.execute("PRAGMA incremental_vacuum")
+                try:
+                    c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                except sqlite3.Error:
+                    pass
+                return True
+            except Exception as e:
+                if not _is_corrupt(e):
+                    return False
+                self.close()
+        with self._open_lock:
+            ok = self._remove_files()
+        if ok:
+            self.broken = False
+            self._retry_at = 0.0
+        return ok
 
 
 _default: MtMemory | None = None

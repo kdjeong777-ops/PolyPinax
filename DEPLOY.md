@@ -30,11 +30,13 @@
   `#### 그 밖의 고침` 은 없으면 도구가 `feat`·`fix`·`perf` 커밋 제목을 한 줄씩 붙인다. 제목은 `####` 부터, HTML·접기는
   쓰지 않는다(앱 창이 글자 그대로 보인다). 태그 전에 `python scripts\release_notes.py --check release_notes\<태그>.md`.
 - **업데이트가 가벼운 이유**: `update` zip 은 안 바뀌는 무거운 부분(ffmpeg·Tesseract·한국어
-  모델·NLTK)을 제외 → 덮어쓰기 시 기존 설치분이 **그대로 보존**되어 다시 받지 않음.
+  모델·NLTK·자연 음성 `voices\`·번역 모델 `mt\`·수식 OCR 모델 `mathocr\`)을 제외 → 덮어쓰기 시 기존 설치분이 **그대로 보존**되어 다시 받지 않음.
+  그 모델이 아직 없던 옛 휴대용 판에서 올라오면 앱의 도구 › 구성요소 설치(또는 새 휴대용 zip)로 받는다.
 - 저장소는 앱 기본값 `kdjeong777-ops/PolyPinax` 고정(설정 `update_repo` 로 변경 가능). 이름·자산 이름은 `viewer/branding.py` 한 곳에서 온다.
 - **이사 판(1.1.0-beta.14, 옛 이름 PolyPDF → PolyPinax)**: 깔린 옛 판은 옛 저장소 `kdjeong777-ops/PolyPDF` 만 보므로, 같은 태그를 옛 저장소에도 push 해
   **다리 판**(옛 이름 자산 `PolyPDF-Setup-v…`·update zip 의 `PolyPDF.exe` 사본·노트 맨 위 이사 안내 — `release.yml` 의 `APP_BRIDGE`)을 낸 뒤 옛 저장소는 보관(archive)한다.
-  구성요소(`components` 릴리스·자연 음성)는 옛 저장소에 그대로 둔다(`branding.COMPONENTS_REPO`).
+  구성요소(`components` 릴리스)는 261202-1 부터 새 저장소에 둔다(`branding.COMPONENTS_REPO`) — 1.1.1 이하 판이 받는 옛 저장소의
+  `components` 는 지우지 않는다.
 - 자동 확인: 배포 exe 에서 시작 4초 뒤 1회(`auto_check_update`, 기본 켜짐).
 
 > 규약: 태그 = `v`+버전. 첫 설치 = full zip, 자동 업데이트 = update zip(이름에 `update`).

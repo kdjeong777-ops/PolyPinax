@@ -365,8 +365,39 @@ def _on_main_thread() -> bool:
         return False
 
 
+_SHARED: dict = {}                  # 방향 → [(Translator, sp_src, sp_tgt, eos), 참조 수] — 261204-1(텍스트 창 SOT §11.2 '모델 하나')
+_SHARED_LOCK = threading.Lock()
+
+
+def _acquire(pair: str, build):
+    """방향 모델을 앱에 하나만 — 번역창 일꾼·Word 저장이 같은 Translator 를 함께 쓴다(CTranslate2 Translator 는 여러
+    스레드가 불러도 된다 — inter_threads=1 이라 차례로). 싣기는 잠금 안에서(같은 방향을 둘이 함께 싣지 않게)."""
+    with _SHARED_LOCK:
+        ent = _SHARED.get(pair)
+        if ent is None:
+            ent = [build(), 0]
+            _SHARED[pair] = ent
+        ent[1] += 1
+        return ent[0]
+
+
+def _release(pair: str) -> None:
+    with _SHARED_LOCK:
+        ent = _SHARED.get(pair)
+        if ent is not None:
+            ent[1] -= 1
+            if ent[1] <= 0:
+                del _SHARED[pair]            # 마지막으로 쓰던 쪽이 놓았다 — 모델 메모리를 돌려준다
+
+
+def shared_pairs() -> dict:
+    """지금 실어 둔 방향과 참조 수(검사·진단용)."""
+    with _SHARED_LOCK:
+        return {p: e[1] for p, e in _SHARED.items()}
+
+
 class Engine:
-    """모델 싣기·번역 — **배경 스레드 전용**. 한 객체는 한 스레드에서만 쓴다."""
+    """모델 싣기·번역 — **배경 스레드 전용**. 한 객체는 한 스레드에서만 쓴다. 모델(Translator)은 방향마다 앱에 하나(`_acquire`)."""
 
     def __init__(self, threads: int = THREADS, memory="default"):
         self._threads = int(threads)
@@ -392,13 +423,27 @@ class Engine:
 
     def unload(self):
         with self._lock:
+            pairs = list(self._tr)
             self._tr.clear()
+        for p in pairs:
+            _release(p)
+
+    def __del__(self):
+        try:
+            self.unload()                    # 놓지 않고 버려진 Engine 이 공용 모델을 붙들지 않게
+        except Exception:
+            pass
 
     def _load(self, pair: str):
         self._guard()
         got = self._tr.get(pair)
         if got is not None:
             return got
+        got = _acquire(pair, lambda: self._build(pair))
+        self._tr[pair] = got
+        return got
+
+    def _build(self, pair: str):
         d = model_dir(pair)
         if not model_ready(pair, d):
             raise FileNotFoundError(str(d))
@@ -414,9 +459,7 @@ class Engine:
             auto_eos = bool(json.loads((d / "config.json").read_text(encoding="utf-8")).get("add_source_eos"))
         except (OSError, ValueError):
             auto_eos = False
-        got = (tr_, sp_s, sp_t, [] if auto_eos else ["</s>"])
-        self._tr[pair] = got
-        return got
+        return (tr_, sp_s, sp_t, [] if auto_eos else ["</s>"])
 
     def _raw(self, pair: str, sents: list[str], nbest: int = 1) -> list:
         """문장 묶음을 그대로 번역(용어·기억 없이). nbest>1 이면 글마다 후보 튜플."""

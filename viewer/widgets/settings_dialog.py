@@ -136,15 +136,20 @@ class _MtMemoryClearWorker(QObject):
     finished = pyqtSignal()
 
     def run(self):
-        size, ok = 0, False
+        size, ok, mem = 0, False, None
         try:
             from viewer.study import mt_memory
             mem = mt_memory.default()
             ok = bool(mem.clear())
             size = mem.size_bytes()
-            mem.close()
         except Exception:
             pass
+        finally:
+            if mem is not None:
+                try:
+                    mem.close()             # 261204-1(SOT §11.8): 실패해도 이 스레드 연결을 닫는다
+                except Exception:
+                    pass
         self.done.emit(int(size), ok)
         self.finished.emit()
 

@@ -98,8 +98,10 @@ class _MtWorker(QObject):
             self._loop()
         finally:
             try:
-                if self._engine is not None and self._engine.memory is not None:
-                    self._engine.memory.close()          # 이 스레드의 번역 기억 연결(SOT §11.8)
+                if self._engine is not None:
+                    self._engine.unload()                # 261204-1: 공용 모델 참조를 놓는다(SOT §11.2 '모델 하나')
+                    if self._engine.memory is not None:
+                        self._engine.memory.close()      # 이 스레드의 번역 기억 연결(SOT §11.8)
             except Exception:
                 pass
             self._engine = None
@@ -113,6 +115,7 @@ class _MtWorker(QObject):
             except queue.Empty:
                 if self._engine is not None:
                     self._engine.unload()       # 오래 안 쓰면 모델을 놓는다
+                self._terms, self._terms_at = [], 0.0   # 261204-1(SOT §11.2): 단어장 용어도 — 다음 일에서 다시 읽는다
                 continue
             if job is None:
                 return
@@ -187,8 +190,9 @@ class TranslatePane(QWidget):
         # 261203-8(텍스트 창 SOT §11.1 품질, 사용자 지시 '내부번역~는 안보이게'): 본문 위 풍선 도움말은 글을 가려 두지 않는다
         self.view.viewport().installEventFilter(self)       # 261203-3: 줄 누름 → 현재 위치
         # 261203-5(§11.6): 다시 배치되면(폭·글꼴) 화면 줄 수가 바뀐다 — 현재 줄 바탕을 다시(끌어가지 않고)
-        self.view.document().documentLayout().documentSizeChanged.connect(
-            lambda _s: QTimer.singleShot(0, lambda: self._paint_current(reveal=False)))
+        #   261204-1: 잇단 신호는 이벤트 한 바퀴 뒤 한 번으로 모은다(원문 칸 `_repaint_current_soon` 과 같은 길)
+        self._repaint_pending = False
+        self.view.document().documentLayout().documentSizeChanged.connect(lambda _s: self._repaint_soon())
         self._press = None
         self._land = None                                     # 261203-4: 'end' 이면 채워지는 동안 끝에 붙어 있다
         v.addWidget(self.view, 1)
@@ -330,10 +334,35 @@ class TranslatePane(QWidget):
                         self.lineClicked.emit(i)
         return super().eventFilter(obj, ev)
 
+    def _repaint_soon(self) -> None:
+        if self._repaint_pending:
+            return
+        self._repaint_pending = True
+
+        def _go():
+            self._repaint_pending = False
+            self._paint_current(reveal=False)
+        QTimer.singleShot(0, _go)
+
     def showEvent(self, e):
         super().showEvent(e)
         if any(o == PENDING for o in self._out):
-            self._start.start()
+            self._start.start()                 # 남은 줄만 이어 한다(`_kick` 이 `…` 인 줄만 넘긴다)
+
+    def hideEvent(self, e):
+        """261204-1(텍스트 창 SOT §11.2): 숨으면([번역] 끔·다른 탭·오른쪽 창 닫음) 하던 쪽 번역도 멈춘다 — 세대를 올려
+        일꾼이 다음 줄 경계에서 그만둔다. 끝난 줄은 그대로, 남은 줄은 `…` 로 두었다가 다시 보이면 이어 한다.
+        창 최소화(저절로 오는 hide)는 멈추지 않는다."""
+        super().hideEvent(e)
+        if e.spontaneous():
+            return
+        self._start.stop()
+        if not any(o == PENDING for o in self._out):
+            return
+        self._gen += 1
+        if self._thread is not None:
+            self._thread.set_gen(self._gen)
+        self._set_status("")
 
     def _ensure_thread(self) -> _MtWorker:
         if self._thread is None:
@@ -378,9 +407,11 @@ class TranslatePane(QWidget):
         from viewer.study.offline_mt import needs_translation
         items = []
         for i, t in enumerate(self._rows):
+            if self._out[i] != PENDING:
+                continue                   # 261204-1: 이미 채운 줄은 다시 넘기지 않는다(숨었다 다시 보일 때 남은 줄만)
             if needs_translation(t, self._pair):
                 items.append((i, t))
-            elif self._out[i] == PENDING:
+            else:
                 self._out[i] = t           # 숫자·기호뿐이거나 이미 목표 언어 — 그대로
         self._render()
         if not items:
@@ -395,7 +426,16 @@ class TranslatePane(QWidget):
 
     def _kick_edits(self):
         rows, self._dirty_rows = sorted(self._dirty_rows), set()
-        if not rows or not self.isVisible() or not self._pair:
+        if not rows:
+            return
+        if not self.isVisible() or not self._pair:
+            # 261204-1: 숨은 동안 고친 줄은 `…` 로 두었다가 보일 때 이어 한다(종전에는 고친 것이 버려졌다)
+            for i in rows:
+                if 0 <= i < len(self._out) and self._rows[i].strip():
+                    self._out[i] = PENDING
+            self._render()
+            if self.isVisible():
+                self._start.start()
             return
         from viewer.study.offline_mt import needs_translation
         items = [(i, self._rows[i]) for i in rows if 0 <= i < len(self._rows)

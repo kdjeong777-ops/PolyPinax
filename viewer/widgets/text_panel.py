@@ -26,6 +26,18 @@ DEFAULT_STYLES = {
              "spacing_pt": 0.0, "line_spacing": 1.2},
 }
 HL_COLOR = "#ffe680"
+HL_TEXT = "#1a1a1a"      # 261203-23(SOT §6, 디자인 SOT §2.6): 칠한 글자는 테마와 상관없이 어둡게 — 다크 글자 #e6e6e6 은 노랑 위에서 1.00:1
+FONT_MIN_W = 140         # 261203-22(SOT §2): 한 줄로 합칠 때 글꼴 칸이 줄어들 수 있는 최소 폭
+
+
+class _HintWidget(QWidget):
+    """261203-22: 둘째 줄 묶음 — 첫째 줄에 들어가 있을 때만 바라는 폭(`hint_w`)을 한 줄 폭으로 알린다.
+    FlowLayout 의 sizeHint 는 가장 큰 칸 하나 폭이라 그대로면 가로 줄에서 좁게 눌려 다시 접힌다."""
+    hint_w = 0
+
+    def sizeHint(self):
+        s = super().sizeHint()
+        return QSize(max(s.width(), self.hint_w), s.height()) if self.hint_w else s
 _FONTS = ["맑은 고딕", "굴림", "바탕", "돋움", "Segoe UI"]
 
 
@@ -222,12 +234,13 @@ class TextPanel(QWidget):
         self.btn_bold.toggled.connect(lambda b: self._set_style("bold", bool(b)))
         bar.addWidget(self.btn_bold)
         v.addLayout(bar)
+        self._bar1, self._vbox, self._one_line = bar, v, False   # 261203-22: 넓으면 둘째 줄 묶음을 이 줄 끝으로
 
         # 261008-3(사용자 요청 — 스크린샷 창과 같게): 둘째·셋째 줄은 폭이 모자라면 **아래 줄로 흐른다**
         #   (디자인 SOT §2.8.4). 종전 QHBoxLayout 은 단추를 눌러 '타일 적'·'R 다시 읽' 처럼 글자를 잘랐다.
         #   첫째 줄은 글꼴 칸이 늘었다 줄었다 하며 맞추므로 그대로 둔다.
         from viewer.widgets.flow_layout import FlowLayout
-        self.bar2_widget = QWidget(self)
+        self.bar2_widget = _HintWidget(self)
         bar2 = FlowLayout(self.bar2_widget, spacing=3, center=False)
 
         def _pair(label, w):
@@ -279,7 +292,7 @@ class TextPanel(QWidget):
         bar3.addWidget(self.cb_mark_pdf)
         # 260908-8(사용자 지시): **늘 보인다.** 종전에는 글자가 아예 없을 때만 나와서,
         #   OCR 이 잘못 읽은 쪽을 다시 읽힐 방법이 없었다.
-        self.btn_ocr = QPushButton(tr("OCR 다시 읽기"))
+        self.btn_ocr = QPushButton(tr("재OCR"))   # 261203-22(SOT §2, 사용자 지시) 종전 'OCR 다시 읽기'
         self.btn_ocr.setToolTip(tr("이 쪽을 OCR 로 다시 읽습니다. 빈 공간의 잡음 글자는 같은 규칙으로 걸러집니다."))
         self.btn_ocr.clicked.connect(self.ocrRequested.emit)
         bar3.addWidget(self.btn_ocr)
@@ -288,12 +301,13 @@ class TextPanel(QWidget):
         self.btn_bm.setToolTip(tr("칠한 곳으로 책갈피를 만듭니다(저장은 책갈피창 [저장])"))
         self.btn_bm.clicked.connect(self._on_make_bookmarks)
         bar3.addWidget(self.btn_bm)
-        self.btn_apply = QPushButton(tr("PDF 에 반영"))
+        self.btn_apply = QPushButton(tr("PDF 내부 저장"))   # 261203-22 종전 'PDF 에 반영'
         self.btn_apply.setToolTip(tr("고친 글을 OCR 텍스트층에 다시 적습니다(원본 백업)"))
         self.btn_apply.clicked.connect(self.applyToPdfRequested.emit)
         bar3.addWidget(self.btn_apply)
         self.btn_word = QToolButton()
-        self.btn_word.setText(tr("Word 저장"))
+        self.btn_word.setText(tr("저장"))   # 261203-22: 워드 배지 그림이 형식을 알린다 — 종전 'Word 저장'
+        self.btn_word.setToolTip(tr("Word 로 저장합니다 — 현재 쪽·쪽 범위·문서 전체"))
         self.btn_word.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         # 261128-10(디자인 SOT §4.8 ④, 사용자 결정 '안 A 형식 색 배지'): 단어장 [Word] 와 같은 워드 형식 배지 + 글자
         from viewer.widgets.icons import file_kind_icon, bind_theme_refresh, BTN_ICON_PX
@@ -644,6 +658,57 @@ class TextPanel(QWidget):
         super().showEvent(e)
         if not e.spontaneous():
             self.widthWanted.emit()               # 보이게 됐다(오른쪽 창을 열거나 텍스트 탭으로) — 앱이 폭을 맞춘다
+        self._fit_toolbar()
+
+    # ── 261203-22(SOT §2, 디자인 SOT §2.8.4): 넓으면 첫째·둘째 줄을 한 줄로 ──
+    def one_line_width(self) -> int:
+        """첫째·둘째 줄을 한 줄에 놓는 데 드는 폭 — 실제 칸의 sizeHint 합(글꼴 칸은 FONT_MIN_W). 가볍다(칸 열 몇 개)."""
+        def row(lay, skip=()):
+            w, n = 0, 0
+            for i in range(lay.count()):
+                it = lay.itemAt(i)
+                wd = it.widget() if it is not None else None
+                if wd is None or wd in skip or wd.isHidden():
+                    continue
+                w += wd.sizeHint().width(); n += 1
+            return w + max(0, n - 1) * max(0, lay.spacing())
+        first = row(self._bar1, skip=(self.cmb_font, self.bar2_widget)) + FONT_MIN_W + self._bar1.spacing()
+        fl = self.bar2_widget.layout()
+        fm = fl.contentsMargins()
+        # FlowLayout 이 쓰는 폭은 rect.right()−rect.x()(= 너비−1) − 안 여백 — 그만큼 더해야 한 줄에 다 든다
+        self._bar2_w = second = row(fl) + fm.left() + fm.right() + 1
+        m = self._vbox.contentsMargins()
+        return first + self._bar1.spacing() * 2 + second + m.left() + m.right()
+
+    def _fit_toolbar(self) -> None:
+        """폭이 문턱을 넘나들 때만 둘째 줄 묶음을 옮긴다(크기 바꿈마다 배치를 다시 짓지 않는다)."""
+        want = self.width() >= self.one_line_width()
+        if want == self._one_line:
+            return
+        self._one_line = want
+        if want:
+            self._vbox.removeWidget(self.bar2_widget)
+            self._bar1.addWidget(self.bar2_widget)
+            # FlowLayout 의 sizeHint 는 가장 큰 칸 하나 폭이라, 한 줄에 놓이도록 묶음 폭을 한 줄 폭으로 잡는다
+            #   (최소 폭은 그대로 — 그래야 창을 다시 좁힐 수 있고, 좁아지면 위 문턱에서 두 줄로 돌아간다)
+            self.bar2_widget.hint_w = self._bar2_w
+            # 한 줄일 때 묶음의 최소 폭(가장 큰 칸)이 첫째 줄 최소 폭에 더해지면 창(나눔대)을 그 아래로 줄일 수 없다 —
+            #   최소 폭은 1 로 두고, 좁아지면 위 문턱에서 두 줄로 돌아간다(두 줄일 때와 같은 최소 폭)
+            self.bar2_widget.setMinimumWidth(1)
+        else:
+            self._bar1.removeWidget(self.bar2_widget)
+            self.bar2_widget.hint_w = 0
+            self.bar2_widget.setMinimumWidth(0)            # 0 = 다시 흐름 배치의 최소 폭을 따른다
+            self._vbox.insertWidget(1, self.bar2_widget)
+        self.bar2_widget.updateGeometry()
+        self.bar2_widget.show()
+
+    def is_one_line(self) -> bool:
+        return self._one_line
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._fit_toolbar()
 
     def _pick_translate_mode(self, key: str):
         """▾ 에서 고름 — 그 보기로 켜고 기억한다."""
@@ -822,7 +887,7 @@ class TextPanel(QWidget):
         self._info_base = note or msg                     # 261203-5: 번역창 알림은 이 뒤에 붙인다
         self._on_tr_status(self.tr_pane.status_text() if self.btn_tr.isChecked() else "")
         # 260908-8: 단추는 늘 보인다(위 참조). 글자가 아예 없을 때만 문구를 바꿔 안내한다.
-        self.btn_ocr.setText(tr("OCR 로 읽기") if not self._rows else tr("OCR 다시 읽기"))
+        self.btn_ocr.setText(tr("OCR 로 읽기") if not self._rows else tr("재OCR"))
         # 261129-10(SOT §4.1): 넘긴 뒤 새 쪽이 왔다 — 자리 잡기(같은 쪽을 다시 그린 것이면 표식을 남겨 둔다)
         if moved_page:
             kind = self._pager.arrived() or "top"     # 261203-12: 이 창이 넘겼으면 그 자리, 아니면 첫 줄
@@ -933,6 +998,7 @@ class TextPanel(QWidget):
                                 QTextCursor.MoveMode.KeepAnchor)
                 fmt = QTextCharFormat()
                 fmt.setBackground(QColor(color or HL_COLOR))
+                fmt.setForeground(QColor(HL_TEXT))
                 cur.mergeCharFormat(fmt)
         finally:
             self._loading = False
@@ -1148,6 +1214,7 @@ class TextPanel(QWidget):
             return
         fmt = QTextCharFormat()
         fmt.setBackground(QColor(HL_COLOR))
+        fmt.setForeground(QColor(HL_TEXT))
         cur.mergeCharFormat(fmt)
         # 260908-3(SOT §6): 저장해 둬야 쪽을 넘겼다 와도 남는다
         blk = self.edit.document().findBlock(cur.selectionStart())

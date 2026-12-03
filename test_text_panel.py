@@ -248,7 +248,7 @@ try:
     chk(tp.btn_ocr.text() == "OCR 로 읽기", "감사⑤ 글자가 없으면 '읽기'", tp.btn_ocr.text())
     tp.set_page(str(pdf), 0, rows)
     chk(tp.btn_ocr.isVisible() is True, "감사⑤ 글이 있어도 계속 보인다(260908-8)")
-    chk(tp.btn_ocr.text() == "OCR 다시 읽기", "감사⑤ 글이 있으면 '다시 읽기'",
+    chk(tp.btn_ocr.text() == "재OCR", "감사⑤ 글이 있으면 '다시 읽기'",
         tp.btn_ocr.text())
 
     from viewer import indexer as _ix

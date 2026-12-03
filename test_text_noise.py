@@ -169,7 +169,7 @@ try:
                               "rect": (0, 0, 10, 10), "kind": "text"}])
     app.processEvents()
     chk(tp.btn_ocr.isVisible() is True, "⑧ 글이 있어도 단추가 보인다")
-    chk(tp.btn_ocr.text() == "OCR 다시 읽기", "⑧ 문구", tp.btn_ocr.text())
+    chk(tp.btn_ocr.text() == "재OCR", "⑧ 문구", tp.btn_ocr.text())
     tp.set_page("a.pdf", 0, [], "스캔본입니다")
     app.processEvents()
     chk(tp.btn_ocr.text() == "OCR 로 읽기", "⑧ 글이 없으면 문구가 바뀐다",

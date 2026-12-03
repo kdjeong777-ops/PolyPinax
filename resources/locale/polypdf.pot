@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-03 22:02+0900\n"
+"POT-Creation-Date: 2026-12-04 07:51+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -352,7 +352,7 @@ msgstr ""
 #: viewer/widgets/bizcard_todo_panel.py viewer/widgets/bookmark_tree.py
 #: viewer/widgets/ctx_menu.py viewer/widgets/encrypt_dialog.py
 #: viewer/widgets/line_text_settings_dialog.py viewer/widgets/merge_preview.py
-#: viewer/widgets/twoup_dialog.py
+#: viewer/widgets/text_panel.py viewer/widgets/twoup_dialog.py
 msgid "저장"
 msgstr ""
 
@@ -663,7 +663,7 @@ msgid "글자층 준비 중…"
 msgstr ""
 
 #: viewer/app.py viewer/widgets/text_panel.py
-msgid "PDF 에 반영"
+msgid "PDF 내부 저장"
 msgstr ""
 
 #: viewer/app.py
@@ -1270,7 +1270,7 @@ msgstr ""
 
 #: viewer/app.py viewer/widgets/ocr_options_dialog.py
 #: viewer/widgets/text_panel.py
-msgid "OCR 다시 읽기"
+msgid "재OCR"
 msgstr ""
 
 #: viewer/app.py
@@ -1324,7 +1324,7 @@ msgstr ""
 msgid "Word 저장을 취소했습니다."
 msgstr ""
 
-#: viewer/app.py viewer/widgets/text_panel.py
+#: viewer/app.py
 msgid "Word 저장"
 msgstr ""
 
@@ -17023,6 +17023,10 @@ msgstr ""
 
 #: viewer/widgets/text_panel.py
 msgid "고친 글을 OCR 텍스트층에 다시 적습니다(원본 백업)"
+msgstr ""
+
+#: viewer/widgets/text_panel.py
+msgid "Word 로 저장합니다 — 현재 쪽·쪽 범위·문서 전체"
 msgstr ""
 
 #: viewer/widgets/text_panel.py

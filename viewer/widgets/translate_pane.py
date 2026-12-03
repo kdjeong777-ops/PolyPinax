@@ -30,6 +30,8 @@ def block_selections(edit, blk, color) -> list:
     for st in (starts or [0]):
         s = QTextEdit.ExtraSelection()
         s.format.setBackground(color)
+        # 261203-23(텍스트 창 SOT §6): 칠한 글자(어두운 글자)에 겹쳐도 현재 줄 바탕 위에서 읽히게 창 글자색으로
+        s.format.setForeground(edit.palette().text().color())
         s.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
         c = QTextCursor(blk)
         c.setPosition(blk.position() + st)

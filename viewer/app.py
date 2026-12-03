@@ -4702,7 +4702,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                         if t == getattr(self, '_ocr_token', 0) else None)
         if len(pages) > 1:
             dlgp = QProgressDialog(tr('OCR 준비 중…'), tr('중단'), 0, len(pages), self)
-            dlgp.setWindowTitle(tr('OCR 다시 읽기'))
+            dlgp.setWindowTitle(tr('재OCR'))
             dlgp.setWindowModality(Qt.WindowModality.NonModal)
             dlgp.setMinimumDuration(400)
             dlgp.canceled.connect(w.request_cancel)
@@ -4828,7 +4828,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         tree_dirty = in_edit and bool(getattr(self.bookmark_tree, "_dirty", False))
         if in_edit and (self._page_edits_dirty() or tree_dirty):
             QMessageBox.information(
-                self, tr("PDF 에 반영"),
+                self, tr("PDF 내부 저장"),
                 tr("편집모드에서 저장하지 않은 쪽 편집·책갈피 편집이 있습니다.\n\n"
                 "먼저 저장(💾)하거나 취소한 뒤 다시 [PDF 에 반영] 을 눌러 주세요."))
             return
@@ -4863,7 +4863,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         w = TextLayerWorker(cur, todo, scope=scope, forced_pages=forced, token=tok)
         self._text_layer_worker = w
         dlgp = QProgressDialog(tr("글자층 준비 중…"), tr("중단"), 0, max(1, len(todo)), self)
-        dlgp.setWindowTitle(tr("PDF 에 반영"))
+        dlgp.setWindowTitle(tr("PDF 내부 저장"))
         dlgp.setWindowModality(Qt.WindowModality.NonModal)
         dlgp.setMinimumDuration(400)
         dlgp.canceled.connect(w.request_cancel)
@@ -4873,7 +4873,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._text_layer_progress = dlgp
         w.done.connect(lambda tmp, st, t, _c=cur, _p=page:
                        self._on_text_layer_done(_c, _p, tmp, st, t))
-        w.error.connect(lambda m, t: QMessageBox.warning(self, tr("PDF 에 반영"), tr('실패: {m}').format(m=m))
+        w.error.connect(lambda m, t: QMessageBox.warning(self, tr("PDF 내부 저장"), tr('실패: {m}').format(m=m))
                         if t == getattr(self, "_text_layer_token", 0) else None)
         w.finished.connect(lambda: setattr(self, "_text_layer_worker", None))
         run_in_thread(w, self._thread_keep)
@@ -4882,7 +4882,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """범위 고르기(SOT §5.4) → "fixed" / "all" / "" (취소). 검사가 바꿔 끼울 수 있게 따로 둔다."""
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle(tr("PDF 에 반영"))
+        box.setWindowTitle(tr("PDF 내부 저장"))
         box.setText(msg)
         b_fix = box.addButton(tr("고친 쪽만"), QMessageBox.ButtonRole.AcceptRole) if has_fixed else None
         b_all = box.addButton(tr("스캔 쪽 전체"), QMessageBox.ButtonRole.ActionRole)
@@ -4907,7 +4907,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if not tmp:
             why = stats.get("reasons") or {}
             QMessageBox.information(
-                self, tr("PDF 에 반영"),
+                self, tr("PDF 내부 저장"),
                 tr('다시 쓸 쪽이 없었습니다.\n\n{join}').format(join=''.join((tr('· {p}쪽: {r}\n').format(p=p + 1, r=r) for p, r in sorted(why.items())[:8])) or tr('스캔 쪽에 적을 글(우리 OCR·고침)이 없습니다.')))
             return
         QApplication.setOverrideCursor(QCursor(Qt.CursorShape.BusyCursor))
@@ -4923,7 +4923,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 if isinstance(e, SaveCancelled):    # 260915-2: 사용자가 취소 — 고침은 남는다
                     self.status.showMessage(str(e), 5000)
                 else:
-                    QMessageBox.warning(self, tr("PDF 에 반영"), tr('실패: {e}').format(e=e))
+                    QMessageBox.warning(self, tr("PDF 내부 저장"), tr('실패: {e}').format(e=e))
                 self._reload_after_text_apply(cur, page)
                 return
         finally:
@@ -4941,7 +4941,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             notes.append(tr('{unwritten}줄은 자리가 좁아 다시 적지 못했습니다.').format(unwritten=stats['unwritten']))
         if Path(out).name != Path(cur).name:
             notes.append(tr('저장한 파일: {name}').format(name=Path(out).name))
-        QMessageBox.information(self, tr("PDF 에 반영"), "\n".join(notes))
+        QMessageBox.information(self, tr("PDF 내부 저장"), "\n".join(notes))
         self.status.showMessage(
             tr('텍스트층에 반영했습니다 — {name} · {n}쪽').format(name=Path(out).name, n=len(rewritten) + len(fallback)), 6000)
 

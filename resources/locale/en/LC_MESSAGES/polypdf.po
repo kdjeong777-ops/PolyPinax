@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-03 22:02+0900\n"
+"POT-Creation-Date: 2026-12-04 07:51+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -352,7 +352,7 @@ msgstr "Save bookmarks, annotations and page edits to a new file — choose the 
 #: viewer/widgets/bizcard_todo_panel.py viewer/widgets/bookmark_tree.py
 #: viewer/widgets/ctx_menu.py viewer/widgets/encrypt_dialog.py
 #: viewer/widgets/line_text_settings_dialog.py viewer/widgets/merge_preview.py
-#: viewer/widgets/twoup_dialog.py
+#: viewer/widgets/text_panel.py viewer/widgets/twoup_dialog.py
 msgid "저장"
 msgstr "Save"
 
@@ -670,8 +670,8 @@ msgid "글자층 준비 중…"
 msgstr "Preparing the text layer…"
 
 #: viewer/app.py viewer/widgets/text_panel.py
-msgid "PDF 에 반영"
-msgstr "Apply to PDF"
+msgid "PDF 내부 저장"
+msgstr "Save into PDF"
 
 #: viewer/app.py
 msgid "스캔 쪽 전체"
@@ -1290,8 +1290,8 @@ msgstr "Preparing OCR…"
 
 #: viewer/app.py viewer/widgets/ocr_options_dialog.py
 #: viewer/widgets/text_panel.py
-msgid "OCR 다시 읽기"
-msgstr "Re-read with OCR"
+msgid "재OCR"
+msgstr "Re-OCR"
 
 #: viewer/app.py
 #, python-format
@@ -1351,7 +1351,7 @@ msgstr "Done"
 msgid "Word 저장을 취소했습니다."
 msgstr "Word export cancelled."
 
-#: viewer/app.py viewer/widgets/text_panel.py
+#: viewer/app.py
 msgid "Word 저장"
 msgstr "Save Word"
 
@@ -17455,6 +17455,10 @@ msgid "고친 글을 OCR 텍스트층에 다시 적습니다(원본 백업)"
 msgstr "Write the corrected text back to the OCR text layer (original backed up)"
 
 #: viewer/widgets/text_panel.py
+msgid "Word 로 저장합니다 — 현재 쪽·쪽 범위·문서 전체"
+msgstr "Save as Word — current page, page range or whole document"
+
+#: viewer/widgets/text_panel.py
 msgid "이 쪽의 번역을 보입니다(내부 번역, 인터넷·비용 없음) — ▾ 에서 나란히·번역만"
 msgstr "Show this page's translation (built-in translation, no internet or cost) — ▾ for side by side or translation only"
 
@@ -20736,4 +20740,10 @@ msgstr "Getting Started"
 
 #~ msgid "번역 모델이 없습니다 — 설치 폴더의 mt 폴더를 확인해 주세요"
 #~ msgstr "Translation models are missing — check the mt folder in the install folder"
+
+#~ msgid "PDF 에 반영"
+#~ msgstr "Apply to PDF"
+
+#~ msgid "OCR 다시 읽기"
+#~ msgstr "Re-read with OCR"
 

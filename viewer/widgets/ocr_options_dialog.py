@@ -29,7 +29,7 @@ class OcrOptionsDialog(QDialog):
     def __init__(self, parent=None, *, page: int = 0, page_count: int = 1,
                  last=None, preset=None):
         super().__init__(parent)
-        self.setWindowTitle(tr("OCR 다시 읽기"))
+        self.setWindowTitle(tr("재OCR"))
         self._page = int(page)
         self._count = max(1, int(page_count))
         last = last or {}

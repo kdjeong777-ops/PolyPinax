@@ -47,6 +47,13 @@ if ok_api:
     chk(ocr._math_ok(good, []), "A 진짜 수식은 남긴다")
     chk(not ocr._math_ok(dict(good, latex=" ".join(["-"] * 30)), []), "A 같은 토막 되풀이(점선)는 버린다")
     chk(ocr._math_ok(dict(good, latex=r"\sum_{k=1}^{8} a_k"), []), "A 그리스 명령이 있어도 글자가 있으면 남긴다")
+    # 261202-4 마무리(§14.26 수학 기준점 재측정 — 거르개가 정답 수식 29개를 버려 재현율 69.1 → 62.5%)
+    for lx in (r"\mathit { X }", r"\boldsymbol { A }", r"\overline { { X } }", r"\frac { \pi } { 2 }",
+               r"A = \{ \, 1 \, , \, 2 \, , \, 3 \, , \, 4 \, , \, 5 \, \} , \, \, \, B = \{ \, 2 \, , \, 4 \, , \, 6 \, , \, 8 \, \}"):
+        chk(ocr._math_ok(dict(good, latex=lx), []), "A 진짜 수식은 남긴다(명령 안 글자·빈칸 명령): %s" % lx[:30])
+    for lx in (r"\d y", r"\b u", r"\exists \ H \S \setminus \Gamma", r"\mathtt { C }", r"\mathfrak { u }", r"\textbf { y }",
+               r"\theta"):
+        chk(not ocr._math_ok(dict(good, latex=lx), []), "A 글 모드 한 글자 명령·이상한 글꼴 한 글자·그리스뿐은 버린다: %s" % lx)
 
 # B. 세 창의 체크
 real_av = math_ocr.available

@@ -1656,15 +1656,29 @@ def mark_regions(res: dict, img) -> None:
             w["lemma"] = TABLE_LEMMA
 
 
+_MATH_SPACE_RE = re.compile(r"\\[,;:! ]|\\(?:quad|qquad|medskip|smallskip|bigskip|enspace|thinspace)(?![A-Za-z])|~")
+# ④ 글 모드 한 글자 명령(악센트·§ 등) — 수식이 아니라 한글·잡티를 억지로 읽은 것(`\d y`·`\b u`·`\exists \ H \S`)
+_MATH_TEXT_CMD_RE = re.compile(r"\\[bcdjlLuvHtSPi](?![A-Za-z])")
+# ⑤ 글자 하나뿐인 수식은 이 명령으로만 감쌌을 때 쓴다(정답 쌍: `\mathit{X}`·`\boldsymbol{A}`·`\overline{X}`). `\mathtt{C}`·`\mathfrak{u}`·`\textbf{y}` 는 버림
+_MATH_ONE_OK = {"mathit", "boldsymbol", "overline", "mathbf", "mathrm", "bf", "rm", "left", "right", "bar", "vec", "hat"}
+
+
 def _math_junk(latex: str) -> bool:
-    """뜻 없는 수식(§14.26 오탐 거르기 ②③) — 같은 토막만 되풀이(점선·괘선) · 그리스·기호 명령뿐."""
-    toks = re.findall(r"\\[A-Za-z]+|\S", latex or "")
+    """뜻 없는 수식(§14.26 오탐 거르기 ②③) — 같은 토막만 되풀이(점선·괘선) · 그리스·기호 명령뿐.
+    261202-4 마무리(수학 기준점 재측정): 빈칸 명령·중괄호는 토막으로 세지 않고(`A=\\{1,\\,2…\\}` 를 점선으로 보던 것),
+    ③ 은 명령을 먼저 지운 뒤 본다(중괄호부터 지우면 `\\mathit{X}` → `\\mathitX` 가 한 명령으로 지워져 `X`·`A` 를 버렸다)."""
+    s = _MATH_SPACE_RE.sub(" ", latex or "")
+    toks = [t for t in re.findall(r"\\[A-Za-z]+|\\.|\S", s) if t not in "{}"]
     if len(toks) >= 20 and len(set(toks)) / len(toks) < 0.25:
         return True
-    if re.search(r"\\(vdots|cal|stackrel|linethick|put)\b", latex or "") and len(toks) >= 15:
+    if re.search(r"\\(vdots|cal|stackrel|linethick|put)\b", s) and len(toks) >= 15:
         return True
-    t = re.sub(r"\\(left|right|big+l?r?|mathbf|mathrm|bf|rm|operatorname\*?)\b|[{}\s]", "", latex or "")
-    return not re.sub(r"\\[A-Za-z]+|[|.,;:]", "", t)
+    if _MATH_TEXT_CMD_RE.search(s):
+        return True
+    t = re.sub(r"\\.|[{}\s|.,;:^_]", "", re.sub(r"\\[A-Za-z]+", " ", s))
+    if len(t) == 1 and t.isalpha() and set(re.findall(r"\\([A-Za-z]+)", s)) - _MATH_ONE_OK:
+        return True
+    return not t
 
 
 def _math_ok(f: dict, words) -> bool:

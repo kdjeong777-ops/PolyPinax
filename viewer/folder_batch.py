@@ -9,7 +9,7 @@
   `do_one(path, progress, cancelled) -> (상태, 까닭, 결과)`, 상태는 "ok"·"skip"·"fail".
 - `keep_awake()` — with 문맥 관리자, 처리 동안 시스템 절전만 막는다(예외·중단에도 풀린다).
 - `pending(mw, key)`·`clear(mw, key)` — 중단 때 남긴 목록(`settings.json` 의 `folder_batch`).
-- `idle_only`(쉴 때 실행)는 자리만 둔다 — 규칙은 OCR 품질 쪽이 응답성 SOT §4.10 에 쓴다.
+- `idle_only`(쉴 때 실행, 261202-4) — 파일마다 시작 전에 마지막 입력 뒤 `IDLE_START_MIN` 분을 기다린다(응답성 SOT §4.10).
 """
 from __future__ import annotations
 

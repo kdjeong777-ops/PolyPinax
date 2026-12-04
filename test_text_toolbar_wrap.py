@@ -66,7 +66,7 @@ try:
         print(f"  {name}: 한 줄 폭 {need} · 칸 {W} · {n_rows}줄")
         chk(n_rows >= 2 if need > W else n_rows == 1,
             f"A {name}: 한 줄에 안 들면 아래 줄로 흐른다(들면 한 줄)", f"need={need} W={W} rows={n_rows}")
-    chk(tp.bar3_widget.geometry().bottom() < tp.info.geometry().top() + 1
+    chk(tp.bar3_widget.geometry().bottom() < tp.split.geometry().top() + 1   # 261204-32: 정보 줄은 맨 아래 — 단추 줄 아래는 원문·번역 칸
         and tp.bar1_widget.geometry().bottom() < tp.bar3_widget.geometry().top() + 1,
         "A 줄이 늘어나도 아래 칸과 겹치지 않는다")
     for spn, label in ((tp.cmb_style, "스타일"),):

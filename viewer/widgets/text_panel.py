@@ -375,7 +375,7 @@ class TextPanel(QWidget):
         self.info = QLabel("")
         self.info.setStyleSheet("color:#666;")
         self.info.setWordWrap(True)
-        v.addWidget(self.info)
+        # 261204-32(SOT §2, 사용자 지시 '창 하단으로 옮겨'): 정보 줄(p.n · 줄 수 · 알림)은 원문·번역 칸 **아래** — 아래 split 뒤에 넣는다
 
         self.edit = _LockedLinesEdit()
         self.edit._merge_cb = self._merge_line_with_next
@@ -421,6 +421,7 @@ class TextPanel(QWidget):
         self.split.setStretchFactor(0, 1)
         self.split.setStretchFactor(1, 1)
         v.addWidget(self.split, 1)
+        v.addWidget(self.info)                    # 261204-32: 맨 아래
 
         self._sync_style_widgets()
 

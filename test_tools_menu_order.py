@@ -97,7 +97,7 @@ chk(names.get("tools.autotag") == "태그" and names.get("tools.reindex") == "�
 #   항목이 바뀐 까닭을 실패 글이 말하지 못하고, 이름 바꿈 검사(test_sot_crossref RENAMED I3)도 숫자는 못 본다
 SIGN_SUB = ["서명", "그림만 넣기", "서명 확정", "서명 편집", "빈 서명 칸 만들기", "디지털 ID 관리"]   # 261107-4: '…' 없음
 chk(subs.get("전자서명", []) == SIGN_SUB
-    and subs.get("태그", [])[:1] == ["태그 다시 계산"],
+    and subs.get("태그", [])[:1] == ["전체 태그 자동 부여"],          # 261205-5: 옛 '태그 다시 계산'
     "② 전자서명·태그는 하위 메뉴(▸)", str(subs))
 chk("사전 관리" not in subs and "tools.dict" not in mw._cmds,      # 261107-17(단어장 SOT §11.1): 환경설정 '고급 › 사전' 으로만
     "② 도구 탭에 사전 관리 단추가 없다", str(subs))

@@ -117,7 +117,7 @@ try:
     chk(not w3.skipped, "D 저장소 기록이 다르면 다시 계산")
     w4 = AutoTagWorker(db, P, {}, known_tags=[], rules={}, today_year=2026, store_keys=set(), fp_missing_keys=set(), store_hash="h1", force=True)
     run(w4)
-    chk(not w4.skipped, "D force('태그 다시 계산'·규칙 적용)면 계산")
+    chk(not w4.skipped, "D force('전체 태그 자동 부여'·규칙 적용)면 계산")
 
     # E 앱
     from viewer.app import MainWindow

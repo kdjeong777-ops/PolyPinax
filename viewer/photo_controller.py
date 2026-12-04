@@ -490,6 +490,56 @@ class PhotoMixin:
             except Exception:
                 pass
 
+    def photo_autotag_paths(self, paths, on_done=None, backup: bool = False) -> bool:
+        """고른 사진 자동 태그(태그 SOT §8.7 [태그 자동 부여]·도구 '전체 태그 자동 부여', 261205-5) — 대상 사진마다 머리·종류·인물
+        부분을 판정판과 상관없이 새로 만들고(배경 `PhotoAutoTagPathsWorker`), 끝나면 메인이 한 번 쓴다. 이미 돌면 on_done(False, 까닭)."""
+        if self.__dict__.get("_photo_autorun") is not None:
+            if on_done is not None:
+                on_done(False, tr("사진 자동 태그 중 — 끝난 뒤 다시 누르세요"))
+            return False
+        from viewer.workers import run_in_thread
+        prefs = getattr(self, "_prefs", {}) or {}
+        w = PhotoAutoTagPathsWorker([str(p) for p in paths], kind=bool(prefs.get("photo_kind_ocr", True)),
+                                    people=bool(prefs.get("photo_people", True)))
+        w.done.connect(lambda res, _w=w: self._photo_autorun_done(_w, res, on_done, backup))
+        self._photo_autorun = w
+        run_in_thread(w, self.__dict__.setdefault("_photo_keep", []))
+        return True
+
+    def _photo_autorun_done(self, w, res: dict, on_done, backup: bool):
+        """`PhotoAutoTagPathsWorker` 결과를 태그 저장소의 그 부분에(`set_auto_part` — 사용자 태그·거절은 그대로), 색인 행 태그 글도."""
+        if self.__dict__.get("_photo_autorun") is w:
+            self._photo_autorun = None
+        store = getattr(getattr(self, "bookmark_tree", None), "_tags", None)
+        if store is None or not res:
+            if on_done is not None:
+                on_done(True, "")
+            return
+        if backup and not store.backup():               # 메뉴(목록 전체)는 백업 — 창은 ↶ 한 걸음이 되돌린다
+            self.status.showMessage(tr("태그 백업 실패 — 사진 자동 태그를 건너뜀"), 5000)
+            if on_done is not None:
+                on_done(False, tr("태그 백업 실패 — 사진 자동 태그를 건너뜀"))
+            return
+        dirty = set()
+        with store.bulk():
+            for path, parts in res.items():
+                for part, tags in parts.items():
+                    if store.set_auto_part(path, part, tags):
+                        dirty.add(str(path))
+        if dirty:
+            try:
+                from viewer.tag_rules import PhotoTextWorker
+                from viewer.workers import run_in_thread
+                tw = PhotoTextWorker({p: store.get(p) for p in dirty})
+                run_in_thread(tw, self.__dict__.setdefault("_photo_keep", []))
+            except Exception:
+                pass
+            self.__dict__.setdefault("_photo_autotag_dirty", set()).update(os.path.normcase(p) for p in dirty)
+            self._photo_autotag_refresh_soon()
+        self.status.showMessage(tr("사진 자동 태그: {n}장 바뀜").format(n=len(dirty)), 4000)
+        if on_done is not None:
+            on_done(True, "")
+
     def _photo_kind_start(self, folder: str):
         """종류 자동 태그(영수증·명함·서류) — 색인 훑기 뒤 배경에서(설정 `photo_kind_ocr`, 기본 켬)."""
         prefs = getattr(self, "_prefs", {}) or {}
@@ -5303,6 +5353,79 @@ class PhotoPeopleWorker(QObject):
         except Exception:
             pass
         finally:
+            self.finished.emit()
+
+
+class PhotoAutoTagPathsWorker(QObject):
+    """고른 사진 자동 태그(태그 SOT §8.7 [태그 자동 부여], 261205-5) — 사진마다 머리(`meta`)·종류(`kind`)·인물(`people`)을 다시 판정.
+    폴더 워커와 달리 색인 행의 판정판을 보지 않는다(사용자가 눌렀다). 태그 SOT §7.1 의무 표의 한 행(배경·pacing·취소)."""
+    done = pyqtSignal(dict)                    # 경로 → {부분: [태그]} — 끝날 때 한 번(메인이 한 번에 쓴다)
+    finished = pyqtSignal()
+
+    def __init__(self, paths, kind: bool = True, people: bool = True):
+        super().__init__()
+        self.paths = [str(p) for p in paths]
+        self.kind, self.people = bool(kind), bool(people)
+        self._cancel = False
+
+    def request_cancel(self):
+        self._cancel = True
+
+    def run(self):
+        import os
+        res = {}
+        try:
+            from viewer import auto_tag, pacing, photo_io, photo_tags
+            rules = auto_tag.load_rules()
+            try:
+                from viewer import kr_dong
+                kr_dong.ensure_loaded()                      # 행정동 자료(지역 태그) — 처음 한 번
+            except Exception:
+                pass
+            kind_ok = False
+            if self.kind:
+                try:
+                    from viewer.study import ocr
+                    kind_ok = bool(ocr.ensure_tesseract().get("ok"))
+                except Exception:
+                    kind_ok = False
+            people_ok = self.people
+            for p in self.paths:
+                if self._cancel:
+                    break
+                try:
+                    if photo_io.cloud_only(os.stat(p)):
+                        continue                             # 클라우드 전용 — 열면 내려받는다(사진 보기 SOT §4.37)
+                except OSError:
+                    continue
+                parts = {}
+                try:
+                    parts["meta"] = photo_tags.meta_tags(p, photo_io.photo_info(p), rules)
+                except Exception:
+                    pass
+                if kind_ok and not self._cancel:
+                    try:
+                        k = photo_tags.kind_tag(p, None)
+                        parts["kind"] = [photo_tags.alias(k, rules)] if k else []
+                    except Exception:
+                        pass
+                if people_ok and not self._cancel:
+                    try:
+                        got = photo_tags.people_tag(p)
+                    except Exception:
+                        got = None
+                    if got is None:
+                        if not photo_tags.people_ready():
+                            people_ok = False                # 얼굴 찾기를 못 쓰는 PC
+                    else:
+                        parts["people"] = [photo_tags.alias(t, rules) for t in got]
+                if parts:
+                    res[p] = parts
+                pacing.pace(self)
+        except Exception:
+            pass
+        finally:
+            self.done.emit(res)
             self.finished.emit()
 
 

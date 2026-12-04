@@ -184,7 +184,7 @@ class TagApplyDialog(QDialog):
     SORT_NAME, SORT_REG = "name", "reg"
 
     def __init__(self, store, paths, selected=(), parent=None, show_candidates: bool = False, keep=None, state=None,
-                 card_mode: bool = False, known=None):
+                 card_mode: bool = False, known=None, source=None):
         super().__init__(parent)
         self.setWindowTitle(tr("해시태그 수정"))           # 261113-9(태그 SOT §8.7): 종전 '해시태그 넣기'
         # 261111-17: 최대화 단추 + 크기·최대화·정렬을 기억(`state` — 부른 쪽이 설정 'tag_apply_window' 에)
@@ -207,6 +207,11 @@ class TagApplyDialog(QDialog):
         # 명함 꼴(명함찾기 SOT §5.24.4, 261120-52): 기존 태그 = 부른 쪽이 준 목록(지금 명함 목록의 태그), 문서 종류·자동 속성·새 태그 후보·[문서 종류] 없음
         self._card_mode = bool(card_mode)
         self._known_fixed = list(known) if known is not None else None
+        # 261205-5(태그 SOT §8.7 '태그 출처 나누기'): '기존 태그' 는 같은 출처(PDF·사진)의 기록에서만 — 명함 폴더 태그가 PDF 쪽에 오르지 않게
+        if source is None and not self._card_mode:
+            source = "pdf" if any(str(p).lower().endswith(".pdf") for p in self._paths) else "photo"
+        self._source = source
+        self._auto_busy = False                 # [태그 자동 부여] 가 도는 중(261205-5)
         self._cand_filter = False
         self._dates = None                      # 261111-19: 경로(정규화) → 'YYYY-MM-DD' — 배경에서 읽는다
         from viewer.tag_store import load_candidates
@@ -265,6 +270,12 @@ class TagApplyDialog(QDialog):
         self.btn_format.setMenu(fm)
         top.addWidget(self.btn_format)
         self.btn_format.setVisible(not self._card_mode)
+        # 261205-5(태그 SOT §8.7, 사용자 지시): 대상 파일(고른 파일, 없으면 보이는 파일)에만 자동 태그 — ↶ 한 걸음으로 되돌린다
+        self.btn_auto = QPushButton(tr("태그 자동 부여"))
+        self.btn_auto.setToolTip(tr("고른 파일(없으면 보이는 파일)에 자동 태그를 다시 붙입니다 — 되돌리기(↶)로 되돌립니다"))
+        self.btn_auto.clicked.connect(self.auto_tag)
+        top.addWidget(self.btn_auto)
+        self.btn_auto.setVisible(not self._card_mode and parent is not None and hasattr(parent, "tag_autorun"))
         top.addStretch(1)
         self.lbl_sel = QLabel()
         top.addWidget(self.lbl_sel)
@@ -703,7 +714,13 @@ class TagApplyDialog(QDialog):
             #   모든 기록을 돌던 것이 [해시태그] 창이 늦게 뜨던 원인(261120-20 — 1만 개 0.1~0.35초, 3만 개 0.5초)
             st = self._store
             from viewer.tag_store import known_tags_of
-            self._known = st.known_tags() if hasattr(st, "known_tags") else known_tags_of(st, list(st._data.keys()))
+            src = self.__dict__.get("_source")             # 261205-5: 같은 출처만(태그 SOT §8.7 '태그 출처 나누기')
+            if hasattr(st, "known_tags"):
+                par = self.parent()
+                cd = par._tag_card_dir() if par is not None and hasattr(par, "_tag_card_dir") else None   # 앱 설정의 명함 폴더
+                self._known = st.known_tags(src, cd) if src else st.known_tags()
+            else:
+                self._known = known_tags_of(st, list(st._data.keys()))
         return self._known
 
     def _fill_lists(self):
@@ -730,7 +747,8 @@ class TagApplyDialog(QDialog):
         lw = self.lst_tags
         lw.blockSignals(True)
         lw.clear()
-        for t in self._order([t for t in counts if self._find_ok(t)]):
+        # 261205-5(태그 SOT §8.7, 사용자 보고 '붙은 태그의 내용이 사라져'): 찾기 칸은 '붙일 수 있는 태그' 만 거른다 — 붙은 태그는 늘 모두
+        for t in self._order(list(counts)):
             n = counts[t]
             mate = pt.partner(t)                         # 261113-9(§8.9): 짝이 있으면 '태그 ⇄ 짝'
             hm = "#" if manual.get(t.lower()) else "·#"  # 261114-2(§5.3.2): 자동으로만 붙은 태그는 '·#'
@@ -1051,6 +1069,46 @@ class TagApplyDialog(QDialog):
             b, a = self._redo.pop()
             self._undo.append((b, a))
             self._restore(a)
+
+    def auto_tag(self) -> bool:
+        """[태그 자동 부여](261205-5, 태그 SOT §8.7) — 대상 파일에 자동 태그를 다시(계산은 부른 창 `tag_autorun` 이 배경에서),
+        끝나면 그 파일들의 기록 전·후를 되돌리기 한 걸음으로. 시작했으면 True."""
+        par = self.parent()
+        files = self.target_paths()
+        if self._auto_busy or not files or par is None or not hasattr(par, "tag_autorun"):
+            return False
+        st = self._store
+        before = {p: st.record(p) for p in files}
+
+        def done(ok=True, msg=""):
+            try:
+                self._auto_busy = False
+                self.btn_auto.setText(tr("태그 자동 부여"))
+                self.btn_auto.setEnabled(True)
+            except RuntimeError:                         # 그사이 창이 닫혀 지워졌다 — 결과는 저장소에 남는다
+                return
+            if not ok:
+                if msg:
+                    self.lbl_busy.setText(msg)
+                    self.lbl_busy.setVisible(True)
+                return
+            after = {p: st.record(p) for p in files}
+            changed = [p for p in files if before[p] != after[p]]
+            if changed:
+                self._undo.append(({p: before[p] for p in changed}, {p: after[p] for p in changed}))
+                self._redo.clear()
+                self._after_change()
+            self.lbl_busy.setText(tr("태그 자동 부여: {n}개 파일이 바뀌었습니다 — 되돌리기(↶)로 되돌립니다").format(n=len(changed)))
+            self.lbl_busy.setVisible(True)
+            self._refresh_marks()
+
+        started = par.tag_autorun(list(files), done)
+        if not started:
+            return False
+        self._auto_busy = True
+        self.btn_auto.setText(tr("자동 부여 중…"))
+        self.btn_auto.setEnabled(False)
+        return True
 
     # ── 썸네일 ───────────────────────────────────────────
     def _start_thumbs(self):

@@ -833,10 +833,6 @@ msgid "자동 태그를 전부 지웠습니다(수동 태그는 유지)"
 msgstr "All automatic tags were deleted (manual tags are kept)"
 
 #: viewer/app.py
-msgid "항목 정리"
-msgstr "Clean Up Entries"
-
-#: viewer/app.py
 msgid "엑셀로 저장"
 msgstr "Save as Excel"
 
@@ -1933,25 +1929,59 @@ msgstr "Bookmarks, page edits, rotation and crop go into the original PDF; annot
 msgid "OCR 로 모든 쪽을 읽고 단어장(한국어 화면)과 책갈피를 한 번에 만듭니다"
 msgstr "Reads every page with OCR and makes the bookmarks in one go"
 
-#: viewer/app.py
-msgid "태그 다시 계산"
-msgstr "Recalculate Tags"
-
 #: viewer/app.py viewer/widgets/tag_batch_dialog.py
 msgid "새 태그 후보 검토"
 msgstr "Review New Tag Candidates"
-
-#: viewer/app.py
-msgid "직전 자동 부여 되돌리기"
-msgstr "Undo Last Automatic Tagging"
 
 #: viewer/app.py
 msgid "자동 태그 전체 삭제"
 msgstr "Delete All Automatic Tags"
 
 #: viewer/app.py
-msgid "없는 파일 항목 정리"
-msgstr "Clean Up Missing File Entries"
+msgid "전체 태그 자동 부여"
+msgstr "Auto-Tag All"
+
+#: viewer/app.py
+msgid "태그 수정"
+msgstr "Edit Tags"
+
+#: viewer/app.py
+msgid "삭제 파일 태그 정리"
+msgstr "Clean Up Tags of Deleted Files"
+
+#: viewer/app.py
+msgid "자동 부여할 파일이 없습니다"
+msgstr "No files to tag automatically"
+
+#: viewer/app.py
+msgid "태그 계산 중 — 끝난 뒤 다시 누르세요"
+msgstr "Tags are being calculated — press again when it finishes"
+
+#: viewer/app.py
+msgid "자동 부여할 PDF 가 없습니다"
+msgstr "No PDFs to tag automatically"
+
+#: viewer/photo_controller.py
+msgid "사진 자동 태그 중 — 끝난 뒤 다시 누르세요"
+msgstr "Photos are being auto-tagged — press again when it finishes"
+
+#: viewer/photo_controller.py
+#, python-brace-format
+msgid "사진 자동 태그: {n}장 바뀜"
+msgstr "Photo auto-tags: {n} photos changed"
+
+#: viewer/widgets/tag_apply_dialog.py
+msgid "고른 파일(없으면 보이는 파일)에 자동 태그를 다시 붙입니다 — 되돌리기(↶)로 되돌립니다"
+msgstr "Re-applies automatic tags to the chosen files (or the visible files if none are chosen) — undo (↶) reverts it"
+
+#: viewer/widgets/tag_apply_dialog.py
+msgid "자동 부여 중…"
+msgstr "Auto-tagging…"
+
+#: viewer/widgets/tag_apply_dialog.py
+#, python-brace-format
+msgid "태그 자동 부여: {n}개 파일이 바뀌었습니다 — 되돌리기(↶)로 되돌립니다"
+msgstr "Auto-tagging: {n} files changed — undo (↶) reverts it"
 
 #: viewer/app.py viewer/doc_info.py viewer/sign_controller.py
 #: viewer/sign_draft_controller.py viewer/widgets/bookmark_tree.py

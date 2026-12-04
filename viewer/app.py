@@ -2210,11 +2210,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         for _a, _n, _c in self._tools_icon_acts:
             _a.setProperty("ribbonIconText", True)
         _sub(tr("태그"), (                               # 태그 SOT §8.2·§8.5(260829 P2) — 261031-16: 종전 '태그 자동 부여'
-            (tr("태그 다시 계산"), lambda: self._start_autotag_scan(force=True)),
-            (tr("새 태그 후보 검토"), self._autotag_review_candidates),
-            (tr("직전 자동 부여 되돌리기"), self._autotag_undo),
+            # 261205-5(태그 SOT §8.5, 사용자 지시): 옛 '태그 다시 계산'·'새 태그 후보 검토'·'없는 파일 항목 정리' 의 새 이름, '직전 자동 부여 되돌리기' 없앰
+            (tr("전체 태그 자동 부여"), self._autotag_all),
+            (tr("태그 수정"), self._tag_edit_open),
             (tr("자동 태그 전체 삭제"), self._autotag_clear_all),
-            (tr("없는 파일 항목 정리"), self._autotag_prune_missing)), "tools.autotag")
+            (tr("삭제 파일 태그 정리"), self._autotag_prune_missing)), "tools.autotag")
         _act(tr("인덱스"), self.action_reindex, "tools.reindex", tip=tr("인덱스 재구축 — 열린 폴더의 검색 색인을 처음부터 다시 만듭니다"))   # 261031-16: 종전 '인덱스 재구축'
         # 261117-56(명함 SOT §5.27, D32): 종전 도구 탭 `명함 ▾`(tools.bizcard)는 없앴다 — 본 화면 명함 아이콘(별도 프로그램)으로
         # PDF
@@ -8570,8 +8570,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             pass
 
     # ── 태그 자동 부여 파이프라인 (260829 P2 — 태그 SOT §8.2·§8.5) ─────────
-    def _start_autotag_scan(self, force: bool = False):
-        """전 파일 태그·연도 계산 워커 시작. force=메뉴 '다시 계산'(§3.5-C)."""
+    def _start_autotag_scan(self, force: bool = False, only=None, on_done=None):
+        """전 파일 태그·연도 계산 워커 시작. force=메뉴 '전체 태그 자동 부여'(§3.5-C).
+        261205-5(태그 SOT §8.7): `only` = 결과를 쓸 파일('해시태그 수정' [태그 자동 부여] — 계산 통계는 목록 전체),
+        `on_done(ok, msg)` = 끝나면(적용 뒤) 부른다. 이미 계산이 돌면 시작하지 않고 on_done(False, 까닭)."""
+        if only is not None and getattr(self, "_autotag_worker", None) is not None:
+            if on_done is not None:
+                on_done(False, tr("태그 계산 중 — 끝난 뒤 다시 누르세요"))
+            return False
         if not self.__dict__.get("_pdf_auto_migrated"):
             self._pdf_auto_migrated = True              # 261113-10(태그 SOT §5.8 의 6): 첫 태그 계산 전에 한 번 정리
             try:
@@ -8585,23 +8591,29 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         #   fitz 로 폴백해 파일을 연다. 인덱싱·목록 조사가 도는 동안에는 뒤로 미룬다 —
         #   둘이 겹치면 메인이 받는 GIL 조각이 반으로 줄어 창이 '응답 없음' 이 된다.
         if getattr(self, "_index_workers", None) or getattr(self, "_probe_busy", False):
-            QTimer.singleShot(3000, lambda: self._start_autotag_scan(force))
-            return
+            QTimer.singleShot(3000, lambda: self._start_autotag_scan(force, only, on_done))
+            return True
         if getattr(self, "_autotag_worker", None) is not None:
             # 260830 최종검토: 실행 중 새 요청(폴더 전환 등)은 버리지 않고 재큐잉 —
             # 끝나면 한 번 다시 돈다(새 폴더가 스캔에서 빠지는 틈 방지).
             self._autotag_rescan = True
             return
         store = getattr(self.bookmark_tree, "_tags", None)
-        if store is None:
-            return
         try:
             paths = [p for p in self.bookmark_tree.all_file_paths()
                      if str(p).lower().endswith(".pdf")]
         except Exception:
             paths = []
-        if not paths:
-            return
+        only_keys = None
+        if only is not None:                          # 261205-5: 대상 파일도 계산에 든다(목록 밖이어도)
+            only = [str(p) for p in only if str(p).lower().endswith(".pdf")]
+            only_keys = {os.path.normcase(p) for p in only}
+            have = {os.path.normcase(str(p)) for p in paths}
+            paths = list(paths) + [p for p in only if os.path.normcase(p) not in have]
+        if store is None or not paths or (only is not None and not only):
+            if on_done is not None:
+                on_done(False, tr("자동 부여할 PDF 가 없습니다"))
+            return False
         # 스냅샷(워커는 store 를 만지지 않는다 — 스레드 경합 회피)
         tagged = {}
         fp_missing = set()
@@ -8619,12 +8631,15 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.workers import AutoTagWorker, run_in_thread
         kw_skip = {store._key(p) for p in paths if store.kw_edited(p)}  # §9.1
         w = AutoTagWorker(self._db_path, paths, tagged,
-                          known_tags=store.all_tags(), rules=load_rules(),
+                          known_tags=store.all_tags("pdf", self._tag_card_dir()),          # 261205-5: PDF 기록의 태그만(§8.7 출처)
+                          rules=load_rules(),
                           today_year=date.today().year,
                           store_keys=set(store._data.keys()),
                           fp_missing_keys=fp_missing, kw_skip_keys=kw_skip,
                           force=force, store_hash=self._autotag_store_hash(store, paths),   # 261114-4(태그 SOT §8.2)
-                          priority=self._autotag_priority())                                # 261114-13
+                          priority=list(only) if only is not None else self._autotag_priority())   # 261114-13
+        w.only_keys = only_keys                       # 261205-5: 결과는 이 파일들에만(None = 모두)
+        w.on_done = on_done
         self._autotag_worker = w
         self._autotag_live = {"t0": __import__("time").monotonic(), "backup": False, "d": 0, "t": 0}
         self._set_probe_paused(True)              # 260906-8(응답성 SOT §4 ①)
@@ -8633,6 +8648,48 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         w.finished.connect(self._on_autotag_finished)
         w.error.connect(self._on_autotag_error)
         run_in_thread(w, self._thread_keep)
+        return True
+
+    def _tag_card_dir(self) -> str:
+        """명함 폴더(정규화) — 태그 출처 나누기(태그 SOT §8.7, 261205-5). 앱 설정 값을 먼저, 없으면 설정 파일."""
+        pic = (self._prefs or {}).get("picture") if isinstance(self.__dict__.get("_prefs"), dict) else None
+        d = str((pic or {}).get("bizcard_folder") or "").strip() if isinstance(pic, dict) else ""
+        if d:
+            return os.path.normcase(os.path.abspath(d))
+        from viewer.tag_store import card_folder
+        return card_folder()
+
+    def tag_autorun(self, paths, on_done) -> bool:
+        """'해시태그 수정' 창 [태그 자동 부여](태그 SOT §8.7, 261205-5) — 대상 파일에만, 배경에서. 끝나면 on_done(ok, msg).
+        PDF 는 목록 전체로 계산해 대상에만 쓰고, 사진은 대상 사진마다 머리·종류·인물 부분을 새로 만든다."""
+        paths = [str(p) for p in paths or ()]
+        pdfs = [p for p in paths if p.lower().endswith(".pdf")]
+        if pdfs:
+            return bool(self._start_autotag_scan(force=True, only=pdfs, on_done=on_done))
+        from viewer.image_page import PHOTO_EXTS
+        photos = [p for p in paths if os.path.splitext(p)[1].lower() in PHOTO_EXTS]
+        if photos and hasattr(self, "photo_autotag_paths"):
+            return bool(self.photo_autotag_paths(photos, on_done))
+        on_done(False, tr("자동 부여할 파일이 없습니다"))
+        return False
+
+    def _autotag_all(self):
+        """도구 `태그 ▸` '전체 태그 자동 부여'(261205-5 — 옛 '태그 다시 계산') — PDF 모드는 목록 전체 계산, 사진 모드는 목록의 사진."""
+        if getattr(self, "_photo_mode", False) and hasattr(self, "photo_autotag_paths"):
+            from viewer.image_page import PHOTO_EXTS
+            try:
+                photos = [str(p) for p in self.bookmark_tree.all_file_paths()
+                          if os.path.splitext(str(p))[1].lower() in PHOTO_EXTS]
+            except Exception:
+                photos = []
+            if photos:
+                self.photo_autotag_paths(photos, None, backup=True)
+            return
+        self._start_autotag_scan(force=True)
+
+    def _tag_edit_open(self):
+        """도구 `태그 ▸` '태그 수정'(261205-5 — 옛 '새 태그 후보 검토') — '#' 메뉴 '해시태그 수정' 과 같게 연다(태그 SOT §8.7)."""
+        return self.open_tag_apply()
 
     def _on_tree_filter_empty(self, empty: bool):
         """책갈피창 거르기 결과가 비면 본문·썸네일도 비우고 '맞는 파일 없음'(사용자 결정 '비우기', 검색 SOT §5.1, 261107-9).
@@ -8716,6 +8773,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
     def _on_autotag_found(self, found: dict):
         live = self.__dict__.get("_autotag_live")
         if live is not None:
+            keys = getattr(self.__dict__.get("_autotag_worker"), "only_keys", None)
+            if keys is not None:                            # 261205-5: 대상 파일만(태그 SOT §8.7)
+                found = {p: t for p, t in found.items() if os.path.normcase(str(p)) in keys}
             self._apply_fast_tags(found, live)
 
     def _autotag_job_end(self):
@@ -8734,7 +8794,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
     def _on_autotag_error(self, msg):
         self._autotag_job_end()
+        cb = getattr(self.__dict__.get("_autotag_worker"), "on_done", None)
         self._autotag_worker = None
+        if cb is not None:                                  # 261205-5: '해시태그 수정' [태그 자동 부여]
+            cb(False, tr('태그 계산 오류: {msg}').format(msg=msg))
         self._set_probe_paused(False)             # 260906-8(응답성 SOT §4 ①)
         self.status.showMessage(tr('태그 계산 오류: {msg}').format(msg=msg), 4000)
         self._autotag_maybe_rescan()
@@ -8767,7 +8830,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if not base or not key or store is None:
             return
         from viewer.workers import AutoTagWorker
-        sig = AutoTagWorker.final_sig(base, self._autotag_store_hash(store, paths), store.all_tags())
+        sig = AutoTagWorker.final_sig(base, self._autotag_store_hash(store, paths), store.all_tags("pdf", self._tag_card_dir()))
         db = self._db_path
 
         def _write():
@@ -8873,20 +8936,32 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         w = self._autotag_worker
         self._autotag_worker = None
         self._set_probe_paused(False)             # 260906-8(응답성 SOT §4 ①)
+        only_keys = getattr(w, "only_keys", None)      # 261205-5(태그 SOT §8.7): '해시태그 수정' [태그 자동 부여] — 대상 파일만
+        cb = getattr(w, "on_done", None)
         # 260830 P3: 세션 제안 캐시(§8.1) — 편집 다이얼로그의 즉석 제안이 이걸 쓴다
         if w is not None and getattr(w, "profiles", None) is not None:
             self._autotag_ctx = (w.profiles, w.df, w.n_docs)
         store = getattr(self.bookmark_tree, "_tags", None)
         if stats.get("skipped"):                     # 261114-4(태그 SOT §8.2): 입력이 지난번과 같다 — 그대로
+            if cb is not None:
+                cb(True, "")
             self._autotag_maybe_rescan()
             return
         if stats.get("cancelled"):                   # 261114-13: [중단] — 만든 재료·바꾼 종류·속성은 남는다
             self.status.showMessage(tr("태그 계산을 멈췄습니다 — 다음 계산은 만든 재료로 이어서 빠릅니다."), 6000)
+            if cb is not None:
+                cb(True, "")                         # 바꾼 종류·속성까지는 되돌리기 한 걸음으로
             return
+        if only_keys is not None:
+            results = [r for r in (results or []) if os.path.normcase(str(r.get("path"))) in only_keys]
         if store is None or not results:
+            if cb is not None:
+                cb(True, "")
             return
         if not store.backup():
             self.status.showMessage(tr("태그 백업 실패 — 자동 부여를 건너뜀"), 5000)
+            if cb is not None:
+                cb(False, tr("태그 백업 실패 — 자동 부여를 건너뜀"))
             return
         n_auto = n_moved = 0
         with store.bulk():
@@ -8924,6 +8999,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if n_moved:
             msg += tr(', 이동 재연결 {n_moved}건').format(n_moved=n_moved)
         self.status.showMessage(msg, 5000)
+        if only_keys is not None:                    # 261205-5: 대상 파일만 바꿨다 — 서명을 적지 않고(다음 전체 계산이 건너뛰지 않게) 요약도 없다
+            if cb is not None:
+                cb(True, "")
+            self._autotag_maybe_rescan()
+            return
         if w is not None:
             self._autotag_save_sig(stats, w.paths)   # 261114-4: 다음에 같은 입력이면 건너뛴다
         self._autotag_first_summary(stats, n_auto)
@@ -9023,7 +9103,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             paths = pick                               # 261113-9(태그 SOT §8.7): 책갈피창에서 고른 파일이 있으면 그 파일만(후보 검토는 목록 전체)
         dlg = TagApplyDialog(store, paths, sel, self, show_candidates=candidates,
                              keep=self.__dict__.setdefault("_thread_keep", []),
-                             state=(self._prefs or {}).get("tag_apply_window"))
+                             state=(self._prefs or {}).get("tag_apply_window"),
+                             source="photo" if getattr(self, "_photo_mode", False) else "pdf")   # 261205-5: 같은 출처의 '기존 태그'(§8.7)
         self._tag_apply_dialog = dlg                # 검사용(마지막에 연 창)
         dlg.exec()
         if isinstance(self._prefs, dict) and dlg.state_out != (self._prefs.get("tag_apply_window") or {}):
@@ -9093,7 +9174,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 pass
             f = extract_features(path, page_texts=texts)
             store = getattr(self.bookmark_tree, "_tags", None)
-            known = store.all_tags() if store else []
+            known = store.all_tags("pdf", self._tag_card_dir()) if store else []    # 261205-5: PDF 기록의 태그만(태그 SOT §8.7)
             return suggest_tags(f, profiles, df, n_docs,
                                 known_tags=known, rules=load_rules())
         except Exception:
@@ -9125,16 +9206,16 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self.status.showMessage(tr("자동 태그를 전부 지웠습니다(수동 태그는 유지)"), 4000)
 
     def _autotag_prune_missing(self):
-        """§8.5·§6.1 없는 파일 항목 정리 — ★ 개수 확인 후에만(앱이 임의로 지우지 않는다)."""
+        """§8.5·§6.1 삭제 파일 태그 정리(261205-5 — 옛 '없는 파일 항목 정리') — ★ 개수 확인 후에만(앱이 임의로 지우지 않는다)."""
         store = getattr(self.bookmark_tree, "_tags", None)
         if store is None:
             return
         n = store.count_missing()
         if n == 0:
-            QMessageBox.information(self, tr("항목 정리"), tr("없는 파일 항목이 없습니다."))
+            QMessageBox.information(self, tr("삭제 파일 태그 정리"), tr("없는 파일 항목이 없습니다."))
             return
         r = QMessageBox.question(
-            self, tr("항목 정리"),
+            self, tr("삭제 파일 태그 정리"),
             tr('디스크에 없는 파일의 태그 항목 {n}건을 지울까요?\n(휴지통 복원 예정인 파일이 있다면 지우지 마세요 — 복원 시 태그가 살아납니다.)').format(n=n))
         if r == QMessageBox.StandardButton.Yes:
             removed = store.prune_missing()

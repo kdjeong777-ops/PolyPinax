@@ -95,6 +95,33 @@ def _resolve_dir(d: str) -> str:
         return ""
 
 
+def card_folder() -> str:
+    """명함 폴더(환경설정 `picture.bizcard_folder`, 명함 SOT §5.12) — 정규화(소문자·절대). 없으면 ''."""
+    try:
+        from viewer import settings_store
+        pic = settings_store.peek_pref("picture")
+        d = str((pic or {}).get("bizcard_folder") or "").strip() if isinstance(pic, dict) else ""
+    except Exception:
+        d = ""
+    return os.path.normcase(os.path.abspath(d)) if d else ""
+
+
+def tag_source(path, card_dir=None) -> str:
+    """기록의 출처(태그 SOT §8.7 '태그 출처 나누기', 261205-5) — 'card'(명함 폴더 안) · 'pdf' · 'photo'(사진 확장자) · 'other'.
+    `card_dir` 를 주지 않으면 설정에서 읽는다(여러 번 부를 때는 `card_folder()` 를 한 번 읽어 넘긴다)."""
+    k = os.path.normcase(str(path))
+    cd = card_folder() if card_dir is None else (os.path.normcase(os.path.abspath(card_dir)) if card_dir else "")
+    if cd:
+        root = cd.rstrip("\\/")
+        if k == root or k.startswith(root + os.sep) or k.startswith(root + "/"):
+            return "card"
+    ext = os.path.splitext(k.split("|", 1)[-1])[1]
+    if ext == ".pdf":
+        return "pdf"
+    from viewer.image_page import PHOTO_EXTS
+    return "photo" if ext in PHOTO_EXTS else "other"
+
+
 def known_tags_of(store, keys) -> list:
     """store 의 keys 기록에서 모든 태그 — `TagStore.known_tags` 의 본체(배경에서 사본으로도 부른다). 날짜 꼴·meta 로만 쓰인 태그 뺌."""
     import re as _re
@@ -143,9 +170,24 @@ class TagStore:
 
     _gen = 0                     # 고친 세대 — 쓰기는 모두 _save 를 지난다(일괄이면 끝날 때). 전체 태그 목록 캐시 열쇠(§8.7)
 
-    def known_tags(self) -> list:
+    def keys_of(self, source: str, card_dir=None) -> list:
+        """그 출처(`tag_source` — 'pdf'·'photo'·'card'·'other')의 기록 열쇠(261205-5)."""
+        cd = card_folder() if card_dir is None else card_dir
+        return [k for k in list(self._data.keys()) if tag_source(k, cd) == source]
+
+    def known_tags(self, source: str | None = None, card_dir=None) -> list:
         """저장소의 모든 태그(대소문자는 처음 나온 꼴) — 날짜 꼴과 사진 기본 정보로만 쓰인 태그(§5.7 `meta`)는 뺀다.
-        '해시태그 수정' 창의 '기존 태그'(§8.7). 기록이 많으면 세는 데 오래 걸려(1만 개 0.1~0.35초) 세대가 같으면 다시 세지 않는다."""
+        '해시태그 수정' 창의 '기존 태그'(§8.7). 기록이 많으면 세는 데 오래 걸려(1만 개 0.1~0.35초) 세대가 같으면 다시 세지 않는다.
+        `source` 를 주면 그 출처의 기록만(261205-5 '태그 출처 나누기' — 명함·사진 태그가 PDF 쪽에 오르지 않게)."""
+        if source is not None:
+            cd = card_folder() if card_dir is None else card_dir
+            cs = self.__dict__.setdefault("_known_src_cache", {})
+            c = cs.get((source, cd))
+            if c is not None and c[0] == self._gen and c[1] is self._data:
+                return list(c[2])
+            out = known_tags_of(self, self.keys_of(source, cd))
+            cs[(source, cd)] = (self._gen, self._data, out)
+            return list(out)
         c = getattr(self, "_known_cache", None)
         if c is not None and c[0] == self._gen and c[1] is self._data:
             return list(c[2])
@@ -607,9 +649,16 @@ class TagStore:
                 cnt[t] = cnt.get(t, 0) + 1
         return cnt
 
-    def all_tags(self) -> list:
-        """등록된 모든 태그(사용 빈도 내림차순 → 이름순). v1 과 같은 계약."""
-        cnt = self.tag_counts()
+    def all_tags(self, source: str | None = None, card_dir=None) -> list:
+        """등록된 모든 태그(사용 빈도 내림차순 → 이름순). v1 과 같은 계약.
+        `source` 를 주면 그 출처의 기록만 센다(261205-5 — PDF 자동 부여의 '알려진 태그'는 'pdf')."""
+        if source is None:
+            cnt = self.tag_counts()
+        else:
+            cnt = {}
+            for k in self.keys_of(source, card_dir):
+                for t in self.get(k):
+                    cnt[t] = cnt.get(t, 0) + 1
         return sorted(cnt, key=lambda t: (-cnt[t], t.lower()))
 
     # ── 키워드 (§9) ───────────────────────────────────────────────────────

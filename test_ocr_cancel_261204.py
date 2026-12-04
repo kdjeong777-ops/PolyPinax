@@ -2,11 +2,11 @@
 """261204-3: OCR 엔진·수식 자식 점검 (단어학습 SOT §14.26·§14.B, 텍스트 창 SOT §5.5, 릴리스 SOT U2).
 
   A  수식 자식을 기다리는 동안(`math_ocr.read`) [중단] 을 0.5초마다 묻고, 취소면 자식을 끝내고 None — 종전 180초 통째 기다림
-  B  수식 자식 스레드 `math_threads()` — 논리 코어 넷에 하나, 많아야 `MATH_THREADS`(일괄 OCR 과 같은 'CPU 약 4분의 1')
+  B  수식 자식 스레드 `math_threads()` = `MATH_THREADS`(4) — 코어 수와 상관없이(사용자 결정 '스레드 4로 되돌려', 4분의 1 규칙은 약 23% 느렸다)
   C  여러 파일 OCR 일괄의 [중단] — 진행 알림이 '그만' 을 돌려주면 멈춘다(종전에는 버려 끝까지 돌았다)
   D  업데이트 도우미가 창 없는 자식(`--index-server`·`--convert-server`·`--math-server`)을 '다른 창' 으로 세지 않는다
   E  수식 모델을 다시 설치할 때 살아 있는 자식을 먼저 끝낸다(폴더 바꿔 끼우기 전에)
-**수정 전 코드로 A·B·C·D·E 실패**. 모델·Tesseract 없이 — 자식 연결·파일 하나의 일은 가짜.
+**수정 전 코드로 A·C·D·E 실패**(B 는 되돌린 값을 지킨다). 모델·Tesseract 없이 — 자식 연결·파일 하나의 일은 가짜.
 """
 import os, re, shutil, sys, tempfile, time, zipfile
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -90,7 +90,7 @@ try:
             vals.append(math_ocr.math_threads() if hasattr(math_ocr, "math_threads") else None)
     finally:
         os.cpu_count = real_cpu
-    chk(vals == [1, 2, math_ocr.MATH_THREADS, 1], "B 수식 스레드 — 논리 코어 넷에 하나, 많아야 MATH_THREADS", str(vals))
+    chk(math_ocr.MATH_THREADS == 4 and vals == [4, 4, 4, 4], "B 수식 스레드는 4 고정(코어 수와 상관없이)", str(vals))
 
     # ── C. 여러 파일 일괄 [중단] ──
     from viewer import ocr_batch

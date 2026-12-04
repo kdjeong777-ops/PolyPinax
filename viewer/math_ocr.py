@@ -31,7 +31,7 @@ MFD_DUP = 0.5
 MFR_SIZE = 384
 MFR_MAX_TOKENS = 256
 MFR_PAD = 2
-MATH_THREADS = 4               # 자식의 onnxruntime 스레드 상한 — 실제 수는 `math_threads()`(논리 코어 넷에 하나, 261204-3)
+MATH_THREADS = 4               # 자식의 onnxruntime 스레드 수(261204-3 사용자 결정 '스레드 4로 되돌려' — 2 로 줄이면 약 23% 느림)
 IDLE_S = 60.0
 READY_WAIT_S = 60.0             # 자식이 모델을 싣기까지(설치본 찬 시작 + 백신 검사 여유)
 CALL_TIMEOUT_S = 180.0          # 쪽 하나(수식 많은 쪽 수십 초)
@@ -74,9 +74,9 @@ def available() -> bool:
 
 
 def math_threads() -> int:
-    """자식의 onnxruntime 스레드 수 — `MATH_THREADS` 를 넘지 않고, 논리 코어 넷에 하나(일괄 OCR 의 `batch_parallel()` 과 같은
-    'CPU 약 4분의 1', 단어학습 SOT §14.B, 261204-3)."""
-    return max(1, min(MATH_THREADS, (os.cpu_count() or 1) // 4))
+    """자식의 onnxruntime 스레드 수 = `MATH_THREADS`(단어학습 SOT §14.B). 261204-3 에 'CPU 약 4분의 1'(논리 코어 넷에 하나)로
+    줄였다가 수학 쪽이 약 23% 느려져 사용자 결정으로 4 고정으로 되돌렸다 — 일괄 OCR 의 `batch_parallel()` 과는 다르다."""
+    return MATH_THREADS
 
 
 _tl = threading.local()

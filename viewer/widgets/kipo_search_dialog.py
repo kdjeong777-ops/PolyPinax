@@ -128,10 +128,9 @@ class KipoSearchPanel(QWidget):
         self.btn_full.clicked.connect(self.fullscreenToggled.emit)
         title_row.addWidget(self.btn_full)
         self.btn_close = QPushButton("✕")
-        self.btn_close.setFixedSize(34, 28)
         self.btn_close.setToolTip("특허 검색 닫기")
         from viewer.theme import bind_close_button
-        bind_close_button(self.btn_close, self)        # 261204-45(디자인 SOT §2.7): 테마별 꼴 한 곳, 바뀌면 다시 칠함
+        bind_close_button(self.btn_close, self, self.btn_full)   # 261204-45(디자인 SOT §2.7): 테마별 꼴 한 곳·높이는 [전체화면]과 같게
         self.btn_close.clicked.connect(self.closeRequested.emit)
         title_row.addWidget(self.btn_close)
         v.addLayout(title_row)

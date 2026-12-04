@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
-"""261204-45(디자인 SOT §2.5·§2.7): 다크 테마 닫기(✕) 단추 — 바탕 투명·흰 테두리·흰 ✕.
+"""261204-45(디자인 SOT §2.5·§2.7): 다크 테마 닫기(✕) 단추 — 바탕 투명·흰 ✕, 테두리 없음, 높이는 옆 [전체화면] 과 같게.
 
-사용자 지시(2026-12-04) '다크모드에서 닫기버튼의 바탕이 하얀게 이상해. 흰색 테두리와 흰색 x로 바꿔'.
+사용자 지시(2026-12-04) '다크모드에서 닫기버튼의 바탕이 하얀게 이상해. 흰색 테두리와 흰색 x로 바꿔',
+후속 '닫기 버튼이 뭔가 이상해. 바깥 테두리를 없애.'(흰 테두리 결정을 바꿈 — 옆 단추보다 크고 흰 사각형이 떴다).
 실제 세 창(법령·건설기준·특허 — 빈 키라 인터넷을 부르지 않는다)을 실제 테마 함수(`theme.apply_app`)로 바꿔 가며
 단추를 그림으로 떠서 본다.
-A 다크: 단추 안쪽 빈 자리가 어둡다(흰 바탕 아님) · 테두리 줄이 희다 · ✕ 가 흰 픽셀 · 빨간 픽셀 없음
-B 라이트로 바꾸면(테마 바뀜만으로 다시 칠함): 안쪽 밝은 박스 · 빨간 ✕ — 종전 꼴
+A 다크: 단추 안쪽 빈 자리가 어둡다(흰 바탕 아님) · 위 테두리 줄이 밝지 않다(테두리 없음) · ✕ 가 흰 픽셀 · 빨간 픽셀 없음
+  · 높이가 옆 [전체화면] 과 같다
+B 라이트로 바꾸면(테마 바뀜만으로 다시 칠함): 안쪽 밝은 박스 · 빨간 ✕ — 종전 꼴(옆 단추처럼 옅은 회색 테) · 높이 같음
 C 다시 다크로 바꾸면 다시 A
 """
 import os, sys, time
@@ -79,7 +81,9 @@ def check_dark(tag):
     for name, p in panels.items():
         inner, top, white, red = look(p.btn_close)
         chk(inner.lightness() < 110, "%s %s 다크 단추 안쪽이 어둡다(흰 바탕 아님)" % (tag, name), str(inner.getRgb()))
-        chk(top > 200, "%s %s 다크 테두리가 희다" % (tag, name), str(top))
+        chk(top < 110, "%s %s 다크 테두리 없음(위 줄이 밝지 않다)" % (tag, name), str(top))
+        chk(p.btn_close.height() == p.btn_full.height(), "%s %s 다크 높이 = [전체화면]" % (tag, name),
+            str((p.btn_close.height(), p.btn_full.height())))
         chk(white >= 6, "%s %s 다크 ✕ 가 흰색" % (tag, name), str(white))
         chk(red == 0, "%s %s 다크 빨간 ✕ 없음" % (tag, name), str(red))
 
@@ -91,6 +95,8 @@ for name, p in panels.items():
     inner, top, white, red = look(p.btn_close)
     chk(inner.lightness() > 200, "B %s 라이트 단추 안쪽 밝은 박스" % name, str(inner.getRgb()))
     chk(red >= 6, "B %s 라이트 ✕ 빨강(종전 꼴)" % name, str(red))
+    chk(p.btn_close.height() == p.btn_full.height(), "B %s 라이트 높이 = [전체화면]" % name,
+        str((p.btn_close.height(), p.btn_full.height())))
 
 theme.apply_app("dark"); pump(100)
 check_dark("C")

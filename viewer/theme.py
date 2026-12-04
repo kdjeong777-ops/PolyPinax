@@ -128,20 +128,41 @@ def apply_app(mode: str, repolish: bool = False) -> bool:
 
 def close_button_style() -> str:
     """닫기(✕) 단추 스타일 한 곳(디자인 SOT §2.7, 261204-45) — 법령·건설기준·특허 창 제목줄.
-    다크 = 바탕 투명 + 흰 테두리 + 흰 ✕(사용자 지시 '흰색 테두리와 흰색 x'), 라이트 = 연회색 박스 + 빨간 ✕, hover 는 두 테마 모두 빨강 바탕 + 흰 ✕."""
+    다크 = 바탕 투명 + 흰 ✕, 테두리 없음(261204-45 후속, 사용자 지시 '바깥 테두리를 없애' — 투명 테로 자리만 지켜 hover 때 크기가 그대로),
+    라이트 = 연회색 박스 + 빨간 ✕, hover 는 두 테마 모두 빨강 바탕 + 흰 ✕."""
     hover = "QPushButton:hover{background:#e81123;color:#fff;border-color:#e81123;}"
     if _DARK:
-        return ("QPushButton{color:#ffffff;font-weight:bold;border:1px solid #ffffff;"
+        return ("QPushButton{color:#ffffff;font-weight:bold;border:1px solid transparent;"
                 "border-radius:5px;background:transparent;}" + hover)
     return ("QPushButton{color:#d11;font-weight:bold;border:1px solid #c0c0c0;"
             "border-radius:5px;background:#f2f2f2;}" + hover)
 
 
-def bind_close_button(btn, host) -> None:
+CLOSE_BTN_W = 34          # 닫기 단추 폭(px). 높이는 옆 단추(`match`)와 같게 — 261204-45 후속(종전 28 고정이라 옆 단추보다 컸다)
+
+
+def bind_close_button(btn, host, match=None) -> None:
     """`btn` 에 닫기 단추 스타일을 걸고 테마가 바뀔 때마다 다시 건다(icons.bind_theme_refresh).
-    바뀜은 `host`(단추를 담은 창)에서 받는다 — 스타일 글을 단 단추 자신에는 앱 팔레트 바뀜이 오지 않는다(실측)."""
+    바뀜은 `host`(단추를 담은 창)에서 받는다 — 스타일 글을 단 단추 자신에는 앱 팔레트 바뀜이 오지 않는다(실측).
+    `match` 를 주면 높이를 그 단추(제목줄 [전체화면])의 **실제 높이**에 맞춘다 — 그 단추 크기가 바뀔 때마다(아이콘이 나중에 붙어
+    높이가 바뀐다, 실측 20 → 24) 따라간다."""
     from viewer.widgets.icons import bind_theme_refresh
     bind_theme_refresh(host, lambda: btn.setStyleSheet(close_button_style()))
+    btn.setFixedWidth(CLOSE_BTN_W)
+    if match is None:
+        return
+    from PyQt6.QtCore import QObject, QEvent
+
+    class _SameHeight(QObject):
+        def eventFilter(self, obj, ev):
+            if ev.type() == QEvent.Type.Resize and btn.height() != obj.height():
+                btn.setFixedHeight(max(16, obj.height()))
+            return False
+
+    f = _SameHeight(match)
+    match.installEventFilter(f)
+    match._close_height_filter = f
+    btn.setFixedHeight(max(16, match.sizeHint().height()))
 
 
 # 디자인 SOT §2.5 '태그 켜짐' — `#` 거르기 단추(주 창 파일 목록·명함찾기, §2.7) 켜졌을 때 (바탕, 글자). 키 = 다크 여부

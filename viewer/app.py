@@ -7948,6 +7948,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # 검색 결과(폴더 바뀌면 항상 초기화)
             self.search_results.set_results("", [])
             self._last_results = []
+            self._within_base = None                 # 261204-34(검색창 SOT §9.3): 결과 내 검색의 바탕도
         except Exception:
             pass
 
@@ -9186,6 +9187,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         try:
             if self.search_bar.scope() != "file" or getattr(item, "origin", "") == "search":
                 return
+            if self.search_bar.within():
+                return                               # 261204-34(§9.3): 결과 내 검색은 범위 단추를 보지 않는다
+
             if self._content_panel is not None or getattr(self, "_photo_mode", False):
                 return
             q = self.search_results.current_query()
@@ -9229,6 +9233,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self.status.showMessage(tr("폴더를 먼저 여세요."))
             return
         self._search_stop_prev()                      # 261129-13(검색창 SOT §4.5): 일찍 돌아가는 길(틀린 정규식·'-' 낱말뿐)도 앞 검색을 멈춘다
+        self._search_within_keys = None               # 261204-34(§9.3): 결과 내 검색일 때만 아래에서 채운다
         # 261014-18(검색창 SOT §4.1): 대소문자·정규식 — 틀린 정규식이면 검색하지 않고 알린다
         mode = self.search_bar.mode()
         if mode and mode[1]:
@@ -9242,9 +9247,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 self.status.showMessage(tr('정규식이 틀렸습니다: {e}').format(e=e), 8000)
                 return
         self.search_bar.set_invalid("")
+        # 261204-34(검색창 SOT §9.3, 사용자 결정 '검색창 결과 내 체크'): 지금 결과 안에서 — 찾을 질의·바탕 쪽·파일
+        within = self._search_within(query, mode)
+        run_q = within["run"] if within else query
         if not (mode and mode[1]):
             from viewer.query import parse as _parse_q, NEG_ONLY_TEXT
-            if _parse_q(query).neg_only:                 # 261117-30(검색창 SOT §4.2): '-' 낱말뿐 — 빈 결과와 까닭
+            if _parse_q(run_q).neg_only:                 # 261117-30(검색창 SOT §4.2): '-' 낱말뿐 — 빈 결과와 까닭
                 self._on_search_finished(query, [])
                 self.main_view.set_query("")
                 self.status.showMessage(tr(NEG_ONLY_TEXT), 8000)
@@ -9253,7 +9261,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self._touch_recent_search(query, bool(mode and mode[0]), bool(mode and mode[1]))   # 261025-5 최근 검색어
         for _mv in self._mv:
             _mv.set_search_mode(mode)
-        self.status.showMessage(tr('검색 중: {query!r}').format(query=query))
+        self.search_results.match_mode = mode          # 261204-34(§9.2): 조각 글 굵게도 같은 일치 규칙
+        self._search_results_mode = mode               # 261204-34(§9.3): 다음 결과 내 검색이 바탕 질의를 이을지 본다
+        if within:
+            self._search_within_keys = within["keys"]
+            self.status.showMessage(tr('결과 내 검색: {query!r}').format(query=run_q))
+        else:
+            self.status.showMessage(tr('검색 중: {query!r}').format(query=query))
         # 260828: 검색 범위(책갈피창 파일 목록)를 SQL 로 전달 — 영구(다중 폴더) 캐시에서
         #   LIMIT 이 다른 폴더 결과로 채워지지 않게. 없으면 전체.
         try:
@@ -9263,7 +9277,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 261128-8(검색창 SOT §5.2): 범위 '파일'(기본) — 지금 본문의 PDF 하나. 연 PDF 가 없으면 폴더로
         self._search_scope_file = None
         self._search_no_move = bool(follow)
-        if self.search_bar.scope() == "file":
+        if within:                                    # 261204-34(§9.3): 범위 단추 대신 바탕 결과의 파일
+            scope_paths = list(within["files"])
+        elif self.search_bar.scope() == "file":
             cur = self._search_current_pdf()
             if cur:
                 scope_paths = [cur]
@@ -9274,19 +9290,48 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._search_picked = False
         order = self._search_walk_order(scope_paths)
         if order is None:                                   # 범위를 모름(책갈피창이 비었다) — 종전처럼 색인 전체를 한 번에
-            worker = SearchWorker(self._db_path, query, paths=scope_paths, mode=mode, token=self._search_token)
+            worker = SearchWorker(self._db_path, run_q, paths=scope_paths, mode=mode, token=self._search_token)
             worker.finished.connect(self._on_search_plain_done)
         else:
-            worker = SearchFilesWorker(self._db_path, query, order, mode=mode, token=self._search_token)
+            worker = SearchFilesWorker(self._db_path, run_q, order, mode=mode, token=self._search_token)
             worker.batch.connect(self._on_search_batch)
             worker.finished.connect(self._on_search_stream_done)
             self._search_stream = worker
-            self.search_results.begin_results(query)
-            self.status.showMessage(tr('찾는 중 {n}/{total} 파일').format(n=0, total=len(order)))
+            self.search_results.begin_results(run_q)
+            self._search_progress(0, len(order))
         worker.failed.connect(self._on_search_error)        # 261129-13: 토큰 — 앞 검색의 늦은 오류는 버린다
         worker.error.connect(self._on_index_db_error)       # 261009-14: 손상이면 복구(위 메시지를 덮는다)
         run_in_thread(worker, self._thread_keep)
-        self.main_view.set_query(query)
+        self.main_view.set_query(run_q)
+
+    def _search_within(self, query: str, mode):
+        """261204-34(검색창 SOT §9.3): '결과 내' 체크가 켜져 있으면 {"run": 찾을 질의, "keys": 바탕 (경로 키, 쪽), "files": 바탕 파일}.
+        바탕 = 지금 결과 목록. 같은 글로 다시 찾으면(토글·범위) 처음 좁힐 때의 바탕을 다시 쓴다. 끄거나 결과가 없으면 None."""
+        self._within_none = False
+        if not self.search_bar.within():
+            self._within_base = None
+            return None
+        w = getattr(self, "_within_base", None)
+        if w is None or w["typed"] != query:
+            base = list(getattr(self, "_last_results", None) or [])
+            if not base:
+                self._within_base = None
+                self._within_none = True
+                return None
+            files, seen = [], set()
+            for r in base:
+                k = self._norm_path(r.file_path)
+                if k not in seen:
+                    seen.add(k); files.append(r.file_path)
+            bm = getattr(self, "_search_results_mode", None)
+            w = {"typed": query, "query": self.search_results.current_query(), "regex": bool(bm and bm[1]),
+                 "keys": {(self._norm_path(r.file_path), int(r.page_index)) for r in base}, "files": files}
+            self._within_base = w
+        # 보통 검색이면 앞 질의와 AND(같은 쪽) — 정규식 글은 연산자로 잇지 않고 쪽만 겹친다.
+        #   새 질의는 괄호로 싸지 않는다: 띄어쓰기 AND 가 가장 느슨해 그대로 이어도 같은 뜻이고, '(-낱말)' 처럼 NOT 뿐인 괄호는 해석기가 버린다(§4.2)
+        plain = not (mode and mode[1]) and not w["regex"] and w["query"]
+        run = "(%s) %s" % (w["query"], query) if plain else query
+        return {"run": run, "keys": w["keys"], "files": w["files"]}
 
     def _search_stop_prev(self) -> None:
         """261129-13(검색창 SOT §4.5): 새 검색은 앞 검색을 멈춘다 — 세대를 올리고(늦은 묶음·끝은 버림) 묶음 검색은 cancel.
@@ -9329,6 +9374,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
     def _search_keep(self, results: list) -> list:
         """범위로 거른다 — `_on_search_finished` 와 같은 규칙(261128-8 '파일' 범위 · 260616-3 책갈피 목록)."""
+        keys = getattr(self, "_search_within_keys", None)
+        if keys is not None:                         # 261204-34(§9.3): 결과 내 검색 — 바탕 결과에 있던 쪽만
+            return [r for r in results if (self._norm_path(r.file_path), int(r.page_index)) in keys]
         sf = getattr(self, "_search_scope_file", None)
         if sf:
             nsf = self._norm_path(sf)
@@ -9343,7 +9391,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if token != getattr(self, "_search_token", 0):
             return
         self.search_results.append_results(self._search_keep(results))
-        self.status.showMessage(tr('찾는 중 {n}/{total} 파일').format(n=done, total=total))
+        self._search_progress(done, total)
+
+    def _search_progress(self, done: int, total: int) -> None:
+        """상태줄 진행(§4.5) — 결과 내 검색이면 앞에 그렇다고 붙인다(261204-34, §9.3)."""
+        if getattr(self, "_search_within_keys", None) is not None:
+            self.status.showMessage(tr('결과 내 검색 — 찾는 중 {n}/{total} 파일').format(n=done, total=total))
+        else:
+            self.status.showMessage(tr('찾는 중 {n}/{total} 파일').format(n=done, total=total))
 
     def _on_search_stream_done(self, token: int, query: str, results: list) -> None:
         if token != getattr(self, "_search_token", 0):
@@ -9384,7 +9439,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self.search_results.finish_results(query, results, empty_file=empty)
         else:
             self.search_results.set_results(query, results, empty_file=empty)
-        self.status.showMessage(tr('검색 완료: {n}개 페이지').format(n=len(results)), 3000)
+        if getattr(self, "_search_within_keys", None) is not None:          # 261204-34(§9.3)
+            self.status.showMessage(tr('결과 내 검색 완료: {n}개 페이지').format(n=len(results)), 5000)
+        elif getattr(self, "_within_none", False):
+            self._within_none = False
+            self.status.showMessage(tr('결과 내 검색: 지금 결과가 없어 전체에서 찾았습니다 — {n}개 페이지').format(n=len(results)), 8000)
+        else:
+            self.status.showMessage(tr('검색 완료: {n}개 페이지').format(n=len(results)), 3000)
         no_move = getattr(self, "_search_no_move", False)
         self._search_no_move = False
         if no_move or empty:

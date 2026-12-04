@@ -19289,6 +19289,42 @@ msgctxt "installer"
 msgid "사용 안내 (API 키)"
 msgstr "Getting Started"
 
+#: viewer/widgets/search_panel.py
+msgid "결과 내"
+msgstr "Within results"
+
+#: viewer/widgets/search_panel.py
+msgid "켜고 검색하면 지금 검색결과에 있는 쪽 안에서만 다시 찾습니다(두 말이 모두 있는 쪽) — 끄고 검색하면 전체에서"
+msgstr "When on, the next search looks only within the pages of the current results (pages that contain both terms) — turn off to search everything"
+
+#: viewer/widgets/search_panel.py
+msgid "모두 펼치기"
+msgstr "Expand All"
+
+#: viewer/widgets/search_panel.py
+msgid "모두 접기"
+msgstr "Collapse All"
+
+#: viewer/app.py
+#, python-brace-format
+msgid "결과 내 검색: {query!r}"
+msgstr "Search within results: {query!r}"
+
+#: viewer/app.py
+#, python-brace-format
+msgid "결과 내 검색 — 찾는 중 {n}/{total} 파일"
+msgstr "Search within results — searching {n}/{total} files"
+
+#: viewer/app.py
+#, python-brace-format
+msgid "결과 내 검색 완료: {n}개 페이지"
+msgstr "Search within results complete: {n} pages"
+
+#: viewer/app.py
+#, python-brace-format
+msgid "결과 내 검색: 지금 결과가 없어 전체에서 찾았습니다 — {n}개 페이지"
+msgstr "Search within results: there were no current results, so everything was searched — {n} pages"
+
 #~ msgid "PolyPDF_특허"
 #~ msgstr "PolyPDF_Patents"
 

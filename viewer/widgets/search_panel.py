@@ -9,8 +9,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from PyQt6.QtCore import Qt, QSize, QTimer, QEvent, pyqtSignal
-from PyQt6.QtGui import QIcon
+import re
+
+from PyQt6.QtCore import Qt, QSize, QTimer, QEvent, QRect, pyqtSignal
+from PyQt6.QtGui import QIcon, QFont, QFontMetrics, QPalette
 from viewer.resources_path import resource_path
 from viewer.i18n import tr, tr_noop          # 261008: 화면 문구(다국어 SOT §6)
 from PyQt6.QtWidgets import (
@@ -23,6 +25,10 @@ from PyQt6.QtWidgets import (
     QTreeWidget,
     QTreeWidgetItem,
     QComboBox,
+    QApplication,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
 )
 
 
@@ -90,6 +96,12 @@ class SearchBar(QWidget):
         layout.insertWidget(layout.indexOf(self.edit) + 1, self.btn_scope)
         from viewer.widgets.icons import bind_theme_refresh
         bind_theme_refresh(self.btn_scope, self._paint_scope)
+
+        # 261204-34(검색창 SOT §9.3, 사용자 결정 '검색창 결과 내 체크'): 켠 채 찾으면 지금 결과 안에서 — 범위 단추 바로 오른쪽, 켤 때마다 꺼짐
+        from PyQt6.QtWidgets import QCheckBox
+        self.chk_within = QCheckBox(tr("결과 내"))
+        self.chk_within.setToolTip(tr("켜고 검색하면 지금 검색결과에 있는 쪽 안에서만 다시 찾습니다(두 말이 모두 있는 쪽) — 끄고 검색하면 전체에서"))
+        layout.insertWidget(layout.indexOf(self.btn_scope) + 1, self.chk_within)
 
         # 261128-10(디자인 SOT §4.8 ②, 사용자 결정 '안 1 파란 가는 꺾쇠'): 법령 창 ∧∨ 와 같은 파란 꺾쇠 ‹ › — 종전 글리프 ◀▶
         self.btn_prev = QPushButton()
@@ -164,6 +176,10 @@ class SearchBar(QWidget):
             self._paint_scope()
             self.scopeChanged.emit()
 
+    def within(self) -> bool:
+        """261204-34(검색창 SOT §9.3): '결과 내' 체크 — 켜져 있으면 다음 검색은 지금 결과 안에서."""
+        return self.chk_within.isChecked()
+
     def _toggle_scope(self) -> None:
         self.set_scope("folder" if self._scope == "file" else "file")
 
@@ -214,6 +230,94 @@ class SearchBar(QWidget):
         return self.edit.text().strip()
 
 
+_SNIP_MARK = re.compile(r"<([^<>]*)>")
+
+
+def snippet_hits(snippet: str, query: str, mode=None):
+    """261204-34(검색창 SOT §9.2): 색인 조각 글(첫 일치를 `<…>` 로 표시) → (화면 글, 굵게 할 자리 `[(시작, 끝)]`).
+
+    굵게 할 자리 = 색인이 표시한 첫 일치 + 같은 조각 안에서 질의의 긍정 낱말 모두(`Query.pattern()`, §4.2) —
+    대소문자·정규식을 켰으면(`mode`) `Matcher.spans`(§4.1). 겹치거나 붙은 자리는 하나로."""
+    raw = str(snippet or "")
+    plain, spans = raw, []
+    m = _SNIP_MARK.search(raw)
+    if m:
+        plain = raw[:m.start()] + m.group(1) + raw[m.end():]
+        if m.group(1):
+            spans.append((m.start(), m.start() + len(m.group(1))))
+    try:
+        if mode and (mode[0] or mode[1]):
+            from viewer.search_match import Matcher
+            spans += list(Matcher(query, bool(mode[0]), bool(mode[1])).spans(plain))
+        elif query:
+            from viewer.query import parse
+            pat = parse(query).pattern()
+            if pat is not None:
+                spans += [(x.start(), x.end()) for x in pat.finditer(plain) if x.end() > x.start()]
+    except Exception:
+        pass                                          # 틀린 정규식 등 — 색인 표시만
+    out: list = []
+    for a, b in sorted(spans):
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return plain, out
+
+
+class _SnippetDelegate(QStyledItemDelegate):
+    """261204-34(검색창 SOT §9.2, 사용자 결정 '굵게만'): 쪽 줄 `내용` 칸 — 찾은 말만 굵게. 바탕·색은 칠하지 않는다(디자인 SOT §2.6)."""
+
+    def paint(self, painter, option, index):
+        hits = index.data(SearchResults.DATA_HITS)
+        if not hits:
+            super().paint(painter, option, index)
+            return
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        text = opt.text
+        opt.text = ""
+        style = opt.widget.style() if opt.widget is not None else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+        rect = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, opt.widget).adjusted(2, 0, -2, 0)
+        selected = bool(opt.state & QStyle.StateFlag.State_Selected)
+        role = QPalette.ColorRole.HighlightedText if selected else QPalette.ColorRole.Text
+        group = (QPalette.ColorGroup.Normal if opt.state & QStyle.StateFlag.State_Enabled
+                 else QPalette.ColorGroup.Disabled)
+        color = opt.palette.color(group, role)
+        normal = QFont(opt.font)
+        bold = QFont(opt.font)
+        bold.setBold(True)
+        segs, pos = [], 0
+        for a, b in hits:
+            a, b = max(a, pos), min(b, len(text))
+            if a > pos:
+                segs.append((text[pos:a], False))
+            if b > a:
+                segs.append((text[a:b], True))
+            pos = max(pos, b)
+        if pos < len(text):
+            segs.append((text[pos:], False))
+        painter.save()
+        painter.setPen(color)
+        x, right = rect.left(), rect.right()
+        ell = "…"
+        for i, (s, is_bold) in enumerate(segs):
+            f = bold if is_bold else normal
+            fm = QFontMetrics(f)
+            w = fm.horizontalAdvance(s)
+            painter.setFont(f)
+            if x + w > right:                         # 칸을 넘는다 — 들어가는 만큼 + '…'
+                s = fm.elidedText(s, Qt.TextElideMode.ElideRight, max(0, right - x))
+                painter.drawText(QRect(x, rect.top(), max(0, right - x), rect.height()),
+                                 int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), s or ell)
+                break
+            painter.drawText(QRect(x, rect.top(), w, rect.height()),
+                             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), s)
+            x += w
+        painter.restore()
+
+
 class SearchResults(QWidget):
     """검색 결과 리스트."""
     resultActivated = pyqtSignal(str, int, str)
@@ -224,6 +328,7 @@ class SearchResults(QWidget):
     DATA_PAGE = Qt.ItemDataRole.UserRole + 1
     DATA_QUERY = Qt.ItemDataRole.UserRole + 2
     DATA_EMPTY = Qt.ItemDataRole.UserRole + 3     # 261128-8(검색창 SOT §5.2): '검색결과 없음' 을 단 지금 파일 줄(경로)
+    DATA_HITS = Qt.ItemDataRole.UserRole + 4      # 261204-34(검색창 SOT §9.2): 조각 글에서 굵게 할 자리 [(시작, 끝)]
     # 261128-7(검색창 SOT §7): 키보드로 줄을 옮기면 키가 이만큼 멈춘 뒤 마지막 줄 하나만 본문이 따라간다
     KEY_FOLLOW_MS = 120
     _NAV_KEYS = (Qt.Key.Key_Up, Qt.Key.Key_Down, Qt.Key.Key_PageUp, Qt.Key.Key_PageDown,
@@ -234,6 +339,7 @@ class SearchResults(QWidget):
         self._results: list = []
         self._query = ""
         self._empty_file = None                # 261128-8: 결과가 없는 지금 파일 — 그 줄 아래 '검색결과 없음'
+        self.match_mode = None                 # 261204-34(§9.2): 결과를 만든 (대소문자, 정규식) — 굵게 할 자리를 같은 규칙으로. app 이 검색마다 넣는다
         self._order_map: dict = {}             # v1.4.0 P3
         self._order_map_norm: dict = {}        # 260827: 경로 정규화 키(대소문자/구분자 무시)
         self._build_ui()
@@ -300,7 +406,27 @@ class SearchResults(QWidget):
         self._follow_t.timeout.connect(self._follow_current)
         self.tree.installEventFilter(self)
         self.tree.currentItemChanged.connect(self._on_current_changed)
+        # 261204-34(검색창 SOT §9.1·§9.2): 찾은 말 굵게 · 오른쪽 누름 메뉴 모두 펼치기·접기
+        self.tree.setItemDelegateForColumn(0, _SnippetDelegate(self.tree))
+        self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tree.customContextMenuRequested.connect(self._on_context_menu)
         layout.addWidget(self.tree, 1)
+
+    def _on_context_menu(self, pos) -> None:
+        """261204-34(검색창 SOT §9.1, 사용자 지시): 모두 펼치기 · 모두 접기(보기 묶음). 결과가 없으면 끈 채·툴팁에 까닭."""
+        from viewer.widgets.ctx_menu import CtxMenu
+        m = CtxMenu(self.tree)
+        m.group("view")
+        has = any(self.tree.topLevelItem(i).childCount() for i in range(self.tree.topLevelItemCount()))
+        a_exp = m.addAction(tr("모두 펼치기"))
+        a_exp.triggered.connect(self.tree.expandAll)
+        a_col = m.addAction(tr("모두 접기"))
+        a_col.triggered.connect(self.tree.collapseAll)
+        for a in (a_exp, a_col):
+            a.setEnabled(has)
+            if not has:
+                a.setToolTip(tr("검색 결과가 없습니다."))
+        m.exec(self.tree.viewport().mapToGlobal(pos))
 
     def set_bookmark_order(self, order_map: dict):
         """v1.4.0 P3: 파일 절대경로 -> 출현 순번(책갈피창 시각 순서)."""
@@ -388,8 +514,11 @@ class SearchResults(QWidget):
         self.tree.addTopLevelItem(top)
 
         for r in sorted(page_results, key=lambda x: x.page_index):
-            snip = r.snippet.replace("<", "[").replace(">", "]")
+            # 261204-34(§9.2): 종전 '<찾은말>' → '[찾은말]' 대신 표시를 떼고 찾은 말을 굵게(_SnippetDelegate)
+            snip, hits = snippet_hits(r.snippet, self._query, self.match_mode)
             child = QTreeWidgetItem([snip, str(r.page_index + 1), str(r.match_count)])
+            if hits:
+                child.setData(0, self.DATA_HITS, hits)
             child.setData(0, self.DATA_FILE, file_path)
             child.setData(0, self.DATA_PAGE, r.page_index)
             child.setData(0, self.DATA_QUERY, self._query)

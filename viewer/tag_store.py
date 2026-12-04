@@ -732,6 +732,18 @@ class TagStore:
         self._save()
         return fp
 
+    def knows_fp(self, path) -> bool:
+        """261204-14(§6.1 ⑦): 이 태그 파일의 **다른** 항목이 그 파일 지문(`id:`·`h64:` 둘 다)을 아는가 — 같은 PC 의 복사본.
+        지문은 계산해 둔 항목만 본다(`fp` 없는 항목은 모른다고 본다). 이 저장소는 바꾸지 않는다."""
+        k = self._key(path)
+        fps = set()
+        for force in (False, True):
+            try:
+                fps.add(self._fp_of(path, force_h64=force)[0])
+            except Exception:
+                pass
+        return any(isinstance(v, dict) and v.get("fp") in fps for ok, v in self._data.items() if ok != k)
+
     def set_fp(self, path, fp: str, size: int):
         """워커가 계산한 지문을 채워 넣기(§6.1 — UI 스레드에서 저장만). 항목 없으면 무시."""
         k = self._key(path)

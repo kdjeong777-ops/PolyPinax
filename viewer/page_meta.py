@@ -507,6 +507,29 @@ class PageMetaStore:
             dr.pop(pg, None)
         return True
 
+    def set_mirror(self, file_path, h) -> bool:
+        """261204-12(책갈피창·저장 SOT §4.7.16 '옆 파일 없이 옮긴 PDF'): 이 파일 PDF 에 사본을 넣었다는 표시 — 꾸밈을 모두 지워도 '아는 PDF'."""
+        key = self._key(file_path)
+        if key is None:
+            return False
+        fr = self._file(key, create=True)
+        if fr.get("mirror") == str(h or "1"):
+            return False
+        fr["mirror"] = str(h or "1")
+        return True
+
+    def mirror_known(self, file_path):
+        """261204-12: 이 옆 파일이 그 PDF 를 아는가 — True(사본 표시·꾸밈·사진이 있다) / False / None(이 저장소의 키가 아니다)."""
+        key = self._key(file_path)
+        if key is None:
+            return None
+        fr = self._data["files"].get(key)
+        if not isinstance(fr, dict):
+            return False
+        return bool(fr.get("mirror")
+                    or any(v for v in (fr.get("drawings") or {}).values())
+                    or any(v for v in (fr.get("images") or {}).values()))
+
     def pages_with_drawings(self, file_path) -> set:
         key = self._key(file_path)
         fr = self._data["files"].get(key) if key else None

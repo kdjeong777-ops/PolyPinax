@@ -18,6 +18,7 @@ import re
 LAYER = "PolyPDF"          # 다른 뷰어 레이어 창에 보이는 이름 — 언어 중립(다국어 SOT §6)
 LINK_NM = "PolyPDF:link"
 HASH_KEY = "PolyPDFHash"
+PREV = "PolyPDF-prev"      # 261204-12(§4.7.16 '옆 파일 없이 옮긴 PDF'): 넘겨받은 옛 사본 — 지우는 길이 더는 사본으로 보지 않는다
 _DO = re.compile(rb"^\s*q\s*/([^\s/]+)\s+Do\s+Q\s*$")
 
 
@@ -84,8 +85,99 @@ def remove_layer(doc) -> int:
     return n
 
 
-def hide_for_view(doc) -> bool:
-    """열린 문서(저장하지 않을 것)에서 이 레이어를 끈다. **`set_layer(-1, off=…)` 로는 꺼지지 않는다**(실측)."""
+def _is_ours(nm: str, base: str) -> bool:
+    """사본 표시 `/NM` 인가 — `base` 그대로(종전) 또는 `base:<고유값>`(261204-13)."""
+    return nm == base or nm.startswith(base + ":")
+
+
+def _uid(base: str) -> str:
+    import uuid
+    return "%s:%s" % (base, uuid.uuid4().hex)
+
+
+# ── 261204-12: 옆 파일이 모르는 PDF ─────────────────────────────────────────
+_OWNER = None
+
+
+def set_owner_check(fn) -> None:
+    """`fn(path)` → True(옆 파일이 아는 파일) / False(모름) / None(판단 못 함). 앱이 하나 건다 — 어느 스레드에서도 부른다(읽기만)."""
+    global _OWNER
+    _OWNER = fn
+
+
+def is_foreign(doc, path) -> bool:
+    """사본(`/PolyPDFHash`)이 있는데 옆 파일이 모르는 PDF — 옆 파일 없이 옮긴 사본. 판단 못 하면 False(종전대로)."""
+    if not path or _OWNER is None or not stored_hash(doc):
+        return False
+    try:
+        return _OWNER(str(path)) is False
+    except Exception:
+        return False
+
+
+def adopt(doc) -> int:
+    """옛 사본을 넘겨받는다 — 레이어 OCG 이름을 `PREV` 로, 사본 링크·하이라이트 `/NM` 을 `PolyPDF-prev:…` 로.
+    `remove_layer`·`remove_links`·`remove_highlights` 가 더는 지우지 않아 보이는 채 남는다. 바꾼 개수."""
+    n = 0
+    try:
+        for x in range(1, doc.xref_length()):
+            try:
+                if doc.xref_get_key(x, "Type") == ("name", "/OCG") and doc.xref_get_key(x, "Name") == ("string", LAYER):
+                    doc.xref_set_key(x, "Name", "(%s)" % PREV)
+                    n += 1
+            except Exception:
+                pass
+    except Exception:
+        pass
+    for page in doc:
+        try:
+            pairs = page.annot_xrefs() or []
+        except Exception:
+            continue
+        for x, *_ in pairs:
+            try:
+                t, v = doc.xref_get_key(int(x), "NM")
+            except Exception:
+                continue
+            if t == "string" and (_is_ours(v, LINK_NM) or _is_ours(v, HL_NM)):
+                doc.xref_set_key(int(x), "NM", fitz_str(PREV + v[len("PolyPDF"):]))
+                n += 1
+    return n
+
+
+def keep_foreign(doc, path, bake: bool = False) -> bool:
+    """261204-12: 옆 파일이 모르는 PDF 면 옛 사본을 넘겨받는다(`adopt`) — 이어 부르는 `remove_*` 가 지우지 않게.
+    `bake` 면 넘겨받은 레이어 내용을 쪽 내용으로 푼다(평탄화·인쇄·서명 결과 — 다른 뷰어에서 레이어를 꺼도 남게). 넘겨받았으면 True."""
+    if not is_foreign(doc, path):
+        return False
+    adopt(doc)
+    if bake:
+        for page in doc:
+            try:
+                xos = page.get_xobjects() or []
+            except Exception:
+                continue
+            for xo in xos:
+                try:
+                    t, ref = doc.xref_get_key(int(xo[0]), "OC")
+                    m = re.match(r"\s*(\d+)\s+0\s+R", ref or "") if t == "xref" else None
+                    if m and doc.xref_get_key(int(m.group(1)), "Name") == ("string", PREV):
+                        doc.xref_set_key(int(xo[0]), "OC", "null")
+                except Exception:
+                    pass
+    return True
+
+
+def fitz_str(v: str) -> str:
+    import fitz
+    return fitz.get_pdf_str(v)
+
+
+def hide_for_view(doc, path=None) -> bool:
+    """열린 문서(저장하지 않을 것)에서 이 레이어를 끈다. **`set_layer(-1, off=…)` 로는 꺼지지 않는다**(실측).
+    261204-12: `path` 를 주면 옆 파일이 모르는 PDF(`is_foreign`)는 끄지 않는다 — 꾸밈이 사라져 보였다."""
+    if path is not None and is_foreign(doc, path):
+        return False
     try:
         for c in doc.layer_ui_configs() or []:
             if c.get("text") == LAYER:
@@ -139,7 +231,7 @@ def remove_links(doc) -> int:
                 t, v = doc.xref_get_key(x, "NM")
             except Exception:
                 continue
-            if t == "string" and v == LINK_NM:
+            if t == "string" and _is_ours(v, LINK_NM):
                 page.delete_link(ln)
                 n += 1
     return n
@@ -164,7 +256,7 @@ def _hl_annot_xrefs(page, ours: bool) -> list:
             tk, v = doc.xref_get_key(int(x), "NM")
         except Exception:
             tk, v = "", ""
-        if (tk == "string" and v == HL_NM) == bool(ours):
+        if (tk == "string" and _is_ours(v, HL_NM)) == bool(ours):
             out.append(int(x))
     return out
 
@@ -182,28 +274,37 @@ def remove_highlights(doc) -> int:
     return n
 
 
-def add_highlights(doc, items, oc: int = 0) -> int:
+def add_highlights(doc, items, oc: int = 0, *, opacity: float = 1.0, author: str = "PolyPDF") -> int:
     """`items` = {쪽: [(보이는 좌표 사각형들, '#rrggbb'), …]} → 획마다 Highlight 주석 하나. 넣은 수.
-    `oc` 를 주면 그 레이어에 묶는다 — PolyPDF 화면은 레이어를 꺼 주석도 숨는다(옆 파일 획과 두 번 그리지 않게, 실측)."""
+    `oc` 를 주면 그 레이어에 묶는다 — PolyPDF 화면은 레이어를 꺼 주석도 숨는다(옆 파일 획과 두 번 그리지 않게, 실측).
+    261204-13: `/NM` 고유·`/CA` = `opacity`·`/Contents` = 칠한 글·`/T` = `author`·`/CreationDate`·`/M`."""
     import fitz
     n = 0
+    now = fitz.get_pdf_now()
+    op = max(0.05, min(1.0, float(opacity)))
     for p, lst in (items or {}).items():
         if not (0 <= int(p) < doc.page_count):
             continue
         page = doc[int(p)]
         for rects, color in lst:
-            quads = [to_unrotated(page, fitz.Rect(*r)).quad for r in rects if r]
+            boxes = [to_unrotated(page, fitz.Rect(*r)) for r in rects if r]
+            quads = [b.quad for b in boxes]
             if not quads:
                 continue
+            try:
+                text = " ".join(w for b in boxes for w in (page.get_textbox(b) or "").split())[:2000]
+            except Exception:
+                text = ""                       # 글자 추출은 회전 전 좌표(실측) — 못 읽으면 빈 내용
             try:
                 a = page.add_highlight_annot(quads=quads)
                 c = str(color or "#ffe680").lstrip("#")
                 a.set_colors(stroke=tuple(int(c[k:k + 2], 16) / 255.0 for k in (0, 2, 4)))
-                a.set_info(title="PolyPDF")
+                a.set_opacity(op)
+                a.set_info(title=str(author or "PolyPDF"), content=text, creationDate=now, modDate=now)
                 if oc:
                     a.set_oc(int(oc))
                 a.update()
-                doc.xref_set_key(a.xref, "NM", f"({HL_NM})")
+                doc.xref_set_key(a.xref, "NM", fitz.get_pdf_str(_uid(HL_NM)))
                 n += 1
             except Exception:
                 pass
@@ -245,7 +346,7 @@ def tag_links(page, before: set) -> int:
     doc = page.parent
     n = 0
     for x in link_xrefs(page) - set(before or ()):
-        doc.xref_set_key(x, "NM", f"({LINK_NM})")
+        doc.xref_set_key(x, "NM", fitz_str(_uid(LINK_NM)))        # 261204-13: 쪽 안 고유
         n += 1
     return n
 
@@ -413,4 +514,24 @@ def set_tag_keywords(doc, tags) -> bool:
             seen.add(w.lower())
             out.append(w)
     set_keywords(doc, ", ".join(out))
+    set_xmp_keywords(doc, ", ".join(out))
     return True
+
+
+def set_xmp_keywords(doc, keywords: str) -> bool:
+    """261204-14: XMP 가 있으면 `pdf:Keywords` 도 같은 값으로(Acrobat 등은 XMP 를 먼저 보인다). 없거나 못 읽으면 그대로 — 만들지 않는다."""
+    try:
+        xml = doc.get_xml_metadata() or ""
+    except Exception:
+        return False
+    if not xml.strip():
+        return False
+    from viewer import doc_meta as _dm
+    new = _dm.update_xmp(xml, {"keywords": keywords or ""})
+    if not new or new == xml:
+        return False
+    try:
+        doc.set_xml_metadata(new)
+        return True
+    except Exception:
+        return False

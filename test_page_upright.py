@@ -200,7 +200,7 @@ try:
         chk(bool(pm.find_layer(f1) and pm.stored_hash(f1)), "D1 'PolyPDF' 레이어·지문이 들어갔다")
         f2 = fitz.open("pdf", f1.tobytes())
         links = [l for l in f2[0].get_links() if str(l.get("uri", "")).startswith("https://www.youtube.com")]
-        chk(bool(links) and f2.xref_get_key(links[0]["xref"], "NM")[1] == pm.LINK_NM,
+        chk(bool(links) and f2.xref_get_key(links[0]["xref"], "NM")[1].startswith(pm.LINK_NM),   # 261204-13: PolyPDF:link:<고유값>
             "D2 하이퍼링크 사본(링크 주석, /NM 표시)", str(links[:1]))
         kw = (f1.metadata or {}).get("keywords", "")
         chk(("도로" in kw or not mw.bookmark_tree._tags) and "Author1" in kw and "저자키워드" in kw,

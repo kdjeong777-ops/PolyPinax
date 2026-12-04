@@ -915,7 +915,7 @@ class BookmarkTree(QWidget):
         edit_row.addWidget(self.btn_cancel)
         self.btn_save = _SlimButton(tr(" 저장"), None)     # 그림 = 파일 탭과 같은 파란 플로피(261128-10 §4.8 ③, 종전 이모지 💾)
         self.btn_save.setIconSize(QSize(BTN_ICON_PX, BTN_ICON_PX))
-        self.btn_save.setToolTip(tr("저장 — 책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다. 굽거나 크롭 바깥을 지우려면 '평탄화 사본'."))
+        self.btn_save.setToolTip(tr("저장 — 책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다. 굽거나 크롭 바깥을 지우려면 '평탄화 사본'.") + " " + tr("하이라이트는 표준 주석으로, 그 밖의 꾸밈은 'PolyPDF' 레이어로 들어가 다른 프로그램에서도 보이지만 그 프로그램의 주석 도구로는 고치지 못합니다."))
         self.btn_save.clicked.connect(lambda: self._op_save())   # 261031-3: clicked(checked) 가 file_path 자리로 들어가지 않게(디자인 SOT §2.9)
         self.btn_save.setVisible(False)
         _kh.bind(self.btn_save, "save")             # Ctrl+S = 포커스 책갈피창 저장
@@ -3873,7 +3873,7 @@ class BookmarkTree(QWidget):
         add_save_menu(
             menu,
             save={"cb": lambda f=target: self._op_save(file_path=f),
-                  "tip": tr("책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈(선·도형·글·사진)·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다 — PolyPinax 에서 계속 고칠 수 있습니다([저장] 단추와 같은 동작).")},
+                  "tip": tr("책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈(선·도형·글·사진)·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다 — PolyPinax 에서 계속 고칠 수 있습니다([저장] 단추와 같은 동작).") + " " + tr("하이라이트는 표준 주석으로, 그 밖의 꾸밈은 'PolyPDF' 레이어로 들어가 다른 프로그램에서도 보이지만 그 프로그램의 주석 도구로는 고치지 못합니다.")},
             save_as={"text": self._kt(tr("다른 이름으로 저장"), "save_as"),     # 261107-20: F12 도 이 창의 지금 줄 파일(key_actions.save_as)
                      "cb": lambda f=target: self.saveAsFileRequested.emit(f),
                      "tip": tr("책갈피·꾸밈·쪽 편집을 새 파일로 — 폴더와 이름을 고릅니다(기본 <원본>_edited.pdf).")},

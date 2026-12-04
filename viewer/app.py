@@ -296,6 +296,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "draw_line_mode": 0,                 # 0=직선 1=하이라이트 2=자유곡선
             "draw_eraser_widths": [12, 30],
             "draw_highlight_alpha": 35,          # 하이라이트 불투명도(%)
+            "annot_author": "",                  # 261204-13(책갈피창·저장 SOT §4.7.16): 하이라이트 주석 작성자 — 비면 Windows 사용자 이름
             "capture_global": False,             # 260611-3(6): 화면 캡처 전역 단축키 사용
             # 260609-17(F4): 녹화
             "recording_dir": "",
@@ -2030,7 +2031,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         a_save_as.triggered.connect(self._action_save_as)
         # 261011-2(§4.7.16): '저장(PolyPDF용)' → '저장' — 다른 뷰어에서도 보이게 PDF 에 사본을 넣는다
         a_save = self._sc_act_save = QAction(tr("저장"), self)      # 261021-5: Ctrl+S(입력 SOT §3.2)
-        a_save.setToolTip(tr("책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈(선·도형·글·사진)·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다 — PolyPinax 에서 계속 고칠 수 있습니다([저장] 단추와 같은 동작)."))
+        a_save.setToolTip(tr("책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈(선·도형·글·사진)·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다 — PolyPinax 에서 계속 고칠 수 있습니다([저장] 단추와 같은 동작).") + " " + tr("하이라이트는 표준 주석으로, 그 밖의 꾸밈은 'PolyPDF' 레이어로 들어가 다른 프로그램에서도 보이지만 그 프로그램의 주석 도구로는 고치지 못합니다."))
         a_save.triggered.connect(lambda: self.action_save())       # 261024-5: 포커스 책갈피창(Ctrl+R 과 같게)
         m_file.addAction(a_save)
         m_file.addAction(a_save_as)                 # 261031-13: 차례는 책갈피창 우클릭 저장 그룹과 같게(저장 · 다른 이름)
@@ -3048,6 +3049,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 260611-18(A4): '저장' 버튼이 page_meta(개체/주석 등)도 디스크에 저장하도록 훅 주입
         # 261017-15(§4.7.13, 점검): 저장·파일 작업 훅은 **두 책갈피창 모두**에 — 종전엔 위 창에만 걸려 아래(2창) 창의 저장이
         #   메인에서 `os.replace` 로 무조건 `_edited` 를 만들고 다른 창 확인·꾸밈 저장·사본을 건너뛰었다(§4.7.5·§4.7.8·§4.7.14 우회)
+        from viewer import pdf_mirror as _pm_own
+        _pm_own.set_owner_check(self._mirror_owned)   # 261204-12(§4.7.16 '옆 파일 없이 옮긴 PDF'): 옆 파일이 모르는 PDF 는 레이어를 끄지 않는다
         for _bt in (self.bookmark_tree, self.bookmark_tree_right):
             _bt._file_op = lambda fn, label: self._file_op_bg(fn, label, tr("파일 작업"))   # 261014-4(§4.7.14): 이름 바꾸기·옮기기는 배경에서, 잠깐 잡혀 있으면 다시
             _bt.set_meta_hooks(lambda: bool(self._edit_dirty),
@@ -9572,6 +9575,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                     note_warm(path)              # 261108-22(§4.9): 연 파일 — 다시 열 때는 데우지 않는다
                 except Exception:
                     pass
+                self._mirror_tags_readback(path)   # 261204-14(태그 SOT §6.1 ⑦): 옆 파일 없이 옮긴 PDF 의 태그 되읽기
                 try:                             # 261115-3(§4.7.16): 연 순간의 저장 전 크롭·회전 — 옮길 때 이것과 견준다
                     self.__dict__.setdefault("_open_pending_base", {})[os.path.normcase(str(path))] = self._pending_sig(path)
                 except Exception:
@@ -11654,6 +11658,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 "draw_eraser_widths", old.get("draw_eraser_widths", [12, 30]))),
             "draw_highlight_alpha": int(prefs.get(
                 "draw_highlight_alpha", old.get("draw_highlight_alpha", 35))),
+            "annot_author": str(prefs.get("annot_author", old.get("annot_author", "")) or ""),   # 261204-13
             "capture_global": bool(prefs.get(
                 "capture_global", old.get("capture_global", False))),
             # 260609-17(F4): 녹화

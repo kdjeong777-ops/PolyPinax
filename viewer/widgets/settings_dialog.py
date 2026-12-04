@@ -834,6 +834,16 @@ class SettingsDialog(QDialog):
         gl.addLayout(mrow)
         layout.addWidget(grp_start)
 
+        # 261204-13(책갈피창·저장 SOT §4.7.16 '하이라이트', 사용자 결정): [저장] 이 넣는 하이라이트 주석의 작성자(/T) — 비면 Windows 사용자 이름
+        grp_annot = QGroupBox(tr("PDF 주석"))
+        al = QFormLayout(grp_annot)
+        self.ed_annot_author = QLineEdit(str(self._prefs.get("annot_author", "") or ""))
+        import os as _os
+        self.ed_annot_author.setPlaceholderText(_os.environ.get("USERNAME") or "")
+        self.ed_annot_author.setToolTip(tr("저장할 때 PDF 에 넣는 하이라이트 주석의 작성자입니다. 다른 프로그램의 주석 목록에 보입니다. 비우면 Windows 사용자 이름."))
+        al.addRow(tr("작성자 이름:"), self.ed_annot_author)
+        layout.addWidget(grp_annot)
+
         # 보기 종류 — 261104-2(사진 보기 SOT 4.10, 사용자 결정 D12): PDF 전용 / 혼용(PDF ↔ 사진 모드 토글)
         grp_vk = QGroupBox(tr("보기 종류"))
         vl = QFormLayout(grp_vk)
@@ -1471,6 +1481,7 @@ class SettingsDialog(QDialog):
             # 다운그레이드 호환 — 구버전은 이 키만 본다(있으면 '마지막 것 열기'로 동작).
             "restore_session": not self.rb_start_none.isChecked(),
             "restore_last_page": self.chk_last_page.isChecked(),
+            "annot_author": self.ed_annot_author.text().strip(),   # 261204-13
             "restore_screenshots": False,          # 260906-3: 시작은 항상 빈 목록
             "auto_tag_enabled": self.chk_auto_tag.isChecked(),      # 태그 SOT §3.5 — 기본 켬(261113-10 덧붙임)
             "photo_auto_tag": self.chk_photo_tag.isChecked(),       # 261105-6(태그 SOT §5.7): 기본 켬

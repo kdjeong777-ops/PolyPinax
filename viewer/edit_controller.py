@@ -363,6 +363,7 @@ class EditMixin:
             doc = fitz.open(str(src))
             _pr.apply_pending(doc, src)                # 저장 전 회전 → /Rotate (바로 세우지 않는다, 261011-2)
             _pc.apply_pending(doc, src)                # 저장 전 크롭
+            _pm.keep_foreign(doc, src, bake=True)      # 261204-12: 옆 파일이 모르는 사본의 옛 꾸밈은 지우지 않고 굽는다
             _pm.remove_layer(doc)                      # '저장' 사본은 지운다 — 구운 것과 두 번 보이지 않게
             _pm.remove_links(doc)
             _pm.remove_highlights(doc)                 # 261204-6(§4.7.16 '하이라이트'): 주석 사본도 — 획은 아래 굽기가 쪽 내용으로
@@ -409,6 +410,7 @@ class EditMixin:
         self.status.showMessage(tr('평탄화해서 내보냈습니다: {name}').format(name=Path(out).name), 4000)
         QMessageBox.information(self, tr("평탄화 사본"),
                                 tr('꾸밈·사진·하이퍼링크를 구운 PDF를 저장했습니다. 다른 프로그램에서도 그대로 보이고, 글자 검색·복사도 됩니다.\n{out}').format(out=str(out))
+                                + tr("\n구운 꾸밈은 쪽 내용이 되어 다른 프로그램에서도 지우거나 고칠 수 없습니다.")   # 261204-15
                                 + (tr("\n크롭한 {n}쪽은 바깥 내용을 지우고 쪽 크기를 줄였습니다.").format(n=cut) if cut else "")
                                 + (tr("\n서명 {n}개를 같은 자리에 다시 했습니다(서명 시각은 지금).").format(n=signed) if signed else "")
                                 + (tr("\n서명 {n}개는 넣지 못했습니다(다른 사람의 서명·취소·크롭 바깥).").format(n=lost) if lost else ""))
@@ -743,7 +745,69 @@ class EditMixin:
             out["tags"] = list(self.bookmark_tree._tags.get(path) or []) if self.bookmark_tree._tags else []
         except Exception:
             pass
+        # 261204-13(§4.7.16 '하이라이트'): 주석 불투명도·작성자도 사본 내용 — 바꾸면 다시 쓴다(글줄 하이라이트가 있는 파일만, 다른 파일 지문은 그대로)
+        if any(st.get("hl") and st.get("txt") for v in out["deco"].values() for st in (v or []) if isinstance(st, dict)):
+            out["hlx"] = {"a": self._draw_highlight_alpha(), "t": self._annot_author()}
         return out
+
+    def _annot_author(self) -> str:
+        """261204-13(사용자 결정): 주석 작성자 `/T` — 설정 `annot_author`, 비면 Windows 사용자 이름."""
+        v = str(self._prefs.get("annot_author") or "").strip()
+        if v:
+            return v
+        import os as _os
+        try:
+            import getpass
+            return _os.environ.get("USERNAME") or getpass.getuser() or "PolyPDF"
+        except Exception:
+            return _os.environ.get("USERNAME") or "PolyPDF"
+
+    def _mirror_owned(self, path):
+        """261204-12(§4.7.16 '옆 파일 없이 옮긴 PDF'): 옆 파일이 그 PDF 를 아는가 — True / False / None(판단 못 함).
+        `pdf_mirror.set_owner_check` 로 건다 — 어느 스레드에서도 부른다. 메인은 저장소를 찾아 열고, 배경은 이미 있는 것만 읽는다.
+        옛 판이 넣은 사본(표시 없음)은 꾸밈이 있는 채로 메인에서 열 때 표시를 적는다(그 뒤 꾸밈을 다 지워도 아는 PDF)."""
+        import threading
+        main = threading.current_thread() is threading.main_thread()
+        stores, hls = [], []
+        try:
+            if main:
+                stores.append(self._meta_store_for(path))
+                hls.append(self._ensure_hyperlink_store())
+            else:
+                st = self.__dict__.get("_page_meta")
+                if st is not None and self._folder and str(getattr(st, "base", "")) == str(self._folder):
+                    stores.append(st)
+                stores.extend(list((self.__dict__.get("_page_meta_other") or {}).values()))
+                hs = self.__dict__.get("_hyperlinks")
+                if hs is not None and self._folder and str(getattr(hs, "base", "")) == str(self._folder):
+                    hls.append(hs)
+        except Exception:
+            return None
+        seen = False
+        for st in stores:
+            try:
+                r = st.mirror_known(path) if st is not None else None
+            except Exception:
+                r = None
+            if r is True:
+                if main:
+                    try:
+                        st.set_mirror(path, "1")
+                    except Exception:
+                        pass
+                return True
+            seen = seen or r is False
+        for hs in hls:
+            try:
+                k = hs._rel_key(path) if hs is not None else None
+            except Exception:
+                k = None
+            if k is None:
+                continue
+            seen = True
+            if hs._data.get("links", {}).get(k):
+                return True
+        return False if seen else None
 
     def _mirror_open(self, path):
         """사본을 읽고 쓸 수 있게 연 문서, 또는 (None, 까닭) — 'signed' | 'locked' | 'error'."""
@@ -778,6 +842,7 @@ class EditMixin:
             return False, "error", ""
         payload = self._mirror_payload(path)
         has = bool(payload["deco"] or payload["img"] or payload["link"] or payload["tags"])
+        owned = self._mirror_owned(path)              # 261204-12: 메인에서 — 배경 `_probe` 는 저장소를 열지 않는다
         box = {}
 
         def _probe():
@@ -788,6 +853,12 @@ class EditMixin:
             try:
                 old = _pm.stored_hash(d)
                 if not has and not old:
+                    box["r"] = (False, "", "")
+                    return
+                # 261204-12(§4.7.16 '옆 파일 없이 옮긴 PDF'): 옆 파일이 모르는 사본 — 옆 파일이 비었으면 쓰지 않고(종전: 사본을 지웠다),
+                #   있으면 옛 사본을 넘겨받아 덧붙인다(`_mirror_to_pdf` 가 `adopt`)
+                box["foreign"] = bool(old) and owned is False
+                if box["foreign"] and not has:
                     box["r"] = (False, "", "")
                     return
                 geom = _pm.geometry(d)
@@ -805,7 +876,37 @@ class EditMixin:
         if self._file_op_bg(_probe, tr("저장 중: {name}").format(name=Path(str(path)).name)) is not None:
             return False, "error", ""
         self._mirror_tags_only = bool(box.get("tags_only"))   # 마지막 판정 — `_mirror_need_kind` 가 읽는다
+        self._mirror_foreign = bool(box.get("foreign"))       # 261204-12: `_mirror_to_pdf` 가 읽는다
         return box.get("r", (False, "error", ""))
+
+    def _mirror_tags_readback(self, path) -> bool:
+        """261204-14(태그 SOT §6.1 ⑦, 책갈피창·저장 SOT §4.7.16 '옆 파일 없이 옮긴 PDF'): 옆 파일이 모르는 PDF 를 본문에 열면
+        수동 태그가 없고 이 PC 의 태그 파일이 그 지문을 모를 때 `/Keywords` 의 PolyPDF 태그를 수동 태그로. 넣었으면 True."""
+        from viewer import pdf_mirror as _pm
+        try:
+            ts = self.bookmark_tree._tags
+            doc = self.main_view._doc.doc
+        except Exception:
+            return False
+        if ts is None or doc is None or not str(path).lower().endswith(".pdf"):
+            return False
+        try:
+            if not _pm.is_foreign(doc, path) or ts.get_manual(str(path)):
+                return False
+            tags = _pm.mirrored_tags(doc)
+            if not tags or ts.knows_fp(str(path)):
+                return False
+            ts.set(str(path), tags)
+        except Exception:
+            return False
+        for bt in (self.bookmark_tree, getattr(self, "bookmark_tree_right", None)):
+            try:
+                for it in bt._iter_file_nodes():
+                    if it.data(0, bt.DATA_FILE) == str(path):
+                        bt._apply_tag_label(it, str(path))
+            except Exception:
+                pass
+        return True
 
     def _mirror_needed(self, path) -> bool:
         try:
@@ -832,7 +933,9 @@ class EditMixin:
         import shutil as _sh
         from viewer import pdf_mirror as _pm
         try:
+            self._mirror_foreign = False
             need, why, h = self._mirror_state(path)
+            foreign = bool(getattr(self, "_mirror_foreign", False))
         except Exception:
             return False
         if why == "signed":
@@ -862,6 +965,8 @@ class EditMixin:
                 from viewer import secure_store
                 doc.authenticate(secure_store.recall_any(str(src)) or "")
             payload = self._mirror_payload(src)
+            if foreign:
+                _pm.adopt(doc)                         # 261204-12: 옛 사본은 지우지 않고 보이는 채 남긴다(사용자 결정 '그대로 두고 덧붙임')
             _pm.remove_layer(doc)
             _pm.remove_links(doc)
             _pm.remove_highlights(doc)
@@ -871,7 +976,8 @@ class EditMixin:
                 #   PolyPDF 화면(레이어 끔)에서는 옆 파일 획만 보인다
                 norm, hls = self._split_text_highlights(self._decorations_norm_for(str(src)))
                 self._bake_decorations(doc, str(src), norm=norm, links=bool(payload["link"]), link_kinds=("url", "pdf"), oc=oc)
-                _pm.add_highlights(doc, self._hl_items_pt(doc, hls), oc=oc)
+                _pm.add_highlights(doc, self._hl_items_pt(doc, hls), oc=oc,          # 261204-13: /CA·/T·/Contents·고유 /NM
+                                   opacity=self._draw_highlight_alpha() / 100.0, author=self._annot_author())
             _pm.set_tag_keywords(doc, payload["tags"])      # 원래 키워드 + 태그(원래 것은 따로 남긴다, 261011-5)
             _pm.store_hash(doc, _pm.fingerprint(dict(payload, geom=_pm.geometry(doc))))
         except Exception:
@@ -899,6 +1005,12 @@ class EditMixin:
                 QMessageBox.warning(self, tr("저장 실패"), str(e))
             return False
         # 261112-9·-12: 원본이 잠겨 새 이름으로 빠지면 꾸밈 옆 파일은 `_finalize_save` 가 새 이름에 복사한다(책갈피창·저장 SOT §4.7.5 의 3)
+        try:                                          # 261204-12: 옆 파일에 사본 표시 — 꾸밈을 모두 지워도 '아는 PDF'(다음 저장이 사본을 지운다)
+            st_m = self._meta_store_for(str(final))
+            if st_m is not None and st_m.set_mirror(str(final), "1"):
+                st_m.save()
+        except Exception:
+            pass
         if was_open and reopen:                       # 261017-1: 쪽 편집 저장은 사본을 넣은 뒤 한 번만 연다(§4.7.9)
             try:
                 self._open_saved_file(final, cur_page)

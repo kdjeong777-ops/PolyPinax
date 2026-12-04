@@ -734,6 +734,7 @@ class SignDraftMixin:
             raise err
         d = box["d"]
         try:
+            _pm.keep_foreign(d, cur, bake=True)        # 261204-12: 옆 파일이 모르는 사본의 옛 꾸밈은 지우지 않고 굽는다
             _pm.remove_layer(d)
             _pm.remove_links(d)
             _pm.remove_highlights(d)                   # 261204-6(§4.7.16 '하이라이트'): 서명 결과에는 구워서

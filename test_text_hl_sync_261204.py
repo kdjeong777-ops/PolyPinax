@@ -81,6 +81,9 @@ try:
     from viewer.widgets import main_view as mvm
     from viewer.widgets.text_panel import HL_COLOR
     HLNM = "PolyPDF:hl"                  # 사본 표시(책갈피창·저장 SOT §4.7.16 '하이라이트') — 모듈 값과 같아야 한다
+
+    def is_ours(nm):                     # 261204-13: `/NM` = PolyPDF:hl:<고유값>(종전 사본은 PolyPDF:hl 그대로)
+        return nm == HLNM or str(nm).startswith(HLNM + ":")
     mw = MainWindow(); mw.resize(1600, 950); mw.show(); app.processEvents()
     fx.autotag_off(mw)
     mw.open_folder(root); pump(200)
@@ -238,10 +241,10 @@ try:
                     out.append((f.xref_get_key(x, "NM")[1], f.xref_get_key(x, "OC")[0]))
         return out
     an = annots(A)
-    ours = [a for a in an if a[0] == HLNM]
+    ours = [a for a in an if is_ours(a[0])]
     chk(n_txt >= 4 and len(ours) == n_txt and all(a[1] == "xref" for a in ours), "F 저장이 글줄 획마다 PolyPDF:hl 하이라이트 주석(/OC 레이어)을 넣는다",
         "%s (획 %d)" % (an, n_txt))
-    chk(len([a for a in an if a[0] != HLNM]) == 1, "F 다른 프로그램의 하이라이트 주석은 그대로", str(an))
+    chk(len([a for a in an if not is_ours(a[0])]) == 1, "F 다른 프로그램의 하이라이트 주석은 그대로", str(an))
     def yellow(get, w, h, k):
         """k 번째 줄(Delta = 우리 주석만 있는 줄) 띠 안의 **색 있는** 화소 수(펜 색이 무엇이든 — 글자는 검정, 바탕은 흰색)."""
         y0, y1 = int((120 + k * 48 - 14) / 842.0 * h), int((120 + k * 48 + 2) / 842.0 * h)
@@ -268,7 +271,7 @@ try:
     chk(nq == 0, "F PolyPDF 화면 문서는 우리 주석을 그리지 않는다(레이어 끔 — 옆 파일 획과 두 번 아님)", str(nq))
     m0 = Path(A).stat().st_mtime_ns
     mw.bookmark_tree._op_save(str(A)); pump(800)
-    chk(len([a for a in annots(A) if a[0] == HLNM]) == n_txt, "F 다시 저장해도 주석이 늘지 않는다", str(annots(A)))
+    chk(len([a for a in annots(A) if is_ours(a[0])]) == n_txt, "F 다시 저장해도 주석이 늘지 않는다", str(annots(A)))
 
     # ── G 다시 연 뒤 ──
     chk(wait_text(), "G 저장 뒤 텍스트 창이 다시 p.1")

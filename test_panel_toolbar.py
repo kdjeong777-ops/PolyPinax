@@ -107,7 +107,8 @@ chk(rb.tab_button("tools").isChecked() and not rb.tab_button(COLLECTION).isCheck
 chk(rb.stack.currentWidget() is rb.row("tools"), "세부 줄 = 도구")
 tnames = [a.iconText() for a in rb.row("tools").actions() if not a.isSeparator() and cmd_id(a)]
 #   261204-38(단어장 SOT §7): '인터넷 사전 보강' 은 '단어장' 분할 단추 ▾ 안(종전 261107-13 단어장 바로 뒤 따로 단추)
-chk(tnames[:3] == ["OCR", "단어장 생성", "책갈피 생성"],
+#   261204-37(디자인 SOT §2.9.1, 사용자 지시): '일괄 OCR' 이 생성 묶음 맨 앞(OCR 왼쪽)
+chk(tnames[:4] == ["일괄 OCR", "OCR", "단어장 생성", "책갈피 생성"],
     "도구 줄 앞부분 = 모음 도구 차례(액션 이름 — 단추 글은 짧은 이름)", str(tnames))
 sub = [rb.row("tools").widgetForAction(a) for a in rb.row("tools").actions()
        if a.menu() is not None and not a.property("ribbonSplit")]     # 분할 단추(단어장 ▾)는 test_study_split_261204

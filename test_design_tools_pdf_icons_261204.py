@@ -112,6 +112,69 @@ dark = {n: mean_light(img_of(a.icon())) for a, n in acts}
 chk(all(v > 180 for v in dark.values()), "C2 다크로 바꾸면 밝은 색(#e8e8e8)으로 다시 칠함", str(dark))
 mw.apply_theme("light"); app.processEvents()
 
+# D 261204-37: 변환·환경설정·설치·설정 — 변환 = convert(⇄), 환경설정 = gear(재사용), 설치·설정 = install. 변환은 파일 탭에도
+WANT2 = {"변환": "convert", "환경설정": "gear", "설치·설정": "install"}
+acts2 = list(getattr(mw, "_tools_setup_icon_acts", ()))
+chk(sorted(n for _a, n in acts2) == sorted(WANT2.values()), "D0 변환·환경설정·설치·설정 그림 목록", str([n for _a, n in acts2]))
+for a, name in acts2:
+    ws = tool_btns.get(id(a), [])
+    texts = sorted({w.text() for w in ws})
+    chk(bool(ws) and all(w.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon for w in ws)
+        and not a.icon().isNull(), "D1 %s 단추는 그림 + 글자" % name, str([(w.text(), w.toolButtonStyle()) for w in ws]))
+    chk(any(WANT2.get(t) == name for t in texts), "D2 %s 그림이 맞는 단추(%s)" % (name, texts))
+    chk(img_of(a.icon(), 32) == img_of(themed_icon(name, False, 13, dpr=2.0), 32), "D3 %s 그림 = themed_icon(%s)" % (name, name))
+if acts2:
+    exp = next((a for a, n in acts2 if n == "convert"), None)
+    chk(exp is getattr(mw, "act_export", None) and len(tool_btns.get(id(exp), [])) >= 2,
+        "D4 변환은 파일 탭과 같은 액션 — 두 탭 단추 모두 그림", str(len(tool_btns.get(id(exp), []))))
+cimg = {n: img_of(themed_icon(n, False, 32, dpr=1.0), 32) for n in ("convert", "install", "gear", "merge")}
+chk(cimg["convert"] != cimg["merge"] and cimg["install"] != cimg["convert"] and len(inked(cimg["install"])) >= 40
+    and len(inked(cimg["convert"])) >= 40, "D5 convert·install 그림이 비지 않고 서로·병합과 다르다")
+mw.apply_theme("dark"); app.processEvents()
+chk(all(mean_light(img_of(a.icon())) > 180 for a, _n in acts2) and acts2, "D6 다크로 바꾸면 밝게 다시 칠함")
+mw.apply_theme("light"); app.processEvents()
+
+# E 261204-37 확대: 메뉴 탭 모든 줄에 그림 없는 단추가 없다(숨김 '기타 ▾' 는 글자), 줄마다 그림 크기 FAV_ICON_PX, 일괄 OCR 이 OCR 앞
+from viewer.widgets.icons import FAV_ICON_PX, color_icon
+rb = mw._ribbon
+rev = {id(a): cid for cid, a in mw._cmds.items()}
+bare = []
+for key in rb._order:
+    rb.select(key); app.processEvents()
+    row = rb._rows[key]
+    chk(row.iconSize().height() == FAV_ICON_PX, "E1 %s 줄 그림 크기 = FAV_ICON_PX" % key, str(row.iconSize()))
+    for a in row.actions():
+        w = row.widgetForAction(a)
+        if a.isSeparator() or not isinstance(w, QToolButton) or w.property("ribbonSpacer") or not w.isVisible():
+            continue
+        if a.icon().isNull() or w.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextOnly:
+            bare.append("%s:%s" % (key, w.text()))
+chk(not bare, "E2 메뉴 탭에 그림 없는 단추가 없다", str(bare))
+tab = getattr(mw, "_tab_icon_cmds", {})
+chk(len(tab) >= 20, "E3 명령 id → 그림 표", str(len(tab)))
+for cid, (name, colored) in tab.items():
+    a = mw._cmds.get(cid)
+    if a is None:
+        chk(False, "E4 %s 명령 있음" % cid)
+        continue
+    want = color_icon(name, False, FAV_ICON_PX) if colored else themed_icon(name, False, FAV_ICON_PX, dpr=2.0)
+    chk(img_of(a.icon(), 26) == img_of(want, 26), "E4 %s 그림 = %s" % (cid, name))
+NEW37 = ["one_page", "text", "patent", "flatten", "manage", "dict_web", "ocr_batch", "tag", "reindex", "update", "info"]
+nimg = {n: img_of(themed_icon(n, False, 32, dpr=1.0), 32) for n in NEW37 + ["gear", "two_page", "file", "book"]}
+chk(all(len(inked(nimg[n])) >= 30 for n in NEW37), "E5 새 그림이 비지 않음", str({n: len(inked(nimg[n])) for n in NEW37}))
+chk(all(nimg[x] != nimg[y] for i, x in enumerate(NEW37) for y in NEW37[i + 1:])
+    and nimg["manage"] != nimg["gear"] and nimg["one_page"] != nimg["two_page"], "E6 새 그림이 서로·옛 그림(gear·two_page)과 다르다")
+sa_l, sa_d = img_of(color_icon("save_as", False, 32, dpr=1.0), 32), img_of(color_icon("save_as", True, 32, dpr=1.0), 32)
+chk(sa_l != img_of(color_icon("save", False, 32, dpr=1.0), 32) and sa_l != sa_d, "E7 다른 이름 = 플로피 + 연필, 테마 따라 다름")
+trow = rb._rows["tools"]
+order = [trow.widgetForAction(a).text() for a in trow.actions()
+         if isinstance(trow.widgetForAction(a), QToolButton) and not trow.widgetForAction(a).property("ribbonSpacer")]
+chk("일괄 OCR" in order and "OCR" in order and order.index("일괄 OCR") < order.index("OCR"), "E8 일괄 OCR 이 OCR 앞", str(order[:4]))
+mw.apply_theme("dark"); app.processEvents()
+dv = mean_light(img_of(mw._cmds["help.about"].icon()))
+chk(dv > 180, "E9 다크로 바꾸면 탭 그림도 밝게(정보)", str(dv))
+mw.apply_theme("light"); app.processEvents()
+
 print("ALL PASS" if not fails else f"{len(fails)} FAIL")
 sys.stdout.flush()
 os._exit(1 if fails else 0)

@@ -71,8 +71,9 @@ groups.append(cur)
 groups = [g for g in groups if g]
 # 261031-16(디자인 SOT §2.9.1, 사용자 지시·결정): 묶음 다섯 — 생성 | PDF | 변환·번역 | 환경설정·사전 관리 | 등록·설치
 # 마스터 §14.7.2 의 19: 메뉴 항목은 이름이 아니라 명령 id 목록으로 견준다
-GROUPS = [["tools.ocr", "tools.build_study",          # 261204-38: 인터넷 사전 보강은 단어장 ▾ 안(종전 261107-13 단어장 옆 따로)
-           "tools.bookmarker", "tools.study_and_bookmarks", "tools.autotag", "tools.reindex"],   # 261117-56: 명함 ▾ 없앰(명함 SOT §5.27)
+GROUPS = [["tools.study_and_bookmarks",                # 261204-37(사용자 지시): 일괄 OCR 을 OCR 왼쪽(생성 묶음 맨 앞)으로
+           "tools.ocr", "tools.build_study",          # 261204-38: 인터넷 사전 보강은 단어장 ▾ 안(종전 261107-13 단어장 옆 따로)
+           "tools.bookmarker", "tools.autotag", "tools.reindex"],   # 261117-56: 명함 ▾ 없앰(명함 SOT §5.27)
           ["tools.img2pdf", "tools.merge", "tools.nup", "tools.encrypt", "tools.sign"],
           ["file.export", "tools.translate"],
           ["tools.settings", "tools.install"]]        # 261107-17: 사전 관리 단추 없앰 · 환경설정과 등록·설치 ▾ 는 한 묶음 '설정·설치'

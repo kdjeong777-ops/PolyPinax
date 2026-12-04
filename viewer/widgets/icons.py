@@ -569,6 +569,131 @@ def _lock(p, c):
     p.drawRect(QRectF(7.4, 10.4, 1.2, 2.6))
 
 
+def _convert(p, c):
+    """261204-37(디자인 SOT §4.5): 변환 — 위는 오른쪽 →, 아래는 왼쪽 ← 맞바꿈 화살표 둘(사용자 결정 '맞바꿈 ⇄')."""
+    _pen(p, c, 1.6)
+    p.drawLine(QPointF(2.0, 5.0), QPointF(13.6, 5.0))
+    p.drawPolyline(QPolygonF([QPointF(10.6, 2.0), QPointF(13.8, 5.0), QPointF(10.6, 8.0)]))
+    p.drawLine(QPointF(14.0, 11.0), QPointF(2.4, 11.0))
+    p.drawPolyline(QPolygonF([QPointF(5.4, 8.0), QPointF(2.2, 11.0), QPointF(5.4, 14.0)]))
+
+
+def _install(p, c):
+    """261204-37(디자인 SOT §4.5): 설치·설정 — 아래로 내려오는 화살표 + 위가 열린 받침(받아서 설치)."""
+    _pen(p, c, 1.6)
+    p.drawLine(QPointF(8.0, 1.6), QPointF(8.0, 10.0))
+    p.drawPolyline(QPolygonF([QPointF(4.4, 6.6), QPointF(8.0, 10.2), QPointF(11.6, 6.6)]))
+    p.drawPolyline(QPolygonF([QPointF(2.0, 10.4), QPointF(2.0, 14.2), QPointF(14.0, 14.2), QPointF(14.0, 10.4)]))
+
+
+# --- 261204-37 확대(디자인 SOT §4.5 '메뉴 탭 그림 + 글자', 사용자 '아직 아이콘 안 들어 있는 것 모두'·결정): 보기·파일·즐겨찾기·도구·도움말 탭 ---
+def _one_page(p, c):
+    """보기 1단 — 세로 쪽 한 장(2단 `two_page` 의 짝)."""
+    _pen(p, c, 1.4)
+    p.drawRect(QRectF(4.0, 1.6, 8.0, 12.8))
+
+
+def _text(p, c):
+    """보기 텍스트 — 큰 T + 오른쪽 글 줄 셋(사용자 결정 '나 T + 줄')."""
+    _pen(p, c, 1.7)
+    p.drawLine(QPointF(1.6, 2.6), QPointF(9.4, 2.6))
+    p.drawLine(QPointF(5.5, 2.6), QPointF(5.5, 13.6))
+    _pen(p, c, 1.4)
+    for y in (7.0, 10.2, 13.4):
+        p.drawLine(QPointF(9.0, y), QPointF(14.6, y))
+
+
+def _patent(p, c):
+    """보기 특허(등록정보) — 글 줄 둘 있는 종이 + 오른쪽 아래 도장 고리(사용자 결정 '나 종이 + 도장')."""
+    _pen(p, c, 1.4)
+    p.drawRect(QRectF(2.2, 1.4, 9.6, 11.6))
+    for y in (4.2, 6.8):
+        p.drawLine(QPointF(4.2, y), QPointF(9.8, y))
+    p.drawEllipse(QPointF(11.6, 11.6), 3.2, 3.2)
+
+
+def _flatten(p, c):
+    """파일 평탄화 — 겹친 층 셋(위 마름모 + 아래 꺾인 층 둘)."""
+    _pen(p, c, 1.4)
+    p.drawPolygon(QPolygonF([QPointF(8.0, 1.6), QPointF(14.6, 5.0), QPointF(8.0, 8.4), QPointF(1.4, 5.0)]))
+    p.drawPolyline(QPolygonF([QPointF(1.4, 8.2), QPointF(8.0, 11.6), QPointF(14.6, 8.2)]))
+    p.drawPolyline(QPolygonF([QPointF(1.4, 11.4), QPointF(8.0, 14.8), QPointF(14.6, 11.4)]))
+
+
+def _manage(p, c):
+    """즐겨찾기 항목 관리 — 큰 톱니(`gear`) + 오른쪽 아래 귀퉁이를 비운 자리에 줄 셋(사용자 결정 '큰 톱니 + 귀퉁이 줄')."""
+    p.save()
+    p.scale(0.86, 0.86)
+    _gear(p, c)
+    p.restore()
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(0, 0, 0))
+    p.drawRect(QRectF(8.4, 8.6, 7.6, 7.4))
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+    _pen(p, c, 1.5)
+    for y in (10.0, 12.6, 15.0):
+        p.drawLine(QPointF(9.6, y), QPointF(15.4, y))
+
+
+def _dict_web(p, c):
+    """도구 인터넷 사전 보강 — 왼쪽 아래 펼친 책 반쪽 + 오른쪽 위 작은 지구."""
+    _pen(p, c, 1.3)
+    p.drawPolygon(QPolygonF([QPointF(8.0, 7.6), QPointF(5.0, 6.4), QPointF(1.2, 7.0), QPointF(1.2, 14.4),
+                             QPointF(5.0, 13.8), QPointF(8.0, 15.0)]))
+    p.drawEllipse(QPointF(11.4, 5.0), 3.6, 3.6)
+    p.drawEllipse(QPointF(11.4, 5.0), 1.4, 3.6)
+    p.drawLine(QPointF(7.8, 5.0), QPointF(15.0, 5.0))
+
+
+def _ocr_batch(p, c):
+    """도구 일괄 OCR — 겹친 종이 셋(앞 종이에 글 줄 셋, 사용자 결정 '나 겹친 종이 + 글 줄')."""
+    _pen(p, c, 1.4)
+    p.drawRect(QRectF(5.2, 1.4, 9.4, 10.6))
+    p.drawPolyline(QPolygonF([QPointF(3.4, 13.6), QPointF(3.4, 3.4), QPointF(5.2, 3.4)]))
+    p.drawPolyline(QPolygonF([QPointF(1.4, 11.6), QPointF(1.4, 5.4), QPointF(3.4, 5.4)]))
+    p.drawLine(QPointF(3.4, 13.6), QPointF(12.6, 13.6))
+    for y in (4.4, 6.8, 9.2):
+        p.drawLine(QPointF(7.2, y), QPointF(12.6, y))
+
+
+def _tag(p, c):
+    """도구 태그 — 꼬리표(왼쪽 위 구멍)."""
+    _pen(p, c, 1.5)
+    p.drawPolygon(QPolygonF([QPointF(1.6, 2.4), QPointF(8.2, 2.4), QPointF(14.6, 8.8), QPointF(8.8, 14.6), QPointF(1.6, 7.4)]))
+    p.drawEllipse(QPointF(5.0, 5.6), 1.3, 1.3)
+
+
+def _reindex(p, c):
+    """도구 인덱스(재구축) — 색인 줄 넷 + 오른쪽 아래 도는 화살표."""
+    _pen(p, c, 1.5)
+    for y, x1 in ((2.8, 13.6), (6.2, 13.6), (9.6, 6.6), (13.0, 6.6)):
+        p.drawLine(QPointF(1.6, y), QPointF(x1, y))
+    _pen(p, c, 1.4)
+    p.drawArc(QRectF(8.4, 8.4, 6.6, 6.6), 90 * 16, 270 * 16)
+    p.drawPolyline(QPolygonF([QPointF(11.0, 7.0), QPointF(11.9, 8.4), QPointF(10.4, 9.4)]))
+
+
+def _update(p, c):
+    """도움말 업데이트 확인 — 도는 화살표 고리 안에 아래 화살표(새 판 받기)."""
+    _pen(p, c, 1.5)
+    p.drawArc(QRectF(1.8, 1.8, 12.4, 12.4), 60 * 16, 300 * 16)
+    p.drawPolyline(QPolygonF([QPointF(11.4, 0.8), QPointF(11.4, 3.4), QPointF(8.8, 3.6)]))
+    p.drawLine(QPointF(8.0, 5.0), QPointF(8.0, 11.0))
+    p.drawPolyline(QPolygonF([QPointF(5.6, 8.8), QPointF(8.0, 11.2), QPointF(10.4, 8.8)]))
+
+
+def _info(p, c):
+    """도움말 정보 — 원 안 i."""
+    _pen(p, c, 1.5)
+    p.drawEllipse(QPointF(8.0, 8.0), 6.4, 6.4)
+    _pen(p, c, 1.7)
+    p.drawLine(QPointF(8.0, 7.0), QPointF(8.0, 11.8))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(c)
+    p.drawEllipse(QPointF(8.0, 4.6), 1.0, 1.0)
+
+
 _DRAW = {
     "search": _search, "globe": _globe, "close": _close,
     "chevron_up": _chevron_up, "chevron_down": _chevron_down,
@@ -589,6 +714,10 @@ _DRAW = {
     "check_box": _check_box,                     # 261128-13(편집 꾸밈 SOT §4.6.14): 꾸미기 체크 단추
     # 261204-36(디자인 SOT §4.5): 도구 탭 PDF 묶음
     "img2pdf": _img2pdf, "merge": _merge, "nup": _nup, "lock": _lock,
+    "convert": _convert, "install": _install,    # 261204-37: 도구 탭 변환·설치·설정
+    # 261204-37 확대: 보기·파일·즐겨찾기·도구·도움말 탭
+    "one_page": _one_page, "text": _text, "patent": _patent, "flatten": _flatten, "manage": _manage,
+    "dict_web": _dict_web, "ocr_batch": _ocr_batch, "tag": _tag, "reindex": _reindex, "update": _update, "info": _info,
 }
 
 
@@ -1303,6 +1432,28 @@ for _n, _f in (("ocr_redo", _ocr_redo), ("translate", _translate),
     _COLOR_DRAW[_n] = _f
     ACCENT.setdefault(_n, ACCENT["play"])
 _COLOR_NEEDS_DARK.update({"bm_add", "pdf_in", "docx_add"})       # _with_plus 는 테마를 받는다(Word 배지가 테마 색)
+
+
+def _save_as(p, c, dark=False):
+    """261204-37(디자인 SOT §4.5): 파일 탭 '다른 이름' — 파란 플로피(`save`)를 왼쪽 위 0.78 배 + 오른쪽 아래 연필(둘레를 비워 떨어지게),
+    연필은 '아이콘 전경'(테마 회색)."""
+    p.save()
+    p.scale(0.78, 0.78)
+    _save(p, c, dark)
+    p.restore()
+    poly = QPolygonF([QPointF(13.4, 6.6), QPointF(15.6, 8.8), QPointF(9.6, 14.8), QPointF(7.0, 15.4), QPointF(7.6, 12.8)])
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+    p.setPen(QPen(QColor(0, 0, 0), 3.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    p.setBrush(QColor(0, 0, 0))
+    p.drawPolygon(poly)
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+    _pen(p, QColor(fg_color(dark)), 1.3)
+    p.drawPolygon(poly)
+
+
+_COLOR_DRAW["save_as"] = _save_as
+ACCENT["save_as"] = ACCENT["save"]
+_COLOR_NEEDS_DARK.add("save_as")
 
 
 # 사진 보기 SOT 4.1(사용자 결정 '시안 C, 위 안테나 뺌'): 리본 맨 왼쪽 PDF ↔ 사진 모드 토글 — 브라운관 TV 화면 안에 문서·사진 두 장,

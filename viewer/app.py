@@ -2170,6 +2170,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 생성
         _mk_create = RibbonIconMark(self, None, tr("OCR·단어장·책갈피·태그·인덱스 만들기"), tr("생성"))
         m_tools.addAction(_mk_create)
+        # 261102-6(사용자 지시): 종전 '단어장·책갈피 동시 생성' → 일괄 OCR — 모든 언어(단어장 단계는 한국어 화면만).
+        #   명령 id 는 그대로(사용자 단축키·모음 설정이 이 id 로 저장돼 있다)
+        # 261204-37(디자인 SOT §2.9.1, 사용자 지시 '일괄OCR을 OCR 좌측으로 이동'): 생성 묶음 맨 앞
+        _short(_act(tr("일괄 OCR (OCR·단어장·책갈피)"), self._action_batch_ocr,
+                    "tools.study_and_bookmarks", tr("일괄 OCR"),
+                    tip=tr("OCR 로 모든 쪽을 읽고 단어장(한국어 화면)과 책갈피를 한 번에 만듭니다")), tr("일괄 OCR"))
         _a_ocr = _act(tr("OCR 로 읽기"), self._action_ocr_read, "tools.ocr", "OCR",          # 261107-4(기획 §5.2 의 4): 괄호 설명은 툴팁으로
                       tr("이 문서를 OCR 로 읽기 (쪽 범위·언어·워터마크 선택)"))
         # 261008(다국어 SOT §7): 한국 전용 메뉴 항목 — `_gate_api_dependent_ui` 가 언어에 따라 숨긴다
@@ -2190,11 +2196,6 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._tools_icon_acts = ((_a_ocr, "ocr", True), (_a_study, "book", False), (_a_bm, "bookmark", False))
         for _a, _n, _c in self._tools_icon_acts:
             _a.setProperty("ribbonIconText", True)
-        # 261102-6(사용자 지시): 종전 '단어장·책갈피 동시 생성' → 일괄 OCR — 모든 언어(단어장 단계는 한국어 화면만).
-        #   명령 id 는 그대로(사용자 단축키·모음 설정이 이 id 로 저장돼 있다)
-        _short(_act(tr("일괄 OCR (OCR·단어장·책갈피)"), self._action_batch_ocr,
-                    "tools.study_and_bookmarks", tr("일괄 OCR"),
-                    tip=tr("OCR 로 모든 쪽을 읽고 단어장(한국어 화면)과 책갈피를 한 번에 만듭니다")), tr("일괄 OCR"))
         _sub(tr("태그"), (                               # 태그 SOT §8.2·§8.5(260829 P2) — 261031-16: 종전 '태그 자동 부여'
             (tr("태그 다시 계산"), lambda: self._start_autotag_scan(force=True)),
             (tr("새 태그 후보 검토"), self._autotag_review_candidates),
@@ -2242,7 +2243,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
         # 설정·설치 — 환경설정. '기본값으로 저장(배포용)'·'설정 초기화' 는 환경설정 창 맨 아래로(261016-3, 사용자 지시)
         m_tools.addSeparator()
-        _act(tr("환경설정"), self.action_open_settings, "tools.settings")        # 260618-18
+        _a_settings = _act(tr("환경설정"), self.action_open_settings, "tools.settings")        # 260618-18
         # 261025-6 보완 → 261107-12: 단축키 설정은 환경설정 '고급 › 단축키' 쪽(도구 탭에는 없다, 디자인 SOT §2.14)
         # 📖 사전 관리(261031-16: 종전 '사전 및 용어집 관리') — 단어장·영→한 번역이 쓴다, 한국 전용(사용자 결정 261008-25)
         #   261107-17(단어장 SOT §11.1, 사용자 결정): 도구 탭 단추는 없앴다 — 환경설정 '고급 › 사전'(Ctrl+,)으로만
@@ -2268,6 +2269,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             _inst.addAction(_a)
             self._reg_cmd(_cid, _a, short=_short, tip=_tip)
         self._reg_cmd("tools.install", _inst.menuAction())
+        # 261204-37(디자인 SOT §4.5, 사용자 지시·결정): 변환·환경설정·설치·설정도 그림 + 글자 — 변환은 파일 탭과 같은 액션이라 그 단추에도
+        self._tools_setup_icon_acts = ((self.act_export, "convert"), (_a_settings, "gear"),
+                                       (_inst.menuAction(), "install"))
+        for _a, _n in self._tools_setup_icon_acts:
+            _a.setProperty("ribbonIconText", True)
 
         m_help = bar.addMenu(tr("도움말(&H)"))
         # v1.6.1 G2: 사용법
@@ -2289,6 +2295,21 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
         # 261024-1(디자인 SOT §2.9): 메뉴는 탭으로 — 세부 줄은 각 메뉴의 액션을 그대로 보인다.
         from viewer.widgets.ribbon import COLLECTION
+        # 261204-37(디자인 SOT §4.5 '메뉴 탭 그림 + 글자', 사용자 지시 '아직 아이콘 안 들어 있는 것 모두'·결정): 명령 id → (그림, 색 그림인가).
+        #   탭 줄·모음 모두 같은 액션이라 같은 그림. 줄을 채우기 전에 `ribbonIconText` 를 단다 — 그림은 `_set_fav_icons`
+        self._tab_icon_cmds = {
+            "view.single": ("one_page", False), "view.split": ("two_page", False), "view.text": ("text", False),
+            "view.study": ("book", False), "view.search": ("search", False), "view.shot": ("camera", True),
+            "view.law": ("scale", False), "view.kipo": ("patent", False), "view.kcsc": ("building", False),
+            "view.present": ("present", False),
+            "file.save": ("save", True), "file.save_as": ("save_as", True), "file.flatten": ("flatten", False),
+            "fav.manage": ("manage", False),
+            "tools.online_enrich": ("dict_web", False), "tools.study_and_bookmarks": ("ocr_batch", False),
+            "tools.autotag": ("tag", False), "tools.reindex": ("reindex", False), "tools.translate": ("translate", True),
+            "help.usage": ("book", False), "help.update": ("update", False), "help.about": ("info", False)}
+        for _cid in self._tab_icon_cmds:
+            if _cid in self._cmds:
+                self._cmds[_cid].setProperty("ribbonIconText", True)
         rb = self._ribbon
         rb.add_tab(COLLECTION, tr("모음(&C)"))          # 261025-5(사용자 지시): Alt+C — Collection·Curate
         for _key, _m in (("file", m_file), ("fav", self.menu_favorites), ("view", m_view),
@@ -2304,6 +2325,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         rb.row("file").setIconSize(_QS(_FIP, _FIP))
         rb.row("file").use_short = True
         rb._fill_from_menu("file")                  # 줄 모양을 바꾼 뒤 다시 채운다 — 그림만 단추는 채울 때 정해진다
+        # 261204-37(디자인 SOT §4.5): 보기·도구·도움말 줄 그림도 같은 크기 — 줄 기본(약 24px)이면 파일·즐겨찾기·모음 줄보다 컸다
+        for _k in ("view", "tools", "help"):
+            rb.row(_k).setIconSize(_QS(_FIP, _FIP))
         rb.row("tools").use_short = True            # 261031-16(§2.9.1): 도구 탭도 짧은 이름
         rb.row("tools")._apply_short()
         # 261031-17(디자인 SOT §2.9, 사용자 결정 '원 탭과 같게'): 모음 줄도 그림만 단추·짧은 이름·그룹 표시
@@ -12624,8 +12648,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.widgets.icons import themed_icon
         for a, name, colored in getattr(self, "_tools_icon_acts", ()):     # 261204-8(디자인 SOT §4.5): 도구 탭 그림 + 글자
             a.setIcon(color_icon(name, size=FAV_ICON_PX) if colored else themed_icon(name, size=FAV_ICON_PX, dpr=2.0))
-        for a, name in getattr(self, "_tools_pdf_icon_acts", ()):        # 261204-36(디자인 SOT §4.5): 도구 탭 PDF 묶음
+        for a, name in (*getattr(self, "_tools_pdf_icon_acts", ()),      # 261204-36(디자인 SOT §4.5): 도구 탭 PDF 묶음
+                        *getattr(self, "_tools_setup_icon_acts", ())):   # 261204-37: 변환·환경설정·설치·설정
             a.setIcon(themed_icon(name, size=FAV_ICON_PX, dpr=2.0))
+        for cid, (name, colored) in getattr(self, "_tab_icon_cmds", {}).items():   # 261204-37 확대: 메뉴 탭 나머지
+            a = self._cmds.get(cid)
+            if a is not None:
+                a.setIcon(color_icon(name, size=FAV_ICON_PX) if colored else themed_icon(name, size=FAV_ICON_PX, dpr=2.0))
         marks = getattr(self, "_file_marks", None)
         if marks:
             for key, mk in marks.items():

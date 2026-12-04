@@ -134,8 +134,8 @@ try:
     _marks = [w for w in _all if w.property("ribbonMark")]
     _i_mark = _all.index(_marks[0]) if _marks else -1
     chk(_ic.get("최근 폴더") and _ic.get("등록 폴더") and _ic.get("최근 파일") and _ic.get("등록 검색어")
-        and not _ic.get("D0") and not _ic.get("D1") and _ic.get("현재 폴더 추가") and not _ic.get("항목 관리"),
-        "C 아이콘은 최근·등록·추가 단추 안에(폴더 단추·항목 관리 안에는 없다)", str(_ic))
+        and not _ic.get("D0") and not _ic.get("D1") and _ic.get("현재 폴더 추가") and _ic.get("항목 관리"),
+        "C 아이콘은 최근·등록·추가 단추 안에(폴더 단추에는 없다 — 항목 관리는 261204-37 부터 톱니 + 줄 그림)", str(_ic))
     _lab = [w.text() for w in _all if w.property("ribbonMark") and w.text()]
     _io = {b.text(): b.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly for b in _fb}
     chk(_lab == ["최근", "등록", "추가"] and _io.get("최근 폴더") and _io.get("등록 검색어") and _io.get("현재 폴더 추가")

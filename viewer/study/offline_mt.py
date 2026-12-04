@@ -213,12 +213,43 @@ SYM_TAG = "ZQY"                  # 모르는 글자 낱말의 자리표시 — �
 UNK_OUT = "⁇"               # sentencepiece 가 <unk> 를 옮기는 글자 ⁇
 _WORD3 = re.compile(r"[A-Za-z]{3,}")
 # 내장 용어(단어장보다 낮은 순위) — 번호가 붙은 그림·표·식. (원문 정규식, 영→한 바꿀 말, 한→영 바꿀 말)
-BUILTIN_EN_KO = ((re.compile(r"\b(?:Figure|Fig\.)\s*(\d+[a-z]?)", re.I), "그림 {0}"),
-                 (re.compile(r"\bTable\s*(\d+[a-z]?)", re.I), "표 {0}"),
-                 (re.compile(r"\b(?:Equation|Eq\.)\s*\(?(\d+[a-z]?)\)?", re.I), "식 {0}"))
-BUILTIN_KO_EN = ((re.compile(r"그림\s*(\d+[a-z]?)"), "Figure {0}"),
-                 (re.compile(r"(?<![가-힣])표\s*(\d+[a-z]?)"), "Table {0}"),
-                 (re.compile(r"(?<![가-힣])식\s*\(?(\d+[a-z]?)\)?"), "Eq. {0}"))
+# 261204-47(SOT §11.1 '번호 꼴', 사용자 결정 '번호 꼴만 넓힘'): 6·6a·3-2·2.3·A.1·S1·로마 숫자 IV — 대소문자를 가린다(라벨만 무관)
+NUM = r"(?:[A-Z][.\-]?)?\d+(?:[.\-–]\d+)*[a-z]?(?![A-Za-z])|[IVX]{1,6}(?![A-Za-z])"
+BUILTIN_EN_KO = ((re.compile(r"\b(?i:Figure|Fig\.)\s*(" + NUM + ")"), "그림 {0}"),
+                 (re.compile(r"\b(?i:Table)\s*(" + NUM + ")"), "표 {0}"),
+                 (re.compile(r"\b(?i:Equation|Eq\.)\s*\(?(" + NUM + r")\)?"), "식 {0}"))
+BUILTIN_KO_EN = ((re.compile(r"그림\s*(" + NUM + ")"), "Figure {0}"),
+                 (re.compile(r"(?<![가-힣])표\s*(" + NUM + ")"), "Table {0}"),
+                 (re.compile(r"(?<![가-힣])식\s*\(?(" + NUM + r")\)?"), "Eq. {0}"))
+
+# 261204-47(SOT §11.1 '캡션 머리', 사용자 지시 '그림 6. ㅇㅇㅇ, 표9. ㅇㅇㅇ'): 줄 첫머리 라벨 + 번호는 번역 전에 뗀다
+_CAP_SEP = r"(\s*[.:：—–\-]\s*|\s+|\s*$)"
+_CAP_EN = re.compile(r"^\s*((?i:Figures?|Figs?\.|Table|Photo|Chart))\s*(" + NUM + ")" + _CAP_SEP + r"(.*)$", re.S)
+_CAP_KO = re.compile(r"^\s*(그림|표|사진|도표)\s*(" + NUM + ")" + _CAP_SEP + r"(.*)$", re.S)
+_CAP_EN_KO = {"figure": "그림", "figures": "그림", "fig.": "그림", "figs.": "그림", "table": "표", "photo": "사진", "chart": "도표"}
+_CAP_KO_EN = {"그림": "Figure", "표": "Table", "사진": "Photo", "도표": "Chart"}
+_KO_PARTICLE = re.compile(r"^(?:에서|에는|에|은|는|이|가|을|를|과|와|의|으로|로|처럼|및)(?![가-힣])")
+
+
+def caption_head(text: str, pair: str):
+    """줄 첫머리 캡션 라벨·번호 → (목표 언어 라벨, 번호, 나머지 제목) / 캡션이 아니면 None.
+    캡션: 번호 뒤 구분 기호(. : — – -)·제목 없음·라벨 대문자(TABLE)·제목 첫 글자 대문자. 'Figure 6 shows …' 는 문장(None)."""
+    s = str(text or "")
+    if pair == "en-ko":
+        m = _CAP_EN.match(s)
+        if not m:
+            return None
+        lab, num, sep, rest = m.group(1), m.group(2), m.group(3), m.group(4).strip()
+        if not (sep.strip() or not rest or (lab.isupper() and len(lab) > 1) or rest[:1].isupper()):
+            return None
+        return _CAP_EN_KO[lab.lower()], num, rest
+    m = _CAP_KO.match(s)
+    if not m:
+        return None
+    lab, num, sep, rest = m.group(1), m.group(2), m.group(3), m.group(4).strip()
+    if not sep.strip() and rest and _KO_PARTICLE.match(rest):
+        return None                                  # '표 3 에서 보듯' — 문장
+    return _CAP_KO_EN[lab], num, rest
 
 
 def is_formula(text: str, pair: str) -> bool:
@@ -500,6 +531,19 @@ class Engine:
                               for c in text.split(" | "))
         if not needs_translation(text, pair):
             return text
+        cap = caption_head(text, pair)
+        if cap is not None:
+            # 261204-47(SOT §11.1 '캡션 머리'): 라벨·번호는 모델에 보내지 않는다 — 'Figure 6.' 을 한 문장으로 떼어
+            #   '그림 6입니다.' 가 나왔고, 'TABLE 9 …' 는 번호가 문장 가운데로 옮겨졌다(사용자 캡처)
+            lab, num, rest = cap
+            head = f"{lab} {num}."
+            if not rest:
+                return head
+            body = self.translate_text(rest, pair, terms) if needs_translation(rest, pair) else rest
+            body = body.strip()
+            if body.endswith(".") and not body.endswith(".."):
+                body = body[:-1].rstrip()                # 제목 끝 마침표 하나는 뺀다('그림 6. 재료 특성 시험')
+            return f"{head} {body}" if body else head
         if is_formula(text, pair):
             return text                                  # 261203-10: 수식 줄은 그대로(SOT §11.1)
         sents = []

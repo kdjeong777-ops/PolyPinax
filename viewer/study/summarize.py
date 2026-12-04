@@ -94,8 +94,13 @@ def translate_captions(key, captions, model=None, auth="api"):
     if not tapi.available() or tapi._need_key_missing(key, auth) \
             or not any((c or "").strip() for c in caps):
         return [""] * len(caps)
-    system = ("다음 그림/표 캡션들을 한국어로 번역하세요. 'Figure/Table N' 같은 번호·라벨은 "
-              "그대로 유지하고 제목만 번역. 입력 순서대로 동일 개수의 항목을 반환하세요.")
+    # 261204-47(PDF 번역·요약 SOT §5.4, 사용자 결정 '같은 꼴로'): 라벨은 한국어, 번호 그대로 뒤에 마침표 하나 — 내장 번역과 같은 꼴
+    system = ("다음 그림/표 캡션들을 한국어로 번역하세요. 첫머리 라벨과 번호는 한국어 라벨 + 번호 + 마침표로 쓰고 "
+              "(Figure/Fig. N → '그림 N.', Table N → '표 N.', Photo N → '사진 N.', Chart N → '도표 N.' — "
+              "번호 3-2·A.1·IV 등은 그대로), 그 뒤 제목만 번역하며 제목 끝 마침표는 붙이지 마세요. "
+              "예: 'Figure 6. Materials characterization testing.' → '그림 6. 재료 특성 시험', "
+              "'TABLE 9 Coarse aggregate properties' → '표 9. 굵은골재 속성'. "
+              "입력 순서대로 동일 개수의 항목을 반환하세요.")
     schema = {"type": "object", "properties": {
         "items": {"type": "array", "items": {"type": "string"}}},
         "required": ["items"], "additionalProperties": False}

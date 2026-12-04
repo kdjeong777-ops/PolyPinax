@@ -8,7 +8,7 @@ from typing import Any, Optional
 from PyQt6.QtCore import QStandardPaths
 
 
-CURRENT_SCHEMA = 17
+CURRENT_SCHEMA = 18
 
 # 260611-91: 배포용 기본값 프로파일 — '설정/스타일'만 담고 개인·머신 항목은 제외.
 #   설정 키(이 항목들만 기본값에 포함/초기화 대상):
@@ -446,6 +446,30 @@ def _migrate_v16_to_v17(d: dict) -> dict:
     return d
 
 
+# 261204-26(입력 SOT §3.2.6, 사용자 결정 'Word 처럼'): 파일 열기 Ctrl+O ↔ 폴더 열기 Ctrl+Shift+O 맞바꿈, 새 키 둘
+SWAP_V18 = {"open_folder": ("Ctrl+O", "Ctrl+Shift+O"), "open_file": ("Ctrl+Shift+O", "Ctrl+O")}
+NEW_KEYS_V18 = {"close_file": "Ctrl+W", "help": "F1"}
+
+
+def _migrate_v17_to_v18(d: dict) -> dict:
+    """261204-26(마스터 §8.2, 입력 SOT §3.2.6): ① 열기 키 맞바꿈 — v15 처럼 값이 **정확히 옛 기본값**인 id 만 새 기본값으로,
+    새 키가 맞바꾸지 않는 다른 id 에 사용자가 둔 키와 같으면 그 id 는 그대로. ② 새 id 는 사용자가 다른 id 에 그 키를 줬으면 비운다
+    (v13·v14·v17 규칙 — 사용자 키를 빼앗지 않는다). idempotent."""
+    sc = (d.get("preferences") or {}).get("shortcuts")
+    if isinstance(sc, dict):
+        move = {sid: new for sid, (old, new) in SWAP_V18.items() if _key_norm(sc.get(sid)) == _key_norm(old)}
+        kept = {_key_norm(v) for k, v in sc.items() if k not in move and k not in NEW_KEYS_V18 and v}
+        for sid, new in move.items():
+            if _key_norm(new) not in kept:
+                sc[sid] = new
+        used = {_key_norm(v) for k, v in sc.items() if k not in NEW_KEYS_V18 and v}
+        for sid, key in NEW_KEYS_V18.items():
+            if sid not in sc and _key_norm(key) in used:
+                sc[sid] = ""
+    d["schema_version"] = 18
+    return d
+
+
 def _migrate(d: dict) -> dict:
     v = d.get("schema_version", 1)
     if v < 2:
@@ -480,6 +504,8 @@ def _migrate(d: dict) -> dict:
         d = _migrate_v15_to_v16(d)
     if v < 17:
         d = _migrate_v16_to_v17(d)
+    if v < 18:
+        d = _migrate_v17_to_v18(d)
     return d
 
 

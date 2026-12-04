@@ -111,14 +111,16 @@ git add -A; git commit -m "fix: ..."; git push      # 소스 갱신(설정/스�
 | 단축키 | 동작 |
 |--------|------|
 | Ctrl+N | 새 창 |
-| Ctrl+O | 폴더 열기 |
+| Ctrl+O / Ctrl+Shift+O | 파일 열기 / 폴더 열기 |
+| Ctrl+W | 파일 닫기 (지금 본문 — 저장 안 한 편집이 있으면 닫지 않음) |
 | Ctrl+R | 새로고침 (책갈피창) |
 | Ctrl+S | 저장 |
 | F12 | 다른 이름으로 저장 |
 | Ctrl+Shift+C | 경로 복사 |
 | Ctrl+Shift+N / Alt+Shift+R | 새 폴더 / 파일 탐색기 열기 |
 | Alt+Enter | 문서 정보·사진 정보 |
-| Ctrl+B / Ctrl+K / Ctrl+D | 책갈피 추가 / 하이퍼링크 / 즐겨찾기에 추가 |
+| Ctrl+B (또는 Ctrl+Shift+F5) / Ctrl+K / Ctrl+D | 책갈피 추가 / 하이퍼링크 / 즐겨찾기에 추가 |
+| Ctrl+A | 본문 지금 쪽 글 전체 선택 (그 뒤 Ctrl+C) |
 | Ctrl+Shift+X / Ctrl+Enter | 크롭 / 새 페이지 넣기 |
 | Ctrl+Alt+O | OCR 로 읽기 |
 | Ctrl+Alt+H | 하이라이트 (텍스트 창·본문에서 고른 글, 다시 누르면 지움) |
@@ -136,4 +138,5 @@ git add -A; git commit -m "fix: ..."; git push      # 소스 갱신(설정/스�
 | Ctrl+Alt+C | 스크린샷 클립보드로 복사 |
 | F5 | 발표 보기(전체화면) |
 | S / D (발표 중) | 상하 2분할 보기 / 좌우 2쪽 보기 토글 |
+| F1 | 도움말(사용법) |
 | Ctrl+Q | 종료 |

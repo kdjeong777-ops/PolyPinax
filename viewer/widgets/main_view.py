@@ -2327,6 +2327,9 @@ class MainView(QWidget):
         _sc_copy = QShortcut(QKeySequence.StandardKey.Copy, self.view,
                              activated=self.copy_selection)            # 260617-2 Ctrl+C
         _sc_copy.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        # 261204-26(입력 SOT §3 표·§3.2.6, Word Ctrl+A): 본문 Ctrl+A = 지금 쪽 글 전체 선택(그 뒤 Ctrl+C)
+        _sc_all = QShortcut(QKeySequence.StandardKey.SelectAll, self.view, activated=self.select_all_text)
+        _sc_all.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.view.viewActivated.connect(self.activated.emit)
         # 260912-7(입력 SOT §2.6, 사용자 지시): 본문을 고르면 텍스트 창이 걸어 둔
         #   강조는 역할을 다했다 — 그것만 지운다.
@@ -2879,6 +2882,18 @@ class MainView(QWidget):
                 out += "\n" + w[4]
             last = key
         self._sel_text = out
+
+    def select_all_text(self) -> bool:
+        """261204-26: 지금 쪽 글 전체를 끌어 고른 것처럼 고른다(같은 `_sel_update` 길 — 파란 상자·`_sel_text`). 글이 없으면 False."""
+        if not self._page_words:
+            self._load_page_words()
+        ws = self._page_words
+        if not ws:
+            return False
+        a, z = ws[0], ws[-1]
+        self._sel_start = ((a[0] + a[2]) / 2.0, (a[1] + a[3]) / 2.0)
+        self._sel_update((z[0] + z[2]) / 2.0, (z[1] + z[3]) / 2.0)
+        return bool(self._sel_text)
 
     def _sel_end(self):
         pass                                 # 선택은 드래그 중 실시간 갱신됨

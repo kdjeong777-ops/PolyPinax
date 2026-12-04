@@ -2319,8 +2319,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._sc_defs = OrderedDict([
             # 261021-5(입력 SOT §3.2, 사용자 지시): 크롬식 — 새 창·새로고침·저장·확대/축소/기본 크기
             ("new_window",    (tr("새 창"), "Ctrl+N", tr("파일"))),
-            ("open_folder",   (tr("폴더 열기"), "Ctrl+O", tr("파일"))),
-            ("open_file",     (tr("파일 열기"), "Ctrl+Shift+O", tr("파일"))),
+            # 261204-26(입력 SOT §3.2.6, 사용자 결정 'Word 처럼 맞바꾼다'): Ctrl+O = 파일 열기, Ctrl+Shift+O = 폴더 열기(종전 반대, 설정 판 18 이 옮김)
+            ("open_folder",   (tr("폴더 열기"), "Ctrl+Shift+O", tr("파일"))),
+            ("open_file",     (tr("파일 열기"), "Ctrl+O", tr("파일"))),
+            ("close_file",    (tr("파일 닫기"), "Ctrl+W", tr("파일"))),          # 261204-26: Word Ctrl+W
             ("refresh",       (tr("새로고침"), "Ctrl+R", tr("파일"))),
             ("save",          (tr("저장"), "Ctrl+S", tr("파일"))),
             # 261107-4(입력 SOT §3.2.3, 사용자 지시·결정): 흔한 프로그램 관례 키 — 대상은 포커스(`viewer/key_actions.py`)
@@ -2385,6 +2387,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             ("draw_pan",      (tr("손바닥(끌어서 화면 이동)"), "Ctrl+H", tr("보기"))),   # 261107-36 · 261112-6(입력 SOT §4.1): 두 모드 모두
             ("edit_undo",     (tr("되돌리기"), "Ctrl+Z", tr("편집모드"))),
             ("edit_redo",     (tr("다시실행"), "Ctrl+Y", tr("편집모드"))),
+            ("help",          (tr("도움말(사용법)"), "F1", tr("기타"))),        # 261204-26: Word F1 — 검색 칸 안 F1 은 칸이 먼저
             ("quit",          (tr("종료"), "Ctrl+Q", tr("기타"))),
         ])
         from viewer import key_actions as _ka                # 261107-4(입력 SOT §3.2.3)
@@ -2406,6 +2409,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "present": ("action", self.act_present),
             "search_focus": ("func", self._focus_search),
             "goto_page": ("func", self._goto_page_focus),
+            "close_file": ("func", self._close_active_file),       # 261204-26
+            "help": ("func", self._show_usage),
             "next_match": ("func", self._global_next_match),
             "prev_match": ("func", self._global_prev_match),
             "option_menu": ("action", self._sc_act_option_menu),
@@ -2462,18 +2467,50 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._refresh_hl_key_hint()          # 261204-9
 
     # 261021-5(입력 SOT §3.2): 기본 Ctrl++ 는 Shift 없이 누른 Ctrl+= 도 받는다(크롬과 같이) — 사용자가 바꾼 키에는 붙이지 않는다
-    _SC_ALT_KEYS = {"zoom_in": ("Ctrl++", "Ctrl+=")}
+    # 261204-26(입력 SOT §3.2.6): 책갈피 추가 Ctrl+B 에 Word 의 Ctrl+Shift+F5 도 — 기본 키일 때만, 다른 id 가 그 키를 쓰면 붙이지 않는다
+    _SC_ALT_KEYS = {"zoom_in": ("Ctrl++", "Ctrl+="), "add_bookmark": ("Ctrl+B", "Ctrl+Shift+F5")}
 
     def _sc_with_alt(self, sid, seq) -> list:
         ks = QKeySequence(seq)
         alt = self._SC_ALT_KEYS.get(sid)
-        if alt and not ks.isEmpty() and ks == QKeySequence(alt[0]):
+        if alt and not ks.isEmpty() and ks == QKeySequence(alt[0]) and not self._sc_key_taken(sid, alt[1]):
             return [ks, QKeySequence(alt[1])]
         # 261107-4(입력 SOT §3.2.3): Qt 의 'Enter' 는 숫자판 키 — 본 키(Return)도 같이 듣는다(표기는 Enter 그대로)
         txt = ks.toString()
         if txt.endswith("+Enter") or txt == "Enter":
             return [ks, QKeySequence(txt[:-len("Enter")] + "Return")]
         return [ks]
+
+    def _sc_key_taken(self, sid, key) -> bool:
+        """261204-26: 다른 id 의 지금 키가 `key` 인가 — 두 번째 키를 붙여 같은 누름에 단축키 둘(둘 다 먹통)이 걸리지 않게."""
+        ov = ((getattr(self, "_prefs", None) or {}).get("shortcuts", {}) or {})
+        want = QKeySequence(key)
+        for other, meta in getattr(self, "_sc_defs", {}).items():
+            if other != sid and QKeySequence(ov.get(other, meta[1])) == want:
+                return True
+        return False
+
+    def _close_active_file(self) -> bool:
+        """261204-26(입력 SOT §3.2.6, Word Ctrl+W): 활성 본문 창의 파일을 닫는다 — 창·폴더·책갈피창 목록은 남는다.
+        편집 모드에 **저장 안 한 변경**이 있으면 닫지 않고 알린다(종료 때 묻는 것과 같은 판정 `_edit_unsaved`). 빈 본문이면 아무 일 없음(False)."""
+        mv = self.main_view
+        if mv is None or (getattr(mv, "_doc", None) is None and not getattr(mv, "_is_image", False)):
+            return False
+        if self._edit_unsaved():
+            self.status.showMessage(tr("저장하지 않은 편집이 있어 파일을 닫지 않습니다 — [저장] 하거나 취소한 뒤 닫으세요."), 6000)
+            return False
+        f = mv.current_file()
+        mv.close_document()
+        try:
+            th = getattr(self.page_thumbs, "_doc", None)
+            if f is not None and th is not None and str(getattr(th, "path", "")) == str(f):
+                self.page_thumbs.clear_document()
+        except Exception:
+            pass
+        if self._active_pane == 0:
+            self._current_main = None
+        self.status.showMessage(tr("파일을 닫았습니다: {name}").format(name=Path(str(f)).name if f else ""), 4000)
+        return True
 
     def _sc_rename_item(self):
         """261019-1(사용자 지시): 이름 변경 단축키(기본 F2) — **포커스가 책갈피창 목록에 있을 때만**,
@@ -12948,6 +12985,21 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         except Exception:
             pass
         super().changeEvent(event)
+
+    def _edit_unsaved(self) -> bool:
+        """261204-26: 편집 모드에 저장 안 한 변경(쪽·꾸밈·책갈피·문서 정보·서식)이 있나 — `_confirm_close_edit` 와 같은 판정."""
+        try:
+            if not self.bookmark_tree.is_edit_mode():
+                return False
+        except Exception:
+            return False
+        try:
+            bm_dirty = bool(self.bookmark_tree._dirty)
+        except Exception:
+            bm_dirty = False
+        from viewer import doc_meta as _dm
+        from viewer import form_fill as _ff
+        return bool(self._edit_dirty) or bm_dirty or _dm.has_pending() or _ff.has_pending()
 
     def _confirm_close_edit(self) -> bool:
         """편집모드 + 미저장 변경이 있으면 저장/저장 안 함/취소를 묻는다.

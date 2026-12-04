@@ -3,10 +3,10 @@
 
 <h3>1. Getting started</h3>
 <ul>
-  <li><b>File → Open Folder</b> (Ctrl+O) — choose a folder that contains PDFs.
+  <li><b>File → Open Folder</b> (Ctrl+Shift+O) — choose a folder that contains PDFs.
     If the folder has a <code>bookmarks.json</code>, it is shown as a bookmark tree; otherwise
     all PDFs are listed in a flat tree.</li>
-  <li><b>File → Open File</b> (Ctrl+Shift+O) — open a single PDF.
+  <li><b>File → Open File</b> (Ctrl+O) — open a single PDF.
     <b>Favorites → Recent Folders / Recent Files</b> reopen what you opened before.</li>
   <li>You can also <b>drag and drop</b> a PDF file or folder onto the window.</li>
   <li>If you open <b>several PDFs at once</b> from File Explorer they gather in one window; files opened later open in a <b>new window</b>.</li>
@@ -333,7 +333,8 @@
 <table border="1" cellpadding="4" cellspacing="0">
 <tr><th>Shortcut</th><th>Action</th></tr>
 <tr><td>Ctrl+N</td><td>New window (one more PolyPinax)</td></tr>
-<tr><td>Ctrl+O / Ctrl+Shift+O</td><td>Open folder / open file</td></tr>
+<tr><td>Ctrl+O / Ctrl+Shift+O</td><td>Open file / open folder</td></tr>
+<tr><td>Ctrl+W</td><td>Close file (current page view — not while there are unsaved edits)</td></tr>
 <tr><td>Ctrl+R</td><td>Refresh (🔄 of the bookmark pane that has focus)</td></tr>
 <tr><td>Ctrl+S</td><td>Save (same as 💾 in the bookmark pane)</td></tr>
 <tr><td>F12</td><td>Save As</td></tr>
@@ -363,7 +364,8 @@
 <tr><td>Ctrl+] / Ctrl+[</td><td>Rotate 90° right / left — a photo is rotated in the view only (the original is unchanged; right-click 'Save ▸ Save' (save orientation) writes it to a JPEG), a PDF rotates the current page (Save puts it into the PDF)</td></tr>
 <tr><td>Ctrl+Shift+X</td><td>Crop (photo crop for a photo)</td></tr>
 <tr><td>Ctrl+Enter</td><td>Insert a new page (below the current page, edit mode)</td></tr>
-<tr><td>Ctrl+B / Ctrl+K</td><td>Add bookmark / add hyperlink (current page)</td></tr>
+<tr><td>Ctrl+B (or Ctrl+Shift+F5) / Ctrl+K</td><td>Add bookmark / add hyperlink (current page)</td></tr>
+<tr><td>Ctrl+A</td><td>Select all text on the current page (then Ctrl+C)</td></tr>
 <tr><td>Ctrl+Alt+O</td><td>OCR reading</td></tr>
 <tr><td>Ctrl+Alt+H</td><td>Highlight (selected text in the text pane or page; removes it if already highlighted)</td></tr>
 <tr><td>Ctrl+Shift+S</td><td>Screen capture</td></tr>
@@ -376,6 +378,7 @@
 <tr><td>Ctrl+Shift+Backspace</td><td>Clear lines on the current page</td></tr>
 <tr><td>Ctrl+Z / Ctrl+Y</td><td>Undo / redo edits (everything done in edit mode)</td></tr>
 <tr><td>Ctrl+R / Ctrl+Shift+R</td><td>Record/resume / stop (during a presentation; change them in Settings)</td></tr>
+<tr><td>F1</td><td>Help (this usage window — inside the search box, search help)</td></tr>
 <tr><td>Ctrl+Q</td><td>Exit (File tab 'Exit')</td></tr>
 </table>
 <p><small>You can change any shortcut in <b>Tools → Settings (Ctrl+,) → Advanced › Keyboard Shortcuts</b>, and

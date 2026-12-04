@@ -20925,3 +20925,15 @@ msgstr "Search within results: there were no current results, so everything was 
 
 #~ msgid "구성요소 설치 (녹화·OCR)"
 #~ msgstr "Install Components (recording · OCR)"
+
+#: viewer/photo_controller.py viewer/widgets/bookmark_tree.py
+msgid "즐겨찾기에 추가"
+msgstr "Add to Favorites"
+
+#: viewer/photo_controller.py
+msgid "한 장을 고르면 즐겨찾기에 추가합니다."
+msgstr "Select one photo to add it to Favorites."
+
+#: viewer/widgets/bookmark_tree.py
+msgid "이 폴더를 즐겨찾기(등록 폴더)에 추가합니다."
+msgstr "Adds this folder to Favorites (Saved Folders)."

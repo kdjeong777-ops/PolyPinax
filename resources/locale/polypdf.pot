@@ -18891,3 +18891,15 @@ msgstr ""
 #, python-brace-format
 msgid "결과 내 검색: 지금 결과가 없어 전체에서 찾았습니다 — {n}개 페이지"
 msgstr ""
+
+#: viewer/photo_controller.py viewer/widgets/bookmark_tree.py
+msgid "즐겨찾기에 추가"
+msgstr ""
+
+#: viewer/photo_controller.py
+msgid "한 장을 고르면 즐겨찾기에 추가합니다."
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
+msgid "이 폴더를 즐겨찾기(등록 폴더)에 추가합니다."
+msgstr ""

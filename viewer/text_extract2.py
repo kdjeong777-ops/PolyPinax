@@ -2304,14 +2304,20 @@ def _tables(pdf_path, page_index: int, *, cached_only: bool = False, plumber=Non
 
 REGRID_MIN_LINES = 3    # 한 행의 글 든 칸이 모두 이 줄 수 이상으로 같으면 행 선 없는 표(SOT §3.0 규칙 12, 261204-50)
 REGRID_GAP = 0.8        # 낱말 사이가 글자 높이의 이 배 안이면 한 칸 글 덩어리
+REGRID_ROW_SHARE = 0.5  # 같은 줄 수로 몰린 행이 표 글자의 이 몫 이상일 때만(규칙 12 — 줄바꿈 칸이 우연히 같은 여러 행 표 제외)
 _RGCACHE: dict = {}
 
 
 def _rowless(rows) -> bool:
-    """행 선 없는 표 — 한 행의 글 든 칸(둘 이상)이 모두 같은 줄 수(`REGRID_MIN_LINES` 이상)를 가진다."""
+    """행 선 없는 표 — 한 행의 글 든 칸(둘 이상)이 모두 같은 줄 수(`REGRID_MIN_LINES` 이상)를 가지고,
+    그 행이 표 글자의 `REGRID_ROW_SHARE` 이상이다(몸이 한 행에 몰림). 줄바꿈된 칸이 우연히 줄 수가 같은
+    여러 행 표(행마다 비슷한 몫)는 아니다 — 표본 6행 × 3열 문제·원인·대책 표가 48행으로 갈리던 것."""
+    def n(cells):
+        return sum(len("".join(str(c).split())) for c in cells if c is not None)
+    total = sum(n(r or []) for r in rows or []) or 1
     for r in rows or []:
         ks = [len(str(c).strip().split("\n")) for c in (r or []) if c is not None and str(c).strip()]
-        if len(ks) >= 2 and len(set(ks)) == 1 and ks[0] >= REGRID_MIN_LINES:
+        if len(ks) >= 2 and len(set(ks)) == 1 and ks[0] >= REGRID_MIN_LINES and n(r) >= REGRID_ROW_SHARE * total:
             return True
     return False
 

@@ -4,6 +4,8 @@
 사용자 지시 '고쳐' — 6행 표가 `[표 2열 × 2행]`. 검사가 만든 PDF:
   ① 학술지 꼴 표 — 바깥 틀·첫 칸 뒤 세로선·머리줄 아래 선만(행 사이·다른 칸 사이 선 없음), 머리 5칸 + 몸 6행, 끝 칸 값에 위첨자 `a`
   ② 선이 다 있는 3열 × 3행 표(칸 하나는 글이 두 줄로 줄바꿈) — 건드리지 않는다
+  ③ 선이 다 있고 행마다 칸이 모두 세 줄로 줄바꿈된 3열 × 3행 표 — 줄 수만 보면 ① 과 같지만 행마다 몫이 비슷해 건드리지 않는다
+     (`REGRID_ROW_SHARE`, 표본 훑기에서 6행 표가 48행으로 갈리던 것 — 그 조건 전 코드로 실패)
   준비  pdfplumber(`_tables_raw`)가 ① 을 몸 한 행에 여섯 줄을 몰아 넣는다(아니면 이 검사는 아무것도 보지 않는다)
   A  `_tables` — ① 은 5열 × 7행, 칸 글이 제자리(위첨자는 같은 행 끝 칸), ② 는 pdfplumber 결과 그대로
   B  텍스트 창 '표·그림 생략' — ① 은 `[표 5열 × 7행]`
@@ -66,6 +68,17 @@ def make(path):
     for r, y in enumerate((344, 366)):
         p.insert_text((126, y), "item %d" % (r + 2), fontsize=FS)
     p.insert_text((120, 290), "TABLE 2 Ruled table", fontsize=FS)
+    # ③ 선이 다 있고 행마다 칸이 모두 세 줄로 줄바꿈된 3열 × 3행 표(문제·원인·대책 꼴) — 줄 수가 같아도 행마다 몫이 비슷
+    xs, ys = (120, 250, 370, 490), (430, 470, 510, 550)
+    for y in ys:
+        p.draw_line((xs[0], y), (xs[-1], y), color=(0, 0, 0), width=0.7)
+    for x in xs:
+        p.draw_line((x, ys[0]), (x, ys[-1]), color=(0, 0, 0), width=0.7)
+    for r, y in enumerate(ys[:-1]):
+        for c, x in enumerate(xs[:-1]):
+            for k in range(3):
+                p.insert_text((x + 6, y + 11 + 11 * k), "c%d%d line %d" % (r, c, k), fontsize=FS)
+    p.insert_text((120, 420), "TABLE 3 Wrapped cells", fontsize=FS)
     d.save(path)
     d.close()
 
@@ -76,13 +89,17 @@ make(pdf)
 
 raw = tx._real_tables(tx._tables_raw(pdf, 0))
 one = [rows for bb, rows in raw if bb[1] < 200]
-two = [rows for bb, rows in raw if bb[1] > 250]
+two = [rows for bb, rows in raw if 250 < bb[1] < 400]
+three = [rows for bb, rows in raw if bb[1] > 400]
+chk(three and len(three[0]) == 3 and all(len(str(c).split("\n")) == 3 for r in three[0] for c in r),
+    "준비 — ③ 은 행마다 칸이 모두 세 줄(줄 수만 보면 행 선 없는 표와 같다)", str(three[:1])[:200])
 chk(one and any(len(str(c or "").split("\n")) >= 6 for r in one[0] for c in r),
     "준비 — pdfplumber 가 행 선 없는 표의 몸을 한 행에 몰아 넣는다", str(one[:1]))
 
 got = tx._tables(pdf, 0)
 g1 = [rows for bb, rows in got if bb[1] < 200]
-g2 = [rows for bb, rows in got if bb[1] > 250]
+g2 = [rows for bb, rows in got if 250 < bb[1] < 400]
+g3 = [rows for bb, rows in got if bb[1] > 400]
 shape = (len(g1[0]), max(len(r) for r in g1[0])) if g1 else None
 chk(shape == (7, 5), "A 행 선 없는 표 — 5열 × 7행", str(shape))
 if g1 and shape == (7, 5):
@@ -92,6 +109,7 @@ if g1 and shape == (7, 5):
         want[i][-1] += " a"
     chk(g1[0][1:] == want, "A 몸 칸이 제자리(위첨자는 같은 행 끝 칸)", str(g1[0][1:3]))
 chk(two and g2 and g2[0] == two[0], "A 선이 다 있는 표는 그대로", str(g2[:1]))
+chk(three and g3 and g3[0] == three[0], "A 줄바꿈 칸이 행마다 같은 줄 수인 여러 행 표도 그대로(REGRID_ROW_SHARE)", str(g3[:1])[:200])
 
 doc = fitz.open(pdf)
 texts = [r.get("text") or "" for r in tx.page_lines(doc, pdf, 0, tables="omit_all", join_lines=True)]

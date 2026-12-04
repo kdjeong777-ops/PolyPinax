@@ -1715,6 +1715,17 @@ def close_cache() -> None:
         _PLUMB_PENDING.append(pdf)
 
 
+def _flush_doc_cache(pdf) -> None:
+    """pdfminer 문서가 읽은 개체 캐시를 비운다(SOT §3 규칙 10, 261204-7) — 공유 핸들은 그림 스트림을 바이트째 문서를 닫을 때까지
+    쥐어, 그림 많은 파일을 넘겨 볼수록 늘었다. 다음 쪽은 필요한 개체만 다시 읽는다. `_PLUMB_USE` 를 쥔 스레드가 부른다."""
+    d = getattr(pdf, "doc", None)
+    for name in ("_cached_objs", "_parsed_objs"):
+        try:
+            getattr(d, name).clear()
+        except Exception:
+            pass
+
+
 def _close_pending() -> None:
     """`_PLUMB_USE` 를 쥔 스레드가 부른다 — 읽는 동안 미뤄 둔 닫기."""
     while _PLUMB_PENDING:
@@ -1783,6 +1794,7 @@ def _tables_raw(pdf_path, page_index: int, *, cached_only: bool = False, plumber
                 except Exception:
                     pass
             if plumber is None:
+                _flush_doc_cache(pdf)           # 261204-7(SOT §3 규칙 10): 공유 핸들 — _PLUMB_USE 안에서
                 _close_pending()
     except Exception:
         out = []

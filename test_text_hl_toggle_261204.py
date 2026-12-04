@@ -185,7 +185,7 @@ try:
         return n
 
     # ── A 그림 단추 ──
-    names = ["btn_ocr", "btn_hl", "btn_bm", "btn_apply", "btn_tr", "btn_word"]
+    names = ["btn_hl", "btn_bm", "btn_apply", "btn_tr", "btn_ocr", "btn_word"]   # 261205-2: 재OCR 은 Word 저장 바로 왼쪽
     btns = [getattr(tp, n, None) for n in names]
     chk(all(b is not None for b in btns), "A 여섯 단추가 있다", str([n for n, b in zip(names, btns) if b is None]))
     if all(b is not None for b in btns):
@@ -198,7 +198,7 @@ try:
             str([(b.toolTip(), b.accessibleName()) for b in btns]))
         xs = [b.mapTo(tp, QPoint(0, 0)).x() for b in btns]
         ys = {b.mapTo(tp, QPoint(0, 0)).y() for b in btns}
-        chk(xs == sorted(xs) and len(ys) == 1, "A 차례 재OCR·하이라이트·책갈피로·PDF 내부 저장·번역·Word 저장(한 줄)", str((xs, ys)))
+        chk(xs == sorted(xs) and len(ys) == 1, "A 차례 하이라이트·책갈피로·PDF 내부 저장·번역·재OCR·Word 저장(한 줄)", str((xs, ys)))
         chk(tp.btn_hl.isCheckable(), "A 하이라이트 단추는 눌림 표시가 된다(checkable)")
     chk(not hasattr(tp, "btn_style_apply") and not hasattr(tp, "btn_hl_clear"), "A [스타일 적용]·[칠 지우기] 가 없다")
 

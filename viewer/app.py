@@ -4228,6 +4228,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             pass
         # 261204-6(SOT §6.1): 하이라이트는 본문 획 하나 — 지우기도 획으로, 획이 바뀌면 원문 칸·번역창을 다시 칠한다
         tp.highlightCut.connect(lambda pg, rs: self._hl_cut(pg, rs))       # 261204-9: 우클릭 '하이라이트 지우기' — 잘라내기
+        tp.highlightClearPage.connect(lambda pg: self._hl_clear_page(pg))   # 261205-2: '이 쪽 하이라이트 모두 지우기'
         for _mv in self._mv:
             _mv.strokesChanged.connect(self._sync_text_hl_soon)
         tp.ocrRequested.connect(self._on_text_need_ocr)
@@ -4720,12 +4721,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return
         mv, pw, ph = got
         try:
-            # 260912-7 보충 지시: **색상버튼이 골라져 있으면 그 색**, 안 골라져
-            #   있으면 선 1. `_active_pen()` 이 정확히 그 규칙이라 그대로 쓴다 —
-            #   여기서 같은 판단을 다시 만들면 둘이 어긋난다(입력 SOT §2.7).
-            pen = mv._active_pen()
-            st = self._text_hl_stroke(rects, pw, ph, pen.get("color", "#ff3030"),
-                                      pen.get("width", 3), pen.get("alpha", 100))
+            # 261205-2(입력 SOT §2.7 '색', 사용자 지시 '본뷰어도 노란색으로'·결정 '항상 노랑'): 펜·색상버튼과 상관없이 노랑 —
+            #   종전(260912-7)에는 `_active_pen()` 색(고른 색상버튼, 없으면 선 1 빨강)이라 본문 칠이 분홍·빨강이었다
+            from viewer.widgets.text_panel import HL_STROKE
+            st = self._text_hl_stroke(rects, pw, ph, HL_STROKE)
             if st is None:
                 return
             mv._page_strokes.append(st)
@@ -4789,6 +4788,29 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if tp is not None:
             tp.info.setText(tr("하이라이트를 지웠습니다."))
         return touched
+
+    def _hl_clear_page(self, page, mv=None) -> int:
+        """261205-2(텍스트 창 SOT §6.1 '이 쪽 하이라이트 모두 지우기'): 그 쪽의 PolyPDF 글줄 하이라이트 획(`hl`+`txt`)을 모두 없앤다 —
+        원문 칸·번역창·본문 우클릭이 모두 이 함수. 다른 프로그램 Highlight 주석·편집 모드 형광펜(글줄 아님)은 그대로.
+        '잘라내기' 와 같은 편집 기록(`_save_page_strokes` — 되돌리기 한 번), PDF 에는 💾 [저장] 때만. 돌려줌: 지운 획 수."""
+        got = self._hl_view_for(page, mv)
+        if got is None:
+            return 0
+        mv = got[0]
+        keep = [st for st in mv._page_strokes if not (st.get("hl") and st.get("txt"))]
+        n = len(mv._page_strokes) - len(keep)
+        if not n:
+            return 0
+        mv._page_strokes[:] = keep
+        mv._stroke_selected = -1
+        mv._save_page_strokes()
+        mv._draw_overlay.update()
+        msg = tr("이 쪽 하이라이트를 모두 지웠습니다.")
+        tp = getattr(self, "text_panel", None)
+        if tp is not None:
+            tp.info.setText(msg)
+        self.status.showMessage(msg, 3000)
+        return n
 
     def _sync_text_hl_soon(self) -> None:
         """본문 획이 바뀌었다 — 이벤트 한 바퀴 뒤 한 번(잇단 신호를 모은다)."""
@@ -7471,6 +7493,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if not staged and getattr(self.main_view, "_sel_text", "") and self.main_view.selection_line_rects():
             add("hl_toggle", self._kt(tr("하이라이트"), "text_highlight"))
             add("hl_cut", tr("하이라이트 지우기"))
+        # 261205-2(텍스트 창 SOT §6.1): 이 쪽에 PolyPDF 하이라이트가 있으면 블록 선택과 상관없이 — 텍스트 창 우클릭과 같은 함수
+        if (not staged and self.main_view is not None and self.main_view.current_page() == pidx
+                and any(st.get("hl") and st.get("txt") for st in self.main_view._page_strokes)):
+            add("hl_page_clear", tr("이 쪽 하이라이트 모두 지우기"))
         deco_at = None
         if edit:
             # 붙여넣기 — 마지막에 복사한 것(시스템 클립보드 기준): 개체면 누른 자리에 개체, 아니면 복사한 쪽을 지금 쪽 아래에
@@ -7548,6 +7574,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             mv.copy_selection()
         elif key in ("hl_toggle", "hl_cut"):
             self._main_sel_highlight(cut=(key == "hl_cut"))
+        elif key == "hl_page_clear":
+            self._hl_clear_page(pidx, mv=mv)                # 261205-2
         elif key == "sel_text":
             self._cancel_draw_tools()          # 260907-3: 끄지 않으면 드래그가 선이 된다
             mv.arm_text_selection()

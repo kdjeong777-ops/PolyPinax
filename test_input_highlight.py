@@ -150,19 +150,17 @@ try:
     pens = getattr(m, "_draw_pens", None) or MV_DEFAULT_PENS
     chk(m._pen_idx is None, "③ 지금은 색상버튼을 고르지 않은 상태다",
         str(m._pen_idx))
-    chk(st.get("color") == pens[0].get("color"),
-        "③ 색상버튼을 안 골랐으면 **선 1** 색",
-        "%s != %s" % (st.get("color"), pens[0].get("color")))
-
-    #   보충 지시(260912-7): 골랐으면 **그 색**을 쓴다
+    # 261205-2(입력 SOT §2.7 '색', 사용자 결정 '항상 노랑'): 펜·색상버튼과 상관없이 노랑 — 종전(260912-7) 고른 색·선 1 은 폐기
+    from viewer.widgets.text_panel import HL_STROKE
+    chk(st.get("color") == HL_STROKE == "#ffd400",
+        "③ 색상버튼을 안 골랐어도 **노랑**(선 1 색이 아니다)",
+        "%s != %s" % (st.get("color"), HL_STROKE))
     m._pen_idx = 2
     mw._on_text_highlight_mark(0, [(40.0, 90.0, 300.0, 104.0)])
     st2 = m._page_strokes[-1]
-    chk(st2.get("color") == pens[2].get("color"),
-        "③ 색상버튼을 골랐으면 **그 색**을 쓴다",
+    chk(st2.get("color") == HL_STROKE,
+        "③ 색상버튼을 골랐어도 **노랑**(그 색이 아니다)",
         "%s != %s" % (st2.get("color"), pens[2].get("color")))
-    chk(st2.get("color") != pens[0].get("color"),
-        "③ 그때는 선 1 색이 아니다")
     m._pen_idx = None
     chk(all(0.0 <= b[0] <= 1.0 and 0.0 <= b[2] <= 1.0 for b in mv.hl_bands(st)),
         "③ 정규화 좌표로 저장한다", str(mv.hl_bands(st)))

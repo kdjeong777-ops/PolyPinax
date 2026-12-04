@@ -26,6 +26,7 @@ DEFAULT_STYLES = {
              "spacing_pt": 0.0, "line_spacing": 1.2},
 }
 HL_COLOR = "#ffe680"
+HL_STROKE = "#ffd400"    # 261205-2(입력 SOT §2.7 '색', 사용자 결정 '항상 노랑'): 본문 글줄 하이라이트 획 — 펜·색상버튼과 상관없이
 HL_TEXT = "#1a1a1a"      # 261203-23(SOT §6, 디자인 SOT §2.6): 칠한 글자는 테마와 상관없이 어둡게 — 다크 글자 #e6e6e6 은 노랑 위에서 1.00:1
 STYLE_EDIT = "__edit__"  # 261204-31(SOT §3.4): 스타일 칸 끝 '스타일 수정' 항목 — 스타일이 아니다
 
@@ -181,6 +182,7 @@ class TextPanel(QWidget):
     #   칠해진다(`set_hl_marks`) — 이 창은 하이라이트를 따로 저장하지 않는다
     highlightToggled = pyqtSignal(int, object)
     highlightCut = pyqtSignal(int, object)        # 261204-9: 우클릭 '하이라이트 지우기' — 이 자리의 칠을 잘라 지워라 (쪽, [사각형…])
+    highlightClearPage = pyqtSignal(int)          # 261205-2: 우클릭 '이 쪽 하이라이트 모두 지우기' (쪽)
     # 261118(SOT §2.2): 명함 메모를 고쳤다 — (명함 DB id, 메모). 앱이 명함 DB 에 남긴다
     cardMemoEdited = pyqtSignal(int, str)
     # 261129-10(SOT §4.1): 첫·끝 줄에서 더 갔다 — 앱이 본문의 한 쪽 넘김(±1)을 부른다
@@ -280,11 +282,11 @@ class TextPanel(QWidget):
         # 260908-8(사용자 지시): **늘 보인다.** 종전에는 글자가 아예 없을 때만 나와서, OCR 이 잘못 읽은 쪽을 다시 읽힐 방법이 없었다.
         self.btn_ocr = _icon_btn("ocr_redo", tr("재OCR — 이 쪽을 OCR 로 다시 읽습니다. 빈 공간의 잡음 글자는 같은 규칙으로 걸러집니다."))
         self.btn_ocr.clicked.connect(self.ocrRequested.emit)
-        bar3.addWidget(self.btn_ocr)
+        # 261205-2(SOT §2 표, 디자인 SOT §4.5 '차례'): 재OCR 은 Word 저장 바로 왼쪽 — 드물게 쓰는데 맨 앞이라 잘못 눌렸다(사용자 지시)
         # 261204-6·-9(SOT §6.1): 하이라이트는 하나·토글 — 고른 글이 전부 칠해져 있으면 지우고, 아니면 칠한다.
         #   단추는 초점을 가져가지 않는다(글을 고른 칸의 초점이 남아야 어느 칸에서 골랐는지 안다). 눌림 = 커서·선택이 전부 칠해짐
         self.btn_hl = _icon_btn("highlighter", tr("하이라이트 — 고른 글을 칠합니다(이미 전부 칠했으면 지웁니다). "
-                                                  "본문·텍스트 창·번역창에 함께, 본문 색은 고른 색상 버튼(없으면 선 1)."),
+                                                  "본문·텍스트 창·번역창에 함께 노랑으로."),
                                 checkable=True)
         self.btn_hl.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_hl.clicked.connect(lambda _=False: self.toggle_highlight())
@@ -346,6 +348,7 @@ class TextPanel(QWidget):
         self.btn_tr.setMenu(mt)
         self.btn_tr.toggled.connect(self._on_translate_toggled)
         bar3.addWidget(self.btn_tr)
+        bar3.addWidget(self.btn_ocr)                    # 261205-2: 재OCR 은 Word 저장 바로 왼쪽
         bar3.addWidget(self.btn_word)                   # 261204-8: Word 저장은 번역 ▾ 오른쪽
         bind_theme_refresh(self.bar3_widget, self._paint_icon_btns)
         v.addWidget(self.bar3_widget)
@@ -1365,7 +1368,18 @@ class TextPanel(QWidget):
             return False
         # 본문에 획으로(또는 잘라 지움) — 원문 칸·번역창은 그 획에서 다시 칠해진다(앱 `_sync_text_hl`)
         self.highlightToggled.emit(self._page, rects)
+        self._drop_selection()
         return True
+
+    def _drop_selection(self) -> None:
+        """261205-2(SOT §6.1 '칠한 뒤 고름'): 칠하거나 지운 뒤 원문 칸·번역창의 고름을 푼다(커서는 고른 끝에) —
+        고름이 남으면 Qt 고름 색(파랑)이 칠을 덮어, 낱말 상자로 넓어진 칠의 앞뒤 끝만 노랑으로 보였다(사용자 보고)."""
+        for v in (self.edit, self.tr_pane.view):
+            c = v.textCursor()
+            if c.hasSelection():
+                c.clearSelection()
+                v.setTextCursor(c)
+        self._sync_hl_button()
 
     def cut_highlight(self) -> bool:
         """우클릭 '하이라이트 지우기' — 고른 글(없으면 커서가 든 칠)의 칠을 세 곳에서 잘라 지운다(SOT §6.1)."""
@@ -1378,6 +1392,7 @@ class TextPanel(QWidget):
             self.info.setText(tr("지울 하이라이트를 먼저 고르세요."))
             return False
         self.highlightCut.emit(self._page, rects)
+        self._drop_selection()
         return True
 
     def hl_pressed(self) -> bool:
@@ -1420,6 +1435,11 @@ class TextPanel(QWidget):
         b = menu.addAction(tr("하이라이트 지우기"))
         b.triggered.connect(lambda _=False: self.cut_highlight())
         b.setEnabled(bool(self._hl_own))
+        if self._hl_own:
+            # 261205-2(SOT §6.1): 이 쪽에 PolyPDF 칠이 있을 때만 — 앱 `_hl_clear_page` 한 함수(본문 우클릭과 같은 동작)
+            c = menu.addAction(tr("이 쪽 하이라이트 모두 지우기"))
+            c.setObjectName("hlClearPage")
+            c.triggered.connect(lambda _=False: self.highlightClearPage.emit(self._page))
         # Qt 표준 글 칸 메뉴와 같이 막지 않고 띄운다(popup) — exec 로 막으면 메뉴가 떠 있는 동안 이벤트 루프가 이 함수에 묶인다
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         menu.popup(view.viewport().mapToGlobal(pos))

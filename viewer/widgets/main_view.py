@@ -1751,22 +1751,19 @@ class _PdfGraphicsView(QGraphicsView):
         #   종전에는 곧바로 쪽을 넘겨, 확대한 쪽의 아래쪽을 키보드로는 볼 수 없었다.
         #   쪽 맞춤(스크롤 자리 없음)일 때는 예전과 **똑같이** 쪽이 넘어간다.
         #   경계에서의 한 박자(§2.2)는 휠에만 둔다 — 키는 한 번 누름이 곧 한 번의 의도다.
+        # 261204-9(입력 SOT §4.1 '스페이스바'): 빈칸 키는 **누르고 있는 동안 손바닥** — 넘김은 뗄 때(끌지 않았을 때만).
+        #   자동 반복은 먹는다(누르고 있는 것은 넘김이 아니다).
+        mods = event.modifiers() & ~Qt.KeyboardModifier.ShiftModifier & ~Qt.KeyboardModifier.KeypadModifier
+        if k == Qt.Key.Key_Space and mods == Qt.KeyboardModifier.NoModifier:
+            if not event.isAutoRepeat() and not self._space_held:
+                self._space_held = True
+                self._space_dragged = False
+                if ownr is not None:
+                    ownr._space_pan_set(True)
+            event.accept()
+            return
         if k in (Qt.Key.Key_Down, Qt.Key.Key_Up, Qt.Key.Key_Space):
-            sb = self.verticalScrollBar()
-            up = (k == Qt.Key.Key_Up) or (
-                k == Qt.Key.Key_Space
-                and bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier))
-            room = (sb.value() > sb.minimum()) if up else (sb.value() < sb.maximum())
-            if room:
-                if k == Qt.Key.Key_Space:
-                    sb.triggerAction(sb.SliderAction.SliderPageStepSub if up
-                                     else sb.SliderAction.SliderPageStepAdd)
-                else:
-                    sb.triggerAction(sb.SliderAction.SliderSingleStepSub if up
-                                     else sb.SliderAction.SliderSingleStepAdd)
-                event.accept()
-                return
-            self.pageStep.emit(-1 if up else +1)
+            self._key_scroll(k, bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier))
             event.accept()
             return
         if k == Qt.Key.Key_Home:
@@ -1778,6 +1775,50 @@ class _PdfGraphicsView(QGraphicsView):
             event.accept()
             return
         super().keyPressEvent(event)
+
+    _space_held = False
+    _space_dragged = False
+
+    def keyReleaseEvent(self, event: QKeyEvent):
+        """261204-9(입력 SOT §4.1): 빈칸 키를 뗌 — 끌지 않았으면 종전 빈칸 키(쪽 안 스크롤·넘김), 끌었으면 아무것도 안 한다."""
+        if event.key() == Qt.Key.Key_Space and not event.isAutoRepeat() and self._space_held:
+            dragged = self._space_dragged
+            self._space_end()
+            if not dragged:
+                self._key_scroll(Qt.Key.Key_Space,
+                                 bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier))
+            event.accept()
+            return
+        super().keyReleaseEvent(event)
+
+    def _space_end(self):
+        """빈칸 손바닥 끝 — 뗌·초점 잃음."""
+        if not self._space_held:
+            return
+        self._space_held = False
+        self._space_dragged = False
+        ownr = self._owner
+        if ownr is not None:
+            ownr._space_pan_set(False)
+
+    def focusOutEvent(self, event):
+        self._space_end()                         # 261204-9: 초점을 잃으면 손바닥도 끝(뗌 이벤트가 안 온다)
+        super().focusOutEvent(event)
+
+    def _key_scroll(self, k, shift: bool):
+        """↑/↓/빈칸 — 쪽 안에 갈 자리가 있으면 그 안에서, 없으면 쪽 넘김(260912-4)."""
+        sb = self.verticalScrollBar()
+        up = (k == Qt.Key.Key_Up) or (k == Qt.Key.Key_Space and shift)
+        room = (sb.value() > sb.minimum()) if up else (sb.value() < sb.maximum())
+        if room:
+            if k == Qt.Key.Key_Space:
+                sb.triggerAction(sb.SliderAction.SliderPageStepSub if up
+                                 else sb.SliderAction.SliderPageStepAdd)
+            else:
+                sb.triggerAction(sb.SliderAction.SliderSingleStepSub if up
+                                 else sb.SliderAction.SliderSingleStepAdd)
+            return
+        self.pageStep.emit(-1 if up else +1)
 
 
 class _PageSlide(QWidget):
@@ -2777,6 +2818,17 @@ class MainView(QWidget):
         self._clear_sel_items()
         self._sel_text = ""
         self._sel_start = None
+        self._sel_words = []
+
+    def selection_line_rects(self) -> list:
+        """261204-9(입력 SOT §2.7 '본문 블록 선택도 같은 규칙'): 고른 낱말 상자를 글줄(block, line)마다 합친 띠(pt) — 하이라이트 토글이 쓴다."""
+        lines = {}
+        for w in getattr(self, "_sel_words", None) or []:
+            key = (w[5], w[6])
+            r = lines.get(key)
+            lines[key] = (w[0], w[1], w[2], w[3]) if r is None else (
+                min(r[0], w[0]), min(r[1], w[1]), max(r[2], w[2]), max(r[3], w[3]))
+        return [r for r in lines.values() if r[2] > r[0] and r[3] > r[1]]
 
     def _word_index_near(self, px, py):
         best, bestd = -1, None
@@ -2803,6 +2855,7 @@ class MainView(QWidget):
             return
         lo, hi = sorted((i0, i1))
         sel = self._page_words[lo:hi + 1]
+        self._sel_words = list(sel)          # 261204-9: 하이라이트 토글이 자리를 쓴다(`selection_line_rects`)
         self._clear_sel_items()
         z = self._zoom or 1.0
         from PyQt6.QtWidgets import QGraphicsRectItem
@@ -3782,6 +3835,7 @@ class MainView(QWidget):
         self._sel_items = []
         self._sel_text = ""
         self._sel_start = None
+        self._sel_words = []
         # 261114-11(응답성 SOT §4.4): 쪽 낱말은 **쓸 때** 읽는다(`_sel_begin`·문장 찾기가 빈 목록이면 읽는다) — 그릴 때마다 읽으면
         #   글 분석(`_view_src` — 글자층 판정·줄 묶기, 쪽 내용을 서너 번 훑는다)이 메인에서 돈다. 작은 그림 수만 개로 깐 쪽(TRB9.pdf)은 4.7초
         self._page_words = []
@@ -4400,6 +4454,21 @@ class MainView(QWidget):
         """261107-36(입력 SOT §4.1): 손바닥 토글 — 다른 도구와 배타, 색상버튼 스타일은 보존(개체선택과 같다)."""
         self._draw_kind = None if self._draw_kind == "pan" else "pan"
         self._apply_tool()
+
+    def _space_pan_set(self, on: bool):
+        """261204-9(입력 SOT §4.1 '스페이스바'): 빈칸 키를 누르고 있는 동안의 손바닥 — `_draw_kind`·단추는 그대로,
+        포인터와 하이퍼링크 단추 통과만 바꾸고 끝나면 되돌린다. 끌기는 `eventFilter` 가 `_pan_event` 로."""
+        vp = self.view.viewport()
+        if on:
+            self._space_cursor = vp.cursor().shape()
+            self._pan_last = None
+            vp.setCursor(Qt.CursorShape.OpenHandCursor)
+        else:
+            self._pan_last = None
+            vp.setCursor(getattr(self, "_space_cursor", Qt.CursorShape.IBeamCursor))
+        hl = getattr(self, "_hl_overlay", None)
+        if hl is not None and not getattr(self, "_pan_on", False):
+            hl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, bool(on))
 
     def _pan_event(self, t, ev) -> bool:
         """261107-36(입력 SOT §4.1): 손바닥이 켜졌을 때 본문 뷰포트 마우스 — 왼쪽 끌기 = 스크롤 막대를 끈 만큼.
@@ -7409,6 +7478,16 @@ class MainView(QWidget):
                     and obj is self.view.viewport()
                     and ev.type() == QEvent.Type.MouseButtonPress):
                 self._cont_press_page(ev.position().toPoint())
+            # 261204-9(입력 SOT §4.1 '스페이스바'): 빈칸 키를 누르고 있으면 마우스는 손바닥 끌기만
+            if obj is self.view.viewport() and getattr(self.view, "_space_held", False):
+                t = ev.type()
+                if t == QEvent.Type.MouseMove and getattr(self, "_pan_last", None) is not None:
+                    self.view._space_dragged = True
+                elif t == QEvent.Type.MouseButtonPress and ev.button() == Qt.MouseButton.LeftButton:
+                    self.view._space_dragged = True        # 눌렀으면 뗄 때 넘기지 않는다
+                if self._pan_event(t, ev):
+                    return True
+                return super().eventFilter(obj, ev)
             ov = self._draw_overlay
             # 260611-74: 인라인 텍스트 편집기 — Esc/포커스아웃=커밋, Enter=줄바꿈(통과)
             # 260907-2(사용자 요청): **글을 쓰는 중에도** 박스 크기 조절·이동이 된다.

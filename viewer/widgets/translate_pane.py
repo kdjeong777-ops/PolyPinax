@@ -42,22 +42,30 @@ def block_selections(edit, blk, color) -> list:
 
 def hl_selections(edit, rows) -> list:
     """261204-6(텍스트 창 SOT §6.1): 하이라이트 줄(블록)들의 글을 노랑 바탕 + 어두운 글자로 칠하는 ExtraSelection 목록.
-    원문 칸·번역창이 같이 쓴다. 색은 §6 '색'(테마 공통 `HL_COLOR`·`HL_TEXT`) — 현재 줄 목록을 **뒤에** 붙여 그 위에 오게 한다."""
+    원문 칸·번역창이 같이 쓴다. 색은 §6 '색'(테마 공통 `HL_COLOR`·`HL_TEXT`) — 현재 줄 목록을 **뒤에** 붙여 그 위에 오게 한다.
+    261204-9: `rows` 가 {줄: [(시작, 끝), …]} 이면 그 글자 범위만(원문 칸 — 고른 글만 칠함), 줄 모음이면 줄 전체(번역창)."""
     from viewer.widgets.text_panel import HL_COLOR, HL_TEXT
     out = []
     doc = edit.document()
     bg, fg = QColor(HL_COLOR), QColor(HL_TEXT)
-    for i in sorted(rows or ()):
+    spans = rows if isinstance(rows, dict) else {int(i): None for i in (rows or ())}
+    for i in sorted(spans):
         blk = doc.findBlockByNumber(int(i))
         if not blk.isValid() or blk.length() <= 1:
             continue
-        s = QTextEdit.ExtraSelection()
-        s.format.setBackground(bg)
-        s.format.setForeground(fg)
-        c = QTextCursor(blk)
-        c.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
-        s.cursor = c
-        out.append(s)
+        n = blk.length() - 1
+        for (a, b) in (spans[i] or [(0, n)]):
+            a, b = max(0, min(int(a), n)), max(0, min(int(b), n))
+            if b <= a:
+                continue
+            s = QTextEdit.ExtraSelection()
+            s.format.setBackground(bg)
+            s.format.setForeground(fg)
+            c = QTextCursor(blk)
+            c.setPosition(blk.position() + a)
+            c.setPosition(blk.position() + b, QTextCursor.MoveMode.KeepAnchor)
+            s.cursor = c
+            out.append(s)
     return out
 
 

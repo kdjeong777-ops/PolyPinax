@@ -1168,6 +1168,94 @@ def file_kind_icon(path_or_kind, dark: bool | None = None, size: int = 16, *, dp
     return ico
 
 
+# --- 261204-8(텍스트 창 SOT §2 '그림 단추', 디자인 SOT §4.5): 텍스트 창 셋째 줄 그림 — 모두 색 그림(color_icon) ---------------
+PLUS_SCALE = 0.8        # ✚ 배지가 붙는 그림은 본 그림을 왼쪽 위로 이만큼 줄인다 — ✚ 와 겹치지 않게
+
+
+def _plus_badge(p, c):
+    """오른쪽 아래 ✚ — mp3 음표의 ✚ 와 같은 자리·굵기(`_mp3`)."""
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(c)
+    p.drawRoundedRect(QRectF(12.4, 10.4, 1.6, 5.4), 0.5, 0.5)
+    p.drawRoundedRect(QRectF(10.5, 12.3, 5.4, 1.6), 0.5, 0.5)
+
+
+def _with_plus(draw):
+    """본 그림(draw(p))을 왼쪽 위 `PLUS_SCALE` 배로, 그리고 ✚ — 다섯 그림이 같은 틀을 쓴다."""
+    def fn(p, c, dark=False):
+        p.save()
+        p.scale(PLUS_SCALE, PLUS_SCALE)
+        draw(p, c, bool(dark))
+        p.restore()
+        _plus_badge(p, c)
+    return fn
+
+
+def _ocr_redo(p, c):
+    """재OCR — OCR 그림(`_ocr`)을 줄이고 오른쪽 아래에 돌아가는 화살표."""
+    p.save()
+    p.scale(PLUS_SCALE, PLUS_SCALE)
+    _ocr(p, c)
+    p.restore()
+    pen = QPen(c, 1.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawArc(QRectF(9.4, 9.4, 6.0, 6.0), 100 * 16, 260 * 16)      # 거의 한 바퀴 — 위에서 열린 고리
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(c)
+    p.drawPolygon(QPolygonF([QPointF(11.0, 8.2), QPointF(13.6, 9.6), QPointF(11.2, 11.4)]))   # 고리 끝 화살촉
+
+
+def _bm_body(p, c, dark=False):
+    _bookmark(p, c)
+
+
+def _pdf_in_body(p, c, dark=False):
+    """종이(오른쪽 위 접힘) + 왼쪽 바깥에서 들어와 아래로 꺾여 종이 안으로 드는 화살표."""
+    pen = QPen(c, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawPolyline(QPolygonF([QPointF(10.0, 1.5), QPointF(5.5, 1.5), QPointF(5.5, 14.5), QPointF(14.5, 14.5),
+                              QPointF(14.5, 6.0), QPointF(10.0, 1.5), QPointF(10.0, 6.0), QPointF(14.5, 6.0)]))
+    p.drawPolyline(QPolygonF([QPointF(0.8, 5.0), QPointF(3.6, 5.0), QPointF(3.6, 9.6), QPointF(10.6, 9.6)]))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(c)
+    p.drawPolygon(QPolygonF([QPointF(12.6, 9.6), QPointF(9.6, 7.4), QPointF(9.6, 11.8)]))   # 종이 안의 화살촉
+
+
+def _docx_body(p, c, dark=False):
+    _file_kind(p, "DOCX", bool(dark))
+
+
+def _translate(p, c):
+    """번역 — 왼쪽 위 `A`, 오른쪽 아래 `가`, 그 사이 → (사용자 결정 'A → 가')."""
+    from PyQt6.QtGui import QFont
+    f = QFont("Arial")
+    f.setBold(True)
+    f.setPixelSize(8)
+    p.setFont(f)
+    p.setPen(c)
+    p.drawText(QRectF(0.0, 0.0, 7.0, 8.0), int(Qt.AlignmentFlag.AlignCenter), "A")
+    fk = QFont("Malgun Gothic")
+    fk.setBold(True)
+    fk.setPixelSize(8)
+    p.setFont(fk)
+    p.drawText(QRectF(8.0, 7.6, 8.0, 8.4), int(Qt.AlignmentFlag.AlignCenter), "가")
+    p.setPen(QPen(c, 1.3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    p.drawLine(QPointF(3.0, 10.6), QPointF(6.4, 10.6))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(c)
+    p.drawPolygon(QPolygonF([QPointF(8.0, 10.6), QPointF(5.8, 9.0), QPointF(5.8, 12.2)]))
+
+
+for _n, _f in (("ocr_redo", _ocr_redo), ("translate", _translate),
+               ("bm_add", _with_plus(_bm_body)), ("pdf_in", _with_plus(_pdf_in_body)),
+               ("docx_add", _with_plus(_docx_body))):
+    _COLOR_DRAW[_n] = _f
+    ACCENT.setdefault(_n, ACCENT["play"])
+_COLOR_NEEDS_DARK.update({"bm_add", "pdf_in", "docx_add"})       # _with_plus 는 테마를 받는다(Word 배지가 테마 색)
+
+
 # 사진 보기 SOT 4.1(사용자 결정 '시안 C, 위 안테나 뺌'): 리본 맨 왼쪽 PDF ↔ 사진 모드 토글 — 브라운관 TV 화면 안에 문서·사진 두 장,
 #   화면에는 지금 모드 그림 하나만(261104-2), 오른쪽 다이얼 바늘이 그쪽. 몸체·다리는 시안 스크립트(_review/polypicture/make_tv_icons.py)의 확정안을 따른다.
 TV_GLASS = {False: "#22303a", True: "#11171c"}          # 화면 유리

@@ -78,8 +78,11 @@ try:
         tp.btn_tr.setChecked(False); pump(20)
         tp.set_page(str(pdf), 0, rows); pump(100)
         # 261204-6(SOT §6.1): 창은 본문 획을 얹으라고 알릴 뿐 — 앱 `_sync_text_hl` 자리에 '그 자리 줄을 칠한다' 를 잇는다
-        tp.highlightMarked.connect(lambda _pg, rs, _tp=tp: _tp.set_hl_rows(
-            _tp.hl_rows() | {i for i in range(_tp.row_count()) if any(r in rs for r in _tp.row_rects(i))}))
+        #   261204-9: 신호는 `highlightToggled`(토글), 자리는 고른 낱말 띠 — 같은 글줄이면 그 줄
+        from viewer.text_hl_map import same_line as _same_line
+        tp.highlightToggled.connect(lambda _pg, rs, _tp=tp: _tp.set_hl_rows(
+            _tp.hl_rows() | {i for i in range(_tp.row_count())
+                             if any(_same_line(r, rr) for r in rs for rr in _tp.row_rects(i))}))
         return tp
 
     def click_line(tp, i):
@@ -171,10 +174,12 @@ try:
     tp.resize(520, 760); pump(40)
 
     # ── 단추 이름 ──
-    chk(tp.btn_ocr.text() == "재OCR" and tp.btn_apply.text() == "PDF 내부 저장" and tp.btn_word.text() == "저장"
-        and "Word" in tp.btn_word.toolTip(),
-        "F 단추 이름 — 재OCR · PDF 내부 저장 · 저장(풍선 도움말 Word)",
-        str((tp.btn_ocr.text(), tp.btn_apply.text(), tp.btn_word.text(), tp.btn_word.toolTip())))
+    # 261204-8(SOT §2 '셋째 줄은 그림 단추'): 이름은 보이지 않고 접근 이름·풍선으로 — Word 저장도 'Word 저장'
+    chk(tp.btn_ocr.accessibleName() == "재OCR" and tp.btn_apply.accessibleName() == "PDF 내부 저장"
+        and tp.btn_word.accessibleName() == "Word 저장" and "Word" in tp.btn_word.toolTip()
+        and all(b.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly for b in (tp.btn_ocr, tp.btn_apply, tp.btn_word)),
+        "F 단추 이름(접근 이름) — 재OCR · PDF 내부 저장 · Word 저장, 그림만",
+        str((tp.btn_ocr.accessibleName(), tp.btn_apply.accessibleName(), tp.btn_word.accessibleName(), tp.btn_word.toolTip())))
 finally:
     shutil.rmtree(root, ignore_errors=True)
 

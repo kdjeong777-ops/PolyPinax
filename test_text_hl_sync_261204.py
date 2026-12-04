@@ -9,8 +9,8 @@ H 옛 텍스트 창 하이라이트(text_fix_store)가 그 쪽을 보일 때 본
 A 원문 칸 [하이라이트] → 본문 글줄 획(txt) 하나 · 원문 칸·번역창 같은 줄 칠(노랑 바탕) · 체크상자 없음
 B 번역창에서 골라 [하이라이트] → 같은 번호 원문 줄
 C 본문 형광펜으로 글줄 위를 끌면 → txt 획 · 두 칸에 칠
-D [칠 지우기](현재 줄) → 그 획만 사라지고 두 칸에서도 · 되돌리기로 돌아온다
-E 다른 프로그램의 하이라이트 주석 → 두 칸에 칠 · [칠 지우기] 로 지우지 않는다
+D '하이라이트 지우기'(커서가 든 칠 — 261204-9 에 [칠 지우기] 단추 대신) → 그 획만 사라지고 두 칸에서도 · 되돌리기로 돌아온다
+E 다른 프로그램의 하이라이트 주석 → 두 칸에 칠 · '하이라이트 지우기' 로 지우지 않는다
 F 💾 저장 → PolyPDF:hl Highlight 주석(획 수만큼, /OC=PolyPDF 레이어) · 다른 프로그램 주석 그대로 · pdfium(다른 뷰어)에 노랑,
   PolyPDF 화면 문서(레이어 끔)에는 주석이 그려지지 않는다(옆 파일 획과 두 번 아님) · 다시 저장해도 주석이 늘지 않는다
 G 저장해 다시 연 뒤에도 두 칸에 같은 줄
@@ -149,8 +149,9 @@ try:
         str((len(txt_strokes()), hlr())))
 
     # ── A 원문 칸 [하이라이트] ──
-    chk(not hasattr(tp, "cb_mark_pdf") and getattr(tp, "btn_hl_clear", None) is not None and tp.btn_hl_clear.isVisible(),
-        "A '본문에도 표시' 가 없고 [칠 지우기] 가 있다")
+    # 261204-9(SOT §6.1): [칠 지우기] 단추는 없앴다 — 우클릭 '하이라이트 지우기'(`cut_highlight`)가 대신한다
+    chk(not hasattr(tp, "cb_mark_pdf") and not hasattr(tp, "btn_hl_clear") and hasattr(tp, "cut_highlight"),
+        "A '본문에도 표시'·[칠 지우기] 가 없고 '하이라이트 지우기' 길이 있다")
     i0 = row_of[0]
     blk = te.document().findBlockByNumber(i0)
     c = te.textCursor(); c.setPosition(blk.position() + 2); c.setPosition(blk.position() + 9, c.MoveMode.KeepAnchor)
@@ -206,8 +207,8 @@ try:
     blk = te.document().findBlockByNumber(i0)
     c = te.textCursor(); c.setPosition(blk.position() + 1); te.setTextCursor(c); te.setFocus(); pump(60)
     n_before = len(txt_strokes())
-    click("btn_hl_clear")
-    chk(len(txt_strokes()) == n_before - 1, "D [칠 지우기] 가 그 줄의 획 하나만 지운다", "%d → %d" % (n_before, len(txt_strokes())))
+    tp.cut_highlight(); pump(120)                    # 우클릭 '하이라이트 지우기' 항목이 부르는 것(커서가 든 칠)
+    chk(len(txt_strokes()) == n_before - 1, "D '하이라이트 지우기' 가 그 칠의 획 하나만 지운다", "%d → %d" % (n_before, len(txt_strokes())))
     chk(i0 not in hlr() and i0 not in pane_rows() and i3 in hlr(),
         "D 두 칸에서도 함께 사라지고 다른 줄은 남는다", str((hlr(), pane_rows())))
     mw.action_edit_undo(); pump(150)
@@ -216,8 +217,8 @@ try:
     blk = te.document().findBlockByNumber(i5)
     c = te.textCursor(); c.setPosition(blk.position() + 1); te.setTextCursor(c); te.setFocus(); pump(60)
     n_before = len(txt_strokes())
-    click("btn_hl_clear")
-    chk(len(txt_strokes()) == n_before and i5 in hlr(), "E 다른 프로그램의 하이라이트는 [칠 지우기] 로 지우지 않는다(알림)",
+    tp.cut_highlight(); pump(120)
+    chk(len(txt_strokes()) == n_before and i5 in hlr(), "E 다른 프로그램의 하이라이트는 '하이라이트 지우기' 로 지우지 않는다(알림)",
         tp.info.text())
 
     # ── J 현재 줄이 칠한 줄이면 현재 줄 표시가 위 ──

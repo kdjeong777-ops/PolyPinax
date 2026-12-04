@@ -167,6 +167,8 @@ class _LockedLinesEdit(QTextEdit):
 class TextPanel(QWidget):
     """페이지 본문 표시·편집 창."""
 
+    TOOL_BTN_H = 26     # 261204-8(SOT §2 '그림 단추'): 셋째 줄 그림 단추 높이 — 디자인 SOT §2.10·§4.6(아이콘 BTN_ICON_PX + 위아래 여백)
+
     # 줄을 고르거나 고쳤다 — (쪽, [사각형…]) 을 본문 뷰어가 받아 강조한다
     lineFocused = pyqtSignal(int, object)
     # 고친 줄 (쪽, 줄, 글) — 앱이 저장소에 남긴다
@@ -175,10 +177,11 @@ class TextPanel(QWidget):
     bookmarkFromHighlight = pyqtSignal(object)  # [{page,title,level}, …]
     exportWordRequested = pyqtSignal(str)       # "page" | "range" | "all"
     ocrRequested = pyqtSignal()                 # 스캔본인데 OCR 결과가 없을 때
-    # 260912-7(입력 SOT §2.7) → 261204-6(SOT §6.1, 항상): 칠한 줄의 자리를 본문에 획으로 — (쪽, [사각형…]).
-    #   원문 칸·번역창은 그 획에서 다시 칠해진다(`set_hl_rows`) — 이 창은 하이라이트를 따로 저장하지 않는다
-    highlightMarked = pyqtSignal(int, object)
-    highlightErased = pyqtSignal(int, object)     # 261204-6: [칠 지우기] — 이 자리에 걸친 글줄 하이라이트 획을 지워라 (쪽, [사각형…])
+    # 260912-7(입력 SOT §2.7) → 261204-6(SOT §6.1, 항상) → 261204-9(토글·고른 글만): 고른 글의 본문 자리 — (쪽, [사각형…]).
+    #   앱 `_hl_toggle` 이 전부 칠해져 있으면 잘라 지우고, 아니면 본문에 획 하나를 얹는다. 원문 칸·번역창은 그 획에서 다시
+    #   칠해진다(`set_hl_marks`) — 이 창은 하이라이트를 따로 저장하지 않는다
+    highlightToggled = pyqtSignal(int, object)
+    highlightCut = pyqtSignal(int, object)        # 261204-9: 우클릭 '하이라이트 지우기' — 이 자리의 칠을 잘라 지워라 (쪽, [사각형…])
     # 261118(SOT §2.2): 명함 메모를 고쳤다 — (명함 DB id, 메모). 앱이 명함 DB 에 남긴다
     cardMemoEdited = pyqtSignal(int, str)
     # 261129-10(SOT §4.1): 첫·끝 줄에서 더 갔다 — 앱이 본문의 한 쪽 넘김(±1)을 부른다
@@ -197,7 +200,10 @@ class TextPanel(QWidget):
         self._page = 0
         self._path = ""
         self._loading = False
-        self._hl_rows: set = set()      # 261204-6(SOT §6.1): 칠할 줄 — 앱(`_sync_text_hl`)이 본문 획에서 세어 준다
+        self._hl_rows: set = set()      # 261204-6(SOT §6.1): 칠한 글자가 있는 줄 — 번역창·[책갈피로]
+        self._hl_spans: dict = {}       # 261204-9: 줄 → 칠할 글자 범위 [(시작, 끝)] — 앱이 준 본문 칠(`set_hl_marks`)에서 센다
+        self._hl_marks: list = []       # 앱이 준 본문 칠 자리(pt) — 눌림 표시를 셀 때
+        self._hl_words: list = []       # 그 쪽 낱말 상자 — 글자 ↔ 자리(`text_hl_map`)
         self._build_ui()
 
     # ---------------- UI ----------------
@@ -213,6 +219,8 @@ class TextPanel(QWidget):
         self.cmb_style.addItem(tr("내용"), "body")
         self.cmb_style.setToolTip(tr("고른 줄의 스타일 / 아래 값이 적용될 스타일"))
         self.cmb_style.currentIndexChanged.connect(self._on_style_pick)
+        # 261204-8(SOT §3.4, 사용자 지시 '[스타일 적용] 삭제'): 사용자가 칸에서 고르면 바로 적용 — 커서를 따라 바뀔 때(신호 막음)는 아니다
+        self.cmb_style.activated.connect(lambda _i: self.apply_style_to_selection())
         bar.addWidget(QLabel(tr("스타일")))
         bar.addWidget(self.cmb_style)
 
@@ -280,64 +288,61 @@ class TextPanel(QWidget):
         # 261204-6(SOT §6.1, 사용자 결정): 본문·원문 칸·번역창 하이라이트는 하나 — 칠하면 **항상** 본문 획으로 얹고(종전
         #   '본문에도 표시' 체크상자를 없앴다), 원문 칸·번역창은 그 획에서 다시 칠해진다. 단추는 초점을 가져가지 않는다 —
         #   글을 고른 칸(원문 칸/번역창)의 초점이 남아 있어야 어느 칸에서 골랐는지 안다.
-        self.btn_hl = QPushButton(tr("하이라이트"))
-        self.btn_hl.setToolTip(tr("고른 글이 걸친 줄을 칠합니다 — 본문·텍스트 창·번역창에 함께. "
-                                  "본문 색은 고른 색상 버튼, 없으면 선 1 색입니다."))
-        self.btn_hl.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_hl.clicked.connect(self._on_highlight)
-        self.btn_hl_clear = QPushButton(tr("칠 지우기"))
-        self.btn_hl_clear.setToolTip(tr("고른 줄(없으면 현재 줄)의 하이라이트를 본문·텍스트 창·번역창에서 함께 지웁니다"))
-        self.btn_hl_clear.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_hl_clear.clicked.connect(self._on_highlight_clear)
-        self.btn_style_apply = QPushButton(tr("스타일 적용"))
-        self.btn_style_apply.setToolTip(tr("고른 줄을 위에서 고른 스타일(제목/내용)로 바꿉니다"))
-        self.btn_style_apply.clicked.connect(self.apply_style_to_selection)
-        bar3.addWidget(self.btn_style_apply)
-        # 260908-8(사용자 지시): **늘 보인다.** 종전에는 글자가 아예 없을 때만 나와서,
-        #   OCR 이 잘못 읽은 쪽을 다시 읽힐 방법이 없었다.
-        self.btn_ocr = QPushButton(tr("재OCR"))   # 261203-22(SOT §2, 사용자 지시) 종전 'OCR 다시 읽기'
-        self.btn_ocr.setToolTip(tr("이 쪽을 OCR 로 다시 읽습니다. 빈 공간의 잡음 글자는 같은 규칙으로 걸러집니다."))
+        # 261204-8(SOT §2 '그림 단추', 사용자 지시·결정): 셋째 줄은 **그림만** — 이름은 풍선 도움말·접근성 이름.
+        #   차례 재OCR·하이라이트·책갈피로·PDF 내부 저장·번역 ▾·Word 저장(번역 오른쪽). [스타일 적용] 은 없앴다(칸 activated, §3.4).
+        from viewer.widgets.icons import color_icon, bind_theme_refresh, BTN_ICON_PX
+        self._icon_btns = []
+
+        def _icon_btn(name: str, tip: str, *, checkable: bool = False) -> QToolButton:
+            b = QToolButton(self)
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+            b.setIconSize(QSize(BTN_ICON_PX, BTN_ICON_PX))
+            b.setFixedHeight(self.TOOL_BTN_H)
+            b.setMinimumWidth(self.TOOL_BTN_H)
+            b.setCheckable(checkable)
+            b.setToolTip(tip)
+            b.setText(tip.split(" — ")[0])          # 그림만이라 보이지 않는다 — 접근성 이름·검사가 쓴다
+            b.setAccessibleName(b.text())
+            b.setProperty("iconName", name)
+            self._icon_btns.append(b)
+            return b
+        # 260908-8(사용자 지시): **늘 보인다.** 종전에는 글자가 아예 없을 때만 나와서, OCR 이 잘못 읽은 쪽을 다시 읽힐 방법이 없었다.
+        self.btn_ocr = _icon_btn("ocr_redo", tr("재OCR — 이 쪽을 OCR 로 다시 읽습니다. 빈 공간의 잡음 글자는 같은 규칙으로 걸러집니다."))
         self.btn_ocr.clicked.connect(self.ocrRequested.emit)
         bar3.addWidget(self.btn_ocr)
+        # 261204-6·-9(SOT §6.1): 하이라이트는 하나·토글 — 고른 글이 전부 칠해져 있으면 지우고, 아니면 칠한다.
+        #   단추는 초점을 가져가지 않는다(글을 고른 칸의 초점이 남아야 어느 칸에서 골랐는지 안다). 눌림 = 커서·선택이 전부 칠해짐
+        self.btn_hl = _icon_btn("highlighter", tr("하이라이트 — 고른 글을 칠합니다(이미 전부 칠했으면 지웁니다). "
+                                                  "본문·텍스트 창·번역창에 함께, 본문 색은 고른 색상 버튼(없으면 선 1)."),
+                                checkable=True)
+        self.btn_hl.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_hl.clicked.connect(lambda _=False: self.toggle_highlight())
         bar3.addWidget(self.btn_hl)
-        bar3.addWidget(self.btn_hl_clear)
-        self.btn_bm = QPushButton(tr("책갈피로"))
-        self.btn_bm.setToolTip(tr("칠한 곳으로 책갈피를 만듭니다(저장은 책갈피창 [저장])"))
+        self.btn_bm = _icon_btn("bm_add", tr("책갈피로 — 칠한 곳으로 책갈피를 만듭니다(저장은 책갈피창 [저장])"))
         self.btn_bm.clicked.connect(self._on_make_bookmarks)
         bar3.addWidget(self.btn_bm)
-        self.btn_apply = QPushButton(tr("PDF 내부 저장"))   # 261203-22 종전 'PDF 에 반영'
-        self.btn_apply.setToolTip(tr("고친 글을 OCR 텍스트층에 다시 적습니다(원본 백업)"))
+        self.btn_apply = _icon_btn("pdf_in", tr("PDF 내부 저장 — 고친 글을 OCR 텍스트층에 다시 적습니다(원본 백업)"))
         self.btn_apply.clicked.connect(self.applyToPdfRequested.emit)
         bar3.addWidget(self.btn_apply)
-        self.btn_word = QToolButton()
-        self.btn_word.setText(tr("저장"))   # 261203-22: 워드 배지 그림이 형식을 알린다 — 종전 'Word 저장'
-        self.btn_word.setToolTip(tr("Word 로 저장합니다 — 현재 쪽·쪽 범위·문서 전체"))
+        self.btn_word = _icon_btn("docx_add", tr("Word 로 저장합니다 — 현재 쪽·쪽 범위·문서 전체"))
+        self.btn_word.setText(tr("Word 저장"))
+        self.btn_word.setAccessibleName(self.btn_word.text())
         self.btn_word.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        # 261128-10(디자인 SOT §4.8 ④, 사용자 결정 '안 A 형식 색 배지'): 단어장 [Word] 와 같은 워드 형식 배지 + 글자
-        from viewer.widgets.icons import file_kind_icon, bind_theme_refresh, BTN_ICON_PX
-        self.btn_word.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.btn_word.setIconSize(QSize(BTN_ICON_PX, BTN_ICON_PX))
-        bind_theme_refresh(self.btn_word, lambda: self.btn_word.setIcon(file_kind_icon("DOCX", size=BTN_ICON_PX)))
-        # 261128-24: 그림을 넣은 QToolButton 은 옆 글자 단추보다 3px 높아 줄 높이가 늘고 옆 단추·체크가 위로 쏠렸다 —
-        #   옆 [PDF 에 반영] 과 같은 높이로(텍스트 창 SOT §2, 디자인 SOT §2.8.4)
-        self.btn_word.setFixedHeight(self.btn_apply.sizeHint().height())
         m = QMenu(self.btn_word)
         for key, label in (("page", tr("현재 쪽")), ("range", tr("쪽 범위…")), ("all", tr("문서 전체"))):
             a = m.addAction(label)
             a.triggered.connect(lambda _=False, k=key: self.exportWordRequested.emit(k))
         self.btn_word.setMenu(m)
-        bar3.addWidget(self.btn_word)
         # 261202-1(SOT §11, 사용자 지시): 오른쪽 번역창 — 내부 번역(API 없음). 켜면 원문·번역을 좌우로 나눈다.
         # 261203-3(SOT §11.5, 사용자 결정): 분할 단추 — 본체는 기억한 보기로 켜기·끄기, ▾ 는 나란히·번역만
         from PyQt6.QtGui import QActionGroup
         from viewer.widgets.icons import split_button
         self._tr_mode = "side"
-        self.btn_tr = QToolButton()
-        self.btn_tr.setText(tr("번역"))
-        self.btn_tr.setCheckable(True)
-        self.btn_tr.setToolTip(tr("이 쪽의 번역을 보입니다(내부 번역, 인터넷·비용 없음) — ▾ 에서 나란히·번역만"))
+        self.btn_tr = _icon_btn("translate", tr("번역 — 이 쪽의 번역을 보입니다(내부 번역, 인터넷·비용 없음) — ▾ 에서 나란히·번역만"),
+                                checkable=True)
         split_button(self.btn_tr)
-        self.btn_tr.setFixedHeight(self.btn_apply.sizeHint().height())
+        self.btn_tr.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)   # split_button 은 글자 옆 그림 — 그림만으로 되돌림
+        self.btn_tr.setFixedHeight(self.TOOL_BTN_H)
         mt = QMenu(self.btn_tr)
         grp = QActionGroup(mt)
         grp.setExclusive(True)
@@ -365,6 +370,8 @@ class TextPanel(QWidget):
         self.btn_tr.setMenu(mt)
         self.btn_tr.toggled.connect(self._on_translate_toggled)
         bar3.addWidget(self.btn_tr)
+        bar3.addWidget(self.btn_word)                   # 261204-8: Word 저장은 번역 ▾ 오른쪽
+        bind_theme_refresh(self.bar3_widget, self._paint_icon_btns)
         v.addWidget(self.bar3_widget)
 
         # 261118(SOT §2.2, 명함 SOT §5.7): 명함 메모 칸 — 사진 모드에서 명함 정리본을 볼 때만 보인다
@@ -408,6 +415,11 @@ class TextPanel(QWidget):
         self.edit.cursorPositionChanged.connect(self._paint_current)   # 261203-3(SOT §11.6): 현재 줄 바탕
         self.edit.cursorPositionChanged.connect(self._follow_style)    # 261203-13(SOT §3.4): 스타일 칸이 커서 줄을 따른다
         self.edit.selectionChanged.connect(self._follow_style)
+        # 261204-9(SOT §6.1): 하이라이트 눌림 표시는 커서·선택을 따르고, 우클릭에 '하이라이트'·'하이라이트 지우기'
+        self.edit.cursorPositionChanged.connect(self._sync_hl_button)
+        self.edit.selectionChanged.connect(self._sync_hl_button)
+        self.edit.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.edit.customContextMenuRequested.connect(lambda pos: self._hl_menu(self.edit, pos))
         self.edit.textChanged.connect(self._on_text_changed)
         # 261202-1(SOT §11): 원문 | 번역 — 번역창은 [번역] 을 켰을 때만 보이고, 그때만 번역한다
         from PyQt6.QtWidgets import QSplitter
@@ -418,6 +430,9 @@ class TextPanel(QWidget):
         self.tr_pane = TranslatePane(self)
         self.tr_pane.lineClicked.connect(self.select_line)        # 261203-3(SOT §11.6): 번역 줄을 누르면 그 줄이 현재 위치
         self.tr_pane.view.viewport().installEventFilter(self)     # 261203-4(SOT §11.5): 번역만 보기 — 번역창 휠도 쪽 넘김
+        self.tr_pane.view.selectionChanged.connect(self._sync_hl_button)                     # 261204-9(SOT §6.1)
+        self.tr_pane.view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tr_pane.view.customContextMenuRequested.connect(lambda pos: self._hl_menu(self.tr_pane.view, pos))
         # 261203-5(SOT §11.7): 나란히 보기 — 서로 따라 스크롤, 알림은 정보 줄에
         self.edit.verticalScrollBar().valueChanged.connect(self._sync_from_edit)
         self.tr_pane.view.verticalScrollBar().valueChanged.connect(self._sync_from_pane)
@@ -432,6 +447,12 @@ class TextPanel(QWidget):
         v.addWidget(self.split, 1)
 
         self._sync_style_widgets()
+
+    def _paint_icon_btns(self) -> None:
+        """261204-8(SOT §2 '그림 단추'): 셋째 줄 그림 — 지금 테마 색으로(`bind_theme_refresh` 가 테마 바뀔 때도 부른다)."""
+        from viewer.widgets.icons import color_icon, BTN_ICON_PX
+        for b in getattr(self, "_icon_btns", ()):
+            b.setIcon(color_icon(str(b.property("iconName") or ""), size=BTN_ICON_PX))
 
     # ---------------- 명함 메모 칸 (SOT §2.2) ----------------
     def set_card(self, card):
@@ -868,7 +889,7 @@ class TextPanel(QWidget):
         moved_page = (str(path or ""), int(page)) != (self._path, self._page)
         keep_line = -1 if moved_page else self.current_line()     # 261203-3(SOT §11.6): 같은 쪽을 다시 그리면 현재 줄을 지킨다
         self._path, self._page, self._rows = str(path or ""), int(page), list(rows or [])
-        self._hl_rows = set()            # 261204-6(SOT §6.1): 줄이 바뀌었다 — 앱이 곧 다시 센다
+        self._hl_rows, self._hl_spans, self._hl_marks = set(), {}, []   # 261204-6(SOT §6.1): 줄이 바뀌었다 — 앱이 곧 다시 센다
         self.tr_pane.set_hl_rows(())
         # 260908-6(SOT §5.1.1): **줄 하나에 블록 하나**. 글 안의 줄바꿈은 공백으로 —
         #   블록 수와 `_rows` 길이가 어긋나면 그 뒤의 편집이 엉뚱한 줄에 기록된다.
@@ -893,7 +914,15 @@ class TextPanel(QWidget):
         self._info_base = note or msg                     # 261203-5: 번역창 알림은 이 뒤에 붙인다
         self._on_tr_status(self.tr_pane.status_text() if self.btn_tr.isChecked() else "")
         # 260908-8: 단추는 늘 보인다(위 참조). 글자가 아예 없을 때만 문구를 바꿔 안내한다.
-        self.btn_ocr.setText(tr("OCR 로 읽기") if not self._rows else tr("재OCR"))
+        #   261204-8(SOT §2 '그림 단추'): 글자 대신 그림·풍선 — 처음 읽기는 OCR 그림, 다시 읽기는 OCR + 돌아가는 화살표
+        first = not self._rows
+        self.btn_ocr.setText(tr("OCR 로 읽기") if first else tr("재OCR"))    # 그림만이라 보이지 않는다 — 접근성·검사용 이름
+        self.btn_ocr.setAccessibleName(self.btn_ocr.text())
+        self.btn_ocr.setToolTip(tr("OCR 로 읽기 — 이 쪽을 OCR 로 읽습니다.") if first else
+                                tr("재OCR — 이 쪽을 OCR 로 다시 읽습니다. 빈 공간의 잡음 글자는 같은 규칙으로 걸러집니다."))
+        if self.btn_ocr.property("iconName") != ("ocr" if first else "ocr_redo"):
+            self.btn_ocr.setProperty("iconName", "ocr" if first else "ocr_redo")
+            self._paint_icon_btns()
         # 261129-10(SOT §4.1): 넘긴 뒤 새 쪽이 왔다 — 자리 잡기(같은 쪽을 다시 그린 것이면 표식을 남겨 둔다)
         if moved_page:
             kind = self._pager.arrived() or "top"     # 261203-12: 이 창이 넘겼으면 그 자리, 아니면 첫 줄
@@ -933,7 +962,7 @@ class TextPanel(QWidget):
         blk = self.edit.document().findBlockByNumber(i) if i >= 0 else None
         # 261203-5(SOT §11.6): 블록의 모든 화면 줄 — 본문이 칠하는 범위와 같게
         # 261204-6(SOT §6.1): 하이라이트 줄을 먼저, 현재 줄을 그 위에(261203-23 겹침 규칙)
-        self.edit.setExtraSelections(hl_selections(self.edit, self._hl_rows)
+        self.edit.setExtraSelections(hl_selections(self.edit, self._hl_spans)       # 261204-9: 칠한 글자만
                                      + block_selections(self.edit, blk, cur_line_color(self)))
         if self.btn_tr.isChecked():
             self.tr_pane.set_current(i, reveal=bool(reveal) and self._translation_only())   # 나란히면 서로 따라 스크롤이 맞춘다(§11.7)
@@ -986,18 +1015,46 @@ class TextPanel(QWidget):
         """260908-3: 워커가 뽑는 동안 무엇을 하는지 알린다(응답성 SOT §4 ④)."""
         self.info.setText(msg or "")
 
+    def set_hl_marks(self, marks, words=()) -> None:
+        """261204-9(SOT §6.1): 본문 칠 자리(pt 사각형들 — 글줄 하이라이트 획 띠 + PDF 에 있던 하이라이트)와 그 쪽 낱말 상자 →
+        원문 칸은 띠 안에 드는 **글자만**, 번역창은 그런 글자가 있는 **줄 전체**를 칠한다(`text_hl_map` 한 곳).
+        문서 글자 서식은 건드리지 않는다(ExtraSelection)."""
+        from viewer import text_hl_map as _hm
+        self._hl_marks = [tuple(float(v) for v in m[:4]) for m in (marks or ())]
+        self._hl_words = list(words or ())
+        spans = {}
+        if self._hl_marks:
+            for i, r in enumerate(self._rows):
+                got = _hm.spans_for_marks(r, self._hl_marks, self._hl_words)
+                if got:
+                    spans[i] = got
+        self._apply_hl_spans(spans)
+
     def set_hl_rows(self, rows) -> None:
-        """261204-6(SOT §6.1): 칠할 줄 — 앱이 본문의 글줄 하이라이트 획(+PDF 에 있던 하이라이트)에서 센다.
-        원문 칸·번역창을 함께 칠한다(번역 줄 i = 원문 줄 i). 문서 글자 서식은 건드리지 않는다(ExtraSelection)."""
-        rows = {int(i) for i in (rows or ()) if 0 <= int(i) < len(self._rows)}
-        if rows == self._hl_rows:
-            return
-        self._hl_rows = rows
-        self.tr_pane.set_hl_rows(rows)
-        self._paint_current(reveal=False)
+        """줄 전체를 칠하는 짧은 길(261204-6 — 검사·자리를 모르는 줄). 앱은 `set_hl_marks` 를 쓴다."""
+        spans = {}
+        for i in (rows or ()):
+            i = int(i)
+            if 0 <= i < len(self._rows):
+                spans[i] = [(0, len(self._rows[i].get("text") or ""))]
+        self._apply_hl_spans(spans)
+
+    def _apply_hl_spans(self, spans: dict) -> None:
+        rows = {i for i, sp in spans.items() if sp}
+        changed = spans != self._hl_spans
+        self._hl_spans = spans
+        if rows != self._hl_rows:
+            self._hl_rows = rows
+            self.tr_pane.set_hl_rows(rows)
+        if changed:
+            self._paint_current(reveal=False)
+        self._sync_hl_button()
 
     def hl_rows(self) -> set:
         return set(self._hl_rows)
+
+    def hl_spans(self) -> dict:
+        return {i: list(v) for i, v in self._hl_spans.items()}
 
     def row_rects(self, i: int) -> list:
         """줄 i 의 PDF 자리(이은 줄이면 원래 줄들) — 앱이 획과 겹치는지 셀 때."""
@@ -1214,59 +1271,149 @@ class TextPanel(QWidget):
             self._loading = False
         self.info.setText(tr("줄은 지우거나 새로 만들 수 없습니다 — 내용을 비우면 그 줄이 지워집니다."))
 
-    def _picked_rows(self, need_selection: bool = True):
-        """261204-6(SOT §6.1): 고른 줄 범위 (처음, 끝) — **글을 고른 채 초점이 있는 칸**(원문 칸 또는 번역창)에서.
-        번역 줄 i = 원문 줄 i 라 번역창에서 골라도 같은 줄 번호다. 고른 것이 없으면 `need_selection` 이 거짓일 때 현재 줄, 아니면 None."""
-        views = [self.edit]
-        if self.btn_tr.isChecked() and self.tr_pane.isVisible():
-            views.append(self.tr_pane.view)
-        # 초점이 있는 칸 하나만 본다 — 다른 칸에 남은 옛 선택을 쓰면 엉뚱한 줄을 칠하거나 지운다
-        focused = [v for v in views if v.hasFocus()]
-        for v in (focused or views):
-            cur = v.textCursor()
-            if cur.hasSelection():
-                doc = v.document()
-                a = doc.findBlock(cur.selectionStart()).blockNumber()
-                b = doc.findBlock(max(cur.selectionStart(), cur.selectionEnd() - 1)).blockNumber()
-                lo, hi = (a, b) if a <= b else (b, a)
-                return max(0, lo), min(len(self._rows) - 1, hi)
-        if need_selection:
+    # ---------------- 하이라이트 (SOT §6.1 — 261204-6 하나, 261204-9 고른 글만·토글) ----------------
+    def _hl_view(self):
+        """글을 고른 칸 — 초점이 있는 칸(원문 칸 또는 보이는 번역창) 하나. 다른 칸에 남은 옛 선택을 쓰면 엉뚱한 곳을 칠한다."""
+        tr_on = self.btn_tr.isChecked() and self.tr_pane.isVisible()
+        if tr_on and self.tr_pane.view.hasFocus():
+            return self.tr_pane.view
+        if self.edit.hasFocus() or not tr_on:
+            return self.edit
+        return self.tr_pane.view if self.tr_pane.view.textCursor().hasSelection() and \
+            not self.edit.textCursor().hasSelection() else self.edit
+
+    def _pick(self):
+        """고른 것 — ("chars", [(줄, 시작, 끝)…])(원문 칸) · ("rows", 처음, 끝)(번역창 — 번역 줄 i = 원문 줄 i) · None(고른 것 없음)."""
+        v = self._hl_view()
+        cur = v.textCursor()
+        if not cur.hasSelection():
             return None
-        i = self.current_line()
-        return (i, i) if 0 <= i < len(self._rows) else None
-
-    def _rects_of_rows(self, lo: int, hi: int) -> list:
-        """줄 lo~hi 의 **PDF 자리** (입력 SOT §2.7).
-
-        글자 단위 자리는 알 수 없다 — 이 창이 가진 것은 줄(또는 이은 줄)의 사각형뿐이다.
-        그래서 **걸친 줄 전체**를 칠한다. 이은 줄이면 원래 줄들을 모두 돌려주므로
-        본문에서도 문단 전체가 칠해진다(§3.7 과 같은 자리).
-        """
+        doc = v.document()
+        s, e = sorted((cur.selectionStart(), cur.selectionEnd()))
+        b0, b1 = doc.findBlock(s), doc.findBlock(max(s, e - 1))
+        if v is not self.edit:
+            lo, hi = sorted((b0.blockNumber(), b1.blockNumber()))
+            return ("rows", max(0, lo), min(len(self._rows) - 1, hi))
         out = []
-        for i in range(lo, hi + 1):
-            out.extend(self.row_rects(i))
+        blk = b0
+        while blk.isValid() and blk.blockNumber() <= b1.blockNumber():
+            i = blk.blockNumber()
+            if 0 <= i < len(self._rows):
+                a = max(0, s - blk.position())
+                b = min(blk.length() - 1, e - blk.position())
+                if b > a:
+                    out.append((i, a, b))
+            blk = blk.next()
+        return ("chars", out) if out else None
+
+    def _cursor_span(self):
+        """선택이 없을 때 원문 칸 커서가 든 칠(이어진 칠한 글자 덩이) — (줄, 시작, 끝) 또는 None."""
+        cur = self.edit.textCursor()
+        blk = cur.block()
+        i, k = blk.blockNumber(), cur.position() - blk.position()
+        for a, b in self._hl_spans.get(i, ()):
+            if a <= k <= b and (a < k or k < b):
+                return (i, a, b)
+        return None
+
+    def _rects_for(self, pick) -> list:
+        """고른 것 → 칠할 본문 자리(pt). 원문 칸은 고른 글자가 든 낱말 자리, 번역창은 줄 전체(이은 줄이면 원래 줄 모두)."""
+        from viewer import text_hl_map as _hm
+        if pick is None:
+            return []
+        if pick[0] == "rows":
+            out = []
+            for i in range(pick[1], pick[2] + 1):
+                out.extend(self.row_rects(i))
+            return out
+        out = []
+        for i, a, b in pick[1]:
+            out.extend(_hm.rects_for_span(self._rows[i], a, b, self._hl_words))
         return out
 
-    def _on_highlight(self):
-        got = self._picked_rows()
-        if got is None:
-            self.info.setText(tr("칠할 글을 먼저 고르세요."))
-            return
-        rects = self._rects_of_rows(*got)
+    def toggle_highlight(self) -> bool:
+        """하이라이트 단추·Ctrl+Alt+H·우클릭 '하이라이트' — 토글(SOT §6.1). 고른 것이 없으면 커서가 든 칠을 지운다."""
+        pick = self._pick()
+        if pick is None:
+            sp = self._cursor_span()
+            if sp is None:
+                self.info.setText(tr("칠할 글을 먼저 고르세요."))
+                self._sync_hl_button()
+                return False
+            pick = ("chars", [sp])
+        rects = self._rects_for(pick)
         if not rects:
             self.info.setText(tr("이 줄은 본문 자리를 몰라 칠할 수 없습니다."))
-            return
-        # 261204-6(SOT §6.1): 본문에 획으로 — 원문 칸·번역창은 그 획에서 다시 칠해진다(앱 `_sync_text_hl`)
-        self.highlightMarked.emit(self._page, rects)
-        self.info.setText(tr("칠했습니다 — 본문·텍스트 창·번역창에 함께 보입니다. [저장] 하면 PDF 에 하이라이트 주석으로 들어갑니다."))
+            self._sync_hl_button()
+            return False
+        # 본문에 획으로(또는 잘라 지움) — 원문 칸·번역창은 그 획에서 다시 칠해진다(앱 `_sync_text_hl`)
+        self.highlightToggled.emit(self._page, rects)
+        return True
 
-    def _on_highlight_clear(self):
-        got = self._picked_rows(need_selection=False)
-        rects = self._rects_of_rows(*got) if got else []
+    def cut_highlight(self) -> bool:
+        """우클릭 '하이라이트 지우기' — 고른 글(없으면 커서가 든 칠)의 칠을 세 곳에서 잘라 지운다(SOT §6.1)."""
+        pick = self._pick()
+        if pick is None:
+            sp = self._cursor_span()
+            pick = ("chars", [sp]) if sp is not None else None
+        rects = self._rects_for(pick)
         if not rects:
-            self.info.setText(tr("지울 줄을 먼저 고르세요."))
-            return
-        self.highlightErased.emit(self._page, rects)
+            self.info.setText(tr("지울 하이라이트를 먼저 고르세요."))
+            return False
+        self.highlightCut.emit(self._page, rects)
+        return True
+
+    def hl_pressed(self) -> bool:
+        """눌림 표시 — 커서·고른 범위가 **전부** 칠해져 있나(SOT §6.1 '눌림')."""
+        pick = self._pick()
+        if pick is None:
+            if self._hl_view() is not self.edit:
+                return False
+            cur = self.edit.textCursor()
+            blk = cur.block()
+            i, k = blk.blockNumber(), cur.position() - blk.position()
+            t = blk.text()
+            probe = k - 1 if k > 0 else k            # 커서 바로 앞 글자(줄 처음이면 뒤 글자)
+            if not (0 <= probe < len(t)) or t[probe].isspace():
+                return False
+            return any(a <= probe < b for a, b in self._hl_spans.get(i, ()))
+        if pick[0] == "rows":
+            return all(i in self._hl_rows for i in range(pick[1], pick[2] + 1))
+        for i, a, b in pick[1]:
+            t = self._rows[i].get("text") or ""
+            spans = self._hl_spans.get(i, ())
+            for k in range(a, min(b, len(t))):
+                if not t[k].isspace() and not any(s0 <= k < s1 for s0, s1 in spans):
+                    return False
+        return True
+
+    def _sync_hl_button(self) -> None:
+        on = bool(self._rows) and self.hl_pressed()
+        if self.btn_hl.isChecked() != on:
+            self.btn_hl.blockSignals(True)
+            self.btn_hl.setChecked(on)
+            self.btn_hl.blockSignals(False)
+
+    def _hl_menu(self, view, pos) -> None:
+        """원문 칸·번역창 우클릭 — Qt 기본 메뉴 끝에 '하이라이트'(토글, Ctrl+Alt+H)·'하이라이트 지우기'(SOT §6.1)."""
+        menu = view.createStandardContextMenu(pos)
+        menu.addSeparator()
+        a = menu.addAction(tr("하이라이트") + "\t" + self._hl_key_text())
+        a.triggered.connect(lambda _=False: self.toggle_highlight())
+        b = menu.addAction(tr("하이라이트 지우기"))
+        b.triggered.connect(lambda _=False: self.cut_highlight())
+        b.setEnabled(bool(self._hl_spans))
+        # Qt 표준 글 칸 메뉴와 같이 막지 않고 띄운다(popup) — exec 로 막으면 메뉴가 떠 있는 동안 이벤트 루프가 이 함수에 묶인다
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        menu.popup(view.viewport().mapToGlobal(pos))
+
+    def _hl_key_text(self) -> str:
+        """메뉴 오른쪽에 보일 하이라이트 키 — 앱이 단축키 창 값으로 준다(`set_hl_key`, 기본 Ctrl+Alt+H)."""
+        return getattr(self, "_hl_key", "Ctrl+Alt+H")
+
+    def set_hl_key(self, text: str) -> None:
+        """단추 풍선의 키캡은 앱의 `key_hints.bind(btn_hl, "text_highlight")` 가 붙인다 — 여기는 메뉴 글만."""
+        self._hl_key = str(text or "")
 
     def highlighted_lines(self) -> list:
         """칠해진 줄 → [{"line": i, "text": 그 줄 글, "style": …}] (SOT §6 — 261204-6 부터 줄 단위)."""

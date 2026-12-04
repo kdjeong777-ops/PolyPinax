@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-04 10:20+0900\n"
+"POT-Creation-Date: 2026-12-04 12:01+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -352,16 +352,9 @@ msgstr "Save bookmarks, annotations and page edits to a new file — choose the 
 #: viewer/widgets/bizcard_todo_panel.py viewer/widgets/bookmark_tree.py
 #: viewer/widgets/ctx_menu.py viewer/widgets/encrypt_dialog.py
 #: viewer/widgets/line_text_settings_dialog.py viewer/widgets/merge_preview.py
-#: viewer/widgets/text_panel.py viewer/widgets/twoup_dialog.py
+#: viewer/widgets/twoup_dialog.py
 msgid "저장"
 msgstr "Save"
-
-# | page_meta.json·hyperlinks.json 에 저장합니다 — PolyPDF 에서 보입니다(💾 와 같은 동작)."
-# | 함께 넣습니다 — PolyPDF 에서 계속 고칠 수 있습니다(💾 와 같은 동작)."
-# | 함께 넣습니다 — PolyPinax 에서 계속 고칠 수 있습니다(💾 와 같은 동작)."
-#: viewer/app.py viewer/widgets/bookmark_tree.py
-msgid "책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈(선·도형·글·사진)·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다 — PolyPinax 에서 계속 고칠 수 있습니다([저장] 단추와 같은 동작)."
-msgstr "Bookmarks, page edits, rotation and crop go into the original PDF; annotations (lines, shapes, text, photos), hyperlinks and tags are also put into the PDF so other viewers show them — you can keep editing in PolyPinax (same as the [Save] button)."
 
 #: viewer/app.py viewer/edit_controller.py viewer/photo_controller.py
 #: viewer/sign_controller.py viewer/widgets/bookmark_tree.py
@@ -503,8 +496,7 @@ msgid "전자서명"
 msgstr "Digital Signature"
 
 #: viewer/app.py viewer/study_controller.py viewer/text_word.py
-#: viewer/widgets/bookmark_tree.py viewer/widgets/text_panel.py
-#: viewer/widgets/translate_files_dialog.py
+#: viewer/widgets/bookmark_tree.py viewer/widgets/translate_files_dialog.py
 msgid "번역"
 msgstr "Translate"
 
@@ -669,7 +661,7 @@ msgstr "There are no corrections waiting to be applied.\n"
 msgid "글자층 준비 중…"
 msgstr "Preparing the text layer…"
 
-#: viewer/app.py viewer/widgets/text_panel.py
+#: viewer/app.py
 msgid "PDF 내부 저장"
 msgstr "Save into PDF"
 
@@ -1035,6 +1027,10 @@ msgstr "Form checkbox cleared — it goes into the PDF when you press [Save]."
 msgid "열기"
 msgstr "Open"
 
+#: viewer/app.py viewer/widgets/bookmark_tree.py
+msgid "하이라이트는 표준 주석으로, 그 밖의 꾸밈은 'PolyPDF' 레이어로 들어가 다른 프로그램에서도 보이지만 그 프로그램의 주석 도구로는 고치지 못합니다."
+msgstr "Highlights are added as standard annotations and other markup goes into the 'PolyPDF' layer. They show in other programs, but cannot be edited with those programs' annotation tools."
+
 #: viewer/app.py
 msgid "지금 보는 파일을 새 창에 열어 두 창으로 비교합니다"
 msgstr "Open the current file in a new window to compare side by side"
@@ -1122,6 +1118,15 @@ msgstr "Presentation"
 #: viewer/app.py
 msgid "발표 전체화면 보기"
 msgstr "Full-screen presentation"
+
+#: viewer/app.py
+msgid "단어장 생성 (OCR·어휘)"
+msgstr "Build Vocabulary (OCR · words)"
+
+#: viewer/app.py viewer/study_controller.py viewer/widgets/bookmark_tree.py
+#: viewer/widgets/study_panel.py
+msgid "단어장 생성"
+msgstr "Build Vocabulary"
 
 #: viewer/app.py
 msgid "인터넷 사전 보강"
@@ -1275,6 +1280,18 @@ msgstr "No text was found in the extended area."
 msgid "늘린 줄을 텍스트 창에서 찾지 못했습니다."
 msgstr "The extended line was not found in the Text panel."
 
+#: viewer/app.py viewer/widgets/text_panel.py
+msgid "칠할 글을 먼저 고르세요."
+msgstr "Select the text to highlight first."
+
+#: viewer/app.py
+msgid "칠했습니다 — 본문·텍스트 창·번역창에 함께 보입니다. [저장] 하면 PDF 에 하이라이트 주석으로 들어갑니다."
+msgstr "Highlighted — shown in the page view, Text pane and translation pane. [Save] adds it to the PDF as highlight annotations."
+
+#: viewer/app.py
+msgid "하이라이트를 지웠습니다."
+msgstr "Highlight removed."
+
 #: viewer/app.py
 msgid "원래 글자층으로 되돌렸습니다."
 msgstr "Restored the original text layer."
@@ -1351,7 +1368,7 @@ msgstr "Done"
 msgid "Word 저장을 취소했습니다."
 msgstr "Word export cancelled."
 
-#: viewer/app.py
+#: viewer/app.py viewer/widgets/text_panel.py
 msgid "Word 저장"
 msgstr "Save Word"
 
@@ -1530,6 +1547,10 @@ msgstr "Copy as screenshot (pasted page)"
 #: viewer/app.py viewer/photo_controller.py
 msgid "텍스트 복사"
 msgstr "Copy Text"
+
+#: viewer/app.py viewer/widgets/text_panel.py
+msgid "하이라이트 지우기"
+msgstr "Remove highlight"
 
 #: viewer/app.py
 #, python-brace-format
@@ -1896,14 +1917,12 @@ msgstr "This PDF is signed, so form checkboxes aren't changed — it would break
 msgid "그룹 표시"
 msgstr "Group labels"
 
-#: viewer/app.py
-msgid "단어장 생성 (OCR·어휘)"
-msgstr "Build Vocabulary (OCR · words)"
-
-#: viewer/app.py viewer/study_controller.py viewer/widgets/bookmark_tree.py
-#: viewer/widgets/study_panel.py
-msgid "단어장 생성"
-msgstr "Build Vocabulary"
+# | page_meta.json·hyperlinks.json 에 저장합니다 — PolyPDF 에서 보입니다(💾 와 같은 동작)."
+# | 함께 넣습니다 — PolyPDF 에서 계속 고칠 수 있습니다(💾 와 같은 동작)."
+# | 함께 넣습니다 — PolyPinax 에서 계속 고칠 수 있습니다(💾 와 같은 동작)."
+#: viewer/app.py viewer/widgets/bookmark_tree.py
+msgid "책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈(선·도형·글·사진)·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다 — PolyPinax 에서 계속 고칠 수 있습니다([저장] 단추와 같은 동작)."
+msgstr "Bookmarks, page edits, rotation and crop go into the original PDF; annotations (lines, shapes, text, photos), hyperlinks and tags are also put into the PDF so other viewers show them — you can keep editing in PolyPinax (same as the [Save] button)."
 
 #: viewer/app.py
 msgid "열린 PDF 의 단어장 단어를 인터넷 사전에서 찾아 더합니다 — 끊겨도 다시 하면 이어서"
@@ -2045,8 +2064,8 @@ msgid "{v}옛 고침 {unmatched}개가 지금 줄과 맞지 않습니다"
 msgstr "{v}{unmatched} old corrections do not match the current lines"
 
 #: viewer/app.py
-msgid "이 줄에는 지울 하이라이트가 없습니다(다른 프로그램이 PDF 에 넣은 하이라이트는 지우지 않습니다)."
-msgstr "No highlight to clear on this line (highlights added to the PDF by other programs are not removed)."
+msgid "여기에는 지울 하이라이트가 없습니다(다른 프로그램이 PDF 에 넣은 하이라이트는 지우지 않습니다)."
+msgstr "There is no highlight to remove here (highlights added to the PDF by other programs are not removed)."
 
 #: viewer/app.py
 msgid "준비했습니다."
@@ -2209,6 +2228,12 @@ msgstr "Saving with reduced size… (this may take a while)"
 #: viewer/app.py viewer/print_controller.py
 msgid "저장 중…"
 msgstr "Saving…"
+
+#: viewer/app.py viewer/widgets/line_text_settings_dialog.py
+#: viewer/widgets/main_view.py viewer/widgets/pen_settings_dialog.py
+#: viewer/widgets/presentation.py viewer/widgets/text_panel.py
+msgid "하이라이트"
+msgstr "Highlight"
 
 #: viewer/app.py
 msgid "새 페이지 넣기"
@@ -2753,11 +2778,6 @@ msgstr "Could not carry OCR and work results to the new file: {e}"
 #, python-brace-format
 msgid "p.{page} 읽는 중…"
 msgstr "Reading p.{page}…"
-
-#: viewer/app.py
-#, python-brace-format
-msgid "하이라이트 {n}개를 지웠습니다."
-msgstr "Cleared {n} highlight(s)."
 
 #: viewer/app.py
 msgid "받지 못했습니다."
@@ -3576,10 +3596,6 @@ msgstr "User Screenshots"
 msgid "삭제 (p.{page})"
 msgstr "Delete (p.{page})"
 
-#: viewer/app.py viewer/photo_controller.py
-msgid "블럭 좌상점을 누르고 우하점까지 드래그하면 그 영역 텍스트가 복사됩니다."
-msgstr "Click the top-left corner of the block and drag to the bottom-right corner to copy the text in that area."
-
 #: viewer/app.py
 #, python-brace-format
 msgid "정규식이 틀렸습니다: {e}"
@@ -3614,6 +3630,10 @@ msgid ""
 msgstr ""
 "'{name}' is open in {n} other PolyPinax window(s).\n"
 "Close it there for a moment, restore it, and reopen it?"
+
+#: viewer/app.py viewer/photo_controller.py
+msgid "블럭 좌상점을 누르고 우하점까지 드래그하면 그 영역 텍스트가 복사됩니다."
+msgstr "Click the top-left corner of the block and drag to the bottom-right corner to copy the text in that area."
 
 #: viewer/app.py
 #, python-brace-format
@@ -4413,6 +4433,14 @@ msgid "{stem}_평탄화.pdf"
 msgstr "{stem}_flattened.pdf"
 
 #: viewer/edit_controller.py
+msgid ""
+"\n"
+"구운 꾸밈은 쪽 내용이 되어 다른 프로그램에서도 지우거나 고칠 수 없습니다."
+msgstr ""
+"\n"
+"Baked markup becomes page content and cannot be erased or edited in other programs either."
+
+#: viewer/edit_controller.py
 #, python-brace-format
 msgid ""
 "\n"
@@ -4424,20 +4452,20 @@ msgstr ""
 #: viewer/edit_controller.py
 #, python-brace-format
 msgid ""
-"꾸밈·사진·하이퍼링크를 구운 PDF를 저장했습니다. 다른 프로그램에서도 그대로 보이고, 글자 검색·복사도 됩니다.\n"
-"{out}"
-msgstr ""
-"Saved a PDF with annotations, photos, and hyperlinks flattened. It looks the same in other apps, and text can still be searched and copied.\n"
-"{out}"
-
-#: viewer/edit_controller.py
-#, python-brace-format
-msgid ""
 "\n"
 "서명 {n}개를 같은 자리에 다시 했습니다(서명 시각은 지금)."
 msgstr ""
 "\n"
 "{n} signature(s) were signed again at the same places (signing time is now)."
+
+#: viewer/edit_controller.py
+#, python-brace-format
+msgid ""
+"꾸밈·사진·하이퍼링크를 구운 PDF를 저장했습니다. 다른 프로그램에서도 그대로 보이고, 글자 검색·복사도 됩니다.\n"
+"{out}"
+msgstr ""
+"Saved a PDF with annotations, photos, and hyperlinks flattened. It looks the same in other apps, and text can still be searched and copied.\n"
+"{out}"
 
 #: viewer/edit_controller.py
 #, python-brace-format
@@ -11147,11 +11175,6 @@ msgstr "Cancel (revert) all changes made since editing began"
 msgid " 저장"
 msgstr " Save"
 
-# | 넣습니다. 굽거나 크롭 바깥을 지우려면 '평탄화해서 내보내기'."
-#: viewer/widgets/bookmark_tree.py
-msgid "저장 — 책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다. 굽거나 크롭 바깥을 지우려면 '평탄화 사본'."
-msgstr "Save — bookmarks, page edits, rotation and crop go into the original PDF; annotations, hyperlinks and tags are also put into the PDF so other viewers show them. To flatten them or remove content outside a crop, use 'Flattened copy'."
-
 #: viewer/widgets/bookmark_tree.py
 msgid ""
 "선택 삭제 (책갈피=트리에서 제거 · 파일=휴지통)\n"
@@ -11474,6 +11497,11 @@ msgstr "The file name contains characters that can't be used."
 #: viewer/widgets/bookmark_tree.py
 msgid "변경 실패"
 msgstr "Rename failed"
+
+# | 넣습니다. 굽거나 크롭 바깥을 지우려면 '평탄화해서 내보내기'."
+#: viewer/widgets/bookmark_tree.py
+msgid "저장 — 책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다. 굽거나 크롭 바깥을 지우려면 '평탄화 사본'."
+msgstr "Save — bookmarks, page edits, rotation and crop go into the original PDF; annotations, hyperlinks and tags are also put into the PDF so other viewers show them. To flatten them or remove content outside a crop, use 'Flattened copy'."
 
 #: viewer/widgets/bookmark_tree.py
 msgid "펼치면 안의 PDF 가 보입니다(누르면 사본으로 엽니다) — 우클릭으로 풀기"
@@ -13148,12 +13176,6 @@ msgstr "Lines"
 #: viewer/widgets/line_text_settings_dialog.py viewer/widgets/main_view.py
 msgid "글쓰기"
 msgstr "Text"
-
-#: viewer/widgets/line_text_settings_dialog.py viewer/widgets/main_view.py
-#: viewer/widgets/pen_settings_dialog.py viewer/widgets/presentation.py
-#: viewer/widgets/text_panel.py
-msgid "하이라이트"
-msgstr "Highlight"
 
 #: viewer/widgets/line_text_settings_dialog.py
 #: viewer/widgets/pen_settings_dialog.py
@@ -15540,6 +15562,18 @@ msgid "보기 모드 (읽기 전용)"
 msgstr "View mode (read-only)"
 
 #: viewer/widgets/settings_dialog.py
+msgid "PDF 주석"
+msgstr "PDF annotations"
+
+#: viewer/widgets/settings_dialog.py
+msgid "저장할 때 PDF 에 넣는 하이라이트 주석의 작성자입니다. 다른 프로그램의 주석 목록에 보입니다. 비우면 Windows 사용자 이름."
+msgstr "Author of the highlight annotations added to the PDF on save. Shown in other programs' annotation lists. If empty, the Windows user name is used."
+
+#: viewer/widgets/settings_dialog.py
+msgid "작성자 이름:"
+msgstr "Author name:"
+
+#: viewer/widgets/settings_dialog.py
 msgid "보기 종류"
 msgstr "View type"
 
@@ -17436,48 +17470,28 @@ msgid "종이 때문에 아랫줄로 끊긴 문장을 이어서 보여 줍니다
 msgstr "Join sentences that were broken across lines by the page layout. Headings, table titles and table cells are not joined."
 
 #: viewer/widgets/text_panel.py
-msgid "고른 글이 걸친 줄을 칠합니다 — 본문·텍스트 창·번역창에 함께. 본문 색은 고른 색상 버튼, 없으면 선 1 색입니다."
-msgstr "Highlights the lines the selected text spans — in the page view, Text pane and translation pane together. The page view uses the selected color button, or the Line 1 color if none is selected."
+msgid "재OCR — 이 쪽을 OCR 로 다시 읽습니다. 빈 공간의 잡음 글자는 같은 규칙으로 걸러집니다."
+msgstr "Re-OCR — Read this page again with OCR. Noise characters in empty areas are filtered with the same rules."
 
 #: viewer/widgets/text_panel.py
-msgid "칠 지우기"
-msgstr "Clear Highlight"
+msgid "하이라이트 — 고른 글을 칠합니다(이미 전부 칠했으면 지웁니다). 본문·텍스트 창·번역창에 함께, 본문 색은 고른 색상 버튼(없으면 선 1)."
+msgstr "Highlight — Highlights the selected text (removes it if it is already fully highlighted). Shown in the page view, Text pane and translation pane together; the page view uses the selected color button (Line 1 if none)."
 
 #: viewer/widgets/text_panel.py
-msgid "고른 줄(없으면 현재 줄)의 하이라이트를 본문·텍스트 창·번역창에서 함께 지웁니다"
-msgstr "Clears the highlight on the selected lines (or the current line) from the page view, Text pane and translation pane together"
+msgid "책갈피로 — 칠한 곳으로 책갈피를 만듭니다(저장은 책갈피창 [저장])"
+msgstr "To bookmarks — Make bookmarks from the highlights (save with [Save] in the bookmarks panel)"
 
 #: viewer/widgets/text_panel.py
-msgid "스타일 적용"
-msgstr "Apply style"
-
-#: viewer/widgets/text_panel.py
-msgid "고른 줄을 위에서 고른 스타일(제목/내용)로 바꿉니다"
-msgstr "Change the selected lines to the style chosen above (heading/body)"
-
-#: viewer/widgets/text_panel.py
-msgid "이 쪽을 OCR 로 다시 읽습니다. 빈 공간의 잡음 글자는 같은 규칙으로 걸러집니다."
-msgstr "Re-read this page with OCR. Noise characters in empty areas are filtered with the same rules."
-
-#: viewer/widgets/text_panel.py
-msgid "책갈피로"
-msgstr "To bookmarks"
-
-#: viewer/widgets/text_panel.py
-msgid "칠한 곳으로 책갈피를 만듭니다(저장은 책갈피창 [저장])"
-msgstr "Make bookmarks from the highlights (save with [Save] in the bookmarks panel)"
-
-#: viewer/widgets/text_panel.py
-msgid "고친 글을 OCR 텍스트층에 다시 적습니다(원본 백업)"
-msgstr "Write the corrected text back to the OCR text layer (original backed up)"
+msgid "PDF 내부 저장 — 고친 글을 OCR 텍스트층에 다시 적습니다(원본 백업)"
+msgstr "Save into PDF — Write the corrected text back to the OCR text layer (original backed up)"
 
 #: viewer/widgets/text_panel.py
 msgid "Word 로 저장합니다 — 현재 쪽·쪽 범위·문서 전체"
 msgstr "Save as Word — current page, page range or whole document"
 
 #: viewer/widgets/text_panel.py
-msgid "이 쪽의 번역을 보입니다(내부 번역, 인터넷·비용 없음) — ▾ 에서 나란히·번역만"
-msgstr "Show this page's translation (built-in translation, no internet or cost) — ▾ for side by side or translation only"
+msgid "번역 — 이 쪽의 번역을 보입니다(내부 번역, 인터넷·비용 없음) — ▾ 에서 나란히·번역만"
+msgstr "Translate — Show this page's translation (built-in translation, no internet or cost) — ▾ for side by side or translation only"
 
 #: viewer/widgets/text_panel.py
 msgid "이 명함의 메모 — 명함찾기 창과 같은 칸입니다"
@@ -17490,10 +17504,6 @@ msgstr "Two lines were merged — when applied, the two places become one."
 #: viewer/widgets/text_panel.py
 msgid "줄은 지우거나 새로 만들 수 없습니다 — 내용을 비우면 그 줄이 지워집니다."
 msgstr "Lines can't be deleted or added — clearing a line's content deletes that line."
-
-#: viewer/widgets/text_panel.py
-msgid "칠했습니다 — 본문·텍스트 창·번역창에 함께 보입니다. [저장] 하면 PDF 에 하이라이트 주석으로 들어갑니다."
-msgstr "Highlighted — shown in the page view, Text pane and translation pane. [Save] adds it to the PDF as highlight annotations."
 
 #: viewer/widgets/text_panel.py
 msgid "자간"
@@ -17525,16 +17535,16 @@ msgid "p.{page} · {n}줄 (제목 {n_t}"
 msgstr "p.{page} · {n} lines (headings {n_t}"
 
 #: viewer/widgets/text_panel.py
-msgid "칠할 글을 먼저 고르세요."
-msgstr "Select the text to highlight first."
+msgid "OCR 로 읽기 — 이 쪽을 OCR 로 읽습니다."
+msgstr "Read with OCR — Read this page with OCR."
 
 #: viewer/widgets/text_panel.py
 msgid "이 줄은 본문 자리를 몰라 칠할 수 없습니다."
 msgstr "This line cannot be highlighted — its position on the page is unknown."
 
 #: viewer/widgets/text_panel.py
-msgid "지울 줄을 먼저 고르세요."
-msgstr "Select the lines to clear first."
+msgid "지울 하이라이트를 먼저 고르세요."
+msgstr "Select the highlight to remove first."
 
 #: viewer/widgets/text_panel.py
 msgid "먼저 [하이라이트] 로 글을 칠하세요."
@@ -19228,30 +19238,6 @@ msgctxt "installer"
 msgid "사용 안내 (API 키)"
 msgstr "Getting Started"
 
-#: viewer/app.py viewer/widgets/bookmark_tree.py
-msgid "하이라이트는 표준 주석으로, 그 밖의 꾸밈은 'PolyPDF' 레이어로 들어가 다른 프로그램에서도 보이지만 그 프로그램의 주석 도구로는 고치지 못합니다."
-msgstr "Highlights are added as standard annotations and other markup goes into the 'PolyPDF' layer. They show in other programs, but cannot be edited with those programs' annotation tools."
-
-#: viewer/edit_controller.py
-msgid ""
-"\n"
-"구운 꾸밈은 쪽 내용이 되어 다른 프로그램에서도 지우거나 고칠 수 없습니다."
-msgstr ""
-"\n"
-"Baked markup becomes page content and cannot be erased or edited in other programs either."
-
-#: viewer/widgets/settings_dialog.py
-msgid "PDF 주석"
-msgstr "PDF annotations"
-
-#: viewer/widgets/settings_dialog.py
-msgid "저장할 때 PDF 에 넣는 하이라이트 주석의 작성자입니다. 다른 프로그램의 주석 목록에 보입니다. 비우면 Windows 사용자 이름."
-msgstr "Author of the highlight annotations added to the PDF on save. Shown in other programs' annotation lists. If empty, the Windows user name is used."
-
-#: viewer/widgets/settings_dialog.py
-msgid "작성자 이름:"
-msgstr "Author name:"
-
 #~ msgid "PolyPDF_특허"
 #~ msgstr "PolyPDF_Patents"
 
@@ -20806,3 +20792,19 @@ msgstr "Author name:"
 
 #~ msgid "칠했습니다 — 본문에도 표시했습니다."
 #~ msgstr "Highlighted — also shown on the page."
+
+#~ msgid "칠 지우기"
+#~ msgstr "Clear Highlight"
+
+#~ msgid "고른 줄(없으면 현재 줄)의 하이라이트를 본문·텍스트 창·번역창에서 함께 지웁니다"
+#~ msgstr "Clears the highlight on the selected lines (or the current line) from the page view, Text pane and translation pane together"
+
+#~ msgid "스타일 적용"
+#~ msgstr "Apply style"
+
+#~ msgid "고른 줄을 위에서 고른 스타일(제목/내용)로 바꿉니다"
+#~ msgstr "Change the selected lines to the style chosen above (heading/body)"
+
+#~ msgid "책갈피로"
+#~ msgstr "To bookmarks"
+

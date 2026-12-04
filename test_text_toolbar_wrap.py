@@ -47,8 +47,9 @@ try:
                  (("bar2", tp.bar2_widget), ("bar3", tp.bar3_widget))}
     chk(wide_rows == {"bar2": 1, "bar3": 1}, "준비 — 넓으면 각 한 줄", str(wide_rows))
 
-    tp.resize(300, 600); spin()
-    for name, bar in (("둘째 줄", tp.bar2_widget), ("셋째 줄", tp.bar3_widget)):
+    # 261204-8(SOT §2): 셋째 줄은 그림 단추라 300 에는 한 줄에 든다 — 흐름은 더 좁은 폭(140)에서 본다
+    for name, bar, width in (("둘째 줄", tp.bar2_widget, 300), ("셋째 줄", tp.bar3_widget, 140)):
+        tp.resize(width, 600); spin()
         ws = items(bar)
         W = bar.width()
         rects = [w.geometry() for w in ws]
@@ -58,7 +59,12 @@ try:
         chk(all(r.left() >= 0 and r.right() <= W for r in rects), f"A {name}: 모두 칸 안에", f"W={W}")
         chk(all(not rects[i].intersects(rects[j]) for i in range(len(rects)) for j in range(i + 1, len(rects))),
             f"A {name}: 겹치지 않는다")
-        chk(len({r.center().y() for r in rects}) >= 2, f"A {name}: 아래 줄로 흐른다")
+        sp_ = bar.layout().spacing() if bar.layout().spacing() >= 0 else 0
+        need = sum(w.sizeHint().width() for w in ws) + sp_ * max(0, len(ws) - 1)
+        n_rows = len({r.center().y() for r in rects})
+        print(f"  {name}: 한 줄 폭 {need} · 칸 {W} · {n_rows}줄")
+        chk(n_rows >= 2 if need > W else n_rows == 1,
+            f"A {name}: 한 줄에 안 들면 아래 줄로 흐른다(들면 한 줄)", f"need={need} W={W} rows={n_rows}")
     chk(tp.bar3_widget.geometry().bottom() < tp.info.geometry().top() + 1
         and tp.bar2_widget.geometry().bottom() < tp.bar3_widget.geometry().top() + 1,
         "A 줄이 늘어나도 아래 칸과 겹치지 않는다")

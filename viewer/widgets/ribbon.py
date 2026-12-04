@@ -228,7 +228,10 @@ class RibbonRow(QToolBar):
                         # 261128-17(§2.9.5): 스타일시트 단추는 글을 ▾ 칸까지 포함한 폭 가운데에 놓는다 — ▾ 칸만큼 오른쪽 여백을 더해 본체 가운데로
                         w.setStyleSheet("QToolButton{padding-right:%dpx;}QToolButton::menu-button{width:%dpx;}"
                                         % (8 + SPLIT_MENU_W, SPLIT_MENU_W))
-                if a.property("ribbonIconOnly") and self.toolButtonStyle() != Qt.ToolButtonStyle.ToolButtonTextOnly:
+                if a.property("ribbonIconText"):
+                    # 261204-8(디자인 SOT §4.5): 글자만인 줄(도구 탭)에서도 그림을 글자 왼쪽에 — OCR·단어장·책갈피
+                    w.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+                elif a.property("ribbonIconOnly") and self.toolButtonStyle() != Qt.ToolButtonStyle.ToolButtonTextOnly:
                     # 261031-12 보완: 그림만(글자는 무리 바깥 표시·툴팁) — 글자만 줄(보기·도구 탭)에서는 글자 단추
                     w.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
                     if a.menu() is not None:             # ▾ 가 그림에 겹치지 않게 오른쪽 여백(ICON_DROP_PAD)

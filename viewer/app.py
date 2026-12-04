@@ -2170,16 +2170,21 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 생성
         _mk_create = RibbonIconMark(self, None, tr("OCR·단어장·책갈피·태그·인덱스 만들기"), tr("생성"))
         m_tools.addAction(_mk_create)
-        _act(tr("OCR 로 읽기"), self._action_ocr_read, "tools.ocr", "OCR",          # 261107-4(기획 §5.2 의 4): 괄호 설명은 툴팁으로
-             tr("이 문서를 OCR 로 읽기 (쪽 범위·언어·워터마크 선택)"))
+        _a_ocr = _act(tr("OCR 로 읽기"), self._action_ocr_read, "tools.ocr", "OCR",          # 261107-4(기획 §5.2 의 4): 괄호 설명은 툴팁으로
+                      tr("이 문서를 OCR 로 읽기 (쪽 범위·언어·워터마크 선택)"))
         # 261008(다국어 SOT §7): 한국 전용 메뉴 항목 — `_gate_api_dependent_ui` 가 언어에 따라 숨긴다
         self._ko_only_acts = []
-        self._ko_only_acts.append(_short(_act(tr("단어장 생성 (OCR·어휘)"), self._action_build_study,
-                                              "tools.build_study", tr("단어장 생성")), tr("단어장")))
+        _a_study = _short(_act(tr("단어장 생성 (OCR·어휘)"), self._action_build_study,
+                               "tools.build_study", tr("단어장 생성")), tr("단어장"))
+        self._ko_only_acts.append(_a_study)
         # 261107-13(단어장 SOT §7): 사전이 아니라 열린 PDF 의 단어장 작업이라 '단어장' 옆으로(종전 사전 관리 ▾ 안)
         self._ko_only_acts.append(_act(tr("인터넷 사전 보강"), self._action_online_enrich, "tools.online_enrich",
                                        tip=tr("열린 PDF 의 단어장 단어를 인터넷 사전에서 찾아 더합니다 — 끊겨도 다시 하면 이어서")))
-        _short(_act(tr("책갈피 자동 생성"), self.action_open_bookmarker, "tools.bookmarker", tr("책갈피 생성")), tr("책갈피"))
+        _a_bm = _short(_act(tr("책갈피 자동 생성"), self.action_open_bookmarker, "tools.bookmarker", tr("책갈피 생성")), tr("책갈피"))
+        # 261204-8(디자인 SOT §4.5 '도구 탭 OCR·단어장·책갈피'): 글자만인 도구 탭에서 이 셋만 그림을 글자 왼쪽에 — 그림은 `_set_fav_icons`
+        self._tools_icon_acts = ((_a_ocr, "ocr", True), (_a_study, "book", False), (_a_bm, "bookmark", False))
+        for _a, _n, _c in self._tools_icon_acts:
+            _a.setProperty("ribbonIconText", True)
         # 261102-6(사용자 지시): 종전 '단어장·책갈피 동시 생성' → 일괄 OCR — 모든 언어(단어장 단계는 한국어 화면만).
         #   명령 id 는 그대로(사용자 단축키·모음 설정이 이 id 로 저장돼 있다)
         _short(_act(tr("일괄 OCR (OCR·단어장·책갈피)"), self._action_batch_ocr,
@@ -2361,6 +2366,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             ("add_bookmark",  (tr("책갈피 추가"), "Ctrl+B", tr("쪽 편집"))),
             ("hyperlink",     (tr("하이퍼링크 등록"), "Ctrl+K", tr("쪽 편집"))),
             ("ocr_read",      (tr("OCR 로 읽기"), "Ctrl+Alt+O", tr("도구"))),
+            ("text_highlight", (tr("하이라이트"), "Ctrl+Alt+H", tr("도구"))),   # 261204-9(입력 SOT §3.2.3): Word·Acrobat — 토글
             ("settings",      (tr("환경설정"), "Ctrl+,", tr("도구"))),       # 261107-12(디자인 SOT §2.14): VS Code·Chrome 관례
             ("capture",       (tr("화면 캡처"), "Ctrl+Shift+S", tr("캡처·저장"))),
             # 261021-5(사용자 결정): Ctrl+S 는 파일 저장 — 옛 설정 값은 settings_store v12 가 옮긴다
@@ -2430,6 +2436,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "edit_undo": ("func", self.action_edit_undo),          # 261012-7: 창 어디서나(편집 모드)
             "edit_redo": ("func", self.action_edit_redo),
             "settings": ("func", self.action_open_settings),
+            "text_highlight": ("func", self._action_text_highlight),       # 261204-9(입력 SOT §3.2.3)
             "mode_pdf": ("func", lambda: self._photo_key_mode(False)),     # 261107-18
             "mode_photo": ("func", lambda: self._photo_key_mode(True)),
         }
@@ -2451,6 +2458,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 self._sc_objs[sid] = ("shortcut", sh)
         self._refresh_menu_key_hints()           # 261017-1(디자인 SOT §2.9.2)
         self._refresh_zoom_tips()
+        self._refresh_hl_key_hint()          # 261204-9
 
     # 261021-5(입력 SOT §3.2): 기본 Ctrl++ 는 Shift 없이 누른 Ctrl+= 도 받는다(크롬과 같이) — 사용자가 바꾼 키에는 붙이지 않는다
     _SC_ALT_KEYS = {"zoom_in": ("Ctrl++", "Ctrl+=")}
@@ -2515,6 +2523,16 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 obj.setKeys(self._sc_with_alt(sid, ks))
         self._refresh_menu_key_hints()
         self._refresh_zoom_tips()
+        self._refresh_hl_key_hint()
+
+    def _refresh_hl_key_hint(self) -> None:
+        """261204-9(텍스트 창 SOT §6.1): 텍스트 창 하이라이트 단추 풍선 끝 키캡·우클릭 메뉴 키 칸 = 단축키 `text_highlight` 의 지금 키."""
+        tp = getattr(self, "text_panel", None)
+        if tp is None or not hasattr(tp, "btn_hl"):
+            return
+        from viewer.widgets import key_hints as _kh
+        _kh.bind(tp.btn_hl, "text_highlight")
+        tp.set_hl_key(self._sc_key("text_highlight"))
 
     # ===== 261017-1(디자인 SOT §2.9.2, 사용자 지시): 메뉴 오른쪽 칸에 단축키 =====
     def _sc_key(self, sid) -> str:
@@ -4107,7 +4125,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         tp.lineFocused.connect(self._on_text_line_focused)
         tp.currentLineShown.connect(self._on_text_current_shown)    # 261203-3(텍스트 창 SOT §11.6)
         tp.widthWanted.connect(self._fit_text_panel_width)          # 261203-5(텍스트 창 SOT §11.5 폭)
-        tp.highlightMarked.connect(self._on_text_highlight_mark)   # 260912-7(§2.7)
+        # 260912-7(§2.7) → 261204-9(SOT §6.1): 토글 — 전부 칠해져 있으면 잘라 지우고 아니면 칠한다
+        tp.highlightToggled.connect(lambda pg, rs: self._hl_toggle(pg, rs))
         tp.lineEdited.connect(self._on_text_line_edited)
         tp.applyToPdfRequested.connect(self._on_text_apply_pdf)
         tp.bookmarkFromHighlight.connect(self._on_text_make_bookmarks)
@@ -4118,7 +4137,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         except Exception:
             pass
         # 261204-6(SOT §6.1): 하이라이트는 본문 획 하나 — 지우기도 획으로, 획이 바뀌면 원문 칸·번역창을 다시 칠한다
-        tp.highlightErased.connect(self._on_text_highlight_erase)
+        tp.highlightCut.connect(lambda pg, rs: self._hl_cut(pg, rs))       # 261204-9: 우클릭 '하이라이트 지우기' — 잘라내기
         for _mv in self._mv:
             _mv.strokesChanged.connect(self._sync_text_hl_soon)
         tp.ocrRequested.connect(self._on_text_need_ocr)
@@ -4534,13 +4553,75 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 "hl": True, "txt": True, "bands": bands, "h": bands[0][3],
                 "points": [[bands[0][0], bands[0][2]], [bands[-1][1], bands[-1][2]]]}
 
-    def _on_text_highlight_mark(self, page, rects):
-        """텍스트 창(원문 칸·번역창)에서 칠한 자리를 **본문 그리기 층**에 글줄 하이라이트 획으로 얹는다 (입력 SOT §2.7).
+    def _hl_view_for(self, page, mv=None):
+        """(mv, pw, ph) — `mv` 를 주면 그 본문이 그 쪽을 보일 때(본문 블록 선택), 아니면 텍스트 창의 그 쪽을 보이는 본문(`_text_hl_view`)."""
+        if mv is None:
+            return self._text_hl_view(page)
+        try:
+            if mv.current_page() != int(page):
+                return None
+            pg = mv._doc.doc.load_page(int(page))
+            pw, ph = float(pg.rect.width), float(pg.rect.height)
+            return (mv, pw, ph) if pw > 0 and ph > 0 else None
+        except Exception:
+            return None
+
+    def _main_sel_highlight(self, cut: bool = False):
+        """261204-9(입력 SOT §2.7): 본문 블록 선택(끌어 고른 낱말) → 하이라이트 토글(또는 '하이라이트 지우기'). 칠한 뒤 선택은 지운다."""
+        mv = self.main_view
+        rects = mv.selection_line_rects() if mv is not None and getattr(mv, "_sel_text", "") else []
+        if not rects:
+            self.status.showMessage(tr("칠할 글을 먼저 고르세요."), 3000)
+            return None
+        page = mv.current_page()
+        done = (self._hl_cut(page, rects, mv=mv) and "cut") if cut else self._hl_toggle(page, rects, mv=mv)
+        mv.clear_text_selection()
+        if done == "add":
+            self.status.showMessage(tr("칠했습니다 — 본문·텍스트 창·번역창에 함께 보입니다. [저장] 하면 PDF 에 하이라이트 주석으로 들어갑니다."), 4000)
+        elif done == "cut":
+            self.status.showMessage(tr("하이라이트를 지웠습니다."), 3000)
+        return done
+
+    def _action_text_highlight(self):
+        """261204-9(입력 SOT §3.2.3): Ctrl+Alt+H — 텍스트 창 원문 칸·번역창에 초점이 있으면 그 칸, 아니면 본문 블록 선택."""
+        tp = getattr(self, "text_panel", None)
+        if tp is not None and tp.isVisible() and (tp.edit.hasFocus() or tp.tr_pane.view.hasFocus()):
+            return tp.toggle_highlight()
+        return self._main_sel_highlight()
+
+    def _hl_own_marks(self, mv, pw, ph) -> list:
+        """이 쪽의 PolyPDF 글줄 하이라이트 획 띠(pt) — 토글의 '전부 칠해짐'·잘라내기가 보는 것(다른 프로그램 하이라이트는 빼고)."""
+        out = []
+        for st in mv._page_strokes:
+            if st.get("hl") and st.get("txt"):
+                out.extend(self._stroke_rects_pt(st, pw, ph))
+        return out
+
+    def _hl_toggle(self, page, rects, mv=None):
+        """261204-9(텍스트 창 SOT §6.1 '토글', 입력 SOT §2.7): 고른 자리가 **전부** 칠해져 있으면 잘라 지우고, 아니면 한 획으로 칠한다.
+        텍스트 창(원문 칸·번역창)·본문 블록 선택·Ctrl+Alt+H 가 모두 이 함수 하나. 돌려줌: "cut" · "add" · None(얹을 수 없음)."""
+        from viewer import text_hl_map as _hm
+        got = self._hl_view_for(page, mv)
+        if got is None or not rects:
+            return None
+        mv, pw, ph = got
+        if _hm.covered(rects, self._hl_own_marks(mv, pw, ph)):
+            self._hl_cut(page, rects, mv=mv)
+            return "cut"
+        self._on_text_highlight_mark(page, rects, mv=mv)
+        tp = getattr(self, "text_panel", None)
+        if tp is not None:
+            tp.info.setText(tr("칠했습니다 — 본문·텍스트 창·번역창에 함께 보입니다. [저장] 하면 PDF 에 하이라이트 주석으로 들어갑니다."))
+        return "add"
+
+    def _on_text_highlight_mark(self, page, rects, mv=None):
+        """칠할 자리를 **본문 그리기 층**에 글줄 하이라이트 획으로 얹는다 (입력 SOT §2.7).
 
         261204-6(텍스트 창 SOT §6.1): 항상 — 세 곳 하이라이트의 원본이 이 획 하나다. 원문 칸·번역창은 `strokesChanged`
         → `_sync_text_hl` 로 다시 칠해진다. PDF 에는 [저장] 때 표준 Highlight 주석으로(책갈피창·저장 SOT §4.7.16).
+        261204-9: 토글(`_hl_toggle`)이 부른다 — `mv` 를 주면 그 본문(블록 선택), 아니면 텍스트 창의 그 쪽을 보이는 본문.
         """
-        got = self._text_hl_view(page)
+        got = self._hl_view_for(page, mv)
         if got is None or not rects:
             return
         mv, pw, ph = got
@@ -4575,30 +4656,45 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         return [(x0 * pw, (yc - h / 2.0) * ph, x1 * pw, (yc + h / 2.0) * ph)
                 for (x0, x1, yc, h) in hl_bands(st) if x1 > x0]
 
-    def _on_text_highlight_erase(self, page, rects):
-        """261204-6(SOT §6.1): [칠 지우기] — 이 줄들에 걸친 글줄 하이라이트 획을 **통째로** 지운다(본문 지우개와 같은 기록)."""
+    def _hl_cut(self, page, rects, mv=None):
+        """261204-9(텍스트 창 SOT §6.1 '지우기 = 잘라내기'): 이 자리와 같은 줄인 글줄 하이라이트 획 띠에서 **그 x 범위만** 잘라낸다
+        (띠가 둘로 갈릴 수 있고, 남는 띠가 없으면 획을 없앤다). 본문 지우개와 같은 편집 기록(`_save_page_strokes`). 돌려줌: 바꾼 획 수."""
+        from viewer import text_hl_map as _hm
+        from viewer.widgets.main_view import hl_bands
         tp = getattr(self, "text_panel", None)
-        got = self._text_hl_view(page)
+        got = self._hl_view_for(page, mv)
         if got is None or not rects:
-            return
+            return 0
         mv, pw, ph = got
-        keep, gone = [], 0
+        keep, touched = [], 0
         for st in mv._page_strokes:
-            if st.get("hl") and st.get("txt") and any(
-                    self._rects_overlap(a, b) for a in self._stroke_rects_pt(st, pw, ph) for b in rects):
-                gone += 1
+            if not (st.get("hl") and st.get("txt")):
+                keep.append(st)
                 continue
+            bands = [tuple(b) for b in hl_bands(st)]
+            left = _hm.cut_bands(bands, rects, pw, ph)
+            if left == bands:
+                keep.append(st)
+                continue
+            touched += 1
+            if not left:
+                continue                                  # 남은 띠가 없다 — 획을 없앤다
+            st = dict(st)
+            st["bands"] = [list(b) for b in left]
+            st["h"] = left[0][3]
+            st["points"] = [[left[0][0], left[0][2]], [left[-1][1], left[-1][2]]]
             keep.append(st)
-        if not gone:
+        if not touched:
             if tp is not None:
-                tp.info.setText(tr("이 줄에는 지울 하이라이트가 없습니다(다른 프로그램이 PDF 에 넣은 하이라이트는 지우지 않습니다)."))
-            return
+                tp.info.setText(tr("여기에는 지울 하이라이트가 없습니다(다른 프로그램이 PDF 에 넣은 하이라이트는 지우지 않습니다)."))
+            return 0
         mv._page_strokes[:] = keep
         mv._stroke_selected = -1
         mv._save_page_strokes()
         mv._draw_overlay.update()
         if tp is not None:
-            tp.info.setText(tr("하이라이트 {n}개를 지웠습니다.").format(n=gone))
+            tp.info.setText(tr("하이라이트를 지웠습니다."))
+        return touched
 
     def _sync_text_hl_soon(self) -> None:
         """본문 획이 바뀌었다 — 이벤트 한 바퀴 뒤 한 번(잇단 신호를 모은다)."""
@@ -4617,28 +4713,38 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         tp = getattr(self, "text_panel", None)
         if tp is None:
             return
-        rows = set()
+        marks, words = [], []
         try:
             page = tp.page()
             got = self._text_hl_view(page)
             if got is not None and tp.row_count():
                 mv, pw, ph = got
-                marks = []
-                for st in mv._page_strokes:
-                    if st.get("hl") and st.get("txt"):
-                        marks.extend(self._stroke_rects_pt(st, pw, ph))
+                marks = self._hl_own_marks(mv, pw, ph)
+                pg = mv._doc.doc.load_page(int(page))
                 try:
                     from viewer import pdf_mirror as _pm
-                    marks.extend(_pm.foreign_highlights(mv._doc.doc.load_page(int(page))))
+                    marks.extend(_pm.foreign_highlights(pg))
                 except Exception:
                     pass
-                if marks:
-                    for i in range(tp.row_count()):
-                        if any(self._rects_overlap(r, m) for r in tp.row_rects(i) for m in marks):
-                            rows.add(i)
+                words = self._hl_page_words(mv, int(page), pg)
         except Exception:
-            rows = set()
-        tp.set_hl_rows(rows)
+            marks, words = [], []
+        # 261204-9(SOT §6.1): 칠 자리 + 낱말 상자를 주고 창이 글자 범위를 센다(`text_hl_map` — 칠할 때와 같은 함수)
+        tp.set_hl_marks(marks, words)
+
+    def _hl_page_words(self, mv, page: int, pg=None) -> list:
+        """261204-9(텍스트 창 SOT §6.1 '글자 ↔ 본문 자리'): 그 쪽 글자층 낱말 상자 [(x0, y0, x1, y1, 글)] — 쪽마다 한 번(문서 판이 같으면 다시 읽지 않는다)."""
+        key = (id(mv._doc.doc), getattr(mv._doc, "_cache_tag", None), int(page))
+        hit = getattr(self, "_hl_words_cache", None)
+        if hit is not None and hit[0] == key:
+            return hit[1]
+        try:
+            pg = pg if pg is not None else mv._doc.doc.load_page(int(page))
+            words = [tuple(w[:5]) for w in pg.get_text("words")]
+        except Exception:
+            words = []
+        self._hl_words_cache = (key, words)
+        return words
 
     def _migrate_text_hl(self, path, page) -> None:
         """261204-6(SOT §6.1 '옛 기록'): 종전 텍스트 창 저장소의 하이라이트(줄·글자 범위)를 그 줄 사각형으로 본문 획을 만들어
@@ -7263,6 +7369,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 261201-2(디자인 SOT §2.9.2): 본문 Ctrl+C 와 같은 `copy_selection`(고른 꾸밈이 있으면 이 메뉴가 아니라 꾸밈 메뉴가 뜬다)
         add("copy_text", self._kt(tr("텍스트 복사"), "Ctrl+C"), can_copy)          # 선택 블럭(없으면 페이지)
         add("sel_text", tr("블럭설정 후 텍스트 복사"), can_copy)
+        # 261204-9(입력 SOT §2.7 '본문 블록 선택도 같은 규칙'): 끌어 고른 글이 있으면 하이라이트 토글·지우기(텍스트 창과 같은 함수)
+        if not staged and getattr(self.main_view, "_sel_text", "") and self.main_view.selection_line_rects():
+            add("hl_toggle", self._kt(tr("하이라이트"), "text_highlight"))
+            add("hl_cut", tr("하이라이트 지우기"))
         deco_at = None
         if edit:
             # 붙여넣기 — 마지막에 복사한 것(시스템 클립보드 기준): 개체면 누른 자리에 개체, 아니면 복사한 쪽을 지금 쪽 아래에
@@ -7338,6 +7448,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         elif key == "copy_text":
             self._cancel_draw_tools()          # 260907-3: 그리기 중이면 끄고 복사
             mv.copy_selection()
+        elif key in ("hl_toggle", "hl_cut"):
+            self._main_sel_highlight(cut=(key == "hl_cut"))
         elif key == "sel_text":
             self._cancel_draw_tools()          # 260907-3: 끄지 않으면 드래그가 선이 된다
             mv.arm_text_selection()
@@ -12378,6 +12490,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         for a, name in getattr(self, "_file_icon_acts", ()):
             a.setIcon(color_icon(name, size=FAV_ICON_PX))
             a.setProperty("ribbonIconOnly", True)
+        from viewer.widgets.icons import themed_icon
+        for a, name, colored in getattr(self, "_tools_icon_acts", ()):     # 261204-8(디자인 SOT §4.5): 도구 탭 그림 + 글자
+            a.setIcon(color_icon(name, size=FAV_ICON_PX) if colored else themed_icon(name, size=FAV_ICON_PX, dpr=2.0))
         marks = getattr(self, "_file_marks", None)
         if marks:
             for key, mk in marks.items():

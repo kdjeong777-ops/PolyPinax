@@ -64,6 +64,8 @@ def wheel(v, dy, phase=N, dt=8.0):
 
 def key(v, k, mod=Qt.KeyboardModifier.NoModifier):
     v.keyPressEvent(QKeyEvent(QKeyEvent.Type.KeyPress, k, mod))
+    # 261204-9(입력 SOT §4.1 '스페이스바'): 빈칸은 뗄 때 움직인다(누르고 있는 동안은 손바닥) — 누름·뗌 한 번
+    v.keyReleaseEvent(QKeyEvent(QKeyEvent.Type.KeyRelease, k, mod))
 
 
 def edge(v, where):

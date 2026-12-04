@@ -143,6 +143,9 @@ try:
 
     # ── ⑦ 하이라이트 → 책갈피 ───────────────────────────────────────────
     tp.set_page(str(pdf), 4, rows)
+    # 261204-6(SOT §6.1): 창은 본문 획을 얹으라고 알릴 뿐 — 앱(`_sync_text_hl`) 자리에 '그 자리 줄을 칠한다' 만 잇는다
+    tp.highlightMarked.connect(lambda _pg, rs: tp.set_hl_rows(
+        tp.hl_rows() | {i for i in range(tp.row_count()) if any(r in rs for r in tp.row_rects(i))}))
     c = tp.edit.textCursor()
     c.movePosition(c.MoveOperation.Start)
     c.movePosition(c.MoveOperation.EndOfBlock, c.MoveMode.KeepAnchor)
@@ -221,11 +224,12 @@ try:
         "감사② 창 적재가 워커를 쓰고 앞의 것을 취소한다")
     chk("_text_token" in app_src, "감사② 세대 토큰으로 마지막 요청만 쓴다")
 
-    chk(hasattr(tp, "restore_highlights"),
-        "감사③ 하이라이트를 다시 칠하는 길이 있다(쪽을 넘겨도 남는다)")
+    # 261204-6(SOT §6.1): 다시 칠하기는 앱이 본문 획에서 센 줄(`set_hl_rows`) — 창은 따로 저장하지 않는다
+    chk(hasattr(tp, "set_hl_rows") and not hasattr(tp, "restore_highlights"),
+        "감사③ 하이라이트를 다시 칠하는 길은 set_hl_rows 하나(옛 restore_highlights 없음)")
     tp.set_page(str(pdf), 0, rows)
-    tp.restore_highlights([[0, 0, 5, "#ffe680"]])
-    chk(len(tp.highlighted_lines()) == 1, "감사③ 저장해 둔 하이라이트가 되살아난다")
+    tp.set_hl_rows({0})
+    chk(len(tp.highlighted_lines()) == 1, "감사③ 받은 줄이 칠해진다")
 
     chk(hasattr(tp, "apply_style_to_selection"),
         "감사④ 고른 줄의 스타일을 바꾸는 길이 있다")

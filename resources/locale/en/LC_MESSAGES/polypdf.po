@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-04 07:51+0900\n"
+"POT-Creation-Date: 2026-12-04 10:20+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -2041,6 +2041,10 @@ msgid "{v}옛 고침 {unmatched}개가 지금 줄과 맞지 않습니다"
 msgstr "{v}{unmatched} old corrections do not match the current lines"
 
 #: viewer/app.py
+msgid "이 줄에는 지울 하이라이트가 없습니다(다른 프로그램이 PDF 에 넣은 하이라이트는 지우지 않습니다)."
+msgstr "No highlight to clear on this line (highlights added to the PDF by other programs are not removed)."
+
+#: viewer/app.py
 msgid "준비했습니다."
 msgstr "Ready."
 
@@ -2741,6 +2745,11 @@ msgstr "Could not carry OCR and work results to the new file: {e}"
 #, python-brace-format
 msgid "p.{page} 읽는 중…"
 msgstr "Reading p.{page}…"
+
+#: viewer/app.py
+#, python-brace-format
+msgid "하이라이트 {n}개를 지웠습니다."
+msgstr "Cleared {n} highlight(s)."
 
 #: viewer/app.py
 msgid "받지 못했습니다."
@@ -17419,16 +17428,16 @@ msgid "종이 때문에 아랫줄로 끊긴 문장을 이어서 보여 줍니다
 msgstr "Join sentences that were broken across lines by the page layout. Headings, table titles and table cells are not joined."
 
 #: viewer/widgets/text_panel.py
-msgid "고른 글을 칠합니다"
-msgstr "Highlight the selected text"
+msgid "고른 글이 걸친 줄을 칠합니다 — 본문·텍스트 창·번역창에 함께. 본문 색은 고른 색상 버튼, 없으면 선 1 색입니다."
+msgstr "Highlights the lines the selected text spans — in the page view, Text pane and translation pane together. The page view uses the selected color button, or the Line 1 color if none is selected."
 
 #: viewer/widgets/text_panel.py
-msgid "본문에도 표시"
-msgstr "Show in body too"
+msgid "칠 지우기"
+msgstr "Clear Highlight"
 
 #: viewer/widgets/text_panel.py
-msgid "켜면 여기서 칠한 곳을 본문에도 칠합니다(고른 색상 버튼의 색, 없으면 선 1 색). 본문의 자국은 지우개로 지울 수 있습니다."
-msgstr "When on, highlights made here are also drawn on the page (in the selected color button's color, or line 1 if none is selected). Marks on the page can be erased with the eraser."
+msgid "고른 줄(없으면 현재 줄)의 하이라이트를 본문·텍스트 창·번역창에서 함께 지웁니다"
+msgstr "Clears the highlight on the selected lines (or the current line) from the page view, Text pane and translation pane together"
 
 #: viewer/widgets/text_panel.py
 msgid "스타일 적용"
@@ -17475,8 +17484,8 @@ msgid "줄은 지우거나 새로 만들 수 없습니다 — 내용을 비우�
 msgstr "Lines can't be deleted or added — clearing a line's content deletes that line."
 
 #: viewer/widgets/text_panel.py
-msgid "칠했습니다. [책갈피로] 를 누르면 칠한 곳으로 책갈피를 만듭니다."
-msgstr "Highlighted. Press [To bookmarks] to make bookmarks from the highlights."
+msgid "칠했습니다 — 본문·텍스트 창·번역창에 함께 보입니다. [저장] 하면 PDF 에 하이라이트 주석으로 들어갑니다."
+msgstr "Highlighted — shown in the page view, Text pane and translation pane. [Save] adds it to the PDF as highlight annotations."
 
 #: viewer/widgets/text_panel.py
 msgid "자간"
@@ -17512,6 +17521,14 @@ msgid "칠할 글을 먼저 고르세요."
 msgstr "Select the text to highlight first."
 
 #: viewer/widgets/text_panel.py
+msgid "이 줄은 본문 자리를 몰라 칠할 수 없습니다."
+msgstr "This line cannot be highlighted — its position on the page is unknown."
+
+#: viewer/widgets/text_panel.py
+msgid "지울 줄을 먼저 고르세요."
+msgstr "Select the lines to clear first."
+
+#: viewer/widgets/text_panel.py
 msgid "먼저 [하이라이트] 로 글을 칠하세요."
 msgstr "Highlight text with [Highlight] first."
 
@@ -17529,10 +17546,6 @@ msgstr " · tables {n_tb}"
 #, python-brace-format
 msgid "늘린 자리의 글을 넣었습니다: {t}"
 msgstr "Added the text from the extended area: {t}"
-
-#: viewer/widgets/text_panel.py
-msgid "칠했습니다 — 본문에도 표시했습니다."
-msgstr "Highlighted — also shown on the page."
 
 #: viewer/widgets/text_panel.py
 msgid "명함 메모"
@@ -20746,4 +20759,19 @@ msgstr "Getting Started"
 
 #~ msgid "OCR 다시 읽기"
 #~ msgstr "Re-read with OCR"
+
+#~ msgid "고른 글을 칠합니다"
+#~ msgstr "Highlight the selected text"
+
+#~ msgid "본문에도 표시"
+#~ msgstr "Show in body too"
+
+#~ msgid "켜면 여기서 칠한 곳을 본문에도 칠합니다(고른 색상 버튼의 색, 없으면 선 1 색). 본문의 자국은 지우개로 지울 수 있습니다."
+#~ msgstr "When on, highlights made here are also drawn on the page (in the selected color button's color, or line 1 if none is selected). Marks on the page can be erased with the eraser."
+
+#~ msgid "칠했습니다. [책갈피로] 를 누르면 칠한 곳으로 책갈피를 만듭니다."
+#~ msgstr "Highlighted. Press [To bookmarks] to make bookmarks from the highlights."
+
+#~ msgid "칠했습니다 — 본문에도 표시했습니다."
+#~ msgstr "Highlighted — also shown on the page."
 

@@ -275,14 +275,16 @@ class EditMixin:
                     continue
                 # 260611-1: 하이라이트 = 텍스트 줄 높이만큼 채운 사각형
                 if stk.get("hl"):
-                    bh = float(stk.get("h", 0.0)) * ph
-                    (x0, yc), (x1, _y) = pn[0], pn[-1]
-                    rect = fitz.Rect(min(x0, x1) * pw, yc * ph - bh / 2.0,
-                                     max(x0, x1) * pw, yc * ph + bh / 2.0)
-                    try:
-                        page.draw_rect(rect, color=None, fill=rgb, fill_opacity=op)
-                    except Exception:
-                        page.draw_rect(rect, fill=rgb)
+                    # 261204-6: 줄마다 한 띠(`hl_bands` — 입력 SOT §2.5). 종전 첫 점~끝 점 한 사각형은 여러 줄 획을 첫 줄 하나로 구웠다
+                    from viewer.widgets.main_view import hl_bands
+                    for (bx0, bx1, yc, bhn) in hl_bands(stk):
+                        bh = float(bhn) * ph
+                        rect = fitz.Rect(min(bx0, bx1) * pw, yc * ph - bh / 2.0,
+                                         max(bx0, bx1) * pw, yc * ph + bh / 2.0)
+                        try:
+                            page.draw_rect(rect, color=None, fill=rgb, fill_opacity=op)
+                        except Exception:
+                            page.draw_rect(rect, fill=rgb)
                     continue
                 # 260611-84: 자유곡선(점 3개 이상)은 화면과 동일하게 부드러운 곡선으로 저장
                 pn2 = _smooth_dense_norm(pn) if len(pn) > 2 else pn
@@ -304,6 +306,32 @@ class EditMixin:
                 if dr:
                     norm[int(p)] = dr
         return norm
+
+    @staticmethod
+    def _split_text_highlights(norm):
+        """261204-6(텍스트 창 SOT §6.1): {쪽: 획} → (글줄 하이라이트를 뺀 꾸밈, 글줄 하이라이트만)."""
+        rest, hls = {}, {}
+        for p, strokes in (norm or {}).items():
+            for st in strokes or []:
+                (hls if (st.get("hl") and st.get("txt")) else rest).setdefault(int(p), []).append(st)
+        return rest, hls
+
+    @staticmethod
+    def _hl_items_pt(doc, hls) -> dict:
+        """글줄 하이라이트 획 → `pdf_mirror.add_highlights` 꼴 {쪽: [(보이는 좌표 사각형들, 색), …]}."""
+        from viewer.widgets.main_view import hl_bands
+        out = {}
+        for p, strokes in (hls or {}).items():
+            if not (0 <= int(p) < doc.page_count):
+                continue
+            r = doc[int(p)].rect
+            pw, ph = float(r.width), float(r.height)
+            for st in strokes:
+                rects = [(x0 * pw, (yc - h / 2.0) * ph, x1 * pw, (yc + h / 2.0) * ph)
+                         for (x0, x1, yc, h) in hl_bands(st) if x1 > x0]
+                if rects:
+                    out.setdefault(int(p), []).append((rects, st.get("color", "#ffe680")))
+        return out
 
     def _apply_drawings_to_pdf(self, norm, file_path, *, with_hyperlinks: bool = True):
         """평탄화해서 내보내기(옛 '저장(일반뷰어용)') — **새 파일로만** (261011-2, 마스터 §4.7.16 '저장 메뉴').
@@ -337,6 +365,7 @@ class EditMixin:
             _pc.apply_pending(doc, src)                # 저장 전 크롭
             _pm.remove_layer(doc)                      # '저장' 사본은 지운다 — 구운 것과 두 번 보이지 않게
             _pm.remove_links(doc)
+            _pm.remove_highlights(doc)                 # 261204-6(§4.7.16 '하이라이트'): 주석 사본도 — 획은 아래 굽기가 쪽 내용으로
             self._resign_mark(doc, plan)               # 서명 칸은 굽지 않는다 — 자리만 표식으로
             self._bake_decorations(doc, file_path, norm=norm, links=with_hyperlinks)
         except Exception as e:
@@ -835,9 +864,14 @@ class EditMixin:
             payload = self._mirror_payload(src)
             _pm.remove_layer(doc)
             _pm.remove_links(doc)
+            _pm.remove_highlights(doc)
             if payload["deco"] or payload["img"] or payload["link"]:
                 oc = _pm.ensure_layer(doc)
-                self._bake_decorations(doc, str(src), links=bool(payload["link"]), link_kinds=("url", "pdf"), oc=oc)
+                # 261204-6(§4.7.16 '하이라이트'): 글줄 하이라이트(`txt` 획)는 레이어에 굽지 않고 표준 주석으로 — 같은 레이어에 묶어
+                #   PolyPDF 화면(레이어 끔)에서는 옆 파일 획만 보인다
+                norm, hls = self._split_text_highlights(self._decorations_norm_for(str(src)))
+                self._bake_decorations(doc, str(src), norm=norm, links=bool(payload["link"]), link_kinds=("url", "pdf"), oc=oc)
+                _pm.add_highlights(doc, self._hl_items_pt(doc, hls), oc=oc)
             _pm.set_tag_keywords(doc, payload["tags"])      # 원래 키워드 + 태그(원래 것은 따로 남긴다, 261011-5)
             _pm.store_hash(doc, _pm.fingerprint(dict(payload, geom=_pm.geometry(doc))))
         except Exception:

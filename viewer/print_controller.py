@@ -571,6 +571,7 @@ class PrintMixin:
                 from viewer import page_rotate as _pr, pdf_mirror as _pm
                 _pr.apply_pending(doc, src)
                 _pm.remove_layer(doc)
+                _pm.remove_highlights(doc)             # 261204-6(§4.7.16 '하이라이트'): 주석 사본 — 아래 굽기가 그린다
             except Exception:
                 pass
             try:

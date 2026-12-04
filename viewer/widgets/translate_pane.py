@@ -40,6 +40,27 @@ def block_selections(edit, blk, color) -> list:
     return out
 
 
+def hl_selections(edit, rows) -> list:
+    """261204-6(텍스트 창 SOT §6.1): 하이라이트 줄(블록)들의 글을 노랑 바탕 + 어두운 글자로 칠하는 ExtraSelection 목록.
+    원문 칸·번역창이 같이 쓴다. 색은 §6 '색'(테마 공통 `HL_COLOR`·`HL_TEXT`) — 현재 줄 목록을 **뒤에** 붙여 그 위에 오게 한다."""
+    from viewer.widgets.text_panel import HL_COLOR, HL_TEXT
+    out = []
+    doc = edit.document()
+    bg, fg = QColor(HL_COLOR), QColor(HL_TEXT)
+    for i in sorted(rows or ()):
+        blk = doc.findBlockByNumber(int(i))
+        if not blk.isValid() or blk.length() <= 1:
+            continue
+        s = QTextEdit.ExtraSelection()
+        s.format.setBackground(bg)
+        s.format.setForeground(fg)
+        c = QTextCursor(blk)
+        c.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
+        s.cursor = c
+        out.append(s)
+    return out
+
+
 def cur_line_color(w) -> QColor:
     """261203-3(텍스트 창 SOT §11.6): 현재 줄 바탕 — 원문 칸·번역창이 같은 색. 밝은 테마는 강조색 옅게, 어두운 테마는 짙게."""
     pal = w.palette()
@@ -172,6 +193,7 @@ class TranslatePane(QWidget):
         self._pair = ""
         self._cur = -1
         self._dirty_rows: set = set()
+        self._hl_rows: set = set()                # 261204-6(텍스트 창 SOT §6.1): 하이라이트 줄
         self._thread: _MtWorker | None = None     # 일꾼(QObject) — 스레드는 `_qthread`
         self._qthread: QThread | None = None
         self._keep: list = []                     # run_in_thread 참조 보존
@@ -518,9 +540,19 @@ class TranslatePane(QWidget):
         sb = self.view.verticalScrollBar()
         sb.setValue(sb.minimum() if kind == "top" else sb.maximum())
 
+    def set_hl_rows(self, rows) -> None:
+        """261204-6(텍스트 창 SOT §6.1): 칠할 줄(원문 줄 번호와 같다) — 텍스트 창이 준다."""
+        rows = {int(i) for i in (rows or ())}
+        if rows == getattr(self, "_hl_rows", set()):
+            return
+        self._hl_rows = rows
+        self._paint_current(reveal=False)
+
     def _paint_current(self, reveal: bool = True):
         blk = self.view.document().findBlockByNumber(self._cur) if self._cur >= 0 else None
-        sels = block_selections(self.view, blk, cur_line_color(self))   # 261203-5: 블록의 모든 화면 줄
+        # 261204-6(SOT §6.1): 하이라이트 줄을 먼저, 현재 줄을 그 위에
+        sels = hl_selections(self.view, getattr(self, "_hl_rows", ())) \
+            + block_selections(self.view, blk, cur_line_color(self))   # 261203-5: 블록의 모든 화면 줄
         if blk is not None and blk.isValid():
             # 보이게 — 커서를 옮기지 않고 그 블록 자리로 스크롤(현재 줄이 바뀔 때만 — 261203-4)
             r = self.view.document().documentLayout().blockBoundingRect(blk)

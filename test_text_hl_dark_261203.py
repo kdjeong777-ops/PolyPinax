@@ -77,6 +77,9 @@ try:
         tp = TextPanel(); tp.resize(w, 760); tp.show(); pump(50)
         tp.btn_tr.setChecked(False); pump(20)
         tp.set_page(str(pdf), 0, rows); pump(100)
+        # 261204-6(SOT §6.1): 창은 본문 획을 얹으라고 알릴 뿐 — 앱 `_sync_text_hl` 자리에 '그 자리 줄을 칠한다' 를 잇는다
+        tp.highlightMarked.connect(lambda _pg, rs, _tp=tp: _tp.set_hl_rows(
+            _tp.hl_rows() | {i for i in range(_tp.row_count()) if any(r in rs for r in _tp.row_rects(i))}))
         return tp
 
     def click_line(tp, i):

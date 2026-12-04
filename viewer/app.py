@@ -266,9 +266,6 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "page_flip_anim": True,
             "page_scroll_mode": "page",
             "lite_flip": "auto",          # 261021-1(응답성 SOT §4.7): 가벼운 넘김 auto/on/off
-            # 260912-7(입력 SOT §2.7): 텍스트 창에서 칠하면 본문에도 표시할지.
-            #   기본 꺼짐 — 본문에 자국을 남기는 일은 묻지 않고 하지 않는다.
-            "text_hl_mark_pdf": False,
             # 261202-1(텍스트 창 SOT §11): 오른쪽 번역창 켬·방향(auto|en-ko|ko-en)
             "text_translate": True,   # 261203-5(텍스트 창 SOT §11.5): 기본 켬(종전 꺼짐 — 저장된 값은 설정 판 16 이 한 번 켬으로)
             "text_translate_dir": "auto",
@@ -4110,7 +4107,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             _tx0.set_table_cache_db(self._db_path)
         except Exception:
             pass
-        tp.highlightAdded.connect(self._on_text_highlight)      # 260908-3(SOT §6)
+        # 261204-6(SOT §6.1): 하이라이트는 본문 획 하나 — 지우기도 획으로, 획이 바뀌면 원문 칸·번역창을 다시 칠한다
+        tp.highlightErased.connect(self._on_text_highlight_erase)
+        for _mv in self._mv:
+            _mv.strokesChanged.connect(self._sync_text_hl_soon)
         tp.ocrRequested.connect(self._on_text_need_ocr)
         tp.cardMemoEdited.connect(self._on_card_memo_edited)     # 261118(텍스트 창 SOT §2.2): 명함 메모 칸
         tp.pageStepRequested.connect(self._on_text_page_step)    # 261129-10(텍스트 창 SOT §4.1): 첫·끝 줄에서 앞·뒤 쪽
@@ -4120,7 +4120,6 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             pass
         try:
             tp.set_styles(self._prefs.get("text_panel_styles") or {})
-            tp.set_mark_pdf(bool(self._prefs.get("text_hl_mark_pdf", False)))
             tp.set_translate_direction(str(self._prefs.get("text_translate_dir") or "auto"))   # 261202-1(SOT §11)
             tp.set_translate_mode(str(self._prefs.get("text_translate_mode") or "side"))      # 261203-3(SOT §11.5)
             tp.set_translate_enabled(bool(self._prefs.get("text_translate", True)))
@@ -4241,7 +4240,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             note = tr('{v}옛 고침 {unmatched}개가 지금 줄과 맞지 않습니다').format(v=note + ' · ' if note else '', unmatched=st_['unmatched'])
         self._text_mt_remember(tp, path)
         tp.set_page(path, page, rows, note)
-        tp.restore_highlights(self._text_store().get_highlights(path, page))
+        self._migrate_text_hl(path, page)        # 261204-6(SOT §6.1): 옛 텍스트 창 하이라이트 → 본문 획(한 번)
+        self._sync_text_hl()
 
     def _text_mt_remember(self, tp, path) -> None:
         """261203-15(텍스트 창 SOT §11.8): 열기 암호를 물은 PDF 의 번역은 번역 기억에 남기지 않는다.
@@ -4497,54 +4497,162 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if not self.text_panel.stretch_line(old, new, text):
             self.status.showMessage(tr("늘린 줄을 텍스트 창에서 찾지 못했습니다."), 5000)
 
-    def _on_text_highlight_mark(self, page, rects):
-        """텍스트 창에서 칠한 자리를 **본문 그리기 층**에도 얹는다 (입력 SOT §2.7).
-
-        사용자 지시: "옵션을 킨 상태에서 텍스트창을 하이라이트하면 해당 내용이
-        본 PDF 에도 하이라이트 되는 거야. 이 경우 1번 색상을 적용해."
-
-        PDF 파일 자체는 건드리지 않는다 — 그리기 층(편집모드의 선·형광펜과 같은 곳)에
-        얹는다. 그래야 지우개로 지울 수 있고, [PDF 에 반영] 을 누를 때 함께 들어간다.
-        """
+    def _text_hl_view(self, page):
+        """텍스트 창의 그 쪽을 보이는 본문 뷰와 그 쪽 크기 (mv, pw, ph) — 아니면 None (자리가 어긋나니 얹지 않는다)."""
         mv = self.main_view
-        if mv is None or not rects:
-            return
+        tp = getattr(self, "text_panel", None)
         try:
-            if mv.current_page() != int(page):
-                return                      # 다른 쪽이면 얹지 않는다(자리가 어긋난다)
+            if mv is None or tp is None or mv.current_page() != int(page):
+                return None
+            if os.path.normcase(os.path.abspath(str(mv.current_file() or ""))) != \
+                    os.path.normcase(os.path.abspath(str(getattr(tp, "_path", "") or ""))):
+                return None
             pg = mv._doc.doc.load_page(int(page))
             pw, ph = float(pg.rect.width), float(pg.rect.height)
-            if pw <= 0 or ph <= 0:
-                return
+            return (mv, pw, ph) if pw > 0 and ph > 0 else None
+        except Exception:
+            return None
+
+    @staticmethod
+    def _text_hl_stroke(rects, pw, ph, color, width=3, alpha=100):
+        """줄 사각형들(PDF pt) → 글줄 하이라이트 획 하나(`hl`+`txt`, 줄마다 한 띠 — 입력 SOT §2.5·§2.7)."""
+        bands = [[x0 / pw, x1 / pw, ((y0 + y1) / 2.0) / ph, (y1 - y0) / ph]
+                 for (x0, y0, x1, y1) in rects if x1 > x0 and y1 > y0]
+        if not bands:
+            return None
+        return {"color": color, "width": int(width), "alpha": int(alpha),
+                "hl": True, "txt": True, "bands": bands, "h": bands[0][3],
+                "points": [[bands[0][0], bands[0][2]], [bands[-1][1], bands[-1][2]]]}
+
+    def _on_text_highlight_mark(self, page, rects):
+        """텍스트 창(원문 칸·번역창)에서 칠한 자리를 **본문 그리기 층**에 글줄 하이라이트 획으로 얹는다 (입력 SOT §2.7).
+
+        261204-6(텍스트 창 SOT §6.1): 항상 — 세 곳 하이라이트의 원본이 이 획 하나다. 원문 칸·번역창은 `strokesChanged`
+        → `_sync_text_hl` 로 다시 칠해진다. PDF 에는 [저장] 때 표준 Highlight 주석으로(책갈피창·저장 SOT §4.7.16).
+        """
+        got = self._text_hl_view(page)
+        if got is None or not rects:
+            return
+        mv, pw, ph = got
+        try:
             # 260912-7 보충 지시: **색상버튼이 골라져 있으면 그 색**, 안 골라져
             #   있으면 선 1. `_active_pen()` 이 정확히 그 규칙이라 그대로 쓴다 —
             #   여기서 같은 판단을 다시 만들면 둘이 어긋난다(입력 SOT §2.7).
             pen = mv._active_pen()
-            bands = []
-            for (x0, y0, x1, y1) in rects:
-                if x1 <= x0 or y1 <= y0:
-                    continue
-                bands.append([x0 / pw, x1 / pw, ((y0 + y1) / 2.0) / ph,
-                              (y1 - y0) / ph])
-            if not bands:
+            st = self._text_hl_stroke(rects, pw, ph, pen.get("color", "#ff3030"),
+                                      pen.get("width", 3), pen.get("alpha", 100))
+            if st is None:
                 return
-            st = {"color": pen.get("color", "#ff3030"),
-                  "width": int(pen.get("width", 3)),
-                  "alpha": int(pen.get("alpha", 100)),
-                  "hl": True, "bands": bands, "h": bands[0][3],
-                  "points": [[bands[0][0], bands[0][2]],
-                             [bands[-1][1], bands[-1][2]]]}
             mv._page_strokes.append(st)
             mv._save_page_strokes()
             mv._draw_overlay.update()
         except Exception:
             pass
 
-    def _on_text_highlight(self, page, line, a, b, color):
-        """칠한 곳을 저장한다 — 쪽을 넘겼다 와도 남는다(SOT §6)."""
-        cur = self.main_view.current_file() if self.main_view else None
-        if cur:
-            self._text_store().add_highlight(cur, page, line, a, b, color)
+    @staticmethod
+    def _rects_overlap(a, b) -> bool:
+        """261204-6(SOT §6.1): 세로로 두 높이 중 작은 쪽의 절반 이상, 가로로 조금이라도 겹치면 같은 줄."""
+        ax0, ay0, ax1, ay1 = a
+        bx0, by0, bx1, by1 = b
+        if min(ax1, bx1) <= max(ax0, bx0):
+            return False
+        ov = min(ay1, by1) - max(ay0, by0)
+        return ov > 0 and ov >= 0.5 * min(ay1 - ay0, by1 - by0)
+
+    @staticmethod
+    def _stroke_rects_pt(st, pw, ph) -> list:
+        from viewer.widgets.main_view import hl_bands
+        return [(x0 * pw, (yc - h / 2.0) * ph, x1 * pw, (yc + h / 2.0) * ph)
+                for (x0, x1, yc, h) in hl_bands(st) if x1 > x0]
+
+    def _on_text_highlight_erase(self, page, rects):
+        """261204-6(SOT §6.1): [칠 지우기] — 이 줄들에 걸친 글줄 하이라이트 획을 **통째로** 지운다(본문 지우개와 같은 기록)."""
+        tp = getattr(self, "text_panel", None)
+        got = self._text_hl_view(page)
+        if got is None or not rects:
+            return
+        mv, pw, ph = got
+        keep, gone = [], 0
+        for st in mv._page_strokes:
+            if st.get("hl") and st.get("txt") and any(
+                    self._rects_overlap(a, b) for a in self._stroke_rects_pt(st, pw, ph) for b in rects):
+                gone += 1
+                continue
+            keep.append(st)
+        if not gone:
+            if tp is not None:
+                tp.info.setText(tr("이 줄에는 지울 하이라이트가 없습니다(다른 프로그램이 PDF 에 넣은 하이라이트는 지우지 않습니다)."))
+            return
+        mv._page_strokes[:] = keep
+        mv._stroke_selected = -1
+        mv._save_page_strokes()
+        mv._draw_overlay.update()
+        if tp is not None:
+            tp.info.setText(tr("하이라이트 {n}개를 지웠습니다.").format(n=gone))
+
+    def _sync_text_hl_soon(self) -> None:
+        """본문 획이 바뀌었다 — 이벤트 한 바퀴 뒤 한 번(잇단 신호를 모은다)."""
+        if getattr(self, "_sync_text_hl_pending", False):
+            return
+        self._sync_text_hl_pending = True
+
+        def _go():
+            self._sync_text_hl_pending = False
+            self._sync_text_hl()
+        QTimer.singleShot(0, _go)
+
+    def _sync_text_hl(self) -> None:
+        """261204-6(텍스트 창 SOT §6.1): 본문의 글줄 하이라이트 획 + PDF 에 있던 다른 프로그램 하이라이트 →
+        원문 칸·번역창에 칠할 줄. 세 곳 연동의 **한 곳**."""
+        tp = getattr(self, "text_panel", None)
+        if tp is None:
+            return
+        rows = set()
+        try:
+            page = tp.page()
+            got = self._text_hl_view(page)
+            if got is not None and tp.row_count():
+                mv, pw, ph = got
+                marks = []
+                for st in mv._page_strokes:
+                    if st.get("hl") and st.get("txt"):
+                        marks.extend(self._stroke_rects_pt(st, pw, ph))
+                try:
+                    from viewer import pdf_mirror as _pm
+                    marks.extend(_pm.foreign_highlights(mv._doc.doc.load_page(int(page))))
+                except Exception:
+                    pass
+                if marks:
+                    for i in range(tp.row_count()):
+                        if any(self._rects_overlap(r, m) for r in tp.row_rects(i) for m in marks):
+                            rows.add(i)
+        except Exception:
+            rows = set()
+        tp.set_hl_rows(rows)
+
+    def _migrate_text_hl(self, path, page) -> None:
+        """261204-6(SOT §6.1 '옛 기록'): 종전 텍스트 창 저장소의 하이라이트(줄·글자 범위)를 그 줄 사각형으로 본문 획을 만들어
+        옮기고 지운다 — 한 번. 본문이 그 쪽을 보일 때만(자리가 어긋나지 않게)."""
+        try:
+            store = self._text_store()
+            marks = store.get_highlights(path, page)
+            if not marks:
+                return
+            got = self._text_hl_view(page)
+            if got is None:
+                return
+            mv, pw, ph = got
+            tp = self.text_panel
+            lines = sorted({int(m[0]) for m in marks if 0 <= int(m[0]) < tp.row_count()})
+            for ln in lines:
+                st = self._text_hl_stroke(tp.row_rects(ln), pw, ph,
+                                          next((m[3] for m in marks if int(m[0]) == ln), "#ffe680") or "#ffe680")
+                if st is not None:
+                    mv._page_strokes.append(st)
+            mv._save_page_strokes()
+            store.clear_highlights(path, page)
+        except Exception:
+            pass
 
     def _on_text_need_ocr(self, preset=None):
         """260908-8/260909: [OCR 다시 읽기] — 범위·언어·워터마크를 고른 뒤 읽는다.
@@ -11437,9 +11545,6 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "crop_style_last": prefs.get("crop_style_last", old.get("crop_style_last")),
             "presentation_timer": prefs.get("presentation_timer", old.get("presentation_timer")),   # 발표 시간 설정(발표 SOT)
             "text_styles": prefs.get("text_styles", old.get("text_styles")),                       # 글쓰기 입력 스타일
-            # 260912-7(§2.7): 허용목록에 빠지면 조용히 사라진다(마스터 §14.2 의 교훈)
-            "text_hl_mark_pdf": bool(prefs.get("text_hl_mark_pdf",
-                                               old.get("text_hl_mark_pdf", False))),
             # 261202-1(텍스트 창 SOT §11): 번역창 — 허용목록에 빠지면 조용히 사라진다
             "text_translate": bool(prefs.get("text_translate", old.get("text_translate", True))),
             "text_translate_dir": str(prefs.get("text_translate_dir", old.get("text_translate_dir", "auto")) or "auto"),
@@ -11811,7 +11916,6 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             tp = getattr(self, "text_panel", None)
             if tp is not None:
                 self._prefs["text_panel_styles"] = tp.styles()
-                self._prefs["text_hl_mark_pdf"] = tp.mark_pdf_enabled()
                 self._prefs["text_translate"] = tp.translate_enabled()          # 261202-1(SOT §11)
                 self._prefs["text_translate_dir"] = tp.translate_direction()
                 self._prefs["text_translate_mode"] = tp.translate_mode()       # 261203-3(SOT §11.5)

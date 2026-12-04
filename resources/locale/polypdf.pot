@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-04 07:51+0900\n"
+"POT-Creation-Date: 2026-12-04 10:20+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1998,6 +1998,10 @@ msgid "{v}옛 고침 {unmatched}개가 지금 줄과 맞지 않습니다"
 msgstr ""
 
 #: viewer/app.py
+msgid "이 줄에는 지울 하이라이트가 없습니다(다른 프로그램이 PDF 에 넣은 하이라이트는 지우지 않습니다)."
+msgstr ""
+
+#: viewer/app.py
 msgid "준비했습니다."
 msgstr ""
 
@@ -2673,6 +2677,11 @@ msgstr ""
 #: viewer/app.py
 #, python-brace-format
 msgid "p.{page} 읽는 중…"
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
+msgid "하이라이트 {n}개를 지웠습니다."
 msgstr ""
 
 #: viewer/app.py
@@ -16990,15 +16999,15 @@ msgid "종이 때문에 아랫줄로 끊긴 문장을 이어서 보여 줍니다
 msgstr ""
 
 #: viewer/widgets/text_panel.py
-msgid "고른 글을 칠합니다"
+msgid "고른 글이 걸친 줄을 칠합니다 — 본문·텍스트 창·번역창에 함께. 본문 색은 고른 색상 버튼, 없으면 선 1 색입니다."
 msgstr ""
 
 #: viewer/widgets/text_panel.py
-msgid "본문에도 표시"
+msgid "칠 지우기"
 msgstr ""
 
 #: viewer/widgets/text_panel.py
-msgid "켜면 여기서 칠한 곳을 본문에도 칠합니다(고른 색상 버튼의 색, 없으면 선 1 색). 본문의 자국은 지우개로 지울 수 있습니다."
+msgid "고른 줄(없으면 현재 줄)의 하이라이트를 본문·텍스트 창·번역창에서 함께 지웁니다"
 msgstr ""
 
 #: viewer/widgets/text_panel.py
@@ -17046,7 +17055,7 @@ msgid "줄은 지우거나 새로 만들 수 없습니다 — 내용을 비우�
 msgstr ""
 
 #: viewer/widgets/text_panel.py
-msgid "칠했습니다. [책갈피로] 를 누르면 칠한 곳으로 책갈피를 만듭니다."
+msgid "칠했습니다 — 본문·텍스트 창·번역창에 함께 보입니다. [저장] 하면 PDF 에 하이라이트 주석으로 들어갑니다."
 msgstr ""
 
 #: viewer/widgets/text_panel.py
@@ -17083,6 +17092,14 @@ msgid "칠할 글을 먼저 고르세요."
 msgstr ""
 
 #: viewer/widgets/text_panel.py
+msgid "이 줄은 본문 자리를 몰라 칠할 수 없습니다."
+msgstr ""
+
+#: viewer/widgets/text_panel.py
+msgid "지울 줄을 먼저 고르세요."
+msgstr ""
+
+#: viewer/widgets/text_panel.py
 msgid "먼저 [하이라이트] 로 글을 칠하세요."
 msgstr ""
 
@@ -17099,10 +17116,6 @@ msgstr ""
 #: viewer/widgets/text_panel.py
 #, python-brace-format
 msgid "늘린 자리의 글을 넣었습니다: {t}"
-msgstr ""
-
-#: viewer/widgets/text_panel.py
-msgid "칠했습니다 — 본문에도 표시했습니다."
 msgstr ""
 
 #: viewer/widgets/text_panel.py

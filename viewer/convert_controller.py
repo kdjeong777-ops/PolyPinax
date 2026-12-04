@@ -320,6 +320,7 @@ class ConvertMixin:
             _pc.apply_pending(doc, path)
             _pm.remove_layer(doc)                      # '저장' 사본은 지운다 — 구운 것과 두 번 보이지 않게
             _pm.remove_links(doc)
+            _pm.remove_highlights(doc)                 # 261204-6(§4.7.16 '하이라이트')
             keep = set(pages)
             norm = {p: v for p, v in (self._decorations_norm_for(path) or {}).items() if int(p) in keep}
             self._bake_decorations(doc, path, norm=norm, links=True)

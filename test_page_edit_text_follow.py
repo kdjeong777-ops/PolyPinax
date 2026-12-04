@@ -128,8 +128,16 @@ try:
     fx.load()
     fixes = {p: fx.get_fixes(str(a), p).get(0) for p in range(5)}
     chk(fixes == {0: "A0 fixed", 1: None, 2: "B1 fixed", 3: "A1 fixed", 4: "A3 fixed"}, "5 텍스트 창 고침이 쪽을 따라갔다", fixes)
-    hls = {p: bool(fx.get_highlights(str(a), p)) for p in range(5)}
-    chk(hls == {0: True, 1: False, 2: True, 3: True, 4: True}, "6 텍스트 창 칠도", hls)
+    # 261204-6(텍스트 창 SOT §6.1): 옛 텍스트 창 칠은 그 쪽을 보일 때 본문 글줄 획(txt)으로 옮겨진다 — 어느 쪽에 있든 쪽을 따라가야 한다
+    _ms = mw._ensure_page_meta_store()
+
+    def _has_hl(p):
+        if fx.get_highlights(str(a), p):
+            return True
+        dr = (_ms.get_drawings(str(a), p) if _ms else []) or []
+        return any(s.get("hl") and s.get("txt") for s in dr)
+    hls = {p: _has_hl(p) for p in range(5)}
+    chk(hls == {0: True, 1: False, 2: True, 3: True, 4: True}, "6 텍스트 창 칠도(옛 기록 또는 옮긴 본문 획)", hls)
     chk(fx.get_fixes(str(b), 1).get(0) == "B1 fixed", "7 끼워 온 파일(b.pdf)의 기록은 그대로")
 
     # 9 — 쪽은 그대로, 꾸밈만 바꿔 '다른 이름으로 저장'(책갈피창 `_carry_meta`) — 새 파일에도 OCR·고침이 같은 쪽에

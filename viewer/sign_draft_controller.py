@@ -736,6 +736,7 @@ class SignDraftMixin:
         try:
             _pm.remove_layer(d)
             _pm.remove_links(d)
+            _pm.remove_highlights(d)                   # 261204-6(§4.7.16 '하이라이트'): 서명 결과에는 구워서
             self._bake_decorations(d, cur, links=bool(payload["link"]), link_kinds=("url", "pdf"), oc=0)
             err = self._file_op_bg(lambda: d.saveIncr(), tr("서명 중"))    # 증분 — 바탕 앞의 다른 서명은 깨지지 않는다
             if err is not None:

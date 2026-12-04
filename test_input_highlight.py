@@ -128,13 +128,12 @@ try:
         str(m._word_hl_groups))
     m.clear_word_highlights()
 
-    # ── ③ 텍스트 창 → 본문 표시 옵션 (§2.7) ───────────────────────────
+    # ── ③ 텍스트 창 → 본문 (§2.7) — 261204-6 부터 **항상**(체크상자 없음, 텍스트 창 SOT §6.1) ─────
     tp = mw.text_panel
-    chk(hasattr(tp, "cb_mark_pdf"), "③ '본문에도 표시' 체크상자가 있다")
-    chk(tp.mark_pdf_enabled() is False, "③ 기본은 꺼짐 — 묻지 않고 자국을 남기지 않는다")
-    chk(mw._prefs.get("text_hl_mark_pdf") is False,
-        "③ **설정 기본값**도 꺼짐이다 — 여기가 진짜 소유자다",
-        str(mw._prefs.get("text_hl_mark_pdf")))
+    chk(not hasattr(tp, "cb_mark_pdf") and "text_hl_mark_pdf" not in mw._prefs,
+        "③ '본문에도 표시' 체크상자·설정이 없다 — 세 곳 하이라이트는 하나(항상)")
+    tp._path = str(m.current_file())                  # 텍스트 창이 본문과 같은 파일·쪽을 보인다(자리가 맞아야 얹는다)
+    tp._page = 0
 
     before = len(m._page_strokes)
     pgr = m._doc.doc.load_page(0)
@@ -145,7 +144,7 @@ try:
         "③ 획 **하나**로 얹는다 — 한 번 칠한 것은 한 번에 지워져야 한다",
         "%d → %d" % (before, len(m._page_strokes)))
     st = m._page_strokes[-1]
-    chk(st.get("hl") is True, "③ 하이라이트 획이다")
+    chk(st.get("hl") is True and st.get("txt") is True, "③ 글줄 하이라이트 획이다(`txt` — 세 곳 연동·저장 때 주석)")
     chk(len(mv.hl_bands(st)) == 2, "③ 줄 수만큼 띠가 있다", str(mv.hl_bands(st)))
     from viewer.widgets.main_view import MV_DEFAULT_PENS
     pens = getattr(m, "_draw_pens", None) or MV_DEFAULT_PENS
@@ -172,9 +171,6 @@ try:
     n2 = len(m._page_strokes)
     mw._on_text_highlight_mark(7, [(40.0, 90.0, 300.0, 104.0)])
     chk(len(m._page_strokes) == n2, "③ 다른 쪽이면 얹지 않는다")
-
-    # 설정에 남는다
-    chk("text_hl_mark_pdf" in mw._prefs, "③ 설정 값이 있다")
 finally:
     shutil.rmtree(root, ignore_errors=True)
 

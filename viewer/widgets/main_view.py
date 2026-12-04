@@ -955,6 +955,8 @@ class _MainDrawOverlay(QWidget):
                     self._owner._stroke_selected = len(self._owner._page_strokes) - 1  # 활성 유지
                     self._owner._save_page_strokes()
             elif self._moved and len(st["points"]) >= 2:
+                if st.get("hl") and getattr(self._owner, "_hl_on_text", False):
+                    st["txt"] = True         # 261204-6(텍스트 창 SOT §6.1): 글줄 위 — 세 곳 하이라이트·[저장] 때 PDF 주석
                 self._owner._page_strokes.append(st)
                 self._owner._save_page_strokes()
             self.update()
@@ -1912,6 +1914,7 @@ class MainView(QWidget):
     drawModeChanged = pyqtSignal(int)            # 260611-4: 선 종류 순환(0/1/2) — 공유 동기
     panelRectStretched = pyqtSignal(int, object, object)   # 261103-15(텍스트 창 SOT §5.1.5): 쪽, 줄 상자(전), 끌어 늘린 상자(PDF pt)
     fitShown = pyqtSignal(str)                   # 261031-11: 보이는 맞춤이 바뀜 — 창 아래 맞춤 콤보가 따른다(디자인 SOT §2.9.2)
+    strokesChanged = pyqtSignal()                # 261204-6(텍스트 창 SOT §6.1): 이 쪽 획을 새로 읽었거나 고쳤다 — 텍스트 창·번역창 하이라이트를 다시
 
     _DOC_U = 1000                                # v1.6.8 F1: doc_scroll 페이지당 단위
 
@@ -4913,6 +4916,8 @@ class MainView(QWidget):
             return best
 
         a, b = _row(sy), _row(cy)
+        # 261204-6(입력 SOT §2.5): 글줄에서 띠를 찾았는가 — 찾았으면 그 획은 글줄 하이라이트(`txt`, 텍스트 창 SOT §6.1)
+        self._hl_on_text = a is not None and b is not None
         if a is None or b is None:
             yc = (sy + cy) / 2.0
             return [(min(sx, cx), max(sx, cx), yc, self._hl_default_h())]
@@ -5018,6 +5023,7 @@ class MainView(QWidget):
         self._update_undo_buttons()
         if self._draw_overlay is not None:
             self._draw_overlay.update()
+        self.strokesChanged.emit()           # 261204-6(텍스트 창 SOT §6.1)
 
     # ===== 260611-80: 되돌리기 / 다시실행 =====
     UNDO_LIMIT = 30
@@ -5031,6 +5037,7 @@ class MainView(QWidget):
                 self._draw_setter(str(f), self._current_page, list(self._page_strokes))
             except Exception:
                 pass
+        self.strokesChanged.emit()           # 261204-6(텍스트 창 SOT §6.1)
 
     def _push_undo_if_changed(self):
         import copy

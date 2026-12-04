@@ -175,10 +175,10 @@ class TextPanel(QWidget):
     bookmarkFromHighlight = pyqtSignal(object)  # [{page,title,level}, …]
     exportWordRequested = pyqtSignal(str)       # "page" | "range" | "all"
     ocrRequested = pyqtSignal()                 # 스캔본인데 OCR 결과가 없을 때
-    highlightAdded = pyqtSignal(int, int, int, int, str)  # 쪽, 줄, 시작, 끝, 색
-    # 260912-7(입력 SOT §2.7, 사용자 지시): '본문에도 표시' 가 켜져 있을 때,
-    #   칠한 줄의 자리를 본문에 그리라고 알린다 — (쪽, [사각형…])
+    # 260912-7(입력 SOT §2.7) → 261204-6(SOT §6.1, 항상): 칠한 줄의 자리를 본문에 획으로 — (쪽, [사각형…]).
+    #   원문 칸·번역창은 그 획에서 다시 칠해진다(`set_hl_rows`) — 이 창은 하이라이트를 따로 저장하지 않는다
     highlightMarked = pyqtSignal(int, object)
+    highlightErased = pyqtSignal(int, object)     # 261204-6: [칠 지우기] — 이 자리에 걸친 글줄 하이라이트 획을 지워라 (쪽, [사각형…])
     # 261118(SOT §2.2): 명함 메모를 고쳤다 — (명함 DB id, 메모). 앱이 명함 DB 에 남긴다
     cardMemoEdited = pyqtSignal(int, str)
     # 261129-10(SOT §4.1): 첫·끝 줄에서 더 갔다 — 앱이 본문의 한 쪽 넘김(±1)을 부른다
@@ -197,6 +197,7 @@ class TextPanel(QWidget):
         self._page = 0
         self._path = ""
         self._loading = False
+        self._hl_rows: set = set()      # 261204-6(SOT §6.1): 칠할 줄 — 앱(`_sync_text_hl`)이 본문 획에서 세어 준다
         self._build_ui()
 
     # ---------------- UI ----------------
@@ -274,22 +275,22 @@ class TextPanel(QWidget):
 
         self.bar3_widget = QWidget(self)
         bar3 = FlowLayout(self.bar3_widget, spacing=3, center=False)
+        # 261204-6(SOT §6.1, 사용자 결정): 본문·원문 칸·번역창 하이라이트는 하나 — 칠하면 **항상** 본문 획으로 얹고(종전
+        #   '본문에도 표시' 체크상자를 없앴다), 원문 칸·번역창은 그 획에서 다시 칠해진다. 단추는 초점을 가져가지 않는다 —
+        #   글을 고른 칸(원문 칸/번역창)의 초점이 남아 있어야 어느 칸에서 골랐는지 안다.
         self.btn_hl = QPushButton(tr("하이라이트"))
-        self.btn_hl.setToolTip(tr("고른 글을 칠합니다"))
+        self.btn_hl.setToolTip(tr("고른 글이 걸친 줄을 칠합니다 — 본문·텍스트 창·번역창에 함께. "
+                                  "본문 색은 고른 색상 버튼, 없으면 선 1 색입니다."))
+        self.btn_hl.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_hl.clicked.connect(self._on_highlight)
-        # 260912-7(사용자 지시): 켜 두면 여기서 칠할 때 **본문에도** 같은 자리를 칠한다.
-        #   본문 쪽 색은 고른 색상 버튼, 없으면 **선 1**(입력 SOT §2.7, `MainView._active_pen`) — 261201-31 툴팁도 그대로.
-        #   펜 설정에서 바꾸면 그 색을 따른다. 기본은 꺼짐: 본문에 자국을 남기는 일이라 묻지 않고
-        #   하지 않는다.
-        self.cb_mark_pdf = QCheckBox(tr("본문에도 표시"))
-        self.cb_mark_pdf.setToolTip(
-            tr("켜면 여기서 칠한 곳을 본문에도 칠합니다(고른 색상 버튼의 색, 없으면 선 1 색). "
-            "본문의 자국은 지우개로 지울 수 있습니다."))
+        self.btn_hl_clear = QPushButton(tr("칠 지우기"))
+        self.btn_hl_clear.setToolTip(tr("고른 줄(없으면 현재 줄)의 하이라이트를 본문·텍스트 창·번역창에서 함께 지웁니다"))
+        self.btn_hl_clear.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_hl_clear.clicked.connect(self._on_highlight_clear)
         self.btn_style_apply = QPushButton(tr("스타일 적용"))
         self.btn_style_apply.setToolTip(tr("고른 줄을 위에서 고른 스타일(제목/내용)로 바꿉니다"))
         self.btn_style_apply.clicked.connect(self.apply_style_to_selection)
         bar3.addWidget(self.btn_style_apply)
-        bar3.addWidget(self.cb_mark_pdf)
         # 260908-8(사용자 지시): **늘 보인다.** 종전에는 글자가 아예 없을 때만 나와서,
         #   OCR 이 잘못 읽은 쪽을 다시 읽힐 방법이 없었다.
         self.btn_ocr = QPushButton(tr("재OCR"))   # 261203-22(SOT §2, 사용자 지시) 종전 'OCR 다시 읽기'
@@ -297,6 +298,7 @@ class TextPanel(QWidget):
         self.btn_ocr.clicked.connect(self.ocrRequested.emit)
         bar3.addWidget(self.btn_ocr)
         bar3.addWidget(self.btn_hl)
+        bar3.addWidget(self.btn_hl_clear)
         self.btn_bm = QPushButton(tr("책갈피로"))
         self.btn_bm.setToolTip(tr("칠한 곳으로 책갈피를 만듭니다(저장은 책갈피창 [저장])"))
         self.btn_bm.clicked.connect(self._on_make_bookmarks)
@@ -864,6 +866,8 @@ class TextPanel(QWidget):
         moved_page = (str(path or ""), int(page)) != (self._path, self._page)
         keep_line = -1 if moved_page else self.current_line()     # 261203-3(SOT §11.6): 같은 쪽을 다시 그리면 현재 줄을 지킨다
         self._path, self._page, self._rows = str(path or ""), int(page), list(rows or [])
+        self._hl_rows = set()            # 261204-6(SOT §6.1): 줄이 바뀌었다 — 앱이 곧 다시 센다
+        self.tr_pane.set_hl_rows(())
         # 260908-6(SOT §5.1.1): **줄 하나에 블록 하나**. 글 안의 줄바꿈은 공백으로 —
         #   블록 수와 `_rows` 길이가 어긋나면 그 뒤의 편집이 엉뚱한 줄에 기록된다.
         for r in self._rows:
@@ -922,11 +926,13 @@ class TextPanel(QWidget):
         """원문 칸·번역창의 현재 줄 바탕 — 같은 색(translate_pane.cur_line_color).
         `reveal` 은 **현재 줄이 바뀔 때만** 참이다 — 다시 배치(번역이 채워짐·배율)로 다시 칠할 때 번역창을 현재 줄로 끌어가면,
         번역만 보기에서 끝까지 굴리는 도중 고른 줄로 되돌아가 쪽이 넘어가지 않았다(261203-11, 사용자 보고 '아래 내용을 선택한 상태에서 …')."""
-        from viewer.widgets.translate_pane import cur_line_color, block_selections
+        from viewer.widgets.translate_pane import cur_line_color, block_selections, hl_selections
         i = self.current_line() if self._rows else -1
         blk = self.edit.document().findBlockByNumber(i) if i >= 0 else None
         # 261203-5(SOT §11.6): 블록의 모든 화면 줄 — 본문이 칠하는 범위와 같게
-        self.edit.setExtraSelections(block_selections(self.edit, blk, cur_line_color(self)))
+        # 261204-6(SOT §6.1): 하이라이트 줄을 먼저, 현재 줄을 그 위에(261203-23 겹침 규칙)
+        self.edit.setExtraSelections(hl_selections(self.edit, self._hl_rows)
+                                     + block_selections(self.edit, blk, cur_line_color(self)))
         if self.btn_tr.isChecked():
             self.tr_pane.set_current(i, reveal=bool(reveal) and self._translation_only())   # 나란히면 서로 따라 스크롤이 맞춘다(§11.7)
 
@@ -978,30 +984,25 @@ class TextPanel(QWidget):
         """260908-3: 워커가 뽑는 동안 무엇을 하는지 알린다(응답성 SOT §4 ④)."""
         self.info.setText(msg or "")
 
-    def restore_highlights(self, marks) -> None:
-        """260908-3(감사, SOT §6): 저장해 둔 하이라이트를 다시 칠한다.
-
-        종전에는 칠한 것이 **쪽을 넘기면 사라졌다** — 저장소(`text_fix_store`)는 만들어
-        놓고 창이 쓰지 않았다. SOT 와 코드가 어긋난 자리였다."""
-        if not marks:
+    def set_hl_rows(self, rows) -> None:
+        """261204-6(SOT §6.1): 칠할 줄 — 앱이 본문의 글줄 하이라이트 획(+PDF 에 있던 하이라이트)에서 센다.
+        원문 칸·번역창을 함께 칠한다(번역 줄 i = 원문 줄 i). 문서 글자 서식은 건드리지 않는다(ExtraSelection)."""
+        rows = {int(i) for i in (rows or ()) if 0 <= int(i) < len(self._rows)}
+        if rows == self._hl_rows:
             return
-        doc = self.edit.document()
-        self._loading = True
-        try:
-            for line, a, b, color in marks:
-                blk = doc.findBlockByNumber(int(line))
-                if not blk.isValid():
-                    continue
-                cur = QTextCursor(blk)
-                cur.setPosition(blk.position() + int(a))
-                cur.setPosition(blk.position() + int(b),
-                                QTextCursor.MoveMode.KeepAnchor)
-                fmt = QTextCharFormat()
-                fmt.setBackground(QColor(color or HL_COLOR))
-                fmt.setForeground(QColor(HL_TEXT))
-                cur.mergeCharFormat(fmt)
-        finally:
-            self._loading = False
+        self._hl_rows = rows
+        self.tr_pane.set_hl_rows(rows)
+        self._paint_current(reveal=False)
+
+    def hl_rows(self) -> set:
+        return set(self._hl_rows)
+
+    def row_rects(self, i: int) -> list:
+        """줄 i 의 PDF 자리(이은 줄이면 원래 줄들) — 앱이 획과 겹치는지 셀 때."""
+        return [tuple(x) for x in self._row_rects(i) if x]
+
+    def row_count(self) -> int:
+        return len(self._rows)
 
     def omit_tables(self) -> bool:
         return self.cb_omit.isChecked()
@@ -1207,75 +1208,70 @@ class TextPanel(QWidget):
             self._loading = False
         self.info.setText(tr("줄은 지우거나 새로 만들 수 없습니다 — 내용을 비우면 그 줄이 지워집니다."))
 
-    def _on_highlight(self):
-        cur = self.edit.textCursor()
-        if not cur.hasSelection():
-            self.info.setText(tr("칠할 글을 먼저 고르세요."))
-            return
-        fmt = QTextCharFormat()
-        fmt.setBackground(QColor(HL_COLOR))
-        fmt.setForeground(QColor(HL_TEXT))
-        cur.mergeCharFormat(fmt)
-        # 260908-3(SOT §6): 저장해 둬야 쪽을 넘겼다 와도 남는다
-        blk = self.edit.document().findBlock(cur.selectionStart())
-        if blk.isValid():
-            a = cur.selectionStart() - blk.position()
-            b = cur.selectionEnd() - blk.position()
-            self.highlightAdded.emit(self._page, blk.blockNumber(),
-                                     int(a), int(b), HL_COLOR)
-        # 260912-7(§2.7): 켜져 있으면 **본문에도** 그 줄들의 자리를 칠한다.
-        if self.cb_mark_pdf.isChecked():
-            rects = self._rects_in_selection(cur)
-            if rects:
-                self.highlightMarked.emit(self._page, rects)
-                self.info.setText(tr("칠했습니다 — 본문에도 표시했습니다."))
-                return
-        self.info.setText(tr("칠했습니다. [책갈피로] 를 누르면 칠한 곳으로 책갈피를 만듭니다."))
+    def _picked_rows(self, need_selection: bool = True):
+        """261204-6(SOT §6.1): 고른 줄 범위 (처음, 끝) — **글을 고른 채 초점이 있는 칸**(원문 칸 또는 번역창)에서.
+        번역 줄 i = 원문 줄 i 라 번역창에서 골라도 같은 줄 번호다. 고른 것이 없으면 `need_selection` 이 거짓일 때 현재 줄, 아니면 None."""
+        views = [self.edit]
+        if self.btn_tr.isChecked() and self.tr_pane.isVisible():
+            views.append(self.tr_pane.view)
+        # 초점이 있는 칸 하나만 본다 — 다른 칸에 남은 옛 선택을 쓰면 엉뚱한 줄을 칠하거나 지운다
+        focused = [v for v in views if v.hasFocus()]
+        for v in (focused or views):
+            cur = v.textCursor()
+            if cur.hasSelection():
+                doc = v.document()
+                a = doc.findBlock(cur.selectionStart()).blockNumber()
+                b = doc.findBlock(max(cur.selectionStart(), cur.selectionEnd() - 1)).blockNumber()
+                lo, hi = (a, b) if a <= b else (b, a)
+                return max(0, lo), min(len(self._rows) - 1, hi)
+        if need_selection:
+            return None
+        i = self.current_line()
+        return (i, i) if 0 <= i < len(self._rows) else None
 
-    def _rects_in_selection(self, cur) -> list:
-        """고른 구간이 걸친 **줄들의 PDF 자리** (입력 SOT §2.7).
+    def _rects_of_rows(self, lo: int, hi: int) -> list:
+        """줄 lo~hi 의 **PDF 자리** (입력 SOT §2.7).
 
         글자 단위 자리는 알 수 없다 — 이 창이 가진 것은 줄(또는 이은 줄)의 사각형뿐이다.
         그래서 **걸친 줄 전체**를 칠한다. 이은 줄이면 원래 줄들을 모두 돌려주므로
         본문에서도 문단 전체가 칠해진다(§3.7 과 같은 자리).
         """
-        doc = self.edit.document()
-        a = doc.findBlock(cur.selectionStart()).blockNumber()
-        b = doc.findBlock(max(cur.selectionStart(),
-                              cur.selectionEnd() - 1)).blockNumber()
-        lo, hi = (a, b) if a <= b else (b, a)
         out = []
         for i in range(lo, hi + 1):
-            if not (0 <= i < len(self._rows)):
-                continue
-            r = self._rows[i]
-            rcs = r.get("rects") or ([r["rect"]] if r.get("rect") else [])
-            out.extend([tuple(x) for x in rcs if x])
+            out.extend(self.row_rects(i))
         return out
 
-    def mark_pdf_enabled(self) -> bool:
-        return bool(self.cb_mark_pdf.isChecked())
+    def _on_highlight(self):
+        got = self._picked_rows()
+        if got is None:
+            self.info.setText(tr("칠할 글을 먼저 고르세요."))
+            return
+        rects = self._rects_of_rows(*got)
+        if not rects:
+            self.info.setText(tr("이 줄은 본문 자리를 몰라 칠할 수 없습니다."))
+            return
+        # 261204-6(SOT §6.1): 본문에 획으로 — 원문 칸·번역창은 그 획에서 다시 칠해진다(앱 `_sync_text_hl`)
+        self.highlightMarked.emit(self._page, rects)
+        self.info.setText(tr("칠했습니다 — 본문·텍스트 창·번역창에 함께 보입니다. [저장] 하면 PDF 에 하이라이트 주석으로 들어갑니다."))
 
-    def set_mark_pdf(self, on: bool) -> None:
-        self.cb_mark_pdf.setChecked(bool(on))
+    def _on_highlight_clear(self):
+        got = self._picked_rows(need_selection=False)
+        rects = self._rects_of_rows(*got) if got else []
+        if not rects:
+            self.info.setText(tr("지울 줄을 먼저 고르세요."))
+            return
+        self.highlightErased.emit(self._page, rects)
 
     def highlighted_lines(self) -> list:
-        """칠해진 줄 → [{"line": i, "text": 칠한 글, "style": …}] (SOT §6)."""
+        """칠해진 줄 → [{"line": i, "text": 그 줄 글, "style": …}] (SOT §6 — 261204-6 부터 줄 단위)."""
         out = []
         doc = self.edit.document()
-        for i in range(doc.blockCount()):
+        for i in sorted(self._hl_rows):
             blk = doc.findBlockByNumber(i)
             if not blk.isValid():
                 continue
-            picked = []
-            for it in blk.textFormats():
-                bg = it.format.background()
-                if bg.style() != Qt.BrushStyle.NoBrush and bg.color().alpha() > 0 \
-                        and bg.color() != QColor(Qt.GlobalColor.white):
-                    picked.append(blk.text()[it.start:it.start + it.length])
-            if picked:
-                style = (self._rows[i].get("style") if i < len(self._rows) else "body")
-                out.append({"line": i, "text": "".join(picked).strip(), "style": style})
+            style = (self._rows[i].get("style") if i < len(self._rows) else "body")
+            out.append({"line": i, "text": blk.text().strip(), "style": style})
         return out
 
     def _on_make_bookmarks(self):

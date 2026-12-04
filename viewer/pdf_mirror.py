@@ -145,6 +145,94 @@ def remove_links(doc) -> int:
     return n
 
 
+HL_NM = "PolyPDF:hl"       # 261204-6(§4.7.16 '하이라이트'): 글줄 하이라이트 사본 주석 표시
+_HL_TYPE = 8               # PDF_ANNOT_HIGHLIGHT
+
+
+def _hl_annot_xrefs(page, ours: bool) -> list:
+    """그 쪽 Highlight 주석 xref — `ours` 면 `/NM` = PolyPDF:hl 인 것만, 아니면 그 밖의 것만."""
+    out = []
+    doc = page.parent
+    try:
+        pairs = page.annot_xrefs() or []
+    except Exception:
+        return out
+    for x, t, *_ in pairs:
+        if int(t) != _HL_TYPE:
+            continue
+        try:
+            tk, v = doc.xref_get_key(int(x), "NM")
+        except Exception:
+            tk, v = "", ""
+        if (tk == "string" and v == HL_NM) == bool(ours):
+            out.append(int(x))
+    return out
+
+
+def remove_highlights(doc) -> int:
+    """이전 사본 하이라이트(`/NM` = PolyPDF:hl)를 지운다. 다른 프로그램의 하이라이트는 건드리지 않는다."""
+    n = 0
+    for page in doc:
+        for x in _hl_annot_xrefs(page, True):
+            try:
+                page.delete_annot(page.load_annot(x))
+                n += 1
+            except Exception:
+                pass
+    return n
+
+
+def add_highlights(doc, items, oc: int = 0) -> int:
+    """`items` = {쪽: [(보이는 좌표 사각형들, '#rrggbb'), …]} → 획마다 Highlight 주석 하나. 넣은 수.
+    `oc` 를 주면 그 레이어에 묶는다 — PolyPDF 화면은 레이어를 꺼 주석도 숨는다(옆 파일 획과 두 번 그리지 않게, 실측)."""
+    import fitz
+    n = 0
+    for p, lst in (items or {}).items():
+        if not (0 <= int(p) < doc.page_count):
+            continue
+        page = doc[int(p)]
+        for rects, color in lst:
+            quads = [to_unrotated(page, fitz.Rect(*r)).quad for r in rects if r]
+            if not quads:
+                continue
+            try:
+                a = page.add_highlight_annot(quads=quads)
+                c = str(color or "#ffe680").lstrip("#")
+                a.set_colors(stroke=tuple(int(c[k:k + 2], 16) / 255.0 for k in (0, 2, 4)))
+                a.set_info(title="PolyPDF")
+                if oc:
+                    a.set_oc(int(oc))
+                a.update()
+                doc.xref_set_key(a.xref, "NM", f"({HL_NM})")
+                n += 1
+            except Exception:
+                pass
+    return n
+
+
+def foreign_highlights(page) -> list:
+    """다른 프로그램이 넣은 Highlight 주석의 **보이는 좌표** 사각형들(줄마다) — 텍스트 창이 칠만 한다."""
+    import fitz
+    out = []
+    for x in _hl_annot_xrefs(page, False):
+        try:
+            a = page.load_annot(x)
+            v = list(a.vertices or [])
+            rot = page.rotation_matrix
+            if len(v) >= 4:
+                for k in range(0, len(v) - 3, 4):
+                    r = fitz.Quad(*[fitz.Point(*pt) for pt in v[k:k + 4]]).rect * rot
+                    r.normalize()
+                    out.append(tuple(r))
+            else:
+                r = a.rect * rot
+                r.normalize()
+                out.append(tuple(r))
+        except Exception:
+            pass
+    return out
+
+
 def link_xrefs(page) -> set:
     try:
         return {int(x[0]) for x in (page.annot_xrefs() or []) if int(x[1]) == 1}     # 1 = PDF_ANNOT_LINK

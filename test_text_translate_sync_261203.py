@@ -66,7 +66,7 @@ chk("text_translate" not in d3["preferences"], "E 값이 없으면 넣지 않는
 # ── G 본문 강조 색 ──
 from viewer.widgets.main_view import MainView
 bg, border = MainView._HL_STYLES["select"]
-chk(bg.alpha() <= 40 and border.alpha() < 255, "G 본문 강조 초록이 옅다(채움 알파 ≤ 40, 테두리 반투명)", str((bg.alpha(), border.alpha())))
+chk(bg.alpha() <= 40 and border is None, "G 본문 강조 초록이 옅다(채움 알파 ≤ 40, 테두리 없음 — 261204-40)", str((bg.alpha(), border)))
 
 root = Path(tempfile.mkdtemp(prefix="polypdf_trsync_"))
 try:

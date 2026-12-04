@@ -302,6 +302,7 @@ def _line_items(page, edges_out=None):
     # 260911-1(SOT §3.6.10): 글자 자리는 `dict` 에 없다 — `rawdict` 라야 `span["chars"]`
     #   가 따라온다. 표본 6종 14,163줄로 두 방식의 글이 같음을 확인했고, 빨라졌으면
     #   빨라졌지 느려지지는 않는다(13.3 → 10.7 ms/쪽). 안 되면 `dict` 로 물러선다.
+    _LAYOUT.boxrows = {}            # 261204-16(SOT §3.6.18): 상자에서 나온 줄 — 아래에서 채운다
     raw = True
     try:
         d = text_dict(page)
@@ -398,8 +399,17 @@ def _line_items(page, edges_out=None):
     # 260910-9(SOT §3.6.5): 가로 줄로 나뉜 표에 **여러 줄짜리 칸**이 있으면 칸 단위로.
     _flat = [f for _bb, lines in blocks for f in lines]
     _cells = _table_cells(_flat, page)
+    # 261204-16(SOT §3.6.18): 선으로 그린 글 상자 안 글은 한 덩어리로 — 같은 높이의 다른 상자 글과 한 줄로 섞지 않는다
+    _boxes = _text_boxes(page) if len(_flat) >= 6 else []
+    _bx = {}
     for col_frags in (_cells if _cells is not None else _by_column(blocks, page)):
-        out.extend(_merge_rows(col_frags))
+        for sub, bkey in (_box_split(col_frags, _boxes) if _boxes else ((col_frags, None),)):
+            got = _merge_rows(sub)
+            if bkey is not None:
+                for it in got:
+                    _bx[tuple(it[0])] = bkey
+            out.extend(got)
+    _LAYOUT.boxrows = _bx           # page_lines 가 줄에 '_box' 로 달아 문장 잇기가 상자 경계를 넘지 않게
     if ocr_layer:
         # 260908-8(SOT §3.5): **줄을 이은 뒤에** 기호만 남은 줄을 뺀다(`■`·`☜`).
         #   조각 단계에서 빼면 `[ 제목 ]` 의 `]` 처럼 이어져야 할 것까지 사라진다.
@@ -881,7 +891,7 @@ def _hrules(page) -> list:
         w = float(page.rect.width or 0.0)
         need = HRULE_SPAN * w
         ys = []
-        for d in page.get_drawings():
+        for d in _page_drawings(page):
             for it in d.get("items", []):
                 if it[0] == "l":
                     a, b = it[1], it[2]
@@ -938,7 +948,7 @@ def _vrule_pick(lines, pw):
 def _vrule_from_drawings(page):
     pw, ph = float(page.rect.width), float(page.rect.height)
     out = []
-    for d in page.get_drawings():
+    for d in _page_drawings(page):
         for it in d.get("items", []):
             if it[0] == "l":
                 a, b = it[1], it[2]
@@ -1120,6 +1130,14 @@ def _table_cells(frags, page):
         band = [f for f in inner if y0 < (f[0][1] + f[0][3]) / 2.0 < y1]
         if not band:
             continue
+        if len(_row_bands(band)) >= 6:
+            # 261204-11(SOT §3.6.5·§3.6.4): 두 가로 줄 사이가 여섯 줄 띠 이상이면 먼저 단 판정 — 그래프 틀 가로 줄이 행 구분선으로
+            #   잡혀 표와 그래프 사이 2단 본문이 한 '행' 이 된 쪽. 단이 갈리면 그 차례, 못 가르면 종전대로 칸 차례
+            g2 = _by_column([(None, band)], page, zones_first=True)
+            if getattr(_LAYOUT, "split", False):
+                groups.extend(g for g in g2 if g)
+                multi = True
+                continue
         cols = _split_cols(band)
         if any(len(_row_bands(c)) > 1 for c in cols):
             multi = True
@@ -1171,27 +1189,67 @@ def _rule_sides(frags, rule) -> bool:
             and sum(1 for f in inside if f[0][0] >= x - 1.0) >= VRULE_SIDE_MIN)
 
 
-def _note_layout(gx, rule, frags) -> None:
+def _note_layout(gx, rule, frags, zones=None, tidy: bool = False) -> None:
     notes = getattr(_LAYOUT, "notes", None)
     if notes is not None:
-        notes.append({"gutter": gx, "rule": rule, "n": len(frags)})
+        try:
+            ys = (min(f[0][1] for f in frags), max(f[0][3] for f in frags))
+        except ValueError:
+            ys = None
+        notes.append({"gutter": gx, "rule": rule, "n": len(frags), "zones": zones, "y": ys, "tidy": tidy})
+
+
+def _zone_gx(notes, main, rc):
+    """줄 상자의 단 경계. 구역 판정(261204-11)이 주 판정이면 그 줄이 든 구역의 경계(상자 안·단 없는 구역은 None), 구역 밖(표 위·아래)은
+    그 줄을 판정한 기록의 경계. 아니면 종전대로 주 판정의 경계."""
+    gx = main["gutter"] if main else None
+    zones = main.get("zones") if main else None
+    if not zones or not rc:
+        return gx
+    c = (rc[1] + rc[3]) / 2.0
+    for y0, y1, g in zones:
+        if y0 - 0.5 <= c <= y1 + 0.5:
+            return g
+    for n in notes:
+        ys = n.get("y")
+        if n is not main and ys and ys[0] - 0.5 <= c <= ys[1] + 0.5:
+            return n["gutter"]
+    return gx
 
 
 def _layout_from(notes, rows) -> dict:
     """단 판정 기록·읽는 차례의 줄 → `layout_out`(형식 변환이 단 기능에 쓴다, SOT §3.6.4) — 줄마다 `col`·`region` 도 단다."""
     main = max((n for n in notes if n["gutter"] is not None), key=lambda n: n["n"], default=None)
-    gx = main["gutter"] if main else None
     rule = main["rule"] if main else None
-    regions = []
+    cg = []
     for r in rows:
         rc = r.get("rect")
         col = 0
+        gx = _zone_gx(notes, main, rc)
         if gx is not None and rc:
             inside = rule is None or rule[1] <= (rc[1] + rc[3]) / 2.0 <= rule[2]
             # 경계를 양쪽으로 넉넉히(글자 높이) 넘는 줄만 전폭 — 괘선에서 가른 줄은 빈칸이 경계 쪽에 남는다
             _h = max(2.0, rc[3] - rc[1])
             if inside and not (rc[0] < gx - _h and rc[2] > gx + _h):
                 col = 1 if (rc[0] + rc[2]) / 2.0 < gx else 2
+        cg.append([col, gx])
+    if main and main.get("tidy"):
+        # 261204-11: 구역·표 띠 판정에서는 한쪽 단에만 놓인 한두 줄(표 안 짧은 칸 글 '횡방향')을 다단 구역으로 세우지 않는다
+        i = 0
+        while i < len(cg):
+            if cg[i][0] == 0:
+                i += 1
+                continue
+            j = i
+            while j < len(cg) and cg[j][0] != 0:
+                j += 1
+            if j - i <= 2 and len({c[0] for c in cg[i:j]}) == 1:
+                for c in cg[i:j]:
+                    c[0] = 0
+            i = j
+    regions = []
+    for r, (col, gx) in zip(rows, cg):
+        rc = r.get("rect")
         r["col"] = col
         y0, y1 = (rc[1], rc[3]) if rc else (0.0, 0.0)
         two = col != 0
@@ -1208,15 +1266,15 @@ def _layout_from(notes, rows) -> dict:
     for g in regions:                        # 단마다 x 범위(왼→오) — 형식 변환의 단 너비
         xs = g.pop("_x", {})
         g["cols_x"] = [list(xs[c]) for c in sorted(xs)] if xs else []
-    return {"cols": 2 if any(g["cols"] == 2 for g in regions) else 1, "gutter": gx, "rule": rule,
-            "regions": regions}
+    return {"cols": 2 if any(g["cols"] == 2 for g in regions) else 1, "gutter": main["gutter"] if main else None,
+            "rule": rule, "regions": regions}
 
 
-def _by_column(blocks, page, word_level: bool = False, skip_words=None):
+def _by_column(blocks, page, word_level: bool = False, skip_words=None, zones_first: bool = False):
     """`_by_column_impl` — OCR 낱말(`word_level`)이면 그동안 정렬을 너그럽게 재고, `skip_words`(표 자리 낱말 조각의 id)로 만든
-    줄 조각은 단 판정에서 뺀다(SOT §3.6.4, 261202-4). 글자층 줄은 그대로."""
+    줄 조각은 단 판정에서 뺀다(SOT §3.6.4, 261202-4). 글자층 줄은 그대로. `zones_first` — 전폭 상자 구역을 먼저(261204-11, §3.6.5 큰 띠)."""
     if not word_level:
-        return _by_column_impl(blocks, page, False)
+        return _by_column_impl(blocks, page, False, zones_first)
     ctx = _ocr_col()
     prev = (getattr(ctx, "on", False), getattr(ctx, "skip", None), getattr(ctx, "skip_words", None))
     ctx.on, ctx.skip, ctx.skip_words = True, None, (skip_words or None)
@@ -1226,7 +1284,7 @@ def _by_column(blocks, page, word_level: bool = False, skip_words=None):
         ctx.on, ctx.skip, ctx.skip_words = prev
 
 
-def _by_column_impl(blocks, page, word_level: bool = False):
+def _by_column_impl(blocks, page, word_level: bool = False, zones_first: bool = False):
     """[[조각…]] — 읽는 차례대로 나눈 묶음들 (SOT §3.6.4).
 
     260910-8(사용자 보고 "2단인데 위에 전체 내용이 있거나 중간에 사진이 있을 경우
@@ -1285,27 +1343,33 @@ def _by_column_impl(blocks, page, word_level: bool = False):
         return [[w for pc in g for w in owners.get(id(pc), [pc])] for g in groups]
 
     ry = None
+    zones = None
     if rule is not None and _rule_sides(frags, rule):
         gx, ry = rule[0], (rule[1], rule[2])        # 261203-1(§3.6.4): 괘선이 단 경계 — 괘선 세로 구간 밖 줄은 전폭
     else:
-        gx = _gutter_x(bands, page)
-    if gx is None:
+        gx = None
+        if zones_first and page is not None and not word_level:
+            zones = _zoned(bands, frags, page)       # 표 가로 줄 사이 큰 띠(§3.6.5) — 상자부터 본다
+        if zones is None:
+            gx = _gutter_x(bands, page)
+            if gx is not None and zones_first and not _prose_sides(bands, gx):
+                gx = None                            # 표 띠 안 '단' 은 본문 글일 때만(표 칸을 단으로 가르지 않게)
+            if gx is not None and not zones_first and page is not None and not word_level:
+                # 261204-11 덧붙임: 쪽 전체로 두 단을 찾았어도 가운데를 덮는 그림·표 상자 안이 본문 글이 아니면 단으로 가르지 않는다
+                zones = _zoned(bands, frags, page, gx=gx)
+        if gx is None and zones is None and page is not None and not word_level:
+            # 261204-11(§3.6.4 '전폭 표·그림 띠'): 쪽 전체로 못 찾으면 가운데를 덮는 상자·그림으로 구역을 나눠 구역마다 판정
+            zones = _zoned(bands, frags, page)
+    _LAYOUT.split = gx is not None or zones is not None
+    if gx is None and zones is None:
         _note_layout(None, None, frags)
         return _restore([frags])
-    _note_layout(gx, rule if ry else None, frags)
-    # 260910-10: 꼬리말 띠는 단에 넣지 않는다 — 괘선 쪽은 괘선 아래가 이미 전폭이고, 문항 사이 풀이 여백(큰 빈틈)을
-    #   꼬리말 앞 빈틈으로 보면 아래 문항이 단 밖으로 나간다(261203-1)
-    tail = None if ry is not None else _tail_band_start(bands)
-    groups, left, right = [], [], []
-
-    def _flush():
-        # 260910-10(SOT §3.6.6): 한쪽 단 안에 또 단이 있으면(본문 옆 안내 상자)
-        #   한 겹 더 가른다. 그러지 않으면 그 상자 글이 본문과 줄줄이 붙는다.
-        for side in (left, right):
-            if side:
-                groups.extend(_split_inner(list(side), page))
-                side.clear()
-
+    if zones is not None:
+        _note_layout(max((z for z in zones if z[1] is not None), key=lambda z: len(z[0]))[1], None, frags,
+                     zones=[(min(b["y0"] for b in bs), max(b["y1"] for b in bs), g) for bs, g in zones], tidy=True)
+    else:
+        _note_layout(gx, rule if ry else None, frags, tidy=zones_first)
+    groups = []
     # 260910-12(SOT §3.6.8): '가로지른다' 는 **양쪽으로 넉넉히** 뻗은 것만.
     try:
         _bx0 = min(f[0][0] for f in frags)
@@ -1314,26 +1378,272 @@ def _by_column_impl(blocks, page, word_level: bool = False):
     except ValueError:
         _need = 1.0
 
-    def _crosses(f):
-        return min(gx - f[0][0], f[0][2] - gx) >= _need
+    def _emit(zb, gx, tail):
+        left, right = [], []
 
-    for i, bd in enumerate(bands):
-        if i == tail:
-            _flush()                      # 꼬리말 앞에서 단을 닫는다
-        if tail is not None and i >= tail:
-            groups.append(list(bd["items"]))
-            continue
-        # 가운데를 실제로 가로지르는 조각이 있으면 그 줄은 전폭이다. 괘선 쪽은 괘선 위·아래 줄도(제목·꼬리말).
-        if any(_crosses(f) for f in bd["items"]) or (
-                ry is not None and not (ry[0] <= (bd["y0"] + bd["y1"]) / 2.0 <= ry[1])):
-            _flush()                      # 앞 구역을 좌→우 차례로 닫고
-            groups.append(list(bd["items"]))   # 전폭 줄을 제 자리에 둔다
-            continue
-        for f in bd["items"]:
-            (left if (f[0][0] + f[0][2]) / 2.0 < gx else right).append(f)
-    _flush()
+        def _flush():
+            # 260910-10(SOT §3.6.6): 한쪽 단 안에 또 단이 있으면(본문 옆 안내 상자)
+            #   한 겹 더 가른다. 그러지 않으면 그 상자 글이 본문과 줄줄이 붙는다.
+            for side in (left, right):
+                if side:
+                    groups.extend(_split_inner(list(side), page))
+                    side.clear()
+
+        def _crosses(f):
+            return min(gx - f[0][0], f[0][2] - gx) >= _need
+
+        for i, bd in enumerate(zb):
+            if i == tail:
+                _flush()                      # 꼬리말 앞에서 단을 닫는다
+            if tail is not None and i >= tail:
+                groups.append(list(bd["items"]))
+                continue
+            # 가운데를 실제로 가로지르는 조각이 있으면 그 줄은 전폭이다. 괘선 쪽은 괘선 위·아래 줄도(제목·꼬리말).
+            if any(_crosses(f) for f in bd["items"]) or (
+                    ry is not None and not (ry[0] <= (bd["y0"] + bd["y1"]) / 2.0 <= ry[1])):
+                _flush()                      # 앞 구역을 좌→우 차례로 닫고
+                groups.append(list(bd["items"]))   # 전폭 줄을 제 자리에 둔다
+                continue
+            for f in bd["items"]:
+                (left if (f[0][0] + f[0][2]) / 2.0 < gx else right).append(f)
+        _flush()
+
+    if zones is None:
+        # 260910-10: 꼬리말 띠는 단에 넣지 않는다 — 괘선 쪽은 괘선 아래가 이미 전폭이고, 문항 사이 풀이 여백(큰 빈틈)을
+        #   꼬리말 앞 빈틈으로 보면 아래 문항이 단 밖으로 나간다(261203-1)
+        _emit(bands, gx, None if ry is not None else _tail_band_start(bands))
+    else:
+        for k, (zb, zg) in enumerate(zones):
+            if zg is None:                    # 상자 안 줄·단을 못 찾은 구역 — 한 묶음(전폭)으로 제 자리에
+                groups.append([f for bd in zb for f in bd["items"]])
+            else:                             # 꼬리말은 마지막 구역에서만 본다
+                _emit(zb, zg, _tail_band_start(zb) if k == len(zones) - 1 else None)
     groups = [g for g in groups if g]
     return _restore(groups)     # 조각을 원래 낱말로 되돌린다
+
+
+ZONE_MIN_H = 4.0          # 261204-11(§3.6.4): 구역을 나누는 상자·그림은 이 높이(pt) 이상 — 가로 줄 한 가닥은 세지 않는다
+ZONE_MAX_SHARE = 0.7      # 쪽 높이의 이 비율 이상인 상자(쪽 배경·스캔 쪽 그림)는 세지 않는다
+ZONE_FILL = 0.7           # 구역의 단은 좌·우 모두 줄 폭 중앙값이 그 단 폭의 이 비율 이상(본문 글) — 표 칸은 0.09~0.57, 본문 0.85~1.0
+
+
+def _prose_sides(bands, gx) -> bool:
+    """경계 좌·우가 모두 단 폭을 채운 글 줄인가(SOT §3.6.4 '전폭 표·그림 띠', 261204-11) — 구역 판정이 표 칸을 단으로 가르지 않게."""
+    fs = [f for bd in bands for f in bd["items"]]
+    for side in ([f for f in fs if f[0][2] <= gx], [f for f in fs if f[0][0] >= gx]):
+        if not side:
+            return False
+        ws = sorted(f[0][2] - f[0][0] for f in side)
+        span = max(f[0][2] for f in side) - min(f[0][0] for f in side)
+        if ws[len(ws) // 2] < ZONE_FILL * max(1.0, span):
+            return False
+    return True
+
+
+def _page_drawings(page) -> list:
+    """쪽의 그려진 개체(`get_drawings`) — 쪽마다 한 번만 읽는다(표 줄·괘선·구역 상자가 함께 쓴다, 261204-11)."""
+    hit = getattr(page, "_pp_drawings", None)
+    if hit is not None:
+        return hit
+    try:
+        ds = page.get_drawings()
+    except Exception:
+        ds = []
+    try:
+        setattr(page, "_pp_drawings", ds)
+    except Exception:
+        pass
+    return ds
+
+
+def _zone_boxes(page, frags) -> list:
+    """본문 가운데를 양쪽으로 `COL_CROSS` 넘게 덮는 상자·그림의 세로 구간 [(y0, y1)] — 겹친 것은 합친다(SOT §3.6.4, 261204-11)."""
+    try:
+        bx0 = min(f[0][0] for f in frags)
+        bx1 = max(f[0][2] for f in frags)
+        ph = float(page.rect.height)
+    except Exception:
+        return []
+    mid = (bx0 + bx1) / 2.0
+    need = max(1.0, (bx1 - bx0) * COL_CROSS)
+    rects = []
+    for d in _page_drawings(page):
+        r = d.get("rect")
+        # 선만 그은 경로(양쪽 단 표 위 가로 줄 몇 가닥을 한 경로로 그린 것)는 상자가 아니다 — 사각형·채운 도형만
+        if r is not None and (d.get("fill") is not None or any(it[0] in ("re", "qu") for it in d.get("items") or [])):
+            rects.append((float(r.x0), float(r.y0), float(r.x1), float(r.y1)))
+    try:
+        rects.extend(tuple(float(v) for v in im["bbox"]) for im in page.get_image_info())
+    except Exception:
+        pass
+    spans = sorted((y0, y1) for x0, y0, x1, y1 in rects
+                   if ZONE_MIN_H <= y1 - y0 < ZONE_MAX_SHARE * ph and x0 <= mid - need and x1 >= mid + need)
+    out = []
+    for y0, y1 in spans:
+        if out and y0 <= out[-1][1] + 1.0:
+            out[-1] = (out[-1][0], max(out[-1][1], y1))
+        else:
+            out.append((y0, y1))
+    return out
+
+
+def _zoned(bands, frags, page, gx=None):
+    """[(띠들, 단 경계 x | None)] — 상자 세로 구간으로 토막 낸 차례(상자 안은 None), 상자 사이 구역마다 `_gutter_x`.
+    어느 구역도 단을 못 찾으면 None(종전과 같다) (SOT §3.6.4 '전폭 표·그림 띠', 261204-11).
+    `gx`(쪽 전체로 찾은 경계)를 주면 구역은 그 경계를 쓰고, 상자 안은 본문 글일 때만 그 경계로 가른다 — 본문 글이 아닌 상자가
+    없으면 None(종전과 같다)."""
+    if gx is not None:
+        spans = _zone_boxes(page, frags)
+        if not spans:
+            return None
+        segs = []
+        for bd in bands:
+            c = (bd["y0"] + bd["y1"]) / 2.0
+            k = next((i for i, (a, b) in enumerate(spans) if a <= c <= b), None)
+            key = ("box", k) if k is not None else ("zone", sum(1 for _a, b in spans if b < c))
+            if segs and segs[-1][0] == key:
+                segs[-1][1].append(bd)
+            else:
+                segs.append([key, [bd]])
+        out = [(bs, gx if key[0] == "zone" or _prose_sides(bs, gx) else None) for key, bs in segs]
+        return out if any(g is None for _bs, g in out) and any(g is not None for _bs, g in out) else None
+    spans = _zone_boxes(page, frags)
+    if not spans:
+        return None
+    segs = []
+    for bd in bands:
+        c = (bd["y0"] + bd["y1"]) / 2.0
+        k = next((i for i, (a, b) in enumerate(spans) if a <= c <= b), None)
+        key = ("box", k) if k is not None else ("zone", sum(1 for _a, b in spans if b < c))
+        if segs and segs[-1][0] == key:
+            segs[-1][1].append(bd)
+        else:
+            segs.append([key, [bd]])
+    out, found = [], False
+    for key, bs in segs:  # noqa: B007
+        g = _gutter_x(bs, page) if key[0] == "zone" and len(bs) >= 6 else None
+        if g is not None and not _prose_sides(bs, g):
+            g = None
+        found = found or g is not None
+        out.append((bs, g))
+    return out if found else None
+
+
+BOX_MIN_W = 20.0          # 261204-16(§3.6.18): 글 상자로 보는 선 사각형의 최소 폭·높이(pt)
+BOX_MIN_H = 10.0
+BOX_TOUCH = 2.0           # 이웃 상자와 변이 이만큼 안에 붙으면 표 칸(격자) — 상자로 보지 않는다
+BOX_IN = 2.0              # 조각이 상자 안에 든다고 보는 여유(pt)
+
+
+def _text_boxes(page) -> list:
+    """선으로 그린 사각형 테두리(순서도·그림의 글 상자) [(x0, y0, x1, y1)] (SOT §3.6.18, 261204-16).
+    채움만 있는 사각형(배경)·가는 줄·쪽만 한 상자·다른 상자를 품은 바깥 틀·변이 맞붙은 격자 칸(표)은 뺀다."""
+    try:
+        pw, ph = float(page.rect.width), float(page.rect.height)
+    except Exception:
+        return []
+    cand = []
+    for d in _page_drawings(page):
+        its = d.get("items") or []
+        if d.get("color") is None or len(its) != 1 or its[0][0] not in ("re", "qu"):
+            continue
+        r = d.get("rect")
+        if r is None:
+            continue
+        x0, y0, x1, y1 = float(r.x0), float(r.y0), float(r.x1), float(r.y1)
+        if x1 - x0 < BOX_MIN_W or y1 - y0 < BOX_MIN_H or y1 - y0 >= ZONE_MAX_SHARE * ph or x1 - x0 >= 0.9 * pw:
+            continue
+        if any(abs(x0 - c[0]) < 0.5 and abs(y0 - c[1]) < 0.5 and abs(x1 - c[2]) < 0.5 and abs(y1 - c[3]) < 0.5 for c in cand):
+            continue                                   # 같은 사각형을 두 번 그린 것
+        cand.append((x0, y0, x1, y1))
+
+    def _inside(a, b):                                 # a 가 b 안에
+        return a is not b and a[0] >= b[0] - 0.5 and a[1] >= b[1] - 0.5 and a[2] <= b[2] + 0.5 and a[3] <= b[3] + 0.5
+
+    def _touch(a, b):
+        ox = min(a[2], b[2]) - max(a[0], b[0])
+        oy = min(a[3], b[3]) - max(a[1], b[1])
+        hx = min(abs(a[0] - b[2]), abs(a[2] - b[0]), abs(a[0] - b[0]), abs(a[2] - b[2])) <= BOX_TOUCH and oy > 0
+        hy = min(abs(a[1] - b[3]), abs(a[3] - b[1]), abs(a[1] - b[1]), abs(a[3] - b[3])) <= BOX_TOUCH and ox > 0
+        return hx or hy
+
+    out = []
+    for c in cand:
+        if any(_inside(o, c) for o in cand):           # 다른 상자를 품은 바깥 틀
+            continue
+        if any(o is not c and not _inside(c, o) and _touch(c, o) for o in cand):
+            continue                                   # 변이 맞붙은 격자 칸 — 표
+        out.append(c)
+    return out
+
+
+def _box_split(frags, boxes) -> list:
+    """한 묶음의 조각을 상자마다 모은 묶음과 상자 밖 줄 묶음으로 — 위 → 아래, 같은 높이면 왼 → 오 (SOT §3.6.18, 261204-16).
+    [(조각들, 상자 열쇠 | None)] — 상자 열쇠는 그 상자에서 나온 줄끼리만 문장을 잇게 하는 표시. 상자 안 조각이 없으면 [(그대로, None)]."""
+    def _box_of(f):
+        r = f[0]
+        hit = [b for b in boxes if r[0] >= b[0] - BOX_IN and r[1] >= b[1] - BOX_IN and r[2] <= b[2] + BOX_IN and r[3] <= b[3] + BOX_IN]
+        return min(hit, key=lambda b: (b[2] - b[0]) * (b[3] - b[1])) if hit else None
+
+    inside, rest = {}, []
+    for f in frags:
+        b = _box_of(f)
+        if b is None:
+            rest.append(f)
+        else:
+            inside.setdefault(b, []).append(f)
+    if not inside:
+        return [(frags, None)]
+    elems =[(b[1], b[3], b[0], fs, True) for b, fs in inside.items()]
+    elems += [(bd["y0"], bd["y1"], min(f[0][0] for f in bd["items"]), bd["items"], False) for bd in _row_bands(rest)]
+    elems.sort(key=lambda e: (e[0], e[2]))
+    rows = []
+    for e in elems:                                    # 세로로 넉넉히 겹치면 같은 높이 — 그 안은 왼 → 오
+        if rows:
+            ry0, ry1 = rows[-1][0], rows[-1][1]
+            ov = min(ry1, e[1]) - max(ry0, e[0])
+            if ov > 0 and ov >= 0.5 * min(e[1] - e[0], rows[-1][2]):
+                rows[-1][3].append(e)
+                rows[-1][1] = max(ry1, e[1])
+                continue
+        rows.append([e[0], e[1], e[1] - e[0], [e]])
+    # 본문 옆 상자(같은 높이에 상자 밖 줄이 함께 있는 상자)는 곁의 글이 이어지는 동안 미뤘다가 그 문단이 끝나면(줄 사이가 보통의
+    #   1.5 배 넘게 벌어지면) 내보낸다 — 상자 곁을 흐르는 문장이 상자로 끊기지 않게
+    ly = sorted(e[0] for row in rows for e in row[3] if not e[4])
+    steps = sorted(b - a for a, b in zip(ly, ly[1:]) if b - a > 0.5)
+    pitch = steps[len(steps) // 2] if steps else 0.0
+    groups, loose, pending, last_y = [], [], [], None
+
+    def _flush_loose():
+        nonlocal loose
+        if loose:
+            groups.append((loose, None))
+            loose = []
+
+    for row in rows:
+        side = any(not e[4] for e in row[3])
+        for e in sorted(row[3], key=lambda e: e[2]):
+            if e[4]:
+                if side:
+                    pending.append(e)
+                    continue
+                _flush_loose()
+                for p in pending:
+                    groups.append((list(p[3]), (p[0], p[2])))
+                pending = []
+                groups.append((list(e[3]), (e[0], e[2])))
+            else:
+                if pending and last_y is not None and pitch > 0 and e[0] - last_y > 1.5 * pitch:
+                    _flush_loose()
+                    for p in pending:
+                        groups.append((list(p[3]), (p[0], p[2])))
+                    pending = []
+                loose.extend(e[3])
+                last_y = e[0]
+    _flush_loose()
+    for p in pending:
+        groups.append((list(p[3]), (p[0], p[2])))
+    return groups
 
 
 def _tail_band_start(bands):
@@ -2820,6 +3130,8 @@ def _can_join(a, b, margin, span: float = 0.0, med_pitch: float = 0.0, para: boo
     tb = b.get('text', '')
     if a.get('style') != 'body' or b.get('style') != 'body':
         return _no(why, '①')                                    # ①
+    if a.get('_box') != b.get('_box'):
+        return _no(why, 'box')                                  # 261204-16(§3.6.18): 글 상자 안팎·다른 상자끼리는 잇지 않는다
     if a.get('kind') != 'text' or b.get('kind') != 'text':
         return _no(why, '①')                                    # ①
     if ' | ' in ta or ' | ' in tb:
@@ -2989,9 +3301,12 @@ def _page_lines(doc, pdf_path, page_index: int, *, tables: str = "lines",
            if tables != "off" else [])
     styles = _classify(items)
     rows_out = []
+    _bx = getattr(_LAYOUT, "boxrows", None) or {}
     for (rect, txt, size), st in zip(items, styles):
         rows_out.append({"text": txt, "style": st, "rect": rect, "kind": "text",
                          "size": size})
+        if _bx and rect is not None and tuple(rect) in _bx:
+            rows_out[-1]["_box"] = _bx[tuple(rect)]     # 261204-16(SOT §3.6.18): 상자 경계를 넘어 잇지 않는다
 
     if tbl:
         # 260908-7(SOT §3.3 개정): **우리가 이은 줄을 그대로 쓰고 표시만 한다.**
@@ -3017,6 +3332,8 @@ def _page_lines(doc, pdf_path, page_index: int, *, tables: str = "lines",
     _NOISE["n"] = noise          # 표 처리가 `_line_items` 를 다시 부르지 않음을 명시
     if join_lines:               # 260910(SOT §3.7): 종이 때문에 끊긴 문장을 잇는다
         rows_out = join_hyphens(join_columns(join_sentences(rows_out)))   # 261101-1(SOT §3.7.4): 남은 분철도 · 261108-31(§3.7.16): 단 넘김
+    for r in rows_out:
+        r.pop("_box", None)
     # 261103-14(SOT §3.6.17): 목차 쪽 항목 번호 오독(`A 성격 평가기법` → `4.`)
     return fix_toc_numbers(rows_out)
 

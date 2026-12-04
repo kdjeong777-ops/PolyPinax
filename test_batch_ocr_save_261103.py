@@ -87,6 +87,9 @@ def wait_jobs(limit=600):
     QTest.qWait(300); app.processEvents()
 
 
+# 261205-1(책갈피창·저장 SOT §4.4.2 B3): 먼저 대상 창 — 이 검사는 '현재 파일'(기본) 로 [시작]
+from viewer.widgets import batch_ocr_target as _bot
+_bot.BatchOcrTargetDialog.exec = lambda self: (self.rb_file.isChecked() and self.accept(), self.result())[1]
 mw._action_batch_ocr()
 wait_jobs()
 node = bt._file_node_for_path(str(pdf))

@@ -56,6 +56,7 @@ from viewer.update_controller import UpdateMixin
 from viewer.sign_controller import SignMixin
 from viewer.convert_controller import ConvertMixin   # 261014-11(형식 변환 SOT §2)
 from viewer.ocr_batch_controller import OcrBatchMixin   # 261014-16(텍스트 창 SOT §5.5)
+from viewer.study_folder import StudyFolderMixin   # 261205-1(책갈피창·저장 SOT §4.4.2 B3 — 일괄 OCR 폴더)
 from viewer.compress_controller import CompressMixin    # 261014-21(마스터 §4.7.19)
 from viewer.redact_controller import RedactMixin        # 261014-22(보안 SOT §14)
 from viewer.compare_controller import CompareMixin      # 261014-23(마스터 §4.11)
@@ -179,7 +180,7 @@ class _UpdateSignals(QObject):
     dl_progress = pyqtSignal(int, int)  # 261008-17(U13): 받는 중 (받은 바이트, 전체)
 
 
-class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, SignMixin, ConvertMixin, OcrBatchMixin, CompressMixin, RedactMixin, CompareMixin, VPrinterMixin, JobsMixin, LiteMixin, StampMixin, PhotoMixin, ShareMixin, DocInfoMixin, SplitKindMixin, QMainWindow):
+class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, SignMixin, ConvertMixin, OcrBatchMixin, StudyFolderMixin, CompressMixin, RedactMixin, CompareMixin, VPrinterMixin, JobsMixin, LiteMixin, StampMixin, PhotoMixin, ShareMixin, DocInfoMixin, SplitKindMixin, QMainWindow):
     SETTINGS_FILE = "settings.json"
     bgWriteFailed = pyqtSignal(str, str)     # 261108-15: 배경 쓰기 줄(`bg_write`)의 실패 — 배경 스레드에서 보내 메인에서 알림
     MAX_RECENT_FOLDERS = 10
@@ -5515,12 +5516,22 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """260606-11: OCR 1회로 단어장·책갈피. 도구 메뉴/트리 우클릭/읽기 제안에서.
         261019-3: `bt` = 우클릭한 책갈피창(없으면 활성 창의 책갈피창) — 책갈피는 그 창에.
         261102-6(사용자 지시): 이름 '일괄 OCR', **모든 언어** — 단어장 단계만 한국어 화면에서(다국어 SOT §7)."""
-        self._study_bm_tree = bt
         cur = self.main_view.current_file() if self.main_view else None
         p = Path(file_path) if file_path else (Path(cur) if cur else None)
-        if not p or not p.exists() or p.suffix.lower() != ".pdf":
-            QMessageBox.information(self, tr("일괄 OCR"), tr("먼저 PDF를 여세요."))
+        if p is not None and (not p.exists() or p.suffix.lower() != ".pdf"):
+            p = None
+        # 261205-1(책갈피창·저장 SOT §4.4.2 B3, 사용자 지시): 먼저 대상 — 현재 파일(기본) / 폴더
+        from viewer.widgets.batch_ocr_target import BatchOcrTargetDialog
+        fprefs = self._prefs.setdefault("ocr_folder", {})
+        dlg = BatchOcrTargetDialog(self, file=p, folder=str(p.parent) if p is not None else "",
+                                   sub=bool(fprefs.get("sub", True)))
+        if dlg.exec() != dlg.DialogCode.Accepted:
             return
+        v = dlg.values()
+        if v.get("mode") == "folder":
+            self._batch_ocr_folder(v["folder"], sub=bool(v.get("sub")), renew=bool(v.get("renew")))
+            return
+        self._study_bm_tree = bt
         try:
             same = cur and Path(cur).resolve() == p.resolve()
         except Exception:

@@ -139,7 +139,10 @@
     Get the OCR engine from <b>Tools → Install &amp; Setup → Install Components</b>.</li>
   <li><b>Batch OCR</b> (Tools → Batch OCR · right-click a file): reads every page of the current PDF with OCR
     and makes the bookmarks in one go. If the document has a table of contents, only its entries become bookmarks, plus one 'Contents' bookmark on its first page.
-    The result goes into the PDF when you click [Save] in the bookmark panel.</li>
+    The result goes into the PDF when you click [Save] in the bookmark panel.
+    When it starts, choose the target — <b>Current file</b> (default) or <b>Folder</b> (optionally with subfolders). For a folder it shows the number of PDFs and pages
+    and the approximate time, and asks whether to go ahead. Each file's OCR results are saved, and bookmarks are written only into PDFs that have none
+    (turn on <b>Recreate all bookmarks too</b> for every PDF). If you stop midway, choosing the same folder again continues with the remaining files.</li>
   <li><b>Create text layer with OCR</b> (select several files in the bookmark panel and right-click · right-click a folder row → <b>Create text layer with OCR (folder)</b>): the <b>Add OCR text layer</b> window reads the scanned pages without a text layer
     in all chosen PDFs with OCR at once and adds an invisible text layer to the originals — other programs can then search and copy the text.
     <b>[Choose Folder]</b> in the window takes a whole folder (<b>include subfolders</b>); choose <b>Start now</b> or <b>Start when I am away</b> (file by file, while there is no input).

@@ -7870,6 +7870,88 @@ msgstr "'{name}' — {why}"
 msgid "{what} — 다시 만들기"
 msgstr "{what} — Rebuild"
 
+#: viewer/study_folder.py
+#, python-brace-format
+msgid "약 {h}시간 {m}분"
+msgstr "about {h} h {m} min"
+
+#: viewer/study_folder.py
+msgid "일괄 OCR — 파일 세기"
+msgstr "Batch OCR — counting files"
+
+#: viewer/study_folder.py
+msgid "모든 파일의 OCR·단어장은 저장했습니다."
+msgstr "OCR and vocabulary results were saved for every file."
+
+#: viewer/study_folder.py
+msgid "일괄 OCR — 폴더"
+msgstr "Batch OCR — folder"
+
+#: viewer/study_folder.py
+#, python-brace-format
+msgid "약 {m}분"
+msgstr "about {m} min"
+
+#: viewer/study_folder.py
+msgid "이 폴더에 OCR 할 PDF 가 없습니다."
+msgstr "There are no PDFs to OCR in this folder."
+
+#: viewer/study_folder.py
+#, python-brace-format
+msgid ""
+"폴더 '{folder}' 의 PDF {n}개(모두 {p}쪽, 그중 OCR 할 쪽 약 {k}쪽)를 일괄 OCR 합니다.\n"
+"대략 걸릴 시간: {t}\n"
+"\n"
+"파일마다 OCR·단어장을 저장하고, 책갈피는 {bm} 원본 PDF 에 써서 저장합니다.\n"
+"정말 진행할까요?"
+msgstr ""
+"Batch OCR {n} PDFs in the folder '{folder}' ({p} pages in total, about {k} of them need OCR).\n"
+"Approximate time: {t}\n"
+"\n"
+"OCR and vocabulary are saved for each file; bookmarks are {bm} written into the original PDF.\n"
+"Do you really want to continue?"
+
+#: viewer/study_folder.py
+msgid "세는 중"
+msgstr "Counting"
+
+#: viewer/study_folder.py
+msgid "모든 PDF 에 새로 만들어"
+msgstr "created anew for every PDF and"
+
+#: viewer/study_folder.py
+msgid "책갈피가 없는 PDF 에만 만들어"
+msgstr "created only for PDFs without bookmarks and"
+
+#: viewer/study_folder.py
+#, python-brace-format
+msgid "책갈피를 넣어 저장한 파일: {n}개"
+msgstr "Files saved with new bookmarks: {n}"
+
+#: viewer/study_folder.py
+#, python-brace-format
+msgid "책갈피가 있어 그대로 둔 파일: {n}개"
+msgstr "Files whose existing bookmarks were kept: {n}"
+
+#: viewer/study_folder.py
+#, python-brace-format
+msgid "책갈피를 찾지 못한 파일: {n}개"
+msgstr "Files with no bookmarks found: {n}"
+
+#: viewer/study_folder.py
+#, python-brace-format
+msgid "중단했습니다 — 남은 {k}개는 다음에 같은 폴더를 고르면 이어서 합니다."
+msgstr "Stopped — the remaining {k} files will continue the next time you choose this folder."
+
+#: viewer/study_folder.py
+msgid "PDF 찾는 중"
+msgstr "Finding PDFs"
+
+#: viewer/study_folder.py
+#, python-brace-format
+msgid "세는 중 — {name}"
+msgstr "Counting — {name}"
+
 #: viewer/tag_rules.py
 msgid "해시태그 규칙 적용 시작 — 이미 붙은 자동 태그를 새 규칙으로 바꿉니다"
 msgstr "Applying hashtag rules — updating existing automatic tags to the new rules"
@@ -12314,6 +12396,18 @@ msgstr "e.g. 3-12 or 1,4,7-9"
 msgid "하위 폴더 포함"
 msgstr "Include subfolders"
 
+#: viewer/widgets/batch_ocr_target.py
+msgid "책갈피도 모두 새로 만들기"
+msgstr "Recreate all bookmarks too"
+
+#: viewer/widgets/batch_ocr_target.py
+msgid "끄면 책갈피가 이미 있는 PDF 는 책갈피를 그대로 두고 OCR·단어장만 만듭니다."
+msgstr "When off, PDFs that already have bookmarks keep them and only get OCR and vocabulary."
+
+#: viewer/widgets/batch_ocr_target.py
+msgid "폴더는 파일마다 원본 PDF 에 책갈피를 써서 저장합니다(처음 덮어쓸 때 원본을 백업). 시작 전에 파일 수와 대략 걸릴 시간을 알려 드립니다."
+msgstr "For a folder, bookmarks are written into each original PDF and saved (the untouched original is backed up the first time). Before starting, you will see the number of files and the approximate time."
+
 #: viewer/widgets/convert_dialog.py
 msgid "결과가 원본보다 새로 있으면 건너뛰기"
 msgstr "Skip if a result newer than the original exists"
@@ -14741,6 +14835,27 @@ msgstr "Auto (page size)"
 #: viewer/widgets/print_dialog.py viewer/widgets/settings_dialog.py
 msgid "시작"
 msgstr "Start"
+
+#: viewer/widgets/batch_ocr_target.py
+msgid "일괄 OCR 할 폴더"
+msgstr "Folder to batch OCR"
+
+#: viewer/widgets/batch_ocr_target.py
+msgid "OCR 로 모든 쪽을 읽고 단어장과 책갈피를 만듭니다. 대상을 고르세요."
+msgstr "Reads every page with OCR and creates the vocabulary and bookmarks. Choose what to process."
+
+#: viewer/widgets/batch_ocr_target.py
+msgid "현재 파일 (열린 PDF 없음)"
+msgstr "Current file (no PDF open)"
+
+#: viewer/widgets/batch_ocr_target.py
+msgid "(고르지 않음)"
+msgstr "(not chosen)"
+
+#: viewer/widgets/batch_ocr_target.py
+#, python-brace-format
+msgid "현재 파일: {name}"
+msgstr "Current file: {name}"
 
 #: viewer/widgets/print_dialog.py
 msgid "끝"
@@ -21013,4 +21128,3 @@ msgstr "Getting Started"
 
 #~ msgid "스크린샷으로 복사 ({n}쪽)"
 #~ msgstr "Copy to Screenshots ({n} pages)"
-

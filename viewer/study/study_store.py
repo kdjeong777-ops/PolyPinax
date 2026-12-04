@@ -288,7 +288,13 @@ class StudyStore:
             return False
         c = self.conn
         k = (file_key,)
+        if c.in_transaction:
+            c.commit()
         with c:
+            # 261205-1(단어학습 SOT §14.21): 쓰기 잠금을 **처음에**(두 DB 모두) — 종전엔 p 를 읽은 뒤 지우려 할 때 다른 배경
+            #   일(다음 파일 OCR 의 save_page)이 그 사이 p 에 썼으면 SQLite 가 기다리지 않고 'database is locked'(읽던 스냅숏을
+            #   쓰기로 못 올림)를 내 확정이 조용히 실패했다(폴더 일괄 OCR 에서 실측). IMMEDIATE 는 busy_timeout 만큼 기다린다.
+            c.execute("BEGIN IMMEDIATE")
             if c.execute("SELECT 1 FROM p.cleared WHERE file_key=?", k).fetchone():
                 for t in ("ocr_page", "ocr_word", "vocab", "vocab_page"):
                     c.execute(f"DELETE FROM main.{t} WHERE file_key=?", k)

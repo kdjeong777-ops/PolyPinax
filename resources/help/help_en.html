@@ -55,17 +55,19 @@
 <h3>3. Right-click menus</h3>
 <ul>
   <li>The bookmark panel, thumbnails and page, for PDFs and photos — <b>six menus share one order</b> (Shift+F10 on the page too):
-    Print → Copy (Copy · Copy as Screenshot · Copy Text · Paste …) → Shape (Rotate · Crop · Hide · Delete) → File ▸ →
-    <b>Save ▸</b> (click the label to save at once; ▸ holds Save As · Flattened copy · Reduced-size copy · Redacted copy · Transfer bundle · Save as PDF · Convert, §11 · §12) →
-    View (Split View · Presentation) → Tools (Read with OCR · Sign here · Add Bookmark · Add Hyperlink).
+    one group at the top — <b>Save ▸</b> (click the label to save at once; ▸ holds Save As · Flattened copy · Reduced-size copy · Redacted copy · Transfer bundle · Save as PDF · Convert, §11 · §12) · Copy to Folder ▸ · Move to Folder ▸
+    (thumbnails and page: Save ▸ · File ▸ — Copy/Move to Folder are inside File ▸) →
+    Print → Copy (Copy · Copy as Screenshot · Copy Text · Paste …) → File (Open in File Explorer · New Folder …) →
+    View (Split View · Presentation) → Edit (Rename · Delete) → Shape (Rotate file ▸ · Create table of contents page · Rotate · Crop · Hide · Restore original) →
+    Tools (Read with OCR · Sign · Add to Favorites · Add Bookmark · Add Hyperlink · Edit Hashtags …).
     On a row with ▸, clicking the label or pressing Enter does the main action; hovering ▸ or pressing → opens the submenu.
     Menus show each item's shortcut on the right.</li>
-  <li><b>Bookmark panel</b> (file and bookmark rows): Print / Rotate file ▸ / Open in File Explorer · New Folder · Rename File/Bookmark · Delete File/Bookmark /
-    Save ▸ / Split View · Presentation · Expand/Collapse All Bookmarks /
-    (for a password-protected file) Enter Password · Batch OCR · Read with OCR · Create text layer with OCR · Build Bookmarks · Compare two files (with two chosen) · Sign · Edit Hashtags · <b>Document type ▸</b> (§17), and so on.
+  <li><b>Bookmark panel</b> (file and bookmark rows): Save ▸ · Copy to Folder ▸ · Move to Folder ▸ / Print / Open in File Explorer · New Folder /
+    Split View · Presentation · Expand/Collapse All Bookmarks / Rename File/Bookmark · Delete File/Bookmark / Rotate file ▸ /
+    (for a password-protected file) Enter Password · Batch OCR · Read with OCR · Create text layer with OCR · Build Bookmarks · Compare two files (with two chosen) · Sign · <b>Add to Favorites</b> (PDF row = that file, Ctrl+D · folder row = that folder) · Edit Hashtags · <b>Document type ▸</b> (§17), and so on.
     A file whose original was backed up the first time it was overwritten has <b>Restore original</b> (the current file goes to the Recycle Bin) (§11).
     When a menu line shows a key, that key does the same thing to <b>that row</b> while the bookmark panel has focus (e.g. Ctrl+P Print · F5 Presentation · Ctrl+Alt+O Read with OCR act on the row's file or bookmark pages).
-    In edit mode there are also Copy to folder / Move to folder (below New Folder), rename / delete folder, merging several files (Save as PDF (N merged)) and Create table of contents page (§8).
+    Copy/Move to Folder (top save group), rename / delete folder, merging several files (Save as PDF (N merged)) and Create table of contents page (§8, below Rotate file) are for edit mode.
     A <b>folder row</b> has <b>Save ▸ Convert (folder)</b> (§12) and <b>Create text layer with OCR (folder)</b> (§7).</li>
   <li><b>Expand All Bookmarks</b> (right-click): expands the bookmarks of every file
     <b>visible</b> in the panel. While it is on (checked in the menu), files that appear as you
@@ -371,12 +373,13 @@
   <li><b>Screen</b>: bookmark panel = the picture files in the folder (a zip with photos is one row) · thumbnails = the chosen photos (choose one and you get the whole folder) · main view = one chosen photo.
     ◀ ▶ · wheel · PgUp/PgDn go to the previous/next photo in the thumbnail strip. The search box finds photos by their info (name · date taken · camera · tags · saved OCR text).
     The info line at the bottom shows name · date · size · camera; click it for <b>Photo Info</b> (Alt+Enter does the same).</li>
-  <li><b>Right-click menu</b> (bookmark panel · thumbnail strip · main view — same order as for PDFs): Print → Copy Photo →
-    shape (Rotate 90° left · Rotate 90° right · Rotate 180° · Original Orientation · Crop · Remove Crop · Restore original) →
-    file (Open in File Explorer · Copy to Folder ▸ · Move to Folder ▸ · Rename (F2) · Delete (edit mode)) →
-    Save ▸ (Save = save orientation · Flattened copy · Redacted copy · Save as PDF · Convert) →
+  <li><b>Right-click menu</b> (bookmark panel · thumbnail strip · main view — same order as for PDFs):
+    Save ▸ (Save = save orientation · Flattened copy · Redacted copy · Save as PDF · Convert) · Copy to Folder ▸ · Move to Folder ▸ →
+    Print → Copy Photo → file (Open in File Explorer …) →
     view (Split View · Presentation — in split view Single View · Open in Other Pane, and when both panes show photos <b>Move both panes together</b>) →
-    tools (Read with OCR · Photo Info · Show Location on Map · Batch · Edit Hashtags).
+    edit (Rename (F2) · Delete (edit mode)) →
+    shape (Rotate 90° left · Rotate 90° right · Rotate 180° · Original Orientation · Crop · Remove Crop · Restore original) →
+    tools (Read with OCR · Photo Info · Show Location on Map · Batch · Add to Favorites (one photo) · Edit Hashtags).
     <b>View settings</b> at the end of the bookmark panel and thumbnail strip menus chooses the list view.
     Ctrl/Shift+click in the thumbnail strip to choose several photos; the menu then works on all of them.</li>
   <li><b>Rotate</b> (Ctrl+] / Ctrl+[): rotates the view only; the original is unchanged. For a JPEG, <b>Save ▸ Save</b> (save orientation) changes only the orientation tag of the original (the image is not recompressed).</li>

@@ -3520,6 +3520,42 @@ def _page_lines_lay(doc, pdf_path, page_index, layout_out, kw) -> list:
     return rows
 
 
+def _omit_tables(rows_out, tbl) -> list:
+    """표 안 줄을 빼고 표마다 `[표 n열 × m행]` 한 줄(§3.3 '표 안 내용 생략', 261204-28).
+
+    그 한 줄은 **그 표의 첫 줄이 있던 자리**에 둔다 — 줄을 다시 늘어놓지 않는다. 종전에는 쪽 전체를 위→아래(y, x)로 다시 정렬해
+    2단 쪽의 왼쪽·오른쪽 단 줄이 한 줄씩 섞였다(사용자 보고 '2단으로 인식하다 말다' — 표를 찾은 때만 섞였다).
+    줄이 없는 표는 `[그림]`(`text_regions.omit_figures`)과 같이 아래·옆으로 겹치는 첫 줄 앞에, 그런 줄이 없으면 끝에."""
+    def _shape(bb, rows):
+        if rows is None:        # 제목 붙은 표 — 열·행은 우리가 이은 줄에서(§3.3.1)
+            from viewer import text_regions as _tr
+            return _tr.table_shape(rows_out, bb)
+        return max((len(r) for r in rows), default=0), len(rows)
+
+    def _row(i):
+        bb, rows = tbl[i]
+        cols, nrows = _shape(bb, rows)
+        return {"text": TABLE_OMIT_FMT.format(cols=cols, rows=nrows), "style": "body", "rect": bb, "kind": "table"}
+
+    out, done = [], set()
+    for r in rows_out:
+        hit = next((i for i, (bb, _rows) in enumerate(tbl) if _inside(r["rect"], bb)), None)
+        if hit is None:
+            out.append(r)
+        elif hit not in done:
+            done.add(hit)
+            out.append(_row(hit))
+    for i, (bb, _rows) in enumerate(tbl):
+        if i in done:
+            continue
+        at = next((k for k, r in enumerate(out)
+                   if r.get("rect") and r["rect"][1] >= bb[1] - 2
+                   and min(r["rect"][2], bb[2]) - max(r["rect"][0], bb[0]) > 0), len(out))
+        out.insert(at, _row(i))
+        done.add(i)
+    return out
+
+
 def _page_lines(doc, pdf_path, page_index: int, *, tables: str = "lines",
                 ocr_text: str = "", tables_cached_only: bool = False,
                 ocr_words=None, ocr_dpi: int = 0, join_lines: bool = True,
@@ -3600,19 +3636,7 @@ def _page_lines(doc, pdf_path, page_index: int, *, tables: str = "lines",
         #   §3.6 의 줄 잇기가 이미 한 행을 왼쪽부터 한 줄로 만들어 주므로, 표 사각형은
         #   '여기가 표다' 를 표시하고 생략 옵션을 처리하는 데만 쓴다.
         if tables in ("omit", "omit_all"):
-            keep = [r for r in rows_out
-                    if not any(_inside(r["rect"], bb) for bb, _rows in tbl)]
-            for bb, rows in tbl:
-                if rows is None:        # 제목 붙은 표 — 열·행은 우리가 이은 줄에서(§3.3.1)
-                    from viewer import text_regions as _tr
-                    cols, nrows = _tr.table_shape(rows_out, bb)
-                else:
-                    cols, nrows = max((len(r) for r in rows), default=0), len(rows)
-                keep.append({"text": TABLE_OMIT_FMT.format(cols=cols, rows=nrows),
-                             "style": "body", "rect": bb, "kind": "table"})
-            keep.sort(key=lambda r: ((r["rect"][1] if r["rect"] else 0),
-                                     (r["rect"][0] if r["rect"] else 0)))
-            rows_out = keep
+            rows_out = _omit_tables(rows_out, tbl)
         else:
             for r in rows_out:
                 if any(_inside(r["rect"], bb) for bb, _rows in tbl):
@@ -3969,12 +3993,14 @@ def merge_layer_and_ocr(layer_rows, ocr_rows, *, frac: float = 0.5) -> list:
        자리 뒤에** 끼운다.
     """
     keep = list(layer_rows or [])
-    rects = [x.get('rect') for x in keep]
+    # 261204-28(SOT §3.6.7): 이은 줄은 줄마다 자리(`rects`)로 본다 — 단을 넘어 이은 줄(§3.7.16)의 `rect` 는 앞 단 자리뿐이라,
+    #   오른쪽 단 첫 줄을 '글자층에 없는 글' 로 보고 쪽 맨 앞에 한 번 더 넣었다(2단 쪽 첫 줄이 표 아래 맨 앞으로 튐)
+    subs = [(k, q) for k, x in enumerate(keep) for q in (x.get('rects') or [x.get('rect')]) if q]
 
     def _covered(rc):
         area = max(1e-6, (rc[2] - rc[0]) * (rc[3] - rc[1]))
         hit = 0.0
-        for q in rects:
+        for _k, q in subs:
             if not q:
                 continue
             w = min(rc[2], q[2]) - max(rc[0], q[0])
@@ -4000,9 +4026,7 @@ def merge_layer_and_ocr(layer_rows, ocr_rows, *, frac: float = 0.5) -> list:
     for r in extra:
         rc = r['rect']
         best, best_y = -1, None
-        for k, q in enumerate(rects):
-            if not q:
-                continue
+        for k, q in subs:
             if min(rc[2], q[2]) - max(rc[0], q[0]) <= 0:     # 가로로 안 겹치면 다른 단
                 continue
             if q[1] <= rc[1] and (best_y is None or q[1] >= best_y):

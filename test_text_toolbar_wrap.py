@@ -44,11 +44,12 @@ try:
     tp = TextPanel()
     tp.resize(900, 600); tp.show(); spin()
     wide_rows = {k: len({w.geometry().center().y() for w in items(b)}) for k, b in
-                 (("bar2", tp.bar2_widget), ("bar3", tp.bar3_widget))}
-    chk(wide_rows == {"bar2": 1, "bar3": 1}, "준비 — 넓으면 각 한 줄", str(wide_rows))
+                 (("bar1", tp.bar1_widget), ("bar3", tp.bar3_widget))}
+    chk(wide_rows == {"bar1": 1, "bar3": 1}, "준비 — 넓으면 각 한 줄", str(wide_rows))
 
     # 261204-8(SOT §2): 셋째 줄은 그림 단추라 300 에는 한 줄에 든다 — 흐름은 더 좁은 폭(140)에서 본다
-    for name, bar, width in (("둘째 줄", tp.bar2_widget, 300), ("셋째 줄", tp.bar3_widget, 140)):
+    # 261204-31(SOT §2): 스타일 묶음(bar1)·그림 단추 묶음(bar3) — 둘 다 묶음 안에서 흐른다
+    for name, bar, width in (("스타일 묶음", tp.bar1_widget, 140), ("그림 단추 묶음", tp.bar3_widget, 140)):
         tp.resize(width, 600); spin()
         ws = items(bar)
         W = bar.width()
@@ -66,17 +67,17 @@ try:
         chk(n_rows >= 2 if need > W else n_rows == 1,
             f"A {name}: 한 줄에 안 들면 아래 줄로 흐른다(들면 한 줄)", f"need={need} W={W} rows={n_rows}")
     chk(tp.bar3_widget.geometry().bottom() < tp.info.geometry().top() + 1
-        and tp.bar2_widget.geometry().bottom() < tp.bar3_widget.geometry().top() + 1,
+        and tp.bar1_widget.geometry().bottom() < tp.bar3_widget.geometry().top() + 1,
         "A 줄이 늘어나도 아래 칸과 겹치지 않는다")
-    for spn, label in ((tp.sp_sp, "자간"), (tp.sp_ls, "줄간격")):
+    for spn, label in ((tp.cmb_style, "스타일"),):
         box = spn.parentWidget()
         lab = [c for c in box.findChildren(QLabel) if c.text() == label]
-        chk(box is not tp.bar2_widget and lab and box.layout().indexOf(spn) >= 0,
+        chk(box is not tp.bar1_widget and lab and box.layout().indexOf(spn) >= 0,
             f"B '{label}' 이름과 칸이 한 덩어리")
     tp.resize(900, 600); spin()
     rows = {k: len({w.geometry().center().y() for w in items(b)}) for k, b in
-            (("bar2", tp.bar2_widget), ("bar3", tp.bar3_widget))}
-    chk(rows == {"bar2": 1, "bar3": 1}, "C 넓히면 한 줄로 돌아온다", str(rows))
+            (("bar1", tp.bar1_widget), ("bar3", tp.bar3_widget))}
+    chk(rows == {"bar1": 1, "bar3": 1}, "C 넓히면 한 줄로 돌아온다", str(rows))
 except Exception:
     import traceback
     traceback.print_exc()

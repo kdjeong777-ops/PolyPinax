@@ -81,12 +81,10 @@ try:
     click_line(2)
     chk(te.textCursor().blockNumber() == 2, "준비 — 누른 줄로 커서", str(te.textCursor().blockNumber()))
     chk(combo() == "body", "A 내용 줄을 누르면 칸이 '내용'", combo())
-    chk(abs(tp.sp_size.value() - 11.0) < 0.01, "A 크기 칸도 내용 크기", str(tp.sp_size.value()))
 
     # ── B 제목 줄 ──
     click_line(0)
     chk(combo() == "title", "B 제목 줄을 누르면 칸이 '제목'", combo())
-    chk(abs(tp.sp_size.value() - 20.0) < 0.01, "B 크기 칸도 제목 크기", str(tp.sp_size.value()))
     chk([r["style"] for r in tp.rows()] == [r["style"] for r in rows], "B 칸이 따라가도 줄의 스타일은 그대로",
         str([r["style"] for r in tp.rows()]))
     chk(tp.styles()["title"]["size_pt"] == 20.0 and tp.styles()["body"]["size_pt"] == 11.0,
@@ -108,10 +106,7 @@ try:
     chk(c.hasSelection() and te.document().findBlock(c.selectionStart()).blockNumber() == 0,
         "준비 — 제목~내용을 Shift+누름으로 골랐다", str((c.selectionStart(), c.selectionEnd())))
     chk(tp.cmb_style.currentIndex() == -1, "D 제목·내용이 섞이면 칸이 빈칸", combo())
-    tp.sp_size.setValue(30.0); pump(30)
-    chk(tp.styles()["title"]["size_pt"] == 20.0 and tp.styles()["body"]["size_pt"] == 11.0,
-        "D 빈칸에서 크기를 바꿔도 어느 스타일도 바뀌지 않는다",
-        str((tp.styles()["title"]["size_pt"], tp.styles()["body"]["size_pt"])))
+    # 261204-31: 크기 칸은 '스타일 수정…' 창으로 옮겨 줄에 없다 — 빈칸에서 값을 바꾸는 길이 없어졌다
     tp.apply_style_to_selection(); pump(30)
     chk([r["style"] for r in tp.rows()] == [r["style"] for r in rows], "D 빈칸에서 [스타일 적용]은 줄을 바꾸지 않는다",
         str([r["style"] for r in tp.rows()]))

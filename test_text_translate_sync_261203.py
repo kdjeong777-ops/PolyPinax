@@ -180,7 +180,7 @@ try:
 
         # ── C 스타일 ──
         tp.cmb_style.setCurrentIndex(tp.cmb_style.findData("body")); pump(20)
-        tp.sp_ls.setValue(2.0); tp.sp_sp.setValue(3.0); pump(80)
+        tp.set_styles({"body": {"line_spacing": 2.0, "spacing_pt": 3.0}}); pump(80)   # 261204-31: '스타일 수정…' [확인] 과 같은 값
         blk = pane.view.document().findBlockByNumber(0)
         it = blk.begin()
         cf = it.fragment().charFormat() if not it.atEnd() else None

@@ -157,14 +157,15 @@ try:
     def full_width(ws):
         return all(w.width() >= w.sizeHint().width() - 1 for w in ws)
 
-    two = (tp.sp_sp, tp.sp_ls, tp.cb_omit, tp.cb_join)
+    # 261204-31(SOT §2): 줄은 스타일 묶음(스타일 칸·표 생략·문장 잇기) + 그림 단추 묶음 — 좁으면 그림 단추 묶음이 아래 줄
+    two = (tp.btn_ocr, tp.btn_hl, tp.btn_tr, tp.btn_word)
     tp.resize(1500, 760); pump(80)
-    chk(all(same_row(tp.cmb_style, w) for w in two) and full_width(two + (tp.btn_bold, tp.sp_size)),
-        "D 넓은 창 — 자간·줄간격·표 생략·문장 잇기가 스타일 칸과 한 줄, 잘리지 않음",
+    chk(all(same_row(tp.cmb_style, w) for w in two + (tp.cb_omit, tp.cb_join)) and full_width(two + (tp.cb_omit, tp.cb_join)),
+        "D 넓은 창 — 표 생략·문장 잇기·그림 단추가 스타일 칸과 한 줄, 잘리지 않음",
         str([cy(w) for w in (tp.cmb_style,) + two]))
     tp.resize(430, 760); pump(80)
-    chk(all(not same_row(tp.cmb_style, w) for w in two) and cy(tp.sp_sp) > cy(tp.cmb_style),
-        "D 좁은 창 — 둘째 줄로", str([cy(w) for w in (tp.cmb_style,) + two]))
+    chk(all(not same_row(tp.cmb_style, w) for w in two) and cy(tp.btn_ocr) > cy(tp.cmb_style),
+        "D 좁은 창 — 그림 단추는 둘째 줄로", str([cy(w) for w in (tp.cmb_style,) + two]))
     need = tp.one_line_width() if hasattr(tp, "one_line_width") else 10 ** 6
     tp.resize(need + 2, 760); pump(80)
     ok_wide = all(same_row(tp.cmb_style, w) for w in two)

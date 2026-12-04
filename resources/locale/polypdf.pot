@@ -17054,11 +17054,11 @@ msgid "저장하면 이미 붙은 자동 해시태그도 곧바로 새 규칙으
 msgstr ""
 
 #: viewer/widgets/text_panel.py
-msgid "고른 줄의 스타일 / 아래 값이 적용될 스타일"
+msgid "스타일 수정…"
 msgstr ""
 
 #: viewer/widgets/text_panel.py
-msgid "이 스타일의 글꼴"
+msgid "고른 줄의 스타일 — 고르면 그 줄에 적용, 끝의 '스타일 수정…' 은 글꼴·크기 등을 고칩니다"
 msgstr ""
 
 #: viewer/widgets/text_panel.py
@@ -17129,6 +17129,14 @@ msgstr ""
 msgid "줄간격"
 msgstr ""
 
+#: viewer/widgets/text_style_dialog.py
+msgid "가나다라 ABC abc 123 — 미리보기"
+msgstr ""
+
+#: viewer/widgets/text_style_dialog.py
+msgid "고른 스타일을 처음 값으로 되돌립니다([확인] 해야 반영)"
+msgstr ""
+
 #: viewer/widgets/text_panel.py
 msgid "쪽 범위…"
 msgstr ""
@@ -17188,6 +17196,14 @@ msgstr ""
 #: viewer/widgets/text_panel.py
 #, python-brace-format
 msgid "책갈피 {n}개를 만들었습니다 — 책갈피창에서 [저장] 하세요."
+msgstr ""
+
+#: viewer/widgets/text_style_dialog.py
+msgid "스타일 수정"
+msgstr ""
+
+#: viewer/widgets/text_style_dialog.py
+msgid "글꼴"
 msgstr ""
 
 #: viewer/widgets/thumbs_list.py

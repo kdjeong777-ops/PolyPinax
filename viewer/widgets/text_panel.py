@@ -27,18 +27,17 @@ DEFAULT_STYLES = {
 }
 HL_COLOR = "#ffe680"
 HL_TEXT = "#1a1a1a"      # 261203-23(SOT §6, 디자인 SOT §2.6): 칠한 글자는 테마와 상관없이 어둡게 — 다크 글자 #e6e6e6 은 노랑 위에서 1.00:1
-FONT_MIN_W = 140         # 261203-22(SOT §2): 한 줄로 합칠 때 글꼴 칸이 줄어들 수 있는 최소 폭
+STYLE_EDIT = "__edit__"  # 261204-31(SOT §3.4): 스타일 칸 끝 '스타일 수정…' 항목 — 스타일이 아니다
 
 
 class _HintWidget(QWidget):
-    """261203-22: 둘째 줄 묶음 — 첫째 줄에 들어가 있을 때만 바라는 폭(`hint_w`)을 한 줄 폭으로 알린다.
+    """261203-22·261204-31: 흐름 배치 묶음 — 한 줄에 함께 놓일 때만 바라는 폭(`hint_w`)을 한 줄 폭으로 알린다.
     FlowLayout 의 sizeHint 는 가장 큰 칸 하나 폭이라 그대로면 가로 줄에서 좁게 눌려 다시 접힌다."""
     hint_w = 0
 
     def sizeHint(self):
         s = super().sizeHint()
         return QSize(max(s.width(), self.hint_w), s.height()) if self.hint_w else s
-_FONTS = ["맑은 고딕", "굴림", "바탕", "돋움", "Segoe UI"]
 
 
 class _LockedLinesEdit(QTextEdit):
@@ -190,6 +189,7 @@ class TextPanel(QWidget):
     currentLineShown = pyqtSignal(int, object)
     # 261203-5(SOT §11.5 폭): 보이게 됐거나 보기가 바뀌었다 — 앱이 본문 : 오른쪽 창 폭을 `width_ratio()` 로 맞춘다
     widthWanted = pyqtSignal()
+    stylesEdited = pyqtSignal()                   # 261204-31(SOT §3.4): '스타일 수정…' 창 [확인] — 앱이 설정에 저장
     # 261203-12: 쪽 넘김 상수(FLIP_WAIT_MS·SWALLOW_MAX_MS·LAND_MS)는 공용 도우미 `wheel_pager.EdgeWheelPager` 가 갖는다
 
     def __init__(self, parent=None):
@@ -213,78 +213,48 @@ class TextPanel(QWidget):
         v.setContentsMargins(4, 4, 4, 4)
         v.setSpacing(4)
 
+        # 261204-31(SOT §2·§3.4, 사용자 결정): 줄에는 스타일 묶음(스타일 칸·표·그림 생략·문장 잇기)과 그림 단추 묶음만.
+        #   스타일 값(글꼴·크기·굵게·자간·줄간격) 칸은 없앴다 — 스타일 칸 끝 '스타일 수정…' 창(`text_style_dialog`)에서 고친다.
+        #   넓으면 두 묶음 한 줄, 좁으면 그림 단추 묶음을 통째로 아래 줄(`_fit_toolbar`). 묶음 안은 좁으면 흐른다(디자인 SOT §2.8.4).
+        from viewer.widgets.flow_layout import FlowLayout
         bar = QHBoxLayout()
         bar.setSpacing(3)
+        bar.setContentsMargins(0, 0, 0, 0)
+        self.bar1_widget = _HintWidget(self)
+        bar1 = FlowLayout(self.bar1_widget, spacing=3, center=False)
         self.cmb_style = QComboBox()
         self.cmb_style.addItem(tr("제목"), "title")
         self.cmb_style.addItem(tr("내용"), "body")
-        self.cmb_style.setToolTip(tr("고른 줄의 스타일 / 아래 값이 적용될 스타일"))
+        self.cmb_style.insertSeparator(self.cmb_style.count())
+        self.cmb_style.addItem(tr("스타일 수정…"), STYLE_EDIT)
+        self.cmb_style.setToolTip(tr("고른 줄의 스타일 — 고르면 그 줄에 적용, 끝의 '스타일 수정…' 은 글꼴·크기 등을 고칩니다"))
+        self._style_idx = self.cmb_style.findData("body")
+        self.cmb_style.setCurrentIndex(self._style_idx)
         self.cmb_style.currentIndexChanged.connect(self._on_style_pick)
         # 261204-8(SOT §3.4, 사용자 지시 '[스타일 적용] 삭제'): 사용자가 칸에서 고르면 바로 적용 — 커서를 따라 바뀔 때(신호 막음)는 아니다
-        self.cmb_style.activated.connect(lambda _i: self.apply_style_to_selection())
-        bar.addWidget(QLabel(tr("스타일")))
-        bar.addWidget(self.cmb_style)
-
-        self.cmb_font = QComboBox()
-        self.cmb_font.addItems(_FONTS)
-        self.cmb_font.setToolTip(tr("이 스타일의 글꼴"))
-        self.cmb_font.currentTextChanged.connect(lambda t: self._set_style("family", t))
-        bar.addWidget(self.cmb_font, 1)
-
-        self.sp_size = QDoubleSpinBox()
-        self.sp_size.setRange(6.0, 72.0); self.sp_size.setSingleStep(1.0)
-        self.sp_size.setDecimals(0); self.sp_size.setSuffix(" pt")
-        self.sp_size.setToolTip(tr("글자 크기"))
-        self.sp_size.valueChanged.connect(lambda x: self._set_style("size_pt", float(x)))
-        bar.addWidget(self.sp_size)
-
-        self.btn_bold = QToolButton(); self.btn_bold.setText("B")
-        self.btn_bold.setCheckable(True); self.btn_bold.setToolTip(tr("굵게"))
-        self.btn_bold.setStyleSheet("QToolButton{font-weight:bold;}")
-        self.btn_bold.toggled.connect(lambda b: self._set_style("bold", bool(b)))
-        bar.addWidget(self.btn_bold)
-        v.addLayout(bar)
-        self._bar1, self._vbox, self._one_line = bar, v, False   # 261203-22: 넓으면 둘째 줄 묶음을 이 줄 끝으로
-
-        # 261008-3(사용자 요청 — 스크린샷 창과 같게): 둘째·셋째 줄은 폭이 모자라면 **아래 줄로 흐른다**
-        #   (디자인 SOT §2.8.4). 종전 QHBoxLayout 은 단추를 눌러 '타일 적'·'R 다시 읽' 처럼 글자를 잘랐다.
-        #   첫째 줄은 글꼴 칸이 늘었다 줄었다 하며 맞추므로 그대로 둔다.
-        from viewer.widgets.flow_layout import FlowLayout
-        self.bar2_widget = _HintWidget(self)
-        bar2 = FlowLayout(self.bar2_widget, spacing=3, center=False)
-
-        def _pair(label, w):
-            """'자간 [값]' 처럼 이름과 칸은 한 덩어리 — 줄이 바뀌어도 떨어지지 않게."""
-            box = QWidget(self)
-            h = QHBoxLayout(box); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(3)
-            h.addWidget(QLabel(label)); h.addWidget(w)
-            return box
-        self.sp_sp = QDoubleSpinBox()
-        self.sp_sp.setRange(-2.0, 20.0); self.sp_sp.setSingleStep(0.5)
-        self.sp_sp.setDecimals(1); self.sp_sp.setSuffix(" pt")
-        self.sp_sp.valueChanged.connect(lambda x: self._set_style("spacing_pt", float(x)))
-        bar2.addWidget(_pair(tr("자간"), self.sp_sp))
-        self.sp_ls = QDoubleSpinBox()
-        self.sp_ls.setRange(0.8, 3.0); self.sp_ls.setSingleStep(0.1)
-        self.sp_ls.setDecimals(1); self.sp_ls.setSuffix(tr(" 배"))
-        self.sp_ls.valueChanged.connect(lambda x: self._set_style("line_spacing", float(x)))
-        bar2.addWidget(_pair(tr("줄간격"), self.sp_ls))
+        self.cmb_style.activated.connect(self._on_style_activated)
+        box = QWidget(self)                              # '스타일 [칸]' 은 한 덩어리 — 줄이 바뀌어도 떨어지지 않게
+        h = QHBoxLayout(box); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(3)
+        h.addWidget(QLabel(tr("스타일"))); h.addWidget(self.cmb_style)
+        bar1.addWidget(box)
         self.cb_omit = QCheckBox(tr("표·그림 생략"))     # 261204-17(SOT §3.3.2): 그림도 뺀다
         self.cb_omit.setToolTip(tr("표 안 내용을 '[표 n열 × m행]' 한 줄로, 그림 안 글을 '[그림]' 한 줄로 줄입니다. "
                                    "그림 제목 줄은 남깁니다."))
         self.cb_omit.setChecked(True)   # 261204-10(SOT §3.3): 처음부터 켬 — 연결 전에 켜 reload 를 부르지 않는다
         self.cb_omit.toggled.connect(lambda _: self.reload())
-        bar2.addWidget(self.cb_omit)
+        bar1.addWidget(self.cb_omit)
         # 260910(SOT §3.7, 사용자 요청): 끊긴 문장을 이어서 보여 준다.
         self.cb_join = QCheckBox(tr("문장 잇기"))
         self.cb_join.setChecked(True)
         self.cb_join.setToolTip(tr("종이 때문에 아랫줄로 끊긴 문장을 이어서 보여 줍니다. "
                                 "제목·표 제목·표 칸은 잇지 않습니다."))
         self.cb_join.toggled.connect(lambda _: self.reload())
-        bar2.addWidget(self.cb_join)
-        v.addWidget(self.bar2_widget)
+        bar1.addWidget(self.cb_join)
+        bar.addWidget(self.bar1_widget)
+        v.addLayout(bar)
+        self._bar1, self._vbox, self._one_line = bar, v, False
 
-        self.bar3_widget = QWidget(self)
+        self.bar3_widget = _HintWidget(self)
         bar3 = FlowLayout(self.bar3_widget, spacing=3, center=False)
         # 261204-6(SOT §6.1, 사용자 결정): 본문·원문 칸·번역창 하이라이트는 하나 — 칠하면 **항상** 본문 획으로 얹고(종전
         #   '본문에도 표시' 체크상자를 없앴다), 원문 칸·번역창은 그 획에서 다시 칠해진다. 단추는 초점을 가져가지 않는다 —
@@ -504,7 +474,8 @@ class TextPanel(QWidget):
         self._apply_styles()
 
     def _cur_style_key(self) -> str:
-        return self.cmb_style.currentData() or "body"
+        d = self.cmb_style.currentData()
+        return d if d in ("title", "body") else "body"
 
     def _style_blank(self) -> bool:
         """261203-13(SOT §3.4): 선택이 여러 스타일에 걸쳐 칸이 빈칸 — 어느 스타일도 고치거나 적용하지 않는다."""
@@ -533,20 +504,42 @@ class TextPanel(QWidget):
             self._sync_style_widgets()
 
     def _sync_style_widgets(self):
-        st = self._styles[self._cur_style_key()]
-        for w in (self.cmb_font, self.sp_size, self.btn_bold, self.sp_sp, self.sp_ls):
-            w.blockSignals(True)
-        i = self.cmb_font.findText(st.get("family", "맑은 고딕"))
-        self.cmb_font.setCurrentIndex(max(0, i))
-        self.sp_size.setValue(float(st.get("size_pt", 11)))
-        self.btn_bold.setChecked(bool(st.get("bold", False)))
-        self.sp_sp.setValue(float(st.get("spacing_pt", 0.0)))
-        self.sp_ls.setValue(float(st.get("line_spacing", 1.2)))
-        for w in (self.cmb_font, self.sp_size, self.btn_bold, self.sp_sp, self.sp_ls):
-            w.blockSignals(False)
+        """261204-31: 스타일 값 칸은 '스타일 수정…' 창으로 옮겼다 — 줄에는 보일 칸이 없다(부르는 곳을 위해 남김)."""
+        return
 
-    def _on_style_pick(self):
-        self._sync_style_widgets()
+    def _on_style_pick(self, idx=None):
+        if self.cmb_style.currentData() != STYLE_EDIT:
+            self._style_idx = self.cmb_style.currentIndex()
+
+    def _on_style_activated(self, idx: int) -> None:
+        """사용자가 칸에서 고름. '스타일 수정…' 은 스타일이 아니다 — 칸을 고르기 전 값으로 되돌리고 창만 띄운다(SOT §3.4)."""
+        if self.cmb_style.itemData(idx) == STYLE_EDIT:
+            self.cmb_style.blockSignals(True)
+            self.cmb_style.setCurrentIndex(self._style_idx)
+            self.cmb_style.blockSignals(False)
+            self.open_style_dialog()
+            return
+        self.apply_style_to_selection()
+
+    def open_style_dialog(self) -> bool:
+        """'스타일 수정…' 창 — [확인] 때만 두 스타일 값을 바꾸고 줄에 다시 입힌다. 돌려줌: 확인했나."""
+        from PyQt6.QtWidgets import QDialog
+        from viewer.widgets.text_style_dialog import TextStyleDialog
+        key = self.cmb_style.currentData() if not self._style_blank() else "body"
+        dlg = TextStyleDialog(self._styles, key if key in ("title", "body") else "body", DEFAULT_STYLES, self)
+        self._style_dlg = dlg                         # 검사가 창을 찾는 길
+        try:
+            ok = dlg.exec() == QDialog.DialogCode.Accepted
+            if ok:
+                vals = dlg.values()
+                for k in ("title", "body"):
+                    self._styles[k] = dict(vals[k])
+                self._apply_styles()
+                self.stylesEdited.emit()
+            return ok
+        finally:
+            self._style_dlg = None
+            dlg.deleteLater()
 
     def apply_style_to_selection(self):
         """260908-3(감사, SOT §4): 고른 줄(들)의 **스타일을 바꾼다**.
@@ -570,12 +563,6 @@ class TextPanel(QWidget):
                 n += 1
         self._apply_styles()
         self.info.setText(tr("{n}줄을 '{v}' 으로 바꿨습니다.").format(n=n, v=tr('제목') if key == 'title' else tr('내용')))
-
-    def _set_style(self, key, value):
-        if self._style_blank():                     # 261203-13: 빈칸이면 어느 스타일 값도 바꾸지 않는다
-            return
-        self._styles[self._cur_style_key()][key] = value
-        self._apply_styles()
 
     def set_view_scale(self, s) -> None:
         """261021-5(입력 SOT §3.2): 보이는 글자 배율 — `size_pt`(Word 저장 크기)는 바꾸지 않는다."""
@@ -691,48 +678,53 @@ class TextPanel(QWidget):
             self.widthWanted.emit()               # 보이게 됐다(오른쪽 창을 열거나 텍스트 탭으로) — 앱이 폭을 맞춘다
         self._fit_toolbar()
 
-    # ── 261203-22(SOT §2, 디자인 SOT §2.8.4): 넓으면 첫째·둘째 줄을 한 줄로 ──
+    # ── 261203-22·261204-31(SOT §2, 디자인 SOT §2.8.4): 넓으면 스타일 묶음·그림 단추 묶음 한 줄, 좁으면 그림 단추 묶음을 아래 줄로 ──
     def one_line_width(self) -> int:
-        """첫째·둘째 줄을 한 줄에 놓는 데 드는 폭 — 실제 칸의 sizeHint 합(글꼴 칸은 FONT_MIN_W). 가볍다(칸 열 몇 개)."""
-        def row(lay, skip=()):
+        """두 묶음을 한 줄에 놓는 데 드는 폭 — 실제 칸의 sizeHint 합. 가볍다(칸 열 몇 개)."""
+        def flow_w(wd):
+            fl = wd.layout()
             w, n = 0, 0
-            for i in range(lay.count()):
-                it = lay.itemAt(i)
-                wd = it.widget() if it is not None else None
-                if wd is None or wd in skip or wd.isHidden():
+            for i in range(fl.count()):
+                it = fl.itemAt(i)
+                c = it.widget() if it is not None else None
+                if c is None or c.isHidden():
                     continue
-                w += wd.sizeHint().width(); n += 1
-            return w + max(0, n - 1) * max(0, lay.spacing())
-        first = row(self._bar1, skip=(self.cmb_font, self.bar2_widget)) + FONT_MIN_W + self._bar1.spacing()
-        fl = self.bar2_widget.layout()
-        fm = fl.contentsMargins()
-        # FlowLayout 이 쓰는 폭은 rect.right()−rect.x()(= 너비−1) − 안 여백 — 그만큼 더해야 한 줄에 다 든다
-        self._bar2_w = second = row(fl) + fm.left() + fm.right() + 1
+                w += c.sizeHint().expandedTo(c.minimumSize()).width(); n += 1   # 그림 단추는 최소 폭(TOOL_BTN_H)이 sizeHint 보다 넓다
+            fm = fl.contentsMargins()
+            # FlowLayout 이 쓰는 폭은 rect.right()−rect.x()(= 너비−1) − 안 여백 — 그만큼 더해야 한 줄에 다 든다
+            return w + max(0, n - 1) * max(0, fl.spacing()) + fm.left() + fm.right() + 1
+        self._bar1_w = flow_w(self.bar1_widget)
+        self._bar3_w = flow_w(self.bar3_widget)
         m = self._vbox.contentsMargins()
-        return first + self._bar1.spacing() * 2 + second + m.left() + m.right()
+        return self._bar1_w + self._bar1.spacing() + self._bar3_w + m.left() + m.right()
 
     def _fit_toolbar(self) -> None:
-        """폭이 문턱을 넘나들 때만 둘째 줄 묶음을 옮긴다(크기 바꿈마다 배치를 다시 짓지 않는다)."""
+        """폭이 문턱을 넘나들 때만 그림 단추 묶음을 옮긴다(크기 바꿈마다 배치를 다시 짓지 않는다)."""
         want = self.width() >= self.one_line_width()
         if want == self._one_line:
             return
         self._one_line = want
         if want:
-            self._vbox.removeWidget(self.bar2_widget)
-            self._bar1.addWidget(self.bar2_widget)
-            # FlowLayout 의 sizeHint 는 가장 큰 칸 하나 폭이라, 한 줄에 놓이도록 묶음 폭을 한 줄 폭으로 잡는다
-            #   (최소 폭은 그대로 — 그래야 창을 다시 좁힐 수 있고, 좁아지면 위 문턱에서 두 줄로 돌아간다)
-            self.bar2_widget.hint_w = self._bar2_w
-            # 한 줄일 때 묶음의 최소 폭(가장 큰 칸)이 첫째 줄 최소 폭에 더해지면 창(나눔대)을 그 아래로 줄일 수 없다 —
-            #   최소 폭은 1 로 두고, 좁아지면 위 문턱에서 두 줄로 돌아간다(두 줄일 때와 같은 최소 폭)
-            self.bar2_widget.setMinimumWidth(1)
+            self._vbox.removeWidget(self.bar3_widget)
+            self._bar1.addWidget(self.bar3_widget)
+            self._bar1.addStretch(1)
+            # FlowLayout 의 sizeHint 는 가장 큰 칸 하나 폭이라, 한 줄에 놓이도록 묶음 폭을 한 줄 폭으로 잡는다.
+            #   최소 폭은 1 — 그래야 창(나눔대)을 다시 좁힐 수 있고, 좁아지면 위 문턱에서 두 줄로 돌아간다(261203-22 실측)
+            for wd, hw in ((self.bar1_widget, self._bar1_w), (self.bar3_widget, self._bar3_w)):
+                wd.hint_w = hw
+                wd.setMinimumWidth(1)
         else:
-            self._bar1.removeWidget(self.bar2_widget)
-            self.bar2_widget.hint_w = 0
-            self.bar2_widget.setMinimumWidth(0)            # 0 = 다시 흐름 배치의 최소 폭을 따른다
-            self._vbox.insertWidget(1, self.bar2_widget)
-        self.bar2_widget.updateGeometry()
-        self.bar2_widget.show()
+            st = self._bar1.takeAt(self._bar1.count() - 1)     # 넣어 둔 늘임
+            if st is not None and st.widget() is None:
+                del st
+            self._bar1.removeWidget(self.bar3_widget)
+            for wd in (self.bar1_widget, self.bar3_widget):
+                wd.hint_w = 0
+                wd.setMinimumWidth(0)            # 0 = 다시 흐름 배치의 최소 폭을 따른다
+            self._vbox.insertWidget(1, self.bar3_widget)
+        for wd in (self.bar1_widget, self.bar3_widget):
+            wd.updateGeometry()
+        self.bar3_widget.show()
 
     def is_one_line(self) -> bool:
         return self._one_line

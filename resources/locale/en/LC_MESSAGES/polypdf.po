@@ -17489,12 +17489,12 @@ msgid "저장하면 이미 붙은 자동 해시태그도 곧바로 새 규칙으
 msgstr "Saving also updates automatic hashtags already assigned to the new rules right away (in the background; stop it from the Jobs window). Hashtags you added yourself stay as they are."
 
 #: viewer/widgets/text_panel.py
-msgid "고른 줄의 스타일 / 아래 값이 적용될 스타일"
-msgstr "Style of the selected line / style the values below apply to"
+msgid "스타일 수정…"
+msgstr "Edit Styles…"
 
 #: viewer/widgets/text_panel.py
-msgid "이 스타일의 글꼴"
-msgstr "Font of this style"
+msgid "고른 줄의 스타일 — 고르면 그 줄에 적용, 끝의 '스타일 수정…' 은 글꼴·크기 등을 고칩니다"
+msgstr "Style of the selected lines — choosing one applies it; 'Edit Styles…' at the end changes the font, size and more"
 
 #: viewer/widgets/text_panel.py
 msgid "글자 크기"
@@ -17564,6 +17564,14 @@ msgstr "Letter spacing"
 msgid "줄간격"
 msgstr "Line spacing"
 
+#: viewer/widgets/text_style_dialog.py
+msgid "가나다라 ABC abc 123 — 미리보기"
+msgstr "AaBbCc ABC abc 123 — preview"
+
+#: viewer/widgets/text_style_dialog.py
+msgid "고른 스타일을 처음 값으로 되돌립니다([확인] 해야 반영)"
+msgstr "Resets the selected style to its original values (applied when you press [OK])"
+
 #: viewer/widgets/text_panel.py
 msgid "쪽 범위…"
 msgstr "Page range…"
@@ -17624,6 +17632,14 @@ msgstr "Business card memo"
 #, python-brace-format
 msgid "책갈피 {n}개를 만들었습니다 — 책갈피창에서 [저장] 하세요."
 msgstr "Made {n} bookmarks — save with [Save] in the bookmarks panel."
+
+#: viewer/widgets/text_style_dialog.py
+msgid "스타일 수정"
+msgstr "Edit Styles"
+
+#: viewer/widgets/text_style_dialog.py
+msgid "글꼴"
+msgstr "Font"
 
 #: viewer/widgets/thumbs_list.py
 msgid "  (편집모드 ✏ 에서)"

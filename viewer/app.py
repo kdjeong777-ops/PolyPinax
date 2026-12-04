@@ -4167,6 +4167,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         tp.lineFocused.connect(self._on_text_line_focused)
         tp.currentLineShown.connect(self._on_text_current_shown)    # 261203-3(텍스트 창 SOT §11.6)
         tp.widthWanted.connect(self._fit_text_panel_width)          # 261203-5(텍스트 창 SOT §11.5 폭)
+        tp.stylesEdited.connect(self._on_text_styles_edited)        # 261204-31(텍스트 창 SOT §3.4): '스타일 수정…' [확인]
         # 260912-7(§2.7) → 261204-9(SOT §6.1): 토글 — 전부 칠해져 있으면 잘라 지우고 아니면 칠한다
         tp.highlightToggled.connect(lambda pg, rs: self._hl_toggle(pg, rs))
         tp.lineEdited.connect(self._on_text_line_edited)
@@ -12148,6 +12149,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             pass
         try:
             self.page_thumbs._rerender_all()  # 260609-21(J4): 번호 띠 테마색 갱신
+        except Exception:
+            pass
+
+    def _on_text_styles_edited(self) -> None:
+        """261204-31(텍스트 창 SOT §3.4): '스타일 수정…' 창 [확인] — 바뀐 스타일을 바로 설정에 남긴다."""
+        try:
+            self._text_prefs_snapshot()
+            self._save_settings_now()
         except Exception:
             pass
 

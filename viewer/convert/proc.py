@@ -100,7 +100,7 @@ def convert_docx(ps, pages, dst: Path, tick, mode: str = "shape") -> None:
     if not Path(dst).exists():
         raise RuntimeError(tr("Word 파일을 만들지 못했습니다"))
     if any(per_page.values()) or bgs:
-        _put_header_footer(dst, layout.edge_plan(per_page), per_page, bgs)
+        _put_header_footer(dst, layout.edge_plan(per_page), per_page, bgs, image=lambda b: layout.bg_image(ps, b))
     from viewer.convert.docx_writer import no_hidden, put_math
     no_hidden(dst)                             # 글이 숨지 않게 — 줄 간격·표 행 '최소'(§1.3, 261116-30)
     put_math(dst, getattr(ps, "math", None))                     # 수식 표지 → Word 수식(§1.4)
@@ -186,7 +186,7 @@ def _blank_part(part) -> None:
             r.font.size = Pt(1)
 
 
-def _put_header_footer(dst, plan, per_page, bgs=None) -> None:
+def _put_header_footer(dst, plan, per_page, bgs=None, image=None) -> None:
     """pdf2docx 가 만든 docx 에 머리글·바닥글 — **원본에 머리말·꼬리말이 있던 쪽의 구역에만**, 자리는 그 쪽의 자리로(§1.1·§1.2).
     pdf2docx 는 쪽마다 새 쪽 구역 하나 + 단 나눔용 이어지는 구역을 만든다 — 새 쪽 구역의 차례 = 변환한 쪽의 차례.
     261113-3: 종전에는 첫 구역 틀을 모든 구역이 따라, 머리말 없던 표지·목차 쪽(위 여백 22 pt)에도 머리글(거리 63 pt)이 들어가
@@ -221,10 +221,10 @@ def _put_header_footer(dst, plan, per_page, bgs=None) -> None:
                     s.footer_distance = Pt(0)
         set_hf_distance(s, {pg: edges} if pg is not None else per_page)
         _bottom_slack(s, edges, has["foot"])
-        if new_page and (bgs or {}).get(pg):        # 배경(§1.6) — 그 쪽을 여는 구역의 머리글에 '글 뒤로'
-            put_background(s.header, bgs[pg])
+        if new_page and image and (bgs or {}).get(pg):   # 배경(§1.6) — 그 쪽을 여는 구역의 머리글에 '글 뒤로'
+            put_background(s.header, bgs[pg], image)
             if out.settings.odd_and_even_pages_header_footer:
-                put_background(s.even_page_header, bgs[pg])
+                put_background(s.even_page_header, bgs[pg], image)
     for p in out.paragraphs:                    # 구역 끝 빈 문단(pdf2docx 가 쪽 끝에 둔다) — 넘치면 빈 쪽이 생긴다(§1.2)
         ppr = p._p.pPr
         if ppr is not None and ppr.sectPr is not None and not p.text.strip():

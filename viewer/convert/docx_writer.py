@@ -267,9 +267,10 @@ def _header_footer(out, sec, plan) -> None:
 _EMU_PER_PT = 12700
 
 
-def put_background(part, bgs) -> int:
+def put_background(part, bgs, image) -> int:
     """머리글(`part` — 머리글 개체)에 배경 그림을 **글 뒤로·쪽 기준 원본 자리**로 띄운다 — Word 의 워터마크와 같은 방식(§1.6).
-    python-docx 로 줄 안 그림을 넣은 뒤 `wp:inline` 을 `wp:anchor behindDoc="1"` 로 바꾼다. 넣은 수."""
+    python-docx 로 줄 안 그림을 넣은 뒤 `wp:inline` 을 `wp:anchor behindDoc="1"` 로 바꾼다. 넣은 수.
+    `image(b)` → `(바이트, 형식)` 또는 None — 바이트는 넣을 때 꺼낸다(`layout.bg_image`, 261204-4)."""
     import io
     from copy import deepcopy
     from docx.oxml import parse_xml
@@ -280,9 +281,12 @@ def put_background(part, bgs) -> int:
     n = 0
     for b in bgs or ():
         x0, y0, x1, y1 = b["rect"]
+        img = image(b)
+        if not img:
+            continue
         try:
             run = p.add_run()
-            run.add_picture(io.BytesIO(b["data"]), width=Pt(x1 - x0), height=Pt(y1 - y0))
+            run.add_picture(io.BytesIO(img[0]), width=Pt(x1 - x0), height=Pt(y1 - y0))
         except Exception:
             continue
         inline = run._r.find(".//" + qn("wp:inline"))

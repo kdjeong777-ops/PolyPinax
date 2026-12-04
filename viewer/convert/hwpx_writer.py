@@ -343,9 +343,10 @@ def _shape_cells(t, char_pr, para_pr=None) -> None:
                         r.set("charPrIDRef", str(char_pr))
 
 
-def _master_bg(doc, sec, head, bgs, cache, char_pr) -> None:
+def _master_bg(doc, sec, head, bgs, cache, char_pr, ps) -> None:
     """배경 그림(§1.6) → **바탕쪽**(글 뒤, 종이 기준 원본 자리). 같은 배경 모음을 쓰는 구역은 바탕쪽 하나를 함께 참조한다.
-    그림 개체는 본문 문단에서 만들어(그림 바이트·번호를 python-hwpx 가 매기게) 바탕쪽 문단으로 옮긴다."""
+    그림 개체는 본문 문단에서 만들어(그림 바이트·번호를 python-hwpx 가 매기게) 바탕쪽 문단으로 옮긴다.
+    바이트는 바탕쪽을 새로 만들 때만 꺼낸다(`layout.bg_image`, 261204-4)."""
     key = tuple(b["key"] for b in bgs)
     if key not in cache:
         from hwpx._document.media import add_image
@@ -355,7 +356,8 @@ def _master_bg(doc, sec, head, bgs, cache, char_pr) -> None:
         if run is None:
             return
         for b in bgs:
-            got = _pic(doc, b)
+            img = layout.bg_image(ps, b)
+            got = _pic(doc, {"data": img[0], "fmt": img[1], "rect": b["rect"]}) if img else None
             if got is None:
                 continue
             data, fmt, bw, bh = got
@@ -575,7 +577,7 @@ def write_hwpx_shape(ps, pages, dst: Path, tick, join: bool = False) -> None:
                 r.set("charPrIDRef", str(anchor_run))
         if bg_all.get(int(pg)):                    # 배경(§1.6) — 바탕쪽
             try:
-                _master_bg(doc, sec, head, bg_all[int(pg)], bg_cache, anchor_run)
+                _master_bg(doc, sec, head, bg_all[int(pg)], bg_cache, anchor_run, ps)
             except Exception:
                 pass
         cur = top + hlen + ANCHOR_PT * LINE_PCT / 100.0       # 본문은 위 여백 + 머리말 아래에서 시작한다

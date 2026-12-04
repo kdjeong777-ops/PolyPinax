@@ -657,6 +657,7 @@ def edge_plan(per_page: dict) -> dict:
 # ---- 배경(형식 변환 SOT §1.6, 261203-2) -----------------------------------------------------
 BG_REPEAT_MIN = 0.5        # 변환하는 쪽의 이만큼 이상(두 쪽 이상)에 같은 자리로 나오는 그림은 배경
 BG_POS_TOL = 3.0           # 같은 자리로 보는 네 변 차(pt)
+BG_IMG_CACHE = 8           # 배경 그림 바이트를 기억하는 수(최근 것) — 쪽 수만큼 쥐지 않게(261204-4)
 
 
 def _bg_bytes(doc, xref: int):
@@ -675,8 +676,30 @@ def _bg_bytes(doc, xref: int):
         return None
 
 
+def bg_image(ps, b):
+    """배경 항목 `b`(`backgrounds` 의 것)의 그림 `(바이트, 형식)` — 쓰는 때 꺼낸다(§1.6 메모리, 261204-4). 최근 `BG_IMG_CACHE` 개만
+    기억한다(되풀이 로고는 한 번). 못 꺼내면 None."""
+    from collections import OrderedDict
+    cache = getattr(ps, "_bg_img", None)
+    if cache is None:
+        cache = OrderedDict()
+        try:
+            ps._bg_img = cache
+        except Exception:
+            pass
+    xref = int(b["xref"])
+    if xref in cache:
+        cache.move_to_end(xref)
+        return cache[xref]
+    got = _bg_bytes(ps.doc, xref)
+    cache[xref] = got
+    while len(cache) > BG_IMG_CACHE:
+        cache.popitem(last=False)
+    return got
+
+
 def backgrounds(ps, pages) -> dict:
-    """쪽마다 배경 그림 `{쪽: [{"rect","data","fmt","key"}]}`(§1.6) — 되풀이 그림(같은 xref·같은 자리가 쪽의 `BG_REPEAT_MIN` 이상·두 쪽 이상)과
+    """쪽마다 배경 그림 `{쪽: [{"rect","fmt","xref","key"}]}`(§1.6) — 바이트는 `bg_image` 로 쓰는 때 꺼낸다(261204-4) — 되풀이 그림(같은 xref·같은 자리가 쪽의 `BG_REPEAT_MIN` 이상·두 쪽 이상)과
     글자층 있는 쪽의 바탕 그림(`BG_MIN_AREA` 이상). 글자층 없는 쪽(스캔·이미지)은 넣지 않는다 — 그 쪽 그림은 종전대로(§1·§1.4).
     결과는 `ps` 에 두고(`ps._bg`) 본문 그림(`_images`)이 그 그림을 빼는 데 쓴다."""
     cached = getattr(ps, "_bg", None)
@@ -708,16 +731,17 @@ def backgrounds(ps, pages) -> dict:
         except Exception:
             continue
     need = max(2, int(math.ceil(BG_REPEAT_MIN * max(1, len(pages)))))
-    out, data = {}, {}
+    out, fmt = {}, {}
     for pg, items in per.items():
         for key, rect, big in items:
             if not (big or len(seen.get(key, ())) >= need):
                 continue
-            if key not in data:
-                data[key] = _bg_bytes(ps.doc, key[0])
-            if data[key] is None:
+            if key[0] not in fmt:                       # 꺼낼 수 있나 한 번 본다 — 바이트는 쥐지 않는다(261204-4)
+                got = bg_image(ps, {"xref": key[0]})
+                fmt[key[0]] = got[1] if got else None
+            if fmt[key[0]] is None:
                 continue
-            out.setdefault(pg, []).append({"rect": rect, "data": data[key][0], "fmt": data[key][1], "xref": key[0],
+            out.setdefault(pg, []).append({"rect": rect, "fmt": fmt[key[0]], "xref": key[0],
                                            "key": "%d@%s" % (key[0], ",".join(map(str, key[1])))})
     try:
         ps._bg = out

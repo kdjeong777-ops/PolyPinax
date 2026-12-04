@@ -328,12 +328,17 @@ class TextPanel(QWidget):
         self.btn_word = _icon_btn("docx_add", tr("Word 로 저장합니다 — 현재 쪽·쪽 범위·문서 전체"))
         self.btn_word.setText(tr("Word 저장"))
         self.btn_word.setAccessibleName(self.btn_word.text())
-        self.btn_word.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        # 261204-30(SOT §2, 디자인 SOT §4.5, 사용자 지시): 번역 ▾ 와 같은 분할 단추 — ▾ 가 그림 오른쪽 따로 칸.
+        #   종전 InstantPopup 은 Qt 의 작은 ▾ 가 그림 오른쪽 아래(✚ 배지 자리)에 겹쳤다. 본체 = 현재 쪽, ▾ = 메뉴
+        from viewer.widgets.icons import split_button as _split
+        _split(self.btn_word)
+        self.btn_word.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)   # split_button 은 글자 옆 그림 — 그림만으로 되돌림
         m = QMenu(self.btn_word)
         for key, label in (("page", tr("현재 쪽")), ("range", tr("쪽 범위…")), ("all", tr("문서 전체"))):
             a = m.addAction(label)
             a.triggered.connect(lambda _=False, k=key: self.exportWordRequested.emit(k))
         self.btn_word.setMenu(m)
+        self.btn_word.clicked.connect(lambda _=False: self.exportWordRequested.emit("page"))
         # 261202-1(SOT §11, 사용자 지시): 오른쪽 번역창 — 내부 번역(API 없음). 켜면 원문·번역을 좌우로 나눈다.
         # 261203-3(SOT §11.5, 사용자 결정): 분할 단추 — 본체는 기억한 보기로 켜기·끄기, ▾ 는 나란히·번역만
         from PyQt6.QtGui import QActionGroup

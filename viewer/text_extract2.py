@@ -1189,14 +1189,14 @@ def _rule_sides(frags, rule) -> bool:
             and sum(1 for f in inside if f[0][0] >= x - 1.0) >= VRULE_SIDE_MIN)
 
 
-def _note_layout(gx, rule, frags, zones=None, tidy: bool = False) -> None:
+def _note_layout(gx, rule, frags, zones=None, tidy: bool = False, head=None) -> None:
     notes = getattr(_LAYOUT, "notes", None)
     if notes is not None:
         try:
             ys = (min(f[0][1] for f in frags), max(f[0][3] for f in frags))
         except ValueError:
             ys = None
-        notes.append({"gutter": gx, "rule": rule, "n": len(frags), "zones": zones, "y": ys, "tidy": tidy})
+        notes.append({"gutter": gx, "rule": rule, "n": len(frags), "zones": zones, "y": ys, "tidy": tidy, "head": head})
 
 
 def _zone_gx(notes, main, rc):
@@ -1221,10 +1221,14 @@ def _layout_from(notes, rows) -> dict:
     """단 판정 기록·읽는 차례의 줄 → `layout_out`(형식 변환이 단 기능에 쓴다, SOT §3.6.4) — 줄마다 `col`·`region` 도 단다."""
     main = max((n for n in notes if n["gutter"] is not None), key=lambda n: n["n"], default=None)
     rule = main["rule"] if main else None
+    head = main.get("head") if main else None          # 261204-20(§3.6.4 ①): 머리 상자 [y0, y1]
     cg = []
     for r in rows:
         rc = r.get("rect")
         col = 0
+        if head and rc and head[0] - 0.5 <= (rc[1] + rc[3]) / 2.0 <= head[1] + 0.5:
+            cg.append([0, None, True])
+            continue
         gx = _zone_gx(notes, main, rc)
         if gx is not None and rc:
             inside = rule is None or rule[1] <= (rc[1] + rc[3]) / 2.0 <= rule[2]
@@ -1232,7 +1236,7 @@ def _layout_from(notes, rows) -> dict:
             _h = max(2.0, rc[3] - rc[1])
             if inside and not (rc[0] < gx - _h and rc[2] > gx + _h):
                 col = 1 if (rc[0] + rc[2]) / 2.0 < gx else 2
-        cg.append([col, gx])
+        cg.append([col, gx, False])
     if main and main.get("tidy"):
         # 261204-11: 구역·표 띠 판정에서는 한쪽 단에만 놓인 한두 줄(표 안 짧은 칸 글 '횡방향')을 다단 구역으로 세우지 않는다
         i = 0
@@ -1248,16 +1252,18 @@ def _layout_from(notes, rows) -> dict:
                     c[0] = 0
             i = j
     regions = []
-    for r, (col, gx) in zip(rows, cg):
+    for r, (col, gx, hd) in zip(rows, cg):
         rc = r.get("rect")
         r["col"] = col
         y0, y1 = (rc[1], rc[3]) if rc else (0.0, 0.0)
         two = col != 0
-        if regions and regions[-1]["cols"] == (2 if two else 1):
+        if regions and regions[-1]["cols"] == (2 if two else 1) and bool(regions[-1].get("head")) == hd:
             g = regions[-1]
             g["y0"], g["y1"] = min(g["y0"], y0), max(g["y1"], y1)
         else:
             regions.append({"y0": y0, "y1": y1, "cols": 2 if two else 1, "gutter": gx if two else None})
+            if hd:
+                regions[-1]["head"] = True
         r["region"] = len(regions) - 1
         if rc:
             g = regions[-1].setdefault("_x", {})
@@ -1266,8 +1272,14 @@ def _layout_from(notes, rows) -> dict:
     for g in regions:                        # 단마다 x 범위(왼→오) — 형식 변환의 단 너비
         xs = g.pop("_x", {})
         g["cols_x"] = [list(xs[c]) for c in sorted(xs)] if xs else []
+    # 머리 상자의 칸(261204-20) — 글 끝이 아니라 쪽 두 단의 왼쪽 단 시작 ~ 오른쪽 단 끝(전폭 1칸 표)
+    two = [c for g in regions if g["cols"] == 2 for c in g["cols_x"]]
+    for g in regions:
+        if g.get("head"):
+            xs = two + g["cols_x"]
+            g["rect"] = [min(c[0] for c in xs), g["y0"], max(c[1] for c in xs), g["y1"]]
     return {"cols": 2 if any(g["cols"] == 2 for g in regions) else 1, "gutter": main["gutter"] if main else None,
-            "rule": rule, "regions": regions}
+            "rule": rule, "regions": regions, "head": list(head) if head and any(g.get("head") for g in regions) else None}
 
 
 def _by_column(blocks, page, word_level: bool = False, skip_words=None, zones_first: bool = False):
@@ -1360,15 +1372,25 @@ def _by_column_impl(blocks, page, word_level: bool = False, zones_first: bool = 
         if gx is None and zones is None and page is not None and not word_level:
             # 261204-11(§3.6.4 '전폭 표·그림 띠'): 쪽 전체로 못 찾으면 가운데를 덮는 상자·그림으로 구역을 나눠 구역마다 판정
             zones = _zoned(bands, frags, page)
+    if gx is None and zones is None and rule is None:
+        # 261204-20(§3.6.4 '2단 쪽은 처음부터 끝까지 2단' ②): 맨 위 전폭 블록(머리 상자) 아래에서 단을 찾으면 그 경계를 쪽 전체에
+        gx = _gutter_below_head(bands, frags, page)
+        if gx is None:
+            # 261204-22(§3.6.4 '이웃 쪽의 단 경계를 힌트로'): 바깥 page_lines 가 이웃 쪽 경계를 주었으면 이 쪽에 대어 본다
+            hg = getattr(_HINT, "gx", None)
+            if hg is not None:
+                if _hint_fits(bands, frags, hg):
+                    gx = hg
+            elif getattr(_HINT, "active", False) and _hint_gate(frags):
+                _HINT.want = True                    # 다시 판정할 만한 쪽 — 바깥에서 이웃을 본다
+        if gx is not None and page is not None and not word_level:
+            zones = _zoned(bands, frags, page, gx=gx)
+    if gx is not None or zones is not None:
+        _HINT.found = True
     _LAYOUT.split = gx is not None or zones is not None
     if gx is None and zones is None:
         _note_layout(None, None, frags)
         return _restore([frags])
-    if zones is not None:
-        _note_layout(max((z for z in zones if z[1] is not None), key=lambda z: len(z[0]))[1], None, frags,
-                     zones=[(min(b["y0"] for b in bs), max(b["y1"] for b in bs), g) for bs, g in zones], tidy=True)
-    else:
-        _note_layout(gx, rule if ry else None, frags, tidy=zones_first)
     groups = []
     # 260910-12(SOT §3.6.8): '가로지른다' 는 **양쪽으로 넉넉히** 뻗은 것만.
     try:
@@ -1377,8 +1399,22 @@ def _by_column_impl(blocks, page, word_level: bool = False, zones_first: bool = 
         _need = max(1.0, (_bx1 - _bx0) * COL_CROSS)
     except ValueError:
         _need = 1.0
+    # 261204-20(§3.6.4 ①): 2단 쪽 맨 위 머리 상자(테두리 숨긴 전폭 1칸 표) — 괘선 쪽은 괘선 밖이 이미 전폭이라 보지 않는다
+    head = 0
+    if ry is None:
+        if zones is None:
+            head = _head_end(bands, gx, _need, page, frags, word_level)
+        elif zones[0][1] is not None:
+            head = _head_end(zones[0][0], zones[0][1], _need, page, frags, word_level)
+    _hb = (bands if zones is None else zones[0][0])[:head]
+    head_y = (min(b["y0"] for b in _hb), max(b["y1"] for b in _hb)) if _hb else None
+    if zones is not None:
+        _note_layout(max((z for z in zones if z[1] is not None), key=lambda z: len(z[0]))[1], None, frags,
+                     zones=[(min(b["y0"] for b in bs), max(b["y1"] for b in bs), g) for bs, g in zones], tidy=True, head=head_y)
+    else:
+        _note_layout(gx, rule if ry else None, frags, tidy=zones_first, head=head_y)
 
-    def _emit(zb, gx, tail):
+    def _emit(zb, gx, tail, head=0):
         left, right = [], []
 
         def _flush():
@@ -1398,6 +1434,9 @@ def _by_column_impl(blocks, page, word_level: bool = False, zones_first: bool = 
             if tail is not None and i >= tail:
                 groups.append(list(bd["items"]))
                 continue
+            if i < head:                      # 머리 상자 — 위 → 아래 한 줄씩, 단으로 가르지 않는다(261204-20)
+                groups.append(list(bd["items"]))
+                continue
             # 가운데를 실제로 가로지르는 조각이 있으면 그 줄은 전폭이다. 괘선 쪽은 괘선 위·아래 줄도(제목·꼬리말).
             if any(_crosses(f) for f in bd["items"]) or (
                     ry is not None and not (ry[0] <= (bd["y0"] + bd["y1"]) / 2.0 <= ry[1])):
@@ -1411,13 +1450,13 @@ def _by_column_impl(blocks, page, word_level: bool = False, zones_first: bool = 
     if zones is None:
         # 260910-10: 꼬리말 띠는 단에 넣지 않는다 — 괘선 쪽은 괘선 아래가 이미 전폭이고, 문항 사이 풀이 여백(큰 빈틈)을
         #   꼬리말 앞 빈틈으로 보면 아래 문항이 단 밖으로 나간다(261203-1)
-        _emit(bands, gx, None if ry is not None else _tail_band_start(bands))
+        _emit(bands, gx, None if ry is not None else _tail_band_start(bands), head)
     else:
         for k, (zb, zg) in enumerate(zones):
             if zg is None:                    # 상자 안 줄·단을 못 찾은 구역 — 한 묶음(전폭)으로 제 자리에
                 groups.append([f for bd in zb for f in bd["items"]])
             else:                             # 꼬리말은 마지막 구역에서만 본다
-                _emit(zb, zg, _tail_band_start(zb) if k == len(zones) - 1 else None)
+                _emit(zb, zg, _tail_band_start(zb) if k == len(zones) - 1 else None, head if k == 0 else 0)
     groups = [g for g in groups if g]
     return _restore(groups)     # 조각을 원래 낱말로 되돌린다
 
@@ -1438,6 +1477,200 @@ def _prose_sides(bands, gx) -> bool:
         if ws[len(ws) // 2] < ZONE_FILL * max(1.0, span):
             return False
     return True
+
+
+HEAD_BODY_RUN = 4         # 261204-20(§3.6.4 ①): 가로지르지 않는 띠가 이만큼 이어지고 그중 둘 이상이 좌·우 단 모두에 조각이 있으면 2단 본문 시작
+                          #   (가운데 정렬 저자 줄은 가운데 빈틈으로 좌·우 조각이 되지만 한두 줄뿐이다)
+
+
+def _head_end(bands, gx, need, page, frags, word_level: bool) -> int:
+    """2단 쪽 맨 위 머리 상자(테두리를 숨긴 전폭 1칸 표 — 제목·저자·초록)가 끝나는 띠 자리(그 다음 띠의 index), 없으면 0
+    (SOT §3.6.4 '2단 쪽은 처음부터 끝까지 2단' ①, 261204-20). 2단 본문 시작 전의 마지막 가로지르는 띠까지 — 그려진 상자·그림 구간과
+    OCR 표 자리 띠에서는 끊는다(표·그림은 제 길)."""
+    if gx is None or not bands:
+        return 0
+
+    def _crosses(bd):
+        # 경계를 덮는 조각(양쪽으로 글자 높이 넘게) — 본문 줄은 빈 띠라 덮지 않는다. `need`(COL_CROSS)로 재면 OCR 이 낱말 사이에서 가른
+        #   초록 줄(58–221 | 264–553)이 가로지르지 않는 줄이 되어 머리 상자가 초록 가운데서 끊겼다(C11 스캔)
+        return any(min(gx - f[0][0], f[0][2] - gx) >= max(2.0, f[2]) for f in bd["items"])
+
+    def _both(bd):
+        cs = [(f[0][0] + f[0][2]) / 2.0 for f in bd["items"]]
+        return not _crosses(bd) and any(c < gx for c in cs) and any(c >= gx for c in cs)
+
+    body, run, nb = None, 0, 0
+    for i, bd in enumerate(bands):
+        if _crosses(bd):
+            run, nb = 0, 0
+            continue
+        run += 1
+        nb += _both(bd)
+        if run >= HEAD_BODY_RUN and nb >= 2:
+            body = i - run + 1
+            break
+    if not body:
+        return 0
+    stop = body
+    if word_level:
+        skip = getattr(_ocr_col(), "skip", None) or ()
+        stop = next((i for i in range(body) if 2 * sum(1 for f in bands[i]["items"] if id(f) in skip) > len(bands[i]["items"])), body)
+    elif page is not None:
+        spans = _zone_boxes(page, frags)
+        stop = next((i for i in range(body) if any(a <= (bands[i]["y0"] + bands[i]["y1"]) / 2.0 <= b for a, b in spans)), body)
+    return 1 + max((i for i in range(stop) if _crosses(bands[i])), default=-1)
+
+
+def _gutter_below_head(bands, frags, page):
+    """쪽 전체로 빈 띠를 못 찾은 쪽 — 띠의 위 절반 안에서 본문 가운데를 가로지르는 마지막 띠 다음부터 단을 찾는다. 좌·우 모두
+    본문 글일 때만 그 경계(쪽 전체에 쓴다), 아니면 None (SOT §3.6.4 '2단 쪽은 처음부터 끝까지 2단' ②, 261204-20)."""
+    if page is None or len(bands) < 8:
+        return None
+    try:
+        bx0 = min(f[0][0] for f in frags)
+        bx1 = max(f[0][2] for f in frags)
+    except ValueError:
+        return None
+    mid, need = (bx0 + bx1) / 2.0, max(1.0, (bx1 - bx0) * COL_CROSS)
+    k = 1 + max((i for i in range(len(bands) // 2)
+                 if any(f[0][0] < mid - need and f[0][2] > mid + need for f in bands[i]["items"])), default=-1)
+    if k <= 0 or len(bands) - k < 6:
+        return None
+    sub = bands[k:]
+    g = _gutter_x(sub, page)
+    if g is None:
+        return None
+    # 본문 글인가는 **줄마다 한쪽 단의 처음~끝**으로 잰다 — OCR 줄은 낱말 사이 빈틈으로 조각이 잘게 갈려 조각 폭으로는 늘 짧다(C11 스캔)
+    for side in (0, 1):
+        ws, lo, hi = [], None, None
+        for bd in sub:
+            fs = [f for f in bd["items"] if (f[0][2] <= g if side == 0 else f[0][0] >= g)]
+            if fs:
+                a, b = min(f[0][0] for f in fs), max(f[0][2] for f in fs)
+                ws.append(b - a)
+                lo, hi = (a, b) if lo is None else (min(lo, a), max(hi, b))
+        if not ws:
+            return None
+        ws.sort()
+        if ws[len(ws) // 2] < ZONE_FILL * max(1.0, hi - lo):
+            return None
+    return g
+
+
+HINT_SIDE_MIN = 5         # 261204-22(§3.6.4 '이웃 쪽의 단 경계를 힌트로'): 좌·우 좁은 조각이 이만큼은 있어야 힌트를 본다
+HINT_FILL = 0.6           # 힌트 경계의 좌·우 단은 줄마다 단 폭의 이 몫 이상을 채운 글(중앙값)
+HINT_PIECES = 2           # 줄마다 한쪽 단의 조각 수 중앙값이 이보다 많으면 표 행(칸)
+_HINT = _thr_col.local()   # page_lines 바깥 호출 하나 동안: gx(쓸 힌트)·want(힌트를 볼 만한 쪽)·found(스스로 단을 찾음)·active
+_HINT_CACHE = {}          # (파일, 수정 시각, 쪽, 낱말 열쇠) → 힌트 없이 판정한 경계 x | None
+
+
+def _side_fill_ok(bands, g, fill) -> bool:
+    """경계 `g` 좌·우가 모두 본문 글인가 — **줄마다 한쪽 단의 처음~끝** 폭의 중앙값이 그 단 폭의 `fill` 이상(OCR 줄은 낱말 사이로 조각이 갈려
+    조각 폭으로는 늘 짧다, 261204-20)."""
+    for side in (0, 1):
+        ws, lo, hi = [], None, None
+        for bd in bands:
+            fs = [f for f in bd["items"] if (f[0][2] <= g if side == 0 else f[0][0] >= g)]
+            if fs:
+                a, b = min(f[0][0] for f in fs), max(f[0][2] for f in fs)
+                ws.append(b - a)
+                lo, hi = (a, b) if lo is None else (min(lo, a), max(hi, b))
+        if not ws:
+            return False
+        ws.sort()
+        if ws[len(ws) // 2] < fill * max(1.0, hi - lo):
+            return False
+    return True
+
+
+def _narrow_sides(frags, mid):
+    """본문 폭 `COL_FULL` 미만 조각 중 `mid` 왼쪽·오른쪽에 온전히 놓인 수."""
+    try:
+        body = max(1.0, max(f[0][2] for f in frags) - min(f[0][0] for f in frags))
+    except ValueError:
+        return 0, 0, []
+    nar = [f for f in frags if f[0][2] - f[0][0] < COL_FULL * body]
+    return sum(1 for f in nar if f[0][2] <= mid + 1), sum(1 for f in nar if f[0][0] >= mid - 1), nar
+
+
+def _hint_gate(frags) -> bool:
+    """힌트를 볼 만한 쪽인가 — 좁은 조각이 본문 가운데 좌·우에 `HINT_SIDE_MIN` 이상(1단 책 쪽은 줄이 넓어 떨어진다)."""
+    try:
+        mid = (min(f[0][0] for f in frags) + max(f[0][2] for f in frags)) / 2.0
+    except ValueError:
+        return False
+    l, r, _n = _narrow_sides(frags, mid)
+    return l >= HINT_SIDE_MIN and r >= HINT_SIDE_MIN
+
+
+def _hint_fits(bands, frags, g) -> bool:
+    """이웃 쪽 경계 `g` 가 이 쪽에도 맞는가(SOT §3.6.4 '이웃 쪽의 단 경계를 힌트로' ③)."""
+    l, r, nar = _narrow_sides(frags, g)
+    if l < HINT_SIDE_MIN or r < HINT_SIDE_MIN:
+        return False
+    ids = {id(f) for f in nar}
+    nb = [bd for bd in bands if any(id(f) in ids for f in bd["items"])]
+    cross = sum(1 for bd in nb if any(id(f) in ids and min(g - f[0][0], f[0][2] - g) >= max(2.0, f[2]) for f in bd["items"]))
+    if cross > 0.15 * len(nb):
+        return False
+    # 표 행은 한쪽에도 칸 조각이 여럿이다 — 본문 줄은 한쪽에 한두 조각(전면 숫자 표를 2단으로 가르던 것, 표본 1쪽)
+    for side in (0, 1):
+        cs = sorted(c for c in (sum(1 for f in bd["items"] if (f[0][2] <= g if side == 0 else f[0][0] >= g)) for bd in nb) if c)
+        if not cs or cs[len(cs) // 2] > HINT_PIECES:
+            return False
+    return _side_fill_ok(nb, g, HINT_FILL)
+
+
+def _judge_alone(doc, pdf_path, k, words=None, dpi=0):
+    """쪽 `k` 를 힌트 없이 판정한 단 경계 x | None — 캐시(같은 파일·수정 시각·낱말이면 다시 재지 않는다)."""
+    try:
+        mt = os.path.getmtime(pdf_path)
+    except Exception:
+        mt = None
+    wk = (len(words), round(float(words[0].get("x0", 0)), 1), round(float(words[-1].get("y1", 0)), 1)) if words else None
+    key = (str(pdf_path), mt, int(k), wk)
+    if key in _HINT_CACHE:
+        return _HINT_CACHE[key]
+    prev = getattr(_LAYOUT, "notes", None)
+    _LAYOUT.notes = []
+    try:
+        if words:
+            _page_lines(doc, pdf_path, k, tables="off", join_lines=False, ocr_words=words, ocr_dpi=dpi)
+        elif has_text_layer(doc, k):
+            _page_lines(doc, pdf_path, k, tables="off", join_lines=False)
+        else:
+            return None
+        main = max((n for n in _LAYOUT.notes if n["gutter"] is not None), key=lambda n: n["n"], default=None)
+        gx = main["gutter"] if main else None
+    except Exception:
+        gx = None
+    finally:
+        _LAYOUT.notes = prev
+    if len(_HINT_CACHE) > 2000:
+        _HINT_CACHE.clear()
+    _HINT_CACHE[key] = gx
+    return gx
+
+
+def _neighbor_hint(doc, pdf_path, pno, peers=None):
+    """앞뒤 둘씩(±2) 쪽의 힌트 없는 판정 → 과반이 2단이고 둘 이상이면 그 경계의 중앙값(SOT §3.6.4 '이웃 쪽의 단 경계를 힌트로' ②)."""
+    try:
+        n = doc.page_count
+    except Exception:
+        return None
+    pw = dict(zip(getattr(peers, "pages", ()) or (), peers or ()))
+    got = []
+    for k in (pno - 2, pno - 1, pno + 1, pno + 2):
+        if not 0 <= k < n:
+            continue
+        ws, dpi = pw.get(k, (None, 0))
+        if not ws and not has_text_layer(doc, k):
+            continue                                  # 읽은 글이 없는 이웃(OCR 전 스캔 쪽)은 세지 않는다
+        got.append(_judge_alone(doc, pdf_path, k, ws, dpi))
+    two = sorted(g for g in got if g is not None)
+    if len(two) >= 2 and 2 * len(two) > len(got):
+        return two[len(two) // 2]
+    return None
 
 
 def _page_drawings(page) -> list:
@@ -3252,6 +3485,29 @@ def page_lines(doc, pdf_path, page_index: int, *, layout_out=None, **kw) -> list
     `layout_out` 에 dict 를 주면 단 판정을 채운다(261203-1, SOT §3.6.4 — 형식 변환이 한글·워드 단 기능에 쓴다):
     `{"cols": 1|2, "gutter": x|None, "rule": (x, y0, y1)|None, "regions": [{"y0","y1","cols","gutter"}…]}`, 그리고 줄마다
     `col`(0 전폭·한 단, 1 왼쪽 단, 2 오른쪽 단)·`region`(regions 번호). 머리말·꼬리말은 `edges_out`."""
+    if getattr(_HINT, "active", False):          # 안쪽 호출(글자층+OCR 합치기) — 바깥 호출의 힌트를 그대로 쓴다
+        return _page_lines_lay(doc, pdf_path, page_index, layout_out, kw)
+    # 261204-22(SOT §3.6.4 '이웃 쪽의 단 경계를 힌트로'): 스스로 단을 못 찾았는데 2단일 만한 쪽이면 이웃 쪽 경계로 한 번 더
+    _HINT.active, _HINT.gx, _HINT.want, _HINT.found = True, None, False, False
+    try:
+        lay = {} if layout_out is not None else None
+        rows = _page_lines_lay(doc, pdf_path, page_index, lay, kw)
+        if _HINT.want and not _HINT.found:
+            hg = _neighbor_hint(doc, pdf_path, page_index, kw.get("ocr_peer_words"))
+            if hg is not None:
+                _HINT.gx, _HINT.found = hg, False
+                lay2 = {} if layout_out is not None else None
+                rows2 = _page_lines_lay(doc, pdf_path, page_index, lay2, kw)
+                if _HINT.found:
+                    rows, lay = rows2, lay2
+        if layout_out is not None:
+            layout_out.update(lay)
+        return rows
+    finally:
+        _HINT.active, _HINT.gx, _HINT.want, _HINT.found = False, None, False, False
+
+
+def _page_lines_lay(doc, pdf_path, page_index, layout_out, kw) -> list:
     if layout_out is None:
         return _page_lines(doc, pdf_path, page_index, **kw)
     prev = getattr(_LAYOUT, "notes", None)
@@ -3767,7 +4023,7 @@ def _peer_words(words_lookup, pno: int, n: int) -> list:
 
     261101-1: 책은 짝수 쪽과 홀수 쪽의 머리말이 다르다(`4 ANDY WEIR` / `PROJECT HAIL MARY 5`) — ±1 만 보면
     언제나 다른 머리말이라 한 쪽도 지우지 못했다(HM 31쪽 중 0 → ±2 로 26)."""
-    out = []
+    out = _Peers()
     for k in (pno - 2, pno - 1, pno + 1, pno + 2):
         if 0 <= k < n:
             try:
@@ -3776,7 +4032,16 @@ def _peer_words(words_lookup, pno: int, n: int) -> list:
                 continue
             if ws:
                 out.append((ws, dpi))
+                out.pages.append(k)
     return out
+
+
+class _Peers(list):
+    """`_peer_words` 의 결과 — 종전처럼 [(낱말, dpi)…] 이고, 어느 쪽인지 `pages` 를 함께 단다(261204-22, 이웃 쪽 단 판정 힌트)."""
+
+    def __init__(self, *a):
+        super().__init__(*a)
+        self.pages = []
 
 
 def display_rows(pdf_path, page: int, *, ocr_lookup=None, words_lookup=None) -> list:

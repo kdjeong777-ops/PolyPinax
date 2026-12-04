@@ -17489,10 +17489,6 @@ msgid "저장하면 이미 붙은 자동 해시태그도 곧바로 새 규칙으
 msgstr "Saving also updates automatic hashtags already assigned to the new rules right away (in the background; stop it from the Jobs window). Hashtags you added yourself stay as they are."
 
 #: viewer/widgets/text_panel.py
-msgid "스타일 수정…"
-msgstr "Edit Styles…"
-
-#: viewer/widgets/text_panel.py
 msgid "글자 크기"
 msgstr "Text size"
 

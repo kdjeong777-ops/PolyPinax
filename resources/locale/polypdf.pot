@@ -17054,10 +17054,6 @@ msgid "저장하면 이미 붙은 자동 해시태그도 곧바로 새 규칙으
 msgstr ""
 
 #: viewer/widgets/text_panel.py
-msgid "스타일 수정…"
-msgstr ""
-
-#: viewer/widgets/text_panel.py
 msgid "글자 크기"
 msgstr ""
 

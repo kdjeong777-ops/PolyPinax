@@ -41,6 +41,7 @@ from viewer.pdf_doc import PdfDocument, page_hits
 from viewer import perf_mode                 # 261021-1: 가벼운 넘김(응답성 SOT §4.7)
 from viewer.resources_path import resource_path
 from viewer.i18n import tr, tr_noop          # 261008: 화면 문구(다국어 SOT §6)
+from viewer.theme import cur_line_qcolor as _cur_line_qcolor   # 261204-48: 현재 줄 색 한 곳(디자인 SOT §2.8.8)
 
 PHOTO_FIT_MAX = 1.0                          # 261104-2(사진 보기 SOT 4.4): 맞춤 배율 상한 — 사진 픽셀 = 화면 논리 픽셀(작은 사진을 키우지 않는다)
 
@@ -3890,7 +3891,8 @@ class MainView(QWidget):
     _HL_STYLES = {
         # 261203-5(디자인 SOT §2.8.8, 사용자 지시 '초록색을 좀 더 옅게'): 종전 (0,180,0,70)·테두리 불투명 — 글이 잘 안 보였다
         # 261204-40(사용자 지시 '초록색 하이라이트에서 테두리를 없게해'): 종전 테두리 (0,150,0,150) 없앰
-        "select":     (QColor(0, 190, 0, 34),  None),                  # 단어 클릭·텍스트 창 현재 줄(초록)
+        # 261204-48(사용자 결정 '파랑 톤'): 텍스트 창·번역창 현재 줄과 같은 색 한 곳 `theme.CUR_LINE`(종이는 늘 흰색 → 밝은 값), 종전 초록 (0,190,0,34)
+        "select":     (_cur_line_qcolor(False), None),                 # 단어 클릭·텍스트 창 현재 줄(옅은 파랑)
         "all":        (QColor(255, 230, 0, 55), None),                 # 본문강조(옅은 노랑)
         "read":       (QColor(120, 180, 255, 80), None),               # 읽는 문장(옅은 파랑)
         "read_vocab": (QColor(255, 150, 0, 130), None),                # 읽는 문장 속 단어장 단어(주황)

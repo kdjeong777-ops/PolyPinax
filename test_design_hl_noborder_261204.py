@@ -94,7 +94,7 @@ try:
         chk(darkest >= inner.red() - 8,
             "B 상자 둘레에 진한 선 없음(둘레 빨강 성분이 안쪽 칠보다 진하지 않음)",
             str((darkest, inner.getRgb())))
-        chk(inner.green() > inner.red(), "B 안쪽은 초록 칠", str(inner.getRgb()))
+        chk(inner.blue() > inner.red() + 10, "B 안쪽은 옅은 파랑 칠(261204-48 — 종전 초록)", str(inner.getRgb()))
     mw.close(); pump(50)
 finally:
     shutil.rmtree(root, ignore_errors=True)

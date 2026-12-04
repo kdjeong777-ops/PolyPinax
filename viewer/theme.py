@@ -126,6 +126,16 @@ def apply_app(mode: str, repolish: bool = False) -> bool:
     return dark
 
 
+# 디자인 SOT §2.8.8 '현재 줄 색' (261204-48, 사용자 결정 '나 파랑 톤') — 지금 보는 줄을 본문·텍스트 창·번역창이 같은 파랑으로.
+#   키 = 바탕이 어두운가. 본문 종이는 늘 흰색이라 False 값. RGBA.
+CUR_LINE = {False: (38, 110, 200, 40), True: (24, 69, 125, 255)}
+
+
+def cur_line_qcolor(dark: bool):
+    from PyQt6.QtGui import QColor
+    return QColor(*CUR_LINE[bool(dark)])
+
+
 def close_button_style() -> str:
     """닫기(✕) 단추 스타일 한 곳(디자인 SOT §2.7, 261204-45) — 법령·건설기준·특허 창 제목줄.
     다크 = 바탕 투명 + 흰 ✕, 테두리 없음(261204-45 후속, 사용자 지시 '바깥 테두리를 없애' — 투명 테로 자리만 지켜 hover 때 크기가 그대로),

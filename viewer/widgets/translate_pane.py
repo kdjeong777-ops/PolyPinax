@@ -70,10 +70,10 @@ def hl_selections(edit, rows) -> list:
 
 
 def cur_line_color(w) -> QColor:
-    """261203-3(텍스트 창 SOT §11.6): 현재 줄 바탕 — 원문 칸·번역창이 같은 색. 밝은 테마는 강조색 옅게, 어두운 테마는 짙게."""
-    pal = w.palette()
-    hi = pal.highlight().color()
-    return hi.lighter(170) if pal.window().color().lightness() > 128 else hi.darker(160)
+    """261203-3(텍스트 창 SOT §11.6): 현재 줄 바탕 — 원문 칸·번역창이 같은 색.
+    261204-48(디자인 SOT §2.8.8): 본문 현재 줄과 같은 파랑 한 곳(`theme.CUR_LINE`) — 창 바탕이 밝으면 옅은 파랑, 어두우면 짙은 파랑."""
+    from viewer.theme import cur_line_qcolor
+    return cur_line_qcolor(w.palette().window().color().lightness() <= 128)
 GLOSSARY_TTL_S = 60.0          # 단어장 용어를 다시 읽는 간격(사용자가 단어장을 고친 뒤 늦어도 이만큼 뒤 반영)
 
 

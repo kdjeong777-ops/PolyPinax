@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-04 20:07+0900\n"
+"POT-Creation-Date: 2026-12-04 21:11+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -15804,6 +15804,14 @@ msgstr " items"
 #: viewer/widgets/settings_dialog.py
 msgid "캡처 리스트:"
 msgstr "Capture list:"
+
+#: viewer/widgets/settings_dialog.py
+msgid "그림만 보기"
+msgstr "Icons only"
+
+#: viewer/widgets/settings_dialog.py
+msgid "모음 탭 단추를 그림만으로 보입니다. 이름은 단추에 마우스를 올리면 보입니다."
+msgstr "Show the Quick Access tab buttons as icons only. Hover over a button to see its name."
 
 #: viewer/widgets/settings_dialog.py
 msgid "자동 (절전 모드이거나 넘김이 느릴 때)"

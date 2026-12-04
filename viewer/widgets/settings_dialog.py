@@ -1050,6 +1050,12 @@ class SettingsDialog(QDialog):
         grp = QGroupBox(tr("모음 메뉴 관리"))
         gl = QVBoxLayout(grp)
         gl.addWidget(self.ribbon_panel)
+        # 261204-46(디자인 SOT §2.9.4, 사용자 결정 '기본 켬'): 모음 줄 단추를 모두 그림만 — 그림 없는 명령은 글자, 그룹 표시는 그대로
+        self.chk_collection_icon_only = QCheckBox(tr("그림만 보기"))
+        self.chk_collection_icon_only.setToolTip(tr("모음 탭 단추를 그림만으로 보입니다. 이름은 단추에 마우스를 올리면 보입니다."))
+        self.chk_collection_icon_only.setChecked(bool(self._prefs.get("ribbon_collection_icon_only", True)))
+        self.chk_collection_icon_only.toggled.connect(self.mark_changed)
+        gl.addWidget(self.chk_collection_icon_only)
         layout.addWidget(grp)
 
     def _build_external(self, layout):
@@ -1509,6 +1515,8 @@ class SettingsDialog(QDialog):
             out["ribbon_collection"] = [] if ids == [str(x) for x in DEFAULT_COLLECTION] else ids   # 빈 값 = 기본값
         else:
             out["ribbon_collection"] = [str(x) for x in (self._prefs.get("ribbon_collection") or [])]
+        if getattr(self, "chk_collection_icon_only", None) is not None:      # 261204-46: 이 쪽을 안 만들었으면 옛 값 그대로
+            out["ribbon_collection_icon_only"] = self.chk_collection_icon_only.isChecked()
         if getattr(self, "sc_panel", None) is not None:
             out["shortcuts"] = self.sc_panel.result_shortcuts()
             out["capture_global"] = bool(self.sc_panel.result_capture_global())

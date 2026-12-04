@@ -261,6 +261,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # v1.6.23: 상단 토글 툴바만 prefs 로 관리 (기본 숨김).
             # 패널(검색결과/스크린샷) 가시성은 panels_visible 로 저장·복원, 기본 True.
             "show_panel_toolbar": True,   # 260606-25: 패널 툴바 기본 보이기
+            "ribbon_collection_icon_only": True,   # 261204-46(디자인 SOT §2.9.4): 모음 그림만 보기(기본 켬)
             "cross_file_nav": True,       # 260609-2/28: 페이지 경계에서 다음/이전 파일 이동(기본 켜짐)
             # 260914-1(입력 SOT §2.9·§2.10): 쪽 넘김 애니메이션(기본 켜짐) · 이동 방식(기본 한 쪽씩)
             "page_flip_anim": True,
@@ -1842,6 +1843,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         cmds.update(getattr(self, "_marks", {}) or {})   # 261031-17: 그룹 표시(mark.*)도 항목
         items = [None if cid == SEP else cmds[cid] for cid in self._collection_ids()
                  if cid == SEP or cid in cmds]           # 모르는 id(옛 이름)는 건너뛴다
+        # 261204-46(디자인 SOT §2.9.4, 사용자 결정 '기본 켬'): 모음 메뉴 관리 '그림만 보기' — 채우기 전에 줄에 단다
+        from viewer.widgets.ribbon import COLLECTION
+        row = self._ribbon.row(COLLECTION)
+        if row is not None:
+            row.icon_only_all = bool((getattr(self, "_prefs", {}) or {}).get("ribbon_collection_icon_only", True))
         self._ribbon.set_collection(items)
 
     def _ribbon_context_menu(self):
@@ -11727,6 +11733,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         sc_before = dict((self._prefs or {}).get("shortcuts") or {})
         cap_before = bool((self._prefs or {}).get("capture_global", False))
         col_before = list((self._prefs or {}).get("ribbon_collection") or [])
+        io_before = bool((self._prefs or {}).get("ribbon_collection_icon_only", True))   # 261204-46
         at_before = bool((self._prefs or {}).get("auto_tag_enabled", True))
         self._apply_prefs(new_prefs, only_changed=True)   # 261201-7(응답성 SOT §7.6 ③): 바뀐 값만 화면에
         self._photo_apply_view_kind()          # 261104-2(사진 보기 SOT 4.10): 바로 적용 — 재시작 없음
@@ -11736,7 +11743,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 self._refresh_global_capture_hotkey(notify=True)  # 260611-3(6): 전역 핫키 갱신+알림
             except Exception:
                 pass
-        if list(self._prefs.get("ribbon_collection") or []) != col_before:
+        if (list(self._prefs.get("ribbon_collection") or []) != col_before
+                or bool(self._prefs.get("ribbon_collection_icon_only", True)) != io_before):
             self._apply_collection()
         self._save_settings_now()
         self.status.showMessage(tr("설정 저장됨"), 3000)
@@ -11879,6 +11887,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 "show_panel_toolbar", old.get("show_panel_toolbar", True))),
             # 261024-1(디자인 SOT §2.9.4): '모음' 탭 내용 — 명령 id·'|'. 설정 창이 모르면 옛 값 보존(마스터 §8.2 허용목록)
             "ribbon_collection": [str(x) for x in (prefs.get("ribbon_collection", old.get("ribbon_collection")) or [])],
+            # 261204-46(디자인 SOT §2.9.4): 모음 '그림만 보기' — 없으면 켬(사용자 결정)
+            "ribbon_collection_icon_only": bool(prefs.get("ribbon_collection_icon_only",
+                                                          old.get("ribbon_collection_icon_only", True))),
             # 260609-2/28: 페이지 경계에서 다음/이전 파일로 이동 — 미설정이면 켜짐
             "cross_file_nav": (lambda v: True if v is None else bool(v))(
                 prefs.get("cross_file_nav", old.get("cross_file_nav"))),

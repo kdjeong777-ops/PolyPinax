@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-04 20:07+0900\n"
+"POT-Creation-Date: 2026-12-04 21:11+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -15384,6 +15384,14 @@ msgstr ""
 
 #: viewer/widgets/settings_dialog.py
 msgid "캡처 리스트:"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "그림만 보기"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "모음 탭 단추를 그림만으로 보입니다. 이름은 단추에 마우스를 올리면 보입니다."
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py

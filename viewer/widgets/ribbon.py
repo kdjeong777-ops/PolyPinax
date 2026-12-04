@@ -184,6 +184,7 @@ class RibbonRow(QToolBar):
         self.dark = False
         self.use_short = False           # 261031-13(§2.9.7): 이 줄에서는 액션의 `ribbonShort` 를 단추 글로(파일·도구 탭)
         self.collection = False          # 261204-43(§2.9.7): 모음 줄 — 액션의 `ribbonCollectionIconOnly` 면 그림만
+        self.icon_only_all = False       # 261204-46(§2.9.4): 모음 '그림만 보기' — 그림 있는 단추는 모두 그림만
         # 261201-5(디자인 SOT §2.9.3 '다시 재기', 응답성 SOT §6): 액션이 몰려 바뀔 때(모드 전환·키 게이팅이 수십 개를 켜고 끔)
         #   폭 재기(`_fit_spacers` — 모든 단추 sizeHint + 레이아웃 activate)를 바뀔 때마다 하지 않고 이벤트 한 번에 모은다
         self._fit_pending = False
@@ -231,7 +232,9 @@ class RibbonRow(QToolBar):
                                         % (8 + SPLIT_MENU_W, SPLIT_MENU_W))
                 # 261204-43(디자인 SOT §2.9.7, 사용자 결정 '모음은 그림만'): 파일 탭 새 창·폴더·파일·인쇄·종료는
                 #   파일 탭에서 그림 + 글자, 모음 줄에서는 그림만 — 글자를 붙이면 모음 기본 줄이 1920px 창도 넘친다
-                coll_icon = self.collection and a.property("ribbonCollectionIconOnly")
+                # 261204-46(§2.9.4): '그림만 보기' 면 그림 있는 단추 모두 — 그림 없는 명령은 글자로 남는다
+                coll_icon = self.collection and bool(a.property("ribbonCollectionIconOnly")
+                                                     or (self.icon_only_all and not a.icon().isNull()))
                 if a.property("ribbonIconText") and not coll_icon:
                     # 261204-8(디자인 SOT §4.5): 글자만인 줄(도구 탭)에서도 그림을 글자 왼쪽에 — OCR·단어장·책갈피
                     w.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)

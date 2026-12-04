@@ -17122,6 +17122,10 @@ msgid "줄은 지우거나 새로 만들 수 없습니다 — 내용을 비우�
 msgstr ""
 
 #: viewer/widgets/text_panel.py
+msgid "병렬 보기"
+msgstr ""
+
+#: viewer/widgets/text_panel.py
 msgid "자간"
 msgstr ""
 
@@ -17171,6 +17175,10 @@ msgid "지울 하이라이트를 먼저 고르세요."
 msgstr ""
 
 #: viewer/widgets/text_panel.py
+msgid "원문만 보기"
+msgstr ""
+
+#: viewer/widgets/text_panel.py
 msgid "먼저 [하이라이트] 로 글을 칠하세요."
 msgstr ""
 
@@ -17187,6 +17195,10 @@ msgstr ""
 #: viewer/widgets/text_panel.py
 #, python-brace-format
 msgid "늘린 자리의 글을 넣었습니다: {t}"
+msgstr ""
+
+#: viewer/widgets/text_panel.py
+msgid "번역문만 보기"
 msgstr ""
 
 #: viewer/widgets/text_panel.py

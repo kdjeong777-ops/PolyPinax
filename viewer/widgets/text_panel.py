@@ -1407,6 +1407,14 @@ class TextPanel(QWidget):
         """원문 칸·번역창 우클릭 — Qt 기본 메뉴 끝에 '하이라이트'(토글, Ctrl+Alt+H)·'하이라이트 지우기'(SOT §6.1)."""
         menu = view.createStandardContextMenu(pos)
         menu.addSeparator()
+        # 261204-33(SOT §11.5 '우클릭으로 바꾸기'): 보기 항목 하나 — 나란히면 이 칸만, 하나만 보면 나란히로
+        got = self._view_menu_item(view)
+        if got is not None:
+            label, key = got
+            va = menu.addAction(label)
+            va.setObjectName("textViewMode")
+            va.triggered.connect(lambda _=False, k=key: self._set_view_from_menu(k))
+            menu.addSeparator()
         a = menu.addAction(tr("하이라이트") + "\t" + self._hl_key_text())
         a.triggered.connect(lambda _=False: self.toggle_highlight())
         b = menu.addAction(tr("하이라이트 지우기"))
@@ -1415,6 +1423,23 @@ class TextPanel(QWidget):
         # Qt 표준 글 칸 메뉴와 같이 막지 않고 띄운다(popup) — exec 로 막으면 메뉴가 떠 있는 동안 이벤트 루프가 이 함수에 묶인다
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         menu.popup(view.viewport().mapToGlobal(pos))
+
+    def _view_menu_item(self, view):
+        """우클릭 보기 항목 — (글, 할 일) 또는 None([번역 ▾] 이 숨겨져 있을 때). 할 일: "off"(원문만)·"only"·"side"."""
+        if self.btn_tr.isHidden():
+            return None
+        if self._side_by_side():
+            if view is self.tr_pane.view:
+                return tr("번역문만 보기"), "only"
+            return tr("원문만 보기"), "off"
+        return tr("병렬 보기"), "side"
+
+    def _set_view_from_menu(self, key: str) -> None:
+        """본체·▾ 와 같은 길 — 원문만 = 끔(기억한 보기는 그대로), 번역만·나란히 = ▾ 에서 고른 것과 같다."""
+        if key == "off":
+            self.set_translate_enabled(False)
+        else:
+            self._pick_translate_mode(key)
 
     def _hl_key_text(self) -> str:
         """메뉴 오른쪽에 보일 하이라이트 키 — 앱이 단축키 창 값으로 준다(`set_hl_key`, 기본 Ctrl+Alt+H)."""

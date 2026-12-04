@@ -121,6 +121,7 @@ git add -A; git commit -m "fix: ..."; git push      # 소스 갱신(설정/스�
 | Ctrl+B / Ctrl+K / Ctrl+D | 책갈피 추가 / 하이퍼링크 / 즐겨찾기에 추가 |
 | Ctrl+Shift+X / Ctrl+Enter | 크롭 / 새 페이지 넣기 |
 | Ctrl+Alt+O | OCR 로 읽기 |
+| Ctrl+Alt+H | 하이라이트 (텍스트 창·본문에서 고른 글, 다시 누르면 지움) |
 | Ctrl+, | 환경설정 |
 | Alt+1 / Alt+2 | PDF 모드로 / 사진 모드로 (보기 종류 '혼용' 일 때만) |
 | Ctrl+F | 검색바 포커스 |

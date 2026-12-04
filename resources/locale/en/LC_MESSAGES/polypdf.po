@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-04 12:01+0900\n"
+"POT-Creation-Date: 2026-12-04 15:11+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -1176,17 +1176,13 @@ msgstr "Remove Default App Entries"
 msgid "이 앱이 이 사용자 계정에 쓴 기본 앱 후보(PDF·사진)를 지웁니다 — 휴대용 폴더를 지우기 전에"
 msgstr "Removes the default-app entries (PDF · photos) this app wrote for this user account — use before deleting a portable folder"
 
-#: viewer/app.py
-msgid "구성요소 설치 (녹화·OCR)"
-msgstr "Install Components (recording · OCR)"
-
 #: viewer/app.py viewer/update_controller.py viewer/widgets/voice_settings.py
 msgid "구성요소 설치"
 msgstr "Install Components"
 
 #: viewer/app.py
-msgid "구성요소 설치(녹화·OCR)"
-msgstr "Install Components (recording · OCR)"
+msgid "구성요소 설치(녹화·OCR·자연 음성·번역·수식 OCR)"
+msgstr "Install Components (recording · OCR · natural voice · translation · equation OCR)"
 
 #: viewer/app.py
 msgid "가상 프린터 설치·제거"
@@ -8095,10 +8091,10 @@ msgstr "Formula OCR model"
 #: viewer/update_controller.py
 msgid ""
 "설치본에는 다섯 구성요소가 모두 들어 있습니다. 빠졌거나 손상됐을 때, 휴대용 판을 업데이트해 없을 때 설치 폴더에 내려받습니다.\n"
-"(녹화=ffmpeg, OCR=Tesseract, 자연 음성=Supertonic 3 약 123MB, 번역=OPUS-MT 약 420MB, 수식 OCR=Pix2Text 약 160MB · 재시작 불필요)"
+"(녹화=ffmpeg, OCR=Tesseract, 자연 음성=Supertonic 3 약 123MB, 번역=OPUS-MT 약 420MB, 수식 OCR=Pix2Text 약 141MB · 재시작 불필요)"
 msgstr ""
 "The installer includes all five components. If one is missing or damaged, or missing after updating the portable version, download it into the install folder.\n"
-"(Recording=ffmpeg, OCR=Tesseract, natural voice=Supertonic 3 about 123MB, translation=OPUS-MT about 420MB, equation OCR=Pix2Text about 160MB · no restart needed)"
+"(Recording=ffmpeg, OCR=Tesseract, natural voice=Supertonic 3 about 123MB, translation=OPUS-MT about 420MB, equation OCR=Pix2Text about 141MB · no restart needed)"
 
 #: viewer/update_controller.py
 msgid ""
@@ -16594,8 +16590,8 @@ msgid "'{name}' 을 지우면 이 ID 로 다시 서명할 수 없습니다. 이�
 msgstr "If you delete '{name}', you can no longer sign with this ID. Documents already signed stay valid."
 
 #: viewer/widgets/sign_dialogs.py
-msgid "(찾은 공동인증서가 없습니다 — [폴더 고르기…] 로 signCert.der 가 있는 폴더를 고르세요)"
-msgstr "(No Korean certificates found — use [Choose Folder…] to pick the folder containing signCert.der)"
+msgid "(찾은 공동인증서가 없습니다 — [폴더 고르기] 로 signCert.der 가 있는 폴더를 고르세요)"
+msgstr "(No Korean certificates found — use [Choose Folder] to pick the folder containing signCert.der)"
 
 #: viewer/widgets/sign_dialogs.py
 #, python-brace-format
@@ -20808,3 +20804,5 @@ msgstr "Getting Started"
 #~ msgid "책갈피로"
 #~ msgstr "To bookmarks"
 
+#~ msgid "구성요소 설치 (녹화·OCR)"
+#~ msgstr "Install Components (recording · OCR)"

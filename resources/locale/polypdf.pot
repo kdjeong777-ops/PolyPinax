@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-04 12:01+0900\n"
+"POT-Creation-Date: 2026-12-04 15:11+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1161,16 +1161,12 @@ msgstr ""
 msgid "이 앱이 이 사용자 계정에 쓴 기본 앱 후보(PDF·사진)를 지웁니다 — 휴대용 폴더를 지우기 전에"
 msgstr ""
 
-#: viewer/app.py
-msgid "구성요소 설치 (녹화·OCR)"
-msgstr ""
-
 #: viewer/app.py viewer/update_controller.py viewer/widgets/voice_settings.py
 msgid "구성요소 설치"
 msgstr ""
 
 #: viewer/app.py
-msgid "구성요소 설치(녹화·OCR)"
+msgid "구성요소 설치(녹화·OCR·자연 음성·번역·수식 OCR)"
 msgstr ""
 
 #: viewer/app.py
@@ -7857,7 +7853,7 @@ msgstr ""
 #: viewer/update_controller.py
 msgid ""
 "설치본에는 다섯 구성요소가 모두 들어 있습니다. 빠졌거나 손상됐을 때, 휴대용 판을 업데이트해 없을 때 설치 폴더에 내려받습니다.\n"
-"(녹화=ffmpeg, OCR=Tesseract, 자연 음성=Supertonic 3 약 123MB, 번역=OPUS-MT 약 420MB, 수식 OCR=Pix2Text 약 160MB · 재시작 불필요)"
+"(녹화=ffmpeg, OCR=Tesseract, 자연 음성=Supertonic 3 약 123MB, 번역=OPUS-MT 약 420MB, 수식 OCR=Pix2Text 약 141MB · 재시작 불필요)"
 msgstr ""
 
 #: viewer/update_controller.py
@@ -16171,7 +16167,7 @@ msgid "'{name}' 을 지우면 이 ID 로 다시 서명할 수 없습니다. 이�
 msgstr ""
 
 #: viewer/widgets/sign_dialogs.py
-msgid "(찾은 공동인증서가 없습니다 — [폴더 고르기…] 로 signCert.der 가 있는 폴더를 고르세요)"
+msgid "(찾은 공동인증서가 없습니다 — [폴더 고르기] 로 signCert.der 가 있는 폴더를 고르세요)"
 msgstr ""
 
 #: viewer/widgets/sign_dialogs.py

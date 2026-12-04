@@ -1002,7 +1002,7 @@ _WHY = {"expired": tr_noop("만료"), "not_yet": tr_noop("유효 전"), "bad_usa
 
 
 class NpkiDialog(QDialog):
-    """공동인증서 고르기 — 찾은 목록 + [폴더 고르기…] + 인증서 비밀번호(보안 SOT §3.8)."""
+    """공동인증서 고르기 — 찾은 목록 + [폴더 고르기] + 인증서 비밀번호(보안 SOT §3.8)."""
 
     def __init__(self, parent=None, found=(), runner=None):
         super().__init__(parent)
@@ -1019,7 +1019,7 @@ class NpkiDialog(QDialog):
         for c in found:
             self._add(c)
         if not self._items:
-            self.lst.addItem(QListWidgetItem(tr("(찾은 공동인증서가 없습니다 — [폴더 고르기…] 로 signCert.der 가 있는 폴더를 고르세요)")))
+            self.lst.addItem(QListWidgetItem(tr("(찾은 공동인증서가 없습니다 — [폴더 고르기] 로 signCert.der 가 있는 폴더를 고르세요)")))
             self.lst.item(0).setFlags(Qt.ItemFlag.NoItemFlags)
         r = QHBoxLayout()
         b_dir = QPushButton(tr("폴더 고르기"))

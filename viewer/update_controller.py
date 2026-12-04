@@ -494,7 +494,7 @@ class UpdateMixin:
                 "voice": (tr("자연 음성 (한국어·영어)"), components.voice_installed, components.install_voice),
                 # 261202-1(텍스트 창 SOT §11): 오프라인 번역 모델 영↔한 약 420MB — 고정 SHA-256, 풀기까지 배경
                 "mt": (tr("번역 모델 (영어↔한국어)"), components.mt_installed, components.install_mt),
-                # 261202-3(단어학습 SOT §14.26): 수식 OCR 모델 약 150MB — 고정 SHA-256, 풀기까지 배경
+                # 261202-3(단어학습 SOT §14.26): 수식 OCR 모델 약 141MB(`math_ocr.MATH_BYTES`) — 고정 SHA-256, 풀기까지 배경
                 "math": (tr("수식 OCR 모델"), components.math_installed, components.install_math)}
 
     def _open_components_installer(self, *_a, parent=None):
@@ -522,7 +522,7 @@ class UpdateMixin:
         # 261109-3(릴리스 SOT §14.5 U16): 설치본·새 휴대용 zip 에는 다 들어 있다 — 이 창은 빠졌거나 손상됐을 때 다시 받는 길.
         # 261203-17: 휴대용 업데이트 zip 은 큰 모델(자연 음성·번역·수식)을 빼므로, 옛 휴대용에서 올라온 사용자도 여기서 받는다
         v.addWidget(QLabel(tr("설치본에는 다섯 구성요소가 모두 들어 있습니다. 빠졌거나 손상됐을 때, 휴대용 판을 업데이트해 없을 때 설치 폴더에 내려받습니다.\n"
-                           "(녹화=ffmpeg, OCR=Tesseract, 자연 음성=Supertonic 3 약 123MB, 번역=OPUS-MT 약 420MB, 수식 OCR=Pix2Text 약 160MB · 재시작 불필요)")))
+                           "(녹화=ffmpeg, OCR=Tesseract, 자연 음성=Supertonic 3 약 123MB, 번역=OPUS-MT 약 420MB, 수식 OCR=Pix2Text 약 141MB · 재시작 불필요)")))
         dlg._rows = {}
         for key, (title, _inst, _fn) in self._comp_specs().items():
             row = QHBoxLayout()

@@ -2248,8 +2248,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 # 261201-9(마스터 §14.10, 사용자 결정): 이 앱이 HKCU 에 쓴 기본 앱 후보를 지운다 — 휴대용 폴더를 지우기 전에
                 (tr("기본 앱 해제"), self._unregister_default_apps, "tools.default_apps_off", tr("기본 앱 해제"),
                  tr("이 앱이 이 사용자 계정에 쓴 기본 앱 후보(PDF·사진)를 지웁니다 — 휴대용 폴더를 지우기 전에")),
-                (tr("구성요소 설치 (녹화·OCR)"), self._open_components_installer, "tools.components", tr("구성요소 설치"),
-                 tr("구성요소 설치(녹화·OCR)")),
+                # 261204-25(디자인 SOT §2.9.1, 사용자 결정): 받는 것이 다섯이라 이름은 '구성요소 설치' — 다섯은 툴팁·창 안내 글에
+                (tr("구성요소 설치"), self._open_components_installer, "tools.components", tr("구성요소 설치"),
+                 tr("구성요소 설치(녹화·OCR·자연 음성·번역·수식 OCR)")),
                 (tr("가상 프린터 설치·제거"), self._open_vprinter_dialog, "tools.vprinter", tr("가상 프린터"),   # 가상 프린터 SOT §4.6
                  tr("가상 프린터(PolyPinax) 설치·제거"))):
             _a = QAction(_t, self)

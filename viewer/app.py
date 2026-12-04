@@ -1730,7 +1730,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 261128-10(디자인 SOT §4.8 ①): 탭 그림은 라인 파일·책·돋보기(종전 이모지 📄·📖·🔎) — 테마가 바뀌면 다시
         from viewer.widgets.icons import bind_theme_refresh, themed_icon
         bind_theme_refresh(self.search_tabs, lambda: [self.search_tabs.setTabIcon(i, themed_icon(n, dpr=2.0))
-                                                      for i, n in enumerate(("file", "book", "search"))])
+                                                      for i, n in enumerate(("file", "vocab", "search"))])   # 261204-51: 단어장 = 사전
 
         self.right_splitter = QSplitter(Qt.Orientation.Vertical)
         self.right_splitter.setHandleWidth(8)      # 261128-35(디자인 SOT §2.4): 2 → 8 — 점 3개가 스크린샷 단추 줄에 붙지 않게(260606-7 의 2)
@@ -2205,7 +2205,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._study_menu_install(_a_study, _a_online)
         _a_bm = _short(_act(tr("책갈피 자동 생성"), self.action_open_bookmarker, "tools.bookmarker", tr("책갈피 생성")), tr("책갈피"))
         # 261204-8(디자인 SOT §4.5 '도구 탭 OCR·단어장·책갈피'): 글자만인 도구 탭에서 이 셋만 그림을 글자 왼쪽에 — 그림은 `_set_fav_icons`
-        self._tools_icon_acts = ((_a_ocr, "ocr", True), (_a_study, "book", False), (_a_bm, "bookmark", False))
+        self._tools_icon_acts = ((_a_ocr, "ocr", True), (_a_study, "vocab", False), (_a_bm, "bookmark", False))
         for _a, _n, _c in self._tools_icon_acts:
             _a.setProperty("ribbonIconText", True)
         _sub(tr("태그"), (                               # 태그 SOT §8.2·§8.5(260829 P2) — 261031-16: 종전 '태그 자동 부여'
@@ -2311,7 +2311,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         #   탭 줄·모음 모두 같은 액션이라 같은 그림. 줄을 채우기 전에 `ribbonIconText` 를 단다 — 그림은 `_set_fav_icons`
         self._tab_icon_cmds = {
             "view.single": ("one_page", False), "view.split": ("two_page", False), "view.text": ("text", False),
-            "view.study": ("book", False), "view.search": ("search", False), "view.shot": ("camera_view", True),
+            "view.study": ("vocab", False), "view.search": ("search", False), "view.shot": ("camera_view", True),
             "view.law": ("scale", False), "view.kipo": ("patent", False), "view.kcsc": ("road", False),
             "view.present": ("present", False),
             "file.save": ("save", True), "file.save_as": ("save_as", True), "file.flatten": ("flatten", False),

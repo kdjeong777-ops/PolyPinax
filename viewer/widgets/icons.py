@@ -444,6 +444,23 @@ def _book(p, c):
     p.drawLine(QPointF(8.0, 4.2), QPointF(8.0, 13.8))
 
 
+def _vocab(p, c):
+    """단어장 — 사전: 덮은 책 + 책등 줄 + 오른쪽 색인 탭 셋 + 표지 줄 둘. 261204-51(디자인 SOT §4.5, 사용자 지시
+    '단어장 아이콘이 직관적이지 않아 다른 아이콘을 제안해', 고른 시안 '다 사전(색인 탭)') — 종전 단어장도 `book`(펼친 책, `사용법` 이 계속 씀)."""
+    _pen(p, c, 1.3)
+    p.drawRoundedRect(QRectF(1.6, 1.6, 10.4, 12.8), 1.0, 1.0)
+    p.drawLine(QPointF(3.8, 1.8), QPointF(3.8, 14.2))
+    p.save()                                      # 색인 탭 — 채운 작은 네모(테두리 선이면 작은 크기에서 셋이 한 막대로 붙는다)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(c)
+    for y in (2.4, 6.9, 11.4):
+        p.drawRect(QRectF(12.6, y, 2.0, 2.2))
+    p.restore()
+    _pen(p, c, 1.3)
+    p.drawLine(QPointF(5.8, 5.4), QPointF(10.0, 5.4))
+    p.drawLine(QPointF(5.8, 8.0), QPointF(10.0, 8.0))
+
+
 def _pin(p, c):
     """고정(📌) — 기운 압정(머리 + 몸 + 바늘)."""
     _pen(p, c)
@@ -697,7 +714,7 @@ _DRAW = {
     "fullscreen": _fullscreen, "monitor": _monitor, "timer": _timer, "pause": _pause,
     "play_line": _play_line, "restart": _restart, "volume": _volume, "volume_down": _volume_down,
     "volume_up": _volume_up, "mute": _mute, "eye": _eye, "two_page": _two_page, "present": _present,
-    "book": _book, "pin": _pin, "check": _check, "undo": _undo, "redo": _redo,
+    "book": _book, "vocab": _vocab, "pin": _pin, "check": _check, "undo": _undo, "redo": _redo,
     "scale": _scale, "road": _road, "link": _link,
     "check_box": _check_box,                     # 261128-13(편집 꾸밈 SOT §4.6.14): 꾸미기 체크 단추
     # 261204-36(디자인 SOT §4.5): 도구 탭 PDF 묶음

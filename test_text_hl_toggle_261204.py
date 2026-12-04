@@ -287,9 +287,17 @@ try:
     # ── G 번역창 = 줄 전체 ──
     i4 = row_of[4]
     pv = pane.view
+    # 병렬 부하에서는 번역이 아직 '…'(한 글자)라 1~3 글자를 고르면 다음 줄까지 걸쳐 두 줄이 칠해졌다 — 그러면 H 의
+    #   줄이 미리 칠해져 첫 Ctrl+Alt+H 가 '지움' 이 된다(261204 병렬 첫 회 실패). 남은 '…' 는 창의 받는 길로 채우고, 고름은 그 줄 안에서만.
+    from viewer.widgets.translate_pane import PENDING
+    for _i, _o in enumerate(list(getattr(pane, "_out", []))):
+        if _o == PENDING:
+            pane._on_row(pane._gen, _i, "translated row %d text" % _i)
+    pump(50)
     if pv.document().blockCount() > i4:
         blk = pv.document().findBlockByNumber(i4)
-        c = pv.textCursor(); c.setPosition(blk.position() + 1); c.setPosition(blk.position() + 3, c.MoveMode.KeepAnchor)
+        c = pv.textCursor(); c.setPosition(blk.position() + 1)
+        c.setPosition(blk.position() + max(1, min(3, blk.length() - 1)), c.MoveMode.KeepAnchor)
         pv.setTextCursor(c)
         tc = te.textCursor(); tc.clearSelection(); te.setTextCursor(tc)
         pv.setFocus(); pump(30)
@@ -336,17 +344,38 @@ try:
         while not mw.isActiveWindow() and time.perf_counter() - t0 < 10.0:
             pump(20)
         v.setFocus(); pump(20)
-        act.append((mw.isActiveWindow(), v.hasFocus(), bool(getattr(m, "_sel_text", ""))))
+        act.append((mw.isActiveWindow(), v.hasFocus(), bool(getattr(m, "_sel_text", "")),
+                    QApplication.activeWindow() is mw, QApplication.focusWidget() is v))
+        try:
+            pg = m.current_page(); got = mw._hl_view_for(pg, m)
+            act.append(("쪽", pg, [tuple(round(x) for x in r) for r in m.selection_line_rects()],
+                        [tuple(round(x) for x in r) for r in mw._hl_own_marks(*got)] if got else None))
+        except Exception as e:
+            act.append(("진단 예외", repr(e)))
         QTest.keyClick(v, Qt.Key.Key_H, Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier); pump(150)
 
+    def wait_for(cond, timeout=5.0):
+        """병렬 부하에서는 단축키 처리·띠 반영이 150ms 를 넘긴다(261204 병렬 첫 회 실패) — 결과가 나올 때까지 기다린다."""
+        t0 = time.perf_counter()
+        while not cond() and time.perf_counter() - t0 < timeout:
+            pump(50)
+        return cond()
+
+    _wrap(mw, "_main_sel_highlight"); _wrap(tp, "toggle_highlight")
+    _sc = (getattr(mw, "_sc_objs", {}) or {}).get("text_highlight")
+    if _sc and _sc[0] == "shortcut":
+        _sc[1].activated.connect(lambda: trace.append(("단축키", mw.statusBar().currentMessage()[:12])))
+    mw.statusBar().messageChanged.connect(lambda s: s and trace.append(("상태", s[:12])))
     drag_select(5)
     chk("Foxtrot" in getattr(m, "_sel_text", "") and "Echo" not in getattr(m, "_sel_text", ""),
         "H 준비 — 본문 끌기로 그 줄 낱말을 골랐다", repr(getattr(m, "_sel_text", "")))
     key_hl()
+    wait_for(lambda: len(bands_on(5)) == 1 and spans(i5) and not getattr(m, "_sel_text", ""))
     chk(len(bands_on(5)) == 1 and spans(i5), "H Ctrl+Alt+H 가 본문 고른 곳을 칠한다(텍스트 창에도)", str((bands_on(5), spans(i5), act, trace[-6:])))
     chk(not getattr(m, "_sel_text", ""), "H 칠한 뒤 블록 선택은 지운다")
     drag_select(5)
     key_hl()
+    wait_for(lambda: not bands_on(5) and not spans(i5))
     chk(not bands_on(5) and not spans(i5), "H 같은 곳을 다시 Ctrl+Alt+H → 지움", str((bands_on(5), spans(i5))))
 
     # ── I 스페이스바 손바닥 ──

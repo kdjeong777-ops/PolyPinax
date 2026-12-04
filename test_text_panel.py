@@ -81,7 +81,8 @@ try:
     chk("{cols}" in TABLE_OMIT_FMT and "{rows}" in TABLE_OMIT_FMT,
         "③ 표 생략 표시 형식이 있다", TABLE_OMIT_FMT)
     src_tx = inspect.getsource(tx)
-    chk('tables == "omit"' in src_tx, "③ 생략 옵션이 실제로 갈라진다")
+    # 261204-17: 텍스트 창은 "omit_all"(표·그림), 변환은 "omit" — 실제 갈림은 test_text_table_fig_261204 가 줄로 본다
+    chk('tables in ("omit", "omit_all")' in src_tx, "③ 생략 옵션이 실제로 갈라진다")
     chk("pdfplumber" in src_tx and "openai" not in src_tx.lower()
         and "anthropic" not in src_tx.lower(),
         "⑩ 표 인식은 좌표 기반(pdfplumber) — 유료 API 미사용")

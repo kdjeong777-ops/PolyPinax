@@ -40,6 +40,7 @@ PENDING = {
 }
 DATA = {
     "viewer/auto_tag.py", "viewer/toc_parse.py", "viewer/text_extract2.py", "viewer/indexer.py",
+    "viewer/text_regions.py",                    # 261204-17(텍스트 창 SOT §3.3.2): 본문 줄 '[그림]'·표/그림 제목 정규식 — text_extract2 의 '[표 n열 × m행]' 과 같은 데이터
     "viewer/kiwi_space.py",                      # 261009-16: 띄어쓰기 도우미 — 한글은 kiwi 에 넘기는 글(데이터)
     "viewer/i18n.py", "viewer/_vendor/",
     "viewer/photo_tags.py",                      # 261105-6(태그 SOT §5.7): 사진 태그 값(스크린샷·영수증 …)·판별 낱말 — auto_tag 형식 이름처럼 저장 데이터

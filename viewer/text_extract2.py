@@ -2059,6 +2059,23 @@ def _tables(pdf_path, page_index: int, *, cached_only: bool = False, plumber=Non
     return _real_tables(_tables_raw(pdf_path, page_index, cached_only=cached_only, plumber=plumber))
 
 
+def _regions(page, pdf_path, page_index: int, rows, tbl, want_figs: bool, cached_only: bool = False):
+    """(제목 붙은 표 사각형, 그림 사각형) — 텍스트 창 SOT §3.3.1·§3.3.2(261204-17). `_real_tables` 가 뺀 1열 표를 넘겨 준다
+    (캐시에 든 결과를 그대로 — 표 찾기를 다시 하지 않는다). 규칙은 `text_regions` 한 곳."""
+    from viewer import text_regions as _tr
+    raw = _tables_raw(pdf_path, page_index, cached_only=cached_only) if tbl is not None else []
+    one = [bb for bb, rr in (raw or []) if max((len(r or []) for r in rr), default=0) < TABLE_MIN_COLS]
+    return _tr.regions(page, rows, one, [bb for bb, _r in (tbl or [])], want_figs)
+
+
+def _omit_regions(page, pdf_path, page_index: int, rows, cached_only: bool = False):
+    """글자층 + OCR 을 합친 줄에서 그림 안 줄을 다시 뺀다(§3.3.2 — OCR 로 채운 그림 속 글)."""
+    from viewer import text_regions as _tr
+    tbl = _tables(pdf_path, page_index, cached_only=cached_only)
+    extra, figs = _regions(page, pdf_path, page_index, rows, tbl, True, cached_only)
+    return _tr.omit_figures(rows, figs) if figs else rows
+
+
 def _tables_raw(pdf_path, page_index: int, *, cached_only: bool = False, plumber=None):
     """[(bbox, rows)] — pdfplumber 로 찾은 표. 없거나 실패하면 빈 목록.
 
@@ -3251,7 +3268,10 @@ def _page_lines(doc, pdf_path, page_index: int, *, tables: str = "lines",
                 ocr_text: str = "", tables_cached_only: bool = False,
                 ocr_words=None, ocr_dpi: int = 0, join_lines: bool = True,
                 ocr_peer_words=None, edges_out=None, keep_figs: bool = False) -> list:
-    """쪽 하나의 줄 목록(SOT §3). `tables` = "lines"(기본) / "omit" / "off".
+    """쪽 하나의 줄 목록(SOT §3). `tables` = "lines"(기본) / "omit" / "omit_all" / "off".
+
+    `"omit_all"` — 텍스트 창 '표·그림 생략'(§3.3.1·§3.3.2, 261204-17): 제목 붙은 표(1열·가로줄만)도 표로 빼고, 그림 안 줄을 `[그림]` 한 줄로.
+    `"omit"` 은 형식 변환 길 — pdfplumber 칸으로 블록을 만드는 표만 뺀다(종전 그대로).
 
     `keep_figs` — 스캔 쪽 OCR 의 그림 안 낱말도 남긴다(보이지 않는 글자층 — 다른 프로그램의 검색, 텍스트 창 SOT §5.4).
 
@@ -3286,7 +3306,10 @@ def _page_lines(doc, pdf_path, page_index: int, *, tables: str = "lines",
             base = page_lines(doc, pdf_path, page_index, tables=tables,
                               tables_cached_only=tables_cached_only,
                               join_lines=join_lines, edges_out=edges_out)
-            return fix_toc_numbers(merge_layer_and_ocr(base, rows))
+            merged = merge_layer_and_ocr(base, rows)
+            if tables == "omit_all":    # 261204-17(§3.3.2): OCR 로 채운 그림 속 글도 합친 뒤에 뺀다
+                merged = _omit_regions(page, pdf_path, page_index, merged, tables_cached_only)
+            return fix_toc_numbers(merged)
     items = _line_items(page, edges_out)
     noise = last_noise_count()
 
@@ -3308,6 +3331,11 @@ def _page_lines(doc, pdf_path, page_index: int, *, tables: str = "lines",
         if _bx and rect is not None and tuple(rect) in _bx:
             rows_out[-1]["_box"] = _bx[tuple(rect)]     # 261204-16(SOT §3.6.18): 상자 경계를 넘어 잇지 않는다
 
+    figs = []
+    if tables in ("lines", "omit_all"):
+        # 261204-17(§3.3.1·§3.3.2): 제목 붙은 표(1열·가로줄만)는 텍스트 창 쪽에서만 — 변환(`omit`)은 칸이 없어 받지 않는다
+        extra, figs = _regions(page, pdf_path, page_index, rows_out, tbl, tables == "omit_all", tables_cached_only)
+        tbl = list(tbl) + [(bb, None) for bb in extra]
     if tbl:
         # 260908-7(SOT §3.3 개정): **우리가 이은 줄을 그대로 쓰고 표시만 한다.**
         #   종전에는 표 안의 본문 줄을 빼고 pdfplumber 가 뽑은 칸으로 갈아 끼웠는데,
@@ -3315,12 +3343,16 @@ def _page_lines(doc, pdf_path, page_index: int, *, tables: str = "lines",
         #   몰아 넣고 나머지를 None 으로 뽑아 **모래당량·50 이상 같은 칸이 사라졌다**.
         #   §3.6 의 줄 잇기가 이미 한 행을 왼쪽부터 한 줄로 만들어 주므로, 표 사각형은
         #   '여기가 표다' 를 표시하고 생략 옵션을 처리하는 데만 쓴다.
-        if tables == "omit":
+        if tables in ("omit", "omit_all"):
             keep = [r for r in rows_out
                     if not any(_inside(r["rect"], bb) for bb, _rows in tbl)]
             for bb, rows in tbl:
-                cols = max((len(r) for r in rows), default=0)
-                keep.append({"text": TABLE_OMIT_FMT.format(cols=cols, rows=len(rows)),
+                if rows is None:        # 제목 붙은 표 — 열·행은 우리가 이은 줄에서(§3.3.1)
+                    from viewer import text_regions as _tr
+                    cols, nrows = _tr.table_shape(rows_out, bb)
+                else:
+                    cols, nrows = max((len(r) for r in rows), default=0), len(rows)
+                keep.append({"text": TABLE_OMIT_FMT.format(cols=cols, rows=nrows),
                              "style": "body", "rect": bb, "kind": "table"})
             keep.sort(key=lambda r: ((r["rect"][1] if r["rect"] else 0),
                                      (r["rect"][0] if r["rect"] else 0)))
@@ -3329,7 +3361,10 @@ def _page_lines(doc, pdf_path, page_index: int, *, tables: str = "lines",
             for r in rows_out:
                 if any(_inside(r["rect"], bb) for bb, _rows in tbl):
                     r["kind"] = "table"
-    _NOISE["n"] = noise          # 표 처리가 `_line_items` 를 다시 부르지 않음을 명시
+    if figs:                     # 261204-17(§3.3.2): '표·그림 생략' — 그림 안 줄을 `[그림]` 한 줄로
+        from viewer import text_regions as _tr
+        rows_out = _tr.omit_figures(rows_out, figs)
+    _NOISE["n"] = noise         # 표 처리가 `_line_items` 를 다시 부르지 않음을 명시
     if join_lines:               # 260910(SOT §3.7): 종이 때문에 끊긴 문장을 잇는다
         rows_out = join_hyphens(join_columns(join_sentences(rows_out)))   # 261101-1(SOT §3.7.4): 남은 분철도 · 261108-31(§3.7.16): 단 넘김
     for r in rows_out:

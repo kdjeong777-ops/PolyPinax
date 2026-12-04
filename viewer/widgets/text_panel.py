@@ -260,8 +260,10 @@ class TextPanel(QWidget):
         self.sp_ls.setDecimals(1); self.sp_ls.setSuffix(tr(" 배"))
         self.sp_ls.valueChanged.connect(lambda x: self._set_style("line_spacing", float(x)))
         bar2.addWidget(_pair(tr("줄간격"), self.sp_ls))
-        self.cb_omit = QCheckBox(tr("표 생략"))
-        self.cb_omit.setToolTip(tr("표 안 내용을 '[표 n열 × m행]' 한 줄로 줄입니다"))
+        self.cb_omit = QCheckBox(tr("표·그림 생략"))     # 261204-17(SOT §3.3.2): 그림도 뺀다
+        self.cb_omit.setToolTip(tr("표 안 내용을 '[표 n열 × m행]' 한 줄로, 그림 안 글을 '[그림]' 한 줄로 줄입니다. "
+                                   "그림 제목 줄은 남깁니다."))
+        self.cb_omit.setChecked(True)   # 261204-10(SOT §3.3): 처음부터 켬 — 연결 전에 켜 reload 를 부르지 않는다
         self.cb_omit.toggled.connect(lambda _: self.reload())
         bar2.addWidget(self.cb_omit)
         # 260910(SOT §3.7, 사용자 요청): 끊긴 문장을 이어서 보여 준다.
@@ -1006,6 +1008,10 @@ class TextPanel(QWidget):
 
     def omit_tables(self) -> bool:
         return self.cb_omit.isChecked()
+
+    def tables_mode(self) -> str:
+        """`page_lines` 의 `tables` — '표·그림 생략' 이면 "omit_all"(제목 붙은 표·그림까지, SOT §3.3.1·§3.3.2), 아니면 "lines"."""
+        return "omit_all" if self.cb_omit.isChecked() else "lines"
 
     def join_lines(self) -> bool:
         """260910(SOT §3.7): 종이 때문에 끊긴 문장을 이어서 보여 줄지."""

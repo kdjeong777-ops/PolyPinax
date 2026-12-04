@@ -17412,12 +17412,12 @@ msgid " 배"
 msgstr " ×"
 
 #: viewer/widgets/text_panel.py
-msgid "표 생략"
-msgstr "Skip tables"
+msgid "표·그림 생략"
+msgstr "Skip tables & figures"
 
 #: viewer/widgets/text_panel.py
-msgid "표 안 내용을 '[표 n열 × m행]' 한 줄로 줄입니다"
-msgstr "Collapse table contents into one line: '[table n cols × m rows]'"
+msgid "표 안 내용을 '[표 n열 × m행]' 한 줄로, 그림 안 글을 '[그림]' 한 줄로 줄입니다. 그림 제목 줄은 남깁니다."
+msgstr "Collapse table contents into one line, '[table n cols × m rows]', and text inside figures into '[figure]'. Figure captions are kept."
 
 #: viewer/widgets/text_panel.py
 msgid "문장 잇기"

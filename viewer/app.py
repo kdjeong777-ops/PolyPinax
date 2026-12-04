@@ -4206,7 +4206,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             from viewer import text_extract2 as _tx
             peers = _tx._peer_words(lambda k: self._view_ocr_words(cur, k), page, mv._doc.page_count)
         w = TextPageWorker(cur, page,
-                           tables=("omit" if tp.omit_tables() else "lines"),
+                           tables=tp.tables_mode(),      # 261204-17(텍스트 창 SOT §3.3.2): '표·그림 생략'
                            ocr_text=ocr_text, token=tok, cached_only=busy_idx,
                            ocr_words=ow or None, ocr_dpi=odpi, ocr_peer_words=peers or None,
                            join_lines=tp.join_lines())

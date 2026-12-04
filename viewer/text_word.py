@@ -85,7 +85,7 @@ def collect_page_rows(pdf_path, doc_fitz, pages, *, omit_tables: bool = False, f
         # 261101-1(텍스트 창 SOT §3.5.2): 옆 쪽 낱말로 머리말·꼬리말을 거른다 — 창과 같게(종전에는 빠져 있었다)
         peers = tx._peer_words(words_lookup, pg, doc_fitz.page_count) if (ws and words_lookup) else None
         rows = tx.page_lines(doc_fitz, pdf_path, pg,
-                             tables=("omit" if omit_tables else "lines"),
+                             tables=("omit_all" if omit_tables else "lines"),   # 261204-17(텍스트 창 SOT §3.3.2): 창의 '표·그림 생략' 과 같게
                              ocr_text=ocr, ocr_words=ws or None, ocr_dpi=int(wdpi or 0),
                              ocr_peer_words=peers or None)
         # 260913-4(텍스트 창 SOT §5.1.3): 줄 번호가 아니라 **자리로** 얹는다(합친 줄 포함).

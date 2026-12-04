@@ -775,10 +775,10 @@ def cover(regions, w: float, h: float) -> list:
         y = max(y, g["y1"])
     if y < h - 0.5:
         out.append({"y0": y, "y1": float(h), "cols": [[0.0, float(w)]]})
-    # 이웃한 1단 구역은 하나로
+    # 이웃한 1단 구역은 하나로 — 머리 상자(`head`, 테두리 숨긴 1칸 표 — §1.5, 261204-21)는 따로 둔다
     merged = []
     for g in out:
-        if merged and not multi(g) and not multi(merged[-1]):
+        if merged and not multi(g) and not multi(merged[-1]) and not g.get("head") and not merged[-1].get("head"):
             merged[-1] = dict(merged[-1], y1=g["y1"])
         else:
             merged.append(g)
@@ -793,7 +793,10 @@ def word_regions(ps, pg) -> list:
     page = ps.doc.load_page(int(pg))
     out = []
     for g in cover(regs, page.rect.width, page.rect.height):
+        head = bool(g.get("head"))
         g = {"y0": float(g["y0"]), "y1": float(g["y1"]), "cols": [[float(a), float(b)] for a, b in g["cols"]]}
+        if head:                                  # 머리 상자 — Word 에 테두리 숨긴 1칸 표(§1.5, 고침 11)
+            g["head"] = True
         if multi(g):
             g["sep"] = any(col_lines(page, g))
         out.append(g)

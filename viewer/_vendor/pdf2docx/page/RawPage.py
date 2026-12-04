@@ -283,7 +283,8 @@ class RawPage(BasePage, ABC):
             cols = g.get('cols') or []
             x0, y0, x1, y1 = els.bbox
             if len(cols) < 2:
-                if sections and sections[-1].num_cols == 1:          # 이웃한 1단은 하나로(원본 판정과 같이)
+                head = bool(g.get('head'))      # POLYPDF 고침 11: 머리 상자 — 테두리 숨긴 1칸 표, 이웃 1단과 합치지 않는다
+                if not head and sections and sections[-1].num_cols == 1 and not sections[-1].box:   # 이웃한 1단은 하나로(원본 판정과 같이)
                     column = sections[-1][0]
                     column.union_bbox(els)
                     column.add_elements(els)
@@ -291,6 +292,7 @@ class RawPage(BasePage, ABC):
                 column = Column().update_bbox((X0, y0, X1, y1))
                 column.add_elements(els)
                 section = Section(space=0, columns=[column])
+                section.box = head
             else:
                 cuts = [X0] + [(a[1] + b[0]) / 2.0 for a, b in zip(cols, cols[1:])] + [X1]
                 columns = []

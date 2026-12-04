@@ -69,23 +69,37 @@ def _region_cols(g) -> list:
 def clean_regions(got) -> list:
     """받은 판정(`layout_out` dict 또는 구역 목록)을 변환 구역 `[{"y0","y1","cols":[[x0,x1],…]}]` 으로 — 위→아래, 다단 구역만,
     y 가 겹치는 다단 구역(단 가운데 전폭 줄로 쪼개진 것)은 합친다. **다단 구역이 하나도 없으면 `[]`**
-    (1단뿐인 쪽은 종전과 똑같이 쓴다 — 형식 변환 SOT §1.5)."""
+    (1단뿐인 쪽은 종전과 똑같이 쓴다 — 형식 변환 SOT §1.5).
+    머리 상자(`"head": True` — 2단 쪽 맨 위의 테두리 숨긴 전폭 1칸 표, 261204-21)는 1단이어도 `{"y0","y1","cols":[[x0,x1]],"head":True}`
+    로 남기고 다른 구역과 합치지 않는다 — 다단 구역이 없으면 함께 버린다."""
     if isinstance(got, dict):
         got = got.get("regions") or ()
     out = []
     for g in got or ():
         try:
-            cols = _region_cols(g)
+            head = bool(g.get("head"))
+            cols = _region_cols(g) if not head else \
+                [[float(a), float(b)] for a, b in (g.get("cols_x") or g.get("cols") or ())][:1]
             y0, y1 = float(g["y0"]), float(g["y1"])
         except (TypeError, ValueError, KeyError, IndexError, AttributeError):
             continue
-        if y1 > y0 and len(cols) >= 2:
+        if y1 > y0 and head and cols:
+            out.append({"y0": y0, "y1": y1, "cols": cols, "head": True})
+        elif y1 > y0 and len(cols) >= 2:
             out.append({"y0": y0, "y1": y1, "cols": cols})
+    if not any(len(g["cols"]) >= 2 for g in out):
+        return []
     out.sort(key=lambda g: g["y0"])
     merged = []
     for g in out:
         m = merged[-1] if merged else None
-        if m and g["y0"] < m["y1"] and len(g["cols"]) == len(m["cols"]):
+        if m and (g.get("head") or m.get("head")):
+            if g["y0"] < m["y1"]:                          # 머리 상자와 겹친 구역 — 겹친 만큼 뒤 구역을 줄인다
+                g = dict(g, y0=m["y1"])
+                if g["y1"] <= g["y0"]:
+                    continue
+            merged.append(g)
+        elif m and g["y0"] < m["y1"] and len(g["cols"]) == len(m["cols"]):
             m["y1"] = max(m["y1"], g["y1"])
             m["cols"] = [[min(a[0], b[0]), max(a[1], b[1])] for a, b in zip(m["cols"], g["cols"])]
         elif m and g["y0"] < m["y1"]:

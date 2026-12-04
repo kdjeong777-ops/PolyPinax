@@ -493,6 +493,8 @@ def _flows(line_blocks, regs) -> list:
         return [(-1, None, [line_blocks])]
     out = []
     for si, g in enumerate(regs):
+        if g.get("head"):                         # 머리 상자 — 흐름이 아니라 테두리 숨긴 1칸 표로(`_head_box`, §1.5)
+            continue
         n = max(1, len(g.get("cols") or []))
         cols = [[b for b in line_blocks if b.get("sect") == si and (b.get("col") or 0) == ci] for ci in range(n)]
         if any(cols):
@@ -501,6 +503,41 @@ def _flows(line_blocks, regs) -> list:
     if rest:
         out.append((-1, None, [rest]))
     return out
+
+
+def _no_border_fill(doc) -> str:
+    """선이 모두 `NONE` 인 테두리·채우기 id — 머리 상자(테두리 숨긴 1칸 표, §1.5)."""
+    styles = getattr(doc, "styles", None)
+    fn = getattr(styles, "ensure_border_fill", None) or doc.parts.ensure_border_fill
+    return str(fn(active_borders=[]))
+
+
+def _head_box(doc, st, anchor, anchor_run, lines, joins, eqs, x0, x1, bf) -> None:
+    """머리 상자(§1.5, 261204-21) — 원본의 테두리 숨긴 전폭 1칸 표: 테두리 없는 1×1 표(칸 여백 0, 너비 = 글 영역 폭)를
+    원본 자리에 띄우고(다른 표와 같이 쪽 기준·글 앞) 칸 안에 그 줄들을 본문 흐름과 같은 길로(위 간격·왼쪽 여백은 칸 기준)."""
+    y0 = min(b["rect"][1] for b in lines) - 1.0
+    y1 = max(b["rect"][3] for b in lines) + 1.0
+    t = anchor.add_table(1, 1, width=_u(x1 - x0), height=_u(y1 - y0), border_fill_id_ref=bf, char_pr_id_ref=anchor_run)
+    cell = t.cell(0, 0)
+    try:
+        cell.set_margins(left=0, right=0, top=0, bottom=0)
+    except Exception:
+        pass
+    first = cell.paragraphs[0].element if cell.paragraphs else None
+    added = []
+
+    def _add(text, pid, cid):
+        p = cell.add_paragraph(text, para_pr_id_ref=pid, char_pr_id_ref=cid)
+        added.append(p)
+        return p
+    _write_flow(doc, None, st, lines, joins, eqs, y0, 1e9, x0, x1, _add)
+    if added and first is not None and first.getparent() is not None:      # 칸의 빈 첫 문단
+        first.getparent().remove(first)
+    _float(t.element, x0, y0)
+    try:
+        t.mark_dirty()
+    except Exception:
+        pass
 
 
 def _col_def(doc, sec, para, spans, lines) -> None:
@@ -600,6 +637,7 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
     anchor_para = st.para(0, 0)
     anchor_run = st.run(ANCHOR_PT, 0, False, True)
     bg_all, bg_cache = layout.backgrounds(ps, pages), {}      # 배경 그림(§1.6) — 쪽마다, 본문 그림에서는 빠진다
+    no_border = None                                  # 머리 상자 표의 테두리 없음 id(§1.5) — 처음 쓸 때 만든다
     for i, pg in enumerate(pages):
         tick(i, len(pages), page_step(ps, pages, i))
         page = ps.doc.load_page(int(pg))
@@ -695,6 +733,12 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
                 _float(t.element, x0, y0)
         line_blocks = [b for b in blocks if b["kind"] == "line"]
         joins = layout.join_groups(ps, pg, line_blocks) if join else []
+        for si, g in enumerate(regs):             # 머리 상자(§1.5) — 테두리 숨긴 1칸 표
+            box = [b for b in line_blocks if g.get("head") and b.get("sect") == si and b.get("rect")]
+            if box:
+                if no_border is None:
+                    no_border = _no_border_fill(doc)
+                _head_box(doc, st, head, anchor_run, box, joins, eqs, left, w - right, no_border)
         # 261203-2(§1.5): 다단 구역은 단마다 따로 — 구역 차례, 구역 안은 왼쪽 단 끝까지 → 다음 단. 구역이 없으면 쪽 하나(종전과 같다)
         flows = _flows(line_blocks, regs)
         multi_on = started = False

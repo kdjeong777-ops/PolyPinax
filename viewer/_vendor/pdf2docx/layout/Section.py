@@ -39,6 +39,7 @@ class Section(BaseCollection):
         self.space = space
         self.before_space = 0.0
         self.sep = False        # POLYPDF 고침 10: 단 구분선(w:sep — 형식 변환 SOT §1.5)
+        self.box = False        # POLYPDF 고침 11: 머리 상자 — 테두리 숨긴 1칸 표로 쓴다(형식 변환 SOT §1.5)
         super().__init__(columns, parent)
     
 
@@ -53,6 +54,7 @@ class Section(BaseCollection):
             'num_cols'   : self.num_cols,
             'space'  : self.space,
             'before_space'  : self.before_space,
+            'box'    : self.box,
             'columns': super().store()
         }
     
@@ -62,6 +64,7 @@ class Section(BaseCollection):
         # bbox is maintained automatically based on columns
         self.space = raw.get('space', 0)   # space between adjacent columns
         self.before_space = raw.get('before_space', 0)   # space between adjacent columns
+        self.box = bool(raw.get('box', False))
 
         # get each column
         for raw_col in raw.get('columns', []):
@@ -91,6 +94,10 @@ class Section(BaseCollection):
             from docx.oxml.ns import qn
             section._sectPr.xpath('./w:cols')[0].set(qn('w:sep'), '1')
 
+        if self.box and len(self) == 1:                # POLYPDF 고침 11
+            self._make_box(doc, width_list[0])
+            return
+
         # add create each column
         for column in self:
             # column break to start new column
@@ -99,3 +106,56 @@ class Section(BaseCollection):
 
             # make doc
             column.make_docx(doc)
+
+
+    def _make_box(self, doc, width):
+        '''POLYPDF 고침 11 — 머리 상자(형식 변환 SOT §1.5): 테두리 숨긴 1×1 표(테두리 모두 nil, 칸 여백 0, 너비 = 단 너비)
+        칸 안에 그 단의 블록을 쓰고, 표 뒤에 작은 문단 하나(다음 구역 위 간격을 다는 doc.paragraphs[-2] 가 본문 문단이게).'''
+        from docx.oxml import OxmlElement
+        from docx.oxml.ns import qn
+        from docx.shared import Pt
+        from ..common.docx import reset_paragraph_format, delete_paragraph
+        from ..common import constants
+        table = doc.add_table(rows=1, cols=1)
+        table.autofit = False
+        tblPr = table._tbl.tblPr
+        def put(parent, tag, **attrs):
+            for old in parent.findall(qn(tag)):
+                parent.remove(old)
+            el = OxmlElement(tag)
+            for k, v in attrs.items():
+                el.set(qn(k), str(v))
+            parent.append(el)
+            return el
+        tw = int(round(width * 20))
+        put(tblPr, 'w:tblW', **{'w:w': tw, 'w:type': 'dxa'})
+        put(tblPr, 'w:tblInd', **{'w:w': 0, 'w:type': 'dxa'})
+        borders = put(tblPr, 'w:tblBorders')
+        for side in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'):
+            b = OxmlElement('w:' + side)
+            b.set(qn('w:val'), 'nil')
+            borders.append(b)
+        put(tblPr, 'w:tblLayout', **{'w:type': 'fixed'})
+        mar = put(tblPr, 'w:tblCellMar')
+        for side in ('top', 'left', 'bottom', 'right'):
+            m = OxmlElement('w:' + side)
+            m.set(qn('w:w'), '0')
+            m.set(qn('w:type'), 'dxa')
+            mar.append(m)
+        # tblPr 자식 차례는 스키마대로(어긋나면 Word 가 '읽을 수 없는 내용'으로 본다)
+        order = ['tblStyle', 'tblpPr', 'tblOverlap', 'bidiVisual', 'tblStyleRowBandSize', 'tblStyleColBandSize', 'tblW', 'jc',
+                 'tblCellSpacing', 'tblInd', 'tblBorders', 'shd', 'tblLayout', 'tblCellMar', 'tblLook', 'tblCaption', 'tblDescription']
+        kids = list(tblPr)
+        for k in kids:
+            tblPr.remove(k)
+        kids.sort(key=lambda e: order.index(e.tag.split('}')[1]) if e.tag.split('}')[1] in order else len(order))
+        for k in kids:
+            tblPr.append(k)
+        cell = table.cell(0, 0)
+        cell.width = Pt(width)
+        first = cell.paragraphs[0]
+        self[0].make_docx(cell)
+        if len(cell.paragraphs) > 1:
+            delete_paragraph(first)
+        p = doc.add_paragraph()
+        reset_paragraph_format(p, Pt(constants.MIN_LINE_SPACING))

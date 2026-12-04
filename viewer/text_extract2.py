@@ -2245,6 +2245,7 @@ def close_cache() -> None:
         _PLUMB["pdf"] = None
         _PLUMB["key"] = None
         _TCACHE.clear()
+        _RGCACHE.clear()
     if pdf is None:
         return
     if _PLUMB_USE.acquire(blocking=False):
@@ -2285,11 +2286,142 @@ def _real_tables(found) -> list:
     """열이 `TABLE_MIN_COLS` 보다 적은(표 구조가 1열인) '표' 를 뺀다 — 2단 논문의 단 하나·테두리 친 문단이 1열 표로 잡혀
     본문이 표 칸에 들어갔다(표본 시험). 캐시(`_TCACHE`·`page_tables`)에 든 옛 결과에도 같이 건다.
     **글이 든 열** 로 세지 않는다 — 왼쪽 칸이 그림(지도)이고 오른쪽 칸만 글인 2열 표가 빠져 그 글이 그림으로 들어갔다(같은 표본 시험)."""
-    return [(bbox, rows) for bbox, rows in (found or []) if max((len(r or []) for r in rows), default=0) >= TABLE_MIN_COLS]
+    return [(bbox, rows) for bbox, rows in (found or [])
+            if max((len(r or []) for r in rows), default=0) >= TABLE_MIN_COLS and _text_cells(rows) >= TABLE_MIN_TEXT_CELLS]
+
+
+TABLE_MIN_TEXT_CELLS = 2    # 글이 든 칸이 이보다 적으면 표가 아니다(SOT §3.0 규칙 11, 261204-49 — 막대그래프의 막대 쌍이 빈 2×2 표로 잡혔다)
+
+
+def _text_cells(rows) -> int:
+    return sum(1 for r in (rows or []) for c in (r or []) if c is not None and str(c).strip())
 
 
 def _tables(pdf_path, page_index: int, *, cached_only: bool = False, plumber=None):
-    return _real_tables(_tables_raw(pdf_path, page_index, cached_only=cached_only, plumber=plumber))
+    return _regrid_tables(pdf_path, page_index,
+                          _real_tables(_tables_raw(pdf_path, page_index, cached_only=cached_only, plumber=plumber)))
+
+
+REGRID_MIN_LINES = 3    # 한 행의 글 든 칸이 모두 이 줄 수 이상으로 같으면 행 선 없는 표(SOT §3.0 규칙 12, 261204-50)
+REGRID_GAP = 0.8        # 낱말 사이가 글자 높이의 이 배 안이면 한 칸 글 덩어리
+_RGCACHE: dict = {}
+
+
+def _rowless(rows) -> bool:
+    """행 선 없는 표 — 한 행의 글 든 칸(둘 이상)이 모두 같은 줄 수(`REGRID_MIN_LINES` 이상)를 가진다."""
+    for r in rows or []:
+        ks = [len(str(c).strip().split("\n")) for c in (r or []) if c is not None and str(c).strip()]
+        if len(ks) >= 2 and len(set(ks)) == 1 and ks[0] >= REGRID_MIN_LINES:
+            return True
+    return False
+
+
+def _regrid_tables(pdf_path, page_index: int, found) -> list:
+    """행 선 없는 표를 그 사각형 안 낱말 자리로 다시 세운다(SOT §3.0 규칙 12, 261204-50). 나머지 표는 그대로.
+    읽을 때 하므로 캐시(`page_tables`)에 든 옛 결과에도 걸린다. 못 하면(문서를 못 엶·조건 안 맞음) pdfplumber 결과 그대로."""
+    if not found or not any(_rowless(rows) for _bb, rows in found):
+        return found
+    size, mtime = _stat(pdf_path)
+    key = (str(pdf_path), size, mtime, int(page_index))
+    hit = _RGCACHE.get(key)
+    if hit is not None:
+        return hit
+    out = list(found)
+    try:
+        import fitz
+        d = fitz.open(str(pdf_path))
+        try:
+            pg = d.load_page(int(page_index)) if not d.needs_pass else None
+            if pg is not None:
+                for i, (bb, rows) in enumerate(found):
+                    if not _rowless(rows):
+                        continue
+                    grid = _regrid(pg, bb)
+                    if _regrid_ok(rows, grid):
+                        out[i] = (bb, grid)
+        finally:
+            d.close()
+    except Exception:
+        return found
+    if len(_RGCACHE) > _TCACHE_MAX:
+        _RGCACHE.clear()
+    _RGCACHE[key] = out
+    return out
+
+
+def _regrid_ok(rows, grid) -> bool:
+    """다시 세운 표를 쓸지 — 행이 더 많고, 열이 줄지 않고, 글자가 빠지지 않았을 때만."""
+    if not grid:
+        return False
+    chars = lambda rr: sum(len("".join(str(c or "").split())) for r in rr for c in (r or []))
+    return (len(grid) > len(rows) and max(len(r) for r in grid) >= max((len(r or []) for r in rows), default=0)
+            and chars(grid) >= 0.9 * chars(rows))
+
+
+def _regrid(page, bb):
+    """사각형 안 낱말 → 행 × 열 글(§3.0 규칙 12). 행: 높이가 겹치는 낱말(작은 위첨자는 가까운 행에).
+    열: 머리줄(첫 행)을 뺀 행들의 글 덩어리가 덮지 않는 틈으로 가른다. 칸 넣기는 글 덩어리 단위 —
+    한 열에만 걸치는 덩어리는 가운데가 가장 가까운 열에 통째로('Air Voids'), 여러 열에 걸치면 낱말마다."""
+    import fitz, statistics
+    ws = [w for w in page.get_text("words", clip=fitz.Rect(*bb)) if str(w[4]).strip()]
+    if not ws:
+        return None
+    mh = statistics.median(w[3] - w[1] for w in ws)
+    main = sorted((w for w in ws if w[3] - w[1] >= 0.7 * mh), key=lambda w: ((w[1] + w[3]) / 2, w[0]))
+    bands = []                              # [y0, y1, 낱말]
+    for w in main:
+        if bands and w[1] < bands[-1][1] - 0.5 * (w[3] - w[1]):
+            b = bands[-1]
+            b[0], b[1] = min(b[0], w[1]), max(b[1], w[3])
+            b[2].append(w)
+        else:
+            bands.append([w[1], w[3], [w]])
+    if not bands:
+        return None
+    for w in ws:
+        if w[3] - w[1] < 0.7 * mh:          # 위첨자·아래첨자 — 가까운 행에
+            cy = (w[1] + w[3]) / 2
+            min(bands, key=lambda b: 0 if b[0] - 1 <= cy <= b[1] + 1 else min(abs(cy - b[0]), abs(cy - b[1])))[2].append(w)
+    gap = REGRID_GAP * mh
+    iv = []
+    for b in (bands[1:] if len(bands) > 2 else bands):
+        cur = None
+        for w in sorted(b[2], key=lambda w: w[0]):
+            if cur and w[0] - cur[1] <= gap:
+                cur[1] = max(cur[1], w[2])
+            else:
+                cur = [w[0], w[2]]
+                iv.append(cur)
+    cols = []
+    for a, z in sorted(iv):
+        if cols and a <= cols[-1][1] + 0.5:
+            cols[-1][1] = max(cols[-1][1], z)
+        else:
+            cols.append([a, z])
+    if len(cols) < 2:
+        return None
+
+    def col_of(x0, x1):                     # 가운데가 든 열, 없으면 가장 가까운 열
+        cx = (x0 + x1) / 2
+        return min(range(len(cols)), key=lambda k: max(cols[k][0] - cx, cx - cols[k][1], 0))
+    grid = []
+    for b in bands:
+        cells = [[] for _ in cols]
+        ph = []                             # 낱말 덩어리(틈 ≤ gap) — 한 열에만 걸치면 통째로 한 칸('Air Voids')
+        for w in sorted(b[2], key=lambda w: w[0]):
+            if ph and w[0] - ph[-1][-1][2] <= gap:
+                ph[-1].append(w)
+            else:
+                ph.append([w])
+        for p in ph:
+            x0, x1 = p[0][0], max(w[2] for w in p)
+            if sum(1 for a, z in cols if x0 < z and x1 > a) <= 1:
+                cells[col_of(x0, x1)].extend(str(w[4]) for w in p)
+            else:
+                for w in p:
+                    cells[col_of(w[0], w[2])].append(str(w[4]))
+        grid.append([" ".join(c) for c in cells])
+    return grid
 
 
 def _regions(page, pdf_path, page_index: int, rows, tbl, want_figs: bool, cached_only: bool = False):

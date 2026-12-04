@@ -217,6 +217,13 @@ try:
     drag(k, a2, b2); press_hl()
     click_at(k, a2 + 3)                                  # 커서가 칠한 줄 = 현재 줄
     tp.set_translate_enabled(True); pump(1500)
+    # 번역 모델(설치 폴더 mt/, 저장소 밖)이 없는 기계에서도 같게 — 아직 '…' 인 줄은 창의 받는 길(_on_row)로 채운다
+    from viewer.widgets.translate_pane import PENDING
+    trp = tp.tr_pane
+    for i, o in enumerate(list(getattr(trp, "_out", []))):
+        if o == PENDING:
+            trp._on_row(trp._gen, i, "translated row %d text" % i)
+    pump(100)
     for mode in ("light", "dark"):
         theme.apply_app(mode); pump(150)
         click_at(k, a2 + 3); pump(100)

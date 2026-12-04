@@ -961,9 +961,10 @@ class TextPanel(QWidget):
         i = self.current_line() if self._rows else -1
         blk = self.edit.document().findBlockByNumber(i) if i >= 0 else None
         # 261203-5(SOT §11.6): 블록의 모든 화면 줄 — 본문이 칠하는 범위와 같게
-        # 261204-6(SOT §6.1): 하이라이트 줄을 먼저, 현재 줄을 그 위에(261203-23 겹침 규칙)
-        self.edit.setExtraSelections(hl_selections(self.edit, self._hl_spans)       # 261204-9: 칠한 글자만
-                                     + block_selections(self.edit, blk, cur_line_color(self)))
+        # 261204-35(SOT §6.1, 사용자 결정 '노랑을 현재 줄 위에'): 현재 줄을 먼저, 하이라이트를 그 위에 —
+        #   종전(261204-6)에는 현재 줄이 위라 지금 보는 줄에서는 칠했는지·지웠는지가 보이지 않았다
+        self.edit.setExtraSelections(block_selections(self.edit, blk, cur_line_color(self))
+                                     + hl_selections(self.edit, self._hl_spans))      # 261204-9: 칠한 글자만
         if self.btn_tr.isChecked():
             self.tr_pane.set_current(i, reveal=bool(reveal) and self._translation_only())   # 나란히면 서로 따라 스크롤이 맞춘다(§11.7)
 
@@ -1339,16 +1340,24 @@ class TextPanel(QWidget):
             out.extend(_hm.rects_for_span(self._rows[i], a, b, self._hl_words))
         return out
 
+    def _current_row_pick(self):
+        """261204-35(SOT §6.1): 고른 것이 없을 때의 대상 — 현재 줄(문장) 전체. 원문 칸이면 글자 전부, 번역창이 초점이면 그 줄."""
+        i = self.current_line() if self._rows else -1
+        if not (0 <= i < len(self._rows)):
+            return None
+        if self._hl_view() is not self.edit:
+            return ("rows", i, i)
+        n = len(self._rows[i].get("text") or "")
+        return ("chars", [(i, 0, n)]) if n > 0 else None
+
     def toggle_highlight(self) -> bool:
-        """하이라이트 단추·Ctrl+Alt+H·우클릭 '하이라이트' — 토글(SOT §6.1). 고른 것이 없으면 커서가 든 칠을 지운다."""
-        pick = self._pick()
+        """하이라이트 단추·Ctrl+Alt+H·우클릭 '하이라이트' — 토글(SOT §6.1).
+        261204-35: 고른 것이 없으면 현재 줄(문장) 전체를 토글한다(종전 261204-9: 커서가 든 칠 덩이를 지움)."""
+        pick = self._pick() or self._current_row_pick()
         if pick is None:
-            sp = self._cursor_span()
-            if sp is None:
-                self.info.setText(tr("칠할 글을 먼저 고르세요."))
-                self._sync_hl_button()
-                return False
-            pick = ("chars", [sp])
+            self.info.setText(tr("칠할 글을 먼저 고르세요."))
+            self._sync_hl_button()
+            return False
         rects = self._rects_for(pick)
         if not rects:
             self.info.setText(tr("이 줄은 본문 자리를 몰라 칠할 수 없습니다."))
@@ -1372,19 +1381,10 @@ class TextPanel(QWidget):
         return True
 
     def hl_pressed(self) -> bool:
-        """눌림 표시 — 커서·고른 범위가 **전부** 칠해져 있나(SOT §6.1 '눌림')."""
-        pick = self._pick()
+        """눌림 표시 — 고른 범위(261204-35: 고른 것이 없으면 현재 줄 전체 — 토글의 대상과 같게)가 **전부** 칠해져 있나(SOT §6.1 '눌림')."""
+        pick = self._pick() or self._current_row_pick()
         if pick is None:
-            if self._hl_view() is not self.edit:
-                return False
-            cur = self.edit.textCursor()
-            blk = cur.block()
-            i, k = blk.blockNumber(), cur.position() - blk.position()
-            t = blk.text()
-            probe = k - 1 if k > 0 else k            # 커서 바로 앞 글자(줄 처음이면 뒤 글자)
-            if not (0 <= probe < len(t)) or t[probe].isspace():
-                return False
-            return any(a <= probe < b for a, b in self._hl_own.get(i, ()))
+            return False
         # 261204-24(SOT §6.1 '눌림'): PolyPDF 칠만 센다 — 토글 판정(앱 `_hl_own_marks`)과 같은 기준
         if pick[0] == "rows":
             return all(self._hl_own.get(i) for i in range(pick[1], pick[2] + 1))

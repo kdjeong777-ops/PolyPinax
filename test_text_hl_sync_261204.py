@@ -15,7 +15,7 @@ F 💾 저장 → PolyPDF:hl Highlight 주석(획 수만큼, /OC=PolyPDF 레이�
   PolyPDF 화면 문서(레이어 끔)에는 주석이 그려지지 않는다(옆 파일 획과 두 번 아님) · 다시 저장해도 주석이 늘지 않는다
 G 저장해 다시 연 뒤에도 두 칸에 같은 줄
 I 평탄화·인쇄 굽기 — 여러 줄 하이라이트가 줄마다 사각형(종전 첫 줄 하나)
-J 칠한 줄이 현재 줄이면 현재 줄 표시가 위(ExtraSelection 차례)
+J 칠한 줄이 현재 줄이면 칠이 위(ExtraSelection 차례) — 261204-35 사용자 결정 '노랑을 현재 줄 위에'(종전 현재 줄이 위)
 """
 import os, sys, json, tempfile, shutil, time
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -234,14 +234,14 @@ try:
     chk(len(txt_strokes()) == n_before and i5 in hlr(), "E 다른 프로그램의 하이라이트는 '하이라이트 지우기' 로 지우지 않는다(알림)",
         tp.info.text())
 
-    # ── J 현재 줄이 칠한 줄이면 현재 줄 표시가 위 ──
+    # ── J 현재 줄이 칠한 줄이면 칠이 위(261204-35 — 그린 화면은 test_text_hl_fix_261204 D) ──
     blk = te.document().findBlockByNumber(i3)
     c = te.textCursor(); c.setPosition(blk.position() + 1); te.setTextCursor(c); pump(80)
     sels = te.extraSelections()
     k_hl = [k for k, s in enumerate(sels) if s.cursor.block().blockNumber() == i3 and s.format.background().color() == QColor(HL_COLOR)]
     k_cur = [k for k, s in enumerate(sels) if s.cursor.block().blockNumber() == i3
              and s.format.property(s.format.Property.FullWidthSelection)]
-    chk(k_hl and k_cur and max(k_hl) < min(k_cur), "J 칠한 줄이 현재 줄이면 현재 줄 표시가 그 위(뒤 차례)", str((k_hl, k_cur)))
+    chk(k_hl and k_cur and max(k_cur) < min(k_hl), "J 칠한 줄이 현재 줄이면 칠이 현재 줄 표시 위(뒤 차례)", str((k_hl, k_cur)))
 
     # ── F 💾 저장 → PDF 주석 ──
     n_txt = len(txt_strokes())

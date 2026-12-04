@@ -4476,7 +4476,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """261203-3(텍스트 창 SOT §11.6): 새 쪽의 첫(끝) 줄이 현재 위치가 됐다 — 본문이 **그 쪽에 있을 때만** 칠한다.
         쪽을 옮기지 않는다: 줄 뽑기가 늦어 본문이 이미 다른 쪽으로 갔으면 끌고 오지 않는다."""
         mv = self.main_view
-        tp = getattr(self, "text_panel", None)
+        # 261204-35(텍스트 창 SOT §11.6): 텍스트 창이 **보일 때만** — 창이 숨어 있어도 텍스트 탭이면 줄을 뽑아(_reload_text_panel 은 탭만 본다)
+        #   쪽을 넘길 때마다 본문 첫 줄에 녹색 현재 줄이 칠해졌다(사용자 보고)
+        tp = self._text_panel_shown()
         if mv is None or tp is None or not rects:
             return
         try:
@@ -4511,6 +4513,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         mv = self.main_view
         if mv is None:
             return
+        if rects and self._text_panel_shown() is None:
+            return                       # 261204-35(SOT §11.6): 텍스트 창이 보이지 않으면 본문을 칠하지 않는다
         try:
             if not rects:
                 mv.clear_word_highlights()

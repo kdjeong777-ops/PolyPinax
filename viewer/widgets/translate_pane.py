@@ -42,7 +42,7 @@ def block_selections(edit, blk, color) -> list:
 
 def hl_selections(edit, rows) -> list:
     """261204-6(텍스트 창 SOT §6.1): 하이라이트 줄(블록)들의 글을 노랑 바탕 + 어두운 글자로 칠하는 ExtraSelection 목록.
-    원문 칸·번역창이 같이 쓴다. 색은 §6 '색'(테마 공통 `HL_COLOR`·`HL_TEXT`) — 현재 줄 목록을 **뒤에** 붙여 그 위에 오게 한다.
+    원문 칸·번역창이 같이 쓴다. 색은 §6 '색'(테마 공통 `HL_COLOR`·`HL_TEXT`) — 261204-35: 현재 줄 목록 **뒤에** 붙여 칠이 위에 오게 한다.
     261204-9: `rows` 가 {줄: [(시작, 끝), …]} 이면 그 글자 범위만(원문 칸 — 고른 글만 칠함), 줄 모음이면 줄 전체(번역창)."""
     from viewer.widgets.text_panel import HL_COLOR, HL_TEXT
     out = []
@@ -558,9 +558,9 @@ class TranslatePane(QWidget):
 
     def _paint_current(self, reveal: bool = True):
         blk = self.view.document().findBlockByNumber(self._cur) if self._cur >= 0 else None
-        # 261204-6(SOT §6.1): 하이라이트 줄을 먼저, 현재 줄을 그 위에
-        sels = hl_selections(self.view, getattr(self, "_hl_rows", ())) \
-            + block_selections(self.view, blk, cur_line_color(self))   # 261203-5: 블록의 모든 화면 줄
+        # 261204-35(SOT §6.1, 사용자 결정 '노랑을 현재 줄 위에'): 현재 줄을 먼저, 하이라이트를 그 위에 — 지금 보는 줄에서도 칠이 보인다
+        sels = block_selections(self.view, blk, cur_line_color(self)) \
+            + hl_selections(self.view, getattr(self, "_hl_rows", ()))   # 261203-5: 블록의 모든 화면 줄
         if blk is not None and blk.isValid():
             # 보이게 — 커서를 옮기지 않고 그 블록 자리로 스크롤(현재 줄이 바뀔 때만 — 261203-4)
             r = self.view.document().documentLayout().blockBoundingRect(blk)

@@ -7368,6 +7368,14 @@ msgstr ""
 msgid "mp3 저장 폴더 선택"
 msgstr ""
 
+#: viewer/study_controller.py viewer/widgets/settings_dialog.py
+msgid "인터넷 사전 포함"
+msgstr ""
+
+#: viewer/study_controller.py
+msgid "켜 두면 단어장을 만들 때와 쪽을 볼 때 인터넷 사전도 찾습니다 — 환경설정 '사전' 의 같은 체크"
+msgstr ""
+
 #: viewer/study_controller.py
 msgid ""
 "\n"
@@ -14946,10 +14954,6 @@ msgstr ""
 
 #: viewer/widgets/settings_dialog.py
 msgid "인터넷 사전 (단어장)"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "인터넷 사전 포함"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py

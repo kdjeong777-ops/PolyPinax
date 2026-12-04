@@ -2177,9 +2177,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         _a_study = _short(_act(tr("단어장 생성 (OCR·어휘)"), self._action_build_study,
                                "tools.build_study", tr("단어장 생성")), tr("단어장"))
         self._ko_only_acts.append(_a_study)
-        # 261107-13(단어장 SOT §7): 사전이 아니라 열린 PDF 의 단어장 작업이라 '단어장' 옆으로(종전 사전 관리 ▾ 안)
-        self._ko_only_acts.append(_act(tr("인터넷 사전 보강"), self._action_online_enrich, "tools.online_enrich",
-                                       tip=tr("열린 PDF 의 단어장 단어를 인터넷 사전에서 찾아 더합니다 — 끊겨도 다시 하면 이어서")))
+        # 261107-13(단어장 SOT §7): 사전이 아니라 열린 PDF 의 단어장 작업 — 261204-38(사용자 결정): 따로 단추 대신 '단어장' 분할 단추 ▾ 안
+        #   (▾ = 인터넷 사전 포함 체크 · 인터넷 사전 보강). 도구 메뉴에는 넣지 않고 명령 id 는 그대로(단축키·모음에 넣은 것)
+        _a_online = QAction(tr("인터넷 사전 보강"), self)
+        _a_online.triggered.connect(_no_checked(self._action_online_enrich))
+        self._reg_cmd("tools.online_enrich", _a_online,
+                      tip=tr("열린 PDF 의 단어장 단어를 인터넷 사전에서 찾아 더합니다 — 끊겨도 다시 하면 이어서"))
+        self._ko_only_acts.append(_a_online)
+        self._study_menu_install(_a_study, _a_online)
         _a_bm = _short(_act(tr("책갈피 자동 생성"), self.action_open_bookmarker, "tools.bookmarker", tr("책갈피 생성")), tr("책갈피"))
         # 261204-8(디자인 SOT §4.5 '도구 탭 OCR·단어장·책갈피'): 글자만인 도구 탭에서 이 셋만 그림을 글자 왼쪽에 — 그림은 `_set_fav_icons`
         self._tools_icon_acts = ((_a_ocr, "ocr", True), (_a_study, "book", False), (_a_bm, "bookmark", False))

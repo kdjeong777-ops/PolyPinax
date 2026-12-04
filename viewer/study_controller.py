@@ -1810,6 +1810,31 @@ class StudyMixin:
         else:
             QMessageBox.warning(self, "사전 복원", f"실패: {err}")
 
+    def _study_menu_install(self, act, a_enrich) -> None:
+        """261204-38(단어장 SOT §7, 사용자 결정 '▾ 안에 체크 + 실행 둘 다'): 도구 탭 `단어장` 분할 단추의 ▾ 메뉴.
+        본체 = 단어장 생성(그대로), ▾ = `인터넷 사전 포함`(체크 — 설정 `online_dict_enabled` 그 값, 환경설정 `고급 › 사전` 과 같은 키)
+        · `인터넷 사전 보강`(한 번 실행, 명령 id `tools.online_enrich` 그대로). 리본은 `ribbonSplit` 이면 분할 단추(디자인 SOT §2.9.5)."""
+        from PyQt6.QtWidgets import QMenu
+        m = QMenu(self)
+        m.setObjectName("study_build_menu")
+        m.setToolTipsVisible(True)
+        a_on = m.addAction(tr("인터넷 사전 포함"))
+        a_on.setObjectName("study_online_dict")
+        a_on.setCheckable(True)
+        a_on.setToolTip(tr("켜 두면 단어장을 만들 때와 쪽을 볼 때 인터넷 사전도 찾습니다 — 환경설정 '사전' 의 같은 체크"))
+        a_on.triggered.connect(self._study_set_online_dict)
+        m.addAction(a_enrich)
+        # 환경설정 [적용] 이 바꾼 값도 따르게 — 열 때마다 지금 값으로
+        m.aboutToShow.connect(lambda: a_on.setChecked(bool(self._prefs.get("online_dict_enabled"))))
+        self._study_online_act = a_on
+        act.setMenu(m)
+        act.setProperty("ribbonSplit", True)
+
+    def _study_set_online_dict(self, on: bool) -> None:
+        """`단어장 ▾` 의 `인터넷 사전 포함` — 설정을 바꾸고 바로 저장(환경설정 [적용] 을 거치지 않는 켬/끔 체크)."""
+        self._prefs["online_dict_enabled"] = bool(on)
+        self._save_settings_now()
+
     @korea_only                 # 한국 전용(다국어 SOT §7) — 단축키·우클릭·자동 호출도 막는다
     def _action_online_enrich(self, checked: bool = False):
         """260615-15: 인터넷 사전 보강(이어하기) — 재OCR 없이 현재 PDF 단어를 온라인 조회·캐시.

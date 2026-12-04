@@ -7588,6 +7588,14 @@ msgstr "Faster with Windows voice"
 msgid "mp3 저장 폴더 선택"
 msgstr "Choose mp3 Save Folder"
 
+#: viewer/study_controller.py viewer/widgets/settings_dialog.py
+msgid "인터넷 사전 포함"
+msgstr "Include online dictionaries"
+
+#: viewer/study_controller.py
+msgid "켜 두면 단어장을 만들 때와 쪽을 볼 때 인터넷 사전도 찾습니다 — 환경설정 '사전' 의 같은 체크"
+msgstr "When on, online dictionaries are also looked up when building the vocabulary list and when viewing pages — same check as Settings 'Dictionary'"
+
 #: viewer/study_controller.py
 msgid ""
 "\n"
@@ -15363,10 +15371,6 @@ msgstr "Advanced"
 #: viewer/widgets/settings_dialog.py
 msgid "인터넷 사전 (단어장)"
 msgstr "Online Dictionary (Vocabulary)"
-
-#: viewer/widgets/settings_dialog.py
-msgid "인터넷 사전 포함"
-msgstr "Include online dictionaries"
 
 #: viewer/widgets/settings_dialog.py
 msgid "켜면 단어 편집기에서 온라인으로 조회합니다."

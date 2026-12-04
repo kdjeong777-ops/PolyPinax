@@ -48,9 +48,11 @@ from viewer.widgets.ribbon import cmd_id
 mw = MainWindow(); mw.show(); app.processEvents()
 menu = next(a.menu() for a in mw.menuBar().actions() if a.text().startswith("도구"))
 ids = [cmd_id(a) for a in menu.actions() if cmd_id(a)]
-chk("tools.online_enrich" in ids and ids.index("tools.online_enrich") == ids.index("tools.build_study") + 1
+# 261204-38(단어장 SOT §7): 종전 '단어장 생성' 바로 뒤 따로 항목 → '단어장' 분할 단추 ▾ 안(자세히는 test_study_split_261204)
+_sm = mw._cmds["tools.build_study"].menu()
+chk("tools.online_enrich" not in ids and _sm is not None and mw._cmds["tools.online_enrich"] in _sm.actions()
     and mw._cmds["tools.online_enrich"].text() == "인터넷 사전 보강",
-    "A2 '인터넷 사전 보강' 은 '단어장 생성' 바로 뒤", str(ids[:6]))
+    "A2 '인터넷 사전 보강' 은 '단어장' ▾ 안", str(ids[:6]))
 ko = set(map(id, mw._ko_only_acts))
 chk(id(mw._cmds.get("tools.online_enrich")) in ko, "A3 인터넷 사전 보강은 한국 전용(다국어 SOT §7)")
 opened = []

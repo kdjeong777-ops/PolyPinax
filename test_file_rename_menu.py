@@ -212,20 +212,21 @@ try:
     pos = bt.tree.visualItemRect(f0).center()
     bt._on_tree_context_menu(pos)
     t = [x for x in seen.get("texts", []) if x]
-    # 261014-1 → 261107-2(디자인 SOT §2.9.8): 인쇄 / 복사 / 파일 / 저장 ▸ / 보기 / 도구 / 끝
-    want_order = ["인쇄", "파일 탐색기 열기",   # 261107-16: '경로 복사' 줄 뺌
-                  "새 폴더 만들기", "폴더로 복사", "폴더로 이동",
-                  "파일·책갈피 이름 변경", "파일·책갈피 삭제", "저장", "2단 보기", "책갈피 모두 펼치기", "책갈피 모두 접기"]
+    # 261014-1 → 261107-2 → 261204-29(디자인 SOT §2.9.8): 저장 ▸·폴더로 복사·이동 / 인쇄 / 파일 / 보기 / 편집 / 모양 / 도구 / 끝
+    want_order = ["저장", "폴더로 복사", "폴더로 이동", "인쇄", "파일 탐색기 열기",   # 261107-16: '경로 복사' 줄 뺌
+                  "새 폴더 만들기", "2단 보기", "책갈피 모두 펼치기", "책갈피 모두 접기",
+                  "파일·책갈피 이름 변경", "파일·책갈피 삭제"]
     pos_of = [t.index(w) if w in t else -1 for w in want_order]
-    chk(-1 not in pos_of and pos_of == sorted(pos_of), "D 메뉴 순서(사용자 지시 → 261107-2 한 틀)", str(t))
+    chk(-1 not in pos_of and pos_of == sorted(pos_of), "D 메뉴 순서(사용자 지시 → 261107-2 한 틀 → 261204-29)", str(t))
     raw = seen.get("texts", [])
     try:
-        i_dl, i_sv, i_2 = raw.index("파일·책갈피 삭제"), raw.index("저장"), raw.index("2단 보기")
+        i_rn, i_dl, i_sv = raw.index("파일·책갈피 이름 변경"), raw.index("파일·책갈피 삭제"), raw.index("저장")
         sub = [x.text().split("	")[0] for x in seen["menu"].actions()[i_sv].menu().actions()]
-        chk(raw[i_dl + 1] == "" and i_sv == i_dl + 2 and raw[i_sv + 1] == "" and i_2 == i_sv + 2
+        chk(i_sv == 0 and raw[1:4] == ["폴더로 복사", "폴더로 이동", ""] and raw[i_rn - 1] == "" and i_dl == i_rn + 1
+            and raw[i_dl + 1] == ""
             and sub == ["저장", "다른 이름으로 저장", "", "평탄화 사본", "용량 줄인 사본", "개인정보 지운 사본", "전달 묶음", "",
                         "PDF 저장", "변환"],
-            "D 파일 묶음 / 저장 ▸ / 보기 묶음이 구분선으로 나뉘고 저장 ▸ 안 차례", str((raw, sub)))
+            "D 맨 위 저장 묶음 / 이름 변경·삭제 묶음이 구분선으로 나뉘고 저장 ▸ 안 차례", str((raw, sub)))
     except (ValueError, AttributeError, IndexError):
         chk(False, "D 그룹 구분", str(raw))
     chk("이름 변경" not in t and "삭제" not in t and "파일 폴더 열기" not in t and "일반뷰어용으로 저장 (꾸밈·사진 굽기)..." not in t

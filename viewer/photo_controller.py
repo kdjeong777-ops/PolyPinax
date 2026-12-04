@@ -2887,71 +2887,8 @@ class PhotoMixin:
                 a.triggered.connect(lambda _=False, f=cb: QTimer.singleShot(0, f))
             return a
         each = lambda f: (lambda ps=list(photos): [f(p) for p in ps])     # noqa: E731 — 여러 장이면 사진마다
-        # 인쇄 — 맨 위(261105-12·-16) · 여러 장이면 PDF 저장도 한 번에(261111-4 'PDF 만들기' → 'PDF 저장')
-        menu.group("print")
-        if photos:
-            # 261107-26(디자인 SOT §2.9.2·입력 SOT §3.2.3): 키는 포커스 따라 — 책갈피창·썸네일 줄이면 고른 사진, 본문이면 지금 사진
-            act(self._kt(tr('인쇄 ({n}장)').format(n=n) if many else tr("인쇄"), "print"),
-                lambda ps=list(photos): self._photo_print(paths=ps), many or ok, tr("인쇄 창을 엽니다."))
-        if many:
-            act(tr('고른 사진 {n}장으로 PDF 저장').format(n=n), lambda ps=list(photos): self._photo_action("to_pdf", ps))
-        # 복사
-        menu.group("copy")
-        if photos:
-            act(tr("사진 복사"), lambda p=photos[0]: self._photo_action("copy_image", [p]), bool(one) and ok,
-                None if one else tr("한 장을 고르면 복사합니다."))
-        # 261107-16(사용자 지시): '경로 복사' 줄은 두지 않는다 — 키 Ctrl+Shift+C(key_actions)로만
-        if body and one:
-            # 261201-2(디자인 SOT §2.9.2): 본문 Ctrl+C 와 같은 `copy_selection`
-            act(self._kt(tr("텍스트 복사"), "Ctrl+C"), self._photo_copy_text, ok,
-                tr("OCR 로 읽은 글에서 고른 블럭(없으면 사진 전체)의 글을 복사합니다."))
-            act(tr("블럭설정 후 텍스트 복사"), self._photo_arm_text, ok)
-            if edit:
-                self._ctx_paste_items(menu)                       # 꾸밈으로 붙이기(마스터 §4.7.20 과 같은 줄)
-        # 모양 — 회전·크롭·원본으로 되돌리기
-        if photos:
-            menu.group("shape")
-            rot_tip = None if not ro else tr("읽기 전용 사진은 돌릴 수 없습니다.")
-            act(self._kt(tr("왼쪽 90° 회전"), "rotate_left"),
-                each(lambda p: self._photo_rotate(-90, path=p)), not ro, rot_tip)
-            act(self._kt(tr("오른쪽 90° 회전"), "rotate_right"),
-                each(lambda p: self._photo_rotate(+90, path=p)), not ro, rot_tip)
-            act(tr("180° 회전"), each(lambda p: self._photo_rotate(180, path=p)), not ro, rot_tip)
-            act(tr("원래 방향"), each(lambda p: self._photo_rotate(absolute=0, path=p)),
-                not ro and any(self._photo_rot_for(p) for p in photos))
-            act(self._kt(tr("크롭"), "crop") if one else tr("크롭"), lambda p=photos[0]: self._photo_crop_dialog(p), bool(one) and not ro,
-                None if one else tr("한 장을 고르면 자릅니다."))
-            act(tr("크롭 해제"), each(lambda p: self._photo_set_crop(p, None)),
-                not ro and any(self._photo_crop_for(p) for p in photos))
-            a = self._photo_restore_action(menu, photos)          # §4.43(261106-18) — 백업이 있을 때만
-            if a is not None:
-                a.triggered.connect(lambda _=False, ps=list(photos): QTimer.singleShot(0, lambda: self._photo_restore(ps)))
-        # 파일
-        menu.group("file")
-        first = (photos or [str(p) for p in (paths or []) if p] or [""])[0]
-        if first:
-            act(self._kt(tr("파일 탐색기 열기"), "reveal"), lambda p=first: self._photo_action("reveal", [p]), not cached)
-        if extra.get("new_folder"):
-            act(self._kt(tr("새 폴더 만들기"), "new_folder"), extra["new_folder"])
-        self._photo_xfer_menu(menu, photos)                       # 4.41 — 폴더로 복사·이동
-        if photos:
-            ren = extra.get("rename") or (lambda p=photos[0]: self._photo_rename(p))
-            act(self._kt(tr("이름 변경"), "rename_item") if one else tr("이름 변경"), ren,   # F2 — 썸네일 줄·본문 사진도(key_actions.rename)
-                bool(one) and not cached, None if one else tr("한 장을 고르면 이름을 바꿉니다."))
-        a = self._zip_pick_action(menu, photos)                   # §4.24.1(261106-5) — zip 안 사진 풀기
-        if a is not None:
-            a.triggered.connect(lambda _=False, ps=list(photos): QTimer.singleShot(0, lambda: self._zip_unpack_cached(ps)))
-        if any(photo_device.is_cached(p) for p in photos):
-            act(tr('PC 로 복사 ({n}장)').format(n=n) if many else tr("PC 로 복사"),
-                lambda ps=list(photos): self._photo_copy_out(ps))  # 4.33 — 휴대 장치 사진
-        if extra.get("delete"):
-            a = act(self._kt(tr("삭제"), "Del"), extra["delete"])  # 책갈피창 Del 과 같다
-        elif photos:
-            a = act(self._kt(tr('삭제 ({n}장)').format(n=n) if many else tr("삭제"), "Del"),
-                    lambda ps=list(photos): self._photo_delete(ps), edit and not cached)
-            if not edit:
-                a.setToolTip(tr("편집 모드에서 지울 수 있습니다."))
-        # 저장 ▸ — 글자 = 방향 저장(돌린 JPEG, 지금 사진), 할 수 없으면 하위를 연다
+        # 261204-29(디자인 SOT §2.9.8 의 1, 사용자 지시): 맨 위 저장 묶음 — 저장 ▸ · 폴더로 복사 ▸ · 폴더로 이동 ▸
+        #   저장 ▸ 글자 = 방향 저장(돌린 JPEG, 지금 사진), 할 수 없으면 하위를 연다
         if photos:
             can_orient = (bool(one) and bool(now) and os.path.normcase(str(now)) == os.path.normcase(one)
                           and not ro and bool(self._photo_rot_for(one)) and photo_io_is_jpeg(one)
@@ -2975,6 +2912,42 @@ class PhotoMixin:
                          "enabled": not ro,
                          "tip": tr("촬영 정보·위치를 모두 지운 사본을 만듭니다(원본은 그대로).")}],
                 make=mk)
+        menu.group("save")
+        self._photo_xfer_menu(menu, photos)                       # 4.41 — 폴더로 복사·이동
+        # 인쇄 — 저장 묶음 바로 아래(261105-12 맨 위 → 261204-29) · 여러 장이면 PDF 저장도 한 번에(261111-4 'PDF 만들기' → 'PDF 저장')
+        menu.group("print")
+        if photos:
+            # 261107-26(디자인 SOT §2.9.2·입력 SOT §3.2.3): 키는 포커스 따라 — 책갈피창·썸네일 줄이면 고른 사진, 본문이면 지금 사진
+            act(self._kt(tr('인쇄 ({n}장)').format(n=n) if many else tr("인쇄"), "print"),
+                lambda ps=list(photos): self._photo_print(paths=ps), many or ok, tr("인쇄 창을 엽니다."))
+        if many:
+            act(tr('고른 사진 {n}장으로 PDF 저장').format(n=n), lambda ps=list(photos): self._photo_action("to_pdf", ps))
+        # 복사
+        menu.group("copy")
+        if photos:
+            act(tr("사진 복사"), lambda p=photos[0]: self._photo_action("copy_image", [p]), bool(one) and ok,
+                None if one else tr("한 장을 고르면 복사합니다."))
+        # 261107-16(사용자 지시): '경로 복사' 줄은 두지 않는다 — 키 Ctrl+Shift+C(key_actions)로만
+        if body and one:
+            # 261201-2(디자인 SOT §2.9.2): 본문 Ctrl+C 와 같은 `copy_selection`
+            act(self._kt(tr("텍스트 복사"), "Ctrl+C"), self._photo_copy_text, ok,
+                tr("OCR 로 읽은 글에서 고른 블럭(없으면 사진 전체)의 글을 복사합니다."))
+            act(tr("블럭설정 후 텍스트 복사"), self._photo_arm_text, ok)
+            if edit:
+                self._ctx_paste_items(menu)                       # 꾸밈으로 붙이기(마스터 §4.7.20 과 같은 줄)
+        # 파일
+        menu.group("file")
+        first = (photos or [str(p) for p in (paths or []) if p] or [""])[0]
+        if first:
+            act(self._kt(tr("파일 탐색기 열기"), "reveal"), lambda p=first: self._photo_action("reveal", [p]), not cached)
+        if extra.get("new_folder"):
+            act(self._kt(tr("새 폴더 만들기"), "new_folder"), extra["new_folder"])
+        a = self._zip_pick_action(menu, photos)                   # §4.24.1(261106-5) — zip 안 사진 풀기
+        if a is not None:
+            a.triggered.connect(lambda _=False, ps=list(photos): QTimer.singleShot(0, lambda: self._zip_unpack_cached(ps)))
+        if any(photo_device.is_cached(p) for p in photos):
+            act(tr('PC 로 복사 ({n}장)').format(n=n) if many else tr("PC 로 복사"),
+                lambda ps=list(photos): self._photo_copy_out(ps))  # 4.33 — 휴대 장치 사진
         # 보기
         menu.group("view")
         if extra.get("split"):
@@ -2994,6 +2967,37 @@ class PhotoMixin:
             a.setCheckable(True)
             a.setChecked(bool(self.__dict__.get("_photo_pair_on")))
             a.triggered.connect(lambda chk=False: self._photo_pair_set(bool(chk)))
+        # 편집 — 이름 변경·삭제(261204-29: PDF 의 파일·책갈피 이름 변경·삭제 묶음과 같은 자리, 모양 바로 위)
+        menu.group("edit")
+        if photos:
+            ren = extra.get("rename") or (lambda p=photos[0]: self._photo_rename(p))
+            act(self._kt(tr("이름 변경"), "rename_item") if one else tr("이름 변경"), ren,   # F2 — 썸네일 줄·본문 사진도(key_actions.rename)
+                bool(one) and not cached, None if one else tr("한 장을 고르면 이름을 바꿉니다."))
+        if extra.get("delete"):
+            a = act(self._kt(tr("삭제"), "Del"), extra["delete"])  # 책갈피창 Del 과 같다
+        elif photos:
+            a = act(self._kt(tr('삭제 ({n}장)').format(n=n) if many else tr("삭제"), "Del"),
+                    lambda ps=list(photos): self._photo_delete(ps), edit and not cached)
+            if not edit:
+                a.setToolTip(tr("편집 모드에서 지울 수 있습니다."))
+        # 모양 — 회전·크롭·원본으로 되돌리기
+        if photos:
+            menu.group("shape")
+            rot_tip = None if not ro else tr("읽기 전용 사진은 돌릴 수 없습니다.")
+            act(self._kt(tr("왼쪽 90° 회전"), "rotate_left"),
+                each(lambda p: self._photo_rotate(-90, path=p)), not ro, rot_tip)
+            act(self._kt(tr("오른쪽 90° 회전"), "rotate_right"),
+                each(lambda p: self._photo_rotate(+90, path=p)), not ro, rot_tip)
+            act(tr("180° 회전"), each(lambda p: self._photo_rotate(180, path=p)), not ro, rot_tip)
+            act(tr("원래 방향"), each(lambda p: self._photo_rotate(absolute=0, path=p)),
+                not ro and any(self._photo_rot_for(p) for p in photos))
+            act(self._kt(tr("크롭"), "crop") if one else tr("크롭"), lambda p=photos[0]: self._photo_crop_dialog(p), bool(one) and not ro,
+                None if one else tr("한 장을 고르면 자릅니다."))
+            act(tr("크롭 해제"), each(lambda p: self._photo_set_crop(p, None)),
+                not ro and any(self._photo_crop_for(p) for p in photos))
+            a = self._photo_restore_action(menu, photos)          # §4.43(261106-18) — 백업이 있을 때만
+            if a is not None:
+                a.triggered.connect(lambda _=False, ps=list(photos): QTimer.singleShot(0, lambda: self._photo_restore(ps)))
         # 도구 — OCR 로 읽기(맨 앞) · 사진 정보 · 지도 · 일괄 작업 · 해시태그
         if photos:
             menu.group("tool")
@@ -3012,10 +3016,15 @@ class PhotoMixin:
                 lambda ps=list(photos): self._photo_action("map", ps), gps_ok and ok or many,
                 None if gps_ok else tr("이 사진에는 위치 정보가 없습니다."))
             act(tr("일괄 작업"), lambda ps=list(photos): self._photo_batch_dialog(ps), not cached)
+            # 261204-29(사용자 결정 'PDF·사진·폴더 줄'): 즐겨찾기에 추가 — PDF 의 서명 밑 자리(해시태그 편집 바로 위), 한 장일 때 그 사진
+            fav_ok = bool(one) and not cached
+            act(self._kt(tr("즐겨찾기에 추가"), "fav_add_file") if fav_ok else tr("즐겨찾기에 추가"),
+                (lambda p=one: self._add_file_favorite(p)) if fav_ok else None, fav_ok,
+                None if fav_ok else tr("한 장을 고르면 즐겨찾기에 추가합니다."))
             tags = extra.get("tags") or ((lambda p=photos[0]: self.bookmark_tree._edit_file_tags(p)) if one and not cached else None)
             act(tr("해시태그 편집"), tags, tags is not None)
         # 끝 — 보기설정(261130-9: 본문 '도형·글쓰기 입력 설정' 은 뺐다 — ▾ 끝·꾸밈 개체 메뉴에서)
-        #   261130-11(사용자 지시·결정): 즐겨찾기 두 줄도 뺐다 — 리본 즐겨찾기 탭·Ctrl+D(고른 사진)로
+        #   261130-11 에 뺀 즐겨찾기는 261204-29 에 도구 묶음 한 줄로 되살렸다
         menu.group("end")
         if where == "tree" and extra.get("label_style"):
             act(tr("보기설정"), extra["label_style"])          # 4.38(261104-13)

@@ -1025,6 +1025,10 @@ class PageThumbs(QWidget):
         _nsel = n_sel
         hook = self.menu_hook or (lambda *_a, **_k: None)
         ctx = {"pages": list(sel_print), "staged": staged_sel, "n": n_sel}
+        # 261204-29(디자인 SOT §2.9.8 의 1): 맨 위 저장 묶음 — 저장 ▸ · 파일 ▸(폴더로 복사·이동이 그 안에) — 앱이 채운다
+        if self._doc is not None:
+            hook(menu, "save", ctx)
+            hook(menu, "file", ctx)
         # 인쇄 — 편집모드 무관(260616-21)
         menu.group("print")
         if has_sel:
@@ -1054,7 +1058,16 @@ class PageThumbs(QWidget):
             act_img = menu.addAction(self._kt(tr('클립보드 붙여넣기 — {w}{v}').format(w=_w, v=_v), "Ctrl+V" if _img_last else "")
                                      if _has_img else tr("클립보드 붙여넣기"))
             act_img.setEnabled(bool(self._edit_mode and _has_img))
-        # 모양 — 새 페이지(261021-3) · 회전(260609-15 A1, 편집모드) · 크롭(261010-7, 편집 모드 무관) · 숨김(260609-14 D5) · 삭제는 묶음 끝
+        # 보기 — 앱이 채운다(본문 메뉴와 같은 함수)
+        if self._doc is not None:
+            hook(menu, "view", ctx)
+        # 편집 — 쪽 삭제(261204-29: 종전 모양 묶음 끝 → 책갈피창 이름 변경·삭제 묶음과 같은 자리)
+        if self._edit_mode:
+            menu.group("edit")
+            n = len(self.list.selectedItems())
+            act_del = menu.addAction(self._kt(tr('삭제 ({n}쪽)').format(n=n) if n else tr("삭제"), "Del"))
+            act_del.setEnabled(n > 0)
+        # 모양 — 새 페이지(261021-3) · 회전(260609-15 A1, 편집모드) · 크롭(261010-7, 편집 모드 무관) · 숨김(260609-14 D5)
         menu.group("shape")
         if self._doc is not None:
             # 261107-26(디자인 SOT §2.9.2): 키(Ctrl+Enter·회전·OCR·Ctrl+B·Ctrl+K)도 썸네일 포커스면 고른 썸네일에(key_actions) — 키 칸
@@ -1075,15 +1088,6 @@ class PageThumbs(QWidget):
             act_unhide = menu.addAction(tr('숨김 해제 ({n}쪽)').format(n=_nsel) + _ns)
         if self._edit_mode and self._hidden_pages:
             act_hreset = menu.addAction(tr("숨김 전체 해제"))
-        if self._edit_mode:
-            n = len(self.list.selectedItems())
-            act_del = menu.addAction(self._kt(tr('삭제 ({n}쪽)').format(n=n) if n else tr("삭제"), "Del"))
-            act_del.setEnabled(n > 0)
-        # 파일 ▸ · 저장 ▸ · 보기 — 앱이 채운다(책갈피창 파일 줄·본문 메뉴와 같은 함수, 디자인 SOT §2.9.8)
-        if self._doc is not None:
-            hook(menu, "file", ctx)
-            hook(menu, "save", ctx)
-            hook(menu, "view", ctx)
         # 도구 — OCR 로 읽기(고른 쪽) · 서명 · 책갈피·하이퍼링크(편집모드)
         menu.group("tool")
         if has_sel:

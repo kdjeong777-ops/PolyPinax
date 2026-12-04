@@ -107,6 +107,13 @@ try:
                 return it
         return None
 
+    def aft(tx):
+        """261204-29(디자인 SOT §2.9.8 의 1): 맨 위 저장 묶음(저장 ▸ · 폴더로 복사·이동 ▸) 다음부터."""
+        i = 0
+        while i < len(tx) and (tx[i] == "저장" or tx[i].startswith(("폴더로 복사", "폴더로 이동"))):
+            i += 1
+        return tx[i:]
+
     def tree_menu(name):
         it = node(name)
         bt.tree.scrollToItem(it)
@@ -123,7 +130,7 @@ try:
     pump(lambda: node("a 가로.jpg") is not None and node("b 가로.jpg") is not None and node("c3 가로.jpg") is not None)
     bt.set_sort_mode(bt.SORT_NAME); pump()
     tx = tree_menu("a 가로.jpg")
-    chk(tx[:1] == ["인쇄"], "A 사진 행 메뉴 맨 위 '인쇄'(261105-12 — 261107-2 '…' 뗌)", str(tx[:3]))
+    chk(tx[:1] == ["저장"] and aft(tx)[:1] == ["인쇄"], "A 사진 행 메뉴 맨 위 저장 묶음, 바로 아래 '인쇄'(261105-12 · 261204-29)", str(tx[:4]))
     for want in ("사진 복사", "해시태그 편집", "파일 탐색기 열기"):   # 261107-16: 경로 복사는 키로만
         chk(want in tx, "A 사진 행 메뉴에 '%s'" % want, str(tx))
     chk("PDF 저장" in seen["all"], "A 사진 행 저장 ▸ 에 'PDF 저장'(261107-2)", str(seen["all"]))
@@ -157,7 +164,7 @@ try:
     chk(pump(lambda: len(strip._done) >= 2, timeout=8), "D 썸네일 다 만듦")
     strip.menuRequested.emit(b, QPoint(10, 10)); pump()
     tx = list(seen["texts"])
-    chk(tx[:2] == ["인쇄", "사진 복사"] and "열기" not in tx, "D 썸네일 줄 메뉴 맨 위 '인쇄'(261105-16), '열기' 없음(261107-2)", str(tx[:3]))
+    chk(tx[:1] == ["저장"] and aft(tx)[:2] == ["인쇄", "사진 복사"] and "열기" not in tx, "D 썸네일 줄 메뉴 저장 묶음 바로 아래 '인쇄'(261105-16 · 261204-29), '열기' 없음(261107-2)", str(tx[:5]))
     printed = []
     _orig_pp = mw._photo_print
     mw._photo_print = lambda preset_scope=None, paths=None: printed.append(list(paths or []))
@@ -217,7 +224,7 @@ try:
     strip.menuRequested.emit(b, QPoint(10, 10)); pump()
     tx = list(seen["texts"])
     chk("고른 사진 3장으로 PDF 저장" in tx and "오른쪽 90° 회전" in tx, "G 고른 칸 우클릭 — 고른 사진 모두에", str(tx))
-    chk(tx[:1] == ["인쇄 (3장)"], "G 고른 칸 우클릭 맨 위 '인쇄 (3장)'(261105-16)", str(tx[:2]))
+    chk(tx[:1] == ["저장"] and aft(tx)[:1] == ["인쇄 (3장)"], "G 고른 칸 우클릭 저장 묶음 바로 아래 '인쇄 (3장)'(261105-16 · 261204-29)", str(tx[:4]))
     seen["pick"] = "인쇄 (3장)"
     strip.menuRequested.emit(b, QPoint(10, 10)); pump()
     chk(printed and sorted(printed[-1]) == sorted([a, b, c3]), "G '인쇄 (3장)' — 고른 세 장을 사진 인쇄로", str(printed[-1:]))

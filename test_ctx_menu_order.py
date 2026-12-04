@@ -5,13 +5,17 @@
 A. 여섯 메뉴 모두 묶음 차례(`ctx_menu.GROUPS`)가 거꾸로 가지 않는다 — 항목마다 `ctx_group`
 B. 디자인 SOT §2.9.8 의 4 표의 ○ 줄이 메뉴마다 있다(밖·`파일 ▸`·`저장 ▸` 안 자리까지)
 C. 이름 — 어느 깊이에도 '…'·'...' 로 끝나는 항목이 없고, 옛 이름('돌리기'·'OCR로'·'공유용 사본 (위치 지움)'·'내보내기'·'변경 적용')이 없다
-D. 삭제는 그 묶음 끝(쪽 삭제 = 모양 끝, 파일 삭제 = 파일 끝)
+D. 삭제는 '편집' 묶음 끝(쪽·파일·책갈피·사진 — 261204-29, 종전 모양·파일 묶음 끝)
 E. 나눈 항목 — 실제 메뉴를 띄워(가로채지 않고) Enter = 글자 일, → = 하위 열림, 글자 클릭 = 글자 일, ▸ 위 마우스 = 하위 열림,
    글자 일을 할 수 없으면 글자 클릭이 하위를 연다(사진 '저장')
 F. 꾸밈 개체 메뉴 — 묶음 차례·'글쓰기 입력 설정'/'도형 입력 설정' 이름, **사진 본문도 개체 메뉴가 먼저**(종전에는 사진 메뉴가 먼저 떴다)
 G. 썸네일 '다른 이름으로 저장' 은 책갈피창과 같은 저장 길(`_action_save_as`) — 옛 '변경 적용 — 새 PDF로 저장' 따로 길은 없다
 H. 책갈피창 여러 파일 — 인쇄 묶음 병합 줄도 저장 ▸ 와 같은 'PDF 저장 (N개 병합)'(261111-24 사용자 결정, 옛 '고른 N개 병합해 PDF 만들기')
-수정 전 코드로 실패한다(묶음 속성 없음·'…' 이름·저장 ▸ 없음·사진 개체 메뉴 안 뜸).
+I. 261204-29(사용자 지시 '맨 위 저장·폴더로 복사·이동 한 묶음, 이름 변경·삭제 별도 묶음 → 파일 회전 → 목차 페이지 만들기,
+   서명 밑 즐겨찾기에 추가, 썸네일 등도 비슷하게') — PDF 책갈피창 파일 줄의 묶음 차례·묶음 안 줄, 썸네일·본문 맨 위 저장 ▸·파일 ▸,
+   '파일 ▸' 안 차례, 사진 메뉴, 폴더 줄 '즐겨찾기에 추가'(그 폴더), 아래 책갈피창도 즐겨찾기 신호가 앱에 이어짐,
+   '즐겨찾기에 추가' 를 누르면 그 파일·그 폴더로 앱 함수(리본·Ctrl+D 와 같은 함수)
+수정 전 코드로 실패한다(묶음 속성 없음·'…' 이름·저장 ▸ 없음·사진 개체 메뉴 안 뜸 · 261204-29 이전: 인쇄가 맨 위·즐겨찾기 줄 없음 — I 실패).
 """
 import os, sys, tempfile, shutil, time
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -50,7 +54,7 @@ def pump(cond=None, timeout=15.0):
     return False
 
 
-GROUPS = ("zip", "print", "copy", "shape", "file", "save", "view", "tool", "end")
+GROUPS = ("zip", "save", "print", "copy", "file", "view", "edit", "shape", "tool", "end")   # 261204-29 — 디자인 SOT §2.9.8 의 1
 seen = {"menu": None}
 _orig_exec = QMenu.exec
 
@@ -88,6 +92,43 @@ def has(menu, want):
     """want 은 '글' 또는 '글|글'(둘 중 하나) — 앞부분이 같으면 있다."""
     labs = [label(a) for a in tops(menu)]
     return any(any(t == w or t.startswith(w) for t in labs) for w in want.split("|"))
+
+
+def _all_items(bt):
+    from PyQt6.QtWidgets import QTreeWidgetItemIterator
+    it = QTreeWidgetItemIterator(bt.tree)
+    while it.value() is not None:
+        yield it.value()
+        it += 1
+
+
+def runs(menu):
+    """묶음마다 (묶음, [줄 이름들]) — 차례대로."""
+    out = []
+    for a in tops(menu):
+        g = a.property("ctx_group")
+        if out and out[-1][0] == g:
+            out[-1][1].append(label(a))
+        else:
+            out.append((g, [label(a)]))
+    return out
+
+
+def check_top_i(name, menu):
+    """I(261204-29) — PDF 썸네일창·본문: 맨 위 한 묶음 = 저장 ▸ · 파일 ▸, 쪽 삭제는 편집 묶음, '파일 ▸' 안 차례."""
+    rr = runs(menu)
+    chk(rr and rr[0] == ("save", ["저장", "파일"]), "I %s 맨 위 = 저장 ▸ · 파일 ▸ 한 묶음" % name, str(rr[:2]))
+    gseq = [g for g, _ in rr]
+    chk("edit" in gseq and gseq.index("edit") + 1 < len(gseq) and gseq[gseq.index("edit") + 1] == "shape"
+        and dict(rr)["edit"][0].startswith("삭제"), "I %s 쪽 삭제 = 편집 묶음(모양 바로 위)" % name, str(rr))
+    fm = sub_of(menu, "파일")
+    fr = runs(fm) if fm is not None else []
+    chk([g for g, _ in fr][:3] == ["save", "file", "edit"] and dict(fr).get("save") == ["폴더로 복사", "폴더로 이동"]
+        and dict(fr).get("edit") == ["파일·책갈피 이름 변경"],
+        "I %s '파일 ▸' 안 = 폴더로 복사·이동 → 탐색기 → 이름 변경 → … 도구" % name, str(fr))
+    ft = dict(fr).get("tool") or []
+    chk("즐겨찾기에 추가" in ft and "해시태그 편집" in ft and ft.index("즐겨찾기에 추가") + 1 == ft.index("해시태그 편집"),
+        "I %s '파일 ▸' 즐겨찾기에 추가(서명 자리 = 해시태그 편집 바로 위)" % name, str(ft))
 
 
 def check_menu(name, menu, top_want, file_want=(), save_want=(), gone=()):
@@ -131,13 +172,13 @@ def check_menu(name, menu, top_want, file_want=(), save_want=(), gone=()):
     chk("경로 복사" not in labs, "C %s '경로 복사' 줄 없음(261107-16)" % name, str([t for t in labs if "경로" in t]))
     for g in gone:
         chk(not has(menu, g), "B %s 에 '%s' 없음" % (name, g), str([label(a) for a in tops(menu)]))
-    # D 삭제는 묶음 끝
+    # D 삭제는 '편집' 묶음 끝(261204-29)
     for a in tops(menu):
         if label(a).startswith("삭제") or label(a) == "파일·책갈피 삭제":
             g = a.property("ctx_group")
             same = [label(x) for x in tops(menu) if x.property("ctx_group") == g]
-            chk(same[-1] == label(a) or same[-1] in ("폴더 이름 변경", "폴더 삭제"),
-                "D %s 삭제는 '%s' 묶음 끝" % (name, g), str(same))
+            chk(g == "edit" and (same[-1] == label(a) or same[-1] in ("폴더 이름 변경", "폴더 삭제")),
+                "D %s 삭제는 '편집' 묶음 끝" % name, "%s: %s" % (g, same))
 
 
 tmp = Path(tempfile.mkdtemp(prefix="polypdf_ctx_menu_"))
@@ -149,6 +190,9 @@ try:
     shutil.copy(test_fixtures.text_pdf(), pdf)
     pdf2 = tmp / "나 문서.pdf"
     shutil.copy(test_fixtures.text_pdf(), pdf2)
+    sub_dir = tmp / "다 폴더"                       # I: 트리 보기의 폴더 줄(261204-29 폴더 줄 즐겨찾기)
+    sub_dir.mkdir()
+    shutil.copy(test_fixtures.text_pdf(), sub_dir / "라 문서.pdf")
     Image.new("RGB", (800, 400), (200, 60, 60)).save(tmp / "a 사진.jpg", "JPEG")
     Image.new("RGB", (600, 300), (60, 160, 60)).save(tmp / "b 사진.jpg", "JPEG")
     pa, pb = str(tmp / "a 사진.jpg"), str(tmp / "b 사진.jpg")
@@ -183,8 +227,9 @@ try:
 
     TOOLS_KO = ["단어장 생성", "번역", "번역 용어집 교정"] if KO else []
     FILE_SUB = ["파일 탐색기 열기", "폴더로 복사", "폴더로 이동", "파일·책갈피 이름 변경", "일괄 OCR", "OCR 로 글자층 생성",
-                "책갈피 생성", "해시태그 편집"] + TOOLS_KO
-    FAV_GONE = ["현재 폴더를 즐겨찾기에 추가", "현재 파일을 즐겨찾기에 추가"]     # 261130-11: 우클릭에서 뺐다(리본·Ctrl+D 로)
+                "책갈피 생성", "즐겨찾기에 추가", "해시태그 편집"] + TOOLS_KO
+    # 261130-11 에 뺀 옛 두 줄 이름은 돌아오지 않는다 — 261204-29 에 '즐겨찾기에 추가' 한 줄로 되살림
+    FAV_GONE = ["현재 폴더를 즐겨찾기에 추가", "현재 파일을 즐겨찾기에 추가"]
     SAVE_PDF = ["저장", "다른 이름으로 저장", "평탄화 사본", "용량 줄인 사본", "개인정보 지운 사본", "전달 묶음", "PDF 저장", "변환"]
 
     # ── PDF 책갈피창 ──
@@ -192,7 +237,7 @@ try:
     check_menu("PDF 책갈피창", m,
                ["인쇄", "파일 회전", "파일 탐색기 열기", "새 폴더 만들기", "폴더로 복사", "폴더로 이동", "파일·책갈피 이름 변경",
                 "파일·책갈피 삭제", "2단 보기|옆 창에 열기", "발표보기", "책갈피 모두 펼치기", "책갈피 모두 접기", "OCR 로 읽기",
-                "일괄 OCR", "OCR 로 글자층 생성", "책갈피 생성", "서명", "해시태그 편집"] + TOOLS_KO,
+                "일괄 OCR", "OCR 로 글자층 생성", "책갈피 생성", "서명", "즐겨찾기에 추가", "해시태그 편집"] + TOOLS_KO,
                save_want=SAVE_PDF, gone=FAV_GONE)
     if m is not None:
         labs = [label(a) for a in tops(m)]
@@ -214,6 +259,74 @@ try:
     else:
         chk(False, "H 두 PDF 줄")
 
+    # ── I. 261204-29 새 차례 — PDF 책갈피창 파일 줄(편집 모드, 책갈피 있는 파일) ──
+    m = tree_menu(pdf.name)
+    rr = runs(m) if m is not None else []
+    gseq = [g for g, _ in rr]
+    chk(gseq == ["save", "print", "file", "view", "edit", "shape", "tool"],
+        "I PDF 책갈피창 파일 줄 묶음 차례 = 저장 → 인쇄 → 파일 → 보기 → 편집 → 모양 → 도구", str(rr))
+    gd = dict(rr)
+    chk(gd.get("save") == ["저장", "폴더로 복사", "폴더로 이동"], "I 맨 위 한 묶음 = 저장 · 폴더로 복사 · 폴더로 이동", str(gd.get("save")))
+    chk(gd.get("print") == ["인쇄"] and gd.get("file") == ["파일 탐색기 열기", "새 폴더 만들기"],
+        "I 그 아래 인쇄 · (파일 탐색기 열기 · 새 폴더 만들기)", str((gd.get("print"), gd.get("file"))))
+    chk(gd.get("edit") == ["파일·책갈피 이름 변경", "파일·책갈피 삭제"], "I 이름 변경·삭제 둘만 한 묶음", str(gd.get("edit")))
+    shp = gd.get("shape") or []
+    chk(shp[:2] == ["파일 회전", "목차 페이지 만들기"], "I 모양 = 파일 회전 바로 아래 목차 페이지 만들기(편집 바로 아래)", str(shp))
+    tl = gd.get("tool") or []
+    chk("서명" in tl and tl.index("서명") + 1 < len(tl) and tl[tl.index("서명") + 1] == "즐겨찾기에 추가",
+        "I 서명 바로 아래 즐겨찾기에 추가", str(tl))
+    fav_a = next((a for a in tops(m) if label(a) == "즐겨찾기에 추가"), None) if m is not None else None
+    chk(fav_a is not None and "Ctrl+D" in fav_a.text(), "I 파일 줄 즐겨찾기에 추가 — 키 칸 Ctrl+D(같은 대상)", fav_a.text() if fav_a else "")
+    got = []
+    _oaf = mw._add_file_favorite
+    mw._add_file_favorite = lambda p: got.append(p)          # 신호 → 앱 함수(리본 '현재 파일 추가'·Ctrl+D 와 같은 함수)
+    try:
+        bt.addFileFavoriteRequested.disconnect()
+        bt.addFileFavoriteRequested.connect(lambda p: mw._add_file_favorite(p))
+        if fav_a is not None:
+            fav_a.trigger(); pump(timeout=0.3)
+    finally:
+        mw._add_file_favorite = _oaf
+    chk(got and Path(got[-1]).name == pdf.name, "I 파일 줄 즐겨찾기에 추가 → 그 파일", str(got))
+    bt.addFileFavoriteRequested.disconnect()
+    bt.addFileFavoriteRequested.connect(mw._add_file_favorite)
+    rt = mw.bookmark_tree_right
+    chk(rt.receivers(rt.addFileFavoriteRequested) > 0 and rt.receivers(rt.addFolderFavoriteRequested) > 0
+        and bt.receivers(bt.addFolderFavoriteRequested) > 0,
+        "I 아래 책갈피창도 즐겨찾기 신호(파일·폴더)가 앱에 이어짐")
+    # 폴더 줄(트리 보기) — 그 폴더
+    bt.set_tree_view(True)
+    pump(lambda: any(bt._is_folder_node(it) and Path(it.toolTip(0)).name == sub_dir.name for it in _all_items(bt)), timeout=8)
+    fn = next((it for it in _all_items(bt) if bt._is_folder_node(it) and Path(it.toolTip(0)).name == sub_dir.name), None)
+    chk(fn is not None, "I 트리 보기 폴더 줄")
+    if fn is not None:
+        bt.tree.scrollToItem(fn)
+        seen["menu"] = None
+        bt._on_tree_context_menu(bt.tree.visualItemRect(fn).center())
+        fm_ = seen["menu"]
+        fr = runs(fm_) if fm_ is not None else []
+        ftl = dict(fr).get("tool") or []
+        chk("즐겨찾기에 추가" in ftl, "I 폴더 줄 도구 묶음에 즐겨찾기에 추가", str(fr))
+        fgs = [g for g, _ in fr]
+        chk(fgs == sorted(fgs, key=GROUPS.index) and "edit" in fgs and fgs.index("edit") < fgs.index("tool"),
+            "I 폴더 줄 묶음 차례(편집 묶음 — 폴더 이름 변경·삭제)", str(fr))
+        fa = next((a for a in tops(fm_) if label(a) == "즐겨찾기에 추가"), None) if fm_ is not None else None
+        fgot = []
+        _off = mw._add_folder_favorite
+        mw._add_folder_favorite = lambda d: fgot.append(d)
+        try:
+            bt.addFolderFavoriteRequested.disconnect()
+            bt.addFolderFavoriteRequested.connect(lambda d: mw._add_folder_favorite(d))
+            if fa is not None:
+                fa.trigger(); pump(timeout=0.3)
+        finally:
+            mw._add_folder_favorite = _off
+            bt.addFolderFavoriteRequested.disconnect()
+            bt.addFolderFavoriteRequested.connect(mw._add_folder_favorite)
+        chk(fgot and Path(fgot[-1]).name == sub_dir.name, "I 폴더 줄 즐겨찾기에 추가 → 그 폴더(연 폴더가 아님)", str(fgot))
+    bt.set_tree_view(False)
+    pump(lambda: node(pdf.name) is not None, timeout=8)
+
     # ── PDF 썸네일창 ──
     pt = mw.page_thumbs
     it0 = pt.list.item(0)
@@ -230,6 +343,7 @@ try:
         sv = [a for a in tops(m) if a.property("ctx_save")]
         cv = sub_of(sv[0].menu(), "변환") if sv else None
         chk(cv is not None and len(tops(cv)) >= 1, "B PDF 썸네일창 저장 ▸ '변환 ▸'(고른 쪽 형식)")
+        check_top_i("PDF 썸네일창", m)
 
     # ── PDF 본문 ──
     seen["menu"] = None
@@ -243,6 +357,8 @@ try:
                 "책갈피 추가", "하이퍼링크 등록"],
                file_want=FILE_SUB, save_want=SAVE_PDF,
                gone=["도형 입력 설정", "글쓰기 입력 설정"] + FAV_GONE)      # 261130-9: 본문 끝 두 항목은 뺐다(▾ 끝·개체 메뉴에 있다)
+    if m is not None:
+        check_top_i("PDF 본문", m)
 
     # G 썸네일 '다른 이름으로 저장' = 책갈피창과 같은 길
     called = []
@@ -280,11 +396,31 @@ try:
     mw._on_bookmark_activated(pa, 0); pump(timeout=0.5)
     PHOTO_TOP = ["인쇄", "사진 복사", "왼쪽 90° 회전", "오른쪽 90° 회전", "180° 회전", "원래 방향", "크롭", "크롭 해제",
                  "파일 탐색기 열기", "폴더로 복사", "폴더로 이동", "이름 변경", "삭제", "2단 보기|옆 창에 열기", "발표보기",
-                 "OCR 로 읽기", "사진 정보", "지도에서 위치 보기", "일괄 작업", "해시태그 편집"]
+                 "OCR 로 읽기", "사진 정보", "지도에서 위치 보기", "일괄 작업", "즐겨찾기에 추가", "해시태그 편집"]
     SAVE_PHOTO = ["저장", "평탄화 사본", "개인정보 지운 사본", "PDF 저장", "변환"]
     PHOTO_GONE = ["공유용 사본", "방향 저장", "평탄화", "PDF 로 만들기", "다른 이름으로 저장"] + FAV_GONE   # 261130-11 사진도
     m = tree_menu("a 사진.jpg")
     check_menu("사진 책갈피창", m, PHOTO_TOP + ["새 폴더 만들기", "보기설정"], save_want=SAVE_PHOTO, gone=PHOTO_GONE)
+    if m is not None:                                   # I(261204-29) 사진도 같은 틀
+        rr = runs(m)
+        gd = dict(rr)
+        chk([g for g, _ in rr] == ["save", "print", "copy", "file", "view", "edit", "shape", "tool", "end"]
+            and gd["save"] == ["저장", "폴더로 복사", "폴더로 이동"] and gd["edit"] == ["이름 변경", "삭제"],
+            "I 사진 책갈피창 묶음 차례·맨 위 저장 묶음·이름 변경·삭제 묶음", str(rr))
+        pt_ = gd.get("tool") or []
+        chk("즐겨찾기에 추가" in pt_ and pt_.index("즐겨찾기에 추가") + 1 == pt_.index("해시태그 편집"),
+            "I 사진 즐겨찾기에 추가 = 해시태그 편집 바로 위", str(pt_))
+        pf = next((a for a in tops(m) if label(a) == "즐겨찾기에 추가"), None)
+        pgot = []
+        _oaf = mw._add_file_favorite
+        mw._add_file_favorite = lambda p: pgot.append(p)
+        try:
+            if pf is not None:
+                pf.trigger(); pump(timeout=0.3)
+        finally:
+            mw._add_file_favorite = _oaf
+        chk(pf is not None and pf.isEnabled() and pgot and Path(pgot[-1]).name == "a 사진.jpg",
+            "I 사진 줄 즐겨찾기에 추가 → 그 사진", str(pgot))
     strip = mw._photo_strip_widget()
     pump(lambda: len(strip.paths()) >= 2, timeout=8)
     seen["menu"] = None
@@ -317,9 +453,9 @@ try:
 
     def build(can_save=True):
         mm = CtxMenu()
-        mm.group("print"); mm.addAction("인쇄")
-        add_save_menu(mm, save={"cb": lambda: done.append("save"), "enabled": can_save},
+        add_save_menu(mm, save={"cb": lambda: done.append("save"), "enabled": can_save},     # 261204-29: 저장 묶음이 맨 위
                       copies=[{"text": "평탄화 사본", "cb": lambda: done.append("flat")}], key="Ctrl+S")
+        mm.group("print"); mm.addAction("인쇄")
         mm.group("view"); mm.addAction("2단 보기")
         sp = [a for a in tops(mm) if a.property("ctx_save")][0]
         return mm, sp

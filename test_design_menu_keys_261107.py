@@ -49,11 +49,11 @@ seen = []
 
 
 def _all(menu, out):
-    for x in menu.actions():
-        if x.isSeparator():
-            continue
-        base, _, key = x.text().partition("\t")
-        out.setdefault(base, key)          # 같은 이름이면 먼저 나온 줄(바깥) — '폴더로 복사 ▸' 안에도 '새 폴더 만들기' 가 있다
+    acts = [x for x in menu.actions() if not x.isSeparator()]
+    for x in acts:                         # 같은 이름이면 바깥 줄 — '폴더로 복사 ▸' 안에도 '새 폴더 만들기' 가 있다
+        base, _, key = x.text().partition("\t")   # 261204-29: 폴더로 복사 ▸ 가 맨 위 묶음이라 바깥 줄을 먼저 다 적고 하위로
+        out.setdefault(base, key)
+    for x in acts:
         if x.menu() is not None:
             _all(x.menu(), out)
     return out

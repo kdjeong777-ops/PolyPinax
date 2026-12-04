@@ -79,7 +79,9 @@ try:
     names = [t for t, _e in L]
     ib = next((i for i, t in enumerate(names) if t.startswith("새 페이지 넣기")), -1)
     ic = next((i for i, t in enumerate(names) if t.startswith("클립보드 붙여넣기")), -1)
-    chk(ib >= 0 and ib == ic + 1, "A1 '새 페이지 넣기' 는 '클립보드 붙여넣기' 바로 아래", str(names))
+    # 261204-29(디자인 SOT §2.9.8 의 1): 복사(붙여넣기들) → 보기 → 편집 → 모양 — 새 페이지는 모양 묶음 첫 줄, 바로 아래 크롭
+    chk(0 <= ic < ib and ib + 1 < len(names) and names[ib + 1].startswith(("왼쪽 90°", "크롭")),
+        "A1 '새 페이지 넣기' 는 '클립보드 붙여넣기' 아래, 모양 묶음 첫 줄", str(names))
     chk(ib >= 0 and not L[ib][1] and "(편집모드 ✏ 에서)" in L[ib][0], "A2 편집모드가 아니면 끈 채로 까닭을 이름에", str(L[ib] if ib >= 0 else None))
     bt.btn_edit.setChecked(True); spin(0.4)
     mv, pt = mw.main_view, mw.page_thumbs

@@ -407,6 +407,7 @@ class BookmarkTree(QWidget):
     bookmarkActivated = pyqtSignal(str, int)
     favoriteRequested = pyqtSignal()      # v1.6.1 F4 (책갈피창 — 현재 폴더를 즐겨찾기 등록)
     addFileFavoriteRequested = pyqtSignal(str)  # 260615-4: ⑫ 특정 파일을 즐겨찾기 등록
+    addFolderFavoriteRequested = pyqtSignal(str)  # 261204-29: 우클릭 폴더 줄 '즐겨찾기에 추가' — 그 폴더
     bookmarksEdited = pyqtSignal(str, str)   # v1.6.18: (src_pdf, edited_pdf) 저장 완료
     editCancelled = pyqtSignal()             # 260611-9: 편집 취소(저장 전 수정 되돌리기)
     dragHoverOpen = pyqtSignal(str, int)       # 261012-12(마스터 §4.7.18): 썸네일·스크린샷을 끌고 파일·책갈피 위에 머묾 → (파일, 쪽)
@@ -3806,6 +3807,8 @@ class BookmarkTree(QWidget):
                       tip=tr("두 PDF 의 바뀐 곳을 2단 보기로 나란히 보여 줍니다(옛판 = 수정 시각이 이른 파일)."))
         if not in_sub:
             self._act(menu, tr("서명"), lambda p=path: self._file_action("sign", [p]))
+        # 261204-29(사용자 지시 '서명 밑에 즐겨찾기에 추가'): 그 파일 — 리본 '현재 파일 추가'·Ctrl+D 와 같은 함수(파일 ▸ = 본문 파일 = 키 대상)
+        self._act(menu, tr("즐겨찾기에 추가"), lambda p=path: self.addFileFavoriteRequested.emit(str(p)), key="fav_add_file")
         self._act(menu, tr("해시태그 편집"), lambda p=path: self._edit_file_tags(p))
         if str(path).lower().endswith(".pdf") and self._tags is not None:
             # 261114-2(태그 SOT §5.3.2): 문서 종류 ▸ — 고른 PDF 모두(우클릭한 파일이 고름 밖이면 그 파일만)
@@ -3825,17 +3828,19 @@ class BookmarkTree(QWidget):
     def add_file_items(self, menu, path: str) -> None:
         """PDF 썸네일창·본문의 '파일 ▸' — 책갈피창 파일 줄의 파일 단위 항목을 같은 함수·같은 차례로(디자인 SOT §2.9.8 의 4)."""
         node = self._file_node_for_path(str(path))
-        self._mi_restore(menu, path)                     # 261107-29: 모양 — 처음 원본 백업이 있을 때만
+        # 261204-29(디자인 SOT §2.9.8 의 1): 책갈피창 파일 줄과 같은 묶음 차례 — 저장(폴더로 복사·이동) → 파일 → 편집 → 모양 → 도구
+        if self._edit_mode and node is not None:
+            menu.group("save")
+            self._mi_xfer(menu, [node])
         # 261107-16(사용자 지시): '경로 복사' 는 메뉴에 두지 않는다 — 키 Ctrl+Shift+C(key_actions)로만, 메뉴는 '파일 탐색기 열기'
         menu.group("file")
         self._act(menu, tr("파일 탐색기 열기"), lambda p=path: self._reveal_in_explorer(p), key="reveal")   # 본문·썸네일 키 = 지금 본문 파일
-        if self._edit_mode and node is not None:
-            self._mi_xfer(menu, [node])
+        menu.group("edit")
         self._act(menu, self._kt(tr("파일·책갈피 이름 변경"), "rename_item").split("\t")[0],
                   (lambda n=node: self._edit_item(n)) if node is not None else None, enabled=node is not None,
                   tip=None if node is not None else tr("책갈피창 목록에 있는 파일만 이름을 바꿀 수 있습니다."))
-        self._mi_pdf_tools(menu, path, [path], in_sub=True, item=node)
-        # 261130-11(사용자 지시): 끝 묶음 '현재 폴더·파일을 즐겨찾기에 추가' 는 뺐다 — 리본 즐겨찾기 탭·Ctrl+D 로
+        self._mi_restore(menu, path)                     # 261107-29: 모양 — 처음 원본 백업이 있을 때만
+        self._mi_pdf_tools(menu, path, [path], in_sub=True, item=node)   # 도구 — 즐겨찾기에 추가도 여기(261204-29)
 
     def _copy_ok(self, files) -> bool:
         """사본 넷 앞 — 저장 전 쪽 편집이 있으면 앱이 알리고 False(261107-21)."""
@@ -3980,44 +3985,8 @@ class BookmarkTree(QWidget):
         merge = None
         if sel_files and not pm and getattr(self, "_merge_allowed", True):   # 260618-1: 권한 없으면 숨김
             merge = [str(it.data(0, self.DATA_FILE)) for it in sel_files]
-        # 인쇄 — 맨 위(261105-12) · 여러 파일이면 병합도 한 번에(디자인 SOT §2.9.8 의 1)
-        menu.group("print")
-        self._add_print_action(menu, item, pm)
-        if merge:
-            self._act(menu, tr("PDF 저장") + " " + tr("({n}개 병합)").format(n=len(merge)),   # 261111-24 — 저장 ▸ 와 같은 일·같은 이름
-                      lambda fs=list(merge): self.mergeFilesRequested.emit(fs))
-        # 모양 — 261107-8(마스터 §4.7.13): 파일 통째 회전(모든 쪽, 저장 전 회전 → 💾 저장 한 길)
-        if is_file and _dir_target and not pm:
-            menu.group("shape")
-            rm = menu.sub(tr("파일 회전"))
-            for _lbl, _d in ((tr("왼쪽 90° 회전"), -90), (tr("오른쪽 90° 회전"), 90), (tr("180° 회전"), 180)):
-                self._act(rm, _lbl, lambda p=_dir_target, d=_d: self._file_action("rotate", [p], d),
-                          tip=tr("이 파일의 모든 쪽을 돌립니다 — [저장] 하면 PDF 에 들어갑니다."))
-            self._mi_restore(menu, _dir_target)          # 261107-29(§4.7.5): 처음 원본 백업이 있을 때만
-        # 파일 — 260901-2: 편집모드 — 선택한 파일들을 폴더로 복사/이동(대상: 선택된 폴더·하위 폴더·새 폴더)
-        menu.group("file")
-        xfer_files = self._selected_file_nodes() if self._edit_mode else []
-        if item.isSelected() is False and self._edit_mode:
-            f = self._file_node_of(item)
-            xfer_files = ([f] if f is not None
-                          else (list(self._iter_folder_files(item)) if self._is_folder_node(item) else []))
-        # 261107-26(디자인 SOT §2.9.2): 아래 키 칸은 이 창 포커스의 키가 이 줄에 같은 일을 할 때만(`key_actions`)
-        if _dir_target:
-            self._act(menu, tr("파일 탐색기 열기"), lambda p=_dir_target: self._reveal_in_explorer(p), key="reveal")
-        elif _folder_row is not None:
-            self._act(menu, tr("파일 탐색기 열기"), lambda d=_folder_row: self._open_folder_in_explorer(d), key="reveal")
-        _new_base = self.new_folder_base(item)               # 키 Ctrl+Shift+N 과 같은 자리
-        if _new_base is not None:
-            self._act(menu, tr("새 폴더 만들기"), lambda b=_new_base: self._new_folder_notice(b), key="new_folder")
-        self._mi_xfer(menu, xfer_files)
-        act_rename = menu.addAction(self._kt(tr("파일·책갈피 이름 변경"), "rename_item"))   # 261019-1: 단축키 설정(기본 F2)
-        act_delete = menu.addAction(self._kt(tr("파일·책갈피 삭제"), "Del"))   # 261017-1(디자인 SOT §2.9.2): 책갈피창 Del 과 같다
-        act_rename.triggered.connect(lambda _=False, it=item: self._edit_item(it))
-        act_delete.triggered.connect(lambda _=False: self._op_delete())
-        if self._edit_mode and _folder_row is not None:   # 260901-3: 폴더 행 — 이름 변경 / 삭제(빈 폴더만)
-            self._act(menu, tr("폴더 이름 변경"), lambda d=_folder_row: self._rename_folder(d))
-            self._act(menu, tr("폴더 삭제"), lambda d=_folder_row: self._delete_folder(d))
-        # 저장 ▸ — 모두 누른 행이 속한 파일에(260930-2 '일반뷰어용' 과 같은 방식)
+        # 261204-29(디자인 SOT §2.9.8 의 1, 사용자 지시): 맨 위 저장 묶음 — 저장 ▸ · 폴더로 복사 ▸ · 폴더로 이동 ▸
+        #   저장 ▸ 은 모두 누른 행이 속한 파일에(260930-2 '일반뷰어용' 과 같은 방식)
         _ff = []
         if _folder_row is not None and not pm:
             _ff = [str(f.data(0, self.DATA_FILE)) for f in self._iter_folder_files(item)]
@@ -4025,6 +3994,30 @@ class BookmarkTree(QWidget):
             self._tree_save_menu(menu, _dir_target, files, merge=merge if merge else [_dir_target])
         elif _folder_row is not None and not pm:     # 261202-6: 읽은 파일이 없는(접힌) 폴더에도 '변환 (폴더)'
             self._tree_save_menu(menu, None, [], folder_files=_ff, folder=_folder_row)
+        # 260901-2: 편집모드 — 선택한 파일들을 폴더로 복사/이동(대상: 선택된 폴더·하위 폴더·새 폴더)
+        xfer_files = self._selected_file_nodes() if self._edit_mode else []
+        if item.isSelected() is False and self._edit_mode:
+            f = self._file_node_of(item)
+            xfer_files = ([f] if f is not None
+                          else (list(self._iter_folder_files(item)) if self._is_folder_node(item) else []))
+        if xfer_files:
+            menu.group("save")
+            self._mi_xfer(menu, xfer_files)
+        # 인쇄 — 저장 묶음 바로 아래(261105-12 맨 위 → 261204-29 사용자 결정) · 여러 파일이면 병합도 한 번에
+        menu.group("print")
+        self._add_print_action(menu, item, pm)
+        if merge:
+            self._act(menu, tr("PDF 저장") + " " + tr("({n}개 병합)").format(n=len(merge)),   # 261111-24 — 저장 ▸ 와 같은 일·같은 이름
+                      lambda fs=list(merge): self.mergeFilesRequested.emit(fs))
+        # 파일 — 261107-26(디자인 SOT §2.9.2): 아래 키 칸은 이 창 포커스의 키가 이 줄에 같은 일을 할 때만(`key_actions`)
+        menu.group("file")
+        if _dir_target:
+            self._act(menu, tr("파일 탐색기 열기"), lambda p=_dir_target: self._reveal_in_explorer(p), key="reveal")
+        elif _folder_row is not None:
+            self._act(menu, tr("파일 탐색기 열기"), lambda d=_folder_row: self._open_folder_in_explorer(d), key="reveal")
+        _new_base = self.new_folder_base(item)               # 키 Ctrl+Shift+N 과 같은 자리
+        if _new_base is not None:
+            self._act(menu, tr("새 폴더 만들기"), lambda b=_new_base: self._new_folder_notice(b), key="new_folder")
         # 보기 — 260618-27: 1단=‘2단 보기’(진입), 2단=이 창의 파일·쪽을 반대 창에 연다('옆 창에 열기', 261016-2)
         menu.group("view")
         if self._split_on:
@@ -4054,11 +4047,33 @@ class BookmarkTree(QWidget):
             if _sfn is not None and _sfn.childCount() and not pm:
                 self._act(menu, tr("페이지순 책갈피 정렬(선택 파일)"), lambda f=_sfn: self._op_sort_by_page(f),
                           tip=tr("이 파일의 책갈피를 같은 단계 안에서 페이지 순서로 늘어놓습니다 — 하위 책갈피는 부모를 따라갑니다"))
-                # 261116-5(§4.7.29): 바로 아래 — 그 파일 책갈피로 목차 쪽을 만들어 1쪽 뒤(2쪽부터)에 끼워 저장(앱 `toc_page_flow`)
-                _tfp = str(_sfn.data(0, self.DATA_FILE) or "")
-                if _tfp.lower().endswith(".pdf"):
-                    self._act(menu, tr("목차 페이지 만들기"), lambda p=_tfp: self._file_action("toc_page", [p]),
-                              tip=tr("이 파일의 책갈피로 목차 쪽을 만들어 1쪽(표지) 바로 뒤에 끼워 저장합니다 — 목차 줄을 누르면 그 쪽으로 갑니다"))
+        # 편집 — 261204-29(사용자 지시 '이름 변경·삭제를 별도의 그룹으로', 파일 회전 바로 위)
+        menu.group("edit")
+        act_rename = menu.addAction(self._kt(tr("파일·책갈피 이름 변경"), "rename_item"))   # 261019-1: 단축키 설정(기본 F2)
+        act_delete = menu.addAction(self._kt(tr("파일·책갈피 삭제"), "Del"))   # 261017-1(디자인 SOT §2.9.2): 책갈피창 Del 과 같다
+        act_rename.triggered.connect(lambda _=False, it=item: self._edit_item(it))
+        act_delete.triggered.connect(lambda _=False: self._op_delete())
+        if self._edit_mode and _folder_row is not None:   # 260901-3: 폴더 행 — 이름 변경 / 삭제(빈 폴더만)
+            self._act(menu, tr("폴더 이름 변경"), lambda d=_folder_row: self._rename_folder(d))
+            self._act(menu, tr("폴더 삭제"), lambda d=_folder_row: self._delete_folder(d))
+        # 모양 — 261107-8(마스터 §4.7.13): 파일 통째 회전(모든 쪽, 저장 전 회전 → 💾 저장 한 길)
+        #   261204-29(사용자 지시 '목차 페이지 만들기 위로 파일 회전'): 회전 바로 아래 목차 페이지 만들기(종전 보기 묶음)
+        if is_file and _dir_target and not pm:
+            menu.group("shape")
+            rm = menu.sub(tr("파일 회전"))
+            for _lbl, _d in ((tr("왼쪽 90° 회전"), -90), (tr("오른쪽 90° 회전"), 90), (tr("180° 회전"), 180)):
+                self._act(rm, _lbl, lambda p=_dir_target, d=_d: self._file_action("rotate", [p], d),
+                          tip=tr("이 파일의 모든 쪽을 돌립니다 — [저장] 하면 PDF 에 들어갑니다."))
+        if self._edit_mode and not pm:
+            # 261116-5(§4.7.29): 그 파일 책갈피로 목차 쪽을 만들어 1쪽 뒤(2쪽부터)에 끼워 저장(앱 `toc_page_flow`)
+            _sfn = self._file_node_of(item)
+            _tfp = str(_sfn.data(0, self.DATA_FILE) or "") if _sfn is not None and _sfn.childCount() else ""
+            if _tfp.lower().endswith(".pdf"):
+                menu.group("shape")
+                self._act(menu, tr("목차 페이지 만들기"), lambda p=_tfp: self._file_action("toc_page", [p]),
+                          tip=tr("이 파일의 책갈피로 목차 쪽을 만들어 1쪽(표지) 바로 뒤에 끼워 저장합니다 — 목차 줄을 누르면 그 쪽으로 갑니다"))
+        if is_file and _dir_target and not pm:
+            self._mi_restore(menu, _dir_target)          # 261107-29(§4.7.5): 처음 원본 백업이 있을 때만
         # 도구
         if is_file and not pm:
             cmp_pair = None
@@ -4081,8 +4096,11 @@ class BookmarkTree(QWidget):
             menu.group("tool")                       # 도구 묶음(디자인 SOT §2.9.8 의 1) — 종전 없는 묶음 'bizcard' 로 단언이 터졌다(261117-8 덧고침)
             _bz = menu.addAction(tr("명함 OCR 관리"))
             _bz.triggered.connect(lambda _c=False, f=str(_folder_row): self.bizcard_import(f))
-        # 261130-11(사용자 지시): 끝 묶음 즐겨찾기 등록(현재 폴더·파일, 260615-4)은 뺐다 — 리본 즐겨찾기 탭·Ctrl+D 로
-        if pm:                                       # 261104-13(사진 보기 SOT 4.38): 사진 모드 줄 표기 — 메뉴 끝
+        if _folder_row is not None:                  # 261204-29(사용자 결정 '폴더 줄도'): 그 폴더를 즐겨찾기에(리본 '현재 폴더 추가' 는 연 폴더)
+            menu.group("tool")
+            self._act(menu, tr("즐겨찾기에 추가"), lambda d=str(_folder_row): self.addFolderFavoriteRequested.emit(d),
+                      tip=tr("이 폴더를 즐겨찾기(등록 폴더)에 추가합니다."))
+        if pm:                                      # 261104-13(사진 보기 SOT 4.38): 사진 모드 줄 표기 — 메뉴 끝
             self._act(menu, tr("보기설정"), lambda: self.photoActionRequested.emit("label_style_tree", []))
         menu.exec(gpos)
 

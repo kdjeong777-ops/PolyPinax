@@ -16,7 +16,8 @@ from PyQt6.QtWidgets import QMenu
 
 from viewer.i18n import tr
 
-GROUPS = ("zip", "print", "copy", "shape", "file", "save", "view", "tool", "end")
+# 261204-29(디자인 SOT §2.9.8 의 1, 사용자 지시): 저장 묶음(저장 ▸·폴더로 복사·이동)이 맨 위, 이름 변경·삭제는 '편집' 묶음(보기 뒤·모양 앞)
+GROUPS = ("zip", "save", "print", "copy", "file", "view", "edit", "shape", "tool", "end")
 SPLIT_ARROW_W = 26          # 나눈 항목 줄 오른쪽에서 ▸ 쪽으로 보는 폭(px) — 그 안을 누르면 하위를 연다
 
 

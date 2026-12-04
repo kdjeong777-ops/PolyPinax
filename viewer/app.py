@@ -3169,6 +3169,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             _bt.zipUnpackRequested.connect(self._zip_unpack)            # 261106-5(사진 보기 SOT §4.24.1) zip 풀기
             _bt.zipMemberActivated.connect(self._zip_open_member)       # 261106-5 PDF 모드 zip 안 PDF 보기
             _bt.printFilesRequested.connect(self._on_tree_print)        # 261105-12(§4.7.13) 맨 위 '인쇄…'
+            # 261204-29(§4.7.13): 우클릭 '즐겨찾기에 추가' — 파일 줄 = 그 파일, 폴더 줄 = 그 폴더(아래 책갈피창도 — 종전 위 창만 이어 Ctrl+D 가 아래 창에서 무반응)
+            if _bt is not self.bookmark_tree:
+                _bt.addFileFavoriteRequested.connect(self._add_file_favorite)
+            _bt.addFolderFavoriteRequested.connect(self._add_folder_favorite)
             _bt.fileActionRequested.connect(lambda k, ps, x, b=_bt: self._on_tree_file_action(k, ps, x, bt=b))   # 261107-2 OCR 로 읽기·발표·서명
             _bt.photo_menu_fill = self._photo_menu_fill              # 261107-2(사진 보기 SOT §4.20) — 아래 창도 사진 세 메뉴 한 함수
             _bt.trash_runner = self._trash_bg                        # 261117-4(사진 보기 SOT §4.25.1)·261117-6(PDF 도) — 휴지통은 배경·잠깐 잡히면 다시
@@ -7400,10 +7404,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if tip:
                 A[key].setToolTip(tip)
             return A[key]
+        # 261204-29(디자인 SOT §2.9.8 의 1): 맨 위 저장 묶음 — 저장 ▸ · 파일 ▸(폴더로 복사·이동이 그 안에)
+        self._ctx_pdf_save(menu, cur, pages=[pidx], staged=staged)
+        self._ctx_file_sub(menu, cur)
         menu.group("print")
         add("print", self._kt(tr("인쇄") + _ns, "print"), can_print)   # 261017-1: 단축키 칸(디자인 SOT §2.9.2)
         menu.group("copy")
-        add("copy_page", tr("복사"))                         # 개체를 고르지 않았을 때 = 지금 쪽(사용자 결정)
+        add("copy_page", tr("복사"))                       # 개체를 고르지 않았을 때 = 지금 쪽(사용자 결정)
         add("shot", _pl(tr('스크린샷으로 복사 (p.{page})'), tr("스크린샷으로 복사 (붙여넣은 쪽)")), can_copy)
         # 261201-2(디자인 SOT §2.9.2): 본문 Ctrl+C 와 같은 `copy_selection`(고른 꾸밈이 있으면 이 메뉴가 아니라 꾸밈 메뉴가 뜬다)
         add("copy_text", self._kt(tr("텍스트 복사"), "Ctrl+C"), can_copy)          # 선택 블럭(없으면 페이지)
@@ -7423,6 +7430,16 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             add("paste", self._kt(tr("붙여넣기"), "Ctrl+V") if can_deco else tr("붙여넣기"), can_deco or n_pages > 0)
             A["paste"].setData("deco" if can_deco else "pages")
             self._ctx_paste_items(menu, A)
+        menu.group("view")
+        if getattr(self, "_split_on", False):
+            add("single", tr("1단 보기"))      # 261025-1: Ctrl+1(261128-14 종전 Ctrl+Shift+1) 은 보기 탭 `1단`(오른쪽 창도 숨김) — 하는 일이 달라 키를 보이지 않는다
+            add("other", tr("옆 창에 열기"))               # 옛 '1창으로 복사'·'2창으로 복사'
+        else:
+            add("dual", self._kt(tr("2단 보기"), "toggle_split"))
+        add("present", self._kt(tr("발표보기"), "present"))   # 260905: F5 와 같은 경로
+        if edit:                                            # 261204-29: 쪽 삭제는 편집 묶음(종전 모양 끝)
+            menu.group("edit")
+            add("delete", self._kt(tr('삭제 (p.{page})').format(page=page) if not staged else tr("삭제"), "Del"))   # 261017-1: 본문 Del 과 같다
         menu.group("shape")
         if edit:
             # 261107-20(디자인 SOT §2.9.2): 키(`key_actions`)가 본문 포커스에서 같은 쪽에 같은 일 — 붙여넣은 쪽은 '저장 후' 라 키를 보이지 않는다
@@ -7441,16 +7458,6 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             add("unhide", _pl(tr('숨김 해제 (p.{page})'), tr("숨김 해제 (붙여넣은 쪽)")), staged or is_hidden)
             if getattr(pt, "_hidden_pages", None):
                 add("hreset", tr("숨김 전체 해제"))
-            add("delete", self._kt(tr('삭제 (p.{page})').format(page=page) if not staged else tr("삭제"), "Del"))   # 261017-1: 본문 Del 과 같다
-        self._ctx_file_sub(menu, cur)
-        self._ctx_pdf_save(menu, cur, pages=[pidx], staged=staged)
-        menu.group("view")
-        if getattr(self, "_split_on", False):
-            add("single", tr("1단 보기"))      # 261025-1: Ctrl+1(261128-14 종전 Ctrl+Shift+1) 은 보기 탭 `1단`(오른쪽 창도 숨김) — 하는 일이 달라 키를 보이지 않는다
-            add("other", tr("옆 창에 열기"))               # 옛 '1창으로 복사'·'2창으로 복사'
-        else:
-            add("dual", self._kt(tr("2단 보기"), "toggle_split"))
-        add("present", self._kt(tr("발표보기"), "present"))   # 260905: F5 와 같은 경로
         menu.group("tool")
         add("ocr", tr("OCR 로 읽기"), tip=tr("파일은 바꾸지 않고, 읽은 글을 텍스트 창에 보입니다."))
         add("sign", tr("여기에 서명"))
@@ -7572,8 +7579,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                      self._insert_image_from_file()))
 
     def _ctx_file_sub(self, menu, path) -> None:
-        """'파일 ▸' — 책갈피창 파일 줄의 파일 단위 항목(같은 함수 `BookmarkTree.add_file_items`)."""
-        menu.group("file")
+        """'파일 ▸' — 책갈피창 파일 줄의 파일 단위 항목(같은 함수 `BookmarkTree.add_file_items`).
+        261204-29(디자인 SOT §2.9.8 의 1): 맨 위 저장 묶음에 `저장 ▸` 다음 — 폴더로 복사·이동이 이 안에 있다."""
+        menu.group("save")
         sub = menu.sub(tr("파일"))
         bt = self._bm_tree_for_pane(self._active_pane) if hasattr(self, "_bm_tree_for_pane") else self.bookmark_tree
         try:
@@ -12671,24 +12679,35 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if not self._folder:
             QMessageBox.information(self, tr("안내"), tr("먼저 폴더를 여세요."))
             return
-        have = self._fav_existing("folder", self._folder)
+        self._add_folder_favorite(self._folder)
+
+    def _add_folder_favorite(self, folder):
+        """폴더 하나를 즐겨찾기(등록 폴더)에 — 리본 '현재 폴더 추가'(연 폴더)와 책갈피창 폴더 줄 우클릭(그 폴더, 261204-29) 한 길."""
+        folder = Path(folder)
+        if not folder.is_dir():
+            QMessageBox.information(self, tr("안내"), tr("먼저 폴더를 여세요."))
+            return
+        have = self._fav_existing("folder", folder)
         if have is not None:
             self._fav_already(have)
             return
         from viewer.widgets.favorites_dialog import AddFavoriteDialog, make_unique_name
-        suggested = make_unique_name(self._folder.name, self._favorites)
+        suggested = make_unique_name(folder.name, self._favorites)
         dlg = AddFavoriteDialog(suggested, "folder", self)
         if dlg.exec() == dlg.DialogCode.Accepted and dlg.name():
             fav = {
                 "name": dlg.name(),
                 "kind": "folder",
-                "folder": str(self._folder),
-                "rel": self._fav_rel(self._folder),
+                "folder": str(folder),
+                "rel": self._fav_rel(folder),
             }
             # 260615-4: ⑩ 현재 열린 파일도 기록 → 즐겨찾기로 열면 폴더(책갈피)+그 파일 첫 페이지
+            #   261204-29: 연 폴더가 아닌 폴더 줄이면 그 폴더 안 파일일 때만(엉뚱한 파일이 붙지 않게)
             cur = self.main_view.current_file() if self.main_view else None
             if cur and str(cur).lower().endswith(".pdf"):
-                fav["file"] = str(cur)
+                _k = lambda p: os.path.normcase(os.path.abspath(str(p)))   # noqa: E731
+                if (self._folder and _k(folder) == _k(self._folder)) or _k(cur).startswith(_k(folder) + os.sep):
+                    fav["file"] = str(cur)
             self._favorites.append(fav)
             self._refresh_favorites_menu()
             self._save_settings_now()

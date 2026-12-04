@@ -57,7 +57,7 @@ def norm(p):
 # ── E(앞) 설정 판 16 ──
 from viewer import settings_store as ss
 d = ss._migrate({"schema_version": 15, "preferences": {"text_translate": False}})
-chk(d["preferences"]["text_translate"] is True and d["schema_version"] == 16, "E 판 16 — 저장된 꺼짐을 한 번 켬", str(d))
+chk(d["preferences"]["text_translate"] is True and d["schema_version"] >= 16, "E 판 16 — 저장된 꺼짐을 한 번 켬", str(d))
 d2 = ss._migrate({"schema_version": 16, "preferences": {"text_translate": False}})
 chk(d2["preferences"]["text_translate"] is False, "E 판 16 뒤 사용자가 끈 것은 그대로")
 d3 = ss._migrate({"schema_version": 15, "preferences": {}})

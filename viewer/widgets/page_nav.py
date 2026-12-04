@@ -66,6 +66,61 @@ class PageNav(QWidget):
         self.btn_next.clicked.connect(lambda: self.stepRequested.emit(+1))
         self.spin.editingFinished.connect(self._on_edited)
         self._cur, self._total = 0, 0
+        self._start_val = 1
+        self._return_to = None                   # 261204-18: begin_edit 로 들어왔으면 Enter·Esc 뒤 커서를 돌려줄 위젯
+        self.spin.installEventFilter(self)
+
+    # ── 261204-18(입력 SOT §3.2.5, 사용자 지시): Ctrl+G — 칸에 커서·글 전체 선택, Enter·Esc 뒤 앞 자리로 ──
+    def begin_edit(self) -> bool:
+        """칸에 커서를 옮기고 글 전체를 고른다. 칸이 없거나 숨었거나 꺼져 있으면 False(아무 일 없음)."""
+        sp = self.spin
+        if not (self._editable and sp.isVisible() and sp.isEnabled()):
+            return False
+        from PyQt6.QtWidgets import QApplication
+        prev = QApplication.focusWidget()
+        self._return_to = prev if (prev is not None and prev is not sp and not sp.isAncestorOf(prev)) else None
+        self._start_val = sp.value()             # Esc 면 이 수로(본문은 set_state 없이 칸 값을 바로 놓는다 — _cur 를 믿지 않는다)
+        sp.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        sp.selectAll()
+        return True
+
+    def _give_back(self) -> None:
+        """begin_edit 앞 자리로 커서를 돌려준다 — 칸을 떠나며 다시 나는 editingFinished 는 막는다(이미 처리)."""
+        w, self._return_to = self._return_to, None
+        if w is None:
+            return
+        try:
+            from PyQt6 import sip
+            if sip.isdeleted(w) or not w.isVisible():
+                return
+        except Exception:
+            return
+        self.spin.blockSignals(True)
+        try:
+            w.setFocus(Qt.FocusReason.OtherFocusReason)
+        finally:
+            self.spin.blockSignals(False)
+
+    def eventFilter(self, obj, ev):
+        if obj is self.spin and self._return_to is not None:
+            from PyQt6.QtCore import QEvent, QTimer
+            t = ev.type()
+            if t == QEvent.Type.ShortcutOverride and ev.key() == Qt.Key.Key_Escape:
+                ev.accept()                      # 창의 Esc 단축키보다 칸이 먼저
+                return True
+            if t == QEvent.Type.KeyPress:
+                if ev.key() == Qt.Key.Key_Escape:
+                    self.spin.blockSignals(True)
+                    self.spin.setValue(self._start_val)         # 고친 수 버림 — 지금 쪽 그대로
+                    self.spin.blockSignals(False)
+                    self._give_back()
+                    return True
+                if ev.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                    QTimer.singleShot(0, self._give_back)     # 칸이 Enter 를 먼저(editingFinished → 그 쪽)
+                    return False
+            elif t == QEvent.Type.FocusOut and not self.spin.hasFocus():
+                self._return_to = None           # 마우스로 다른 곳을 눌러 떠남 — 돌려주지 않는다
+        return super().eventFilter(obj, ev)
 
     def _on_edited(self):
         v = int(self.spin.value())

@@ -136,7 +136,8 @@ class KeyHints(QObject):
         try:
             t = ev.type()
             if t == QEvent.Type.ToolTip:
-                if isinstance(obj, QAbstractButton):
+                # 261204-18(디자인 SOT §2.20): `keySid` 를 단 위젯이면 단추가 아니어도(쪽 번호 칸 — Ctrl+G)
+                if isinstance(obj, QAbstractButton) or (hasattr(obj, "property") and obj.property(SID_PROP) is not None):
                     key = key_for(obj)
                     if key:
                         QToolTip.showText(ev.globalPos(), tip_html(obj, base_tip(obj), key), obj)

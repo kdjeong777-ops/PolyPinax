@@ -2327,6 +2327,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             ("print",         (tr("인쇄"), "Ctrl+P", tr("파일"))),
             ("merge",         (tr("PDF 병합"), "Ctrl+M", tr("파일"))),
             ("search_focus",  (tr("검색바 포커스"), "Ctrl+F", tr("탐색"))),
+            ("goto_page",     (tr("쪽 번호로 가기"), "Ctrl+G", tr("탐색"))),     # 261204-18(입력 SOT §3.2.5): Word 와 같은 키
             ("next_match",    (tr("다음 매치"), "F3", tr("탐색"))),
             ("prev_match",    (tr("이전 매치"), "Shift+F3", tr("탐색"))),
             ("option_menu",   (tr("옵션 메뉴(우클릭)"), "Shift+F10", tr("탐색"))),
@@ -2397,6 +2398,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "quit": ("action", self._sc_act_quit),
             "present": ("action", self.act_present),
             "search_focus": ("func", self._focus_search),
+            "goto_page": ("func", self._goto_page_focus),
             "next_match": ("func", self._global_next_match),
             "prev_match": ("func", self._global_prev_match),
             "option_menu": ("action", self._sc_act_option_menu),
@@ -2783,6 +2785,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         for b, (name, sid) in zip(getattr(self, "_zoom_btns", []), names):
             b.setToolTip(name + "\n" + tr("포커스가 있는 창(본문·썸네일·책갈피창·텍스트 창)에 적용합니다"))
             _kh.bind(b, sid)
+        for mv in getattr(self, "_mv", []) or []:            # 261204-18(디자인 SOT §2.20): 쪽 번호 칸 툴팁 끝에 Ctrl+G 키캡
+            sp = getattr(getattr(mv, "page_nav", None), "spin", None)
+            if sp is not None:
+                sp.setToolTip(tr("쪽 번호 — 쓰고 Enter 로 그 쪽"))
+                _kh.bind(sp, "goto_page")
         self._refresh_shot_pdf_tip()
 
     def _refresh_shot_pdf_tip(self) -> None:
@@ -8970,6 +8977,15 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             ov = getattr(self, "_cf_overlay", None)
             if ov is not None and ov.isVisible():
                 ov.close_overlay()
+
+    def _goto_page_focus(self) -> bool:
+        """261204-18(입력 SOT §3.2.5, 사용자 지시): Ctrl+G — 활성 본문 창 아래 쪽 번호 칸에 커서·글 전체 선택.
+        문서가 없거나 칸이 숨었거나 꺼져 있으면 아무 일도 하지 않는다(False)."""
+        mv = self.main_view
+        if mv is None or (getattr(mv, "_doc", None) is None and not getattr(mv, "_is_image", False)):
+            return False
+        nav = getattr(mv, "page_nav", None)
+        return bool(nav is not None and nav.begin_edit())
 
     def _focus_search(self):
         """260708: Ctrl+F — 우측 패널(건설기준/법령/특허) 열려 있으면 슬라이드 오버레이,

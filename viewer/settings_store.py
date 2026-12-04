@@ -8,7 +8,7 @@ from typing import Any, Optional
 from PyQt6.QtCore import QStandardPaths
 
 
-CURRENT_SCHEMA = 16
+CURRENT_SCHEMA = 17
 
 # 260611-91: 배포용 기본값 프로파일 — '설정/스타일'만 담고 개인·머신 항목은 제외.
 #   설정 키(이 항목들만 기본값에 포함/초기화 대상):
@@ -428,6 +428,22 @@ def _migrate_v15_to_v16(d: dict) -> dict:
     return d
 
 
+# 261204-18(입력 SOT §3.2.5): v17 에 새로 생긴 단축키 — v13·v14 와 같은 규칙(사용자가 다른 id 에 준 키와 겹치면 비운다)
+NEW_KEYS_V17 = {"goto_page": "Ctrl+G"}
+
+
+def _migrate_v16_to_v17(d: dict) -> dict:
+    """261204-18(마스터 §8.2, 입력 SOT §3.2.5): 쪽 번호로 가기 Ctrl+G — 사용자 키를 빼앗지 않는다. idempotent."""
+    sc = (d.get("preferences") or {}).get("shortcuts")
+    if isinstance(sc, dict):
+        used = {_key_norm(v) for k, v in sc.items() if k not in NEW_KEYS_V17 and v}
+        for sid, key in NEW_KEYS_V17.items():
+            if sid not in sc and _key_norm(key) in used:
+                sc[sid] = ""
+    d["schema_version"] = 17
+    return d
+
+
 def _migrate(d: dict) -> dict:
     v = d.get("schema_version", 1)
     if v < 2:
@@ -460,6 +476,8 @@ def _migrate(d: dict) -> dict:
         d = _migrate_v14_to_v15(d)
     if v < 16:
         d = _migrate_v15_to_v16(d)
+    if v < 17:
+        d = _migrate_v16_to_v17(d)
     return d
 
 

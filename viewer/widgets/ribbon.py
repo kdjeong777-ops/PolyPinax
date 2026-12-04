@@ -48,6 +48,7 @@ SEARCH_MIN_W = 120
 
 ICON_DROP_PAD = 14          # 261031-12 보완: 그림만 있는 ▾ 단추의 오른쪽 여백(▾ 자리)
 SPLIT_MENU_W = 14           # 261128-17(디자인 SOT §2.9.5): 분할 단추 ▾ 칸 폭 — 그만큼 오른쪽 여백을 더해 글이 본체 가운데
+SPLIT_ICON_PAD_L = 14       # 261204-46 보완(§2.9.5): 그림 + 글 분할 단추의 왼쪽 여백(오른쪽 0) — 그림 + 글이 ▾ 칸을 뺀 본체 가운데(실측)
 SEP = "|"                   # 모음의 구분선
 COLLECTION = "collection"   # 모음 탭 키
 # 261031-17(디자인 SOT §2.9·§2.9.4, 사용자 결정 '표시를 항목으로'): 그룹 표시(바깥 왼쪽 그림·글자)도 모음 항목이다 —
@@ -244,6 +245,12 @@ class RibbonRow(QToolBar):
                     w.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
                     if a.menu() is not None:             # ▾ 가 그림에 겹치지 않게 오른쪽 여백(ICON_DROP_PAD)
                         w.setStyleSheet("QToolButton{padding-right:%dpx;}" % ICON_DROP_PAD)
+                if a.property("ribbonSplit") and w.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon:
+                    # 261204-46 보완(§2.9.5): 그림 + 글 분할 단추(261204-37 부터 `2단` 에 그림)는 Qt 가 그림 + 글을 **왼쪽 정렬** —
+                    #   위 글만 단추용 오른쪽 여백이 ▾ 앞 빈 칸이 되어 본체 가운데에서 6~13px 왼쪽으로 쏠렸다. 왼쪽 여백만 늘려 양쪽 같게
+                    #   (그림은 줄을 채운 뒤 `_set_fav_icons` 가 단다 — 그림 유무가 아니라 단추 꼴로 가른다)
+                    w.setStyleSheet("QToolButton{padding-left:%dpx;padding-right:0px;}QToolButton::menu-button{width:%dpx;}"
+                                    % (SPLIT_ICON_PAD_L, SPLIT_MENU_W))
                 w.setProperty("ribbonDrop", a.menu() is not None)
                 w.style().unpolish(w)
                 w.style().polish(w)

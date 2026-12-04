@@ -181,10 +181,19 @@ for w in (1920, 1700):
     s = mw.toolbar_search
     if s.isVisible():
         chk(s.mapTo(mw, s.rect().topLeft()).x() > _xspan([rb.tabs_box])[1], "④ %dpx: 검색창은 탭 묶음 오른쪽" % w)
+# 261204-46(디자인 SOT §2.9.4): 모음 '그림만 보기'(기본 켬)면 기본 줄이 약 830px 라 창 최소 폭에도 들어간다 —
+#   넘칠 때의 규칙은 그림만 보기를 끈 넓은 줄(그림 + 글자)로 본다
+mw._prefs["ribbon_collection_icon_only"] = False
+mw._apply_collection()
 mw.resize(1000, 900)
 pump(300)
 l, r = _xspan(row.buttons())
+chk(row.sizeHint().width() > mw.width(), "④ 그림만 보기를 끄면 모음 기본 줄이 좁은 창보다 넓다(검사 재료)",
+    "%s / %s" % (row.sizeHint().width(), mw.width()))
 chk(l < 40, "④ 좁으면 늘림 빈 칸이 0 이 되어 단추가 왼쪽부터", "%s~%s / %s" % (l, r, mw.width()))
+mw._prefs["ribbon_collection_icon_only"] = True
+mw._apply_collection()
+pump(100)
 # 261031-18 보완(마스터 §14.7.2 의 19): 그룹 수는 손으로 적지 않고 원본 `DEFAULT_COLLECTION` 에서 — 보이는 항목이 있는 묶음만
 _known = dict(getattr(mw, "_cmds", {}) or {}); _known.update(getattr(mw, "_marks", {}) or {})
 _want, _cur = [], []

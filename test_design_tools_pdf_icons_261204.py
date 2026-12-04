@@ -67,8 +67,15 @@ chk(len(acts) == 5, "A0 도구 탭 PDF 묶음 다섯 단추 목록", str(len(act
 # 도구 탭 줄에 실제로 놓인 단추(리본 줄은 짧은 이름을 단추 글로 쓴다)
 from viewer.widgets.ribbon import RibbonRow
 tool_btns = {}
+coll_btns = {}
 for rr in mw.findChildren(RibbonRow):
-    if not rr.use_short:                         # 짧은 이름을 쓰는 줄(파일·도구 탭)만 — 모음은 긴 이름
+    if rr.collection:                            # 261204-46: 모음 줄은 '그림만 보기'(기본 켬)로 그림만 — 아래 A5 에서 따로
+        for a in rr.actions():
+            w = rr.widgetForAction(a)
+            if isinstance(w, QToolButton) and not w.property("ribbonSpacer"):
+                coll_btns.setdefault(id(a), []).append(w)
+        continue
+    if not rr.use_short:                         # 짧은 이름을 쓰는 줄(파일·도구 탭)만
         continue
     for a in rr.actions():                      # 도구 탭이 앞에 없어도(숨은 줄) 놓인 단추를 본다
         w = rr.widgetForAction(a)
@@ -89,6 +96,9 @@ for short in WANT:
     chk(bool(ws) and all(w.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon for w in ws),
         "A3 %s 단추는 그림 + 글자" % short, str([w.toolButtonStyle() for w in ws]))
     chk(bool(ws) and all(w.text() == short for w in ws), "A4 %s 단추 글자 그대로" % short, str([w.text() for w in ws]))
+    cw = coll_btns.get(id(a), [])
+    chk(all(w.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly for w in cw),
+        "A5 %s 모음 줄에 있으면 그림만(261204-46 그림만 보기 기본 켬)" % short, str([w.toolButtonStyle() for w in cw]))
 
 # B 서로 다른 그림
 names = [n for _a, n in acts]

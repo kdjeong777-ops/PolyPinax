@@ -427,10 +427,17 @@ try:
     # ── J 도구 탭 그림 + 글 ──
     acts = getattr(mw, "_tools_icon_acts", ())
     chk(len(acts) == 3, "J 도구 탭 OCR·단어장·책갈피 세 단추", str(len(acts)))
+    # 261204-46(디자인 SOT §2.9.4): 같은 액션이 모음 줄에도 있으면 거기서는 '그림만 보기'(기본 켬)로 그림만 — 꼴은 줄이 정한다
+    from viewer.widgets.ribbon import COLLECTION
+    rows = mw._ribbon._rows
     for a, name, _c in acts:
-        ws = [w for w in a.associatedObjects() if isinstance(w, QToolButton)]
-        chk(not a.icon().isNull() and ws and all(w.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon for w in ws)
-            and a.text(), "J %s 단추는 그림 + 글" % name, str([(w.toolButtonStyle(), a.text()) for w in ws]))
+        w = rows["tools"].widgetForAction(a)
+        chk(not a.icon().isNull() and isinstance(w, QToolButton) and w.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+            and a.text(), "J %s 도구 탭 단추는 그림 + 글" % name, str(w and (w.toolButtonStyle(), a.text())))
+        wc = rows[COLLECTION].widgetForAction(a)
+        if isinstance(wc, QToolButton):
+            chk(wc.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly, "J %s 모음 줄에서는 그림만(그림만 보기 기본 켬)" % name,
+                str(wc.toolButtonStyle()))
 
     # ── K 설정 이관 — 사용자 키를 빼앗지 않는다(입력 SOT §3.2.3, v17) ──
     from viewer import settings_store as ss

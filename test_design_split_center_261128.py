@@ -60,7 +60,9 @@ from viewer.app import MainWindow
 mw = MainWindow()
 mw.resize(1600, 900); mw.show(); QTest.qWait(150)
 for dark in (False, True):
-    mw._ribbon.apply_style(dark); QTest.qWait(50)
+    # 261204-46 보완: 테마 전체로 — `2단` 에 그림이 붙은 뒤(261204-37) 리본 스타일만 바꾸면 그림은 라이트 색(#444)이라
+    #   다크 바탕에서 잉크로 잡히지 않아 글만 재게 된다
+    mw.apply_theme("dark" if dark else "light"); QTest.qWait(50)
     mw._ribbon.select("view"); QTest.qWait(80)
     bs = split_buttons(mw._ribbon.row("view"))
     chk(len(bs) == 1 and bs[0].defaultAction().property("ribbonSplit"), "보기 탭에 분할 단추 `2단` 하나", len(bs))
@@ -73,6 +75,7 @@ for dark in (False, True):
 # C 모음
 from viewer.widgets.ribbon import COLLECTION
 split_act = next(b.defaultAction() for b in split_buttons(mw._ribbon.row("view")))
+mw._ribbon.row(COLLECTION).icon_only_all = False     # 261204-46: '그림만 보기'(기본 켬)면 글이 없다 — 글 자리는 끈 꼴로 본다
 mw._ribbon.set_collection([split_act]); mw._ribbon.select(COLLECTION); QTest.qWait(80)
 bs = split_buttons(mw._ribbon.row(COLLECTION))
 chk(len(bs) == 1, "C 모음 줄에도 분할 단추", len(bs))

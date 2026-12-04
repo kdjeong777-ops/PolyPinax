@@ -159,7 +159,7 @@ for cid, (name, colored) in tab.items():
         continue
     want = color_icon(name, False, FAV_ICON_PX) if colored else themed_icon(name, False, FAV_ICON_PX, dpr=2.0)
     chk(img_of(a.icon(), 26) == img_of(want, 26), "E4 %s 그림 = %s" % (cid, name))
-NEW37 = ["one_page", "text", "patent", "flatten", "manage", "dict_web", "ocr_batch", "tag", "reindex", "update", "info"]
+NEW37 = ["one_page", "text", "patent", "flatten", "manage", "dict_web", "tag", "reindex", "update", "info"]   # ocr_batch 는 -39 에 색 그림으로(F)
 nimg = {n: img_of(themed_icon(n, False, 32, dpr=1.0), 32) for n in NEW37 + ["gear", "two_page", "file", "book"]}
 chk(all(len(inked(nimg[n])) >= 30 for n in NEW37), "E5 새 그림이 비지 않음", str({n: len(inked(nimg[n])) for n in NEW37}))
 chk(all(nimg[x] != nimg[y] for i, x in enumerate(NEW37) for y in NEW37[i + 1:])
@@ -174,6 +174,38 @@ mw.apply_theme("dark"); app.processEvents()
 dv = mean_light(img_of(mw._cmds["help.about"].icon()))
 chk(dv > 180, "E9 다크로 바꾸면 탭 그림도 밝게(정보)", str(dv))
 mw.apply_theme("light"); app.processEvents()
+
+# F 261204-39: OCR 계열 그림(ocr·ocr_redo·ocr_batch)에 글자가 없다(스캔 틀 + T), 일괄 OCR 은 같은 ▶ 색 계열
+from PyQt6.QtGui import QPainter, QPixmap, QColor
+import viewer.widgets.icons as IC
+
+
+class TextSpy(QPainter):
+    texts = []
+
+    def drawText(self, *a):
+        TextSpy.texts.append(a[-1])
+        return super().drawText(*a)
+
+
+for nm in ("ocr", "ocr_batch", "ocr_redo"):
+    fn = IC._COLOR_DRAW.get(nm) or IC._DRAW.get(nm)
+    chk(fn is not None, "F1 %s 그림 함수 있음" % nm)
+    if fn is None:
+        continue
+    TextSpy.texts = []
+    px = QPixmap(32, 32); px.fill(Qt.GlobalColor.transparent)
+    sp = TextSpy(px); sp.scale(2, 2); fn(sp, QColor("#1a73e8")); sp.end()
+    chk(not TextSpy.texts, "F2 %s 그림에 글자를 쓰지 않는다" % nm, str(TextSpy.texts))
+for dark in (False, True):
+    want_c = QColor(IC.ACCENT["play"][dark])
+    im = img_of(color_icon("ocr_batch", dark, 32, dpr=1.0), 32)
+    ink = [(x, y) for y in range(im.height()) for x in range(im.width()) if im.pixelColor(x, y).alpha() > 200]
+    near = [1 for x, y in ink if sum(abs(a - b) for a, b in zip(im.pixelColor(x, y).getRgb()[:3], want_c.getRgb()[:3])) < 60]
+    chk(len(ink) > 40 and len(near) >= 0.8 * len(ink), "F3 일괄 OCR 그림 = ▶ 색(%s)" % ("다크" if dark else "라이트"), "%d %d" % (len(ink), len(near)))
+oi = img_of(color_icon("ocr", False, 32, dpr=1.0), 32)
+chk(oi != img_of(color_icon("ocr_batch", False, 32, dpr=1.0), 32), "F4 OCR·일괄 OCR 그림이 다르다")
+chk(mw._tab_icon_cmds.get("tools.study_and_bookmarks") == ("ocr_batch", True), "F5 도구 탭 일괄 OCR = 색 그림 ocr_batch")
 
 print("ALL PASS" if not fails else f"{len(fails)} FAIL")
 sys.stdout.flush()

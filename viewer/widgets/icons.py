@@ -646,17 +646,6 @@ def _dict_web(p, c):
     p.drawLine(QPointF(7.8, 5.0), QPointF(15.0, 5.0))
 
 
-def _ocr_batch(p, c):
-    """도구 일괄 OCR — 겹친 종이 셋(앞 종이에 글 줄 셋, 사용자 결정 '나 겹친 종이 + 글 줄')."""
-    _pen(p, c, 1.4)
-    p.drawRect(QRectF(5.2, 1.4, 9.4, 10.6))
-    p.drawPolyline(QPolygonF([QPointF(3.4, 13.6), QPointF(3.4, 3.4), QPointF(5.2, 3.4)]))
-    p.drawPolyline(QPolygonF([QPointF(1.4, 11.6), QPointF(1.4, 5.4), QPointF(3.4, 5.4)]))
-    p.drawLine(QPointF(3.4, 13.6), QPointF(12.6, 13.6))
-    for y in (4.4, 6.8, 9.2):
-        p.drawLine(QPointF(7.2, y), QPointF(12.6, y))
-
-
 def _tag(p, c):
     """도구 태그 — 꼬리표(왼쪽 위 구멍)."""
     _pen(p, c, 1.5)
@@ -717,7 +706,7 @@ _DRAW = {
     "convert": _convert, "install": _install,    # 261204-37: 도구 탭 변환·설치·설정
     # 261204-37 확대: 보기·파일·즐겨찾기·도구·도움말 탭
     "one_page": _one_page, "text": _text, "patent": _patent, "flatten": _flatten, "manage": _manage,
-    "dict_web": _dict_web, "ocr_batch": _ocr_batch, "tag": _tag, "reindex": _reindex, "update": _update, "info": _info,
+    "dict_web": _dict_web, "tag": _tag, "reindex": _reindex, "update": _update, "info": _info,
 }
 
 
@@ -1003,23 +992,38 @@ ACCENT["mp3"] = ACCENT["play"]
 
 
 def _ocr(p, c):
-    """261107-34(디자인 SOT §4.5, 사용자 지시 "'OCR'로 아이콘을 만들어서 사용"): 단어장 생성 — 네 귀퉁이 꺾쇠 + 굵은 OCR, ▶ 색."""
+    """OCR — 네 귀퉁이 꺾쇠(스캔 틀) 안 큰 T, ▶ 색. 261204-39(디자인 SOT §4.5, 사용자 지시 "ocr 아이콘을 ocr 단어 안 넣고",
+    고른 시안 '마 스캔 틀 + T'): 종전 261107-34 의 'OCR' 글자는 6px 라 작은 크기에서 뭉개졌다 — 글자 없는 그림으로."""
     pen = QPen(c, 1.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
     p.setPen(pen)
     p.setBrush(Qt.BrushStyle.NoBrush)
     a, b, k = 1.0, 15.0, 3.6
     for (x, y, dx, dy) in ((a, a, 1, 1), (b, a, -1, 1), (a, b, 1, -1), (b, b, -1, -1)):
         p.drawPolyline(QPolygonF([QPointF(x, y + dy * k), QPointF(x, y), QPointF(x + dx * k, y)]))
-    from PyQt6.QtGui import QFont
-    f = QFont("Arial")
-    f.setBold(True)
-    f.setPixelSize(6)
-    p.setFont(f)
-    p.setPen(c)
-    p.drawText(QRectF(0.0, 4.0, 16.0, 8.0), int(Qt.AlignmentFlag.AlignCenter), "OCR")
+    p.setPen(QPen(c, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    p.drawLine(QPointF(4.6, 4.8), QPointF(11.4, 4.8))
+    p.drawLine(QPointF(8.0, 4.8), QPointF(8.0, 11.6))
 
 
 ACCENT["ocr"] = ACCENT["play"]
+
+
+def _ocr_batch(p, c):
+    """일괄 OCR — 뒤에 겹친 종이 둘(꺾인 선) + 앞에 줄인 OCR 그림(`_ocr`), ▶ 색. 261204-39: OCR 과 같은 계열
+    (종전 261204-37 의 라인 그림 '겹친 종이 + 글 줄' 을 바꿈)."""
+    pen = QPen(c, 1.3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawPolyline(QPolygonF([QPointF(0.8, 5.0), QPointF(0.8, 15.2), QPointF(11.0, 15.2)]))
+    p.drawPolyline(QPolygonF([QPointF(2.6, 3.4), QPointF(2.6, 13.4), QPointF(12.8, 13.4)]))
+    p.save()
+    p.translate(4.2, 0.4)
+    p.scale(0.74, 0.74)
+    _ocr(p, c)
+    p.restore()
+
+
+ACCENT["ocr_batch"] = ACCENT["play"]
 
 # 261111-5(디자인 SOT §4.5, 사용자 지시 "'하이라이트' 하이라이트로 인식하기 어려운 이미지 … 약간 더 두껍고, 투명도가 있는 듯한 이미지"):
 #   선긋기 단추의 하이라이트 모드 — 글자 줄(아이콘 전경) 위를 지나는 굵은 반투명 노랑 띠. 띠 밑으로 글자 줄이 비쳐 '투명' 이 보인다.
@@ -1088,7 +1092,7 @@ def _rec_pause(p, c):
 
 
 ACCENT["rec"] = ACCENT["rec_pause"] = ACCENT["stop"]
-_COLOR_DRAW = {"play": _play, "stop": _stop, "camera": _camera, "tri_right": _tri_right, "mp3": _mp3, "ocr": _ocr,
+_COLOR_DRAW = {"play": _play, "stop": _stop, "camera": _camera, "tri_right": _tri_right, "mp3": _mp3, "ocr": _ocr, "ocr_batch": _ocr_batch,
                "rec": _rec, "rec_pause": _rec_pause,
                "highlighter": _highlighter,
                "fav_folder": _fav_folder, "fav_file": _fav_file, "fav_search": _fav_search,

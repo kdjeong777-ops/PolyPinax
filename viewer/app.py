@@ -2304,7 +2304,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "view.present": ("present", False),
             "file.save": ("save", True), "file.save_as": ("save_as", True), "file.flatten": ("flatten", False),
             "fav.manage": ("manage", False),
-            "tools.online_enrich": ("dict_web", False), "tools.study_and_bookmarks": ("ocr_batch", False),
+            "tools.online_enrich": ("dict_web", False), "tools.study_and_bookmarks": ("ocr_batch", True),
             "tools.autotag": ("tag", False), "tools.reindex": ("reindex", False), "tools.translate": ("translate", True),
             "help.usage": ("book", False), "help.update": ("update", False), "help.about": ("info", False)}
         for _cid in self._tab_icon_cmds:

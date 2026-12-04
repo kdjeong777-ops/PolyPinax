@@ -1,162 +1,152 @@
-<!-- PolyPinax help (English) — multilingual SOT §8. Same sections as help_ko.html except its §5 (Korea-only features: §7 of the SOT), which is left out. Edit both files together (master §11.3). -->
+<!-- PolyPinax help (English) — multilingual SOT §8 'User guide'. Sections by feature area (261204-27); the same sections as help_ko.html except its '20. Korean-only features', which is left out (test_i18n_outputs B). Edit every language file together. [Open as PDF] / [Save as PDF…] in the guide window make a PDF from this file on the spot (h3 headings = bookmarks). -->
 <h2>Using PolyPinax</h2>
+<p><small>Read this guide in <b>Help → User Guide</b> (F1); <b>[Open as PDF]</b> · <b>[Save as PDF…]</b> at the bottom of that window also give it to you as a PDF with bookmarks (§22).</small></p>
 
 <h3>1. Getting started</h3>
 <ul>
   <li><b>File → Open Folder</b> (Ctrl+Shift+O) — choose a folder that contains PDFs.
     If the folder has a <code>bookmarks.json</code>, it is shown as a bookmark tree; otherwise
     all PDFs are listed in a flat tree.</li>
-  <li><b>File → Open File</b> (Ctrl+O) — open a single PDF.
-    <b>Favorites → Recent Folders / Recent Files</b> reopen what you opened before.</li>
-  <li>You can also <b>drag and drop</b> a PDF file or folder onto the window.</li>
-  <li>If you open <b>several PDFs at once</b> from File Explorer they gather in one window; files opened later open in a <b>new window</b>.</li>
+  <li><b>File → Open File</b> (Ctrl+O) — open a single PDF. <b>Close File</b> (Ctrl+W) closes the file in the current page view (not while there are unsaved edits).
+    <b>Favorites → Recent Folders / Recent Files / Recent Searches</b> reopen what you opened before.</li>
+  <li>You can also <b>drag and drop</b> a PDF file or folder onto the window. A zip with PDFs is expanded for viewing (the zip itself is unchanged).</li>
+  <li>If you open <b>several PDFs at once</b> from File Explorer they gather in one window; files opened later open in a <b>new window</b>.
+    <b>New Window</b> (Ctrl+N) opens the current file and page in a new window (to compare in two windows).</li>
   <li>The first time you open a folder, its text is indexed in the background (progress in the status bar).
     If search results look out of date, use <b>Tools → Index</b> (rebuild).</li>
   <li><b>Edit mode / view mode</b>: switch with the <b>Edit</b> button above the bookmark panel (blue pencil = view, red pencil = edit).
-    The mode at startup is <b>PolyPinax startup mode</b> under 'General › Startup' in Settings.</li>
+    The mode at startup is <b>PolyPinax startup mode</b> in the 'Startup' group of 'General › General' in Settings.</li>
   <li><b>Tools → Install &amp; Setup → Set Default Apps</b>: opens the Windows Default apps page — choose PolyPinax for .pdf there. If the view type is Mixed, press [Continue to Photos] to choose photo extensions (.jpg, .png, .heic, …) as well (the button next to Settings › General › View type does the same)
-    (Windows does not let an app change the default by itself).</li>
+    (Windows does not let an app change the default by itself).
+    <b>Remove Default App Entries</b> removes the default-app candidates (PDF and photos) this app wrote for your user account — use it before deleting a portable folder.</li>
 </ul>
 
 <h3>2. Screen layout</h3>
 <ul>
+  <li><b>Menu tabs</b>: click <b>Quick Access · File · Favorites · View · Tools · Help</b> at the top of the window and the tab's commands appear in one row below it (Alt+C·F·V·B·T·H also switch tabs).
+    <b>Quick Access</b> holds the buttons you use most and is shown at start; add, remove or reorder them with <b>Manage Quick Access</b> (Settings › Advanced › Ribbon) or by right-clicking the tab bar (Alt+C opens the tab). Turn off <b>Show Ribbon</b> there and the ribbon only appears briefly when you click a tab. The search box is at the right end of the tab row.
+    At the far left of the tab row is the PDF ↔ photo mode button (§18), and to its right the business card button (§19, once a card folder is set).</li>
   <li><b>Bookmarks panel (left)</b>: click to load the file in the main viewer. Expand a file
-    node (▸) to see the PDF's own bookmarks (TOC). Along the top: the <b>Search list names</b> box · <b>#</b> (hashtags, §13) ·
-    <b>Sort</b> (§7) · <b>📁 Folder</b> (file mode ↔ folder mode) · <b>Tree</b> (single ↔ tree) · <b>↻</b> (refresh after files change outside — also in edit mode; asks first if there are unsaved changes).</li>
-  <li><b>Right-click</b> a file or bookmark: Print / Rotate file ▸ / Open in File Explorer · New Folder · Rename File/Bookmark · Delete File/Bookmark /
-    Save ▸ (Save · Save As · Flattened copy · Reduced-size copy · Redacted copy · Transfer bundle · Save as PDF · Convert) / Split View · Presentation · Expand/Collapse All Bookmarks /
-    (for a password-protected file) Enter Password · Batch OCR · Read with OCR · Create text layer with OCR · Build Bookmarks · Compare two files (with two chosen) · Sign · Edit Hashtags, and so on.
+    node (▸) to see the PDF's own bookmarks (TOC). Along the top: the <b>Search list names</b> box · <b>#</b> (hashtags, §17) ·
+    <b>Sort</b> (§8) · <b>📁 Folder</b> (file mode ↔ folder mode) · <b>Tree</b> (single ↔ tree) · <b>↻</b> (refresh after files change outside — also in edit mode; asks first if there are unsaved changes).</li>
+  <li><b>Page thumbnails (second column)</b>: every page of the current PDF. Click to jump. Filter with the buttons on top:
+    <b>All · Shown</b> (pages not hidden) · <b>Marked</b> (pages with lines, shapes, text or photos) · <b>Hidden</b>.</li>
+  <li><b>Main viewer (center)</b>: toolbar =
+    <b>📷 All ▾</b> (screen capture, §15) · <b>▶ All ▾</b> (read aloud, §16) ·
+    <b>mp3</b>. Click the icon or label of the capture and read buttons to run them; the <b>▾</b> part on the right (or Alt+↓ · F4) opens the menu — the label shows the current capture mode / reading range.
+    In edit mode the annotation tools (§9) follow. Page navigation (‹ [page] /N ›) is at the <b>bottom centre</b> of the window.
+    The fit combo (fit page / two pages / fit width / manual) is at the <b>bottom right</b>, left of <b>+ 0 −</b> — it applies to the main view (the active pane in split view).
+    The vertical scrollbar on the right shows your <b>progress through the whole document</b> (drag to move).</li>
+  <li>The <b>info line</b> at the left end of the bottom bar: file name · number of pages · current page paper (A4 portrait etc.) · file size, plus password · signed · scanned when they apply. Click it for the <b>Document Info</b> window (title · author · creator · created/modified dates · PDF version · permissions · signatures · pages with/without a text layer · bookmark count · attachment count) — Alt+Enter does the same (it is not in the right-click menus). In split view each pane has its own line.</li>
+  <li><b>View buttons</b> (Quick Access · View tab): <b>Single</b> (hide the right panel) · <b>Split ▾</b> · <b>Text</b> · <b>Search</b> ·
+    <b>Screenshots</b> · <b>Presentation</b> (§16).</li>
+  <li><b>Split View</b> (Ctrl+2): splits the main viewer into <b>two panes</b> so you can view
+    <b>two PDFs at once</b>. <b>Split ▾</b> chooses what goes in the right pane — <b>PDF · PIX</b> (photos) · <b>Screenshots</b>.
+    Click a pane to make it <b>active</b> (blue border); bookmarks,
+    search, thumbnails and reading then work on the active pane, and each pane's
+    <b>📷 capture</b>, read and mp3 buttons work on that pane alone. Right-click 'Open in Other Pane' opens the same document and page in the other pane. Saving in one pane leaves the other pane on its file and page.</li>
+  <li><b>Right panel</b>: top = <b>📄 Text · 🔎 Search</b> tabs, bottom = screenshots.
+    When all screenshots are deleted, the screenshot area hides itself.
+    <b>Sliding panel</b>: in split view, or when search and screenshots are <b>both hidden</b>,
+    the right panel becomes a <b>slide-out drawer</b> that you open with the edge handle (‹)
+    (it opens briefly during a capture and closes after 1.5 seconds). With only screenshots on, it shows as a grid.</li>
+</ul>
+
+<h3>3. Right-click menus</h3>
+<ul>
+  <li>The bookmark panel, thumbnails and page, for PDFs and photos — <b>six menus share one order</b> (Shift+F10 on the page too):
+    Print → Copy (Copy · Copy as Screenshot · Copy Text · Paste …) → Shape (Rotate · Crop · Hide · Delete) → File ▸ →
+    <b>Save ▸</b> (click the label to save at once; ▸ holds Save As · Flattened copy · Reduced-size copy · Redacted copy · Transfer bundle · Save as PDF · Convert, §11 · §12) →
+    View (Split View · Presentation) → Tools (Read with OCR · Sign here · Add Bookmark · Add Hyperlink).
+    On a row with ▸, clicking the label or pressing Enter does the main action; hovering ▸ or pressing → opens the submenu.
+    Menus show each item's shortcut on the right.</li>
+  <li><b>Bookmark panel</b> (file and bookmark rows): Print / Rotate file ▸ / Open in File Explorer · New Folder · Rename File/Bookmark · Delete File/Bookmark /
+    Save ▸ / Split View · Presentation · Expand/Collapse All Bookmarks /
+    (for a password-protected file) Enter Password · Batch OCR · Read with OCR · Create text layer with OCR · Build Bookmarks · Compare two files (with two chosen) · Sign · Edit Hashtags · <b>Document type ▸</b> (§17), and so on.
+    A file whose original was backed up the first time it was overwritten has <b>Restore original</b> (the current file goes to the Recycle Bin) (§11).
     When a menu line shows a key, that key does the same thing to <b>that row</b> while the bookmark panel has focus (e.g. Ctrl+P Print · F5 Presentation · Ctrl+Alt+O Read with OCR act on the row's file or bookmark pages).
-    In edit mode there are also Copy to folder / Move to folder (below New Folder), rename / delete folder, and merging several files into a PDF.</li>
+    In edit mode there are also Copy to folder / Move to folder (below New Folder), rename / delete folder, merging several files (Save as PDF (N merged)) and Create table of contents page (§8).
+    A <b>folder row</b> has <b>Save ▸ Convert (folder)</b> (§12) and <b>Create text layer with OCR (folder)</b> (§7).</li>
   <li><b>Expand All Bookmarks</b> (right-click): expands the bookmarks of every file
     <b>visible</b> in the panel. While it is on (checked in the menu), files that appear as you
     scroll or as the list changes are expanded too.
     <b>Collapse All Bookmarks</b> turns this off and collapses back to the file rows.</li>
-  <li><b>Page thumbnails (second column)</b>: every page of the current PDF. Click to jump. Filter with the buttons on top:
-    <b>All · Shown</b> (pages not hidden) · <b>Marked</b> (pages with lines, shapes, text or photos) · <b>Hidden</b>.
-    <b>Right-click</b> a thumbnail → print · copy to screenshots · page editing (§9) · (edit mode) 'Add Bookmark' (to the current file in the tree) · 'Add Hyperlink'.</li>
-  <li><b>Main viewer (center)</b>: toolbar =
-    <b>📷 All ▾</b> (screen capture) · <b>▶ All ▾</b> (read aloud) ·
-    <b>mp3</b>. Click the icon or label of the capture and read buttons to run them; the <b>▾</b> part on the right (or Alt+↓ · F4) opens the menu — the label shows the current capture mode / reading range.
-    In edit mode the annotation tools (§8) follow. Page navigation (‹ [page] /N ›) is at the <b>bottom centre</b> of the window.
-    The fit combo (fit page / two pages / fit width / manual) is at the <b>bottom right</b>, left of <b>+ 0 −</b> — it applies to the main view (the active pane in split view).
-    The vertical scrollbar on the right shows your <b>progress through the whole document</b> (drag to move).
-    The <b>info line</b> at the left end of the bottom bar: file name · number of pages · current page paper (A4 portrait etc.) · file size, plus password · signed · scanned when they apply. Click it for the <b>Document Info</b> window (title · author · creator · created/modified dates · PDF version · permissions · signatures · pages with/without a text layer · bookmark count · attachment count) — Alt+Enter does the same (it is not in the right-click menus). In split view each pane has its own line.
-    <b>Right-click</b> the page (or Shift+F10) — the six menus (bookmark panel · thumbnails · page, PDF and photo) share one order:
-    Print → Copy (Copy · Copy as Screenshot · Copy Text · Paste …) → Shape (Rotate · Crop · Hide · Delete) → File ▸ →
-    <b>Save ▸</b> (click the label to save at once; ▸ holds Save As · Flattened copy · Reduced-size copy · Redacted copy · Transfer bundle · Save as PDF · Convert) →
-    View (Split View · Presentation) → Tools (Read with OCR · Sign · Add Bookmark · Add Hyperlink).
-    On a row with ▸, clicking the label or pressing Enter does the main action; hovering ▸ or pressing → opens the submenu.
-    In edit mode, pressing <b>Del</b> with no object selected deletes this page (until you save). Menus show each item's shortcut on the right. <b>Paste uses what you copied last</b> — copied pages go below this page, copied objects go where you clicked.
+  <li><b>Thumbnails</b>: print · copy to screenshots · page editing (§10) · (edit mode) 'Add Bookmark' (to the current file in the tree) · 'Add Hyperlink'.</li>
+  <li><b>Page</b>: in edit mode, pressing <b>Del</b> with no object selected deletes this page (until you save). <b>Paste uses what you copied last</b> — copied pages go below this page, copied objects go where you clicked.
     Paste from Clipboard pastes pages and pictures as a picture and text as a text box.</li>
-  <li><b>Menu tabs</b>: click <b>Quick Access · File · Favorites · View · Tools · Help</b> at the top of the window and the tab's commands appear in one row below it (Alt+C·F·V·B·T·H also switch tabs).
-    <b>Quick Access</b> holds the buttons you use most and is shown at start; add, remove or reorder them with <b>Manage Quick Access</b> (Settings › Advanced › Ribbon) or by right-clicking the tab bar (Alt+C opens the tab). Turn off <b>Show Ribbon</b> there and the ribbon only appears briefly when you click a tab. The search box is at the right end of the tab row.</li>
-  <li><b>View buttons</b> (Quick Access · View tab): <b>Single</b> (hide the right panel) · <b>Split</b> · <b>Text</b> · <b>Search</b> ·
-    <b>Screenshots</b> · <b>Presentation</b> (§12).</li>
-  <li><b>Split View</b> (Ctrl+2): splits the main viewer into <b>two panes</b> so you can view
-    <b>two PDFs at once</b>. Click a pane to make it <b>active</b> (blue border); bookmarks,
-    search, thumbnails and reading then work on the active pane, and each pane's
-    <b>📷 capture</b>, read and mp3 buttons work on that pane alone. Right-click 'Open in Other Pane' opens the same document and page in the other pane. Saving in one pane leaves the other pane on its file and page.</li>
-  <li><b>Sliding panel</b>: in split view, or when search and screenshots are <b>both hidden</b>,
-    the right panel becomes a <b>slide-out drawer</b> that you open with the edge handle (‹)
-    (it opens briefly during a capture and closes after 1.5 seconds). With only screenshots on, it shows as a grid.</li>
-  <li><b>Right panel</b>: top = <b>📄 Text · 🔎 Search</b> tabs, bottom = screenshots.
-    When all screenshots are deleted, the screenshot area hides itself.</li>
 </ul>
 
-<h3>2-1. Read aloud (TTS) · mp3</h3>
-<ul>
-  <li>Toolbar <b>▶</b> = read the body text from the current page / stop (headers, tables,
-    formulas and figures are skipped). The <b>sentence</b> being read is highlighted in light blue,
-    and pages follow automatically. Click a sentence to read from there.</li>
-  <li>The read button's <b>▾</b>: range Once / Continuous / All / Full, continuous, plus <b>speed</b> (Slow · Normal · Fast · Very fast) and <b>voice</b> (auto picks one per language).</li>
-  <li>Toolbar <b>mp3</b> (MP3 icon): saves the current PDF as mp3 files (+ .lrc lyrics),
-    <b>split by bookmark level (1/2/3)</b> (one file if there are no bookmarks).</li>
-</ul>
-
-<h3>2-2. Turning pages (wheel · trackpad · keyboard)</h3>
+<h3>4. Turning pages · moving (wheel · trackpad · keyboard)</h3>
 <ul>
   <li><b>Wheel</b>: a zoomed page scrolls inside the page first; at the edge, scroll a little more to go to the next page.
     With fit page, one notch = one page. Trackpad momentum never turns the page. <b>Ctrl+wheel</b> = zoom.</li>
-  <li><b>Page navigation</b> (Settings): <b>Single page</b> (default; 'Page-turn animation' on or off) / <b>Continuous</b> (adjacent pages joined, smooth
+  <li>Keyboard: <b>PgUp/PgDn</b> one page · <b>↑/↓/Space</b> (Shift+Space back) move inside the page first, then to the next page ·
+    <b>Home/End</b> first/last page · <b>Ctrl+G</b> to the page number box at the bottom (type a number, then Enter) ·
+    <b>Ctrl+A</b> select all text on the current page → <b>Ctrl+C</b> copy text.</li>
+  <li><b>Hand</b>: turn it on with <b>Ctrl+H</b> and drag to move the view (view and edit mode, Esc turns it off). <b>Hold Space and drag</b> for the hand only while held (releasing without dragging moves one screen as before).</li>
+  <li><b>Page navigation</b> (Settings 'General › View &amp; Paging'): <b>Single page</b> (default; 'Page-turn animation' on or off) / <b>Continuous</b> (adjacent pages joined, smooth
     scrolling — the page in the middle of the screen is the current page). 2-page view and the screenshot view always go one page at a time.</li>
-  <li><b>Light page turning</b> (Settings, automatic by default): turns on by itself when the Windows power mode is 'Best power efficiency' or battery saver,
+  <li><b>Light page turning</b> (Settings 'Advanced › Fine-tuning', automatic by default): turns on by itself when the Windows power mode is 'Best power efficiency' or battery saver,
     or when page turning is slow, and the status bar shows <b>🔋 Light page turning</b>. The page-turn animation is off, pages in between are skipped
     when you turn several in a row, the Text pane follows once you stop, and the next pages are drawn in advance. Heavy jobs such as OCR
-    or conversion then tell you that they may take longer.</li>
+    or translation then tell you that they may take longer.</li>
   <li><b>Go to next/previous file from last/first page</b> (Settings, on by default): scrolling past the end shows the first (last) page of
     the next (previous) PDF and asks <b>whether to open it</b>. Choosing a file in the bookmark panel never asks.</li>
-  <li>Keyboard: <b>PgUp/PgDn</b> one page · <b>↑/↓/Space</b> (Shift+Space back) move inside the page first, then to the next page ·
-    <b>Home/End</b> first/last page · <b>Ctrl+C</b> copy text.</li>
 </ul>
 
-<h3>3. Search</h3>
+<h3>5. Search</h3>
 <ul>
-  <li>Type in the search bar at the top right and press Enter. Matches are highlighted in the text.
-    Next to the search box, <b>Aa</b> = match case and <b>.*</b> = regular expression (e.g. <code>\d{4}-\d{2}</code>) — the result list, highlights and F3 all follow the same rule.</li>
+  <li>Type in the search bar at the top right and press Enter (Ctrl+F goes to the search bar). Matches are highlighted in the text.
+    Next to the search box, <b>Aa</b> = match case and <b>.*</b> = regular expression (e.g. <code>\d{4}-\d{2}</code>) — the result list, highlights and F3 all follow the same rule.
+    <b>?</b> next to the search box (or F1 inside it) is search help.</li>
   <li>Search <b>ignores spaces and line breaks</b> — it finds words split at the end of a line or typed with different spacing.
     For scanned PDFs, it searches the OCR text once you <b>save</b> it (that file is indexed again after saving).</li>
   <li>Sort results: <b>Bookmarks</b> / <b>Name</b> / <b>Matches</b>.</li>
   <li><b>F3 / Shift+F3</b> or the search bar's <b>▶ / ◀</b>: next / previous match.
     After the last match in a file, it jumps to the first match of the next file in the results.</li>
-  <li>Filter by <b>#tag</b>: choose tags from the <b>#</b> button in the bookmark panel and <code>#tag</code> is added to the search (§13).</li>
+  <li>Filter by <b>#tag</b>: choose tags from the <b>#</b> button in the bookmark panel and <code>#tag</code> is added to the search (§17).</li>
   <li><b>Save</b>: save the results to Excel (.xlsx) (the file name gets a date-time prefix).</li>
   <li><b>Capture all</b>: take screenshots of every matching page in the results.
     If there are more results than the limit, the limit is raised automatically.</li>
-  <li>Keep searches you use often with <b>Favorites → Add Current Search</b>.</li>
+  <li>Keep searches you use often with <b>Favorites → Add Current Search</b>; earlier searches are in <b>Favorites → Recent Searches</b>.</li>
 </ul>
 
-<h3>4. Screenshots / screen capture</h3>
+<h3>6. Text pane · highlights · translation pane</h3>
 <ul>
-  <li>Capture with the main toolbar's <b>📷 capture</b> button or <b>Ctrl+Shift+S</b>. Choose the
-    mode from the <b>drop-down</b> next to the capture icon:
-    <b>Full screen</b> (current page / selected thumbnails) · <b>Region capture</b> (press and drag a box on the screen,
-    move or resize it by dragging or with the arrow keys, then press Enter or double-click to capture · right-click to pick again · Enter at the start reuses the last region) · <b>Custom size 1–5</b>
-    (a box of a set size at the point you click; set names and pixel sizes in 'Custom Size Settings').
-    <b>Capture quality</b> (as shown / original quality).
-    In Keyboard Shortcuts you can make screen capture a <b>global shortcut</b> (works over other programs).</li>
-  <li>Select <b>several thumbnails</b> and capture to save each page full screen <b>in one go</b>
-    (the thumbnail right-click 'Copy to Screenshots' does the same).</li>
-  <li>Each screenshot card shows its <b>order number</b> underneath (updated when you reorder or delete). Drag cards to reorder;
-    right-click 'Delete' (or 'Delete n selected') · <b>🗑</b> Delete All.
-    In edit mode, drop a card onto the thumbnails to insert it as a <b>new page</b>.</li>
-  <li><b>Copy to Clipboard</b> (📋, Ctrl+Alt+C): copies the screenshots to the clipboard in order →
-    paste them one by one from the <b>Win+V</b> list.</li>
-  <li><b>Import from Clipboard</b> (📥): adds the picture on the clipboard (copied from a capture tool,
-    or image files copied in File Explorer) as screenshot cards.</li>
-  <li>In 2-page view, the left and right pages are saved as separate cards.</li>
-  <li><b>Click</b> a screenshot card to show it in the main viewer. If there was a search term when it was
-    captured, the original page is re-rendered with the highlight.</li>
-  <li>While showing screenshots, ◀ ▶ · page number · the right scrollbar · the mouse wheel move through
-    the <b>whole screenshot list</b>, and the view combo switches page / width / custom zoom (fit page by default).</li>
-  <li><b>💾 Save PDF</b> or <b>Ctrl+Alt+S</b>: saves all screenshots into one PDF.
-    In the options dialog choose <b>① highlight search terms</b> (on = high-resolution re-render,
-    off = original 1:1) <b>② file name at the top</b> <b>③ page number at the bottom</b>.
-    Your choices become the defaults next time. After saving you are asked whether to <b>load it in this window</b>.</li>
-  <li>The screenshot list <b>always starts empty</b>; on exit, if it has cards, you are asked whether to save them as a PDF.</li>
+  <li><b>📄 Text</b> tab (View → Text, Ctrl+3): shows the text of the current page (in Continuous mode, the page in the middle of the screen).
+    Styles (font · size · bold · letter spacing · line spacing for titles and body), <b>Skip tables &amp; figures</b> (on from the start — leaves out tables and captioned figures, and turns the text inside a figure into one <code>[Figure]</code> line), <b>Join sentences</b>.
+    Two-column pages are shown in column order (left column → right column), and captioned tables and figures are recognized.</li>
+  <li>You can fix the text line by line; selecting a line marks that spot on the page.
+    Third-row picture buttons (name in the tooltip): <b>Re-OCR</b> · <b>Highlight</b> · <b>To bookmarks</b> (turn highlighted spots into bookmarks) · <b>Save into PDF</b> · <b>Translate ▾</b> · <b>Save Word ▾</b> (current page / page range / whole document — as currently shown: original only · translation only · side by side; versions with a translation get a language suffix at the end of the name).</li>
+  <li><b>Highlight</b> (Ctrl+Alt+H · right-click 'Highlight'): highlights the words holding the characters you selected in the original pane, or the lines you selected in the translation pane — it shows on the page, in the original pane and in the translation pane together, and becomes a PDF highlight annotation when you [Save].
+    If the selection is already fully highlighted (the button looks pressed), pressing it removes the highlight. Right-click 'Remove highlight' cuts away only the selected part. Highlights added by other programs are shown but never removed.
+    The annotation author name is 'PDF annotations' in 'General › General' in Settings.</li>
+  <li><b>Translation pane</b> (the Text pane's <b>Translate ▾</b>): shows this page's translation — an <b>internal translation</b> on your PC, with no internet and no cost. The button itself turns it on and off;
+    ▾ chooses <b>Side by side (original + translation)</b> · <b>Translation only</b> and the direction <b>Auto · English → Korean · Korean → English</b>.
+    Editing a line re-translates just that line, and lines translated once are kept in the <b>translation memory</b> so they show at once next time ([Clear translation memory] in Settings 'Advanced › Maintenance').
+    Get the translation models from <b>Install Components</b> (§22). Machine translation can be wrong.</li>
 </ul>
 
-<h3>5. Build bookmarks automatically (Tools → Generate Bookmarks Automatically / right-click a file → 'Build Bookmarks')</h3>
+<h3>7. OCR — reading text in scanned PDFs</h3>
 <ul>
-  <li>Analyzes the current PDF (or the file you right-clicked in the tree) and builds bookmarks.</li>
-  <li>Modes: <b>Auto</b> (TOC if present, otherwise font; <b>OCR automatically for scanned images</b>) ·
-    <b>Force TOC</b> · <b>Force font</b> · <b>Scanned/Image (OCR)</b>. OCR mode recognizes headings such as
-    'CHAPTER 1' in scanned books, with an option to include large text as headings.</li>
-  <li>If several bookmarks land on the same page, only <b>chapter titles (CHAPTER 1) and numbers (1, 1.1)</b>
-    are kept and the noise is removed.</li>
-  <li>Scanned books too: it <b>finds the table of contents pages</b> (first 15 pages) and follows them. Pages already
-    OCR'd (Text panel 'Re-OCR') are <b>not read again</b>, and newly read pages <b>show in the Text panel right away</b>.</li>
-  <li>Result: nothing is written to the PDF yet — the bookmarks go into that file in the Bookmarks panel <b>unsaved</b> (edit mode);
-    check them and press <b>[Save]</b> to write them to the PDF. A bookmark <b>.txt</b> for ALPDF is created right away if you choose it.</li>
-  <li>Review table: <b>Del</b> = delete selected rows, <b>[Edit Title]</b> = edit the current row's title, <b>[OK]</b> = put them in the Bookmarks panel.</li>
-  <li>If it takes long, <b>click the progress bar</b> in the status bar and press <b>[Stop]</b> in the Tasks window. Pages already read are kept,
-    so building again continues; the stop window lets you open the review table with what was found so far or discard the OCR results too.</li>
-  <li>OCR results are <b>kept only when saved</b> — use the status bar '💾 Unsaved OCR' button, the Bookmarks panel [Save], or the prompt on exit.</li>
+  <li><b>Read with OCR</b> (Tools tab 'OCR' · Ctrl+Alt+O · right-click · text pane): reads the text of scanned PDFs — current page / page range / whole document, language,
+    'Ignore background watermarks', 'Skip pages that already have text', <b>Also find equations (slow)</b> (off by default — finds equations and reads them as equations; needs the formula OCR model).
+    Two-column pages are split into columns and read in order. <b>Save into PDF</b> writes the text layer into the PDF (the original is backed up).
+    Get the OCR engine from <b>Tools → Install &amp; Setup → Install Components</b>.</li>
+  <li><b>Batch OCR</b> (Tools → Batch OCR · right-click a file): reads every page of the current PDF with OCR
+    and makes the bookmarks in one go. If the document has a table of contents, only its entries become bookmarks, plus one 'Contents' bookmark on its first page.
+    The result goes into the PDF when you click [Save] in the bookmark panel.</li>
+  <li><b>Create text layer with OCR</b> (select several files in the bookmark panel and right-click · right-click a folder row → <b>Create text layer with OCR (folder)</b>): the <b>Add OCR text layer</b> window reads the scanned pages without a text layer
+    in all chosen PDFs with OCR at once and adds an invisible text layer to the originals — other programs can then search and copy the text.
+    <b>[Choose Folder]</b> in the window takes a whole folder (<b>include subfolders</b>); choose <b>Start now</b> or <b>Start when I am away</b> (file by file, while there is no input).
+    A backup is kept next to the original the first time (or in the backup folder set in Settings), pages already read are not read again, and signed or password-protected PDFs are skipped.</li>
+  <li>A long OCR can be stopped: <b>click the progress bar</b> in the status bar and press <b>[Stop]</b> in the Tasks window.
+    OCR results are <b>kept only when saved</b> — use the status bar '💾 Unsaved OCR' button, the bookmark panel [Save], or the prompt on exit.</li>
 </ul>
 
-<h3>6. Editing bookmarks (the [Edit] button above the bookmark panel)</h3>
+<h3>8. Bookmarks — editing · sorting · building · contents page</h3>
 <ul>
-  <li>Turning <b>Edit</b> (pencil icon) on shows <b>Cancel</b> (undo every change since the last save) · <b>Save</b> and two rows of edit buttons.
+  <li>Turning <b>Edit</b> (pencil icon above the bookmark panel) on shows <b>Cancel</b> (undo every change since the last save) · <b>Save</b> and two rows of edit buttons.
     While editing, clicking a bookmark <b>moves the main viewer there</b>, and <b>double-clicking</b>
     opens the edit window. <b>Right-click</b> an item → Rename File/Bookmark / Delete File/Bookmark / Edit bookmark (title · page · level) /
     Sort Bookmarks by Page (Selected File — keeps the levels, sorts within each level).
@@ -165,18 +155,26 @@
     In split view, new bookmarks go into <b>that bookmark panel</b>; if both panels show the same file, <b>both</b> change.</li>
   <li><b>◀ / ▶</b>: outdent / indent. <b>▲ / ▼</b>: move up / down. You can also drag with the mouse.</li>
   <li><b>🗑️ Delete</b> (bookmark = remove from tree · file = Recycle Bin), <b>Shift + 🗑️ Delete</b> (keep only the selected bookmarks and delete the file's others, after confirming),
-    <b>📋 Copy</b> (copy the selected files to another folder), <b>💾 Save</b> (into the original PDF — for a new file use 'Save As' (F12), default name &lt;original&gt;_edited.pdf).
-    You can also add a bookmark at the current page by <b>right-clicking the viewer</b>.</li>
+    <b>📋 Copy</b> (copy the selected files to another folder), <b>💾 Save</b> (into the original PDF, §11).
+    <b>Add Bookmark</b> (Ctrl+B or Ctrl+Shift+F5 · page or thumbnail right-click) adds a bookmark at the current page.</li>
   <li>If you turn editing off with unsaved changes, you are asked <b>Save / Revert (Don't Save) / Keep Editing</b>.</li>
+  <li><b>Sort</b> (the sort combo under the search bar): <b>Bookmarks (default)</b> · Name · Modified · Size.
+    If there is a bookmarks.json, its order is used; the combo re-sorts immediately only in the flat (folder–PDF) mode.</li>
+  <li><b>Build bookmarks automatically</b> (Tools → Generate Bookmarks Automatically / right-click a file → 'Build Bookmarks'): analyzes the current PDF (or the file you right-clicked in the tree) and builds bookmarks.
+    Modes: <b>Auto</b> (TOC if present, otherwise font; <b>OCR automatically for scanned images</b>) ·
+    <b>Force TOC</b> · <b>Force font</b> · <b>Scanned/Image (OCR)</b>. OCR mode recognizes headings such as
+    'CHAPTER 1' in scanned books, with an option to include large text as headings.
+    If several bookmarks land on the same page, only <b>chapter titles (CHAPTER 1) and numbers (1, 1.1)</b> are kept and the noise is removed.
+    Scanned books too: it <b>finds the table of contents pages</b> (first 15 pages) and follows them. Pages already
+    OCR'd (Text panel 'Re-OCR') are <b>not read again</b>, and newly read pages <b>show in the Text panel right away</b>.</li>
+  <li>Result: nothing is written to the PDF yet — the bookmarks go into that file in the bookmark panel <b>unsaved</b> (edit mode);
+    check them and press <b>[Save]</b> to write them to the PDF. A bookmark <b>.txt</b> for ALPDF is created right away if you choose it.
+    Review table: <b>Del</b> = delete selected rows, <b>[Edit Title]</b> = edit the current row's title, <b>[OK]</b> = put them in the bookmark panel.
+    If it takes long, progress bar → Tasks window <b>[Stop]</b> — pages already read are kept, so building again continues; the stop window lets you open the review table with what was found so far or discard the OCR results too.</li>
+  <li><b>Create table of contents page</b> (edit mode, right-click a file): makes a contents page from this file's bookmarks, inserts it right after page 1 (the cover) and saves — click a contents line to go to that page.</li>
 </ul>
 
-<h3>7. Sorting the bookmark tree</h3>
-<ul>
-  <li>The sort combo under the search bar: <b>Bookmarks (default)</b> · Name · Modified · Size.</li>
-  <li>If there is a bookmarks.json, its order is used; the combo re-sorts immediately only in the flat (folder–PDF) mode.</li>
-</ul>
-
-<h3>8. Annotations — lines · shapes · text · photos · hyperlinks (edit mode)</h3>
+<h3>9. Annotations — lines · shapes · text · photos · hyperlinks (edit mode)</h3>
 <ul>
   <li>In edit mode the annotation tools are added to the page toolbar.
     <b>Pens 1–5</b> (Ctrl+Shift+1–5; colour · width · opacity) · <b>Lines</b> (double-click: Straight line / Highlight / Freehand, Ctrl+`) ·
@@ -195,47 +193,71 @@
     Ctrl+↑/↓ change a selected photo's opacity.</li>
   <li><b>Add Hyperlink</b> (right-click the page or a thumbnail, Ctrl+K): give it a label and either a <b>file</b> (a document, image, video etc. in the
     bookmark folder) or an <b>external link (URL)</b> (https, allowed domains). It shows as a blue button on the page. Executables are blocked.
-    Hyperlinks are kept in N-up printing and exports.</li>
-  <li><b>Save</b> (💾) = bookmarks, page edits, rotation and crop go into the original PDF, and annotations (lines, shapes, text, photos), hyperlinks and tags
-    are also put into the PDF <b>so other PDF viewers show them</b> (a 'PolyPDF' layer you can hide in another viewer's layer panel). Keep editing in PolyPinax and save again. Signed documents do not get the annotation copy ·
-    <b>Save As</b> (F12) · <b>Flattened copy</b> (Save ▸) = a <b>new file</b> (<code>_flattened.pdf</code>) with annotations, photos and hyperlinks
-    flattened into the page and the content outside a crop really removed (text stays searchable; the original is untouched). Use it for programs that ignore annotations, for submissions, or to remove cropped-out content.
-    Signed documents are <b>signed again</b> at the same places (your digital ID is confirmed — cancel and that signature is left out).</li>
-  <li>If <b>another PolyPinax window</b> has the file open when you save, you are asked <b>Close and Save / Save with New Name / Cancel</b>.</li>
+    Hyperlinks are kept in N-up printing and exports. The space above the buttons is set in 'Advanced › Fine-tuning'.</li>
+  <li>Annotations go into the PDF when you 💾 <b>Save</b> (§11).</li>
 </ul>
 
-<h3>9. Page editing (thumbnails, edit mode)</h3>
+<h3>10. Page editing · crop · split pages (thumbnails, edit mode)</h3>
 <ul>
   <li><b>Order</b>: drag a thumbnail, or Alt+↑/↓. <b>Delete</b>: the Delete key or right-click 'Delete'.</li>
-  <li><b>Rotate</b>: right-click rotate left/right 90°. <b>Hide</b>: 'Hide / Unhide / Unhide All' (a hidden page shows a 'Hidden' band on the right).</li>
+  <li><b>Rotate</b>: right-click rotate left/right 90° (Ctrl+] / Ctrl+[). <b>Hide</b>: 'Hide / Unhide / Unhide All' (a hidden page shows a 'Hidden' band on the right).</li>
   <li><b>Adding pages</b>: 'Copy' (Ctrl+C) → 'Paste' (Ctrl+V, also into another PDF) · 'Paste Screenshots' (all screenshot cards as new pages) · 'Paste from Clipboard' ·
-    drop image files or screenshot cards onto the thumbnails. <b>'Insert New Page'</b> adds a white page the size of the clicked thumbnail's page below it — you can add photos, lines and text right away; press 💾 Save to keep it.</li>
-  <li><b>Crop and split pages</b> (crop button to the right of '+' on the page toolbar): margins up to 95% per side (opposite sides together up to 95%).
+    drop image files or screenshot cards onto the thumbnails. <b>'Insert New Page'</b> (Ctrl+Enter) adds a white page the size of the clicked thumbnail's page below it — you can add photos, lines and text right away; press 💾 Save to keep it.</li>
+  <li><b>Crop and split pages</b> (crop button to the right of '+' on the page toolbar, Ctrl+Shift+X): margins up to 95% per side (opposite sides together up to 95%).
     <b>Split Pages</b> — 2 pages left/right, 2 pages top/bottom or 4 pages: the area left after cropping is split at the split lines (centre by default; drag the blue lines in the preview to adjust), turning one page into 2 or 4.
     'Right part first' is for books read right to left. Split pages show at once in the thumbnails and the main view and go into the original only when you press 💾 Save (Cancel reverts).</li>
   <li><b>Drag to copy into another file</b>: drag thumbnails (several allowed) or screenshot cards and rest over another file or bookmark in the bookmark panel — that file opens. Move over the thumbnails and drop on the thumbnail you want — the pages are copied <b>below</b> it (applied with 💾 Save). Another file is not opened while there are unsaved edits.</li>
   <li>Page edits are applied with 💾 Save or right-click 'Save ▸ Save As'.</li>
 </ul>
 
-<h3>10. Print · N-up · merge · images → PDF · encrypt</h3>
+<h3>11. Saving · copies</h3>
+<ul>
+  <li><b>Save</b> (💾 · Ctrl+S) = bookmarks, page edits, rotation and crop go into the original PDF, and annotations (lines, shapes, text, photos), hyperlinks, highlights and tags
+    are also put into the PDF as standard PDF <b>so other PDF viewers show them</b> (a 'PolyPDF' layer you can hide in another viewer's layer panel). Keep editing in PolyPinax and save again. Signed documents do not get the annotation copy.</li>
+  <li><b>Save As</b> (F12): to a new file (default name &lt;original&gt;_edited.pdf).</li>
+  <li><b>Flattened copy</b> (Save ▸) = a <b>new file</b> (<code>_flattened.pdf</code>) with annotations, photos and hyperlinks
+    flattened into the page and the content outside a crop really removed (text stays searchable; the original is untouched). Use it for programs that ignore annotations, for submissions, or to remove cropped-out content.
+    Signed documents are <b>signed again</b> at the same places (your digital ID is confirmed — cancel and that signature is left out).</li>
+  <li><b>Reduced-size copy</b> (right-click Save ▸ — in the bookmark panel several files or a folder row too): lowers only image resolution and quality
+    (light 200 · medium 150 · strong 100 dpi) and saves a smaller new file <code>&lt;name&gt;_compressed.pdf</code>. Text and the original stay as they are; no file is made unless it shrinks by more than 5%.</li>
+  <li><b>Redacted copy</b> (right-click Save ▸): in the redaction window, drag on the page to choose areas, or find resident registration,
+    phone, email, card and business numbers or a search term (scanned pages use the OCR results). A new file <code>&lt;name&gt;_redacted.pdf</code> is made
+    with the text and images in those places <b>actually removed</b>, and hidden data such as document info and attachments is removed too. The original stays.</li>
+  <li><b>Original backup · Restore original</b>: anything that overwrites an original (such as adding an OCR text layer) first keeps the untouched original, once, in a backup folder inside that file's folder (change it under 'Original backup' in 'General › General').
+    Right-click <b>Restore original</b> in the bookmark panel brings that original back (the current file goes to the Recycle Bin).</li>
+  <li>If <b>another PolyPinax window</b> has the file open when you save, you are asked <b>Close and Save / Save with New Name / Cancel</b>.</li>
+</ul>
+
+<h3>12. Convert — to other formats · images → PDF</h3>
+<ul>
+  <li><b>Convert</b> (File and Tools tabs 'Convert' · right-click 'Save ▸ Convert' in the bookmark panel, thumbnails or page): turns the PDF into Word, Hangul HWPX, PowerPoint, Excel (tables), text or images. Both Word/HWPX modes give editable text — <b>editable</b> joins broken lines into paragraphs; <b>keep appearance</b> keeps the original lines, indents, spacing, font sizes and letter spacing so it looks like the original. On a PC with Word installed you can also choose <b>Word (using Microsoft Word)</b>, which lets Word do the conversion.</li>
+  <li>Pictures stay pictures; captions are text; running headers and footers go into the format's own header/footer (page numbers become automatic page numbers — Hangul's page numbering).
+    Two-column pages use the document's <b>columns</b> feature (2 columns), and borderless one-cell tables (titles, key notes) stay one-cell tables. Turn on <b>Also find equations (slow)</b> to put equations in as Word or Hangul equation objects (needs the formula OCR model).</li>
+  <li>Saved next to the PDF with the same name; if that name exists, (2) is added. Choose the whole document, a page range or the selected pages; select several files in the bookmark panel to convert them together.</li>
+  <li><b>Convert a folder</b> (the Convert window's <b>[Choose Folder]</b> · right-click a folder row → <b>Save ▸ Convert (folder)</b>): converts the PDFs in a folder at once — <b>include subfolders</b>,
+    <b>skip when the result is newer than the original</b> (to continue later), <b>save next to the original</b> or <b>save to another folder (keeping the subfolders)</b>.</li>
+  <li><b>Images to PDF</b> (Tools tab): picture list (top to bottom = page order, drag to reorder) · preview · save as N-up · save as PDF.</li>
+</ul>
+
+<h3>13. Print · N-up · merge · compare · encrypt</h3>
 <ul>
   <li><b>File → Print...</b> (Ctrl+P): range (whole document · current page · selected thumbnails · selected bookmark files · page range · screenshots) ·
     preview · printer · paper · print size (fit / actual size / scale) · colour (colour / black and white) · single/double-sided ·
     include (Document + annotations / Document only) · copies. <b>Print to PDF</b> saves to a file.</li>
-  <li><b>Create N-up PDF</b> (Tools → Create N-up PDF): turns the PDF open in the viewer into a new N-up file (1-up included). Same settings and styles as N-up printing,
-    without the multi-file items such as dividers or a new page per document. The table of contents lists the top-level bookmarks; bookmarks are carried over as they are.</li>
   <li><b>N-up printing</b> (the print dialog's 'N-up printing' → settings): 1·2·4·6·8 pages per sheet, fit mode, sides (single/double), <b>gutter</b>,
     <b>facing pages</b> (adds 1 blank page at the front), each document / odd page start, page numbers (position · font · background block), lines,
     <b>cover · contents · divider pages</b> (Word templates; samples can be saved). Save the settings as a <b>style</b>.</li>
-  <li><b>Convert</b> (File and Tools tabs 'Convert' · right-click 'Save ▸ Convert' in the bookmark panel, thumbnails or page): turns the PDF into Word, Hangul HWPX, PowerPoint, Excel (tables), text or images. Both Word/HWPX modes give editable text — <b>editable</b> joins broken lines into paragraphs; <b>keep appearance</b> keeps the original lines, indents, spacing, font sizes and letter spacing so it looks like the original. On a PC with Word installed you can also choose <b>Word (using Microsoft Word)</b>, which lets Word do the conversion. Pictures stay pictures; captions are text; running headers and footers go into the format's own header/footer (page numbers become automatic page numbers — Hangul's page numbering). Saved next to the PDF with the same name; if that name exists, (2) is added. Choose the whole document, a page range or the selected pages; select several files in the bookmark panel to convert them together.</li>
+  <li><b>Create N-up PDF</b> (Tools → Create N-up PDF): turns the PDF open in the viewer into a new N-up file (1-up included). Same settings and styles as N-up printing,
+    without the multi-file items such as dividers or a new page per document. The table of contents lists the top-level bookmarks; bookmarks are carried over as they are.</li>
   <li><b>Merge PDFs</b> (Tools → Merge PDFs, Ctrl+M · right-click several files in the bookmark panel → 'Save as PDF (N merged)'): joins the files in the order of the right-hand list.
     You can add the screenshot list too; there is a preview and options to reduce file size and make an N-up copy. When done it asks whether to open the result in a new window.</li>
-  <li><b>Images to PDF</b> (Tools tab): picture list (top to bottom = page order, drag to reorder) · preview · save as N-up · save as PDF.</li>
+  <li><b>Compare two files</b> (select two files in the bookmark panel and right-click): split view shows the older file (modified earlier) on the left and the newer on the right,
+    with deleted lines in red, inserted lines in green and changed lines in yellow. Click an item in the change list to move both panes to it; closing the list clears the colors.</li>
   <li><b>Encrypt (password · permissions)</b> (Tools tab): an open password, a permissions password (what printing, changes and copying are allowed), 256-bit AES (recommended) / 128-bit AES.
     Open an encrypted file with right-click 'Enter Password' in the bookmark panel.</li>
 </ul>
 
-<h3>10-1. Digital signature (button to the right of Crop on the page toolbar · Tools → Digital Signature ▸)</h3>
+<h3>14. Digital signature (button to the right of Crop on the page toolbar · Tools → Digital Signature ▸)</h3>
 <ul>
   <li><b>Manage Digital IDs</b> (Tools → Digital Signature ▸): create a new digital ID (name · email · validity · password) or import an existing .pfx/.p12.
     Each digital ID holds one <b>signature image</b> — <b>Add Signature Image</b> at the bottom of the new-ID window, or <b>Signature Image…</b> in the manager later.
@@ -277,34 +299,45 @@
     Where a specific certificate is required, a self-created ID cannot replace it — import that certificate and sign with it.</li>
 </ul>
 
-<h3>11. Text pane · OCR</h3>
+<h3>15. Screenshots / screen capture</h3>
 <ul>
-  <li><b>📄 Text</b> tab (View → Text): shows the text of the current page (in Continuous mode, the page in the middle of the screen).
-    Styles (font · size · bold · letter spacing · line spacing for titles and body), <b>Skip tables</b>, <b>Join sentences</b>.</li>
-  <li>You can fix the text line by line; selecting a line marks that spot on the page.
-    Third-row picture buttons (name in the tooltip): <b>Re-OCR</b> · <b>Highlight</b> · <b>To bookmarks</b> (turn highlighted spots into bookmarks) · <b>Save into PDF</b> · <b>Save Word ▾</b> (current page / page range / whole document).</li>
-  <li><b>Highlight</b> (Ctrl+Alt+H · right-click 'Highlight'): highlights the words holding the characters you selected — it shows on the page and in the Text panel together, and becomes a PDF highlight annotation when you [Save].
-    If the selection is already fully highlighted (the button looks pressed), pressing it removes the highlight. Right-click 'Remove highlight' cuts away only the selected part. Highlights added by other programs are shown but never removed.</li>
-  <li><b>Read with OCR</b> (Tools tab 'OCR' · Ctrl+Alt+O · right-click · text pane): reads the text of scanned PDFs — current page / page range / whole document, language,
-    'Ignore background watermarks', 'Skip pages that already have text'. <b>Save into PDF</b> writes the text layer into the PDF (the original is backed up).
-    Get the OCR engine from <b>Tools → Install &amp; Setup → Install Components</b>.</li>
-  <li><b>Batch OCR</b> (Tools → Batch OCR · right-click a file): reads every page of the current PDF with OCR
-    and makes the bookmarks in one go. If the document has a table of contents, only its entries become bookmarks, plus one 'Contents' bookmark on its first page.
-    The result goes into the PDF when you click [Save] in the bookmark panel.</li>
-  <li><b>Create text layer with OCR</b> (select several files or a folder row in the bookmark panel and right-click): reads the scanned pages without a text layer
-    in all selected PDFs with OCR at once and adds an invisible text layer to the originals — other programs can then search and copy the text.
-    A backup is kept next to the original the first time, pages already read are not read again, and signed or password-protected PDFs are skipped.</li>
-  <li><b>Reduced-size copy</b> (right-click Save ▸ — in the bookmark panel several files or a folder row too): lowers only image resolution and quality
-    (light 200 · medium 150 · strong 100 dpi) and saves a smaller new file <code>&lt;name&gt;_compressed.pdf</code>. Text and the original stay as they are; no file is made unless it shrinks by more than 5%.</li>
-  <li><b>Redacted copy</b> (right-click Save ▸): in the redaction window, drag on the page to choose areas, or find resident registration,
-    phone, email, card and business numbers or a search term (scanned pages use the OCR results). A new file <code>&lt;name&gt;_redacted.pdf</code> is made
-    with the text and images in those places <b>actually removed</b>, and hidden data such as document info and attachments is removed too. The original stays.</li>
-  <li><b>Compare two files</b> (select two files in the bookmark panel and right-click): split view shows the older file (modified earlier) on the left and the newer on the right,
-    with deleted lines in red, inserted lines in green and changed lines in yellow. Click an item in the change list to move both panes to it; closing the list clears the colors.</li>
+  <li>Capture with the main toolbar's <b>📷 capture</b> button or <b>Ctrl+Shift+S</b>. Choose the
+    mode from the <b>drop-down</b> next to the capture icon:
+    <b>Full screen</b> (current page / selected thumbnails) · <b>Region capture</b> (press and drag a box on the screen,
+    move or resize it by dragging or with the arrow keys, then press Enter or double-click to capture · right-click to pick again · Enter at the start reuses the last region) · <b>Custom size 1–5</b>
+    (a box of a set size at the point you click; set names and pixel sizes in 'Custom Size Settings').
+    <b>Capture quality</b> (as shown / original quality).
+    In Keyboard Shortcuts you can make screen capture a <b>global shortcut</b> (works over other programs).</li>
+  <li>Select <b>several thumbnails</b> and capture to save each page full screen <b>in one go</b>
+    (the thumbnail right-click 'Copy to Screenshots' does the same). In 2-page view, the left and right pages are saved as separate cards.</li>
+  <li>Each screenshot card shows its <b>order number</b> underneath (updated when you reorder or delete). Drag cards to reorder;
+    right-click 'Delete' (or 'Delete n selected') · <b>🗑</b> Delete All.
+    In edit mode, drop a card onto the thumbnails to insert it as a <b>new page</b>.</li>
+  <li><b>Copy to Clipboard</b> (📋, Ctrl+Alt+C): copies the screenshots to the clipboard in order →
+    paste them one by one from the <b>Win+V</b> list.
+    <b>Import from Clipboard</b> (📥): adds the picture on the clipboard (copied from a capture tool,
+    or image files copied in File Explorer) as screenshot cards.</li>
+  <li><b>Click</b> a screenshot card to show it in the main viewer. If there was a search term when it was
+    captured, the original page is re-rendered with the highlight.
+    While showing screenshots, ◀ ▶ · page number · the right scrollbar · the mouse wheel move through
+    the <b>whole screenshot list</b>, and the view combo switches page / width / custom zoom (fit page by default).</li>
+  <li><b>💾 Save PDF</b> or <b>Ctrl+Alt+S</b>: saves all screenshots into one PDF.
+    In the options dialog choose <b>① highlight search terms</b> (on = high-resolution re-render,
+    off = original 1:1) <b>② file name at the top</b> <b>③ page number at the bottom</b>.
+    Your choices become the defaults next time. After saving you are asked whether to <b>load it in this window</b>.</li>
+  <li>The screenshot list <b>always starts empty</b>; on exit, if it has cards, you are asked whether to save them as a PDF (the list limit is in Settings 'General › Screenshots').</li>
 </ul>
 
-<h3>12. Presentation · recording (F5)</h3>
+<h3>16. Read aloud (TTS) · mp3 · presentation · recording</h3>
 <ul>
+  <li>Toolbar <b>▶</b> = read the body text from the current page / stop (headers, tables,
+    formulas and figures are skipped). The <b>sentence</b> being read is highlighted in light blue,
+    and pages follow automatically. Click a sentence to read from there.</li>
+  <li>The read button's <b>▾</b>: range Once / Continuous / All / Full, continuous, plus <b>speed</b> (Slow · Normal · Fast · Very fast) and <b>voice</b> (auto picks one per language).</li>
+  <li><b>Reading voice</b> (Settings 'General › Reading voice'): engine (auto — the natural voice if installed / natural voice / Windows voice), quality, naming voices and <b>listening</b> to them,
+    reading numbers and units in words, and reading long English phrases in Korean sentences in English. Get the natural voice from <b>Install Components</b> (§22).</li>
+  <li>Toolbar <b>mp3</b> (MP3 icon): saves the current PDF as mp3 files (+ .lrc lyrics),
+    <b>split by bookmark level (1/2/3)</b> (one file if there are no bookmarks).</li>
   <li><b>Presentation</b> (F5 · Quick Access · View tab · page right-click): full screen. Move the mouse to the top of the screen for the <b>top bar</b>
     (page · pens 1–N · line type · partial erase · clear · Apply to Main View · Open Links · ⏱ presentation timer · ● record · ✕ exit · 🖥 Main/Other Screen),
     and to the left edge for <b>thumbnails</b>. Lines, shapes, text and photos added in the main view are shown too.</li>
@@ -314,22 +347,89 @@
     Fill Screen, View Settings (cropping), Presentation Timer Settings (preparation text · duration · alarms), Start Recording with Timer, and the screen (monitor).</li>
   <li><b>🖥 To Screen 2 / 🖥 To Main Screen</b> (where a click takes you) at the far right of the top bar moves the presentation to another monitor or back to the viewer's monitor. The choice is remembered for the next presentation (disabled with a single monitor).</li>
   <li>With 'Apply to Main View' on, when you finish you are asked where to keep the lines you drew: the main view, a PDF, or both.</li>
-  <li><b>Recording</b> (Ctrl+R record/resume, Ctrl+Shift+R stop): screen + audio to mp4. In Settings → <b>Advanced › Presentation Recording</b> choose the save location ·
+  <li><b>Recording</b> (Ctrl+R record/resume, Ctrl+Shift+R stop — during a presentation): screen + audio to mp4. In Settings → <b>Advanced › Presentation Recording</b> choose the save location ·
     audio (video only / microphone / system sound / microphone + system) · devices · shortcuts, and check with <b>Test Recording (3 s)</b>.
     ffmpeg is installed from <b>Install Components</b>.</li>
 </ul>
 
-<h3>13. Favorites · file tags</h3>
+<h3>17. Favorites · hashtags · document types</h3>
 <ul>
-  <li><b>Favorites</b> tab: add with <b>Add Current Folder · Add Current File · Add Current Search</b> and open them from the <b>Saved Folders · Saved Files · Saved Searches</b> lists. The first 3 saved folders and files also appear as buttons (the first of each group shows a folder or file icon). Reorder, rename, set button names or delete them by kind in <b>Manage Items</b>.
-    You can also add from the bookmark panel's right-click menu.</li>
+  <li><b>Favorites</b> tab: add with <b>Add Current Folder · Add Current File</b> (Ctrl+D) <b>· Add Current Search</b> and open them from the <b>Saved Folders · Saved Files · Saved Searches · Other</b> lists. The first 3 saved folders and files also appear as buttons (the first of each group shows a folder or file icon). Reorder, rename, set button names or delete them by kind in <b>Manage Items</b>.
+    <b>Recent Folders · Recent Files · Recent Searches</b> are in this tab too. You can also add from the bookmark panel's right-click menu.</li>
   <li><b>Hashtags</b>: tag a file with right-click <b>Edit Hashtags</b>, then pick tags by type and topic from the <b>#</b> button in the bookmark panel
     to search with <code>#tag</code>.</li>
-  <li><b>Automatic tagging</b> (Settings 'Auto-assign file hashtags/keywords', off by default): after indexing, tags are added from the content (shown as <code>·#</code>).
+  <li><b>Document type ▸</b> (right-click a PDF row): chooses that file's type tag (the # button filters by type).</li>
+  <li><b>Automatic tagging</b> (Settings 'General › Hashtags' 'Auto-assign file hashtags/keywords', off by default): after indexing, tags are added from the content (shown as <code>·#</code>).
     Tools → Tags ▸ has Recalculate Tags · Review New Tag Candidates · Undo Last Automatic Tagging · Delete All Automatic Tags · Clean Up Missing File Entries.</li>
 </ul>
 
-<h3>14. Keyboard shortcuts</h3>
+<h3>18. Photo mode (PolyPix)</h3>
+<p><small>Available when <b>View type</b> under 'General › General' in Settings is set to <b>Mixed</b> (with the default 'PDF only' there is no photo mode).</small></p>
+<ul>
+  <li><b>Switching modes</b>: the TV button at the far left of the ribbon (click to switch to the other mode) · <b>Alt+1</b> = PDF mode, <b>Alt+2</b> = photo mode.
+    Each mode remembers its own last folder and last viewed photo (PDF and page in PDF mode). If there are unsaved edits you are asked first.</li>
+  <li><b>Screen</b>: bookmark panel = the picture files in the folder (a zip with photos is one row) · thumbnails = the chosen photos (choose one and you get the whole folder) · main view = one chosen photo.
+    ◀ ▶ · wheel · PgUp/PgDn go to the previous/next photo in the thumbnail strip. The search box finds photos by their info (name · date taken · camera · tags · saved OCR text).
+    The info line at the bottom shows name · date · size · camera; click it for <b>Photo Info</b> (Alt+Enter does the same).</li>
+  <li><b>Right-click menu</b> (bookmark panel · thumbnail strip · main view — same order as for PDFs): Print → Copy Photo →
+    shape (Rotate 90° left · Rotate 90° right · Rotate 180° · Original Orientation · Crop · Remove Crop · Restore original) →
+    file (Open in File Explorer · Copy to Folder ▸ · Move to Folder ▸ · Rename (F2) · Delete (edit mode)) →
+    Save ▸ (Save = save orientation · Flattened copy · Redacted copy · Save as PDF · Convert) →
+    view (Split View · Presentation — in split view Single View · Open in Other Pane, and when both panes show photos <b>Move both panes together</b>) →
+    tools (Read with OCR · Photo Info · Show Location on Map · Batch · Edit Hashtags).
+    <b>View settings</b> at the end of the bookmark panel and thumbnail strip menus chooses the list view.
+    Ctrl/Shift+click in the thumbnail strip to choose several photos; the menu then works on all of them.</li>
+  <li><b>Rotate</b> (Ctrl+] / Ctrl+[): rotates the view only; the original is unchanged. For a JPEG, <b>Save ▸ Save</b> (save orientation) changes only the orientation tag of the original (the image is not recompressed).</li>
+  <li><b>Crop</b> (Ctrl+Shift+X): view and export the cropped shape — the original is unchanged. ❮ ❯ in the crop window carry on with the next photos, and [OK] applies them all at once.
+    <b>Straighten shape (perspective · curved edges)</b> (key A): drag 8 points (4 corners and 4 edge midpoints) to turn a document shot at an angle or curved paper into a rectangle ([Reset points]).
+    On [OK] you are asked <b>[Save]</b> (replace the original with the straightened photo; the original goes to the backup folder) · <b>[Save As]</b> · <b>[Save to another folder]</b>.
+    Undo a replaced photo with right-click <b>Restore original</b> (the current file goes to the Recycle Bin).</li>
+  <li><b>Presentation · slideshow</b> (F5): shows the photos of the thumbnail strip full screen. Set the auto-advance interval in Settings 'General › Photos'.</li>
+  <li><b>OCR</b>: the text pane's [Read with OCR] · Tools tab OCR (Ctrl+Alt+O) read the current photo and show it in the text pane — you can then drag over the text on the photo to select and copy it.
+    Choose several photos and right-click <b>Read with OCR (N)</b> to read them one after another in the background (status bar progress bar → Tasks window [Stop]).
+    As with PDFs, the results are <b>kept only when saved</b> (status bar '💾 Unsaved OCR').</li>
+  <li><b>Convert</b>: right-click 'Save ▸ Convert' opens the <b>convert window</b> — change format (JPEG · PNG · WebP) · remove background (transparent) · black and white · change colours · mask and so on, to a new file or the clipboard (the original is unchanged).
+    The File tab's 'Convert' makes Word · Hangul HWPX · text from the text read (OCR first).</li>
+  <li><b>Photos → PDF</b>: right-click 'Save ▸ Save as PDF' opens the Images to PDF window with the chosen photos (the thumbnail strip also offers all photos in the strip). Annotations, view rotation and crop go in as they are shown. Printing works the same way.</li>
+  <li><b>Show Location on Map</b>: shows the photos that have a GPS position on a map (OpenStreetMap) in your default browser — nearby photos are grouped with their count and dates,
+    and [Select in PolyPinax] selects those photos in the app. Before map images are fetched you are told that the rough location of the visible area is sent to the map server.</li>
+  <li><b>Batch</b>: rename the chosen photos (<code>new name_001</code> …) · reduce size · change format — size and format make new files; the originals are unchanged.</li>
+  <li><b>Hashtags</b>: <b>automatic photo hashtags</b> in Settings 'General › Hashtags' (on by default) add date-taken, region, device and screenshot tags, <b>photo kinds</b> adds receipt · business card · document,
+    and <b>#person when there are people</b> adds <code>#person</code> to photos with faces (and <code>#person1</code> for one person).
+    Filter with <b>#</b> in the bookmark panel (also by the start, like <code>#2026</code> or <code>#2026-11</code>).</li>
+  <li><b>zip</b>: click a zip with photos to view the photos inside (read-only — the zip itself is unchanged). Right-click <b>Extract here</b> · <b>Extract to another folder</b>; in the thumbnail strip you can extract just the chosen photos.</li>
+  <li><b>Portable devices</b> (iPhone · Android): connect with USB, unlock and tap 'Trust This Computer', and a 📱 row appears at the top of the bookmark panel.
+    Click a photo folder to fetch and view its photos one by one (the device is only read); scrolling past the end of the thumbnail strip fetches the next folder. Right-click <b>Copy to PC</b> saves them on the PC.</li>
+</ul>
+
+<h3>19. Business cards</h3>
+<ul>
+  <li>Reads photos of business cards and keeps them as a contact list. Recognition happens <b>only on your PC</b> (nothing is sent over the internet); Google Contacts sync runs only when you turn it on.</li>
+  <li><b>Start</b>: choose the <b>card folder</b> in Settings 'General › Photos' ([Move to another folder] to move it later) and a <b>Business Cards</b> button appears at the left of the tab row — it opens the <b>Find Business Card</b> window (or brings it to the front).</li>
+  <li><b>Card OCR Manager</b> (right-click a folder row in photo mode · Find Business Card): reads the card photos in the folder and shows name, company, phone, email and so on in a confirmation table; after corrections, [Apply] adds them to the list.
+    Several cards in one photo are split, and cards that look like the same person can be merged or kept apart in the duplicate review.</li>
+  <li><b>Find Business Card</b> window: list · search · favorites · to-dos · hashtags · photos, duplicate review, change history, <b>export to vCard</b>, <b>Sync with Google Contacts</b>.
+    Card settings (phone number format, 'Recent' limit, Google connection and so on) are under the gear (business card settings) at the top right of that window.</li>
+</ul>
+
+<h3>20. Settings (Tools → Settings · Ctrl+,)</h3>
+<p>Type in the <b>Search settings</b> box at the top to keep only the matching items and highlight the matching rows. The list on the left is split into
+<b>General</b> and <b>Advanced</b>; at the bottom, <b>[OK]</b> (save and close) · <b>[Apply]</b> (save, keep the window) · <b>[Cancel]</b> (discard changes since the last Apply).</p>
+<ul>
+  <li><b>General › General</b>: Language (after restarting) · theme auto (system) / light / dark · startup (the last folder/file / a chosen folder/file / a blank screen · the last viewed page · PolyPinax startup mode) ·
+    PDF annotations (highlight author name) · view type (PDF only / mixed) · original backup folder (photos and PDFs, §11).</li>
+  <li><b>General › View &amp; Paging</b>: page navigation · page-turn animation · go to the next/previous file from the last/first page · Show Ribbon.</li>
+  <li><b>General › Photos</b>: slideshow auto-advance · card folder (§19).</li>
+  <li><b>General › Hashtags</b>: auto-assign file hashtags/keywords · automatic photo hashtags · photo kinds · #person when there are people.</li>
+  <li><b>General › Screenshots</b>: screenshot list limit (5–1000; raised automatically for batch captures).</li>
+  <li><b>General › Reading voice</b>: engine · voices · quality · how text is read (§16).</li>
+  <li><b>Advanced › Keyboard Shortcuts</b>: change any shortcut · restore defaults · global screen-capture shortcut. <b>Advanced › Ribbon</b>: Manage Quick Access.
+    <b>Advanced › Presentation Recording</b>: save folder, audio, devices, shortcuts and test recording (§16).</li>
+  <li><b>Advanced › Fine-tuning</b>: light page turning (automatic/always/off) · top offset of the hyperlink buttons.
+    <b>Advanced › Maintenance</b>: external language packs · <b>Save Current Settings as Defaults (for distribution)</b> · <b>Reset Settings (restore defaults)</b> · translation memory (size · [Clear translation memory], §6).</li>
+</ul>
+
+<h3>21. Keyboard shortcuts</h3>
 <table border="1" cellpadding="4" cellspacing="0">
 <tr><th>Shortcut</th><th>Action</th></tr>
 <tr><td>Ctrl+N</td><td>New window (one more PolyPinax)</td></tr>
@@ -384,69 +484,20 @@
 <p><small>You can change any shortcut in <b>Tools → Settings (Ctrl+,) → Advanced › Keyboard Shortcuts</b>, and
 'Restore Defaults' puts them back.</small></p>
 
-<h3>15. Settings (Tools → Settings · Ctrl+,)</h3>
-<p>Type in the <b>Search settings</b> box at the top to keep only the matching items and highlight the matching rows. The list on the left is split into
-<b>General</b> and <b>Advanced</b>; at the bottom, <b>[OK]</b> (save and close) · <b>[Apply]</b> (save, keep the window) · <b>[Cancel]</b> (discard changes since the last Apply).</p>
+<h3>22. Help · updates · components · virtual printer</h3>
 <ul>
-  <li><b>General › General</b>: Language (after restarting) · theme auto (system) / light / dark · startup (the last folder/file / a chosen folder/file / a blank screen · the last viewed page · PolyPinax startup mode) · view type (PDF only / mixed).</li>
-  <li><b>General › View &amp; Paging</b>: page navigation · page-turn animation · go to the next/previous file from the last/first page · Show Ribbon.</li>
-  <li><b>General › Photos</b> (mixed view type): slideshow auto-advance · backup folder for originals of straightened photos.</li>
-  <li><b>General › Hashtags</b>: auto-assign file hashtags/keywords · automatic photo hashtags · photo kinds.</li>
-  <li><b>General › Screenshots</b>: screenshot list limit (5–1000; raised automatically for batch captures).</li>
-  <li><b>Advanced › Keyboard Shortcuts</b>: change any shortcut · restore defaults · global screen-capture shortcut. <b>Advanced › Ribbon</b>: Manage Quick Access.</li>
-  <li><b>Advanced › Presentation Recording</b>: save folder, audio, devices, shortcuts and test recording (§12).</li>
-  <li><b>Advanced › Fine-tuning</b>: light page turning (automatic/always/off) · top offset of the hyperlink buttons. <b>Advanced › Maintenance</b>: external language packs · <b>Save Current Settings as Defaults (for distribution)</b> · <b>Reset Settings (restore defaults)</b>.</li>
-</ul>
-
-<h3>16. Help · updates · components</h3>
-<ul>
-  <li>Open this guide any time from Help → <b>User Guide</b>.</li>
+  <li>Open this guide any time from Help → <b>User Guide</b> (F1). <b>[Open as PDF]</b> at the bottom of the window makes it into a PDF with bookmarks and opens it in a new window;
+    <b>[Save as PDF…]</b> saves it where you choose (in the current display language, made fresh each time).</li>
   <li>Version, copyright, license (GNU AGPL v3) and open-source notices are in Help → <b>About</b>.</li>
   <li><b>Check for Updates</b>: if a new version is available, it shows <b>what changes</b> in each version.
     Pressing [Update] <b>downloads the file first</b>, then closes all open PolyPinax windows and installs
     (if you cancel the download or it fails, nothing is closed).
     At the bottom of that window, <b>Download Updates Automatically</b> (on by default) fetches new versions in advance. <b>Also Receive Beta (Test) Versions</b> (off by default) also fetches test versions before a stable release.</li>
-  <li><b>Tools → Install &amp; Setup → Install Components</b>: downloads ffmpeg for recording, the OCR engine and the larger optional models such as the natural voice and equation OCR (installed ✓ / not installed).</li>
+  <li><b>Tools → Install &amp; Setup → Install Components</b>: downloads ffmpeg for recording, the OCR engine, the natural voice, the translation models and the formula OCR model (installed ✓ / not installed).</li>
   <li><b>Tools → Install &amp; Setup → Install/Remove Virtual Printer</b>: when you print to the <b>'PolyPinax'</b> printer from another program
     (PowerPoint, Word, Notepad …), it saves a PDF without a save dialog and opens it in PolyPinax. It saves next to the original file
     (or in the default save folder if the original can't be found) and adds (1), (2) if the name exists.
     Choose the save folder, black-and-white and the photo/image resolution (only larger images are reduced, to keep the PDF light) in that window. Available in the installed version only (not the portable one); it can also be installed during setup.
     Because it goes through printing, <b>hyperlinks and bookmarks are not kept</b> — use the program's own 'Save as PDF' if you need them.
     If your Windows default printer changes after printing, that is the Windows setting 'Let Windows manage my default printer'.</li>
-</ul>
-
-<h3>17. Photo mode (PolyPix)</h3>
-<p><small>Available when <b>View type</b> under 'General › General' in Settings is set to <b>Mixed</b> (with the default 'PDF only' there is no photo mode).</small></p>
-<ul>
-  <li><b>Switching modes</b>: the TV button at the far left of the ribbon (click to switch to the other mode) · <b>Alt+1</b> = PDF mode, <b>Alt+2</b> = photo mode.
-    Each mode remembers its own last folder and last viewed photo (PDF and page in PDF mode). If there are unsaved edits you are asked first.</li>
-  <li><b>Screen</b>: bookmark panel = the picture files in the folder (a zip with photos is one row) · thumbnails = the chosen photos (choose one and you get the whole folder) · main view = one chosen photo.
-    ◀ ▶ · wheel · PgUp/PgDn go to the previous/next photo in the thumbnail strip. The search box finds photos by their info (name · date taken · camera · tags · saved OCR text).
-    The info line at the bottom shows name · date · size · camera; click it for <b>Photo Info</b> (Alt+Enter does the same).</li>
-  <li><b>Right-click menu</b> (bookmark panel · thumbnail strip · main view — same order as for PDFs): Print → Copy Photo →
-    shape (Rotate 90° left · Rotate 90° right · Rotate 180° · Original Orientation · Crop · Remove Crop · Restore original) →
-    file (Open in File Explorer · Copy to Folder ▸ · Move to Folder ▸ · Rename (F2) · Delete (edit mode)) →
-    Save ▸ (Save = save orientation · Flattened copy · Redacted copy · Save as PDF · Convert ▸ JPEG · PNG · WebP) → view (Split View · Presentation) →
-    tools (Read with OCR · Photo Info · Show Location on Map · Batch · Edit Hashtags).
-    Ctrl/Shift+click in the thumbnail strip to choose several photos; the menu then works on all of them.</li>
-  <li><b>Rotate</b> (Ctrl+] / Ctrl+[): rotates the view only; the original is unchanged. For a JPEG, <b>Save ▸ Save</b> (save orientation) changes only the orientation tag of the original (the image is not recompressed).</li>
-  <li><b>Crop</b> (Ctrl+Shift+X): view and export the cropped shape — the original is unchanged. ❮ ❯ in the crop window carry on with the next photos, and [OK] applies them all at once.
-    <b>Straighten shape (perspective · curved edges)</b> (key A): drag 8 points (4 corners and 4 edge midpoints) to turn a document shot at an angle or curved paper into a rectangle ([Reset points]).
-    On [OK] you are asked <b>[Save]</b> (replace the original with the straightened photo; the original goes to a backup folder inside the photo folder, or the one set in Settings 'General › Photos') · <b>[Save As]</b> · <b>[Save to another folder]</b>.
-    Undo a replaced photo with right-click <b>Restore original</b> (the current file goes to the Recycle Bin).</li>
-  <li><b>Presentation · slideshow</b> (F5): shows the photos of the thumbnail strip full screen. Set the auto-advance interval in Settings 'General › Photos'.</li>
-  <li><b>OCR</b>: the text pane's [Read with OCR] · Tools tab OCR (Ctrl+Alt+O) read the current photo and show it in the text pane — you can then drag over the text on the photo to select and copy it.
-    Choose several photos and right-click <b>Read with OCR (N)</b> to read them one after another in the background (status bar progress bar → Tasks window [Stop]).
-    As with PDFs, the results are <b>kept only when saved</b> (status bar '💾 Unsaved OCR').</li>
-  <li><b>Format conversion</b>: the File tab's 'Convert' makes Word · Hangul HWPX · text from the text read (OCR first). Right-click 'Save ▸ Convert ▸ JPEG · PNG · WebP' saves a new file in another picture format (the original is unchanged).</li>
-  <li><b>Photos → PDF</b>: right-click 'Save ▸ Save as PDF' opens the Images to PDF window with the chosen photos (the thumbnail strip also offers all photos in the strip). Annotations, view rotation and crop go in as they are shown. Printing works the same way.</li>
-  <li><b>Show Location on Map</b>: shows the photos that have a GPS position on a map (OpenStreetMap) in your default browser — nearby photos are grouped with their count and dates,
-    and [Select in PolyPinax] selects those photos in the app. Before map images are fetched you are told that the rough location of the visible area is sent to the map server.</li>
-  <li><b>Batch</b>: rename the chosen photos (<code>new name_001</code> …) · reduce size · change format — size and format make new files; the originals are unchanged.</li>
-  <li><b>Hashtags</b>: <b>automatic photo hashtags</b> in Settings 'General › Hashtags' (on by default) add date-taken, region, device and screenshot tags, and <b>photo kinds</b> adds receipt · business card · document.
-    Filter with <b>#</b> in the bookmark panel (also by the start, like <code>#2026</code> or <code>#2026-11</code>).</li>
-  <li><b>zip</b>: click a zip with photos to view the photos inside (read-only — the zip itself is unchanged). Right-click <b>Extract here</b> · <b>Extract to another folder</b>; in the thumbnail strip you can extract just the chosen photos.
-    In PDF mode, a zip with PDFs can be expanded too.</li>
-  <li><b>Portable devices</b> (iPhone · Android): connect with USB, unlock and tap 'Trust This Computer', and a 📱 row appears at the top of the bookmark panel.
-    Click a photo folder to fetch and view its photos one by one (the device is only read); scrolling past the end of the thumbnail strip fetches the next folder. Right-click <b>Copy to PC</b> saves them on the PC.</li>
 </ul>

@@ -11,6 +11,7 @@ F. 도움말이 실제 기능과 같다(261009-11) — app.py 기본 단축키�
    영어 도움말의 메뉴·옵션 이름이 실제 영어 화면과 같음 · 한국어 도움말이 새 기능 절을 갖춤
 """
 import os, sys, re, json, tempfile, shutil
+import html as html_lib
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ.pop("POLYPDF_LANG", None)
 sys.stdout.reconfigure(encoding="utf-8")
@@ -71,7 +72,9 @@ try:
     i18n.install(None, "en")
     text = re.sub(r"<!--.*?-->", "", en_html, flags=re.S)
     chk(not H.search(text), "B 영어 도움말에 한글이 없다", str(H.findall(text)[:5]))
-    hidden = [w for w in ("Vocabulary", "vocabulary", "KCSC", "KIPO", "Laws", "patent", "Translate", "translation")
+    # 261204-27(다국어 SOT §7, 사용자 결정 '영어판에도 쓰기'): 텍스트 창 내부 번역창은 모든 언어 — 막는 것은 Claude 번역 메뉴·용어집 이름만
+    hidden = [w for w in ("Vocabulary", "vocabulary", "KCSC", "KIPO", "Laws", "patent", "Claude",
+                          i18n.tr("번역 용어집 교정"), i18n.tr("번역 (Claude)"), i18n.tr("번역 ({n}개 파일)").split("{")[0])
               if w in text]
     chk(not hidden, "B 영어 도움말이 숨긴 한국 전용 기능을 말하지 않는다", str(hidden))
     for ko_name in ("사용법", "정보", "단축키 설정", "책갈피 자동 생성", "책갈피 생성",
@@ -143,7 +146,16 @@ try:
         en_name = i18n.tr(ko_name).replace("...", "").replace("…", "").replace("&", "")
         chk(en_name in en_html, "F en 도움말의 이름이 실제 영어 화면과 같다: %s" % en_name)
     ko_sec = len(re.findall(r"<h3>", ko_html))
-    chk(ko_sec >= 17, "F ko 도움말이 편집·쪽 편집·인쇄·텍스트 창·발표·태그 절을 갖는다", str(ko_sec))
+    chk(ko_sec >= 23, "F ko 도움말이 기능 영역 절(261204-27 구성 — 텍스트 창·OCR·저장·변환·명함 등)을 갖는다", str(ko_sec))
+    # 261204-27(다국어 SOT §8, 도움말 점검): 메뉴·설정에 있는데 도움말에 없던 이름 — 두 도움말에 그 언어 화면 이름으로
+    for ko_name in ("표·그림 생략", "수식도 찾기 (느림)", "변환 (폴더)", "OCR 로 글자층 생성 (폴더)", "폴더 고르기",
+                    "번역 기억 지우기", "나란히 (원문 + 번역)", "번역만", "목차 페이지 만들기", "기본 앱 해제",
+                    "최근 검색어", "원본으로 되돌리기", "PDF 로 열기", "PDF 로 저장…", "명함 OCR 관리"):
+        en_name = i18n.tr(ko_name).replace("…", "")   # 'Skip tables & figures' 의 & 는 니모닉이 아니다 — 지우지 않고 &amp; 를 풀어 비교
+        chk(ko_name in ko_html and en_name in html_lib.unescape(en_html), "F 두 도움말에 있다: %s / %s" % (ko_name, en_name))
+    for stale in ("<b>표 생략</b>", "변환 ▸ JPEG", "'일반 › 시작'", "<b>일반 › 사진</b>(보기 종류가 혼용일 때): 슬라이드쇼 자동 넘김 · 펼친"):
+        chk(stale not in ko_html, "F ko 도움말에 옛 이름·옛 자리가 없다: %s" % stale)
+    chk("Skip tables</b>" not in en_html, "F en 도움말에 옛 이름 'Skip tables' 가 없다")
 except Exception:
     import traceback
     traceback.print_exc()

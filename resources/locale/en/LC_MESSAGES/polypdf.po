@@ -12769,6 +12769,44 @@ msgstr "The user guide file could not be found."
 msgid "PolyPinax — 사용법"
 msgstr "PolyPinax — User Guide"
 
+#: viewer/widgets/help_dialog.py
+msgid "PDF 로 열기"
+msgstr "Open as PDF"
+
+#: viewer/widgets/help_dialog.py
+msgid "이 사용법을 PDF 로 만들어 새 창에 엽니다(책갈피 포함)"
+msgstr "Makes this guide into a PDF and opens it in a new window (with bookmarks)"
+
+#: viewer/widgets/help_dialog.py
+msgid "PDF 로 저장…"
+msgstr "Save as PDF…"
+
+#: viewer/widgets/help_dialog.py
+msgid "이 사용법을 PDF 파일로 저장합니다(책갈피 포함)"
+msgstr "Saves this guide as a PDF file (with bookmarks)"
+
+#: viewer/widgets/help_dialog.py
+msgid "사용법 PDF"
+msgstr "User Guide PDF"
+
+#: viewer/widgets/help_dialog.py
+#, python-brace-format
+msgid ""
+"저장했습니다.\n"
+"{path}"
+msgstr ""
+"Saved.\n"
+"{path}"
+
+#: viewer/widgets/help_dialog.py
+#, python-brace-format
+msgid ""
+"PDF 를 만들지 못했습니다.\n"
+"{e}"
+msgstr ""
+"Could not create the PDF.\n"
+"{e}"
+
 #: viewer/widgets/hyperlink_dialog.py
 msgid "⬇  파일을 여기에 놓으세요  ⬇"
 msgstr "⬇  Drop file here  ⬇"

@@ -1,0 +1,105 @@
+"""261204-27 (다국어 SOT §8 '사용법 도움말' — 도움말 PDF, 사용자 결정 '앱이 그 자리에서 만들기')
+
+A. `help_dialog.usage_pdf` 가 ko·en 사용법을 PDF 로 만든다 — 쪽이 여럿, 글자를 꺼낼 수 있고(검색 가능), 그 언어 도움말이다
+B. `<h3>` 절마다 PDF 책갈피가 하나씩, 같은 이름·같은 차례, 쪽 번호가 줄지 않는다
+C. 실제 사용법 창에 [PDF 로 열기]·[PDF 로 저장…] 단추 — 열기는 임시 폴더에 만들고 새 창 한 길(`new_window.launch`, `--new-window` 와 그 파일)로
+D. 저장은 고른 자리에 쓰고 `.part` 를 남기지 않는다
+글꼴: 오프스크린 Qt 는 글꼴이 없어 글자가 네모가 된다 — `QT_QPA_FONTDIR` 로 Windows 글꼴을 준다(test_i18n_settings_layout 과 같음).
+수정 전 코드(261204-27 전 help_dialog)에는 `usage_pdf`·단추가 없어 A~D 가 실패한다.
+"""
+import os, sys, re, tempfile, shutil
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
+os.environ.pop("POLYPDF_LANG", None)
+sys.stdout.reconfigure(encoding="utf-8")
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from pathlib import Path
+from PyQt6.QtCore import QStandardPaths
+QStandardPaths.setTestModeEnabled(True)
+from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox, QPushButton
+
+app = QApplication.instance() or QApplication(sys.argv[:1])
+fails = []
+
+
+def chk(cond, msg, extra=""):
+    print(("PASS" if cond else "FAIL"), "-", msg, extra if not cond else "")
+    if not cond:
+        fails.append(msg)
+
+
+tmp = Path(tempfile.mkdtemp(prefix="polypdf_help_pdf_"))
+try:
+    import fitz
+    from viewer import i18n, new_window
+    from viewer.widgets import help_dialog as hd
+
+    for code, title in (("ko", "PolyPinax 사용법"), ("en", "Using PolyPinax")):
+        i18n.install(None, code)
+        html = hd.usage_html()
+        heads = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", h)).strip()
+                 for h in re.findall(r"<h3[^>]*>(.*?)</h3>", html, flags=re.S)]
+        out = tmp / ("help_%s.pdf" % code)
+        n = hd.usage_pdf(str(out))
+        d = fitz.open(str(out))
+        try:
+            # ── A ──
+            chk(out.is_file() and n == d.page_count and n >= 5, "A [%s] PDF 를 여러 쪽으로 만들었다" % code, str(n))
+            first = d[0].get_text()
+            chk(title in first, "A [%s] 첫 쪽에 그 언어 도움말 제목(글자를 꺼낼 수 있음)" % code, first[:60])
+            chk(not (tmp / ("help_%s.pdf.part" % code)).exists(), "A [%s] 임시 .part 를 남기지 않는다" % code)
+            # ── B ──
+            toc = d.get_toc()
+            chk([t[1] for t in toc] == heads, "B [%s] <h3> 절마다 책갈피 하나, 같은 이름·차례" % code,
+                "%d/%d" % (len(toc), len(heads)))
+            pages = [t[2] for t in toc]
+            chk(pages == sorted(pages) and all(1 <= p <= d.page_count for p in pages),
+                "B [%s] 책갈피 쪽 번호가 차례대로·범위 안" % code, str(pages))
+        finally:
+            d.close()
+
+    # ── C ──
+    i18n.install(None, "ko")
+    dlg = hd.HelpDialog()
+    names = [b.text() for b in dlg.findChildren(QPushButton)]
+    chk("PDF 로 열기" in names and "PDF 로 저장…" in names, "C 사용법 창에 PDF 단추 둘", str(names))
+    seen = []
+    real_launch = new_window.launch
+    new_window.launch = lambda args: (seen.append(list(args)), True)[1]
+    try:
+        dlg._open_pdf()
+    finally:
+        new_window.launch = real_launch
+    want = os.path.join(tempfile.gettempdir(), hd.pdf_name("ko"))
+    chk(len(seen) == 1 and "--new-window" in seen[0] and any(os.path.normcase(a) == os.path.normcase(want) for a in seen[0]),
+        "C [PDF 로 열기] 는 임시 폴더 PDF 를 새 창 한 길로", str(seen))
+    chk(os.path.isfile(want) and fitz.open(want).page_count >= 5, "C 열기 전에 PDF 를 만들어 두었다")
+
+    # ── D ──
+    target = tmp / "저장" / "도움말.pdf"
+    target.parent.mkdir()
+    real_get, real_info = QFileDialog.getSaveFileName, QMessageBox.information
+    QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (str(target)[:-4], "PDF (*.pdf)"))   # 확장자 없이 골라도 .pdf
+    QMessageBox.information = staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok)
+    try:
+        dlg._save_pdf()
+    finally:
+        QFileDialog.getSaveFileName, QMessageBox.information = real_get, real_info
+    chk(target.is_file() and fitz.open(str(target)).get_toc(), "D [PDF 로 저장…] 은 고른 자리에(.pdf 붙임) 책갈피 있는 PDF")
+    chk(not list(target.parent.glob("*.part")), "D .part 를 남기지 않는다")
+    dlg.close()
+except Exception:
+    import traceback
+    traceback.print_exc()
+    fails.append("예외")
+finally:
+    from viewer import i18n as _i
+    _i.install(None, "ko")
+    shutil.rmtree(str(tmp), ignore_errors=True)
+
+print("\n=== " + ("ALL PASS" if not fails else "FAILURE (%d)" % len(fails)) + " ===")
+for m in fails:
+    print(" -", m)
+sys.stdout.flush()
+os._exit(1 if fails else 0)

@@ -12387,6 +12387,40 @@ msgstr ""
 msgid "PolyPinax — 사용법"
 msgstr ""
 
+#: viewer/widgets/help_dialog.py
+msgid "PDF 로 열기"
+msgstr ""
+
+#: viewer/widgets/help_dialog.py
+msgid "이 사용법을 PDF 로 만들어 새 창에 엽니다(책갈피 포함)"
+msgstr ""
+
+#: viewer/widgets/help_dialog.py
+msgid "PDF 로 저장…"
+msgstr ""
+
+#: viewer/widgets/help_dialog.py
+msgid "이 사용법을 PDF 파일로 저장합니다(책갈피 포함)"
+msgstr ""
+
+#: viewer/widgets/help_dialog.py
+msgid "사용법 PDF"
+msgstr ""
+
+#: viewer/widgets/help_dialog.py
+#, python-brace-format
+msgid ""
+"저장했습니다.\n"
+"{path}"
+msgstr ""
+
+#: viewer/widgets/help_dialog.py
+#, python-brace-format
+msgid ""
+"PDF 를 만들지 못했습니다.\n"
+"{e}"
+msgstr ""
+
 #: viewer/widgets/hyperlink_dialog.py
 msgid "⬇  파일을 여기에 놓으세요  ⬇"
 msgstr ""

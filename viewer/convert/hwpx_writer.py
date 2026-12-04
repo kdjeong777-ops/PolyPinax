@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from viewer.i18n import tr
@@ -39,6 +40,68 @@ def _pic(doc, val, sec=None, **kw):
             return None
     x0, y0, x1, y1 = val["rect"]
     return data, fmt, (x1 - x0), (y1 - y0)
+
+
+class _Spill:
+    """HWPX 그림 바이트를 python-hwpx 밖에 둔다(형식 변환 SOT §1.6 '메모리'·§4.2, 261204-5).
+
+    python-hwpx 6.6 은 그림을 패키지에 쥐고 저장 때 전체 zip 을 메모리에서 만들어 검증한다 — 최대 메모리가 그림 총량의 약 4 배였다.
+    `add` 는 문서에 같은 형식의 1×1 자리표 그림만 넣고 진짜 바이트는 임시 폴더 파일에 쓴다. 같은 바이트는 BinData 하나를 함께 쓴다.
+    `fill` 은 저장한 HWPX 를 다시 쓰며 `BinData/` 항목을 파일에서 흘려 넣는다(항목 차례·압축 방식 그대로)."""
+
+    _TINY = {}
+
+    def __init__(self):
+        self.dir = None
+        self.files = {}          # BinData 경로 → 임시 파일
+        self.by_hash = {}        # (sha1, 형식) → 그림 id
+
+    @classmethod
+    def _tiny(cls, fmt: str) -> bytes:
+        if fmt not in cls._TINY:
+            import fitz
+            pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 1, 1), False)
+            pix.clear_with(255)
+            cls._TINY[fmt] = pix.tobytes("jpg" if fmt == "jpg" else "png")
+        return cls._TINY[fmt]
+
+    def add(self, doc, data: bytes, fmt: str) -> str:
+        import hashlib
+        import tempfile
+        from hwpx._document.media import add_image      # 그림을 문서에 넣는 python-hwpx 6.6 의 기본 함수
+        key = (hashlib.sha1(data).hexdigest(), fmt)
+        if key in self.by_hash:
+            return self.by_hash[key]
+        item = add_image(doc, self._tiny(fmt), fmt)
+        if self.dir is None:
+            self.dir = tempfile.mkdtemp(prefix="polypdf_hwpx_")
+        path = os.path.join(self.dir, "%d.%s" % (len(self.files), fmt))
+        with open(path, "wb") as f:
+            f.write(data)
+        self.files[str(item.href)] = path
+        self.by_hash[key] = str(item)
+        return str(item)
+
+    def fill(self, saved: str, dst: str) -> None:
+        """`saved`(자리표 그림이 든 HWPX) → `dst`(진짜 그림) — 한 항목씩 흘려 쓴다."""
+        import shutil
+        import zipfile
+        with zipfile.ZipFile(saved) as zi, zipfile.ZipFile(dst, "w") as zo:
+            for info in zi.infolist():
+                ni = zipfile.ZipInfo(info.filename, info.date_time)
+                ni.compress_type = info.compress_type
+                ni.external_attr = info.external_attr
+                ni.create_system = info.create_system
+                src = self.files.get(info.filename)
+                big = (os.path.getsize(src) if src else info.file_size) > 0x7FFF0000
+                with (open(src, "rb") if src else zi.open(info)) as r, zo.open(ni, "w", force_zip64=big) as w:
+                    shutil.copyfileobj(r, w, 1 << 20)
+
+    def close(self) -> None:
+        if self.dir:
+            import shutil
+            shutil.rmtree(self.dir, ignore_errors=True)
+            self.dir = None
 
 
 def _to_png(data: bytes):
@@ -343,13 +406,12 @@ def _shape_cells(t, char_pr, para_pr=None) -> None:
                         r.set("charPrIDRef", str(char_pr))
 
 
-def _master_bg(doc, sec, head, bgs, cache, char_pr, ps) -> None:
+def _master_bg(doc, sec, head, bgs, cache, char_pr, ps, spill) -> None:
     """배경 그림(§1.6) → **바탕쪽**(글 뒤, 종이 기준 원본 자리). 같은 배경 모음을 쓰는 구역은 바탕쪽 하나를 함께 참조한다.
-    그림 개체는 본문 문단에서 만들어(그림 바이트·번호를 python-hwpx 가 매기게) 바탕쪽 문단으로 옮긴다.
-    바이트는 바탕쪽을 새로 만들 때만 꺼낸다(`layout.bg_image`, 261204-4)."""
+    그림 개체는 본문 문단에서 만들어(그림 번호를 python-hwpx 가 매기게) 바탕쪽 문단으로 옮긴다.
+    바이트는 바탕쪽을 새로 만들 때만 꺼내고(`layout.bg_image`, 261204-4) 문서 밖에 둔다(`_Spill`, 261204-5)."""
     key = tuple(b["key"] for b in bgs)
     if key not in cache:
-        from hwpx._document.media import add_image
         mid = doc.parts.add_master_page(text="", page_type="BOTH")
         mp = next(m for m in doc.parts.master_pages if m.element.get("id") == mid)
         run = next((e for e in mp.element.iter() if str(e.tag).endswith("}run")), None)
@@ -361,7 +423,7 @@ def _master_bg(doc, sec, head, bgs, cache, char_pr, ps) -> None:
             if got is None:
                 continue
             data, fmt, bw, bh = got
-            obj = head.add_picture(str(add_image(doc, data, fmt)), width=_u(bw), height=_u(bh), treat_as_char=False,
+            obj = head.add_picture(spill.add(doc, data, fmt), width=_u(bw), height=_u(bh), treat_as_char=False,
                                    text_wrap="BEHIND_TEXT", char_pr_id_ref=char_pr)
             el = obj.element
             host = el.getparent()
@@ -514,6 +576,21 @@ def _write_flow(doc, sec, st, lines, joins, eqs, cur, body_bottom, x_base, x_end
 
 
 def write_hwpx_shape(ps, pages, dst: Path, tick, join: bool = False) -> None:
+    """그림 바이트는 문서 밖(`_Spill`)에 두고 자리표 그림으로 저장한 뒤, 진짜 그림을 흘려 넣어 `dst` 를 쓴다(§1.6 '메모리', 261204-5)."""
+    spill = _Spill()
+    part = str(dst) + ".part.hwpx"          # python-hwpx 는 확장자로 형식을 고른다
+    try:
+        _write_hwpx_shape(ps, pages, part, tick, join, spill)
+        spill.fill(part, str(dst))
+    finally:
+        spill.close()
+        try:
+            os.remove(part)
+        except OSError:
+            pass
+
+
+def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
     from hwpx import HwpxDocument
     doc = HwpxDocument.new()
     st = _Styles(doc)
@@ -577,7 +654,7 @@ def write_hwpx_shape(ps, pages, dst: Path, tick, join: bool = False) -> None:
                 r.set("charPrIDRef", str(anchor_run))
         if bg_all.get(int(pg)):                    # 배경(§1.6) — 바탕쪽
             try:
-                _master_bg(doc, sec, head, bg_all[int(pg)], bg_cache, anchor_run, ps)
+                _master_bg(doc, sec, head, bg_all[int(pg)], bg_cache, anchor_run, ps, spill)
             except Exception:
                 pass
         cur = top + hlen + ANCHOR_PT * LINE_PCT / 100.0       # 본문은 위 여백 + 머리말 아래에서 시작한다
@@ -587,8 +664,7 @@ def write_hwpx_shape(ps, pages, dst: Path, tick, join: bool = False) -> None:
                 if got is None:
                     continue
                 data, fmt, bw, bh = got
-                from hwpx._document.media import add_image      # 그림 바이트를 문서에 넣는 python-hwpx 6.6 의 기본 함수
-                bid = str(add_image(doc, data, fmt))
+                bid = spill.add(doc, data, fmt)                  # 바이트는 문서 밖에(§1.6 '메모리', 261204-5)
                 obj = head.add_picture(bid, width=_u(bw), height=_u(bh), treat_as_char=False,
                                        text_wrap="IN_FRONT_OF_TEXT", char_pr_id_ref=anchor_run)
                 _float(obj.element, b["rect"][0], b["rect"][1])

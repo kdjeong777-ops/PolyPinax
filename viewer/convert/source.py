@@ -490,5 +490,18 @@ class PageSource:
                 self._plumb = pdfplumber.open(self.path, password=pw)
             except Exception:
                 return []
-        return [(bb, [[xml_safe(self._math_text(c)) if isinstance(c, str) else c for c in (row or [])] for row in rows])
-                for bb, rows in tx._tables(self.path, int(pg), plumber=self._plumb)]
+        try:
+            return [(bb, [[xml_safe(self._math_text(c)) if isinstance(c, str) else c for c in (row or [])] for row in rows])
+                    for bb, rows in tx._tables(self.path, int(pg), plumber=self._plumb)]
+        finally:
+            self._plumb_forget()
+
+    def _plumb_forget(self) -> None:
+        """pdfminer 문서가 읽은 개체 캐시를 비운다 — 쪽마다 읽은 그림 스트림(바이트째)을 파일 끝까지 쥐어, 그림 많은 문서에서
+        그림 총량만큼 늘었다(형식 변환 SOT §1.6 '메모리', 261204-5 실측 60쪽 39.7 MB). 다음 쪽은 필요한 개체만 다시 읽는다."""
+        d = getattr(self._plumb, "doc", None)
+        for name in ("_cached_objs", "_parsed_objs"):
+            try:
+                getattr(d, name).clear()
+            except Exception:
+                pass

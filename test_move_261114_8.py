@@ -184,9 +184,13 @@ try:
     # ── O ── (261114-24) 구성요소(ffmpeg·Tesseract·자연 음성·번역 모델)는 branding.COMPONENTS_REPO 에서 받는다
     #   (261202-1: 값이 새 저장소로 바뀌었다 — 옛 저장소가 보관이라 번역 모델을 올릴 수 없어 옮김. 받는 곳은 여전히 branding 한 곳)
     from viewer import branding as _br
-    chk("components -R $env:GITHUB_REPOSITORY" not in ry2 and ry2.count("components -R $env:COMPONENTS_REPO") == 4
-        and "from viewer.branding import COMPONENTS_REPO" in ry2 and _br.COMPONENTS_REPO == _br.NEW_REPO,
-        "O release.yml 구성요소 내려받기 네 곳이 branding.COMPONENTS_REPO(261202-1 부터 새 저장소)를 본다")
+    #   261204-5: 개수를 박지 않는다 — 수식 OCR 모델(261202-3)이 다섯째로 붙어 `== 4` 가 깨졌다. '구성요소 내려받기는 모두' 로 센다
+    n_all = ry2.count("release download components -R ")
+    n_br = ry2.count("release download components -R $env:COMPONENTS_REPO ")
+    chk(n_all >= 4 and n_all == n_br and "from viewer.branding import COMPONENTS_REPO" in ry2
+        and _br.COMPONENTS_REPO == _br.NEW_REPO,
+        "O release.yml 구성요소 내려받기가 모두 branding.COMPONENTS_REPO(261202-1 부터 새 저장소)를 본다",
+        "%d 곳 중 %d" % (n_all, n_br))
     chk("kdjeong777-ops/PolyPDF" not in ry2.replace("(kdjeong777-ops/PolyPDF)", ""),
         "O release.yml 에 옛 저장소 이름을 박지 않는다(다리 판 판정도 branding.OLD_REPO)")
     chk("kdjeong777-ops/PolyPDF\"" not in read("scripts/stable_check.py") and 'dist\\PolyPDF' not in read("scripts/make_release_zip.ps1")

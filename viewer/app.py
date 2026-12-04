@@ -2207,20 +2207,25 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                        "mark.create": _mk_create, "mark.pdf": _mk_pdf}
         for _mid, _mk in self._marks.items():
             _mk.setProperty("mark_id", _mid)          # 자리 표(ui_layout)·검사가 표시를 id 로 읽는다
-        _short(_act(tr("이미지 → PDF 변환"), lambda: self.action_image_to_pdf(), "tools.img2pdf",  # 260825-13
-                    tr("이미지→PDF"), tr("이미지 파일 → PDF 변환")), tr("이미지"))
+        _a_img = _short(_act(tr("이미지 → PDF 변환"), lambda: self.action_image_to_pdf(), "tools.img2pdf",  # 260825-13
+                             tr("이미지→PDF"), tr("이미지 파일 → PDF 변환")), tr("이미지"))
         a_merge = self._sc_act_merge = _short(_act(tr("PDF 병합"), lambda: self._on_merge_files(None),
                                                    "tools.merge", tr("PDF병합")), tr("병합"))
-        _short(_act(tr("다단 생성"), self.action_nup_create, "tools.nup"), tr("다단"))   # 261021-3(마스터 §11.10.2)
-        _act(tr("암호화 (암호·권한 설정)"), self.action_encrypt_pdf, "tools.encrypt", tr("암호화"),
-             tr("현재 PDF에 암호·권한 설정(암호화 저장)"))
-        _sub(tr("전자서명"), (                          # 보안 SOT §3(261010-21) — 261031-16(사용자 결정): PDF 묶음
+        _a_nup = _short(_act(tr("다단 생성"), self.action_nup_create, "tools.nup"), tr("다단"))   # 261021-3(마스터 §11.10.2)
+        _a_enc = _act(tr("암호화 (암호·권한 설정)"), self.action_encrypt_pdf, "tools.encrypt", tr("암호화"),
+                      tr("현재 PDF에 암호·권한 설정(암호화 저장)"))
+        _m_sign = _sub(tr("전자서명"), (                # 보안 SOT §3(261010-21) — 261031-16(사용자 결정): PDF 묶음
             (tr("서명"), self.action_sign_pdf),
             (tr("그림만 넣기"), self.action_sign_image_only),       # 보안 SOT §3.11
             (tr("서명 확정"), self.action_sign_confirm),           # 보안 SOT §3.10
             (tr("서명 편집"), self.action_sign_edit),
             (tr("빈 서명 칸 만들기"), self.action_sign_field),
             (tr("디지털 ID 관리"), self.action_digital_ids)), "tools.sign")   # 261031-1: 서명 그림은 디지털 ID 가 갖는다
+        # 261204-36(디자인 SOT §4.5 '… PDF 묶음', 사용자 지시·결정): PDF 묶음 다섯도 그림 + 글자 — ① 단색 라인, 그림은 `_set_fav_icons`
+        self._tools_pdf_icon_acts = ((_a_img, "img2pdf"), (a_merge, "merge"), (_a_nup, "nup"),
+                                     (_a_enc, "lock"), (_m_sign.menuAction(), "sign"))
+        for _a, _n in self._tools_pdf_icon_acts:
+            _a.setProperty("ribbonIconText", True)
         # 변환 · 번역(사용자 결정 '변환 옆')
         m_tools.addSeparator()
         m_tools.addAction(self.act_export)       # 261025-5(사용자 지시): '변환' 은 파일·도구 탭 모두에 — 같은 액션(id file.export)
@@ -12614,6 +12619,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.widgets.icons import themed_icon
         for a, name, colored in getattr(self, "_tools_icon_acts", ()):     # 261204-8(디자인 SOT §4.5): 도구 탭 그림 + 글자
             a.setIcon(color_icon(name, size=FAV_ICON_PX) if colored else themed_icon(name, size=FAV_ICON_PX, dpr=2.0))
+        for a, name in getattr(self, "_tools_pdf_icon_acts", ()):        # 261204-36(디자인 SOT §4.5): 도구 탭 PDF 묶음
+            a.setIcon(themed_icon(name, size=FAV_ICON_PX, dpr=2.0))
         marks = getattr(self, "_file_marks", None)
         if marks:
             for key, mk in marks.items():

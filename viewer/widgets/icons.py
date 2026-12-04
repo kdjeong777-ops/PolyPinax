@@ -522,6 +522,53 @@ def _redo(p, c):
     p.restore()
 
 
+# --- 261204-36(디자인 SOT §4.5 '도구 탭 … PDF 묶음', 사용자 지시·결정): 도구 탭 PDF 묶음 단추 그림 — 작게(FAV_ICON_PX) 그려도
+#   알아보게 선을 적게. 전자서명은 꾸미기 줄과 같은 `sign`.
+def _img2pdf(p, c):
+    """이미지 → PDF — 오른쪽 위를 접은 종이 안 아래에 산(해는 뺐다 — 사용자 '복잡해'). 편집 '이미지 넣기' 의 `image` 와 구분."""
+    _pen(p, c, 1.4)
+    p.drawPolygon(QPolygonF([QPointF(2.6, 1.4), QPointF(10.4, 1.4), QPointF(13.4, 4.4),
+                             QPointF(13.4, 14.6), QPointF(2.6, 14.6)]))
+    p.drawPolyline(QPolygonF([QPointF(10.4, 1.4), QPointF(10.4, 4.4), QPointF(13.4, 4.4)]))
+    p.drawPolyline(QPolygonF([QPointF(2.6, 13.0), QPointF(6.2, 8.0), QPointF(8.6, 10.8),
+                              QPointF(10.2, 9.4), QPointF(13.4, 13.0)]))
+
+
+def _merge(p, c):
+    """병합 — 위 양쪽 두 줄기가 가운데로 모여 아래로 내려가는 화살표."""
+    _pen(p, c, 1.6)
+    for x in (3.0, 13.0):
+        path = QPainterPath(QPointF(x, 1.6))
+        path.cubicTo(QPointF(x, 6.0), QPointF(8.0, 6.0), QPointF(8.0, 9.4))
+        p.drawPath(path)
+    p.drawLine(QPointF(8.0, 9.4), QPointF(8.0, 14.2))
+    p.drawPolyline(QPolygonF([QPointF(5.0, 11.4), QPointF(8.0, 14.4), QPointF(11.0, 11.4)]))
+
+
+def _nup(p, c):
+    """다단 생성 — 종이 한 장 안에 작은 쪽 2×2(여러 쪽 모아 찍기). 보기 '2단' 의 `two_page` 와 구분."""
+    _pen(p, c, 1.4)
+    p.drawRect(QRectF(2.2, 1.4, 11.6, 13.2))
+    _pen(p, c, 1.2)
+    for x in (3.9, 8.4):
+        for y in (3.1, 8.4):
+            p.drawRect(QRectF(x, y, 3.7, 4.5))
+
+
+def _lock(p, c):
+    """암호화 — 자물쇠(둥근 고리 + 몸통 + 채운 열쇠 구멍)."""
+    _pen(p, c, 1.6)
+    p.drawArc(QRectF(4.6, 1.4, 6.8, 7.6), 0, 180 * 16)
+    p.drawLine(QPointF(4.6, 5.2), QPointF(4.6, 7.2))
+    p.drawLine(QPointF(11.4, 5.2), QPointF(11.4, 7.2))
+    _pen(p, c, 1.5)
+    p.drawRoundedRect(QRectF(2.6, 7.2, 10.8, 7.6), 1.4, 1.4)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(c)
+    p.drawEllipse(QPointF(8.0, 10.2), 1.3, 1.3)
+    p.drawRect(QRectF(7.4, 10.4, 1.2, 2.6))
+
+
 _DRAW = {
     "search": _search, "globe": _globe, "close": _close,
     "chevron_up": _chevron_up, "chevron_down": _chevron_down,
@@ -540,6 +587,8 @@ _DRAW = {
     "book": _book, "pin": _pin, "check": _check, "undo": _undo, "redo": _redo,
     "scale": _scale, "building": _building, "link": _link,
     "check_box": _check_box,                     # 261128-13(편집 꾸밈 SOT §4.6.14): 꾸미기 체크 단추
+    # 261204-36(디자인 SOT §4.5): 도구 탭 PDF 묶음
+    "img2pdf": _img2pdf, "merge": _merge, "nup": _nup, "lock": _lock,
 }
 
 

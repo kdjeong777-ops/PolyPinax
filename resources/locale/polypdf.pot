@@ -15834,7 +15834,7 @@ msgid "누구나"
 msgstr ""
 
 #: viewer/widgets/sign_dialogs.py
-msgid "인증서로 지정…"
+msgid "인증서로 지정"
 msgstr ""
 
 #: viewer/widgets/sign_dialogs.py
@@ -17058,10 +17058,6 @@ msgid "스타일 수정…"
 msgstr ""
 
 #: viewer/widgets/text_panel.py
-msgid "고른 줄의 스타일 — 고르면 그 줄에 적용, 끝의 '스타일 수정…' 은 글꼴·크기 등을 고칩니다"
-msgstr ""
-
-#: viewer/widgets/text_panel.py
 msgid "글자 크기"
 msgstr ""
 
@@ -17212,6 +17208,10 @@ msgstr ""
 
 #: viewer/widgets/text_style_dialog.py
 msgid "스타일 수정"
+msgstr ""
+
+#: viewer/widgets/text_panel.py
+msgid "고른 줄의 스타일 — 고르면 그 줄에 적용, 끝의 '스타일 수정' 은 글꼴·크기 등을 고칩니다"
 msgstr ""
 
 #: viewer/widgets/text_style_dialog.py

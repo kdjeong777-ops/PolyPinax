@@ -6,6 +6,8 @@
 
 검사 대상(소스 글 — 화면을 띄우지 않는다): `viewer/` 아래 .py 의 다음 호출의 **첫 인자 식 안의 글 상수**
   `addAction(` · `QAction(` · `QPushButton(` · `QToolButton(` · `addButton(` · `addMenu(` · `QMenu(`
+  · 콤보 항목 `addItem(`·`addItems(`(목록 안 글 전부, `addItem(그림, 글)` 꼴은 둘째 인자)·`insertItem(`·`insertItems(`(둘째 인자)
+  — 261204-31 후속: 콤보 항목도 메뉴 항목과 같다(디자인 SOT §2.7). 종전에는 스타일 칸 '스타일 수정…'·서명 칸 설정 '인증서로 지정…' 을 못 잡았다.
   — 첫 인자가 글 상수(`"…"`) 그 자체이거나, 그 식 안의 `tr("…")`·`trp(문맥, "…")` 전부(조건식 `tr(a) if c else tr(b)` 의 두 갈래도).
   261107-24: 종전에는 첫 인자가 `tr(…)` 로 **시작할 때만** 봐 조건식 둘째 갈래('표지·목차·간지 Word 양식 샘플 저장…')를 놓쳤다.
 규칙:
@@ -18,7 +20,8 @@ import io, os, re, sys
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
-CALL = re.compile(r'(?:\.addAction|\bQAction|\bQPushButton|\bQToolButton|\.addButton|\.addMenu|\bQMenu)\(')
+CALL = re.compile(r'(?:\.addAction|\bQAction|\bQPushButton|\bQToolButton|\.addButton|\.addMenu|\bQMenu'
+                  r'|\.addItems?|\.insertItems?)\(')
 STR = r'(["\'])((?:(?!\1)[^\\\n]|\\.)*)\1'          # 무리 1 = 따옴표, 2 = 글
 TR_LIT = re.compile(r'(?:\b(?:tr|_tr)\(|\btrp\(\s*"(?:[^"\\]|\\.)*"\s*,)\s*' + STR + r'\s*\)')
 PLAIN = re.compile(r'^\s*' + STR + r'\s*$')
@@ -53,7 +56,22 @@ def labels(arg):
     m = PLAIN.match(arg)
     if m:
         return [m.group(2)]
+    if arg.lstrip()[:1] in ("[", "("):              # addItems([...]) — 목록 안 글 상수 전부(tr 안 글도 여기서 잡힌다)
+        return [m.group(2) for m in re.finditer(STR, arg)]
     return [m.group(2) for m in TR_LIT.finditer(arg)]
+
+
+def call_args(src, m):
+    """그 호출에서 글로 볼 인자 — insertItem(s) 는 둘째, addItem 은 첫째가 글이 아니면(그림) 둘째도."""
+    name = src[m.start():m.end()]
+    a1 = first_arg(src, m.end())
+    nxt = m.end() + len(a1)
+    a2 = first_arg(src, nxt + 1) if src[nxt:nxt + 1] == "," else ""
+    if "insertItem" in name:
+        return [a2]
+    if name.endswith(".addItem(") and not labels(a1):
+        return [a1, a2]
+    return [a1]
 
 
 class _M:                                    # scan() 이 쓰는 꼴 — (시작 자리, 글)
@@ -69,8 +87,9 @@ class _M:                                    # scan() 이 쓰는 꼴 — (시작
 
 def matches(src):
     for m in CALL.finditer(src):
-        for s in labels(first_arg(src, m.end())):
-            yield _M(m.start(), s)
+        for arg in call_args(src, m):
+            for s in labels(arg):
+                yield _M(m.start(), s)
 
 
 def scan():
@@ -98,7 +117,9 @@ bad = scan()
 print(("PASS" if not bad else "FAIL"), "- 메뉴·단추 글 끝에 '…'·'...' 없음(디자인 SOT §2.7)", "" if not bad else "\n  " + "\n  ".join(bad))
 # 검사가 정말 읽는지 — 알려진 꼴을 넣어 본다(정규식이 빈 검사가 되지 않게)
 probe = ['a = m.addAction(tr("설정..."))', 'QPushButton("새 뜻…")', 'b.addButton(trp("메뉴", "열기…"), r)',
-         'QPushButton(tr("하나") if x else tr("둘…"))']                     # 261107-24: 조건식 갈래
+         'QPushButton(tr("하나") if x else tr("둘…"))',                      # 261107-24: 조건식 갈래
+         'c.addItem(tr("스타일 수정…"), KEY)', 'c.addItems([tr("가"), "나…"])',     # 261204-31 후속: 콤보 항목
+         'c.addItem(icon, tr("지정…"), "x")', 'c.insertItem(0, tr("맨 앞…"))']
 ok_probe = all(any(m.group("s").endswith(("…", "...")) for m in matches(t)) for t in probe)
 print(("PASS" if ok_probe else "FAIL"), "- 검사 정규식이 알려진 꼴을 잡는다")
 fails = (1 if bad else 0) + (0 if ok_probe else 1)

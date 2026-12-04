@@ -92,9 +92,9 @@ try:
     tp.resize(420, 700)
     tp.show()
     chk(set(DEFAULT_STYLES) == {"title", "body"}, "④ 기본 스타일은 제목/내용 둘")
-    # 261204-31(SOT §3.4): 스타일 값은 스타일 칸 끝 '스타일 수정…' 창에서 고친다(줄의 칸은 없앰)
-    chk(tp.cmb_style.itemText(tp.cmb_style.count() - 1) == "스타일 수정…" and hasattr(tp, "open_style_dialog"),
-        "④ 스타일 칸 끝에 '스타일 수정…'")
+    # 261204-31(SOT §3.4): 스타일 값은 스타일 칸 끝 '스타일 수정' 창에서 고친다(줄의 칸은 없앰)
+    chk(tp.cmb_style.itemText(tp.cmb_style.count() - 1) == "스타일 수정" and hasattr(tp, "open_style_dialog"),
+        "④ 스타일 칸 끝에 '스타일 수정'")
     tp.set_page(str(pdf), 0, rows)
     chk(len(tp.rows()) == len(rows), "④ 줄이 창에 들어간다")
     tp.set_styles({"title": {"size_pt": 22.0}})   # 창 [확인] 과 같은 값 바꿈(창은 test_text_style_edit_261204)

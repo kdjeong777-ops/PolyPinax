@@ -27,7 +27,7 @@ DEFAULT_STYLES = {
 }
 HL_COLOR = "#ffe680"
 HL_TEXT = "#1a1a1a"      # 261203-23(SOT §6, 디자인 SOT §2.6): 칠한 글자는 테마와 상관없이 어둡게 — 다크 글자 #e6e6e6 은 노랑 위에서 1.00:1
-STYLE_EDIT = "__edit__"  # 261204-31(SOT §3.4): 스타일 칸 끝 '스타일 수정…' 항목 — 스타일이 아니다
+STYLE_EDIT = "__edit__"  # 261204-31(SOT §3.4): 스타일 칸 끝 '스타일 수정' 항목 — 스타일이 아니다
 
 
 class _HintWidget(QWidget):
@@ -189,7 +189,7 @@ class TextPanel(QWidget):
     currentLineShown = pyqtSignal(int, object)
     # 261203-5(SOT §11.5 폭): 보이게 됐거나 보기가 바뀌었다 — 앱이 본문 : 오른쪽 창 폭을 `width_ratio()` 로 맞춘다
     widthWanted = pyqtSignal()
-    stylesEdited = pyqtSignal()                   # 261204-31(SOT §3.4): '스타일 수정…' 창 [확인] — 앱이 설정에 저장
+    stylesEdited = pyqtSignal()                   # 261204-31(SOT §3.4): '스타일 수정' 창 [확인] — 앱이 설정에 저장
     # 261203-12: 쪽 넘김 상수(FLIP_WAIT_MS·SWALLOW_MAX_MS·LAND_MS)는 공용 도우미 `wheel_pager.EdgeWheelPager` 가 갖는다
 
     def __init__(self, parent=None):
@@ -214,7 +214,7 @@ class TextPanel(QWidget):
         v.setSpacing(4)
 
         # 261204-31(SOT §2·§3.4, 사용자 결정): 줄에는 스타일 묶음(스타일 칸·표·그림 생략·문장 잇기)과 그림 단추 묶음만.
-        #   스타일 값(글꼴·크기·굵게·자간·줄간격) 칸은 없앴다 — 스타일 칸 끝 '스타일 수정…' 창(`text_style_dialog`)에서 고친다.
+        #   스타일 값(글꼴·크기·굵게·자간·줄간격) 칸은 없앴다 — 스타일 칸 끝 '스타일 수정' 창(`text_style_dialog`)에서 고친다.
         #   넓으면 두 묶음 한 줄, 좁으면 그림 단추 묶음을 통째로 아래 줄(`_fit_toolbar`). 묶음 안은 좁으면 흐른다(디자인 SOT §2.8.4).
         from viewer.widgets.flow_layout import FlowLayout
         bar = QHBoxLayout()
@@ -226,8 +226,8 @@ class TextPanel(QWidget):
         self.cmb_style.addItem(tr("제목"), "title")
         self.cmb_style.addItem(tr("내용"), "body")
         self.cmb_style.insertSeparator(self.cmb_style.count())
-        self.cmb_style.addItem(tr("스타일 수정…"), STYLE_EDIT)
-        self.cmb_style.setToolTip(tr("고른 줄의 스타일 — 고르면 그 줄에 적용, 끝의 '스타일 수정…' 은 글꼴·크기 등을 고칩니다"))
+        self.cmb_style.addItem(tr("스타일 수정"), STYLE_EDIT)
+        self.cmb_style.setToolTip(tr("고른 줄의 스타일 — 고르면 그 줄에 적용, 끝의 '스타일 수정' 은 글꼴·크기 등을 고칩니다"))
         self._style_idx = self.cmb_style.findData("body")
         self.cmb_style.setCurrentIndex(self._style_idx)
         self.cmb_style.currentIndexChanged.connect(self._on_style_pick)
@@ -505,7 +505,7 @@ class TextPanel(QWidget):
             self._sync_style_widgets()
 
     def _sync_style_widgets(self):
-        """261204-31: 스타일 값 칸은 '스타일 수정…' 창으로 옮겼다 — 줄에는 보일 칸이 없다(부르는 곳을 위해 남김)."""
+        """261204-31: 스타일 값 칸은 '스타일 수정' 창으로 옮겼다 — 줄에는 보일 칸이 없다(부르는 곳을 위해 남김)."""
         return
 
     def _on_style_pick(self, idx=None):
@@ -513,7 +513,7 @@ class TextPanel(QWidget):
             self._style_idx = self.cmb_style.currentIndex()
 
     def _on_style_activated(self, idx: int) -> None:
-        """사용자가 칸에서 고름. '스타일 수정…' 은 스타일이 아니다 — 칸을 고르기 전 값으로 되돌리고 창만 띄운다(SOT §3.4)."""
+        """사용자가 칸에서 고름. '스타일 수정' 은 스타일이 아니다 — 칸을 고르기 전 값으로 되돌리고 창만 띄운다(SOT §3.4)."""
         if self.cmb_style.itemData(idx) == STYLE_EDIT:
             self.cmb_style.blockSignals(True)
             self.cmb_style.setCurrentIndex(self._style_idx)
@@ -523,7 +523,7 @@ class TextPanel(QWidget):
         self.apply_style_to_selection()
 
     def open_style_dialog(self) -> bool:
-        """'스타일 수정…' 창 — [확인] 때만 두 스타일 값을 바꾸고 줄에 다시 입힌다. 돌려줌: 확인했나."""
+        """'스타일 수정' 창 — [확인] 때만 두 스타일 값을 바꾸고 줄에 다시 입힌다. 돌려줌: 확인했나."""
         from PyQt6.QtWidgets import QDialog
         from viewer.widgets.text_style_dialog import TextStyleDialog
         key = self.cmb_style.currentData() if not self._style_blank() else "body"

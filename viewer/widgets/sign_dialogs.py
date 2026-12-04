@@ -1115,7 +1115,7 @@ class SigFieldDialog(QDialog):
         rl.setContentsMargins(0, 0, 0, 0)
         self.cmb_who = QComboBox()
         self.cmb_who.addItem(tr("누구나"), "any")
-        self.cmb_who.addItem(tr("인증서로 지정…"), "cert")
+        self.cmb_who.addItem(tr("인증서로 지정"), "cert")
         self.lab_who = QLabel("")
         rl.addWidget(self.cmb_who)
         rl.addWidget(self.lab_who, 1)

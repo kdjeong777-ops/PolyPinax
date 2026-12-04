@@ -106,7 +106,7 @@ try:
     chk(c.hasSelection() and te.document().findBlock(c.selectionStart()).blockNumber() == 0,
         "준비 — 제목~내용을 Shift+누름으로 골랐다", str((c.selectionStart(), c.selectionEnd())))
     chk(tp.cmb_style.currentIndex() == -1, "D 제목·내용이 섞이면 칸이 빈칸", combo())
-    # 261204-31: 크기 칸은 '스타일 수정…' 창으로 옮겨 줄에 없다 — 빈칸에서 값을 바꾸는 길이 없어졌다
+    # 261204-31: 크기 칸은 '스타일 수정' 창으로 옮겨 줄에 없다 — 빈칸에서 값을 바꾸는 길이 없어졌다
     tp.apply_style_to_selection(); pump(30)
     chk([r["style"] for r in tp.rows()] == [r["style"] for r in rows], "D 빈칸에서 [스타일 적용]은 줄을 바꾸지 않는다",
         str([r["style"] for r in tp.rows()]))

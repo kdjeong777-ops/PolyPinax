@@ -1,5 +1,5 @@
 """사용법 다이얼로그 (v1.6.22 — 전면 현행화). 본문은 261008 부터 언어별 리소스 `resources/help/`.
-261204-27(다국어 SOT §8 '사용법 도움말'): [PDF 로 열기]·[PDF 로 저장…] — 누를 때 지금 언어의 HTML 을 PDF 로 만든다(따로 둔 PDF 파일 없음)."""
+261204-27(다국어 SOT §8 '사용법 도움말'): [PDF 로 열기]·[PDF 로 저장] — 누를 때 지금 언어의 HTML 을 PDF 로 만든다(따로 둔 PDF 파일 없음)."""
 from __future__ import annotations
 
 import os
@@ -96,7 +96,7 @@ class HelpDialog(QDialog):
         btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
         self.btn_pdf_open = QPushButton(tr("PDF 로 열기"))
         self.btn_pdf_open.setToolTip(tr("이 사용법을 PDF 로 만들어 새 창에 엽니다(책갈피 포함)"))
-        self.btn_pdf_save = QPushButton(tr("PDF 로 저장…"))
+        self.btn_pdf_save = QPushButton(tr("PDF 로 저장"))
         self.btn_pdf_save.setToolTip(tr("이 사용법을 PDF 파일로 저장합니다(책갈피 포함)"))
         btns.addButton(self.btn_pdf_open, QDialogButtonBox.ButtonRole.ActionRole)
         btns.addButton(self.btn_pdf_save, QDialogButtonBox.ButtonRole.ActionRole)
@@ -130,7 +130,7 @@ class HelpDialog(QDialog):
 
     def _save_pdf(self):
         start = os.path.join(os.path.expanduser("~"), "Documents", pdf_name(_usage()[0]))
-        path, _ = QFileDialog.getSaveFileName(self, tr("PDF 로 저장…"), start, "PDF (*.pdf)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("PDF 로 저장"), start, "PDF (*.pdf)")
         if not path:
             return
         if not path.lower().endswith(".pdf"):

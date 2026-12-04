@@ -12396,7 +12396,7 @@ msgid "이 사용법을 PDF 로 만들어 새 창에 엽니다(책갈피 포함)
 msgstr ""
 
 #: viewer/widgets/help_dialog.py
-msgid "PDF 로 저장…"
+msgid "PDF 로 저장"
 msgstr ""
 
 #: viewer/widgets/help_dialog.py

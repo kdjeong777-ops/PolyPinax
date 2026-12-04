@@ -12778,8 +12778,8 @@ msgid "이 사용법을 PDF 로 만들어 새 창에 엽니다(책갈피 포함)
 msgstr "Makes this guide into a PDF and opens it in a new window (with bookmarks)"
 
 #: viewer/widgets/help_dialog.py
-msgid "PDF 로 저장…"
-msgstr "Save as PDF…"
+msgid "PDF 로 저장"
+msgstr "Save as PDF"
 
 #: viewer/widgets/help_dialog.py
 msgid "이 사용법을 PDF 파일로 저장합니다(책갈피 포함)"

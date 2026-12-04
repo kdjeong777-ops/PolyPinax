@@ -2,7 +2,7 @@
 
 A. `help_dialog.usage_pdf` 가 ko·en 사용법을 PDF 로 만든다 — 쪽이 여럿, 글자를 꺼낼 수 있고(검색 가능), 그 언어 도움말이다
 B. `<h3>` 절마다 PDF 책갈피가 하나씩, 같은 이름·같은 차례, 쪽 번호가 줄지 않는다
-C. 실제 사용법 창에 [PDF 로 열기]·[PDF 로 저장…] 단추 — 열기는 임시 폴더에 만들고 새 창 한 길(`new_window.launch`, `--new-window` 와 그 파일)로
+C. 실제 사용법 창에 [PDF 로 열기]·[PDF 로 저장] 단추 — 열기는 임시 폴더에 만들고 새 창 한 길(`new_window.launch`, `--new-window` 와 그 파일)로
 D. 저장은 고른 자리에 쓰고 `.part` 를 남기지 않는다
 글꼴: 오프스크린 Qt 는 글꼴이 없어 글자가 네모가 된다 — `QT_QPA_FONTDIR` 로 Windows 글꼴을 준다(test_i18n_settings_layout 과 같음).
 수정 전 코드(261204-27 전 help_dialog)에는 `usage_pdf`·단추가 없어 A~D 가 실패한다.
@@ -63,7 +63,7 @@ try:
     i18n.install(None, "ko")
     dlg = hd.HelpDialog()
     names = [b.text() for b in dlg.findChildren(QPushButton)]
-    chk("PDF 로 열기" in names and "PDF 로 저장…" in names, "C 사용법 창에 PDF 단추 둘", str(names))
+    chk("PDF 로 열기" in names and "PDF 로 저장" in names, "C 사용법 창에 PDF 단추 둘", str(names))
     seen = []
     real_launch = new_window.launch
     new_window.launch = lambda args: (seen.append(list(args)), True)[1]
@@ -86,7 +86,7 @@ try:
         dlg._save_pdf()
     finally:
         QFileDialog.getSaveFileName, QMessageBox.information = real_get, real_info
-    chk(target.is_file() and fitz.open(str(target)).get_toc(), "D [PDF 로 저장…] 은 고른 자리에(.pdf 붙임) 책갈피 있는 PDF")
+    chk(target.is_file() and fitz.open(str(target)).get_toc(), "D [PDF 로 저장] 은 고른 자리에(.pdf 붙임) 책갈피 있는 PDF")
     chk(not list(target.parent.glob("*.part")), "D .part 를 남기지 않는다")
     dlg.close()
 except Exception:

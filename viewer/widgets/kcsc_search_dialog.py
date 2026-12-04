@@ -161,10 +161,8 @@ class KcscSearchPanel(QWidget):
         self.btn_close = QPushButton("✕")
         self.btn_close.setFixedSize(34, 28)
         self.btn_close.setToolTip("건설기준 닫기")
-        self.btn_close.setStyleSheet(
-            "QPushButton{color:#d11;font-weight:bold;border:1px solid #c0c0c0;"
-            "border-radius:5px;background:#f2f2f2;}"
-            "QPushButton:hover{background:#e81123;color:#fff;border-color:#e81123;}")
+        from viewer.theme import bind_close_button
+        bind_close_button(self.btn_close, self)        # 261204-45(디자인 SOT §2.7): 테마별 꼴 한 곳, 바뀌면 다시 칠함
         self.btn_close.clicked.connect(self.closeRequested.emit)
         title_row.addWidget(self.btn_close)
         v.addLayout(title_row)

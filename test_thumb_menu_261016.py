@@ -142,7 +142,7 @@ try:
     L = labels(m)
     # 261107-2 → 261204-29(디자인 SOT §2.9.8): 저장 ▸·파일 ▸ / 인쇄 / 복사 / 보기 / 편집(쪽 삭제) / 모양 / 도구
     want = ["저장", "파일", "-", "인쇄 (1쪽)", "-",
-            "복사 (1쪽)", "스크린샷으로 복사 (1쪽)", "붙여넣기", "스크린샷 붙여넣기", "클립보드 붙여넣기", "-",
+            "복사 (1쪽)", "캡처로 복사 (1쪽)", "붙여넣기", "캡처 붙여넣기", "클립보드 붙여넣기", "-",
             "2단 보기", "발표보기", "-", "삭제 (1쪽)", "-",
             "새 페이지 넣기 — p.2 뒤", "왼쪽 90° 회전 (1쪽)", "오른쪽 90° 회전 (1쪽)", "180° 회전 (1쪽)",
             "크롭 (1쪽)", "크롭 해제 (1쪽)", "숨김 (1쪽)", "숨김 해제 (1쪽)", "-",
@@ -151,7 +151,7 @@ try:
     chk(any(t.startswith("변환") and has_sub for t, _e, has_sub in subs.get("저장", [])),
         "B2 '변환 ▸'(고른 쪽) 은 저장 ▸ 안", str(subs.get("저장")))
     en = {t: e for t, e, _s in m}
-    chk(en.get("붙여넣기") is False and en.get("스크린샷 붙여넣기") is False and en.get("클립보드 붙여넣기") is False,
+    chk(en.get("붙여넣기") is False and en.get("캡처 붙여넣기") is False and en.get("클립보드 붙여넣기") is False,
         "B3 붙일 것이 없으면 붙여넣기 셋은 **보이되 꺼져** 있다", str(en))
 
     # C — 붙일 것이 있으면 켜진다
@@ -165,7 +165,7 @@ try:
     QApplication.clipboard().setImage(clip)          # 그림이 '마지막 복사' 가 되어도 쪽 목록은 남는다
     pt._on_list_menu(r1); spin(0.1)
     en = {t: e for t, e, _s in seen[-1]}
-    chk(en.get("붙여넣기 (2쪽) — p.2 뒤") is True and en.get("스크린샷 붙여넣기 (2쪽) — p.2 뒤") is True
+    chk(en.get("붙여넣기 (2쪽) — p.2 뒤") is True and en.get("캡처 붙여넣기 (2쪽) — p.2 뒤") is True
         and en.get("클립보드 붙여넣기 — p.2 뒤") is True,
         "C1 쪽 복사·스크린샷 컷·클립보드 그림이 있으면 셋 다 켜진다(자리 = 누른 썸네일 뒤)", str(list(en)[:8]))
     QMenu.exec = _orig_exec
@@ -173,14 +173,14 @@ try:
     QMenu.exec = fake_exec
     pt._on_list_menu(r1); spin(0.1)
     en = {t: e for t, e, _s in seen[-1]}
-    off = [t for t in en if t.startswith(("붙여넣기", "스크린샷 붙여넣기", "클립보드 붙여넣기"))]
+    off = [t for t in en if t.startswith(("붙여넣기", "캡처 붙여넣기", "클립보드 붙여넣기"))]
     chk(len(off) == 3 and not any(en[t] for t in off) and all("편집모드" in t for t in off),
         "C2 편집 모드가 아니면 보이되 꺼지고 까닭을 이름에", str(off))
     pt.set_edit_mode(True)
 
     # D — 스크린샷 붙여넣기 실행(실제 처리기)
     before = len(pt.current_page_plan())
-    pick["t"] = "스크린샷 붙여넣기"
+    pick["t"] = "캡처 붙여넣기"
     pt._on_list_menu(r1); spin(2.5)
     pick["t"] = None
     plan = pt.current_page_plan()

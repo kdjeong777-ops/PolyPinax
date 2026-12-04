@@ -1048,7 +1048,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         except Exception:
             paths = []
         if not paths:
-            QMessageBox.information(self, tr("클립보드로 복사"), tr("복사할 스크린샷이 없습니다."))
+            QMessageBox.information(self, tr("클립보드로 복사"), tr("복사할 캡처가 없습니다."))
             return
         from viewer import clipboard_util
         from viewer.workers import run_in_thread
@@ -1698,15 +1698,15 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.widgets import key_hints as _kh
         _kh.bind(self.btn_clip, "clipboard_save")      # 261201-1: 툴팁 끝 키캡(디자인 SOT §2.9.2)
         self.btn_clip_in = QPushButton(tr("클립보드 가져오기"))
-        self.btn_clip_in.setToolTip(tr("클립보드의 그림(캡처·탐색기에서 복사한 그림 파일)을 스크린샷 목록에 넣습니다"))
+        self.btn_clip_in.setToolTip(tr("클립보드의 그림(캡처·탐색기에서 복사한 그림 파일)을 캡처 목록에 넣습니다"))
         self.btn_clip_in.clicked.connect(self._on_clipboard_import)
         # 261112-16(스크린샷 SOT §4.1, 사용자 결정 '컷 우클릭 + 머리 단추 하나'): 고른 컷(없으면 지금 컷)을 다듬기 창으로
         self.btn_shot_tune = QPushButton(tr("다듬기"))
-        self.btn_shot_tune.setToolTip(tr("고른 스크린샷의 바탕 지우기(투명)·흑백·색 바꾸기 등 — 새 사진 파일·클립보드로"))
+        self.btn_shot_tune.setToolTip(tr("고른 캡처의 바탕 지우기(투명)·흑백·색 바꾸기 등 — 새 사진 파일·클립보드로"))
         self.btn_shot_tune.clicked.connect(lambda: self._shot_tune(self._shot_targets()))
 
         self.shot_strip = MiniStrip(
-            tr("스크린샷"), max_items=int(self._prefs.get("screenshot_max", 30)),
+            tr("캡처창"), max_items=int(self._prefs.get("screenshot_max", 30)),
             draggable=True,
             extra_widgets=[self.btn_clip_in, self.btn_clip, self.btn_shot_tune, self.btn_save_pdf],
         )
@@ -1770,7 +1770,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self.act_toggle_search.setChecked(True)
         self.act_toggle_search.toggled.connect(
             lambda _=False: self._sync_right_layout())
-        self.act_toggle_shot = QAction(tr("스크린샷"), self)
+        self.act_toggle_shot = QAction(tr("캡처창"), self)
         self.act_toggle_shot.setCheckable(True)
         self.act_toggle_shot.setChecked(True)
         self.act_toggle_shot.toggled.connect(
@@ -2077,6 +2077,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 261111-13(디자인 SOT §4.5, 사용자 지시): 폴더 열기·파일 열기는 열린 폴더 그림 — 등록 폴더·등록 파일(▾, fav_folder·fav_file)과 다르게
         self._file_icon_acts = ((a_new_win, "new_window"), (a_open, "open_folder"), (a_open_file, "open_file"),
                                 (a_print, "print"), (a_quit, "exit"))
+        # 261204-43(디자인 SOT §2.9.7, 사용자 지시 '메뉴에 아이콘만 있는 것을 항목명도 간단히 붙임', 결정 '명령 이름 그대로'):
+        #   그림만이던 새 창·폴더 열기·파일 열기·인쇄·종료도 그림 + 글자 — 파일 탭만, 모음 줄은 그림만(사용자 결정 '모음은 그림만' —
+        #   글자를 붙이면 모음 기본 줄이 1920px 창도 넘친다). 줄을 채우기 전에 단다.
+        for _a, _n in self._file_icon_acts:
+            _a.setProperty("ribbonIconText", True)
+            _a.setProperty("ribbonCollectionIconOnly", True)
 
         # v1.6.1 F1: 즐겨찾기 메뉴 (파일 ↔ 보기 사이)
         self.menu_favorites = bar.addMenu(tr("즐겨찾기(&V)"))
@@ -2097,7 +2103,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 ("text", tr("텍스트"), None, tr("오른쪽 패널 보이기 · 텍스트 탭"), self._vm_text),
                 ("study", tr("단어장"), None, tr("검색·단어장 창 보이기 · 단어장 탭"), self._vm_study),
                 ("search", tr("검색"), None, tr("오른쪽 패널 보이기 · 검색 탭"), self._vm_search),
-                ("shot", tr("스크린샷"), None, tr("오른쪽 위 탭 숨김 · 스크린샷 보이기"), self._vm_shot),
+                ("shot", tr("캡처창"), None, tr("오른쪽 위 탭 숨김 · 캡처창 보이기"), self._vm_shot),
                 (None, None, None, None, None),
                 ("law", tr("법령·고시"), None, tr("법제처 법령·고시 검색·본문 보기"), self._action_law_search),
                 ("kipo", tr("특허(등록정보)"), tr("특허"), tr("특허청(KIPO) 특허 등록정보 조회"), self._action_kipo_search),
@@ -2299,8 +2305,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         #   탭 줄·모음 모두 같은 액션이라 같은 그림. 줄을 채우기 전에 `ribbonIconText` 를 단다 — 그림은 `_set_fav_icons`
         self._tab_icon_cmds = {
             "view.single": ("one_page", False), "view.split": ("two_page", False), "view.text": ("text", False),
-            "view.study": ("book", False), "view.search": ("search", False), "view.shot": ("camera", True),
-            "view.law": ("scale", False), "view.kipo": ("patent", False), "view.kcsc": ("building", False),
+            "view.study": ("book", False), "view.search": ("search", False), "view.shot": ("camera_view", True),
+            "view.law": ("scale", False), "view.kipo": ("patent", False), "view.kcsc": ("road", False),
             "view.present": ("present", False),
             "file.save": ("save", True), "file.save_as": ("save_as", True), "file.flatten": ("flatten", False),
             "fav.manage": ("manage", False),
@@ -2335,6 +2341,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         _crow.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         _crow.setIconSize(_QS(_FIP, _FIP))
         _crow.use_short = True
+        _crow.collection = True                     # 261204-43: 파일 탭 그림 단추는 모음에서 그림만
         self._set_fav_icons()
         self._tab_menus = {"file": m_file, "fav": self.menu_favorites, "view": m_view, "tools": m_tools, "help": m_help}
         # 메뉴 막대를 화면에서 뗐으므로 메뉴 항목에 건 단축키(Ctrl+S 등)는 창에 붙여야 산다 — 보이는 위젯의 액션만 키를 받는다
@@ -2384,7 +2391,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             ("view_text",     (tr("텍스트"), "Ctrl+3", tr("보기"))),
             ("view_study",    (tr("단어장"), "Ctrl+4", tr("보기"))),
             ("view_search",   (tr("검색"), "Ctrl+5", tr("보기"))),
-            ("view_shot",     (tr("스크린샷"), "Ctrl+6", tr("보기"))),
+            ("view_shot",     (tr("캡처창"), "Ctrl+6", tr("보기"))),
             ("view_law",      (tr("법령·고시"), "Ctrl+7", tr("보기"))),
             ("view_kipo",     (tr("특허"), "Ctrl+8", tr("보기"))),
             ("view_kcsc",     (tr("건설기준"), "Ctrl+9", tr("보기"))),
@@ -2407,7 +2414,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             ("settings",      (tr("환경설정"), "Ctrl+,", tr("도구"))),       # 261107-12(디자인 SOT §2.14): VS Code·Chrome 관례
             ("capture",       (tr("화면 캡처"), "Ctrl+Shift+S", tr("캡처·저장"))),
             # 261021-5(사용자 결정): Ctrl+S 는 파일 저장 — 옛 설정 값은 settings_store v12 가 옮긴다
-            ("save_shots_pdf", (tr("스크린샷 PDF 저장"), "Ctrl+Alt+S", tr("캡처·저장"))),
+            ("save_shots_pdf", (tr("캡처 PDF 저장"), "Ctrl+Alt+S", tr("캡처·저장"))),
             ("clipboard_save", (tr("클립보드로 복사"), "Ctrl+Alt+C", tr("캡처·저장"))),   # 261107-4: Ctrl+Shift+C 는 경로 복사(설정 v13 이 옮긴다)
             ("draw_pen_1",    (tr("선 1 선택"), "Ctrl+Shift+1", tr("선긋기(편집모드)"))),
             ("draw_pen_2",    (tr("선 2 선택"), "Ctrl+Shift+2", tr("선긋기(편집모드)"))),
@@ -2888,7 +2895,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if b is None:
             return
         from viewer.widgets import key_hints as _kh          # 261201-1: 키는 툴팁 끝 키캡(디자인 SOT §2.9.2)
-        b.setToolTip(tr("스크린샷 전체를 PDF로"))
+        b.setToolTip(tr("캡처 전체를 PDF로"))
         _kh.bind(b, "save_shots_pdf")
 
     # 261107-14(마스터 §14.10) 기본 PDF 앱 — 261114-7 부터 사진과 한 함수 `PhotoMixin._register_default_apps`(사진 보기 SOT §4.45)
@@ -6661,7 +6668,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
     def _shot_tune(self, paths) -> None:
         from viewer.widgets.image_tune_dialog import ImageTuneDialog
         if not paths:
-            self.status.showMessage(tr("다듬을 스크린샷이 없습니다."), 4000)
+            self.status.showMessage(tr("다듬을 캡처가 없습니다."), 4000)
             return
         dlg = ImageTuneDialog(self, paths, kind="shot", start_dir=self._shot_start_dir(),
                               copy_fn=lambda img, png, done: self._copy_image_to_clipboard(img, done, png=png),
@@ -7178,7 +7185,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                             offset += 1
                         except Exception:
                             continue
-                    merged_toc.append([1, it.get("name") or tr("사용자 스크린샷"), start + 1])
+                    merged_toc.append([1, it.get("name") or tr("사용자 캡처"), start + 1])
                 else:
                     path = str(it["path"])
                     src = fitz.open(path)
@@ -7450,7 +7457,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         add("print", self._kt(tr("인쇄") + _ns, "print"), can_print)   # 261017-1: 단축키 칸(디자인 SOT §2.9.2)
         menu.group("copy")
         add("copy_page", tr("복사"))                       # 개체를 고르지 않았을 때 = 지금 쪽(사용자 결정)
-        add("shot", _pl(tr('스크린샷으로 복사 (p.{page})'), tr("스크린샷으로 복사 (붙여넣은 쪽)")), can_copy)
+        add("shot", _pl(tr('캡처로 복사 (p.{page})'), tr("캡처로 복사 (붙여넣은 쪽)")), can_copy)
         # 261201-2(디자인 SOT §2.9.2): 본문 Ctrl+C 와 같은 `copy_selection`(고른 꾸밈이 있으면 이 메뉴가 아니라 꾸밈 메뉴가 뜬다)
         add("copy_text", self._kt(tr("텍스트 복사"), "Ctrl+C"), can_copy)          # 선택 블럭(없으면 페이지)
         add("sel_text", tr("블럭설정 후 텍스트 복사"), can_copy)
@@ -7592,7 +7599,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """'스크린샷 붙여넣기 (N장)' · '클립보드 붙여넣기 ▸' · '사진 붙여넣기 ▸' — 본문(PDF·사진, 편집 모드)이 꾸밈으로 붙인다."""
         mv = self.main_view
         shots = self._shot_image_paths()
-        a = menu.addAction(tr('스크린샷 붙여넣기 ({n}장)').format(n=len(shots)) if shots else tr("스크린샷 붙여넣기"))
+        a = menu.addAction(tr('캡처 붙여넣기 ({n}장)').format(n=len(shots)) if shots else tr("캡처 붙여넣기"))
         a.setEnabled(bool(shots))
         if A is not None:
             A["shot_paste"] = a
@@ -9571,12 +9578,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self._prefs["screenshot_max"] = int(new_max)
             self.shot_strip.set_max_items(new_max)
             self.status.showMessage(
-                tr('스크린샷 한도를 {current_max} → {new_max} 로 자동 확장').format(current_max=current_max, new_max=new_max), 4000
+                tr('캡처 한도를 {current_max} → {new_max} 로 자동 확장').format(current_max=current_max, new_max=new_max), 4000
             )
 
         ret = QMessageBox.question(
             self, tr("일괄 캡쳐"),
-            tr('검색 결과 {n} 페이지를 모두 스크린샷합니까?\n(시간이 걸릴 수 있습니다.)').format(n=len(results)),
+            tr('검색 결과 {n} 페이지를 모두 캡처합니까?\n(시간이 걸릴 수 있습니다.)').format(n=len(results)),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -11072,7 +11079,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """260616-21: 썸네일 다중선택 → 선택 페이지를 스크린샷 스트립에 복사."""
         # 260618-1: 내용 복사(추출) 권한 없으면 차단
         if not getattr(self, "_perm_can_copy", True):
-            self.status.showMessage(tr("이 문서는 복사(스크린샷) 권한이 없습니다."), 3000)
+            self.status.showMessage(tr("이 문서는 복사(캡처) 권한이 없습니다."), 3000)
             return
         cur = self._thumb_doc_path()
         pages = sorted({int(p) for p in (pages or []) if p is not None})
@@ -11096,7 +11103,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 self._sync_right_layout()
             except Exception:
                 pass
-            self.status.showMessage(tr('스크린샷 {added}장 추가됨').format(added=added), 3000)
+            self.status.showMessage(tr('캡처 {added}장 추가됨').format(added=added), 3000)
 
     def _ensure_shots_visible(self):
         """260603-3: 스크린샷 항목이 있으면 패널 자동 표시(기본은 숨김)."""
@@ -11162,7 +11169,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                         str(saved_r), kind="image", label=disp,
                         prepend=False,
                     )
-                self.status.showMessage(tr('스크린샷 (좌/우): {name}, {name1}').format(name=saved_l.name, name1=saved_r.name), 4000)
+                self.status.showMessage(tr('캡처 (좌/우): {name}, {name1}').format(name=saved_l.name, name1=saved_r.name), 4000)
             else:
                 saved = ss.save_screenshot(pix, source_name=src_name)
                 # 261104-3(사진 보기 SOT 4.5): 사진 위에서 잡았으면 원본 사진 경로를 카드에 — PDF 저장은 잡은 그림 그대로(확대 중이면 일부라서)
@@ -11176,14 +11183,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                     src_query=cur_query, src_mode=cur_mode,
                     prepend=False, src_photo=src_photo,
                 )
-                self.status.showMessage(tr('스크린샷 저장: {name}').format(name=saved.name), 4000)
+                self.status.showMessage(tr('캡처 저장: {name}').format(name=saved.name), 4000)
             # 260606-19: 드로어에 있으면 슬라이드 표시(1.5초 자동 접기), 아니면 패널 표시
             if getattr(self, "_panel_in_drawer", False):
                 self._drawer_auto_show()
             else:
                 self._ensure_shots_visible()        # 캡처했으니 패널 표시
         except Exception as e:
-            QMessageBox.warning(self, tr("스크린샷 실패"), str(e))
+            QMessageBox.warning(self, tr("캡처 실패"), str(e))
 
     def action_save_screenshot_pdf(self, _checked=False, *, ask_open: bool = True):
         """v1.6.2: 카드 메타 기반으로 원본 PDF 페이지를 통째로 복사 (export_pdf_from_meta).
@@ -11198,7 +11205,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """
         meta = self.shot_strip.all_meta()
         if not meta:
-            QMessageBox.information(self, tr("안내"), tr("저장할 스크린샷이 없습니다."))
+            QMessageBox.information(self, tr("안내"), tr("저장할 캡처가 없습니다."))
             return False
         # v1.6.4 C1: 저장 옵션 대화상자 (검색어 형광펜 / 상단 파일명 / 하단 페이지번호)
         from viewer.widgets.screenshot_pdf_dialog import ScreenshotPdfDialog  # 260825: 지연 임포트
@@ -11214,7 +11221,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
         prefix = _dt.datetime.now().strftime("%y%m%d_%H%M_")
         default = f"{prefix}screenshots.pdf"
-        out, _ = QFileDialog.getSaveFileName(self, tr("스크린샷 PDF 저장"), default, "PDF (*.pdf)")
+        out, _ = QFileDialog.getSaveFileName(self, tr("캡처 PDF 저장"), default, "PDF (*.pdf)")
         if not out:
             return False
         # 261014-7(스크린샷 SOT §7): 원본 쪽은 **인쇄와 같은 굽기**를 거친 원천에서 — 저장 전 꾸밈·사진·하이퍼링크도 나온다.
@@ -11256,7 +11263,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if not path or not Path(path).exists():
             return
         if QMessageBox.question(
-                self, tr("스크린샷 PDF 저장"),
+                self, tr("캡처 PDF 저장"),
                 tr('저장했습니다:\n{name}\n\n이 창에 불러올까요?').format(name=Path(path).name),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.Yes) != QMessageBox.StandardButton.Yes:
@@ -12643,8 +12650,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         for b in [w for w in self.findChildren(QWidget) if w.property("colorIcon")]:
             b.setIcon(color_icon(b.property("colorIcon"), size=b.iconSize().height()))
         for a, name in getattr(self, "_file_icon_acts", ()):
-            a.setIcon(color_icon(name, size=FAV_ICON_PX))
-            a.setProperty("ribbonIconOnly", True)
+            a.setIcon(color_icon(name, size=FAV_ICON_PX))      # 261204-43: 파일 탭 그림 + 글자·모음 그림만(만들 때 단다)
         from viewer.widgets.icons import themed_icon
         for a, name, colored in getattr(self, "_tools_icon_acts", ()):     # 261204-8(디자인 SOT §4.5): 도구 탭 그림 + 글자
             a.setIcon(color_icon(name, size=FAV_ICON_PX) if colored else themed_icon(name, size=FAV_ICON_PX, dpr=2.0))
@@ -12969,7 +12975,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return True
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle(tr("스크린샷"))
+        box.setWindowTitle(tr("캡처창"))
         box.setText(tr("캡처 목록이 있습니다. PDF로 모아 저장할까요?"
                     "\n(저장하지 않으면 목록은 사라집니다. 다음 실행은 빈 목록으로 시작합니다.)"))
         b_save = box.addButton(tr("저장"), QMessageBox.ButtonRole.AcceptRole)

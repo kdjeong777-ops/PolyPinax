@@ -490,16 +490,15 @@ def _scale(p, c):
         p.drawArc(QRectF(x - 2.4, 6.6, 4.8, 4.0), 180 * 16, 180 * 16)
 
 
-def _building(p, c):
-    """건설기준(🏗) — 건물 윤곽 + 창 넷 + 문."""
+def _road(p, c):
+    """건설기준 — 멀어지며 좁아지는 도로 양쪽 끝 + 가운데 끊긴 차선. 261204-44(디자인 SOT §4.5, 사용자 지시
+    '건설기준 아이콘을 도로나 빌딩으로', 고른 시안 '가 원근 도로 + 차선') — 종전 `building`(건물 + 창 넷 + 문)을 바꿈."""
     _pen(p, c, 1.4)
-    p.drawRect(QRectF(3.0, 2.0, 10.0, 12.2))
-    for x in (5.4, 9.0):
-        for y in (4.4, 7.4):
-            p.drawRect(QRectF(x, y, 1.6, 1.4))
-    p.drawLine(QPointF(7.0, 14.2), QPointF(7.0, 11.0))
-    p.drawLine(QPointF(7.0, 11.0), QPointF(9.0, 11.0))
-    p.drawLine(QPointF(9.0, 11.0), QPointF(9.0, 14.2))
+    p.drawLine(QPointF(6.2, 1.5), QPointF(1.0, 14.8))
+    p.drawLine(QPointF(9.8, 1.5), QPointF(15.0, 14.8))
+    _pen(p, c, 1.6)
+    for y0, y1 in ((2.4, 4.2), (6.4, 8.8), (11.0, 14.4)):
+        p.drawLine(QPointF(8.0, y0), QPointF(8.0, y1))
 
 
 def _link(p, c):
@@ -699,7 +698,7 @@ _DRAW = {
     "play_line": _play_line, "restart": _restart, "volume": _volume, "volume_down": _volume_down,
     "volume_up": _volume_up, "mute": _mute, "eye": _eye, "two_page": _two_page, "present": _present,
     "book": _book, "pin": _pin, "check": _check, "undo": _undo, "redo": _redo,
-    "scale": _scale, "building": _building, "link": _link,
+    "scale": _scale, "road": _road, "link": _link,
     "check_box": _check_box,                     # 261128-13(편집 꾸밈 SOT §4.6.14): 꾸미기 체크 단추
     # 261204-36(디자인 SOT §4.5): 도구 탭 PDF 묶음
     "img2pdf": _img2pdf, "merge": _merge, "nup": _nup, "lock": _lock,
@@ -1461,7 +1460,11 @@ _COLOR_NEEDS_DARK.add("save_as")
 
 # 261204-41(디자인 SOT §4.5, 사용자 지시·결정 '사진1·사진2 에 있는 버튼만'): 다크 테마에서 ACCENT 대신 아이콘 전경(흰색)으로 칠하는 색 그림 —
 #   텍스트 창 그림 단추 계열과 mp3 음표. 하이라이트·캡처 카메라·읽기 ▶·빨강·파일 탭 그림은 넣지 않는다.
-WHITE_IN_DARK = frozenset({"ocr", "ocr_redo", "ocr_batch", "bm_add", "pdf_in", "translate", "docx_add", "mp3"})
+# 261204-42 덧붙임(사용자 지시 '보기 메뉴의 리본메뉴인 스크린샷의 아이콘을 다크모드에서 흰색으로', 결정 '보기 탭 단추만'):
+#   보기 탭 '캡처창' 단추만 같은 카메라를 `camera_view` 이름으로 — 본문 도구 줄 캡처·검색결과 '전체 캡쳐'(`camera`)는 초록 그대로
+_COLOR_DRAW["camera_view"] = _camera
+ACCENT["camera_view"] = ACCENT["camera"]
+WHITE_IN_DARK = frozenset({"ocr", "ocr_redo", "ocr_batch", "bm_add", "pdf_in", "translate", "docx_add", "mp3", "camera_view"})
 
 
 # 사진 보기 SOT 4.1(사용자 결정 '시안 C, 위 안테나 뺌'): 리본 맨 왼쪽 PDF ↔ 사진 모드 토글 — 브라운관 TV 화면 안에 문서·사진 두 장,

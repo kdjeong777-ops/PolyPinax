@@ -55,7 +55,7 @@ class SplitKindMixin:
         m = QMenu(self)
         m.setObjectName("split_kind_menu")
         self._split_kind_acts = {}
-        for kind, label in (("pdf", tr("PDF")), ("pix", tr("PIX")), ("shot", tr("스크린샷"))):
+        for kind, label in (("pdf", tr("PDF")), ("pix", tr("PIX")), ("shot", tr("캡처"))):
             a = m.addAction(label)
             a.setCheckable(True)
             a.setObjectName("split_kind_" + kind)
@@ -194,7 +194,7 @@ class SplitKindMixin:
         ss = getattr(self, "shot_strip", None)
         n = ss.list.count() if ss is not None else 0
         if n == 0:
-            self.status.showMessage(tr("스크린샷이 없습니다."), 4000)
+            self.status.showMessage(tr("캡처가 없습니다."), 4000)
             return
         self._mix_leave()
         i = ss.list.currentRow()

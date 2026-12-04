@@ -61,7 +61,7 @@ class PrintScopeDialog(NupPresetMixin, QDialog):
         self.rb_files = QRadioButton(tr('선택한 책갈피 파일 인쇄 ({n_files_sel}개)').format(n_files_sel=n_files_sel))
         self.rb_files.setEnabled(n_files_sel > 0)
         self.rb_range = QRadioButton(tr("페이지 범위"))
-        self.rb_shot = QRadioButton(tr('스크린샷(선택 {n_shot_sel}개, 없으면 전체)').format(n_shot_sel=n_shot_sel))
+        self.rb_shot = QRadioButton(tr('캡처(선택 {n_shot_sel}개, 없으면 전체)').format(n_shot_sel=n_shot_sel))
         for rb in self.grp_order():
             self.grp.addButton(rb)
 

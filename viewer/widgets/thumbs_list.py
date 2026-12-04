@@ -1037,7 +1037,7 @@ class PageThumbs(QWidget):
         menu.group("copy")
         if has_sel:
             act_copy = menu.addAction(self._kt(tr('복사 ({n}쪽)').format(n=n_sel), "Ctrl+C"))   # 썸네일 Ctrl+C 와 같다
-            act_shot = menu.addAction(tr('스크린샷으로 복사 ({n}쪽)').format(n=n_sel) + _ns)
+            act_shot = menu.addAction(tr('캡처로 복사 ({n}쪽)').format(n=n_sel) + _ns)
         if self._doc is not None:
             _pcnt = self._paste_available() if self._paste_available else 0
             # 261017-15(디자인 SOT §2.9.2): Ctrl+V 는 **마지막에 복사한 것** — 그림이 더 나중이면 그림을 붙이니 그때는 키를 보이지 않는다
@@ -1049,8 +1049,8 @@ class PageThumbs(QWidget):
             #   261016-2(사용자 결정): 스트립에서 고른 컷, 없으면 전부(`_shot_paths` 가 고른다)
             _shots = self._shot_paths() if self._shot_paths else []
             act_shot_paste = menu.addAction(
-                tr('스크린샷 붙여넣기 ({n}쪽) — {w}').format(n=len(_shots), w=_w) + _v if _shots
-                else tr("스크린샷 붙여넣기"))
+                tr('캡처 붙여넣기 ({n}쪽) — {w}').format(n=len(_shots), w=_w) + _v if _shots
+                else tr("캡처 붙여넣기"))
             act_shot_paste.setEnabled(bool(self._edit_mode and _shots))
             # 260930-1(§4.7.11): 클립보드 **그림**을 새 쪽으로 — 쪽 붙여넣기와 다른 일이라 이름으로 가른다
             _has_img = self._clipboard_has_image()

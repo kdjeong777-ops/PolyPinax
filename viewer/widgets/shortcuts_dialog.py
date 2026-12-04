@@ -71,7 +71,7 @@ class ShortcutsPanel(QWidget):
         self.chk_capture_global.setChecked(bool(capture_global))
         self.chk_capture_global.setToolTip(
             tr("켜면 활성창이 본 프로그램이 아니거나 시작점이 뷰어 밖일 때 캡처 단축키가 "
-               "전역으로 작동해, 보이는 화면을 스크린샷 목록에 저장합니다."))
+               "전역으로 작동해, 보이는 화면을 캡처 목록에 저장합니다."))
         self.chk_capture_global.toggled.connect(lambda *_: self.changed.emit())
         v.addWidget(self.chk_capture_global)
         cap_info = QLabel(tr("<small>다른 프로그램 위에서도 화면 캡처 단축키가 작동합니다.</small>"))

@@ -37,7 +37,7 @@ check("a 아래로", names() == ["b", "a", "c"], f"{names()}")
 
 # 버튼 명칭
 btns = [b.text() for b in d.findChildren(QPushButton)]
-check("'스크린샷 리스트 추가' 버튼 존재", "스크린샷 리스트 추가" in btns, f"{btns}")
+check("'캡처 리스트 추가' 버튼 존재(261204-42)", "캡처 리스트 추가" in btns, f"{btns}")
 check("'스크린샷 추가'(구명칭) 없음", "스크린샷 추가" not in btns)
 # 261128-24: 261128-10 부터 ▲▼ 글 대신 파란 꺾쇠 그림(디자인 SOT §4.8 ②) — 툴팁으로 찾는다
 tips = {b.toolTip(): b for b in d.findChildren(QPushButton)}

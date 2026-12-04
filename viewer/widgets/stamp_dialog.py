@@ -435,7 +435,7 @@ class StampManagerDialog(QDialog):
         m = QMenu(self.btn_add)
         m.addAction(tr("파일에서"), self._add_file)
         m.addAction(tr("클립보드에서"), self._add_clip)
-        self._m_shot = m.addMenu(tr("스크린샷에서"))
+        self._m_shot = m.addMenu(tr("캡처에서"))
         self._m_shot.aboutToShow.connect(self._fill_shots)
         self.btn_add.setMenu(m)
         self.btn_edit = QPushButton(tr("고치기"))
@@ -490,7 +490,7 @@ class StampManagerDialog(QDialog):
         self.btn_down.setEnabled(e is not None and 0 <= row < self.lst.count() - 1)
         if e is None:
             self.preview.set_image(QPixmap())
-            self.lb_info.setText(tr("등록 이미지가 없습니다 — [추가] 로 파일·클립보드·스크린샷을 등록하거나, 이미지 ▾ 'PDF 에서 영역 등록' 으로 본문의 영역을 등록합니다."))
+            self.lb_info.setText(tr("등록 이미지가 없습니다 — [추가] 로 파일·클립보드·캡처를 등록하거나, 이미지 ▾ 'PDF 에서 영역 등록' 으로 본문의 영역을 등록합니다."))
             return
         try:
             c = stamp_core.compose(e, stamp_store.payload(e))
@@ -529,7 +529,7 @@ class StampManagerDialog(QDialog):
         self._m_shot.clear()
         paths = list(self._shots() or [])[:12]
         if not paths:
-            self._m_shot.addAction(tr("스크린샷 없음")).setEnabled(False)
+            self._m_shot.addAction(tr("캡처 없음")).setEnabled(False)
         for p in paths:
             self._m_shot.addAction(Path(p).name, lambda pp=p: self._add_shot(pp))
 

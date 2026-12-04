@@ -996,7 +996,7 @@ class PrintMixin:
         from PyQt6.QtGui import QImage, QPageLayout
         paths = [p for p in paths if p and Path(p).exists()]
         if not paths:
-            QMessageBox.information(self, tr("인쇄"), tr("인쇄할 스크린샷이 없습니다."))
+            QMessageBox.information(self, tr("인쇄"), tr("인쇄할 캡처가 없습니다."))
             return
         imgs = [QImage(str(p)) for p in paths]
 

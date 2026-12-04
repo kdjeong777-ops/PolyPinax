@@ -1973,7 +1973,7 @@ class BookmarkTree(QWidget):
             item.setData(0, self.DATA_PAGE, 0)
             item.setToolTip(0, str(p))
             self.tree.addTopLevelItem(item)
-        self._set_count(tr('스크린샷 {n}개').format(n=len(files)))
+        self._set_count(tr('캡처 {n}개').format(n=len(files)))
         self._update_mode_button()
 
     def leave_shot_list(self) -> None:

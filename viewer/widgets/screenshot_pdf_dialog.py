@@ -20,7 +20,7 @@ from viewer.i18n import tr
 class ScreenshotPdfDialog(QDialog):
     def __init__(self, prefs: dict, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(tr("스크린샷 PDF 저장 옵션"))
+        self.setWindowTitle(tr("캡처 PDF 저장 옵션"))
         self.setMinimumWidth(440)
         p = dict(prefs or {})
 
@@ -43,7 +43,7 @@ class ScreenshotPdfDialog(QDialog):
         self.chk_filename.setChecked(bool(p.get("pdf_save_show_filename", False)))
         gl.addWidget(self.chk_filename)
 
-        self.chk_pageno = QCheckBox(tr("하단에 페이지 번호 표시 (스크린샷 리스트 순번)"))
+        self.chk_pageno = QCheckBox(tr("하단에 페이지 번호 표시 (캡처 리스트 순번)"))
         self.chk_pageno.setChecked(bool(p.get("pdf_save_show_pageno", False)))
         gl.addWidget(self.chk_pageno)
 

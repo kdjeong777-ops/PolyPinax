@@ -67,6 +67,8 @@ for n, col in (("camera", BLUE_D), ("play", BLUE_D), ("stop", I.ACCENT["stop"][T
         chk(k > 30 and s >= 0.6, "A4 %s 다크는 종전 색 그대로" % n, "%.2f %d" % (s, k))
     sw, _k = share(ic, WHITE)
     chk(sw < 0.2, "A5 %s 다크에서 흰색이 아니다" % n, "%.2f" % sw)
+sd, nd = share(I.color_icon("camera_view", True, 32, dpr=1.0), WHITE)
+chk(nd > 30 and sd >= 0.8, "A7 camera_view 다크 = 흰색(보기 탭 캡처창, 261204-42)", "%.2f %d" % (sd, nd))
 sw, _k = share(I.color_icon("save", True, 32, dpr=1.0), WHITE)
 sb, _k = share(I.color_icon("save", True, 32, dpr=1.0), BLUE_D)
 chk(sb > 0.3, "A6 파일 탭 플로피는 다크에서도 파랑(지금 색 그대로)", "%.2f %.2f" % (sb, sw))
@@ -101,6 +103,18 @@ for theme, want, other in (("dark", WHITE, BLUE_D), ("light", BLUE_L, WHITE)):
     for w in cams[:1]:
         s, k = share(w.icon(), WHITE)
         chk(s < 0.2, "B5 %s 캡처 카메라는 흰색이 아니다(제외)" % theme, "%.2f" % s)
+    # G 261204-42 덧붙임(결정 '보기 탭 단추만'): 보기 탭 '캡처창' 단추 카메라만 다크에서 흰색, 라이트는 ▶ 파랑
+    a_shot = mw._cmds.get("view.shot")
+    chk(a_shot is not None and mw._tab_icon_cmds.get("view.shot") == ("camera_view", True), "G1 보기 탭 캡처창 = camera_view",
+        str(mw._tab_icon_cmds.get("view.shot")))
+    if a_shot is not None:
+        s, k = share(a_shot.icon(), want)
+        chk(k > 15 and s >= 0.7, "G2 %s 보기 탭 캡처창 카메라" % theme, "%.2f %d" % (s, k))
+    caps = getattr(mw, "_cap_btns", [])
+    chk(bool(caps), "G3 본문 도구 줄 캡처 단추 있음")
+    for cap in caps[:1]:
+        s, k = share(cap.icon(), WHITE)
+        chk(s < 0.2, "G3 %s 본문 도구 줄 캡처 카메라는 흰색이 아니다" % theme, "%.2f" % s)
 
 print("ALL PASS" if not fails else f"{len(fails)} FAIL")
 sys.stdout.flush()

@@ -385,7 +385,7 @@ class SearchResults(QWidget):
         self.btn_shot_result.setIcon(color_icon("camera"))
         self.btn_shot_result.setIconSize(QSize(16, 16))
         self.btn_shot_result.setProperty("colorIcon", "camera")
-        self.btn_shot_result.setToolTip(tr("검색결과의 모든 매치 페이지를 일괄 스크린샷"))
+        self.btn_shot_result.setToolTip(tr("검색결과의 모든 매치 페이지를 일괄 캡처"))
         self.btn_shot_result.clicked.connect(self.screenshotForResultRequested.emit)
         head.addWidget(self.btn_shot_result)
 

@@ -117,7 +117,7 @@ PAGES = (
     ("view", tr_noop("보기·넘김"), "general"),
     ("photo", tr_noop("사진"), "general"),
     ("tags", tr_noop("해시태그"), "general"),
-    ("shots", tr_noop("스크린샷"), "general"),
+    ("shots", tr_noop("캡처창"), "general"),
     ("voice", tr_noop("읽기 음성"), "general"),     # 261108-28(영상·음성 SOT §1.10): 엔진·목소리·음질
     ("shortcuts", tr_noop("단축키"), "advanced"),
     ("ribbon", tr_noop("리본 메뉴"), "advanced"),
@@ -162,7 +162,7 @@ def page_name(key: str) -> str:
     """목록 이름 — 문맥 'settings'(같은 원문 '일반' 이 파일 탭에서는 '저장 일반' 이라 번역이 다르다)."""
     return {
         "general": trp("settings", "일반"), "view": trp("settings", "보기·넘김"), "photo": trp("settings", "사진"),
-        "tags": trp("settings", "해시태그"), "shots": trp("settings", "스크린샷"), "voice": trp("settings", "읽기 음성"), "shortcuts": trp("settings", "단축키"),
+        "tags": trp("settings", "해시태그"), "shots": trp("settings", "캡처창"), "voice": trp("settings", "읽기 음성"), "shortcuts": trp("settings", "단축키"),
         "ribbon": trp("settings", "리본 메뉴"), "external": trp("settings", "외부 연결"), "dict": trp("settings", "사전"), "recording": trp("settings", "발표 녹화"),
         "tuning": trp("settings", "세부 조정"), "manage": trp("settings", "관리"),
         "g:general": trp("settings", "일반"), "g:advanced": trp("settings", "고급"),
@@ -906,7 +906,7 @@ class SettingsDialog(QDialog):
         pl.addLayout(row_psm)
         pl.addWidget(_small(tr("이어 보기는 지금 쪽 위아래에 이전·다음 쪽을 붙여 보여 주고, 화면 가운데에 "
                                "온 쪽을 지금 쪽으로 삼습니다(텍스트 창도 그 쪽을 따라갑니다). "
-                               "2쪽 보기와 스크린샷 보기는 한 쪽씩입니다.")))
+                               "2쪽 보기와 캡처 보기는 한 쪽씩입니다.")))
         self.chk_page_flip_anim = QCheckBox(tr("쪽 넘김 애니메이션 (한 쪽씩일 때 위아래로 밀기)"))
         self.chk_page_flip_anim.setChecked(self._prefs.get("page_flip_anim", True) is not False)
         pl.addWidget(self.chk_page_flip_anim)
@@ -1007,13 +1007,13 @@ class SettingsDialog(QDialog):
         layout.addWidget(self.tag_content_box)
 
     def _build_shots(self, layout):
-        grp = QGroupBox(tr("스크린샷"))
+        grp = QGroupBox(tr("캡처창"))
         fl = QFormLayout(grp)
         self.spin_screenshot = QSpinBox()
         self.spin_screenshot.setRange(5, 1000)   # v1.6.2: 일괄 캡쳐 시 자동 확장 대비 상한 ↑
         self.spin_screenshot.setValue(int(self._prefs.get("screenshot_max", 30)))
         self.spin_screenshot.setSuffix(tr(" 개"))
-        fl.addRow(tr("스크린샷 리스트:"), self.spin_screenshot)
+        fl.addRow(tr("캡처 리스트:"), self.spin_screenshot)
         fl.addRow(_small(tr("한도 변경은 즉시 반영됩니다. 줄이면 가장 오래된 항목부터 자동 제거됩니다.<br>"
                             "검색결과 일괄 캡쳐 시 결과 수가 한도를 넘으면 자동으로 한도가 늘어납니다.")))
         # 260906-3(사용자 결정): 시작은 항상 빈 목록, 종료 때 목록이 있으면 PDF 저장 여부를 묻는다(스크린샷 SOT)

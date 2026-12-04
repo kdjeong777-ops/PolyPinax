@@ -183,6 +183,7 @@ class RibbonRow(QToolBar):
         self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.dark = False
         self.use_short = False           # 261031-13(§2.9.7): 이 줄에서는 액션의 `ribbonShort` 를 단추 글로(파일·도구 탭)
+        self.collection = False          # 261204-43(§2.9.7): 모음 줄 — 액션의 `ribbonCollectionIconOnly` 면 그림만
         # 261201-5(디자인 SOT §2.9.3 '다시 재기', 응답성 SOT §6): 액션이 몰려 바뀔 때(모드 전환·키 게이팅이 수십 개를 켜고 끔)
         #   폭 재기(`_fit_spacers` — 모든 단추 sizeHint + 레이아웃 activate)를 바뀔 때마다 하지 않고 이벤트 한 번에 모은다
         self._fit_pending = False
@@ -228,10 +229,14 @@ class RibbonRow(QToolBar):
                         # 261128-17(§2.9.5): 스타일시트 단추는 글을 ▾ 칸까지 포함한 폭 가운데에 놓는다 — ▾ 칸만큼 오른쪽 여백을 더해 본체 가운데로
                         w.setStyleSheet("QToolButton{padding-right:%dpx;}QToolButton::menu-button{width:%dpx;}"
                                         % (8 + SPLIT_MENU_W, SPLIT_MENU_W))
-                if a.property("ribbonIconText"):
+                # 261204-43(디자인 SOT §2.9.7, 사용자 결정 '모음은 그림만'): 파일 탭 새 창·폴더·파일·인쇄·종료는
+                #   파일 탭에서 그림 + 글자, 모음 줄에서는 그림만 — 글자를 붙이면 모음 기본 줄이 1920px 창도 넘친다
+                coll_icon = self.collection and a.property("ribbonCollectionIconOnly")
+                if a.property("ribbonIconText") and not coll_icon:
                     # 261204-8(디자인 SOT §4.5): 글자만인 줄(도구 탭)에서도 그림을 글자 왼쪽에 — OCR·단어장·책갈피
                     w.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                elif a.property("ribbonIconOnly") and self.toolButtonStyle() != Qt.ToolButtonStyle.ToolButtonTextOnly:
+                elif ((a.property("ribbonIconOnly") or coll_icon)
+                      and self.toolButtonStyle() != Qt.ToolButtonStyle.ToolButtonTextOnly):
                     # 261031-12 보완: 그림만(글자는 무리 바깥 표시·툴팁) — 글자만 줄(보기·도구 탭)에서는 글자 단추
                     w.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
                     if a.menu() is not None:             # ▾ 가 그림에 겹치지 않게 오른쪽 여백(ICON_DROP_PAD)

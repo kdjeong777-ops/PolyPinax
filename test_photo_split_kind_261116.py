@@ -105,7 +105,7 @@ try:
         "A 2단은 분할 단추(본체 실행·▾ 메뉴)", str(btn.popupMode() if btn else None))
     m = act.menu()
     names = [a.text() for a in m.actions()] if m else []
-    chk(names == ["PDF", "PIX", "스크린샷"], "A ▾ 항목 PDF·PIX·스크린샷", str(names))
+    chk(names == ["PDF", "PIX", "캡처"], "A ▾ 항목 PDF·PIX·스크린샷", str(names))
     kinds = {a.objectName(): a for a in (m.actions() if m else [])}
     QTest.mouseClick(btn, Qt.MouseButton.LeftButton, pos=QPoint(6, btn.height() // 2)); pump()
     chk(mw._split_on and mw.act_split.isChecked() and not mw._mix_on_now() and not bot._photo_on(),
@@ -251,7 +251,7 @@ try:
     mw.shot_strip.clear()
     msgs.clear()
     kinds["split_kind_shot"].trigger(); pump()
-    chk(any("스크린샷이 없습니다" in t for t in msgs) and not mw._split_on, "I 컷이 없으면 알림만", str(msgs))
+    chk(any("캡처가 없습니다" in t for t in msgs) and not mw._split_on, "I 컷이 없으면 알림만", str(msgs))
     cut = tmp / "컷.png"
     Image.new("RGB", (200, 120), (250, 250, 0)).save(cut)
     mw.shot_strip.add_item(str(cut), kind="image", label="컷")

@@ -27,7 +27,7 @@ from viewer.i18n import tr
 # 261008-12: 즐겨찾기 메뉴와 같은 그룹 순서 — 폴더 → 파일 → 검색어(kind 가 없거나 모르면 폴더).
 KIND_ORDER = ("folder", "file", "search")
 # 261128-10(디자인 SOT §4.8 ①): 종류 표시는 글자 앞 이모지가 아니라 라인 그림(`fav_icon`) — 메뉴·관리 창 목록이 같다
-KIND_ICON = {"folder": "folder", "file": "file", "search": "search", "law": "scale", "kipo": "file", "kcsc": "building"}
+KIND_ICON = {"folder": "folder", "file": "file", "search": "search", "law": "scale", "kipo": "file", "kcsc": "road"}   # 261204-44: 건설기준 = 원근 도로(디자인 SOT §4.5)
 # 261025-1(디자인 SOT §2.9.5): `기타` 의 종류 — 차례는 보기 탭(법령·고시 → 특허 → 건설기준)
 OTHER_KINDS = ("law", "kipo", "kcsc")
 SHORT_MAX = 12          # 개별 단추 요약 이름 — 이보다 길면 가운데를 줄인다

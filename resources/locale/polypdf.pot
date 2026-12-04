@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-04 15:11+0900\n"
+"POT-Creation-Date: 2026-12-04 20:07+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -273,7 +273,7 @@ msgid "클립보드 가져오기"
 msgstr ""
 
 #: viewer/app.py
-msgid "클립보드의 그림(캡처·탐색기에서 복사한 그림 파일)을 스크린샷 목록에 넣습니다"
+msgid "클립보드의 그림(캡처·탐색기에서 복사한 그림 파일)을 캡처 목록에 넣습니다"
 msgstr ""
 
 #: viewer/app.py viewer/widgets/image_tune_dialog.py
@@ -281,12 +281,11 @@ msgid "다듬기"
 msgstr ""
 
 #: viewer/app.py
-msgid "고른 스크린샷의 바탕 지우기(투명)·흑백·색 바꾸기 등 — 새 사진 파일·클립보드로"
+msgid "고른 캡처의 바탕 지우기(투명)·흑백·색 바꾸기 등 — 새 사진 파일·클립보드로"
 msgstr ""
 
-#: viewer/app.py viewer/split_kind_controller.py
-#: viewer/widgets/settings_dialog.py viewer/widgets/tag_rules_panel.py
-msgid "스크린샷"
+#: viewer/app.py viewer/widgets/settings_dialog.py
+msgid "캡처창"
 msgstr ""
 
 #: viewer/app.py viewer/convert/__init__.py
@@ -433,6 +432,10 @@ msgstr ""
 msgid "생성"
 msgstr ""
 
+#: viewer/app.py viewer/study_controller.py viewer/widgets/bookmark_tree.py
+msgid "일괄 OCR"
+msgstr ""
+
 #: viewer/app.py viewer/photo_controller.py viewer/widgets/bookmark_tree.py
 #: viewer/widgets/text_panel.py viewer/widgets/thumbs_list.py
 msgid "OCR 로 읽기"
@@ -442,12 +445,12 @@ msgstr ""
 msgid "이 문서를 OCR 로 읽기 (쪽 범위·언어·워터마크 선택)"
 msgstr ""
 
-#: viewer/app.py viewer/edit_controller.py viewer/widgets/bookmark_tree.py
-msgid "책갈피"
+#: viewer/app.py
+msgid "인터넷 사전 보강"
 msgstr ""
 
-#: viewer/app.py viewer/study_controller.py viewer/widgets/bookmark_tree.py
-msgid "일괄 OCR"
+#: viewer/app.py viewer/edit_controller.py viewer/widgets/bookmark_tree.py
+msgid "책갈피"
 msgstr ""
 
 #: viewer/app.py viewer/widgets/tag_apply_dialog.py
@@ -537,7 +540,7 @@ msgid "본화면 맞춤 — 쪽·2장·폭·수동(2단이면 활성 창)"
 msgstr ""
 
 #: viewer/app.py
-msgid "스크린샷 전체를 PDF로"
+msgid "캡처 전체를 PDF로"
 msgstr ""
 
 #: viewer/app.py
@@ -682,7 +685,8 @@ msgid "책갈피 제목"
 msgstr ""
 
 #: viewer/app.py viewer/doc_info.py viewer/widgets/main_view.py
-#: viewer/widgets/text_panel.py viewer/widgets/toc_review_dialog.py
+#: viewer/widgets/text_panel.py viewer/widgets/text_style_dialog.py
+#: viewer/widgets/toc_review_dialog.py
 msgid "제목"
 msgstr ""
 
@@ -852,7 +856,7 @@ msgid "PDF 파일 (*.pdf)"
 msgstr ""
 
 #: viewer/app.py
-msgid "스크린샷 PDF 저장"
+msgid "캡처 PDF 저장"
 msgstr ""
 
 #: viewer/app.py
@@ -991,7 +995,7 @@ msgid "스크롤 캡처를 저장하지 못했습니다."
 msgstr ""
 
 #: viewer/app.py
-msgid "복사할 스크린샷이 없습니다."
+msgid "복사할 캡처가 없습니다."
 msgstr ""
 
 #: viewer/app.py
@@ -1061,7 +1065,7 @@ msgid "오른쪽 패널 보이기 · 검색 탭"
 msgstr ""
 
 #: viewer/app.py
-msgid "오른쪽 위 탭 숨김 · 스크린샷 보이기"
+msgid "오른쪽 위 탭 숨김 · 캡처창 보이기"
 msgstr ""
 
 #: viewer/app.py viewer/widgets/favorites_dialog.py
@@ -1105,6 +1109,10 @@ msgid "발표 전체화면 보기"
 msgstr ""
 
 #: viewer/app.py
+msgid "일괄 OCR (OCR·단어장·책갈피)"
+msgstr ""
+
+#: viewer/app.py
 msgid "단어장 생성 (OCR·어휘)"
 msgstr ""
 
@@ -1114,15 +1122,11 @@ msgid "단어장 생성"
 msgstr ""
 
 #: viewer/app.py
-msgid "인터넷 사전 보강"
+msgid "열린 PDF 의 단어장 단어를 인터넷 사전에서 찾아 더합니다 — 끊겨도 다시 하면 이어서"
 msgstr ""
 
 #: viewer/app.py viewer/widgets/bookmark_tree.py
 msgid "책갈피 생성"
-msgstr ""
-
-#: viewer/app.py
-msgid "일괄 OCR (OCR·단어장·책갈피)"
 msgstr ""
 
 #: viewer/app.py
@@ -1185,7 +1189,7 @@ msgstr ""
 msgid "저장하지 않은 편집이 있어 파일을 닫지 않습니다 — [저장] 하거나 취소한 뒤 닫으세요."
 msgstr ""
 
-#: viewer/app.py
+#: viewer/app.py viewer/widgets/help_dialog.py
 msgid "새 창을 열지 못했습니다."
 msgstr ""
 
@@ -1447,7 +1451,7 @@ msgid "그림을 열 수 없습니다."
 msgstr ""
 
 #: viewer/app.py
-msgid "다듬을 스크린샷이 없습니다."
+msgid "다듬을 캡처가 없습니다."
 msgstr ""
 
 #: viewer/app.py
@@ -1499,11 +1503,11 @@ msgstr ""
 
 #: viewer/app.py
 #, python-brace-format
-msgid "스크린샷으로 복사 (p.{page})"
+msgid "캡처로 복사 (p.{page})"
 msgstr ""
 
 #: viewer/app.py
-msgid "스크린샷으로 복사 (붙여넣은 쪽)"
+msgid "캡처로 복사 (붙여넣은 쪽)"
 msgstr ""
 
 #: viewer/app.py viewer/photo_controller.py
@@ -1512,6 +1516,14 @@ msgstr ""
 
 #: viewer/app.py viewer/widgets/text_panel.py
 msgid "하이라이트 지우기"
+msgstr ""
+
+#: viewer/app.py viewer/photo_controller.py
+msgid "1단 보기"
+msgstr ""
+
+#: viewer/app.py viewer/photo_controller.py viewer/widgets/bookmark_tree.py
+msgid "옆 창에 열기"
 msgstr ""
 
 #: viewer/app.py
@@ -1532,14 +1544,6 @@ msgstr ""
 msgid "크롭 해제 (붙여넣은 쪽)"
 msgstr ""
 
-#: viewer/app.py viewer/photo_controller.py
-msgid "1단 보기"
-msgstr ""
-
-#: viewer/app.py viewer/photo_controller.py viewer/widgets/bookmark_tree.py
-msgid "옆 창에 열기"
-msgstr ""
-
 #: viewer/app.py viewer/photo_controller.py viewer/widgets/bookmark_tree.py
 #: viewer/widgets/thumbs_list.py
 msgid "파일은 바꾸지 않고, 읽은 글을 텍스트 창에 보입니다."
@@ -1550,7 +1554,7 @@ msgid "사용자 단어장에 넣기"
 msgstr ""
 
 #: viewer/app.py viewer/widgets/thumbs_list.py
-msgid "스크린샷 붙여넣기"
+msgid "캡처 붙여넣기"
 msgstr ""
 
 #: viewer/app.py
@@ -1693,7 +1697,7 @@ msgstr ""
 msgid "폴더를 먼저 여세요."
 msgstr ""
 
-#: viewer/app.py
+#: viewer/app.py viewer/widgets/search_panel.py
 msgid "검색 결과가 없습니다."
 msgstr ""
 
@@ -1738,11 +1742,11 @@ msgid "원본과 다른 경로로 저장하세요."
 msgstr ""
 
 #: viewer/app.py
-msgid "이 문서는 복사(스크린샷) 권한이 없습니다."
+msgid "이 문서는 복사(캡처) 권한이 없습니다."
 msgstr ""
 
 #: viewer/app.py
-msgid "저장할 스크린샷이 없습니다."
+msgid "저장할 캡처가 없습니다."
 msgstr ""
 
 #: viewer/app.py
@@ -1879,10 +1883,6 @@ msgstr ""
 
 #: viewer/app.py viewer/widgets/bookmark_tree.py
 msgid "책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈(선·도형·글·사진)·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다 — PolyPinax 에서 계속 고칠 수 있습니다([저장] 단추와 같은 동작)."
-msgstr ""
-
-#: viewer/app.py
-msgid "열린 PDF 의 단어장 단어를 인터넷 사전에서 찾아 더합니다 — 끊겨도 다시 하면 이어서"
 msgstr ""
 
 #: viewer/app.py
@@ -2312,22 +2312,7 @@ msgstr ""
 
 #: viewer/app.py
 #, python-brace-format
-msgid "검색 중: {query!r}"
-msgstr ""
-
-#: viewer/app.py
-#, python-brace-format
-msgid "찾는 중 {n}/{total} 파일"
-msgstr ""
-
-#: viewer/app.py
-#, python-brace-format
 msgid "검색 오류: {e}"
-msgstr ""
-
-#: viewer/app.py
-#, python-brace-format
-msgid "검색 완료: {n}개 페이지"
 msgstr ""
 
 #: viewer/app.py
@@ -2359,7 +2344,7 @@ msgstr ""
 #: viewer/app.py
 #, python-brace-format
 msgid ""
-"검색 결과 {n} 페이지를 모두 스크린샷합니까?\n"
+"검색 결과 {n} 페이지를 모두 캡처합니까?\n"
 "(시간이 걸릴 수 있습니다.)"
 msgstr ""
 
@@ -2400,7 +2385,7 @@ msgid ""
 msgstr ""
 
 #: viewer/app.py
-msgid "스크린샷 실패"
+msgid "캡처 실패"
 msgstr ""
 
 #: viewer/app.py
@@ -2948,7 +2933,7 @@ msgstr ""
 
 #: viewer/app.py
 #, python-brace-format
-msgid "스크린샷 붙여넣기 ({n}장)"
+msgid "캡처 붙여넣기 ({n}장)"
 msgstr ""
 
 #: viewer/app.py viewer/widgets/bookmark_tree.py
@@ -3062,12 +3047,37 @@ msgstr ""
 
 #: viewer/app.py
 #, python-brace-format
+msgid "결과 내 검색: {query!r}"
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
+msgid "검색 중: {query!r}"
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
+msgid "결과 내 검색 — 찾는 중 {n}/{total} 파일"
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
+msgid "찾는 중 {n}/{total} 파일"
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
+msgid "결과 내 검색 완료: {n}개 페이지"
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
 msgid "엑셀 저장: {out}"
 msgstr ""
 
 #: viewer/app.py
 #, python-brace-format
-msgid "스크린샷 한도를 {current_max} → {new_max} 로 자동 확장"
+msgid "캡처 한도를 {current_max} → {new_max} 로 자동 확장"
 msgstr ""
 
 #: viewer/app.py
@@ -3105,7 +3115,7 @@ msgstr ""
 
 #: viewer/app.py
 #, python-brace-format
-msgid "스크린샷 {added}장 추가됨"
+msgid "캡처 {added}장 추가됨"
 msgstr ""
 
 #: viewer/app.py
@@ -3317,7 +3327,12 @@ msgstr ""
 
 #: viewer/app.py
 #, python-brace-format
-msgid "연 파일이 없어 폴더 전체에서 찾습니다: {query!r}"
+msgid "결과 내 검색: 지금 결과가 없어 전체에서 찾았습니다 — {n}개 페이지"
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
+msgid "검색 완료: {n}개 페이지"
 msgstr ""
 
 #: viewer/app.py
@@ -3386,12 +3401,12 @@ msgstr ""
 
 #: viewer/app.py
 #, python-brace-format
-msgid "스크린샷 (좌/우): {name}, {name1}"
+msgid "캡처 (좌/우): {name}, {name1}"
 msgstr ""
 
 #: viewer/app.py
 #, python-brace-format
-msgid "스크린샷 저장: {name}"
+msgid "캡처 저장: {name}"
 msgstr ""
 
 #: viewer/app.py
@@ -3473,7 +3488,7 @@ msgid "병합 중: {get}"
 msgstr ""
 
 #: viewer/app.py viewer/widgets/merge_dialog.py
-msgid "사용자 스크린샷"
+msgid "사용자 캡처"
 msgstr ""
 
 #: viewer/app.py
@@ -3484,6 +3499,11 @@ msgstr ""
 #: viewer/app.py
 #, python-brace-format
 msgid "정규식이 틀렸습니다: {e}"
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
+msgid "연 파일이 없어 폴더 전체에서 찾습니다: {query!r}"
 msgstr ""
 
 #: viewer/app.py viewer/widgets/favorites_dialog.py
@@ -5201,15 +5221,15 @@ msgid "OCR 로 읽은 글에서 고른 블럭(없으면 사진 전체)의 글을
 msgstr ""
 
 #: viewer/photo_controller.py
+msgid "2분할 함께 움직이기"
+msgstr ""
+
+#: viewer/photo_controller.py
 msgid "읽기 전용 사진은 돌릴 수 없습니다."
 msgstr ""
 
 #: viewer/photo_controller.py
 msgid "원래 방향"
-msgstr ""
-
-#: viewer/photo_controller.py
-msgid "2분할 함께 움직이기"
 msgstr ""
 
 #: viewer/photo_controller.py viewer/widgets/bookmark_tree.py
@@ -5437,11 +5457,11 @@ msgid "열 수 없는 파일에는 꾸밀 수 없습니다."
 msgstr ""
 
 #: viewer/photo_controller.py
-msgid "한 장을 고르면 복사합니다."
+msgid "변환 창 — 형식 바꾸기·바탕 지우기(투명)·흑백·색 바꾸기·가리기 등을 새 파일·클립보드로(원본은 그대로)"
 msgstr ""
 
 #: viewer/photo_controller.py
-msgid "한 장을 고르면 자릅니다."
+msgid "한 장을 고르면 복사합니다."
 msgstr ""
 
 #: viewer/photo_controller.py
@@ -5449,7 +5469,7 @@ msgid "한 장을 고르면 이름을 바꿉니다."
 msgstr ""
 
 #: viewer/photo_controller.py
-msgid "변환 창 — 형식 바꾸기·바탕 지우기(투명)·흑백·색 바꾸기·가리기 등을 새 파일·클립보드로(원본은 그대로)"
+msgid "한 장을 고르면 자릅니다."
 msgstr ""
 
 #: viewer/photo_controller.py
@@ -5458,6 +5478,14 @@ msgstr ""
 
 #: viewer/photo_controller.py
 msgid "이 사진에는 위치 정보가 없습니다."
+msgstr ""
+
+#: viewer/photo_controller.py viewer/widgets/bookmark_tree.py
+msgid "즐겨찾기에 추가"
+msgstr ""
+
+#: viewer/photo_controller.py
+msgid "한 장을 고르면 즐겨찾기에 추가합니다."
 msgstr ""
 
 #: viewer/photo_controller.py
@@ -5677,12 +5705,12 @@ msgid "열 수 없는 파일"
 msgstr ""
 
 #: viewer/photo_controller.py
-#, python-brace-format
-msgid "고른 사진 {n}장으로 PDF 저장"
+msgid "방향 저장 — 보기에서 돌린 방향을 원본 JPEG 에 씁니다(지금 사진, 돌린 JPEG 일 때)."
 msgstr ""
 
 #: viewer/photo_controller.py
-msgid "방향 저장 — 보기에서 돌린 방향을 원본 JPEG 에 씁니다(지금 사진, 돌린 JPEG 일 때)."
+#, python-brace-format
+msgid "고른 사진 {n}장으로 PDF 저장"
 msgstr ""
 
 #: viewer/photo_controller.py
@@ -5842,16 +5870,16 @@ msgid "주소를 복사했습니다: {a}"
 msgstr ""
 
 #: viewer/photo_controller.py
-#, python-brace-format
-msgid "PC 로 복사 ({n}장)"
-msgstr ""
-
-#: viewer/photo_controller.py
 msgid "꾸밈·돌린 방향·자른 모양을 구운 새 그림 파일을 원본 옆에 만듭니다(원본은 그대로)."
 msgstr ""
 
 #: viewer/photo_controller.py
 msgid "촬영 정보·위치를 모두 지운 사본을 만듭니다(원본은 그대로)."
+msgstr ""
+
+#: viewer/photo_controller.py
+#, python-brace-format
+msgid "PC 로 복사 ({n}장)"
 msgstr ""
 
 #: viewer/photo_controller.py
@@ -5907,14 +5935,14 @@ msgstr ""
 msgid "펼친 사진 {n}장을 어떻게 저장할까요?"
 msgstr ""
 
-#: viewer/photo_controller.py viewer/widgets/bookmark_tree.py
-#, python-brace-format
-msgid "인쇄 ({n}장)"
-msgstr ""
-
 #: viewer/photo_controller.py
 #, python-brace-format
 msgid "줄의 사진 {n}장 모두로 PDF 저장"
+msgstr ""
+
+#: viewer/photo_controller.py viewer/widgets/bookmark_tree.py
+#, python-brace-format
+msgid "인쇄 ({n}장)"
 msgstr ""
 
 #: viewer/photo_controller.py
@@ -6193,7 +6221,7 @@ msgid "이 문서는 인쇄 권한이 없습니다."
 msgstr ""
 
 #: viewer/print_controller.py
-msgid "인쇄할 스크린샷이 없습니다."
+msgid "인쇄할 캡처가 없습니다."
 msgstr ""
 
 #: viewer/print_controller.py
@@ -7197,7 +7225,11 @@ msgid "PIX"
 msgstr ""
 
 #: viewer/split_kind_controller.py
-msgid "스크린샷이 없습니다."
+msgid "캡처"
+msgstr ""
+
+#: viewer/split_kind_controller.py
+msgid "캡처가 없습니다."
 msgstr ""
 
 #: viewer/split_kind_controller.py
@@ -8805,7 +8837,8 @@ msgid "기한"
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py viewer/widgets/search_panel.py
-#: viewer/widgets/text_panel.py viewer/widgets/toc_review_dialog.py
+#: viewer/widgets/text_panel.py viewer/widgets/text_style_dialog.py
+#: viewer/widgets/toc_review_dialog.py
 msgid "내용"
 msgstr ""
 
@@ -11076,15 +11109,15 @@ msgid "종류 없음"
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
-msgid "파일 회전"
-msgstr ""
-
-#: viewer/widgets/bookmark_tree.py
 msgid "파일·책갈피 삭제"
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
 msgid "폴더 삭제"
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
+msgid "파일 회전"
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
@@ -11198,7 +11231,7 @@ msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
 #, python-brace-format
-msgid "스크린샷 {n}개"
+msgid "캡처 {n}개"
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
@@ -11261,6 +11294,10 @@ msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
 msgid "페이지순 책갈피 정렬(선택 파일)"
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
+msgid "이 폴더를 즐겨찾기(등록 폴더)에 추가합니다."
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
@@ -11412,11 +11449,15 @@ msgid "새 폴더: {name} — 폴더로 복사·이동의 대상으로 고를 �
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
+msgid "이 파일의 책갈피를 같은 단계 안에서 페이지 순서로 늘어놓습니다 — 하위 책갈피는 부모를 따라갑니다"
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
 msgid "이 파일의 모든 쪽을 돌립니다 — [저장] 하면 PDF 에 들어갑니다."
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
-msgid "이 파일의 책갈피를 같은 단계 안에서 페이지 순서로 늘어놓습니다 — 하위 책갈피는 부모를 따라갑니다"
+msgid "이 파일의 책갈피로 목차 쪽을 만들어 1쪽(표지) 바로 뒤에 끼워 저장합니다 — 목차 줄을 누르면 그 쪽으로 갑니다"
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
@@ -11581,10 +11622,6 @@ msgstr ""
 #: viewer/widgets/bookmark_tree.py
 #, python-brace-format
 msgid "({n}개 병합)"
-msgstr ""
-
-#: viewer/widgets/bookmark_tree.py
-msgid "이 파일의 책갈피로 목차 쪽을 만들어 1쪽(표지) 바로 뒤에 끼워 저장합니다 — 목차 줄을 누르면 그 쪽으로 갑니다"
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
@@ -11989,7 +12026,7 @@ msgid "현재 쪽"
 msgstr ""
 
 #: viewer/widgets/crop_dialog.py viewer/widgets/photo_label_dialog.py
-#: viewer/widgets/text_panel.py
+#: viewer/widgets/text_panel.py viewer/widgets/text_style_dialog.py
 msgid "스타일"
 msgstr ""
 
@@ -12388,11 +12425,11 @@ msgid "사용자 사전 저장 실패: {name__}: {e}"
 msgstr ""
 
 #: viewer/widgets/help_dialog.py
-msgid "사용법 파일을 찾지 못했습니다."
+msgid "PolyPinax — 사용법"
 msgstr ""
 
 #: viewer/widgets/help_dialog.py
-msgid "PolyPinax — 사용법"
+msgid "사용법 파일을 찾지 못했습니다."
 msgstr ""
 
 #: viewer/widgets/help_dialog.py
@@ -12856,7 +12893,7 @@ msgid "지우개 면적(px)"
 msgstr ""
 
 #: viewer/widgets/line_text_settings_dialog.py viewer/widgets/pres_timer.py
-#: viewer/widgets/text_panel.py viewer/widgets/twoup_dialog.py
+#: viewer/widgets/text_style_dialog.py viewer/widgets/twoup_dialog.py
 msgid "굵게"
 msgstr ""
 
@@ -13229,11 +13266,11 @@ msgid "선택 항목을 병합 대상에서 제거"
 msgstr ""
 
 #: viewer/widgets/merge_dialog.py
-msgid "스크린샷 리스트 추가"
+msgid "캡처 리스트 추가"
 msgstr ""
 
 #: viewer/widgets/merge_dialog.py
-msgid "스크린샷 창의 내용을 '사용자 스크린샷' 1개로 추가"
+msgid "캡처창의 내용을 '사용자 캡처' 1개로 추가"
 msgstr ""
 
 #: viewer/widgets/merge_dialog.py
@@ -13701,6 +13738,7 @@ msgid "미리보기 (지금 사진)"
 msgstr ""
 
 #: viewer/widgets/photo_label_dialog.py viewer/widgets/ribbon.py
+#: viewer/widgets/text_style_dialog.py
 msgid "기본값으로"
 msgstr ""
 
@@ -14367,7 +14405,7 @@ msgstr ""
 
 #: viewer/widgets/print_dialog.py
 #, python-brace-format
-msgid "스크린샷(선택 {n_shot_sel}개, 없으면 전체)"
+msgid "캡처(선택 {n_shot_sel}개, 없으면 전체)"
 msgstr ""
 
 #: viewer/widgets/print_dialog.py
@@ -14564,7 +14602,7 @@ msgid "모음"
 msgstr ""
 
 #: viewer/widgets/screenshot_pdf_dialog.py
-msgid "스크린샷 PDF 저장 옵션"
+msgid "캡처 PDF 저장 옵션"
 msgstr ""
 
 #: viewer/widgets/screenshot_pdf_dialog.py
@@ -14584,7 +14622,7 @@ msgid "상단에 파일명 표시 (.pdf 제외)"
 msgstr ""
 
 #: viewer/widgets/screenshot_pdf_dialog.py
-msgid "하단에 페이지 번호 표시 (스크린샷 리스트 순번)"
+msgid "하단에 페이지 번호 표시 (캡처 리스트 순번)"
 msgstr ""
 
 #: viewer/widgets/search_help.py
@@ -14781,6 +14819,14 @@ msgid "정규식 — 예: \\d{4}-\\d{2} (날짜), 표\\s*\\d+ (표 번호)"
 msgstr ""
 
 #: viewer/widgets/search_panel.py
+msgid "결과 내"
+msgstr ""
+
+#: viewer/widgets/search_panel.py
+msgid "켜고 검색하면 지금 검색결과에 있는 쪽 안에서만 다시 찾습니다(두 말이 모두 있는 쪽) — 끄고 검색하면 전체에서"
+msgstr ""
+
+#: viewer/widgets/search_panel.py
 msgid "현재 결과를 엑셀(.xlsx)로 저장"
 msgstr ""
 
@@ -14789,7 +14835,15 @@ msgid " 전체 캡쳐"
 msgstr ""
 
 #: viewer/widgets/search_panel.py
-msgid "검색결과의 모든 매치 페이지를 일괄 스크린샷"
+msgid "검색결과의 모든 매치 페이지를 일괄 캡처"
+msgstr ""
+
+#: viewer/widgets/search_panel.py
+msgid "모두 펼치기"
+msgstr ""
+
+#: viewer/widgets/search_panel.py
+msgid "모두 접기"
 msgstr ""
 
 #: viewer/widgets/search_panel.py
@@ -14904,7 +14958,7 @@ msgstr ""
 
 #: viewer/widgets/settings_dialog.py
 msgctxt "settings"
-msgid "스크린샷"
+msgid "캡처창"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -15329,7 +15383,7 @@ msgid " 개"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
-msgid "스크린샷 리스트:"
+msgid "캡처 리스트:"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -15462,7 +15516,7 @@ msgid "페이지 이동 방식:"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
-msgid "이어 보기는 지금 쪽 위아래에 이전·다음 쪽을 붙여 보여 주고, 화면 가운데에 온 쪽을 지금 쪽으로 삼습니다(텍스트 창도 그 쪽을 따라갑니다). 2쪽 보기와 스크린샷 보기는 한 쪽씩입니다."
+msgid "이어 보기는 지금 쪽 위아래에 이전·다음 쪽을 붙여 보여 주고, 화면 가운데에 온 쪽을 지금 쪽으로 삼습니다(텍스트 창도 그 쪽을 따라갑니다). 2쪽 보기와 캡처 보기는 한 쪽씩입니다."
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -15589,7 +15643,7 @@ msgid "화면 캡처를 전역 단축키로 사용"
 msgstr ""
 
 #: viewer/widgets/shortcuts_dialog.py
-msgid "켜면 활성창이 본 프로그램이 아니거나 시작점이 뷰어 밖일 때 캡처 단축키가 전역으로 작동해, 보이는 화면을 스크린샷 목록에 저장합니다."
+msgid "켜면 활성창이 본 프로그램이 아니거나 시작점이 뷰어 밖일 때 캡처 단축키가 전역으로 작동해, 보이는 화면을 캡처 목록에 저장합니다."
 msgstr ""
 
 #: viewer/widgets/shortcuts_dialog.py
@@ -16478,7 +16532,7 @@ msgid "날짜 글자 색"
 msgstr ""
 
 #: viewer/widgets/stamp_dialog.py
-msgid "스크린샷에서"
+msgid "캡처에서"
 msgstr ""
 
 #: viewer/widgets/stamp_dialog.py
@@ -16510,7 +16564,7 @@ msgid "남은 그림이 없습니다 — 바탕 지우기 문턱을 낮추세요
 msgstr ""
 
 #: viewer/widgets/stamp_dialog.py
-msgid "등록 이미지가 없습니다 — [추가] 로 파일·클립보드·스크린샷을 등록하거나, 이미지 ▾ 'PDF 에서 영역 등록' 으로 본문의 영역을 등록합니다."
+msgid "등록 이미지가 없습니다 — [추가] 로 파일·클립보드·캡처를 등록하거나, 이미지 ▾ 'PDF 에서 영역 등록' 으로 본문의 영역을 등록합니다."
 msgstr ""
 
 #: viewer/widgets/stamp_dialog.py
@@ -16529,7 +16583,7 @@ msgid "색: {c}"
 msgstr ""
 
 #: viewer/widgets/stamp_dialog.py
-msgid "스크린샷 없음"
+msgid "캡처 없음"
 msgstr ""
 
 #: viewer/widgets/stamp_dialog.py
@@ -17018,6 +17072,10 @@ msgid "촬영 장비"
 msgstr ""
 
 #: viewer/widgets/tag_rules_panel.py
+msgid "스크린샷"
+msgstr ""
+
+#: viewer/widgets/tag_rules_panel.py
 msgid "자동 해시태그 (PDF 모드)"
 msgstr ""
 
@@ -17057,12 +17115,12 @@ msgstr ""
 msgid "저장하면 이미 붙은 자동 해시태그도 곧바로 새 규칙으로 바꿉니다(백그라운드, 작업 창에서 멈춤). 직접 붙인 해시태그는 그대로입니다."
 msgstr ""
 
-#: viewer/widgets/text_panel.py
-msgid "글자 크기"
+#: viewer/widgets/text_panel.py viewer/widgets/text_style_dialog.py
+msgid "스타일 수정"
 msgstr ""
 
 #: viewer/widgets/text_panel.py
-msgid " 배"
+msgid "고른 줄의 스타일 — 고르면 그 줄에 적용, 끝의 '스타일 수정' 은 글꼴·크기 등을 고칩니다"
 msgstr ""
 
 #: viewer/widgets/text_panel.py
@@ -17119,22 +17177,6 @@ msgstr ""
 
 #: viewer/widgets/text_panel.py
 msgid "병렬 보기"
-msgstr ""
-
-#: viewer/widgets/text_panel.py
-msgid "자간"
-msgstr ""
-
-#: viewer/widgets/text_panel.py
-msgid "줄간격"
-msgstr ""
-
-#: viewer/widgets/text_style_dialog.py
-msgid "가나다라 ABC abc 123 — 미리보기"
-msgstr ""
-
-#: viewer/widgets/text_style_dialog.py
-msgid "고른 스타일을 처음 값으로 되돌립니다([확인] 해야 반영)"
 msgstr ""
 
 #: viewer/widgets/text_panel.py
@@ -17207,15 +17249,31 @@ msgid "책갈피 {n}개를 만들었습니다 — 책갈피창에서 [저장] �
 msgstr ""
 
 #: viewer/widgets/text_style_dialog.py
-msgid "스타일 수정"
-msgstr ""
-
-#: viewer/widgets/text_panel.py
-msgid "고른 줄의 스타일 — 고르면 그 줄에 적용, 끝의 '스타일 수정' 은 글꼴·크기 등을 고칩니다"
+msgid "글꼴"
 msgstr ""
 
 #: viewer/widgets/text_style_dialog.py
-msgid "글꼴"
+msgid "글자 크기"
+msgstr ""
+
+#: viewer/widgets/text_style_dialog.py
+msgid "자간"
+msgstr ""
+
+#: viewer/widgets/text_style_dialog.py
+msgid " 배"
+msgstr ""
+
+#: viewer/widgets/text_style_dialog.py
+msgid "줄간격"
+msgstr ""
+
+#: viewer/widgets/text_style_dialog.py
+msgid "가나다라 ABC abc 123 — 미리보기"
+msgstr ""
+
+#: viewer/widgets/text_style_dialog.py
+msgid "고른 스타일을 처음 값으로 되돌립니다([확인] 해야 반영)"
 msgstr ""
 
 #: viewer/widgets/thumbs_list.py
@@ -17277,7 +17335,7 @@ msgstr ""
 
 #: viewer/widgets/thumbs_list.py
 #, python-brace-format
-msgid "스크린샷으로 복사 ({n}쪽)"
+msgid "캡처로 복사 ({n}쪽)"
 msgstr ""
 
 #: viewer/widgets/thumbs_list.py
@@ -17312,12 +17370,17 @@ msgstr ""
 
 #: viewer/widgets/thumbs_list.py
 #, python-brace-format
-msgid "스크린샷 붙여넣기 ({n}쪽) — {w}"
+msgid "캡처 붙여넣기 ({n}쪽) — {w}"
 msgstr ""
 
 #: viewer/widgets/thumbs_list.py
 #, python-brace-format
 msgid "클립보드 붙여넣기 — {w}{v}"
+msgstr ""
+
+#: viewer/widgets/thumbs_list.py
+#, python-brace-format
+msgid "삭제 ({n}쪽)"
 msgstr ""
 
 #: viewer/widgets/thumbs_list.py
@@ -17333,11 +17396,6 @@ msgstr ""
 #: viewer/widgets/thumbs_list.py
 #, python-brace-format
 msgid "크롭 ({n}쪽)"
-msgstr ""
-
-#: viewer/widgets/thumbs_list.py
-#, python-brace-format
-msgid "삭제 ({n}쪽)"
 msgstr ""
 
 #: viewer/widgets/thumbs_list.py
@@ -18856,50 +18914,3 @@ msgctxt "installer"
 msgid "사용 안내 (API 키)"
 msgstr ""
 
-#: viewer/widgets/search_panel.py
-msgid "결과 내"
-msgstr ""
-
-#: viewer/widgets/search_panel.py
-msgid "켜고 검색하면 지금 검색결과에 있는 쪽 안에서만 다시 찾습니다(두 말이 모두 있는 쪽) — 끄고 검색하면 전체에서"
-msgstr ""
-
-#: viewer/widgets/search_panel.py
-msgid "모두 펼치기"
-msgstr ""
-
-#: viewer/widgets/search_panel.py
-msgid "모두 접기"
-msgstr ""
-
-#: viewer/app.py
-#, python-brace-format
-msgid "결과 내 검색: {query!r}"
-msgstr ""
-
-#: viewer/app.py
-#, python-brace-format
-msgid "결과 내 검색 — 찾는 중 {n}/{total} 파일"
-msgstr ""
-
-#: viewer/app.py
-#, python-brace-format
-msgid "결과 내 검색 완료: {n}개 페이지"
-msgstr ""
-
-#: viewer/app.py
-#, python-brace-format
-msgid "결과 내 검색: 지금 결과가 없어 전체에서 찾았습니다 — {n}개 페이지"
-msgstr ""
-
-#: viewer/photo_controller.py viewer/widgets/bookmark_tree.py
-msgid "즐겨찾기에 추가"
-msgstr ""
-
-#: viewer/photo_controller.py
-msgid "한 장을 고르면 즐겨찾기에 추가합니다."
-msgstr ""
-
-#: viewer/widgets/bookmark_tree.py
-msgid "이 폴더를 즐겨찾기(등록 폴더)에 추가합니다."
-msgstr ""

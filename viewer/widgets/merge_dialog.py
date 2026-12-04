@@ -19,7 +19,7 @@ from PyQt6.QtWidgets import (
 )
 from viewer.i18n import tr, tr_noop, korea_only_visible
 
-SHOTS_NAME = tr_noop("사용자 스크린샷")      # 병합 목록 이름이자 만든 PDF 의 책갈피 제목 — 쓰는 때 tr(§8)
+SHOTS_NAME = tr_noop("사용자 캡처")      # 병합 목록 이름이자 만든 PDF 의 책갈피 제목 — 쓰는 때 tr(§8)
 
 
 def _has_pdf_urls(mime) -> bool:
@@ -272,8 +272,8 @@ class MergeFilesDialog(QDialog):
         rcol.addLayout(rlist_row, 1)
 
         rbtns = QHBoxLayout()
-        btn_shots = QPushButton(tr("스크린샷 리스트 추가"))
-        btn_shots.setToolTip(tr("스크린샷 창의 내용을 '사용자 스크린샷' 1개로 추가"))
+        btn_shots = QPushButton(tr("캡처 리스트 추가"))
+        btn_shots.setToolTip(tr("캡처창의 내용을 '사용자 캡처' 1개로 추가"))
         btn_shots.setEnabled(bool(self._screenshot_paths))
         btn_shots.clicked.connect(self._add_screenshots)
         rbtns.addWidget(btn_shots)

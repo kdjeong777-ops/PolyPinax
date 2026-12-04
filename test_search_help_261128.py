@@ -113,6 +113,8 @@ try:
     #   검색칸 F1 은 도움말(종전 칸 QShortcut 은 겹쳐 둘 다 듣지 않았다), 다른 곳의 F1 은 그 명령
     from PyQt6.QtGui import QAction, QKeySequence
     hits = []
+    # 261204-26: 기본 F1 = 도움말(help) — 단축키 창에서 F1 을 다른 명령에 주면 help 의 키는 비워진다(겹침 금지), 그대로 흉내
+    mw._apply_shortcuts({"help": ""})
     ua = QAction("user F1", mw); ua.setShortcut(QKeySequence("F1")); ua.triggered.connect(lambda: hits.append(1)); mw.addAction(ua)
     search_help._dlg.close(); search_help._dlg = None
     mw.activateWindow(); QTest.qWaitForWindowActive(mw)

@@ -4713,13 +4713,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         tp = getattr(self, "text_panel", None)
         if tp is None:
             return
-        marks, words = [], []
+        marks, words, own = [], [], []
         try:
             page = tp.page()
             got = self._text_hl_view(page)
             if got is not None and tp.row_count():
                 mv, pw, ph = got
                 marks = self._hl_own_marks(mv, pw, ph)
+                own = list(marks)                    # 261204-24: 눌림·지우기는 PolyPDF 획만(토글 판정과 같은 기준)
                 pg = mv._doc.doc.load_page(int(page))
                 try:
                     from viewer import pdf_mirror as _pm
@@ -4728,9 +4729,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                     pass
                 words = self._hl_page_words(mv, int(page), pg)
         except Exception:
-            marks, words = [], []
+            marks, words, own = [], [], []
         # 261204-9(SOT §6.1): 칠 자리 + 낱말 상자를 주고 창이 글자 범위를 센다(`text_hl_map` — 칠할 때와 같은 함수)
-        tp.set_hl_marks(marks, words)
+        tp.set_hl_marks(marks, words, own=own)
 
     def _hl_page_words(self, mv, page: int, pg=None) -> list:
         """261204-9(텍스트 창 SOT §6.1 '글자 ↔ 본문 자리'): 그 쪽 글자층 낱말 상자 [(x0, y0, x1, y1, 글)] — 쪽마다 한 번(문서 판이 같으면 다시 읽지 않는다)."""
@@ -5054,7 +5055,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             QMessageBox.information(
                 self, tr("PDF 내부 저장"),
                 tr("편집모드에서 저장하지 않은 쪽 편집·책갈피 편집이 있습니다.\n\n"
-                "먼저 저장(💾)하거나 취소한 뒤 다시 [PDF 에 반영] 을 눌러 주세요."))
+                "먼저 저장(💾)하거나 취소한 뒤 다시 [PDF 내부 저장] 을 눌러 주세요."))
             return
         msg = ""
         if not in_edit:
@@ -5126,7 +5127,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return
         stats = stats or {}
         if stats.get("cancelled"):
-            self.status.showMessage(tr("PDF 에 반영을 중단했습니다 — 원본은 그대로입니다."), 5000)
+            self.status.showMessage(tr("PDF 내부 저장을 중단했습니다 — 원본은 그대로입니다."), 5000)
             return
         if not tmp:
             why = stats.get("reasons") or {}

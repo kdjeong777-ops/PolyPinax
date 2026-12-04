@@ -145,7 +145,7 @@
   <li>If several bookmarks land on the same page, only <b>chapter titles (CHAPTER 1) and numbers (1, 1.1)</b>
     are kept and the noise is removed.</li>
   <li>Scanned books too: it <b>finds the table of contents pages</b> (first 15 pages) and follows them. Pages already
-    OCR'd (Text panel 'Read Again with OCR') are <b>not read again</b>, and newly read pages <b>show in the Text panel right away</b>.</li>
+    OCR'd (Text panel 'Re-OCR') are <b>not read again</b>, and newly read pages <b>show in the Text panel right away</b>.</li>
   <li>Result: nothing is written to the PDF yet — the bookmarks go into that file in the Bookmarks panel <b>unsaved</b> (edit mode);
     check them and press <b>[Save]</b> to write them to the PDF. A bookmark <b>.txt</b> for ALPDF is created right away if you choose it.</li>
   <li>Review table: <b>Del</b> = delete selected rows, <b>[Edit Title]</b> = edit the current row's title, <b>[OK]</b> = put them in the Bookmarks panel.</li>
@@ -282,9 +282,11 @@
   <li><b>📄 Text</b> tab (View → Text): shows the text of the current page (in Continuous mode, the page in the middle of the screen).
     Styles (font · size · bold · letter spacing · line spacing for titles and body), <b>Skip tables</b>, <b>Join sentences</b>.</li>
   <li>You can fix the text line by line; selecting a line marks that spot on the page.
-    <b>Highlight</b> · <b>Show in body too</b> · <b>To bookmarks</b> (turn highlighted spots into bookmarks) · <b>Save Word ▾</b> (current page / page range / whole document).</li>
+    Third-row picture buttons (name in the tooltip): <b>Re-OCR</b> · <b>Highlight</b> · <b>To bookmarks</b> (turn highlighted spots into bookmarks) · <b>Save into PDF</b> · <b>Save Word ▾</b> (current page / page range / whole document).</li>
+  <li><b>Highlight</b> (Ctrl+Alt+H · right-click 'Highlight'): highlights the words holding the characters you selected — it shows on the page and in the Text panel together, and becomes a PDF highlight annotation when you [Save].
+    If the selection is already fully highlighted (the button looks pressed), pressing it removes the highlight. Right-click 'Remove highlight' cuts away only the selected part. Highlights added by other programs are shown but never removed.</li>
   <li><b>Read with OCR</b> (Tools tab 'OCR' · Ctrl+Alt+O · right-click · text pane): reads the text of scanned PDFs — current page / page range / whole document, language,
-    'Ignore background watermarks', 'Skip pages that already have text'. <b>Apply to PDF</b> writes the text layer into the PDF (the original is backed up).
+    'Ignore background watermarks', 'Skip pages that already have text'. <b>Save into PDF</b> writes the text layer into the PDF (the original is backed up).
     Get the OCR engine from <b>Tools → Install &amp; Setup → Install Components (recording · OCR)</b>.</li>
   <li><b>Batch OCR</b> (Tools → Batch OCR · right-click a file): reads every page of the current PDF with OCR
     and makes the bookmarks in one go. If the document has a table of contents, only its entries become bookmarks, plus one 'Contents' bookmark on its first page.
@@ -369,7 +371,8 @@
 <tr><td>Ctrl+Alt+C</td><td>Copy to clipboard (screenshots)</td></tr>
 <tr><td>Ctrl+Shift+1 – Ctrl+Shift+5 · Ctrl+`</td><td>Choose pen 1–5 · change line type (edit mode and presentation)</td></tr>
 <tr><td>Ctrl+E / Ctrl+Shift+E</td><td>Eraser thin / thick</td></tr>
-<tr><td>Ctrl+H</td><td>Hand — drag to move the view (edit mode, Esc turns it off)</td></tr>
+<tr><td>Ctrl+H</td><td>Hand — drag to move the view (view and edit mode, Esc turns it off)</td></tr>
+<tr><td>Hold Space and drag</td><td>Hand — only while held (releasing without dragging moves one screen as before)</td></tr>
 <tr><td>Ctrl+Shift+Backspace</td><td>Clear lines on the current page</td></tr>
 <tr><td>Ctrl+Z / Ctrl+Y</td><td>Undo / redo edits (everything done in edit mode)</td></tr>
 <tr><td>Ctrl+R / Ctrl+Shift+R</td><td>Record/resume / stop (during a presentation; change them in Settings)</td></tr>

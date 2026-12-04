@@ -1310,7 +1310,7 @@ msgstr ""
 msgid ""
 "편집모드에서 저장하지 않은 쪽 편집·책갈피 편집이 있습니다.\n"
 "\n"
-"먼저 저장(💾)하거나 취소한 뒤 다시 [PDF 에 반영] 을 눌러 주세요."
+"먼저 저장(💾)하거나 취소한 뒤 다시 [PDF 내부 저장] 을 눌러 주세요."
 msgstr ""
 
 #: viewer/app.py
@@ -1326,7 +1326,7 @@ msgid "고친 쪽만"
 msgstr ""
 
 #: viewer/app.py
-msgid "PDF 에 반영을 중단했습니다 — 원본은 그대로입니다."
+msgid "PDF 내부 저장을 중단했습니다 — 원본은 그대로입니다."
 msgstr ""
 
 #: viewer/app.py

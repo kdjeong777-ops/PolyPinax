@@ -1327,11 +1327,11 @@ msgstr "The text layer is being written — please try again when it finishes."
 msgid ""
 "편집모드에서 저장하지 않은 쪽 편집·책갈피 편집이 있습니다.\n"
 "\n"
-"먼저 저장(💾)하거나 취소한 뒤 다시 [PDF 에 반영] 을 눌러 주세요."
+"먼저 저장(💾)하거나 취소한 뒤 다시 [PDF 내부 저장] 을 눌러 주세요."
 msgstr ""
 "There are unsaved page or bookmark edits in edit mode.\n"
 "\n"
-"Save (💾) or discard them first, then press [Apply to PDF] again."
+"Save (💾) or discard them first, then press [Save into PDF] again."
 
 #: viewer/app.py
 msgid ""
@@ -1350,8 +1350,8 @@ msgid "고친 쪽만"
 msgstr "Corrected pages only"
 
 #: viewer/app.py
-msgid "PDF 에 반영을 중단했습니다 — 원본은 그대로입니다."
-msgstr "Stopped applying to PDF — the original is unchanged."
+msgid "PDF 내부 저장을 중단했습니다 — 원본은 그대로입니다."
+msgstr "Stopped saving into the PDF — the original is unchanged."
 
 #: viewer/app.py
 #, python-brace-format

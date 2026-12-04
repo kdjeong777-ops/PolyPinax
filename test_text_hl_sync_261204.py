@@ -201,6 +201,19 @@ try:
     # ── E 다른 프로그램의 하이라이트 ──
     i5 = row_of[5]
     chk(i5 in hlr() and i5 in pane_rows(), "E 다른 프로그램의 하이라이트 주석도 두 칸에 칠한다", str(hlr()))
+    # 261204-24(SOT §6.1 '눌림'): 눌림은 PolyPDF 획만 센다 — 토글이 남의 칠 위에서 우리 획을 얹으니 눌린 모양이면 안 된다
+    # 병렬 부하에서는 창이 늦게 활성된다 — 초점이 번역창(B)에 남은 채 고르면 그 칸 선택으로 판정된다. 활성·초점을 기다린 뒤 고른다
+    mw.activateWindow(); mw.raise_()
+    t0 = time.perf_counter()
+    while not (mw.isActiveWindow() and te.hasFocus()) and time.perf_counter() - t0 < 10.0:
+        te.setFocus(); pump(20)
+    blk = te.document().findBlockByNumber(i5)
+    c = te.textCursor(); c.setPosition(blk.position()); c.setPosition(blk.position() + blk.length() - 1, c.MoveMode.KeepAnchor)
+    te.setTextCursor(c); pump(60)
+    chk(not tp.btn_hl.isChecked(), "E 다른 프로그램 하이라이트 줄을 골라도 단추는 눌리지 않는다(누르면 칠하니까)",
+        str((tp._pick() if hasattr(tp, "_pick") else None, getattr(tp, "_hl_own", None), hlr(), [s.get("bands") for s in txt_strokes()])))
+    c = te.textCursor(); c.setPosition(blk.position() + 3); te.setTextCursor(c); pump(60)
+    chk(not tp.btn_hl.isChecked(), "E 커서만 그 줄에 있어도 눌리지 않는다")
 
     # ── D [칠 지우기] — 현재 줄(Alpha). 되돌리기는 편집 모드의 편집 기록(편집 꾸밈 SOT) — 그 안에서 ──
     mw.bookmark_tree.btn_edit.setChecked(True); pump(150)

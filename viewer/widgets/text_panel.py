@@ -202,6 +202,7 @@ class TextPanel(QWidget):
         self._loading = False
         self._hl_rows: set = set()      # 261204-6(SOT §6.1): 칠한 글자가 있는 줄 — 번역창·[책갈피로]
         self._hl_spans: dict = {}       # 261204-9: 줄 → 칠할 글자 범위 [(시작, 끝)] — 앱이 준 본문 칠(`set_hl_marks`)에서 센다
+        self._hl_own: dict = {}         # 261204-24(SOT §6.1 '눌림'): 그 가운데 PolyPDF 획 칠만 — 눌림·커서가 든 칠·지우기 켜짐
         self._hl_marks: list = []       # 앱이 준 본문 칠 자리(pt) — 눌림 표시를 셀 때
         self._hl_words: list = []       # 그 쪽 낱말 상자 — 글자 ↔ 자리(`text_hl_map`)
         self._build_ui()
@@ -890,6 +891,7 @@ class TextPanel(QWidget):
         keep_line = -1 if moved_page else self.current_line()     # 261203-3(SOT §11.6): 같은 쪽을 다시 그리면 현재 줄을 지킨다
         self._path, self._page, self._rows = str(path or ""), int(page), list(rows or [])
         self._hl_rows, self._hl_spans, self._hl_marks = set(), {}, []   # 261204-6(SOT §6.1): 줄이 바뀌었다 — 앱이 곧 다시 센다
+        self._hl_own = {}
         self.tr_pane.set_hl_rows(())
         # 260908-6(SOT §5.1.1): **줄 하나에 블록 하나**. 글 안의 줄바꿈은 공백으로 —
         #   블록 수와 `_rows` 길이가 어긋나면 그 뒤의 편집이 엉뚱한 줄에 기록된다.
@@ -1015,20 +1017,27 @@ class TextPanel(QWidget):
         """260908-3: 워커가 뽑는 동안 무엇을 하는지 알린다(응답성 SOT §4 ④)."""
         self.info.setText(msg or "")
 
-    def set_hl_marks(self, marks, words=()) -> None:
+    def set_hl_marks(self, marks, words=(), own=None) -> None:
         """261204-9(SOT §6.1): 본문 칠 자리(pt 사각형들 — 글줄 하이라이트 획 띠 + PDF 에 있던 하이라이트)와 그 쪽 낱말 상자 →
         원문 칸은 띠 안에 드는 **글자만**, 번역창은 그런 글자가 있는 **줄 전체**를 칠한다(`text_hl_map` 한 곳).
-        문서 글자 서식은 건드리지 않는다(ExtraSelection)."""
-        from viewer import text_hl_map as _hm
+        문서 글자 서식은 건드리지 않는다(ExtraSelection).
+        `own`(261204-24) = 그 가운데 PolyPDF 획 자리 — 눌림·지우기는 이것만 센다(남의 하이라이트는 지우지 않으니까).
+        None 이면 칠 전부가 PolyPDF 것."""
         self._hl_marks = [tuple(float(v) for v in m[:4]) for m in (marks or ())]
         self._hl_words = list(words or ())
+        spans = self._spans_of(self._hl_marks)
+        own_marks = None if own is None else [tuple(float(v) for v in m[:4]) for m in own]
+        self._apply_hl_spans(spans, spans if own_marks is None else self._spans_of(own_marks))
+
+    def _spans_of(self, marks) -> dict:
+        from viewer import text_hl_map as _hm
         spans = {}
-        if self._hl_marks:
+        if marks:
             for i, r in enumerate(self._rows):
-                got = _hm.spans_for_marks(r, self._hl_marks, self._hl_words)
+                got = _hm.spans_for_marks(r, marks, self._hl_words)
                 if got:
                     spans[i] = got
-        self._apply_hl_spans(spans)
+        return spans
 
     def set_hl_rows(self, rows) -> None:
         """줄 전체를 칠하는 짧은 길(261204-6 — 검사·자리를 모르는 줄). 앱은 `set_hl_marks` 를 쓴다."""
@@ -1039,10 +1048,11 @@ class TextPanel(QWidget):
                 spans[i] = [(0, len(self._rows[i].get("text") or ""))]
         self._apply_hl_spans(spans)
 
-    def _apply_hl_spans(self, spans: dict) -> None:
+    def _apply_hl_spans(self, spans: dict, own=None) -> None:
         rows = {i for i, sp in spans.items() if sp}
         changed = spans != self._hl_spans
         self._hl_spans = spans
+        self._hl_own = spans if own is None else own
         if rows != self._hl_rows:
             self._hl_rows = rows
             self.tr_pane.set_hl_rows(rows)
@@ -1311,7 +1321,7 @@ class TextPanel(QWidget):
         cur = self.edit.textCursor()
         blk = cur.block()
         i, k = blk.blockNumber(), cur.position() - blk.position()
-        for a, b in self._hl_spans.get(i, ()):
+        for a, b in self._hl_own.get(i, ()):                 # 261204-24: PolyPDF 칠만(남의 하이라이트는 지우지 않는다)
             if a <= k <= b and (a < k or k < b):
                 return (i, a, b)
         return None
@@ -1376,12 +1386,13 @@ class TextPanel(QWidget):
             probe = k - 1 if k > 0 else k            # 커서 바로 앞 글자(줄 처음이면 뒤 글자)
             if not (0 <= probe < len(t)) or t[probe].isspace():
                 return False
-            return any(a <= probe < b for a, b in self._hl_spans.get(i, ()))
+            return any(a <= probe < b for a, b in self._hl_own.get(i, ()))
+        # 261204-24(SOT §6.1 '눌림'): PolyPDF 칠만 센다 — 토글 판정(앱 `_hl_own_marks`)과 같은 기준
         if pick[0] == "rows":
-            return all(i in self._hl_rows for i in range(pick[1], pick[2] + 1))
+            return all(self._hl_own.get(i) for i in range(pick[1], pick[2] + 1))
         for i, a, b in pick[1]:
             t = self._rows[i].get("text") or ""
-            spans = self._hl_spans.get(i, ())
+            spans = self._hl_own.get(i, ())
             for k in range(a, min(b, len(t))):
                 if not t[k].isspace() and not any(s0 <= k < s1 for s0, s1 in spans):
                     return False
@@ -1402,7 +1413,7 @@ class TextPanel(QWidget):
         a.triggered.connect(lambda _=False: self.toggle_highlight())
         b = menu.addAction(tr("하이라이트 지우기"))
         b.triggered.connect(lambda _=False: self.cut_highlight())
-        b.setEnabled(bool(self._hl_spans))
+        b.setEnabled(bool(self._hl_own))
         # Qt 표준 글 칸 메뉴와 같이 막지 않고 띄운다(popup) — exec 로 막으면 메뉴가 떠 있는 동안 이벤트 루프가 이 함수에 묶인다
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         menu.popup(view.viewport().mapToGlobal(pos))

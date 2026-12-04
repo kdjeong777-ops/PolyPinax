@@ -198,11 +198,11 @@ for nm in ("ocr", "ocr_batch", "ocr_redo"):
     sp = TextSpy(px); sp.scale(2, 2); fn(sp, QColor("#1a73e8")); sp.end()
     chk(not TextSpy.texts, "F2 %s 그림에 글자를 쓰지 않는다" % nm, str(TextSpy.texts))
 for dark in (False, True):
-    want_c = QColor(IC.ACCENT["play"][dark])
+    want_c = QColor(IC.fg_color(True) if dark else IC.ACCENT["play"][False])   # 261204-41: 다크는 흰색
     im = img_of(color_icon("ocr_batch", dark, 32, dpr=1.0), 32)
     ink = [(x, y) for y in range(im.height()) for x in range(im.width()) if im.pixelColor(x, y).alpha() > 200]
     near = [1 for x, y in ink if sum(abs(a - b) for a, b in zip(im.pixelColor(x, y).getRgb()[:3], want_c.getRgb()[:3])) < 60]
-    chk(len(ink) > 40 and len(near) >= 0.8 * len(ink), "F3 일괄 OCR 그림 = ▶ 색(%s)" % ("다크" if dark else "라이트"), "%d %d" % (len(ink), len(near)))
+    chk(len(ink) > 40 and len(near) >= 0.8 * len(ink), "F3 일괄 OCR 그림 = OCR 계열 색(%s)" % ("다크" if dark else "라이트"), "%d %d" % (len(ink), len(near)))
 oi = img_of(color_icon("ocr", False, 32, dpr=1.0), 32)
 chk(oi != img_of(color_icon("ocr_batch", False, 32, dpr=1.0), 32), "F4 OCR·일괄 OCR 그림이 다르다")
 chk(mw._tab_icon_cmds.get("tools.study_and_bookmarks") == ("ocr_batch", True), "F5 도구 탭 일괄 OCR = 색 그림 ocr_batch")

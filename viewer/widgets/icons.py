@@ -1210,7 +1210,7 @@ def color_icon(name: str, dark: bool | None = None, size: int = 16, *, dpr: floa
             dark = theme.is_dark()
         except Exception:
             dark = False
-    c = QColor(ACCENT[name][bool(dark)])
+    c = QColor(fg_color(True) if dark and name in WHITE_IN_DARK else ACCENT[name][bool(dark)])
     pm = QPixmap(int(size * dpr), int(size * dpr))
     pm.setDevicePixelRatio(dpr)
     pm.fill(Qt.GlobalColor.transparent)
@@ -1458,6 +1458,10 @@ def _save_as(p, c, dark=False):
 _COLOR_DRAW["save_as"] = _save_as
 ACCENT["save_as"] = ACCENT["save"]
 _COLOR_NEEDS_DARK.add("save_as")
+
+# 261204-41(디자인 SOT §4.5, 사용자 지시·결정 '사진1·사진2 에 있는 버튼만'): 다크 테마에서 ACCENT 대신 아이콘 전경(흰색)으로 칠하는 색 그림 —
+#   텍스트 창 그림 단추 계열과 mp3 음표. 하이라이트·캡처 카메라·읽기 ▶·빨강·파일 탭 그림은 넣지 않는다.
+WHITE_IN_DARK = frozenset({"ocr", "ocr_redo", "ocr_batch", "bm_add", "pdf_in", "translate", "docx_add", "mp3"})
 
 
 # 사진 보기 SOT 4.1(사용자 결정 '시안 C, 위 안테나 뺌'): 리본 맨 왼쪽 PDF ↔ 사진 모드 토글 — 브라운관 TV 화면 안에 문서·사진 두 장,

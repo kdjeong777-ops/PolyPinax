@@ -52,7 +52,7 @@ chk(b.text() == "" and "단어장" in b.toolTip(), "B2 만들고 난 뒤에도 �
 for dark in (False, True):
     pm = icons.color_icon("ocr", dark=dark, size=16).pixmap(32, 32)
     img = pm.toImage()
-    want_c = QColor(icons.ACCENT["play"][dark])
+    want_c = QColor(icons.fg_color(True) if dark else icons.ACCENT["play"][False])   # 261204-41: 다크는 흰색(디자인 SOT §4.5 WHITE_IN_DARK)
     n_ink = n_near = 0
     for y in range(img.height()):
         for x in range(img.width()):

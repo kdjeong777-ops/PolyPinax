@@ -8,13 +8,14 @@
 - `run_queue(mw, do_one, *, title, files=None, root=None, …)` — 실행은 `mw._run_merge_job` 하나(진행 창·[취소]·겹침 거절).
   `do_one(path, progress, cancelled) -> (상태, 까닭, 결과)`, 상태는 "ok"·"skip"·"fail".
 - `keep_awake()` — with 문맥 관리자, 처리 동안 시스템 절전만 막는다(예외·중단에도 풀린다).
-- `pending(mw, key)`·`clear(mw, key)` — 중단 때 남긴 목록(`settings.json` 의 `folder_batch`).
+- `pending(mw, key)`·`clear(mw, key)` — 중단 때 남긴 목록(설정 폴더의 `folder_batch.json`, 261204-2 — 옛 `settings.json` 키는 옮긴다).
 - `idle_only`(쉴 때 실행, 261202-4) — 파일마다 시작 전에 마지막 입력 뒤 `IDLE_START_MIN` 분을 기다린다(응답성 SOT §4.10).
 """
 from __future__ import annotations
 
 import contextlib
 import os
+from collections import deque
 import sys
 import time
 from pathlib import Path
@@ -22,7 +23,9 @@ from pathlib import Path
 from viewer.i18n import tr
 
 OK, SKIP, FAIL = "ok", "skip", "fail"
-STATE_SAVE_S = 20.0          # 남은 목록을 설정에 쓰는 간격의 하한(§4.8 — 파일마다 쓰지 않는다)
+STATE_SAVE_S = 20.0          # 남은 목록을 쓰는 간격의 하한(§4.8 — 파일마다 쓰지 않는다)
+STATE_FILE = "folder_batch.json"   # 남은 목록 — 설정 폴더에 따로(261204-2, settings.json 에 두면 설정 저장마다 함께 직렬화)
+STATE_KEEP_DAYS = 30         # 이만큼 지난 남은 목록은 읽을 때 버린다(`"at"`)
 SUMMARY_LIST = 10            # 끝 글에 적는 실패 줄 수
 IDLE_START_MIN = 5           # 쉴 때 실행(§4.10 `idle_only`, 261202-4) — 마지막 입력 뒤 이만큼(분) 지나면 다음 파일을 시작
 IDLE_POLL_S = 5.0            # 기다리는 동안 입력 시각을 묻는 간격(배경 스레드 — 메인을 깨우지 않는다)
@@ -107,35 +110,77 @@ def keep_awake():
 
 # ── 남은 목록 ─────────────────────────────────────────────────────────
 
-def _store(mw) -> dict:
+_cache = {"path": "", "data": None}     # 읽은 남은 목록(파일 하나 — 일괄 중 20초마다 다시 읽지 않게)
+
+
+def _state_path() -> Path:
+    from viewer.settings_store import settings_dir
+    return settings_dir() / STATE_FILE
+
+
+def _store(mw, reload: bool = False) -> dict:
+    """설정 폴더의 `folder_batch.json`(261204-2). 옛 `settings.json` 의 `folder_batch` 키가 남아 있으면 옮기고 지운다."""
+    import json
+    from viewer import bg_write
+    p = _state_path()
+    if reload or _cache["data"] is None or _cache["path"] != str(p):
+        data = {}
+        try:
+            if bg_write.exists(p):
+                d = json.loads(bg_write.read_text(p))        # 맡겨 둔 쓰기가 있으면 그 글
+                if isinstance(d, dict):
+                    data = d
+        except Exception:
+            data = {}
+        _cache.update(path=str(p), data=data)
+    st = _cache["data"]
     prefs = getattr(mw, "_prefs", None)
-    if not isinstance(prefs, dict):
-        return {}
-    st = prefs.get("folder_batch")
-    if not isinstance(st, dict):
-        st = prefs["folder_batch"] = {}
+    old = prefs.pop("folder_batch", None) if isinstance(prefs, dict) else None
+    if isinstance(old, dict) and old:
+        for k, v in old.items():
+            st.setdefault(k, v)
+        _write(st)
+        fn = getattr(mw, "_save_settings_now", None)
+        if fn is not None:
+            try:
+                fn()                                         # 옛 키를 뺀 설정
+            except Exception:
+                pass
     return st
 
 
-def _save(mw) -> None:
-    fn = getattr(mw, "_save_settings_now", None)
-    if fn is not None:
-        try:
-            fn()
-        except Exception:
-            pass
+def _write(st: dict) -> None:
+    import json
+    from viewer import bg_write
+    try:
+        bg_write.submit(_state_path(), json.dumps(st, ensure_ascii=False))   # 쓰기는 배경 줄(응답성 SOT §4.8)
+    except Exception:
+        pass
 
 
 def pending(mw, key: str):
-    """중단 때 남긴 `{"root", "files", "at"}` — 없으면 None. 이어서 할지는 기능이 묻는다."""
-    v = _store(mw).get(key) if key else None
-    return v if isinstance(v, dict) and v.get("files") else None
+    """중단 때 남긴 `{"root", "files", "at"}` — 없거나 `STATE_KEEP_DAYS` 지났으면 None. 이어서 할지는 기능이 묻는다."""
+    if not key:
+        return None
+    st = _store(mw, reload=True)
+    v = st.get(key)
+    if not (isinstance(v, dict) and v.get("files")):
+        return None
+    try:
+        at = float(v.get("at") or 0)
+    except (TypeError, ValueError):
+        at = 0.0
+    if time.time() - at > STATE_KEEP_DAYS * 86400:
+        st.pop(key, None)
+        _write(st)
+        return None
+    return v
 
 
 def clear(mw, key: str) -> None:
     st = _store(mw)
     if key and st.pop(key, None) is not None:
-        _save(mw)
+        _write(st)
 
 
 def _put(mw, key, root, files) -> None:
@@ -144,7 +189,7 @@ def _put(mw, key, root, files) -> None:
         st[key] = {"root": str(root or ""), "files": list(files), "at": int(time.time())}
     else:
         st.pop(key, None)
-    _save(mw)
+    _write(st)
 
 
 # ── 실행 ──────────────────────────────────────────────────────────────
@@ -157,7 +202,9 @@ def run_queue(mw, do_one, *, title: str, files=None, root=None, exts=(".pdf",), 
       False 가 오면 [취소] — `do_one` 은 `twoup.MergeCancelled` 를 내거나 곧 돌아온다. `cancelled()` 로도 물을 수 있다.
     - `do_one` 의 예외는 그 파일만 "fail". `MergeCancelled` 는 일괄을 멈춘다(하던 파일은 남은 쪽에).
     - `on_file_done(path, 상태, 까닭, 결과)` — 파일 하나 끝날 때마다 **메인에서**. 예외를 내면 그 파일을 "skip"(까닭 = 예외 글).
-    - `state_key` — 남은 목록을 `settings.json` 의 `folder_batch[state_key]` 에(시작·간격마다·멈출 때), 다 끝나면 지운다.
+      겹치지 않는다(콜백 안의 저장이 중첩 루프를 돌려도 다음 파일은 대기열에서 기다린다), 콜백을 주면 끝 목록의 결과는 None(261204-2).
+    - `files` — 그 사이 없어진 파일은 작업 스레드에서 뺀다(이어 하기 목록).
+    - `state_key` — 남은 목록을 설정 폴더 `folder_batch.json` 의 `[state_key]` 에(시작·간격마다·멈출 때), 다 끝나면 지운다.
     - `idle_only` — 쉴 때 실행(§4.10, 261202-4): 파일마다 시작 전에 마지막 입력 뒤 `IDLE_START_MIN` 분이 지날 때까지 기다린다.
       하던 파일은 입력이 와도 끝낸다.
 
@@ -185,17 +232,32 @@ def run_queue(mw, do_one, *, title: str, files=None, root=None, exts=(".pdf",), 
             _put(mw, state_key, root, fs)
             st["saved_at"] = time.monotonic()
 
-    def _on_done(item):                          # 메인 — 파일 하나 끝
+    queue = deque()                              # 261204-2(§4.10): 끝 신호 — 콜백(저장)이 겹치지 않게 차례로
+    placing = {"v": False}
+
+    def _place(item):
         i, path, status, why, result = item
         if on_file_done is not None:
             try:
                 on_file_done(path, status, why, result)
             except Exception as e:               # noqa: BLE001 — 그 파일만 건너뜀으로(OCR 세션 바람 ①)
                 status, why = SKIP, str(e) or type(e).__name__
+            result = None                        # 콜백이 썼다 — 끝 목록에 쪽 서명·통계를 끝까지 쥐지 않는다
         done.append((path, status, why, result))
         if state_key and time.monotonic() - st["saved_at"] >= STATE_SAVE_S:
             _put(mw, state_key, root, _remaining(i + 1))
             st["saved_at"] = time.monotonic()
+
+    def _on_done(item):                          # 메인 — 파일 하나 끝
+        queue.append(item)
+        if placing["v"]:                         # 앞 파일의 저장(중첩 이벤트 루프) 안 — 그 저장이 끝나면 꺼낸다
+            return
+        placing["v"] = True
+        try:
+            while queue:
+                _place(queue.popleft())
+        finally:
+            placing["v"] = False
 
     relay.fileDone.connect(_on_done)
     relay.listed.connect(_on_listed)
@@ -227,6 +289,8 @@ def run_queue(mw, do_one, *, title: str, files=None, root=None, exts=(".pdf",), 
                 st["files"] = find_files(root, exts=exts, subfolders=subfolders, cancelled=_cancelled)
                 if st["stop"]:
                     raise MergeCancelled()
+            else:                                # 이어 하기 목록 — 그 사이 없어진 파일은 여기서(배경) 뺀다(261204-2)
+                st["files"] = [f for f in st["files"] if os.path.isfile(f)]
             fs = st["files"]
             relay.listed.emit(list(fs))
             n = len(fs)

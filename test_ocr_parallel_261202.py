@@ -6,6 +6,7 @@
   B  수식 켬이면 한 쪽씩(수식 자식 프로세스가 하나)
   C  언어가 바뀌면(`LangPicker` — 영문 쪽이 잇달면 `eng`) 미리 읽은 옛 언어 결과는 버리고 새 언어로 다시 읽는다
   D  곁 스레드가 연 문서는 모두 닫힌다(저장 전에 원본 파일을 놓아야 한다)
+  F  (261204-3) 곁 스레드는 문서를 스레드마다 한 번만 연다 — 쪽마다 열면 xref 손상 PDF 는 쪽마다 복구(수정 전 코드로 실패, 6번)
 `build_page` 는 기다리기만 하는 가짜, 파일은 `test_fixtures.scanned_pdf()` 사본, study.db 는 임시 폴더.
 **수정 전 코드로 A 실패**(겹침 1).
 """
@@ -56,7 +57,7 @@ def fake_build(doc, pno, lang="kor+eng", **kw):
     return {"text": text, "dpi": 300, "engine": "tesseract", "source": "ocr", "conf": 0.9, "words": []}
 
 
-opened = {"n": 0}
+opened = {"n": 0, "ahead": 0}
 real_open = fitz.open
 
 
@@ -64,6 +65,8 @@ def counting_open(*a, **k):
     doc = real_open(*a, **k)
     if a and str(a[0]) == str(SRC):
         opened["n"] += 1
+        if threading.current_thread().name.startswith("ocr-ahead"):
+            opened["ahead"] += 1
         oc = doc.close
 
         def close():
@@ -117,11 +120,14 @@ ocr.available_langs = lambda: ["kor", "eng"]
 fitz.open = counting_open
 try:
     # A
+    opened["ahead"] = 0
     r, saved, dt = run()
     chk(state["max"] == 2, "A 쪽 둘을 동시에 읽는다", "겹침 %d" % state["max"])
     chk(saved == [0, 1, 2, 3, 4, 5], "A 저장은 쪽 차례 그대로", str(saved))
     chk(len(state["calls"]) == 6, "A 쪽마다 한 번만 읽는다", str(state["calls"]))
     print("   6쪽 %.2f초 (한 쪽씩이면 약 1.5초)" % dt)
+    # F
+    chk(1 <= opened["ahead"] <= 2, "F 곁 스레드는 문서를 스레드마다 한 번만 연다", "곁 열기 %d번" % opened["ahead"])
     # D
     chk(opened["n"] <= 0, "D 곁 스레드가 연 문서는 닫혔다", str(opened["n"]))
     # B

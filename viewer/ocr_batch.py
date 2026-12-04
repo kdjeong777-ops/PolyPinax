@@ -71,8 +71,8 @@ def run_file(path, *, lang: str, drop_watermark: bool, tick, cancelled, db_path=
         kw = dict(dpi=OCR_DPI, force_ocr=True, drop_watermark_bg=bool(drop_watermark),
                   math=bool(math))               # 261202-4(단어학습 SOT §14.26): 수식도 찾기 — 기본 끔
         # 261202-4(단어학습 SOT §14.B `OCR_PARALLEL`): 곁 스레드 둘이 이 쪽과 다음 쪽을 함께 읽고, 이 스레드는
-        # 차례대로 받아 저장한다 — Tesseract 는 코어 하나만 쓰므로 둘이면 거의 두 배. 곁 스레드는 문서를 쪽마다
-        # 따로 열고 닫는다(PyMuPDF 문서는 스레드끼리 나누지 않는다).
+        # 차례대로 받아 저장한다 — Tesseract 는 코어 하나만 쓰므로 둘이면 거의 두 배. 곁 스레드는 문서를 스레드마다
+        # 따로 연다(PyMuPDF 문서는 스레드끼리 나누지 않는다).
         # 언어 고르기(`LangPicker`)는 이 스레드에서 차례대로 — 언어가 바뀌었으면 미리 읽은 것을 버리고 다시 읽는다.
         # 수식 켬은 수식 자식 프로세스가 하나라 한 쪽씩. 수는 `batch_parallel()`(논리 코어 넷에 하나, 많아야 둘),
         # Tesseract 는 '보통 아래' 우선순위(`low_priority`) — 사용자 지시 '메모리와 CPU 의 점유를 너무 높지 않게'.
@@ -82,16 +82,25 @@ def run_file(path, *, lang: str, drop_watermark: bool, tick, cancelled, db_path=
             from concurrent.futures import ThreadPoolExecutor
             ahead = ThreadPoolExecutor(max_workers=npar, thread_name_prefix="ocr-ahead")
         futs = {}
+        # 261204-3(§14.B): 곁 스레드는 문서를 **스레드마다 한 번** 열어 둔다 — 쪽마다 열면 xref 가 손상된 큰 PDF 는 쪽마다 복구한다
+        import threading
+        tl = threading.local()
+        opened = []                              # (곁 스레드가 연 문서) — 파일이 끝나면 여기서 닫는다
+        opened_lock = threading.Lock()
 
         def _ahead(p, lang):
             with study_ocr.low_priority():
-                d = fitz.open(path)
-                try:
-                    return (lang, study_ocr.build_page(d, p, lang=lang, **kw))
-                finally:
-                    d.close()
+                d = getattr(tl, "doc", None)
+                if d is None:
+                    d = tl.doc = fitz.open(path)
+                    with opened_lock:
+                        opened.append(d)
+                return (lang, study_ocr.build_page(d, p, lang=lang, **kw))
+        from viewer import math_ocr
         prio = study_ocr.low_priority()
         prio.__enter__()
+        mcancel = math_ocr.cancel_check(cancelled)   # 수식 자식을 기다리는 동안에도 [중단] 을 묻는다(§14.26, 261204-3)
+        mcancel.__enter__()
         try:
             for i, pg in enumerate(todo):
                 if cancelled():
@@ -113,11 +122,17 @@ def run_file(path, *, lang: str, drop_watermark: bool, tick, cancelled, db_path=
                                 conf=r["conf"], words=r.get("words") or [], lang=r.get("lang") or want)   # 쪽마다 바로 — 중지해도 남는다
                 res["ocr"] += 1
         finally:
+            mcancel.__exit__(None, None, None)
             prio.__exit__(None, None, None)
             if ahead is not None:
                 for f in futs.values():
                     f.cancel()
-                ahead.shutdown(wait=True)        # 하던 쪽은 끝내고 문서를 닫는다 — 저장 전에 파일을 놓아야 한다
+                ahead.shutdown(wait=True)        # 하던 쪽은 끝낸다 — 저장 전에 파일을 놓아야 한다
+            for d in opened:                     # 곁 스레드가 연 문서(스레드는 이미 끝났다)
+                try:
+                    d.close()
+                except Exception:
+                    pass
         doc.close()
         doc = None
 

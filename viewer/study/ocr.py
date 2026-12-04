@@ -1577,27 +1577,7 @@ def find_regions(img, words) -> tuple:
     d[:-1] |= g[1:]
     d[:, 1:] |= g[:, :-1]
     d[:, :-1] |= g[:, 1:]
-    lab = np.zeros(d.shape, dtype=np.int32)
-    comps = []
-    ys, xs = np.nonzero(d)
-    for sy, sx in zip(ys.tolist(), xs.tolist()):
-        if lab[sy, sx]:
-            continue
-        n = len(comps) + 1
-        stack = [(sy, sx)]
-        lab[sy, sx] = n
-        minx = maxx = sx
-        miny = maxy = sy
-        while stack:
-            y, x = stack.pop()
-            minx, maxx, miny, maxy = min(minx, x), max(maxx, x), min(miny, y), max(maxy, y)
-            for yy in (y - 1, y, y + 1):
-                if 0 <= yy < gh:
-                    for xx in (x - 1, x, x + 1):
-                        if 0 <= xx < gw and d[yy, xx] and not lab[yy, xx]:
-                            lab[yy, xx] = n
-                            stack.append((yy, xx))
-        comps.append((minx, miny, maxx + 1, maxy + 1))
+    comps = _components(d)
     figs, tabs = [], []
     for x0, y0, x1, y1 in comps:
         bw, bh = x1 - x0, y1 - y0
@@ -1615,6 +1595,50 @@ def find_regions(img, words) -> tuple:
         elif txt < REGION_FIG_TEXT:
             figs.append(box)
     return _merge_boxes(figs), _merge_boxes(tabs)
+
+
+def _components(d) -> list:
+    """8방향으로 이어진 참 칸 덩어리의 상자 `(x0, y0, x1, y1)`(끝 제외) — 덩어리의 첫 칸(행 우선) 차례.
+
+    261204-3(§14.27): 칸마다 파이썬으로 번지던 채우기는 사진이 쪽을 덮으면 1.2초(A4 300dpi) — 줄마다 이어진 구간을
+    numpy 로 뽑고 윗줄 구간과 맞닿은 것만 합친다(구간 수만큼만 파이썬)."""
+    import numpy as np
+    gh, gw = d.shape
+    pad = np.zeros((gh, gw + 2), dtype=np.int8)
+    pad[:, 1:-1] = d
+    df = np.diff(pad, axis=1)
+    ry, rx0 = np.nonzero(df == 1)                   # 구간 시작(행 우선 차례)
+    _ry, rx1 = np.nonzero(df == -1)                 # 구간 끝(제외)
+    nr = len(ry)
+    if not nr:
+        return []
+    par = list(range(nr))
+
+    def find(i):
+        while par[i] != i:
+            par[i] = par[par[i]]
+            i = par[i]
+        return i
+    row = np.searchsorted(ry, np.arange(gh + 1)).tolist()
+    x0s, x1s = rx0.tolist(), rx1.tolist()
+    for y in range(1, gh):
+        i, ie, j, je = row[y - 1], row[y], row[y], row[y + 1]
+        while i < ie and j < je:
+            if x0s[j] <= x1s[i] and x0s[i] <= x1s[j]:   # 겹치거나 대각선으로 맞닿음
+                a, b = find(i), find(j)
+                if a != b:
+                    par[max(a, b)] = min(a, b)          # 뿌리 = 덩어리의 첫 구간
+            if x1s[i] < x1s[j]:
+                i += 1
+            else:
+                j += 1
+    root = np.fromiter((find(k) for k in range(nr)), dtype=np.int64, count=nr)
+    uniq, inv = np.unique(root, return_inverse=True)  # 뿌리 차례 = 첫 구간 차례
+    m = len(uniq)
+    bx0 = np.full(m, gw); by0 = np.full(m, gh); bx1 = np.zeros(m, dtype=np.int64); by1 = np.zeros(m, dtype=np.int64)
+    np.minimum.at(bx0, inv, rx0); np.minimum.at(by0, inv, ry)
+    np.maximum.at(bx1, inv, rx1); np.maximum.at(by1, inv, ry + 1)
+    return list(zip(bx0.tolist(), by0.tolist(), bx1.tolist(), by1.tolist()))
 
 
 def _merge_boxes(boxes) -> list:

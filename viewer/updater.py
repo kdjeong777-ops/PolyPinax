@@ -481,13 +481,14 @@ function Get-PolyPdfProcs {
 }
 
 function Get-KiwiHelperIds {
-    # 261009-16(응답성 SOT §4 ③): 한국어 띄어쓰기 도우미(`PolyPDF.exe --kiwi-space-server`, 창 없음).
+    # 261009-16(응답성 SOT §4 ③): 한국어 띄어쓰기 도우미(`PolyPDF.exe --kiwi-space-server`, 창 없음) — 261204-3 부터 다른 `--*-server` 자식도.
     #   제 부모 창이 끝나면 스스로 끝난다 — **창으로 세지 않고**, 기다리기는 함께 한다(도우미도 `_internal` 을 잠근다).
     $ids = @()
     try {
         # 261114-8(마스터 §1.1): 실행 파일 이름은 이사 판부터 PolyPinax.exe — 새·옛 이름 모두
         foreach ($c in (Get-CimInstance Win32_Process -Filter "Name='PolyPinax.exe' OR Name='PolyPDF.exe'" -ErrorAction SilentlyContinue)) {
-            if ([string]$c.CommandLine -like '*--kiwi-space-server*') { $ids += [int]$c.ProcessId }
+            # 261204-3(U2): 창 없는 자식 모두 — 띄어쓰기·색인·변환·수식(--<이름>-server). 종전에는 띄어쓰기만 빼 나머지를 '다른 창' 으로 셌다
+            if ([string]$c.CommandLine -match '\s--[a-z-]+-server(\s|$)') { $ids += [int]$c.ProcessId }
         }
     } catch {}
     return @($ids)

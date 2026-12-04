@@ -57,7 +57,7 @@ class OcrBatchMixin:
         files = None
         old = folder_batch.pending(self, FOLDER_STATE_KEY)
         if old and os.path.normcase(str(old.get("root") or "")) == os.path.normcase(root):
-            left = [f for f in old["files"] if os.path.exists(f)]
+            left = list(old["files"])                     # 없어진 파일은 run_queue 가 배경에서 뺀다(응답성 SOT §4.10, 261204-2)
             if left and QMessageBox.question(
                     self, tr("OCR 글자층 넣기"),
                     tr("지난번에 멈춘 이 폴더 작업이 남아 있습니다 — 남은 {n}개부터 이어서 할까요?\n"
@@ -121,21 +121,25 @@ class OcrBatchMixin:
         from viewer.progress_text import file_head
 
         def _job(progress):
+            from PyQt6.QtCore import QThread
             stop = {"v": False}
+            _me = QThread.currentThread()               # 작업 스레드(_MergeThread) — [중단] 을 신호 없이 묻는다(수식 자식 기다림 중 0.5초마다)
+
+            def _asked_stop():
+                return bool(getattr(_me, "_cancel", False))
             for i, src in enumerate(files):
                 head = file_head(i, len(files), Path(src).name)   # 261026-2(디자인 SOT §2.7): 1000칸 척도는 막대에만
 
                 def tick(done, total, label, _i=i, _head=head):
                     total = max(1, int(total))
-                    try:
-                        progress(_i * 1000 + int(1000 * done / total), len(files) * 1000,
-                                 f"{_head}\n{label}" if label else _head)
-                    except MergeCancelled:
+                    # 261204-3(텍스트 창 SOT §5.5 '중단'): [중단] 이면 progress 가 False 를 돌려준다 — 종전에는 버려 끝까지 돌았다
+                    if progress(_i * 1000 + int(1000 * done / total), len(files) * 1000,
+                                f"{_head}\n{label}" if label else _head) is False:
                         stop["v"] = True
-                        raise
+                        raise MergeCancelled()
                 try:
                     results.append((src, ocr_batch.run_file(src, lang=opts["lang"], drop_watermark=opts["watermark"],
-                                                            tick=tick, cancelled=lambda: stop["v"],
+                                                            tick=tick, cancelled=lambda: stop["v"] or _asked_stop(),
                                                             math=bool(opts.get("math")))))
                 except (MergeCancelled, ocr_batch.Stopped):
                     raise MergeCancelled()

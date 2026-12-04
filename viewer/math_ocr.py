@@ -31,10 +31,11 @@ MFD_DUP = 0.5
 MFR_SIZE = 384
 MFR_MAX_TOKENS = 256
 MFR_PAD = 2
-MATH_THREADS = 4
+MATH_THREADS = 4               # 자식의 onnxruntime 스레드 상한 — 실제 수는 `math_threads()`(논리 코어 넷에 하나, 261204-3)
 IDLE_S = 60.0
 READY_WAIT_S = 60.0             # 자식이 모델을 싣기까지(설치본 찬 시작 + 백신 검사 여유)
 CALL_TIMEOUT_S = 180.0          # 쪽 하나(수식 많은 쪽 수십 초)
+CANCEL_POLL_S = 0.5             # 쪽을 기다리는 동안 취소를 묻는 간격(261204-3)
 ENABLED = True                  # 검사가 끈다
 
 # ── 모델 묶음(릴리스 SOT §14.5 U16 '수식 OCR 모델') — make_math_bundle.py 가 알린 값 ──
@@ -72,13 +73,44 @@ def available() -> bool:
     return bool(ENABLED) and models_ready() and engine_importable()
 
 
+def math_threads() -> int:
+    """자식의 onnxruntime 스레드 수 — `MATH_THREADS` 를 넘지 않고, 논리 코어 넷에 하나(일괄 OCR 의 `batch_parallel()` 과 같은
+    'CPU 약 4분의 1', 단어학습 SOT §14.B, 261204-3)."""
+    return max(1, min(MATH_THREADS, (os.cpu_count() or 1) // 4))
+
+
+_tl = threading.local()
+
+
+class cancel_check:
+    """`with cancel_check(cancelled):` — 이 스레드의 `read` 가 쪽을 기다리는 동안 `CANCEL_POLL_S` 마다 `cancelled()` 를 묻는다.
+    참이면 자식을 끝내고 None(부르는 쪽은 다음 쪽 앞에서 멈춘다). 부르는 쪽 인자를 늘리지 않으려고 스레드에 건다(261204-3)."""
+
+    def __init__(self, fn):
+        self.fn = fn
+        self.prev = None
+
+    def __enter__(self):
+        self.prev = getattr(_tl, "cancelled", None)
+        _tl.cancelled = self.fn
+        return self
+
+    def __exit__(self, *exc):
+        _tl.cancelled = self.prev
+        return False
+
+
+class _Cancelled(Exception):
+    pass
+
+
 # ════════════════════════════════════ 자식(엔진) ════════════════════════════════════
 class _Engine:
     def __init__(self, d: Path):
         import json
         import onnxruntime as ort
         so = ort.SessionOptions()
-        so.intra_op_num_threads = MATH_THREADS
+        so.intra_op_num_threads = math_threads()
         prov = ["CPUExecutionProvider"]
         self.mfd = ort.InferenceSession(str(d / "mfd" / "mfd-v20240618.onnx"), so, providers=prov)
         self.enc = ort.InferenceSession(str(d / "mfr" / "encoder_model.onnx"), so, providers=prov)
@@ -336,8 +368,13 @@ def read(img):
             img.save(buf, "PNG")
             _state["last"] = time.monotonic()
             conn.send(("page", buf.getvalue()))
-            if not conn.poll(CALL_TIMEOUT_S):
-                raise TimeoutError("math-ocr")
+            ask = getattr(_tl, "cancelled", None)
+            end = time.monotonic() + CALL_TIMEOUT_S
+            while not conn.poll(CANCEL_POLL_S):      # 261204-3: 짧게 끊어 기다리며 [중단] 을 묻는다(종전 180초 통째)
+                if ask is not None and ask():
+                    raise _Cancelled()
+                if time.monotonic() >= end:
+                    raise TimeoutError("math-ocr")
             kind, data = conn.recv()
             _state["last"] = time.monotonic()
         except Exception:

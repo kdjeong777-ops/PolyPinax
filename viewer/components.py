@@ -564,6 +564,10 @@ def _place_math(archive: Path, base: Path, progress=None) -> tuple[bool, str]:
             shutil.rmtree(tmp, ignore_errors=True)
             return False, bad
         if base.exists():
+            try:
+                math_ocr.close()                       # 261204-3(단어학습 SOT §14.26): 살아 있는 자식이 옛 모델 폴더를 쥐지 않게
+            except Exception:
+                pass
             base.rename(old)
         tmp.rename(base)
         shutil.rmtree(old, ignore_errors=True)

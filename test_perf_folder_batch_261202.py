@@ -9,6 +9,11 @@
   C  중단 — [취소] 면 멈추고, '하던 파일' 이 남은 목록 맨 앞, 설정(`folder_batch[key]`)에 남기고 저장, 끝까지 하면 지움
   D  keep_awake — 들어가면 절전 막기·나가면(예외에도) 풀기, run_queue 는 중단에도 풀기
   E  summary 글 — 성공·건너뜀·실패 수·실패 목록
+  F  (261204-2) on_file_done 은 겹치지 않는다 — 콜백 안 중첩 이벤트 루프(저장 `_file_op_bg` 꼴) 사이에 다음 파일이 끝나도 차례로
+  G  (261204-2) 콜백을 주면 끝 목록에 결과를 쥐지 않는다(None)
+  H  (261204-2) 이어 하기 목록(`files`)의 없어진 파일은 작업 스레드에서 뺀다 — 메인에서 파일마다 묻지 않는다
+  I  (261204-2) 남은 목록은 설정 폴더 `folder_batch.json`(settings.json 이 아니다), 옛 키는 옮기고 지운다, `STATE_KEEP_DAYS` 지난 목록은 버린다
+**F~I 는 수정 전 코드로 실패**(겹침 2·결과 쥠·없는 파일 처리·설정 키).
 **수정 전 코드로 실패**(모듈이 없다).
 """
 import os, shutil, sys, tempfile, threading
@@ -113,8 +118,7 @@ try:
     chk(st.get("a.pdf", ("",))[0] == fb.OK and st.get("B.PDF", ("",))[0] == fb.OK and len(res["done"]) == 4,
         "B 실패 뒤에도 계속 — 모든 파일", str(st))
     chk(not res["cancelled"] and res["remaining"] == [], "B 끝까지 — 남은 것 없음", str(res["remaining"]))
-    chk("t1" not in mw._prefs.get("folder_batch", {}) and mw.saves >= 1, "B 끝까지 하면 남은 목록을 지운다(설정 저장)",
-        str(mw._prefs.get("folder_batch")))
+    chk(fb.pending(mw, "t1") is None, "B 끝까지 하면 남은 목록을 지운다", str(fb.pending(mw, "t1")))
 
     # ── C. 중단 ──
     files = [tree[k] for k in ("a", "B", "c", "d")]
@@ -134,11 +138,79 @@ try:
     res2 = fb.run_queue(mw, do_cancel, title="T", files=files, state_key="t2")
     chk(res2["cancelled"] and calls == ["a.pdf", "B.PDF"], "C [취소] 면 멈춘다(다음 파일을 하지 않음)", str(calls))
     chk(norm(res2["remaining"]) == norm(files[1:]), "C 하던 파일이 남은 목록 맨 앞", str(res2["remaining"]))
-    kept = (mw._prefs.get("folder_batch") or {}).get("t2") or {}
-    chk(norm(kept.get("files") or []) == norm(files[1:]) and mw.saves > saves0, "C 남은 목록을 설정에 남기고 저장", str(kept))
+    kept = fb.pending(mw, "t2") or {}
+    chk(norm(kept.get("files") or []) == norm(files[1:]), "C 남은 목록을 남긴다", str(kept))
     chk(fb.pending(mw, "t2") is not None and fb.pending(mw, "없음") is None, "C pending 으로 읽는다")
     fb.clear(mw, "t2")
     chk(fb.pending(mw, "t2") is None, "C clear 로 지운다")
+
+    # ── F·G. (261204-2) 콜백은 겹치지 않고, 결과를 쥐지 않는다 ──
+    from PyQt6.QtCore import QEventLoop, QTimer
+    depth = {"now": 0, "max": 0, "order": []}
+
+    def on_nested(path, status, why, result):
+        depth["now"] += 1
+        depth["max"] = max(depth["max"], depth["now"])
+        depth["order"].append(Path(path).name)
+        lp = QEventLoop()
+        QTimer.singleShot(300, lp.quit)                 # 저장(_file_op_bg)의 중첩 루프와 같은 꼴
+        lp.exec()
+        depth["now"] -= 1
+
+    def do_fast(path, progress, cancelled):
+        return fb.OK, None, {"sigs": "x" * 1000}
+    res3 = fb.run_queue(mw, do_fast, title="T", files=files, on_file_done=on_nested)
+    chk(depth["max"] == 1 and depth["order"] == [Path(f).name for f in files],
+        "F 콜백은 겹치지 않는다 — 앞 파일의 저장 안에서 다음 파일을 놓지 않고 차례로", str(depth))
+    chk(len(res3["done"]) == 4 and all(r is None for _p, _s, _w, r in res3["done"]),
+        "G 콜백을 주면 끝 목록에 결과를 쥐지 않는다", str([r is None for _p, _s, _w, r in res3["done"]]))
+
+    # ── H. 없어진 파일 ──
+    called = []
+
+    def do_rec(path, progress, cancelled):
+        called.append((Path(path).name, threading.current_thread() is main_th))
+        return fb.OK, None, None
+    real_isfile = os.path.isfile
+    isfile_main = []
+
+    def spy_isfile(x):
+        isfile_main.append(threading.current_thread() is main_th)
+        return real_isfile(x)
+    os.path.isfile = spy_isfile
+    try:
+        res4 = fb.run_queue(mw, do_rec, title="T", files=[tree["a"], str(ROOT / "gone.pdf")])
+    finally:
+        os.path.isfile = real_isfile
+    chk([n for n, _m in called] == ["a.pdf"] and len(res4["done"]) == 1,
+        "H 이어 하기 목록의 없어진 파일은 뺀다", str(called))
+    chk(isfile_main and not any(isfile_main), "H 그 확인은 작업 스레드에서", str(isfile_main))
+
+    # ── I. 남은 목록 파일 ──
+    import json as _json
+    import time as _time
+    from viewer import bg_write
+    try:
+        fb._put(mw, "t5", ROOT, [tree["a"]])
+        bg_write.flush()
+        sp = fb._state_path()
+        disk = _json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else {}
+        chk("t5" in disk and "folder_batch" not in mw._prefs and sp.name == "folder_batch.json",
+            "I 남은 목록은 설정 폴더 folder_batch.json 에(settings.json 이 아니다)", str((list(disk), list(mw._prefs))))
+        mw._prefs["folder_batch"] = {"old": {"root": "r", "files": ["x.pdf"], "at": int(_time.time())}}
+        s0 = mw.saves
+        v = fb.pending(mw, "old") or {}
+        chk(v.get("files") == ["x.pdf"] and "folder_batch" not in mw._prefs and mw.saves > s0,
+            "I 옛 settings.json 의 folder_batch 키는 옮기고 지운다", str((v, list(mw._prefs))))
+        fb.clear(mw, "old")
+        fb._put(mw, "t6", ROOT, [tree["a"]])
+        st6 = fb._store(mw)
+        st6["t6"]["at"] = int(_time.time()) - (fb.STATE_KEEP_DAYS + 1) * 86400
+        fb._write(st6)
+        chk(fb.pending(mw, "t6") is None, "I STATE_KEEP_DAYS 지난 목록은 버린다")
+        fb.clear(mw, "t5")
+    except Exception as e:                              # noqa: BLE001 — 수정 전 코드(설정 키)면 여기
+        chk(False, "I 남은 목록 파일", repr(e))
 
     # ── D. keep_awake ──
     flags = []

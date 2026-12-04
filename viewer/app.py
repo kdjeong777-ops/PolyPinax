@@ -6838,6 +6838,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         prog.hide()
         prog.close()
         prog.deleteLater()
+        # 261204-2(응답성 SOT §4.3): 주 창이 부모라 그대로 두면 부를 때마다 스레드·타이머가 쌓이고, 스레드는 일감 클로저
+        #   (폴더 일괄의 목록·결과까지)를 창이 닫힐 때까지 쥔다 — 일감을 놓고 둘 다 지운다(닫기가 보내는 canceled 뒤에)
+        th._job = None
+        th.deleteLater()
+        hb.deleteLater()
         QApplication.processEvents()
         return res
 

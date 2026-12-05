@@ -21,7 +21,8 @@ DRIVE_FOLDER = "PolyCardex 보낸 파일"             # 드라이브 링크로 �
 
 
 class MailError(Exception):
-    """보내기 실패 — why = drive(드라이브 권한 없음)·perm(권한 없음)·rate(한도)·net(연결 안 됨)·other."""
+    """보내기 실패 — why = drive(드라이브 권한 없음)·drive_off(Drive API 꺼짐)·perm(권한 없음)·api_off(Gmail API 꺼짐)·
+    rate(한도)·net(연결 안 됨)·unknown(보냈는지 모름)·other."""
 
     def __init__(self, why: str, detail: str = ""):
         super().__init__(why)
@@ -75,11 +76,14 @@ def build_message(sender: str, bcc, subject: str, body: str, attach, links) -> b
 API_OFF = ("accessNotConfigured", "SERVICE_DISABLED")   # 403 — 콘솔에서 Gmail API 를 켜지 않음(261205-15)
 
 
-def _why(e, sending: bool = False) -> str:
-    """갈래 — sending = Gmail 보내기 요청 중(응답을 못 받으면 보냈는지 모른다, 261205-15)."""
+def _why(e, sending: bool = False, drive: bool = False) -> str:
+    """갈래 — sending = Gmail 보내기 요청 중(응답을 못 받으면 보냈는지 모른다, 261205-15),
+    drive = 드라이브 올림 단계(폴더·올리기·공유) — 그 403 은 Gmail 이 아니라 드라이브 갈래(점검 261205-27 M1, 261205-40)."""
     st = getattr(e, "status", 0) or 0
     if st == 403 and getattr(e, "reason", "") in API_OFF:
-        return "api_off"
+        return "drive_off" if drive else "api_off"
+    if st == 403 and drive:
+        return "drive"
     if st in (401, 403):
         return "perm"
     if st == 429:
@@ -122,6 +126,7 @@ def send(api, sender: str, bcc, subject: str, body: str, files, drive_ok: bool, 
     links = []
     fids = []                                          # 이번에 올린 드라이브 파일 — 보내기가 실패하면 지운다(261205-29)
     sending = False
+    drive = bool(big)                                  # 드라이브 올림 단계 — 오류 갈래를 가른다(261205-40)
     try:
         if big:
             folder = api.ensure_folder(DRIVE_FOLDER)
@@ -133,6 +138,7 @@ def send(api, sender: str, bcc, subject: str, body: str, files, drive_ok: bool, 
                 fids.append(fid)
                 api.share_anyone(fid)
                 links.append((os.path.basename(p), drive_link(fid)))
+        drive = False
         if progress:
             progress(n - 1, n)
         raw = build_message(sender, list(bcc), subject, body, attach, links)
@@ -140,7 +146,7 @@ def send(api, sender: str, bcc, subject: str, body: str, files, drive_ok: bool, 
         api._req("POST", GMAIL_BASE + "/upload/gmail/v1/users/me/messages/send?uploadType=media", raw=raw,
                  ctype="message/rfc822", retry=False)
     except ApiError as e:
-        why = _why(e, sending)
+        why = _why(e, sending, drive)
         _drop(api, fids, why)
         raise MailError(why, _detail(e))
     except AuthError as e:                       # 토큰을 받지 못함(연결 끊김·철회)

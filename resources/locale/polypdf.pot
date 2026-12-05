@@ -9650,6 +9650,10 @@ msgid "사진 {n}장을 저장했습니다"
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
+msgid "명함찾기를 닫을까요?"
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py
 msgid "이메일을 보내는 중입니다 — 보내기가 끝나면 창을 닫을까요?"
 msgstr ""
 
@@ -9785,6 +9789,10 @@ msgstr ""
 #: viewer/widgets/bizcard_import_dialog.py
 #, python-brace-format
 msgid "vCard 에 {n}장을 썼습니다."
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py
+msgid "이메일 보내기가 끝났지만 보내지 못한 것이 있습니다:"
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
@@ -10536,6 +10544,10 @@ msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
 msgid "드라이브 권한이 없어 25MB 를 넘는 파일을 보낼 수 없습니다 — 명함 환경설정에서 드라이브를 켜고 다시 연결하세요."
+msgstr ""
+
+#: viewer/widgets/bizcard_mail_dialog.py
+msgid "구글 콘솔에서 Google Drive API 가 켜져 있지 않아 25MB 를 넘는 파일을 올리지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py

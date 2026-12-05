@@ -20,8 +20,10 @@ F (261205-16, 사용자 보고 '보내기 창이 떠 있을 때 PDF 창에서 �
 H (261205-29, 점검 261205-27 H1) 보내기가 확실히 실패하면 올린 드라이브 파일을 지움(모름 `unknown` 은 그대로)·
   보내는 중 명함찾기를 닫으면 묻고 [아니요] 그대로·[예] 끝난 뒤 닫힘·보내기 창을 닫은 뒤 결과는 명함찾기 아래 줄·
   드라이브 경고에 '링크가 있는 누구나'
+I (261205-40, 점검 261205-39 H1·L6·점검 261205-27 M1~M4) 앞 창이 보내는 중일 때 새 창이 생겨도 닫기 확인·미룬 닫기 뒤 실패면 다시 묻기·
+  드라이브 단계 403 은 드라이브 갈래·Esc 도 확인과 크기 기억·닫은 보내기 창 지움·큰 파일 덩어리 올리기
 """
-import os, sys, tempfile, time, json, subprocess, faulthandler, threading, email
+import os, sys, tempfile, time, json, subprocess, faulthandler, threading, email, re
 from email import policy
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 sys.stdout.reconfigure(encoding="utf-8")
@@ -103,7 +105,8 @@ def finish():
 
 # ── 가짜 구글 서버 ──
 REQ = []
-MODE = {"gmail": "ok", "scope": ""}                     # E: gmail = ok·500·slow·403cfg·403scope, scope = 토큰 응답 scope
+RANGES = []                                             # PUT 의 Content-Range(I — 덩어리 올리기)
+MODE = {"gmail": "ok", "scope": "", "drive": ""}                    # E: gmail = ok·500·slow·403cfg·403scope, scope = 토큰 응답 scope
 
 
 class H(BaseHTTPRequestHandler):
@@ -131,7 +134,10 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         b = self._body()
         REQ.append(("POST", self.path, b, self.headers.get("Authorization")))
-        if self.path.startswith("/upload/drive/v3/files") and "uploadType=resumable" in self.path:
+        if self.path.startswith("/upload/drive/v3/files") and "uploadType=resumable" in self.path and MODE.get("drive"):
+            r = {"403cfg": "accessNotConfigured", "403scope": "insufficientPermissions"}[MODE["drive"]]   # I: 드라이브 단계 403
+            self._send({"error": {"code": 403, "errors": [{"reason": r}]}}, 403)
+        elif self.path.startswith("/upload/drive/v3/files") and "uploadType=resumable" in self.path:
             self._send({}, headers={"Location": "http://127.0.0.1:%d/upload/session/%d" % (PORT, len(REQ))})
         elif self.path.startswith("/drive/v3/files/") and "/permissions" in self.path:
             self._send({"id": "perm1"})
@@ -144,6 +150,9 @@ class H(BaseHTTPRequestHandler):
             elif g == "slow":
                 time.sleep(2.5)                          # 구글은 받았는데 응답이 늦음
                 self._send({"id": "MSG1"})
+            elif g == "slow403":                         # I: 늦게 실패(미룬 닫기 뒤 실패)
+                time.sleep(2.0)
+                self._send({"error": {"code": 403, "errors": [{"reason": "insufficientPermissions"}]}}, 403)
             elif g == "403cfg":
                 self._send({"error": {"code": 403, "errors": [{"reason": "accessNotConfigured"}]}}, 403)
             elif g == "403scope":
@@ -163,7 +172,16 @@ class H(BaseHTTPRequestHandler):
 
     def do_PUT(self):
         b = self._body()
+        cr = self.headers.get("Content-Range") or ""
         REQ.append(("PUT", self.path, b, self.headers.get("Authorization")))
+        RANGES.append(cr)
+        m = re.match(r"bytes (\d+)-(\d+)/(\d+)$", cr)
+        if m and int(m.group(2)) + 1 < int(m.group(3)):         # 재개 업로드 — 덜 받음(구글: 308 + Range)
+            self.send_response(308)
+            self.send_header("Range", "bytes=0-%s" % m.group(2))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self._send({"id": "FILE%d" % len(REQ)})
 
     def log_message(self, *a):
@@ -738,4 +756,123 @@ chk("보냈습니다" in (getattr(fd, "flash_text", "") or ""), "H 보내기 창
     str(getattr(fd, "flash_text", None)))
 chk(not fd.isVisible(), "H [예] — 보내기가 끝나면 명함찾기가 닫힌다")
 MODE["gmail"] = "ok"
+
+# ════════ I 261205-40 (점검 261205-39 H1·L6, 점검 261205-27 M1~M4) ════════
+print("=== I 보내기 창 여럿·미룬 닫기 뒤 실패·드라이브 단계 갈래·Esc·닫은 창 지우기·덩어리 올리기 ===")
+from PyQt6 import sip
+from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtTest import QTest
+
+
+def new_fd():
+    f = FD.BizcardFindDialog(None, db=db, host=Host())
+    f._bz_folder = str(FOLD)
+    f.resize(1100, 760)
+    f.show()
+    pump(lambda: f.table.rowCount() == 4, 10)
+    return f
+
+
+def gone(w):
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+    return sip.isdeleted(w)
+
+
+def pick(d):
+    d.lst_left.item(0).setSelected(True)
+    d.add_selected()
+
+
+def start(f, files, mode):
+    MODE["gmail"] = mode
+    ANSWER["q"] = QMessageBox.StandardButton.Yes
+    d = f.mail_from_viewer(files)
+    pick(d)
+    d.send()
+    pump(lambda: d._worker is not None, 5)
+    return d
+
+
+A._MEM["access"] = ("ACCESS-FAKE", time.time() + 3600)
+MS.ATTACH_MAX = 10 ** 9
+fdi = new_fd()
+# H1 — 앞 창이 보내는 중일 때 새 창이 생겨도, 닫기 확인은 앞 창을 본다
+d1 = start(fdi, [str(SMALL)], "slow")
+d2 = fdi.mail_from_viewer([str(P_JPG)])
+chk(d2 is not None and d2 is not d1, "I (준비) 앞 창이 보내는 중이면 새 보내기 창")
+d1.close()                                                     # [예] — 보내기는 끝까지
+pump(timeout=0.1)
+ANSWER["q"] = QMessageBox.StandardButton.No
+ASKED.clear()
+fdi.close()
+pump(timeout=0.2)
+chk(fdi.isVisible() and ASKED and "보내는 중" in ASKED[-1],
+    "I 새 창이 생겨도 앞 창이 보내는 중이면 명함찾기 닫기를 묻는다(점검 261205-39 H1)", str((fdi.isVisible(), ASKED[-1:])))
+if not fdi.isVisible():
+    fdi = new_fd()
+pump(lambda: d1.result_info is not None, 30)
+pump(timeout=0.3)
+chk(not (d1.result_info or {}).get("error"), "I (준비) 앞 창 보내기 끝", str(d1.result_info))
+chk(gone(d1), "I 보내는 중에 닫은 보내기 창은 끝난 뒤 지운다(점검 261205-27 M2)")
+# M3 — Esc 도 같은 길(크기 기억·보내는 중 확인)
+if not sip.isdeleted(d2):
+    d2.resize(905, 655)
+    pump(timeout=0.1)
+    QTest.keyClick(d2, Qt.Key.Key_Escape)
+    pump(timeout=0.1)
+    win = fdi._store().meta_get("mail_window", {}) or {}
+    chk(not d2.isVisible() and win.get("w") == 905, "I Esc 로 닫아도 크기 기억(점검 261205-27 M3)", str(win))
+    chk(gone(d2), "I 닫은 보내기 창은 지운다(열 때마다 숨은 창이 쌓이지 않게, M2)")
+d3 = start(fdi, [str(SMALL)], "slow")
+ANSWER["q"] = QMessageBox.StandardButton.No
+ASKED.clear()
+QTest.keyClick(d3, Qt.Key.Key_Escape)
+pump(timeout=0.1)
+chk(d3.isVisible() and ASKED and "보내는 중" in ASKED[-1], "I 보내는 중 Esc 도 묻는다 — [아니요] 면 그대로(M3)",
+    str((d3.isVisible(), ASKED[-1:])))
+ANSWER["q"] = QMessageBox.StandardButton.Yes
+pump(lambda: d3.result_info is not None, 30)
+d3.close()
+# L6 — 미룬 닫기 뒤 보내기가 실패하면 닫지 않고 다시 묻는다
+d4 = start(fdi, [str(SMALL)], "slow403")
+d4.close()
+pump(timeout=0.1)
+fdi.close()                                                    # [예] — 끝나면 닫기
+ANSWER["q"] = QMessageBox.StandardButton.No
+ASKED.clear()
+pump(lambda: d4.result_info is not None, 30)
+pump(timeout=0.5)
+chk(fdi.isVisible() and ASKED and "닫을까요" in ASKED[-1] and "권한" in ASKED[-1],
+    "I 미룬 닫기 뒤 보내기가 실패하면 실패 글과 함께 다시 묻는다 — [아니요] 면 그대로(점검 261205-39 L6)",
+    str((fdi.isVisible(), ASKED[-1:])))
+ANSWER["q"] = QMessageBox.StandardButton.Yes
+if fdi.isVisible():
+    fdi.close()
+    pump(lambda: not fdi.isVisible(), 3)
+    chk(not fdi.isVisible(), "I 실패를 본 뒤 [예] 면 닫힌다")
+fdi = new_fd()
+# M1 — 드라이브 단계의 403 은 Gmail 안내가 아니라 드라이브 갈래
+MS.ATTACH_MAX = 3000
+for mode, why, word in (("403cfg", "drive_off", "Drive API"), ("403scope", "drive", "드라이브")):
+    MODE["drive"] = mode
+    n0 = len(REQ)
+    d = start(fdi, [str(BIG)], "ok")
+    pump(lambda: d.result_info is not None, 30)
+    txt = d.lbl_status.text()
+    chk((d.result_info or {}).get("error") == why and word in txt and "Gmail" not in txt
+        and not [r for r in REQ[n0:] if "/gmail/" in r[1]],
+        "I 드라이브 올림 단계 403 %s → '%s' 갈래(Gmail 안내 아님, 점검 261205-27 M1)" % (mode, why), str((d.result_info, txt)))
+    d.close()
+MODE["drive"] = ""
+# M4 — 큰 파일은 덩어리(Content-Range)로 이어 올린다
+GA.UPLOAD_CHUNK = 2048
+n0, r0 = len(REQ), len(RANGES)
+d = start(fdi, [str(BIG)], "ok")
+pump(lambda: d.result_info is not None, 30)
+puts, rng, whole = new_reqs(n0, "PUT"), RANGES[r0:], BIG.read_bytes()
+chk(not (d.result_info or {}).get("error") and len(puts) == (len(whole) + 2047) // 2048 > 1
+    and b"".join(p[2] for p in puts) == whole and rng[:1] == ["bytes 0-2047/%d" % len(whole)],
+    "I 큰 파일은 덩어리로 이어 올린다 — 파일 전체를 한 번에 읽지 않음(점검 261205-27 M4)",
+    str((d.result_info, len(puts), rng[:3])))
+d.close()
 finish()

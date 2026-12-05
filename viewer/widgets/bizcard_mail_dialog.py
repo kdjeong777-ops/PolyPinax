@@ -27,6 +27,7 @@ WHY_TEXT = {
     "rate": tr_noop("구글 한도를 넘었습니다 — 잠시 뒤 다시 보내세요."),
     "net": tr_noop("구글에 연결하지 못했습니다 — 인터넷 연결을 확인하세요."),
     "drive": tr_noop("드라이브 권한이 없어 25MB 를 넘는 파일을 보낼 수 없습니다 — 명함 환경설정에서 드라이브를 켜고 다시 연결하세요."),
+    "drive_off": tr_noop("구글 콘솔에서 Google Drive API 가 켜져 있지 않아 25MB 를 넘는 파일을 올리지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."),
     "api_off": tr_noop("구글 콘솔에서 Gmail API 가 켜져 있지 않습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/gmail.googleapis.com)에서 'Gmail API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."),
     "unknown": tr_noop("보냈는지 확인하지 못했습니다 — Gmail 보낸편지함을 확인한 뒤 필요하면 다시 보내세요."),
     "other": tr_noop("구글이 받지 않았습니다({detail})."),
@@ -38,7 +39,7 @@ def _why_text(why: str, detail: str = "") -> str:
     if why not in WHY_TEXT or why == "other":
         return tr(WHY_TEXT["other"]).format(detail=detail or why)
     t = tr(WHY_TEXT[why])
-    return t + ("  [%s]" % detail if detail and why in ("perm", "api_off", "unknown") else "")
+    return t + ("  [%s]" % detail if detail and why in ("perm", "api_off", "unknown", "drive", "drive_off") else "")
 
 
 class MailSendWorker(QObject):
@@ -437,6 +438,8 @@ class MailDialog(QDialog):
             self.lbl_status.setText(note)
         self._update()
         self.sendEnded.emit(tr("이메일: {note}").format(note=note))
+        if not self.isVisible() and self._login is None:     # 보내는 중에 닫은 창 — 끝났으니 지운다(점검 261205-27 M2, 261205-40)
+            self.deleteLater()
 
     # ── 권한 받기(다시 연결) — §5.34 '권한', 261205-15 덧(사용자 결정) ──
     def regrant(self, open_url=None) -> bool:
@@ -476,19 +479,23 @@ class MailDialog(QDialog):
             from viewer.widgets.help_dialog import linkify
             self.lbl_status.setText(linkify(_why_text("perm")))
         self._update()
+        if not self.isVisible() and self._worker is None:    # 로그인 중에 닫은 창 — 끝났으니 지운다(261205-40)
+            self.deleteLater()
 
-    def closeEvent(self, ev):
-        if self._login is not None:
-            self._login.stop = True                   # 브라우저 로그인 기다림을 멈춤
+    def done(self, r):
+        """닫는 길 하나 — [닫기]·창 닫기(QDialog.closeEvent → reject)·Esc(reject) 모두 여기(점검 261205-27 M3, 261205-40):
+        보내는 중이면 묻기, 크기·최대화 기억(§4.9.1, 261205-26), 닫은 창은 지운다(보내는 중·로그인 중이면 끝난 뒤 — M2)."""
         if self._worker is not None:
             if QMessageBox.question(self, tr("이메일 보내기"),
                                     tr("보내는 중입니다 — 창을 닫아도 보내기는 끝까지 합니다. 닫을까요?")) != QMessageBox.StandardButton.Yes:
-                ev.ignore()
                 return
-        try:                                          # 크기·최대화 기억(§4.9.1, 261205-26)
-            self._win_save()
+        if self._login is not None:
+            self._login.stop = True                   # 브라우저 로그인 기다림을 멈춤
+        super().done(r)                               # 숨김 → finished → remember_window 가 self._win 에 적음
+        try:
             self._st.meta_set("mail_window", self._win["two_list_windows"]["mail"])
             self._st.con.commit()
         except Exception:
             pass
-        super().closeEvent(ev)
+        if self._worker is None and self._login is None:
+            self.deleteLater()

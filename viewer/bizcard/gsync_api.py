@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import time
 import urllib.error
 import urllib.parse
@@ -24,6 +25,8 @@ PERSON_FIELDS = "names,organizations,phoneNumbers,emailAddresses,addresses,urls,
 UPDATE_BASE = "names,organizations,phoneNumbers,emailAddresses,addresses,urls,biographies"   # 추가 칸을 받은 적 없는 명함(§5.29 '추가 칸 처음')
 UPDATE_FIELDS = UPDATE_BASE + "," + EXTRA_FIELDS
 FOLDER_MIME = "application/vnd.google-apps.folder"
+UPLOAD_CHUNK = 8 * 1024 * 1024                   # 재개 업로드 덩어리(바이트) — 구글 규칙 256KiB 의 배수, 파일 전체를 메모리에 올리지 않게(261205-40)
+UPLOAD_STALLS = 3                                # 덩어리를 보냈는데 받은 자리가 그대로인 횟수 상한 — 넘으면 실패
 
 
 class ApiError(Exception):
@@ -53,8 +56,9 @@ class Api:
 
     # ── HTTP ──
     def _req(self, method: str, url: str, body=None, raw: bytes = None, ctype: str = "application/json", head=None,
-             retry: bool = True) -> bytes:
-        """head = 받은 응답 머리를 채울 dict(재개 업로드의 Location — 261205-13).
+             retry: bool = True, send_head=None, ok=()) -> bytes:
+        """head = 받은 응답 머리를 채울 dict(재개 업로드의 Location — 261205-13, 상태는 `_status`).
+        send_head = 더 실을 요청 머리(덩어리 올리기의 Content-Range), ok = 오류가 아닌 상태(재개 업로드 중간 308 — 261205-40).
         retry=False = 5xx·시간 초과·연결 끊김에 다시 보내지 않는다 — 멱등이 아닌 요청(Gmail 보내기, 261205-15: 다시 보내 2~4통이 갔다).
         한도(429)는 구글이 받지 않은 것이라 그대로 쉬었다 다시."""
         data = raw if raw is not None else (json.dumps(body).encode("utf-8") if body is not None else None)
@@ -65,12 +69,20 @@ class Api:
             req.add_header("Authorization", "Bearer " + self._token())
             if data is not None:
                 req.add_header("Content-Type", ctype)
+            for k, v in (send_head or {}).items():
+                req.add_header(k, v)
             try:
                 with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
                     if head is not None:
                         head.update({k.lower(): v for k, v in r.headers.items()})
+                        head["_status"] = r.status
                     return r.read()
             except urllib.error.HTTPError as e:
+                if e.code in ok:
+                    if head is not None:
+                        head.update({k.lower(): v for k, v in (e.headers or {}).items()})
+                        head["_status"] = e.code
+                    return e.read()
                 if e.code == 429 and n429 < RATE_TRIES:     # 한도 — 실패로 끝내지 않고 쉬었다 이어 감(구글 싱크 SOT §5.29 '네트워크', 261120-71)
                     try:
                         wait = float((e.headers or {}).get("Retry-After") or 0)
@@ -224,17 +236,42 @@ class Api:
         return json.loads(b.decode("utf-8"))["id"]
 
     def upload_big(self, path: str, name: str, folder_id: str, mime: str = "application/octet-stream") -> str:
-        """큰 파일 올리기 — 재개 가능 업로드(세션 열기 → 내용 한 번에), 반환 = 파일 id. 메일 보내기의 드라이브 링크(명함 SOT §5.34)."""
+        """큰 파일 올리기 — 재개 가능 업로드(세션 열기 → `UPLOAD_CHUNK` 덩어리를 `Content-Range` 로 이어 보냄), 반환 = 파일 id.
+        메일 보내기의 드라이브 링크(명함 SOT §5.34 '보내기'). 파일 전체를 메모리에 올리지 않는다(점검 261205-27 M4, 261205-40) —
+        덩어리 사이 응답은 308(`Range: bytes=0-N` = 받은 끝), 마지막 덩어리의 응답이 파일 id."""
         head = {}
         self._req("POST", DRIVE_BASE + "/upload/drive/v3/files?uploadType=resumable&fields=id",
                   {"name": name, "parents": [folder_id]}, head=head, ctype="application/json; charset=UTF-8")
         loc = head.get("location") or ""
         if not loc:
             raise ApiError("no upload session")
+        mime = mime or "application/octet-stream"
+        total = os.path.getsize(path)
+        if total == 0:
+            b = self._req("PUT", loc, raw=b"", ctype=mime)
+            return json.loads(b.decode("utf-8"))["id"]
+        start, stalls = 0, 0
         with open(path, "rb") as f:
-            content = f.read()
-        b = self._req("PUT", loc, raw=content, ctype=mime or "application/octet-stream")
-        return json.loads(b.decode("utf-8"))["id"]
+            while True:
+                f.seek(start)
+                chunk = f.read(UPLOAD_CHUNK)
+                h = {}
+                b = self._req("PUT", loc, raw=chunk, ctype=mime, head=h, ok=(308,),
+                              send_head={"Content-Range": "bytes %d-%d/%d" % (start, start + len(chunk) - 1, total)})
+                if h.get("_status") != 308:
+                    return json.loads(b.decode("utf-8"))["id"]
+                rng = str(h.get("range") or "")
+                try:
+                    got = int(rng.rsplit("-", 1)[1]) + 1 if "-" in rng else 0
+                except ValueError:
+                    got = 0
+                if got <= start or not chunk:
+                    stalls += 1
+                    if stalls > UPLOAD_STALLS:
+                        raise ApiError("upload stalled")
+                else:
+                    stalls = 0
+                start = max(start, got)
 
     def share_anyone(self, file_id: str) -> None:
         """'링크가 있는 누구나 보기' 권한 — drive.file 은 이 앱이 만든 파일에만(명함 SOT §5.34)."""

@@ -208,13 +208,14 @@ def _make_worker_classes():
         ready = pyqtSignal(object, bytes)
         failed = pyqtSignal(object, str)
         loaded = pyqtSignal(bool, str)
+        dropped = pyqtSignal(object, int)
 
-        def __init__(self, synth_factory):
+        def __init__(self, synth_factory, gen_box=None):
             super().__init__()
             self._factory = synth_factory
             self._synth = None
             self._idle = None
-            self._drop = set()
+            self._gen = gen_box if gen_box is not None else [0]   # 읽는 쪽이 멈출 때 올리는 세대(목록 하나 — 스레드 사이 읽기만)
 
         def _get(self):
             if self._synth is None:
@@ -239,7 +240,12 @@ def _make_worker_classes():
 
         @pyqtSlot(object)
         def request(self, job):
-            key, text, lang, sid, steps, speed = job
+            key, text, lang, sid, steps, speed, gen = job
+            if gen != self._gen[0]:
+                # 261205-45(영상·음성 SOT §1.3): 멈춤·쪽 넘김 전에 넣은 요청 — 합성하지 않고 버린다.
+                #   종전엔 차례대로 다 합성해, 쪽을 여러 번 넘기면 새 쪽 첫 문장이 버린 쪽 문장들 뒤에서 기다렸다.
+                self.dropped.emit(key, gen)
+                return
             try:
                 pcm = self._get().generate(text, lang, sid, steps, speed)
                 self.ready.emit(key, pcm)
@@ -364,10 +370,10 @@ class NeuralReader(_QObject):
         self._player = None
         self._cache = {}              # key -> pcm
         self._order = []
-        self._pending = set()         # 요청했고 아직 안 온 key
+        self._pending = {}            # 요청했고 아직 안 온 key -> 요청한 세대
         self._queue = []              # 지금 문장의 조각 key 들(차례)
         self._fed = 0                 # _queue 에서 플레이어에 넣은 수
-        self._gen = 0
+        self._gen = [0]               # 세대 — stop() 이 올린다, 일꾼은 지난 세대 요청을 버린다(261205-45)
         self._first = True            # 읽기 시작 뒤 첫 문장인가(첫 조각 짧게)
         self._cur_text = ""
         self._t0 = 0.0
@@ -401,7 +407,7 @@ class NeuralReader(_QObject):
         W = _make_worker_classes()
         self._thread = QThread()
         self._thread.setObjectName("polypdf-neural-tts")
-        self._worker = W(self._synth_factory)
+        self._worker = W(self._synth_factory, self._gen)
         self._worker.moveToThread(self._thread)
         try:                                   # 앱이 끝날 때 일꾼 스레드를 멈춘다(돌던 QThread 소멸 충돌 방지)
             from PyQt6.QtCore import QCoreApplication
@@ -410,6 +416,7 @@ class NeuralReader(_QObject):
             pass
         self._worker.ready.connect(self._on_ready)
         self._worker.failed.connect(self._on_failed)
+        self._worker.dropped.connect(self._on_dropped)
         self._thread.start()
 
     def warm_up(self):
@@ -426,14 +433,20 @@ class NeuralReader(_QObject):
         if k in self._cache or k in self._pending:
             return k
         self._ensure_thread()
-        self._pending.add(k)
+        g = self._gen[0]
+        self._pending[k] = g
         from PyQt6.QtCore import QMetaObject, Qt, Q_ARG
         QMetaObject.invokeMethod(self._worker, "request", Qt.ConnectionType.QueuedConnection,
-                                 Q_ARG(object, (k, text, lang, k[2], self.steps, self.speed)))
+                                 Q_ARG(object, (k, text, lang, k[2], self.steps, self.speed, g)))
         return k
 
+    def _on_dropped(self, key, gen):
+        """일꾼이 지난 세대 요청을 버렸다 — 그 세대 표만 지운다(같은 글을 새 세대로 다시 청했으면 그대로 둔다)."""
+        if self._pending.get(key) == gen:
+            self._pending.pop(key, None)
+
     def _on_ready(self, key, pcm):
-        self._pending.discard(key)
+        self._pending.pop(key, None)
         self._cache[key] = pcm
         self._order.append(key)
         while len(self._order) > CACHE_MAX:
@@ -443,7 +456,7 @@ class NeuralReader(_QObject):
         self._feed()
 
     def _on_failed(self, key, msg):
-        self._pending.discard(key)
+        self._pending.pop(key, None)
         self.failed_msg = msg
         self._failed = True             # 이번 실행에서는 자연 음성을 끈다 — 부르는 쪽이 SAPI 로(tts_engine)
         self._queue = []
@@ -517,7 +530,10 @@ class NeuralReader(_QObject):
         return (int(f * max(0, len(self._cur_text) - 1)), 1)
 
     def stop(self):
-        """멈춤·건너뛰기 — 대기열과 재생을 버린다(만들던 합성은 끝나면 캐시에만 들어간다)."""
+        """멈춤·건너뛰기 — 대기열과 재생을 버린다. 일꾼에 쌓인 요청도 버린다(세대를 올린다 — 261205-45,
+        영상·음성 SOT §1.3). 만들던 합성 하나는 끝나면 캐시에만 들어간다."""
+        self._gen[0] += 1
+        self._pending.clear()         # 지난 세대 요청은 버려진다 — 같은 글을 다시 청하면 새로 넣는다
         self._queue = []
         self._fed = 0
         self._first = True

@@ -15526,9 +15526,17 @@ msgstr "Continuous"
 msgid "전체연속"
 msgstr "Full, continuous"
 
+#: viewer/widgets/read_aloud.py
+msgid "번역문"
+msgstr "Translation"
+
 #: viewer/widgets/read_aloud.py viewer/widgets/study_panel.py
 msgid "빠르기"
 msgstr "Speed"
+
+#: viewer/widgets/read_aloud.py
+msgid "번역이 오지 않습니다"
+msgstr "the translation did not arrive"
 
 #: viewer/widgets/read_aloud.py viewer/widgets/study_panel.py
 msgid "재생 구간 / 빠르기 / 성우"
@@ -15563,6 +15571,10 @@ msgid "읽기 완료"
 msgstr "Finished reading"
 
 #: viewer/widgets/read_aloud.py
+msgid "오른쪽 창 읽기는 번역문이 없어 원문으로 읽습니다."
+msgstr "The right pane has no translation, so it is read in the original."
+
+#: viewer/widgets/read_aloud.py
 msgid "음성 출력에 실패했습니다(SAPI 음성 확인). 다시 시도해 주세요."
 msgstr "Speech output failed (check the SAPI voice). Please try again."
 
@@ -15573,8 +15585,18 @@ msgstr "Reading: page {pages}"
 
 #: viewer/widgets/read_aloud.py
 #, python-brace-format
+msgid "번역을 기다리는 중: {page}쪽"
+msgstr "Waiting for the translation: page {page}"
+
+#: viewer/widgets/read_aloud.py
+#, python-brace-format
 msgid "OCR 이 끝나기를 기다리는 중: {page}쪽"
 msgstr "Waiting for OCR to finish: page {page}"
+
+#: viewer/widgets/read_aloud.py
+#, python-brace-format
+msgid "번역하지 못해 원문으로 읽습니다 — {why}"
+msgstr "Could not translate, reading the original — {why}"
 
 #: viewer/widgets/redact_dialog.py
 msgid "검색어(이름 등)"

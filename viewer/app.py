@@ -11775,6 +11775,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 self.read_aloud.set_rate(int(ra["rate"]))
             if ra.get("voice"):
                 self.read_aloud.set_voice(ra["voice"])
+            if ra.get("source"):
+                self.read_aloud.source = ra["source"]      # 261205-45(영상·음성 SOT §1.12): 읽을 글 원문·번역문
         except Exception:
             pass
 
@@ -12554,6 +12556,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 "mode": self.read_aloud.mode,
                 "rate": self.read_aloud.rate,
                 "voice": self.read_aloud.voice_name or "",
+                "source": self.read_aloud.source,
             },
         }
 

@@ -85,7 +85,8 @@ ALLOW = {
     "viewer/vocab_marks.py": {"초급", "중급", "고급", "전문용어"},   # 261107-33: 밑줄 색 표의 키 = study.db 단어 수준 값(데이터 키, 화면 문구 아님)
     "viewer/widgets/main_view.py": {"본문", "쪽 맞춤", "2장 맞춤", "폭 맞춤", "수동 맞춤", "수동",
                                     "선 1", "선 2", "선 3", "선 4", "선 5"},
-    "viewer/widgets/read_aloud.py": {"전체"},                 # 읽기 구간 값(정규식은 _REGEX 가 거른다)
+    "viewer/widgets/read_aloud.py": {"전체",                  # 읽기 구간 값(정규식은 _REGEX 가 거른다)
+                                     "원문", "번역문"},       # 261205-45(영상·음성 SOT §1.12): 읽을 글 값(설정 read_aloud.source) — 메뉴는 tr_noop + tr(값)
     # 261101-2(마스터 §4.4.3 H2): 목차 없는 스캔본의 장 이름 — 책 본문의 장 머리(`제N장`)를 그대로 적는 **문서의 언어**
     #   (다국어 SOT §7: 문서 처리는 화면 언어와 무관). 영문 책은 `CHAPTER n` 이 그대로 나온다
     "viewer/study/ocr_headings.py": {"제", "장"},

@@ -15063,8 +15063,16 @@ msgstr ""
 msgid "전체연속"
 msgstr ""
 
+#: viewer/widgets/read_aloud.py
+msgid "번역문"
+msgstr ""
+
 #: viewer/widgets/read_aloud.py viewer/widgets/study_panel.py
 msgid "빠르기"
+msgstr ""
+
+#: viewer/widgets/read_aloud.py
+msgid "번역이 오지 않습니다"
 msgstr ""
 
 #: viewer/widgets/read_aloud.py viewer/widgets/study_panel.py
@@ -15100,6 +15108,10 @@ msgid "읽기 완료"
 msgstr ""
 
 #: viewer/widgets/read_aloud.py
+msgid "오른쪽 창 읽기는 번역문이 없어 원문으로 읽습니다."
+msgstr ""
+
+#: viewer/widgets/read_aloud.py
 msgid "음성 출력에 실패했습니다(SAPI 음성 확인). 다시 시도해 주세요."
 msgstr ""
 
@@ -15110,7 +15122,17 @@ msgstr ""
 
 #: viewer/widgets/read_aloud.py
 #, python-brace-format
+msgid "번역을 기다리는 중: {page}쪽"
+msgstr ""
+
+#: viewer/widgets/read_aloud.py
+#, python-brace-format
 msgid "OCR 이 끝나기를 기다리는 중: {page}쪽"
+msgstr ""
+
+#: viewer/widgets/read_aloud.py
+#, python-brace-format
+msgid "번역하지 못해 원문으로 읽습니다 — {why}"
 msgstr ""
 
 #: viewer/widgets/redact_dialog.py

@@ -58,6 +58,9 @@ class ReadAloud(QObject):
     stateChanged = pyqtSignal(bool)
     # 261108-26(SOT §1.5): 재생 구간이 바뀌면(메뉴·설정 복원·다른 창 단추) 모든 읽기 단추 글자·체크가 따라온다
     modeChanged = pyqtSignal(str)
+    # 261205-45(SOT §1.12): 읽을 글(원문·번역문)이 바뀌면 모든 읽기 단추 메뉴 체크가 따라온다
+    sourceChanged = pyqtSignal(str)
+    TR_WAIT_STALL_S = 30.0       # 번역문 기다림 — 이만큼 줄도 번역도 오지 않으면 원문으로(§1.12)
 
     def __init__(self, mw):
         super().__init__(mw)
@@ -90,6 +93,11 @@ class ReadAloud(QObject):
         self._pause_until = 0.0      # 261108-25: 문장이 끝난 뒤 다음 문장까지 쉬는 끝 시각
         self._home_page = None       # 260911: 읽기를 시작한 쪽(끝나면 여기로)
         self._pending_restart_page = None
+        # 261205-45(SOT §1.12): 읽을 글 — '원문'·'번역문'(`source` 속성으로만 바꾼다, 설정 read_aloud.source)
+        self._source = "원문"
+        self._page_src = "원문"      # 지금 쪽을 실제로 무엇으로 읽나(번역문을 못 쓰면 원문)
+        self._tr_wait = None         # 번역문 기다림 {page, key, t} — 번역창이 앞에서부터 채우는 만큼 읽는다
+        self._tr_starved = False     # 읽을 다음 문장이 아직 번역되지 않아 기다리는 중
         self._restart_timer = QTimer(self)
         self._restart_timer.setSingleShot(True)
         self._restart_timer.setInterval(250)      # 빠른 연속 이동은 멈춘 뒤 1회만 재시작
@@ -153,11 +161,50 @@ class ReadAloud(QObject):
         if changed:
             self.modeChanged.emit(v)
 
+    @property
+    def source(self) -> str:
+        return self._source
+
+    @source.setter
+    def source(self, v: str) -> None:
+        """261205-45(SOT §1.12): 읽을 글 '원문'·'번역문'. 읽는 중에 바뀌면 읽던 쪽 처음부터 새 글로."""
+        v = "번역문" if str(v or "") == "번역문" else "원문"
+        changed = (v != self._source)
+        self._source = v
+        if changed:
+            self.sourceChanged.emit(v)
+            if self._active and self._reading_page >= 0:
+                self._restart_at_page(self._reading_page)
+
     def is_active(self) -> bool:
         return self._active
 
+    def _jump_by_rects(self, px: float, py: float) -> bool:
+        """261205-45(SOT §1.12 '찍은 곳부터'): 번역문은 낱말 글자로 맞출 수 없다 — 찍은 점이 든(없으면 가장 가까운) 줄 자리의 첫 문장."""
+        best, bestd = None, 1e18
+        for si, rcs in enumerate(self._srects):
+            for r in rcs or ():
+                x0, y0, x1, y1 = r
+                dx = max(x0 - px, 0.0, px - x1)
+                dy = max(y0 - py, 0.0, py - y1)
+                d = dx * dx + dy * dy
+                if d < bestd:
+                    best, bestd = si, d
+        if best is None:
+            return False
+        try:
+            self._tts().stop()
+        except Exception:
+            pass
+        self._tr_starved = False
+        self._si = best
+        self._speak_cur()
+        return True
+
     def jump_to_point(self, px: float, py: float) -> bool:
         """현재 페이지에서 (px,py) PDF point 가 속한 문장부터 다시 읽기. 읽는 중에만."""
+        if self._active and self._page_src == "번역문":
+            return self._jump_by_rects(px, py)
         if not self._active or not self._owords:
             return False
         s = self._oscale
@@ -251,6 +298,8 @@ class ReadAloud(QObject):
         self._reading_page = -1
         self._ocr_wait = set()               # 261109-6: ■ 면 OCR 기다림도 버린다
         self._ocr_waiting = None
+        self._tr_wait = None                 # 261205-45: 번역 기다림도
+        self._tr_starved = False
         for e in self._engines():          # 261108-28: SAPI·자연 음성 둘 다 멈춘다(대기열 버리기)
             try:
                 e.stop()
@@ -308,6 +357,9 @@ class ReadAloud(QObject):
             self.stop(); return
         page = self._pages[self._pi]
         self._reading_page = page       # 260618-29: 리더가 읽는 페이지(사용자 이동 구분용)
+        self._tr_wait = None
+        self._tr_starved = False
+        self._page_src = "원문"
         self._v.go_to_page(page)        # 읽는 페이지로 화면 자동 이동
         if page in self._ocr_wait:
             # 261109-6(SOT §1.11): 아직 OCR 결과가 없다 — 빈 쪽으로 보고 넘기지 않고 기다린다(`_tick` 은 시각만 본다)
@@ -320,6 +372,8 @@ class ReadAloud(QObject):
                 pass
             return
         self._ocr_waiting = None
+        if self._source == "번역문" and self._tr_begin(page):
+            return                      # 261205-45(SOT §1.12): 번역창이 채우는 만큼 `_tr_poll` 이 읽는다
         # 260911(SOT §1.3): 글과 **자리**를 함께 얻는다 — 강조 범위를 텍스트 창과 맞추려면
         #   낱말이 아니라 줄의 자리가 필요하다. 자리를 못 얻으면 종전 길로 물러선다.
         units = self._page_units(page)
@@ -602,6 +656,10 @@ class ReadAloud(QObject):
             self._timer.stop(); return
         if self._ocr_waiting is not None:
             return                                      # 261109-6: 그 쪽 OCR 결과를 기다리는 중
+        if self._tr_wait is not None:
+            self._tr_poll()                             # 261205-45(SOT §1.12): 번역창이 더 채웠나(시각·글 비교뿐)
+        if self._tr_starved:
+            return                                      # 다음 문장의 번역을 기다리는 중
         tts = self._tts()
         if getattr(tts, "_failed", False) and tts is not self.mw._study_get_tts():
             # 261108-28: 합성이 배경에서 실패했다 — 그 문장부터 SAPI 로 다시(건너뛰지 않는다)
@@ -637,6 +695,9 @@ class ReadAloud(QObject):
         if self._si < len(self._sents):
             self._speak_cur()
             return
+        if self._tr_wait is not None:
+            self._tr_starved = True                     # 261205-45: 이 쪽 번역이 더 올 때까지(쪽 끝이 아니다)
+            return
         # 페이지 끝 → 다음 페이지
         self._pi += 1
         if self._pi < len(self._pages):
@@ -662,6 +723,134 @@ class ReadAloud(QObject):
                         self._v.go_to_page(int(home))
                 except Exception:
                     pass
+
+    # --- 261205-45(SOT §1.12): 번역문으로 읽기 — 번역창(텍스트 창 SOT §11)이 채우는 글을 그대로 ---
+    def _same_file(self, path) -> bool:
+        import os
+        cur = self._v.current_file()
+        if not cur or not path:
+            return False
+        return os.path.normcase(os.path.abspath(str(cur))) == os.path.normcase(os.path.abspath(str(path)))
+
+    def _tr_show(self, tp) -> None:
+        """오른쪽 창을 텍스트 탭으로 켜고 번역을 켠다 — 번역창은 보일 때만 번역한다(텍스트 창 SOT §11.2).
+        `_vm_text` 는 2단 보기를 끄므로 쓰지 않는다(읽기가 보기 배치를 바꾸지 않게) — 서랍이면 연다."""
+        mw = self.mw
+        try:
+            if not mw.act_toggle_search.isChecked():
+                mw.act_toggle_search.setChecked(True)
+            if mw.search_tabs.currentWidget() is not tp:
+                mw.search_tabs.setCurrentWidget(tp)     # → _reload_text_panel
+            mw._sync_right_layout()
+            if getattr(mw, "_panel_in_drawer", False) and not getattr(mw, "_drawer_open", False):
+                mw._toggle_drawer()
+        except Exception:
+            pass
+        try:
+            if not tp.translate_enabled():
+                tp.set_translate_enabled(True)          # → 번역창 보임·줄 넘김(_tr_sync)
+        except Exception:
+            pass
+
+    def _tr_begin(self, page: int) -> bool:
+        """그 쪽을 번역문으로 읽기 시작 — 못 하면 False(부르는 쪽이 원문으로 읽는다)."""
+        tp = getattr(self.mw, "text_panel", None)
+        if tp is None or self._v is not getattr(self.mw, "main_view", None):
+            try:
+                self.mw.status.showMessage(tr("오른쪽 창 읽기는 번역문이 없어 원문으로 읽습니다."), 5000)
+            except Exception:
+                pass
+            return False
+        import time
+        self._page_src = "번역문"
+        self._sents, self._srects, self._para_end = [], [], []
+        self._si = 0
+        self._pause_until = 0.0
+        self._load_owords(page)
+        self._spans, self._wsent = [], []
+        self._tr_wait = {"page": int(page), "key": None, "t": time.time()}
+        self._tr_starved = True
+        self._tr_show(tp)
+        try:
+            self.mw.status.showMessage(tr("번역을 기다리는 중: {page}쪽").format(page=page + 1), 5000)
+        except Exception:
+            pass
+        self._tr_poll()
+        return True
+
+    def _tr_poll(self) -> None:
+        """번역창이 앞에서부터 채운 줄만큼 읽을 문장을 늘린다. 번역할 수 없으면 남은 줄은 원문으로."""
+        import time
+        w = self._tr_wait
+        if w is None:
+            return
+        page = w["page"]
+        tp = getattr(self.mw, "text_panel", None)
+        rows, texts, pane = None, None, None
+        if tp is not None and tp.page() == page and self._same_file(getattr(tp, "_path", "")):
+            rows = list(getattr(tp, "_rows", []) or [])
+            texts = [str(r.get("text", "")) for r in rows]
+            pane = tp.tr_pane
+            if list(getattr(pane, "_rows", [])) != texts:
+                texts = None                            # 번역창이 아직 이 줄들을 받지 않았다
+        from viewer.widgets.translate_pane import PENDING
+        ready = 0
+        if texts is not None:
+            for i, t in enumerate(texts):
+                if t.strip() and pane.text_of(i) in ("", PENDING):
+                    break
+                ready = i + 1
+        now = time.time()
+        key = (texts is not None, ready)
+        if key != w["key"]:
+            w["key"], w["t"] = key, now
+        why = ""
+        if texts is not None and ready < len(texts):
+            st = pane.status_text()
+            if st and st != tr("번역 모델을 싣는 중…"):
+                why = st                                 # 모델·엔진 없음·번역 실패 — 번역창 알림 그대로
+        if not why and now - w["t"] > self.TR_WAIT_STALL_S:
+            why = tr("번역이 오지 않습니다")
+        if why:
+            try:
+                self.mw.status.showMessage(tr("번역하지 못해 원문으로 읽습니다 — {why}").format(why=why), 8000)
+            except Exception:
+                pass
+        if texts is None:
+            if not why:
+                return
+            units = self._page_units(page)              # 줄조차 오지 않았다 — 그 쪽 원문 전부
+            if not units:
+                units = [(s, [], False) for s in sentences_of(self._page_text(page))]
+            self._page_src = "원문"
+        else:
+            n = len(texts) if why else ready
+            units = []
+            for i in range(n):
+                t = texts[i].strip()
+                if not t:
+                    continue
+                o = pane.text_of(i) if i < ready else ""
+                use = o.strip() if (o and o != PENDING and o.strip()) else t
+                r = rows[i]
+                rcs = r.get("rects") or ([r["rect"]] if r.get("rect") else [])
+                ss = sentences_of(use) or [use]
+                for k, s in enumerate(ss):
+                    units.append((s, [tuple(x) for x in rcs if x], k == len(ss) - 1))
+        if why or (texts is not None and ready >= len(texts)):
+            self._tr_wait = None                         # 이 쪽은 다 모았다
+        if len(units) > len(self._sents):
+            new = units[len(self._sents):]
+            self._sents += [u[0] for u in new]
+            self._srects += [u[1] for u in new]
+            self._para_end += [bool(u[2]) for u in new]
+            self._build_spans()
+        if self._tr_starved:
+            if self._si < len(self._sents):
+                self._tr_starved = False
+                self._speak_cur()
+            elif self._tr_wait is None:
+                self._tr_starved = False                 # 더 올 것이 없다 — `_tick` 이 다음 쪽으로
 
     def _page_units(self, page: int) -> list:
         """읽을 단위 [(글, 자리들)] — 자리는 **텍스트 창이 칠하는 그 범위** (SOT §1.3).
@@ -884,6 +1073,14 @@ def make_read_button(controller: ReadAloud, parent=None):
         a.triggered.connect(lambda _c, v=label: setattr(controller, "mode", v))
         g_mode.addAction(a); menu.addAction(a)
     menu.addSeparator()
+    # 261205-45(SOT §1.12): 읽을 글 — 값은 controller.source 의 한글 키(설정 read_aloud.source), 표시만 tr()
+    g_src = QActionGroup(menu); g_src.setExclusive(True)
+    for label in (tr_noop("원문"), tr_noop("번역문")):
+        a = QAction(tr(label), menu, checkable=True)
+        a.setChecked(controller.source == label)
+        a.triggered.connect(lambda _c, v=label: setattr(controller, "source", v))
+        g_src.addAction(a); menu.addAction(a)
+    menu.addSeparator()
     # 빠르기
     rm = menu.addMenu(tr("빠르기"))
     g_r = QActionGroup(rm); g_r.setExclusive(True)
@@ -949,6 +1146,8 @@ def make_read_button(controller: ReadAloud, parent=None):
         """261108-26: 메뉴 체크를 지금 값으로 — 설정 복원·다른 창 단추가 바꾼 값도 보이게(구간·빠르기·성우)."""
         for a, label in zip(g_mode.actions(), (tr_noop("1회"), tr_noop("연속"), tr_noop("전체"), tr_noop("전체연속"))):
             a.setChecked(controller.mode == label)
+        for a, label in zip(g_src.actions(), (tr_noop("원문"), tr_noop("번역문"))):
+            a.setChecked(controller.source == label)
         for a, (_l, rate) in zip(g_r.actions(), RATES):
             a.setChecked(controller.rate == rate)
         # 성우 체크는 build_voices 가 열 때마다 엔진에 맞게 다시 채우며 맞춘다(261108-33)
@@ -963,6 +1162,7 @@ def make_read_button(controller: ReadAloud, parent=None):
     on_mode_text()
     # 261108-26(SOT §1.5): 메뉴에서 고를 때만이 아니라 값이 바뀌면 늘(설정 복원·다른 창 단추)
     controller.modeChanged.connect(on_mode_text)
+    controller.sourceChanged.connect(on_mode_text)   # 261205-45: 읽을 글 체크도(설정 복원·다른 창 단추)
 
     def on_state(active):
         set_play_state(btn, active)

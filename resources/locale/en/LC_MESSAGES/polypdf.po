@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-05 10:05+0900\n"
+"POT-Creation-Date: 2026-12-05 10:04+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -501,8 +501,8 @@ msgid "전자서명"
 msgstr "Digital Signature"
 
 #: viewer/app.py viewer/study_controller.py viewer/text_word.py
-#: viewer/widgets/bookmark_tree.py viewer/widgets/pres_side_panel.py
-#: viewer/widgets/translate_files_dialog.py
+#: viewer/widgets/bookmark_tree.py viewer/widgets/convert_dialog.py
+#: viewer/widgets/pres_side_panel.py viewer/widgets/translate_files_dialog.py
 msgid "번역"
 msgstr "Translate"
 
@@ -2854,7 +2854,8 @@ msgstr "{unwritten} lines could not be rewritten because there was not enough ro
 msgid "저장한 파일: {name}"
 msgstr "Saved file: {name}"
 
-#: viewer/app.py viewer/text_word.py viewer/widgets/translate_pane.py
+#: viewer/app.py viewer/convert/translate_doc.py viewer/text_word.py
+#: viewer/widgets/translate_pane.py
 msgid "번역 모델이 없습니다 — 도구 › 구성요소 설치에서 번역 모델을 받을 수 있습니다"
 msgstr "The translation model is not installed — get it from Tools › Install components."
 
@@ -4047,6 +4048,10 @@ msgstr "Excel (tables)"
 msgid "문서"
 msgstr "Documents"
 
+#: viewer/convert/__init__.py
+msgid "문서 번역"
+msgstr "Translate document"
+
 #: viewer/convert/hwpx_writer.py
 msgid "수식입니다."
 msgstr "This is an equation."
@@ -4058,6 +4063,18 @@ msgstr "Could not start the conversion process"
 #: viewer/convert/proc.py
 msgid "Word 파일을 만들지 못했습니다"
 msgstr "Could not create the Word file"
+
+#: viewer/convert/translate_doc.py
+msgid "영문 자료는 한글로, 한글 자료는 영문으로 번역합니다."
+msgstr "English documents are translated into Korean, and Korean documents into English."
+
+#: viewer/convert/translate_doc.py
+msgid "설정 › 고급 › 외부 연결 › 번역 (Claude) 에서 API 키를 넣거나 Claude 로그인을 하면 쓸 수 있습니다."
+msgstr "Available after you enter an API key or sign in to Claude in Settings › Advanced › External connections › Translation (Claude)."
+
+#: viewer/convert/translate_doc.py
+msgid "번역할 글이 없습니다."
+msgstr "No text to translate."
 
 #: viewer/convert/writers.py
 msgid "Word 가 이 PDF 의 글을 그림으로만 바꿨습니다 — 'Word (줄잇기)' 나 'Word (원본 모양)' 을 쓰세요"
@@ -7624,15 +7641,15 @@ msgstr "OCR reading page {pg}…"
 
 #: viewer/study/translate_api.py
 msgid "Claude Opus 4.8 (최고 품질·1M)"
-msgstr "Claude Opus 4.8 (best quality · 1M)"
+msgstr "Claude Opus 4.8 (best quality, 1M)"
 
 #: viewer/study/translate_api.py
 msgid "Claude Sonnet 4.6 (균형·절감)"
-msgstr "Claude Sonnet 4.6 (balanced · lower cost)"
+msgstr "Claude Sonnet 4.6 (balanced, lower cost)"
 
 #: viewer/study/translate_api.py
 msgid "Claude Haiku 4.5 (저가·간단)"
-msgstr "Claude Haiku 4.5 (low cost · simple)"
+msgstr "Claude Haiku 4.5 (low cost, simple)"
 
 #: viewer/study/tts_engine.py viewer/widgets/voice_settings.py
 #, python-brace-format
@@ -12459,6 +12476,14 @@ msgstr "Converts all PDFs in a folder at once — including subfolders."
 #: viewer/widgets/convert_dialog.py
 msgid "화질"
 msgstr "Quality"
+
+#: viewer/widgets/convert_dialog.py
+msgid "내부 번역"
+msgstr "Built-in translation"
+
+#: viewer/widgets/convert_dialog.py
+msgid "외부 AI (Claude)"
+msgstr "External AI (Claude)"
 
 #: viewer/widgets/convert_dialog.py
 msgid "범위"
@@ -21268,4 +21293,13 @@ msgstr "Getting Started"
 
 #~ msgid "설치·설정"
 #~ msgstr "Install & Setup"
+
+#~ msgid "Claude Opus 4.8 (최고 품질·1M)"
+#~ msgstr "Claude Opus 4.8 (best quality · 1M)"
+
+#~ msgid "Claude Sonnet 4.6 (균형·절감)"
+#~ msgstr "Claude Sonnet 4.6 (balanced · lower cost)"
+
+#~ msgid "Claude Haiku 4.5 (저가·간단)"
+#~ msgstr "Claude Haiku 4.5 (low cost · simple)"
 

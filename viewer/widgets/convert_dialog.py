@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """변환 창 — 분류·형식·범위를 고른다 (형식 변환 SOT §2·§5, 261014-11 · 261117-5).
 
-왼쪽 분류 목록 '문서'·'이미지'(`convert.GROUPS`, 보이는 분류가 하나면 숨김), 오른쪽 세부:
-문서 = 다 만든 문서 형식(`convert.ready_formats`), 이미지 = 형식(JPG·PNG·WebP)·화질·크기(§2.3.1, 고른 값은 `prefs` 에 기억).
+왼쪽 분류 목록 '문서'·'이미지'·'문서 번역'(`convert.GROUPS`, 보이는 분류가 하나면 숨김), 오른쪽 세부:
+문서 = 다 만든 문서 형식(`convert.ready_formats`), 이미지 = 형식(JPG·PNG·WebP)·화질·크기(§2.3.1, 고른 값은 `prefs` 에 기억),
+문서 번역 = 줄잇기 형식 둘 + 엔진(내부 번역 처음 값 · 외부 AI — `ext_ai` 가 준비 안 됨이면 흐림, §2.6 261205-10).
 범위는 두 분류 공통 — 문서 전체 / 쪽 범위(`3-12`·`1,4,7-9`) / 고른 쪽(썸네일에서 왔을 때). 여러 파일(책갈피창 일괄)이면 문서 전체만.
 폴더 모드(261202-6, §2.5) — 대상 줄 [폴더 고르기] 또는 `folder=` 로 열면 '폴더' 묶음(하위 폴더·건너뛰기·저장 위치)이 보이고 범위는 문서 전체만.
 모양은 디자인 SOT §2.24.
@@ -20,7 +21,7 @@ from viewer import convert
 class ConvertDialog(QDialog):
     def __init__(self, parent=None, *, files=(), page_count: int = 0, preset: str | None = None,
                  picked_pages=None, keys=None, prefs: dict | None = None, folder=None,
-                 folder_prefs: dict | None = None, math: bool | None = None):
+                 folder_prefs: dict | None = None, math: bool | None = None, ext_ai: tuple | None = None):
         super().__init__(parent)
         self.setWindowTitle(tr("변환"))
         self.setMinimumWidth(420)
@@ -48,7 +49,8 @@ class ConvertDialog(QDialog):
         row_t.addWidget(self.btn_folder)
         lay.addLayout(row_t)
 
-        shown = [f for f in convert.ready_formats() if keys is None or f.key in keys]   # 사진은 뜻 있는 형식만(사진 보기 SOT §4.35)
+        shown = [f for f in convert.ready_formats(with_translate=True)
+                 if keys is None or f.key in keys]   # 사진은 뜻 있는 형식만(사진 보기 SOT §4.35)
         self._groups = [g for g, _n in convert.GROUPS if any(f.group == g for f in shown)]
         self._image_key = next((f.key for f in shown if f.group == "image"), None)
 
@@ -135,11 +137,62 @@ class ConvertDialog(QDialog):
             self._page["image"] = self.stack.addWidget(g_img)
         self._sync_quality()
 
+        # ── 문서 번역 쪽(형식 변환 SOT §2.6, 261205-10) — 줄잇기 형식 둘 + 번역 엔진(내부 처음 값, 외부 AI 는 연결됐을 때만) ──
+        from viewer.convert import translate_doc as _td
+        g_tr = QWidget()
+        tl = QVBoxLayout(g_tr)
+        tl.setContentsMargins(0, 0, 0, 0)
+        g_trf = QGroupBox(tr("형식"))
+        tfl = QVBoxLayout(g_trf)
+        self.tr_fmt_group = QButtonGroup(self)
+        self._tr_btn = {}
+        for f in shown:
+            if f.group != "translate":
+                continue
+            b = QRadioButton(tr(f.label))
+            b.setObjectName("fmt_" + f.key)
+            b.setIcon(file_kind_icon(f.ext))
+            self.tr_fmt_group.addButton(b)
+            tfl.addWidget(b)
+            self._tr_btn[f.key] = b
+        tl.addWidget(g_trf)
+        g_eng = QGroupBox(tr("번역"))
+        el = QVBoxLayout(g_eng)
+        self.rb_tr_internal = QRadioButton(tr("내부 번역"))
+        self.rb_tr_internal.setObjectName("tr_engine_internal")
+        self.rb_tr_external = QRadioButton(tr("외부 AI (Claude)"))
+        self.rb_tr_external.setObjectName("tr_engine_external")
+        self._eng_grp = QButtonGroup(g_eng)
+        self._eng_grp.addButton(self.rb_tr_internal); self._eng_grp.addButton(self.rb_tr_external)
+        self.rb_tr_internal.setChecked(True)               # 처음 값은 늘 내부 번역(사용자 지시 — 기억하지 않는다)
+        ok, why = ext_ai if ext_ai is not None else (False, tr(_td.EXT_NEEDS))
+        if not ok:                                         # 외부 API 가 연결돼 있지 않으면 내부 번역만(사용자 지시)
+            self.rb_tr_external.setEnabled(False)
+            self.rb_tr_external.setToolTip(why)
+        from viewer.i18n import korea_only_visible
+        if not korea_only_visible():                       # Claude 번역은 한국 전용(다국어 SOT §7) — 다른 언어 화면에는 없다
+            self.rb_tr_external.setEnabled(False)
+            self.rb_tr_external.setVisible(False)
+        el.addWidget(self.rb_tr_internal); el.addWidget(self.rb_tr_external)
+        self.lbl_tr_dir = QLabel(tr(_td.DIRECTION_NOTE))
+        self.lbl_tr_dir.setObjectName("tr_direction_note")
+        self.lbl_tr_dir.setWordWrap(True)
+        el.addWidget(self.lbl_tr_dir)
+        tl.addWidget(g_eng)
+        tl.addStretch(1)
+        if "translate" in self._groups:
+            self._page["translate"] = self.stack.addWidget(g_tr)
+            first_tr = preset if preset in self._tr_btn else next(iter(self._tr_btn), None)
+            if first_tr:
+                self._tr_btn[first_tr].setChecked(True)
+
         usable = [k for k, b in self._fmt_btn.items() if b.isEnabled()]
         first = preset if preset in usable else next(iter(usable), None)
         if first:
             self._fmt_btn[first].setChecked(True)
         start = "image" if (preset is not None and preset == self._image_key) else (self._groups[0] if self._groups else None)
+        if preset in convert.TRANSLATE_KEYS and "translate" in self._groups:
+            start = "translate"
         self.lst_groups.currentRowChanged.connect(self._on_group)
         if start in self._groups:
             self.lst_groups.setCurrentRow(self._groups.index(start))
@@ -260,13 +313,20 @@ class ConvertDialog(QDialog):
             self.lbl_q.setEnabled(on)
 
     def group(self) -> str | None:
-        """지금 고른 분류 — "doc" · "image"."""
+        """지금 고른 분류 — "doc" · "image" · "translate"."""
         r = self.lst_groups.currentRow()
         return self._groups[r] if 0 <= r < len(self._groups) else (self._groups[0] if self._groups else None)
+
+    def translate_options(self) -> dict:
+        """'문서 번역'(§2.6) 엔진 — {"engine": "internal"|"external"}. 외부가 흐리면 늘 내부."""
+        ext = self.rb_tr_external.isEnabled() and self.rb_tr_external.isChecked()
+        return {"engine": "external" if ext else "internal"}
 
     def format_key(self) -> str | None:
         if self.group() == "image":
             return self._image_key
+        if self.group() == "translate":
+            return next((k for k, b in self._tr_btn.items() if b.isChecked()), None)
         for k, b in self._fmt_btn.items():
             if b.isChecked():
                 return k

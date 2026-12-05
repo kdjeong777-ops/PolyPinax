@@ -173,35 +173,41 @@ def view_paths(base: str, orig_lang: str, want_orig: bool, want_tr: bool) -> dic
     return out
 
 
-def translate_page_rows(per_page, direction: str, *, progress=None, total=None, done0: int = 0, doc_pages=None,
-                        remember: bool = True):
-    """261203-6(SOT §7.1): [(쪽, 줄들)] 의 줄 글을 내부 번역(텍스트 창 SOT §11)으로 — **배경 스레드에서만**(Engine 이 메인을 막는다).
-    방향이 'auto' 면 쪽마다 그 쪽 글로 고른다. 단어장 용어는 이 스레드 전용 `DictStore()`. 취소면 None."""
+def dict_terms() -> list:
+    """단어장 용어 [(영, 한)] — 이 스레드 전용 `DictStore()` 로(배경 스레드에서). 못 읽으면 빈 목록."""
     from viewer.study import offline_mt as mt
-    terms = []
     try:
         from viewer.study.dict_store import DictStore
         ds = DictStore()
         try:
-            terms = mt.glossary_terms(ds)
+            return mt.glossary_terms(ds)
         finally:
             try:
                 ds.close()
             except Exception:
                 pass
     except Exception:
-        terms = []
+        return []
+
+
+def translate_page_rows(per_page, direction: str, *, progress=None, total=None, done0: int = 0, doc_pages=None,
+                        remember: bool = True, skip_kinds=()):
+    """261203-6(SOT §7.1): [(쪽, 줄들)] 의 줄 글을 내부 번역(텍스트 창 SOT §11)으로 — **배경 스레드에서만**(Engine 이 메인을 막는다).
+    방향이 'auto' 면 쪽마다 그 쪽 글로 고른다. 단어장 용어는 이 스레드 전용 `DictStore()`. 취소면 None.
+    `skip_kinds` — 번역하지 않을 줄 `kind`(261205-10, 형식 변환 SOT §2.6 '문서 번역' 은 표·그림 줄을 그림으로 넣는다)."""
+    from viewer.study import offline_mt as mt
+    terms = dict_terms()
     eng = mt.Engine()
     eng.remember = bool(remember)        # 261203-15(SOT §11.8): 같은 번역 기억 — 열기 암호 PDF 면 남기지 않는다
     try:
-        return _translate_pages(eng, mt, per_page, direction, terms, progress, total, done0, doc_pages)
+        return _translate_pages(eng, mt, per_page, direction, terms, progress, total, done0, doc_pages, skip_kinds)
     finally:
         eng.unload()
         if eng.memory is not None:
             eng.memory.close()           # 이 배경 스레드의 연결
 
 
-def _translate_pages(eng, mt, per_page, direction, terms, progress, total, done0, doc_pages):
+def _translate_pages(eng, mt, per_page, direction, terms, progress, total, done0, doc_pages, skip_kinds=()):
     out = []
     n = total or len(per_page)
     for i, (pg, rows) in enumerate(per_page):
@@ -213,7 +219,8 @@ def _translate_pages(eng, mt, per_page, direction, terms, progress, total, done0
         new_rows = []
         for r, t in zip(rows, texts):
             r2 = dict(r)
-            r2["text"] = eng.translate_text(t, pair, terms) if mt.needs_translation(t, pair) else t
+            skip = r.get("kind") in skip_kinds
+            r2["text"] = eng.translate_text(t, pair, terms) if (not skip and mt.needs_translation(t, pair)) else t
             new_rows.append(r2)
         out.append((pg, new_rows))
     return out

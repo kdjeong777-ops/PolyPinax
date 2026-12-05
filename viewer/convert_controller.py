@@ -30,6 +30,28 @@ class ConvertMixin:
             a.triggered.connect(lambda _=False, k=f.key: on_pick(k))
         return m
 
+    def _convert_ext_ai(self) -> tuple:
+        """'문서 번역'(형식 변환 SOT §2.6) 외부 AI 를 고를 수 있나 — (된다, 안 되는 까닭). `_translate_auth_ready_or_warn` 과 같은 기준."""
+        from viewer.convert import translate_doc
+        try:
+            from viewer.study import translate_api as _tapi
+            mod = _tapi.available()
+        except Exception:
+            mod = False
+        auth = (self._prefs.get("translate_auth") or "api").strip()
+        key = (self._prefs.get("anthropic_api_key") or "").strip()
+        ok = bool(mod and (auth == "login" or key))
+        return ok, ("" if ok else tr(translate_doc.EXT_NEEDS))
+
+    def _convert_translate_opts(self, dlg) -> dict:
+        """창에서 고른 엔진 + (외부면) 연결 값 — 메인에서 떠서 배경 일감에 넘긴다(설정을 배경에서 읽지 않는다)."""
+        opts = dlg.translate_options()
+        if opts.get("engine") == "external":
+            opts["api"] = {"key": (self._prefs.get("anthropic_api_key") or "").strip(),
+                           "auth": (self._prefs.get("translate_auth") or "api").strip(),
+                           "model": self._prefs.get("translate_model") or ""}
+        return opts
+
     def action_convert(self, files=None, fmt: str | None = None, pages=None) -> bool:
         """변환 창을 띄우고 고른 대로 변환한다. 변환했으면 True."""
         from viewer import convert
@@ -68,16 +90,17 @@ class ConvertMixin:
         dlg = ConvertDialog(self, files=files, page_count=n, preset=fmt, picked_pages=pages,
                             prefs=self._prefs.setdefault("convert_image", {}),      # 261117-5(§2.3.1) 이미지 고른 값 기억
                             folder_prefs=self._prefs.setdefault("convert_folder", {}),
-                            math=_math_on(self._prefs))
+                            math=_math_on(self._prefs), ext_ai=self._convert_ext_ai())
         if dlg.exec() != dlg.DialogCode.Accepted:
             return False
         key = dlg.format_key()
         self._prefs[_MK] = dlg.math_ocr()                   # 261202-4(단어학습 SOT §14.26): OCR 창과 한 값
+        trans = self._convert_translate_opts(dlg) if key in convert.TRANSLATE_KEYS else None
         if dlg.folder():                                    # [폴더 고르기] 로 폴더를 골랐다(§2.5)
             return self._run_convert_folder(dlg.folder(), key, dlg.image_options(), dlg.folder_options(),
-                                            math=dlg.math_ocr())
+                                            math=dlg.math_ocr(), translate=trans)
         sel = dlg.pages() if len(files) == 1 else None
-        return self._run_convert(files, key, sel, image=dlg.image_options(), math=dlg.math_ocr())
+        return self._run_convert(files, key, sel, image=dlg.image_options(), math=dlg.math_ocr(), translate=trans)
 
     def action_convert_folder(self, folder, fmt: str | None = None) -> bool:
         """폴더 변환(형식 변환 SOT §2.5, 261202-6) — 책갈피창 폴더 줄 '변환 (폴더)'. 같은 변환 창을 폴더 모드로 연다."""
@@ -90,14 +113,17 @@ class ConvertMixin:
         dlg = ConvertDialog(self, files=(), preset=fmt, folder=folder,
                             prefs=self._prefs.setdefault("convert_image", {}),
                             folder_prefs=self._prefs.setdefault("convert_folder", {}),
-                            math=_math_on(self._prefs))
+                            math=_math_on(self._prefs), ext_ai=self._convert_ext_ai())
         if dlg.exec() != dlg.DialogCode.Accepted:
             return False
         self._prefs[_MK] = dlg.math_ocr()
-        return self._run_convert_folder(dlg.folder() or folder, dlg.format_key(), dlg.image_options(), dlg.folder_options(),
-                                        math=dlg.math_ocr())
+        from viewer import convert
+        key = dlg.format_key()
+        trans = self._convert_translate_opts(dlg) if key in convert.TRANSLATE_KEYS else None
+        return self._run_convert_folder(dlg.folder() or folder, key, dlg.image_options(), dlg.folder_options(),
+                                        math=dlg.math_ocr(), translate=trans)
 
-    def _run_convert_folder(self, root, key, image, opts, math: bool = False) -> bool:
+    def _run_convert_folder(self, root, key, image, opts, math: bool = False, translate=None) -> bool:
         """폴더 안 PDF 를 `folder_batch.run_queue` 로 하나씩(응답성 SOT §4.10) — 저장 위치·건너뛰기는 §2.5."""
         from viewer import convert, folder_batch
         from viewer.text_word import snapshot_fixes
@@ -120,7 +146,7 @@ class ConvertMixin:
             forced = {int(p) for (f, p) in forced_all if str(f) == str(src)}
             try:
                 out = convert.run(src, key, None, fixes=fixes, forced_pages=forced, progress=progress,
-                                  image=image, out_dir=out_dir, math_ocr=bool(math))
+                                  image=image, out_dir=out_dir, math_ocr=bool(math), translate=translate)
             except convert.Cancelled:
                 raise MergeCancelled()
             except convert.NothingToWrite:
@@ -218,7 +244,7 @@ class ConvertMixin:
         return self._run_convert(files, dlg.format_key(), None, rots={f: self._photo_rot_for(f) for f in files},
                                  crops={f: self._photo_crop_for(f) for f in files})     # 보기 크롭(사진 보기 SOT §4.40)
 
-    def _run_convert(self, files, key, pages, rots=None, crops=None, image=None, math: bool = False) -> bool:
+    def _run_convert(self, files, key, pages, rots=None, crops=None, image=None, math: bool = False, translate=None) -> bool:
         from viewer import convert
         from viewer.text_word import snapshot_fixes
         from viewer.twoup import MergeCancelled
@@ -242,7 +268,7 @@ class ConvertMixin:
                 try:
                     out = convert.run(src, key, pages, fixes=fixes, forced_pages=forced, progress=prog,
                                       photo_rot=int((rots or {}).get(src, 0) or 0), photo_crop=(crops or {}).get(src),
-                                      image=image, math_ocr=bool(math))
+                                      image=image, math_ocr=bool(math), translate=translate)
                     results.append((src, out, None))
                 except convert.Cancelled:
                     raise MergeCancelled()

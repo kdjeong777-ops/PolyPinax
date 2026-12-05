@@ -385,3 +385,110 @@ def translate_text_debug(key: str, text: str, model: str = DEFAULT_MODEL,
             return "\n\n".join(outs).strip(), [f"{i}/{n} 청크 결과 비어 있음."]
         outs.append(o)
     return "\n\n".join(outs).strip(), [f"완료 ({n}개 청크)" if n > 1 else "완료"]
+
+
+# ── 261205-10(형식 변환 SOT §2.6, 이 SOT §4.1): 변환 창 '문서 번역' — 문단 목록을 번호 표지로 보내고 같은 표지로 받는다 ──
+SEG_MARK = "⟦{n}⟧"            # ⟦n⟧ — 문단 머리 표지(본문에 거의 나오지 않는 괄호)
+SEG_CHARS = 6000                          # 한 번에 보내는 원문 글자 수(청크) — 표지가 틀어져도 다시 보낼 양이 작게
+_SEG_RE = re.compile(r"⟦(\d+)⟧[ \t]*(.*?)(?=\n?⟦\d+⟧|\Z)", re.S)
+
+_SEG_SYSTEM = {
+    "en-ko": ("당신은 전문 번역가입니다. 영문 문서의 문단을 자연스럽고 정확한 한국어로 번역합니다.\n"
+              "규칙: ① 용어집의 대역어가 있으면 그대로 쓴다 ② 수식·단위·숫자·인용 [N]·그림/표 번호·고유명사는 원형을 지킨다 "
+              "③ 문단마다 앞의 표지 ⟦n⟧ 를 그대로 붙여 한 문단씩 출력하고, 문단을 합치거나 나누거나 빼지 않는다 "
+              "④ 번역문만 출력한다(설명·메모 없음)."),
+    "ko-en": ("You are a professional translator. Translate each Korean paragraph into accurate, natural English.\n"
+              "Rules: (1) use the glossary equivalents when given (2) keep formulas, units, numbers, citations [N], "
+              "figure/table numbers and proper nouns as they are (3) output one paragraph per input paragraph, each starting "
+              "with its marker ⟦n⟧ unchanged; never merge, split or drop paragraphs (4) output the translation only."),
+}
+
+
+def _seg_chunks(segs, max_chars: int = SEG_CHARS) -> list:
+    """[(번호, 글)] → 청크 목록(글자 수 한도, 문단은 자르지 않는다)."""
+    out, cur, n = [], [], 0
+    for i, t in segs:
+        if cur and n + len(t) > max_chars:
+            out.append(cur)
+            cur, n = [], 0
+        cur.append((i, t))
+        n += len(t) + 8
+    if cur:
+        out.append(cur)
+    return out
+
+
+def _seg_call(client, chunk, pair, model, terms, effort) -> dict:
+    """청크 하나 → {번호: 번역}. 표지를 못 찾은 문단은 빠진다(부르는 쪽이 다시 보낸다)."""
+    body = "\n".join(SEG_MARK.format(n=i) + " " + t for i, t in chunk)
+    sys_text = _SEG_SYSTEM[pair]
+    if terms:
+        head = "용어집(원문 → 대역어):" if pair == "en-ko" else "Glossary (source -> target):"
+        sys_text += "\n" + head + "\n" + "\n".join("- %s → %s" % (a, b) for a, b in terms)
+    parts = []
+    with client.messages.stream(
+        model=model, max_tokens=32000,
+        system=[{"type": "text", "text": sys_text}],
+        thinking={"type": "adaptive"},
+        output_config={"effort": effort},
+        messages=[{"role": "user", "content": body}],
+    ) as stream:
+        for t in stream.text_stream:
+            parts.append(t)
+        stream.get_final_message()
+    got = {}
+    want = {i for i, _t in chunk}
+    for m in _SEG_RE.finditer("".join(parts)):
+        k = int(m.group(1))
+        v = m.group(2).strip()
+        if k in want and v and k not in got:
+            got[k] = v
+    return got
+
+
+def translate_segments(key: str, texts, pair: str, *, model: str = DEFAULT_MODEL, terms=(), auth: str = "api",
+                       effort: str = "medium", progress=None):
+    """문단 목록 → 같은 길이의 번역 목록(None·빈 문단은 그대로). 배경 스레드에서.
+
+    `pair` 는 'en-ko' 또는 'ko-en'. `terms` = [(영, 한)] 단어장 용어 — 청크마다 그 청크에 나오는 것만 보낸다(`offline_mt.terms_in`).
+    `progress(했음, 전체)` 가 False 면 멈추고 None. 실패는 RuntimeError(까닭 — `_err_detail` + 인증 안내).
+    표지가 틀어져 빠진 문단은 한 번 더 따로 보내고, 그래도 없으면 원문 그대로 둔다."""
+    if pair not in _SEG_SYSTEM:
+        raise ValueError(pair)
+    if not available():
+        raise RuntimeError("anthropic SDK 미설치")
+    if _need_key_missing(key, auth):
+        raise RuntimeError("API 키 없음 — 설정 → 번역(Claude)")
+    texts = list(texts)
+    out = list(texts)
+    segs = [(i, " ".join(str(t).split())) for i, t in enumerate(texts) if t is not None and str(t).strip()]
+    if not segs:
+        return out
+    from viewer.study import offline_mt as _mt
+    try:
+        client = _client(key, auth)
+    except Exception as e:
+        raise RuntimeError(_err_detail(e) + _auth_hint(e, auth))
+    chunks = _seg_chunks(segs)
+    total = len(chunks)
+    for ci, chunk in enumerate(chunks):
+        if progress is not None and progress(ci, total) is False:
+            return None
+        found = []
+        for _i, t in chunk:
+            for a, b in _mt.terms_in(t, terms, pair):
+                if (a, b) not in found:
+                    found.append((a, b))
+        try:
+            got = _seg_call(client, chunk, pair, model, found, effort)
+            miss = [(i, t) for i, t in chunk if i not in got]
+            if miss:                                    # 표지가 틀어진 문단 — 한 번 더 따로
+                got.update(_seg_call(client, miss, pair, model, found, effort))
+        except Exception as e:
+            raise RuntimeError(_err_detail(e) + _auth_hint(e, auth))
+        for i, _t in chunk:
+            if i in got:
+                out[i] = got[i]
+    if progress is not None:
+        progress(total, total)
+    return out

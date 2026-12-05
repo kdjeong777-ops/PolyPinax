@@ -55,7 +55,7 @@ class Format:
     label: str          # tr_noop — 화면에서 tr() 로 옮긴다(다국어 SOT §6)
     ext: str            # 확장자 — 이미지는 고른 형식·장 수로 정한다(`image_out`)
     ready: bool
-    group: str = "doc"  # 변환 창 왼쪽 분류 — "doc" 문서 · "image" 이미지(261117-5, §5)
+    group: str = "doc"  # 변환 창 왼쪽 분류 — "doc" 문서 · "image" 이미지(261117-5, §5) · "translate" 문서 번역(261205-10, §2.6)
 
 
 # 261026-2(§2.1, 사용자 지시): 형식마다 '모양 그대로' 가 위 — 맨 위가 변환 창의 처음 고른 형식
@@ -71,8 +71,12 @@ FORMATS = (
     Format("xlsx", tr_noop("Excel (표)"), ".xlsx", True),
     Format("txt", tr_noop("텍스트"), ".txt", True),
     Format("png", tr_noop("이미지"), "", True, "image"),    # 261117-5: 키는 그대로, 형식(JPG·PNG·WebP)은 창에서(§2.3.1)
+    # 261205-10(§2.6, 사용자 결정 '줄잇기 형식만'): 텍스트 창 글을 번역한 문서 — 이름은 '문서' 의 줄잇기 둘과 같다
+    Format("tr_docx", tr_noop("Word (줄잇기)"), ".docx", True, "translate"),
+    Format("tr_hwpx", tr_noop("한글 HWPX (줄잇기)"), ".hwpx", True, "translate"),
 )
-GROUPS = (("doc", tr_noop("문서")), ("image", tr_noop("이미지")))    # 변환 창 왼쪽 분류 차례(§5)
+GROUPS = (("doc", tr_noop("문서")), ("image", tr_noop("이미지")), ("translate", tr_noop("문서 번역")))    # 변환 창 왼쪽 분류 차례(§5)
+TRANSLATE_KEYS = ("tr_docx", "tr_hwpx")
 
 
 # 진행 창 2줄의 단계 이름(§5, 261026-2) — 엔진 내부 이름(pdf2docx parse/make)·날 글(p.12)은 화면에 내지 않는다
@@ -104,9 +108,10 @@ WORD_HELP = tr_noop("Microsoft Word 가 PDF 를 다시 흘려 Word 문서로 만
                     "Microsoft Word 가 설치된 PC 에서만 작동합니다(쪽 맞춤은 하지 않습니다).")
 
 
-def ready_formats() -> list:
-    """다 만든 형식 — 261113-3(§5): 'MS Word 모듈 적용' 은 Word 가 없어도 목록에 둔다(흐리게 — `available`)."""
-    return [f for f in FORMATS if f.ready]
+def ready_formats(with_translate: bool = False) -> list:
+    """다 만든 형식 — 261113-3(§5): 'MS Word 모듈 적용' 은 Word 가 없어도 목록에 둔다(흐리게 — `available`).
+    '문서 번역'(§2.6)은 엔진을 고를 자리가 있는 변환 창에서만 — `with_translate=True`(메뉴·썸네일 하위 메뉴에는 없다)."""
+    return [f for f in FORMATS if f.ready and (with_translate or f.group != "translate")]
 
 
 def available(key: str) -> bool:
@@ -159,6 +164,9 @@ def image_out(src, pages, opts, out_dir=None) -> Path:
 def fresh_result(src, key: str, image=None, out_dir=None) -> Path | None:
     """폴더 변환의 건너뛰기(§2.5) — 저장 자리에 같은 형식의 결과(겹침 번호 없는 이름)가 있고 원본보다 같거나 늦으면 그 경로.
     이미지는 `<이름>` 폴더 또는 `<이름>_p0001.<확장자>`(문서 전체를 바꾼 결과)."""
+    if key in TRANSLATE_KEYS:                                # §2.6 — `_한글`·`_eng` 두 꼬리
+        from viewer.convert import translate_doc
+        return translate_doc.fresh_result(src, key, out_dir)
     s = _base(src, out_dir)
     if key == "png":
         ext = image_ext(image_opts(image)["fmt"])
@@ -209,10 +217,11 @@ PHOTO_KEYS = ("docx_shape", "docx_edit", "hwpx_shape", "hwpx_edit", "txt")   # �
 
 
 def run(src, key: str, pages=None, *, fixes=None, forced_pages=(), progress=None, photo_rot: int = 0, photo_crop=None,
-        image=None, out_dir=None, math_ocr: bool = False) -> Path:
+        image=None, out_dir=None, math_ocr: bool = False, translate=None) -> Path:
     """한 파일을 변환해 결과 경로를 돌려준다. 배경 스레드에서 부른다. 사진이면 `photo_rot`(보기 회전)·`photo_crop`(보기 크롭)대로 구운 1쪽으로.
     이미지(`png` 키)는 `image`={"fmt","quality","dpi"}(§2.3.1, 없으면 처음 값). `out_dir` — 결과를 둘 폴더(없으면 원본 옆, 폴더 변환 §2.5 — 없으면 만든다).
-    `math_ocr` — 그림 쪽에서 수식도 찾는다(§1.4 2단계, 단어학습 SOT §14.26 켜고 끄기 — 기본 끔, 261202-4). 글자층 수식은 늘 쓴다."""
+    `math_ocr` — 그림 쪽에서 수식도 찾는다(§1.4 2단계, 단어학습 SOT §14.26 켜고 끄기 — 기본 끔, 261202-4). 글자층 수식은 늘 쓴다.
+    `translate` — '문서 번역'(§2.6) 키의 엔진 {"engine": "internal"|"external", "api": {...}, "remember": bool}."""
     from viewer.convert import writers
     from viewer.convert.source import PageSource
     if not available(key):
@@ -226,6 +235,9 @@ def run(src, key: str, pages=None, *, fixes=None, forced_pages=(), progress=None
         os.makedirs(str(out_dir), exist_ok=True)
     with PageSource(src, fixes=fixes, forced_pages=forced_pages, photo_rot=photo_rot, photo_crop=photo_crop) as ps:
         pg = list(pages) if pages else list(range(ps.page_count))
+        if key in TRANSLATE_KEYS:                             # 261205-10(§2.6): 텍스트 창 글을 번역한 문서
+            from viewer.convert import translate_doc
+            return translate_doc.run(ps, pg, src, key, translate, tick, out_dir)
         if key in MATH_KEYS:
             ps.math_mode = MATH_KEYS[key]
             ps.use_math(pg, tick, mode=MATH_KEYS[key])      # 수식 → 표지 사본(§1.4). 없으면 그대로

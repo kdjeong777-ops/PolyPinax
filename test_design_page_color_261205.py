@@ -25,6 +25,8 @@ QStandardPaths.setTestModeEnabled(True)
 from PyQt6.QtWidgets import QApplication, QToolButton
 
 app = QApplication.instance() or QApplication(sys.argv[:1])
+import modal_guard                       # 검사 작성 SOT §14.7.2 의 6: 모달은 닫는다
+guard = modal_guard.install(label=lambda: "쪽 색", echo=False)
 QCoreApplication.setApplicationName("polypdf_pagecolor261205_%d" % os.getpid())
 fails = []
 
@@ -123,7 +125,9 @@ try:
         mw = MainWindow(); mw.show(); spin(0.3)
         mw.apply_theme("light"); spin(0.1)
         mw._prefs["page_color"] = None
-        mw.open_pdf(pdf); spin(0.8)
+        mw.open_pdf(pdf)
+        from test_fixtures import wait_main_open   # 검사 작성 SOT §14.7.2 의 28
+        wait_main_open(mw); spin(0.3)
         act = getattr(mw, "_page_color_act", None)
         chk(act is not None and act.menu() is not None, "M1 보기 메뉴에 '쪽 색 ▾'")
         btn = None

@@ -21,6 +21,7 @@ from viewer.pdf_doc import PdfDocument
 from viewer.resources_path import resource_path
 from viewer.widgets.main_view import smooth_polyline_path   # 260611-83: 자유곡선 부드럽게
 from viewer.i18n import tr, tr_noop
+from viewer.widgets.pres_side_panel import SIDE_FONT_DEFAULT   # 261205-32(점검 L4): 패널 글 크기 값은 한 곳
 
 # 260609-5: 발표 포인터 기본 프리셋(설정에서 이름/색/테두리 수정 가능)
 DEFAULT_POINTERS = [
@@ -461,7 +462,7 @@ class PresentationWindow(QWidget):
                  render_source=None, other_screen: bool = False,
                  back_zone_pct: int = BACK_ZONE_DEFAULT, photo: bool = False,
                  vocab: bool = False, vocab_resolver=None,
-                 side_panel: bool = False, side_kind: str = "translate", side_font: int = 16,
+                 side_panel: bool = False, side_kind: str = "translate", side_font: int = SIDE_FONT_DEFAULT,
                  side_pin: bool = False, side_text_resolver=None, side_vocab_resolver=None,
                  side_tr_dir: str = "auto", split_mode=None):
         super().__init__(parent)
@@ -2725,7 +2726,8 @@ class PresentationWindow(QWidget):
     def _side_load(self, pg: int) -> None:
         sp = self._side
         key = (str(self._path), int(pg))
-        if key not in self._side_vrows:
+        # 261205-32(점검 L2·M8): 단어장은 보는 종류가 단어장일 때만 받는다 — 종류를 바꾸면 _side_opts_changed → 다시 여기
+        if sp.kind() == "vocab" and key not in self._side_vrows:
             data = None
             if self._side_vocab_resolver is not None:
                 try:
@@ -2735,6 +2737,7 @@ class PresentationWindow(QWidget):
             self._side_vrows[key] = (None if data is None else
                                      [(str(d.get("text") or d.get("lemma") or ""), self._side_qrect(d.get("rect")))
                                       for d in data])
+            self._side_trim(self._side_vrows)
         if key not in self._side_rows:
             self._side_rows[key] = None       # 받는 중
             self._side_filled = None
@@ -2749,25 +2752,44 @@ class PresentationWindow(QWidget):
             return                            # 아직 받는 중
         self._side_fill(key)
 
-    def _side_qrect(self, r, page0=None):
+    def _side_rot(self, page0):
+        """261205-32(점검 L2): 쪽을 한 번 열어 회전 행렬 — 돌지 않은 쪽이면 None(사각형마다 쪽을 열지 않는다)."""
+        try:
+            pg = self._doc.doc.load_page(int(page0))
+            return pg.rotation_matrix if pg.rotation else None
+        except Exception:
+            return None
+
+    def _side_qrect(self, r, rot=None):
         if not r:
             return None
         try:
             x0, y0, x1, y1 = (float(v) for v in tuple(r)[:4])
         except Exception:
             return None
-        if page0 is not None:
+        if rot is not None:
             # 텍스트 줄 상자는 회전 전 쪽 pt — 표시 쪽 pt 로(§6.2 변환의 입력과 같은 좌표)
             try:
                 import fitz
-                pg = self._doc.doc.load_page(int(page0))
-                if pg.rotation:
-                    rr = fitz.Rect(x0, y0, x1, y1) * pg.rotation_matrix
-                    rr.normalize()
-                    x0, y0, x1, y1 = rr.x0, rr.y0, rr.x1, rr.y1
+                rr = fitz.Rect(x0, y0, x1, y1) * rot
+                rr.normalize()
+                x0, y0, x1, y1 = rr.x0, rr.y0, rr.x1, rr.y1
             except Exception:
                 pass
         return QRectF(x0, y0, x1 - x0, y1 - y0)
+
+    def _side_trim(self, cache: dict) -> None:
+        """261205-32(점검 L2): 쪽 보관은 최근 SIDE_KEEP_PAGES 쪽만 — 지금 패널 쪽·받는 중(None)은 남긴다."""
+        from viewer.widgets.pres_side_panel import SIDE_KEEP_PAGES
+        keep = {getattr(self, "_side_filled", None)}
+        for k in list(cache):
+            if len(cache) <= SIDE_KEEP_PAGES:
+                break
+            if k in keep or (cache is self._side_rows and cache.get(k, 0) is None):
+                continue
+            cache.pop(k, None)
+            if cache is self._side_rows:
+                self._side_lines.pop(k, None)
 
     def _side_got(self, key, rows, remember) -> None:
         """공급자가 줄을 다 뽑았다(배경 → 메인) — 보관하고, 패널이 그 쪽을 보고 있으면 넣는다."""
@@ -2780,17 +2802,20 @@ class PresentationWindow(QWidget):
                     self._side_load(key[1])   # 그 사이 다시 이 쪽으로 왔다
             return
         out, lines = [], []
+        rot = self._side_rot(key[1]) if key[0] == str(self._path) else None    # 쪽은 한 번만 연다(L2)
         for r in rows or []:
             t = str((r or {}).get("text") or "")
             if not t.strip():
                 continue
-            qr = self._side_qrect(r.get("rect"), key[1])
+            qr = self._side_qrect(r.get("rect"), rot)
             out.append((t, qr))
             # 261205-24: 링크 밑줄은 글줄마다 — 이은 줄은 원래 줄 사각형 모두(텍스트 창 SOT §11.6 `rects`)
-            lr = [self._side_qrect(x, key[1]) for x in (r.get("rects") or ())]
+            lr = [self._side_qrect(x, rot) for x in (r.get("rects") or ())]
             lines.append([x for x in lr if x is not None] or ([qr] if qr is not None else []))
+        self._side_rows.pop(key, None)        # 새로 받은 쪽은 맨 뒤(최근)로
         self._side_rows[key] = out
         self._side_lines[key] = lines
+        self._side_trim(self._side_rows)
         try:
             self._side.tr_pane.set_remember(bool(remember))
         except Exception:
@@ -2798,6 +2823,27 @@ class PresentationWindow(QWidget):
         if self._side.isVisible() and key == (str(self._path), self._side_target_page()):
             self._side_fill(key)
             self._side_follow()
+
+    def side_refetch(self, keys) -> None:
+        """261205-32(점검 M7): 색인 중(표 인식 미룸) 받은 쪽들 — 보관을 버리고, 패널이 보는 쪽이면 지금 다시 받는다.
+        다시 받는 동안 패널은 앞 글을 그대로 둔다(안내로 지우지 않는다)."""
+        sp = getattr(self, "_side", None)
+        if sp is None:
+            return
+        cur = (str(self._path), self._side_target_page()) if sp.isVisible() else None
+        for k in keys or ():
+            k = (str(k[0]), int(k[1]))
+            if self._side_rows.get(k, 0) is None:
+                continue                      # 받는 중 — 그 결과가 곧 온다
+            if k == cur and k in self._side_rows:
+                try:
+                    self._side_text_resolver(k[0], k[1],
+                                             lambda rows, remember=True, kk=k: self._side_got(kk, rows, remember))
+                except Exception:
+                    pass
+                continue
+            self._side_rows.pop(k, None)
+            self._side_lines.pop(k, None)
 
     def _side_fill(self, key) -> None:
         rows = self._side_rows.get(key) or []
@@ -2852,10 +2898,23 @@ class PresentationWindow(QWidget):
         sp.set_current(best)
 
     def _side_mark_update(self) -> None:
-        """261205-24(§6.5): 패널 현재 줄·보임이 바뀌었다 — 그리기 층을 다시(링크 밑줄)."""
+        """261205-24(§6.5): 패널 현재 줄·보임이 바뀌었다 — 그리기 층을 다시(링크 밑줄).
+        261205-32(점검 L2): 층 전체가 아니라 앞 밑줄·새 밑줄 자리만 다시 그린다(단어장 밑줄·획을 줄마다 다시 그리지 않게)."""
         ov = getattr(self, "_draw_overlay", None)
-        if ov is not None:
-            ov.update()
+        if ov is None:
+            return
+        from PyQt6.QtCore import QRect
+        from PyQt6.QtGui import QRegion
+        from viewer.widgets.pres_side_panel import SIDE_MARK_PX
+        pad = SIDE_MARK_PX + 3
+        now = [sr.toAlignedRect().adjusted(-pad, -pad, pad, pad) for sr, _clip in self._side_mark_rects()]
+        old = getattr(self, "_side_mark_last", [])
+        self._side_mark_last = now
+        reg = QRegion()
+        for r in old + now:
+            reg = reg.united(QRegion(QRect(r)))
+        if not reg.isEmpty():
+            ov.update(reg)
 
     def _side_mark_rects(self) -> list:
         """링크 밑줄을 그을 화면 사각형들 — 패널이 보이고, 패널이 보는 쪽이 지금 화면에 있을 때만."""
@@ -2970,7 +3029,8 @@ class PresentationWindow(QWidget):
         self._side_sync(force=True)
 
     def _side_goto(self, page0: int, i: int) -> None:
-        """패널 줄을 눌렀다 → 발표 화면이 그 자리로(다른 쪽이면 그 쪽, 상하 2분할이면 그 줄이 보이는 반쪽). 화면에는 표시하지 않는다."""
+        """패널 줄을 눌렀다 → 발표 화면이 그 자리로(다른 쪽이면 그 쪽, 상하 2분할이면 그 줄이 보이는 반쪽).
+        발표 화면 표시는 링크 밑줄 하나(§6.5 링크 표시, 261205-24) — 칠·상자는 없다."""
         sp = self._side
         key = (str(self._path), int(page0))
         items = self._side_vrows.get(key) if sp.kind() == "vocab" else self._side_rows.get(key)

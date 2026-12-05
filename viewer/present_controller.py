@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import QMessageBox
 
 from viewer.workers import run_in_thread
 from viewer.i18n import tr
+from viewer.widgets.pres_side_panel import SIDE_FONT_DEFAULT   # 261205-32(점검 L4)
 
 __all__ = ["PresentMixin"]
 
@@ -400,18 +401,6 @@ class PresentMixin:
             pass
         return None, True
 
-    def _pres_side_ocr_words(self, doc, path: str, page: int):
-        """텍스트 창 `_view_ocr_words` 와 같은 판단(`pick_ocr_words`) — 문서만 발표 창의 것."""
-        try:
-            from viewer import text_extract2 as _tx
-            forced = getattr(self, "_text_force_ocr", None) or set()
-            return _tx.pick_ocr_words(
-                doc, int(page),
-                lambda k: (self._ocr_page_words(path, k), self._ocr_page_dpi(path, k)),
-                forced=(str(path), int(page)) in forced)
-        except Exception:
-            return ([], 0)
-
     def _presentation_side_text(self, path: str, page0: int, done):
         """261205-9(발표 SOT §6.5): 패널 줄 — 텍스트 창과 같은 `TextPageWorker` 인자로 **배경에서** 뽑고 고침을 얹어
         `done(rows, remember)`(rows = `{'text','rect'}`, rect 는 회전 전 쪽 pt, remember = 번역 기억에 남겨도 되나 — 텍스트 창 SOT §11.8).
@@ -438,28 +427,15 @@ class PresentMixin:
         if doc is None:
             done([], False)
             return
-        from viewer import text_extract2 as tx
-        from viewer.workers import TextPageWorker, run_in_thread
-        ocr_text = ""
-        try:
-            if not tx.has_text_layer(doc, page):
-                ocr_text = self._ocr_page_text(path, page)
-        except Exception:
-            pass
-        ow, odpi = self._pres_side_ocr_words(doc, path, page)
-        peers = []
-        if ow:
-            try:
-                peers = tx._peer_words(lambda k: self._pres_side_ocr_words(doc, path, k), page, doc.page_count)
-            except Exception:
-                peers = []
-        tp = getattr(self, "text_panel", None)
-        w = TextPageWorker(path, page,
-                           tables=(tp.tables_mode() if tp is not None else "lines"),
-                           ocr_text=ocr_text, token=0,
-                           cached_only=bool(getattr(self, "_index_workers", None)),   # 텍스트 창과 같은 규칙(260908-5)
-                           ocr_words=ow or None, ocr_dpi=odpi, ocr_peer_words=peers or None,
-                           join_lines=(tp.join_lines() if tp is not None else False))
+        from viewer import workers as _wk
+        # 261205-32(점검 M6): 인자는 텍스트 창과 같은 도우미 하나 — 규칙을 두 곳에 베끼지 않는다
+        kw, _has_layer = self._text_page_worker_args(doc, path, page)
+        if kw.get("cached_only"):
+            # 261205-32(점검 M7): 색인 중이라 표 인식을 미룬 쪽 — 색인이 끝나면 다시 받는다(_pres_side_after_index)
+            if not hasattr(self, "_pres_side_deferred"):
+                self._pres_side_deferred = set()
+            self._pres_side_deferred.add((str(path), int(page)))
+        w = _wk.TextPageWorker(path, page, token=0, **kw)
 
         def _ok(_pg, rows, _t):
             if gen != getattr(self, "_pres_side_gen", 0):
@@ -474,7 +450,7 @@ class PresentMixin:
         w.error.connect(lambda _msg, _t: done([], False) if gen == getattr(self, "_pres_side_gen", 0) else None)
         w.finished.connect(self._pres_side_next)
         self._pres_side_worker = w
-        run_in_thread(w, self._thread_keep)
+        _wk.run_in_thread(w, self._thread_keep)
 
     def _pres_side_next(self):
         """261205-18: 일꾼이 끝났다 — 기다리던 마지막 쪽이 있으면 띄운다."""
@@ -482,6 +458,19 @@ class PresentMixin:
         req, self._pres_side_pending = getattr(self, "_pres_side_pending", None), None
         if req is not None:
             self._pres_side_start(req)
+
+    def _pres_side_after_index(self):
+        """261205-32(점검 M7, 응답성 SOT §4.4): 색인이 끝났다 — 색인 중(cached_only) 받은 패널 쪽을 발표 창이 다시 받게 한다
+        (텍스트 창 `_text_tables_deferred` 와 같은 규칙). 발표 창이 없으면 잊는다(다음에 열 때 새로 받는다)."""
+        keys = getattr(self, "_pres_side_deferred", None)
+        self._pres_side_deferred = set()
+        w = getattr(self, "_present", None)
+        if not keys or w is None or not hasattr(w, "side_refetch"):
+            return
+        try:
+            w.side_refetch(keys)
+        except Exception:
+            pass
 
     def _pres_side_cancel(self):
         """261205-18: 발표 창을 닫았다 — 세대를 올려 늦게 오는 결과를 버리고, 기다리던 것은 지우고, 도는 것은 멈춰 달라고 한다."""
@@ -535,7 +524,7 @@ class PresentMixin:
         """261205-9(§6.5): 패널 내용·글 크기·핀 — 다음 발표에도."""
         try:
             self._prefs["presentation_side_kind"] = str(d.get("kind") or "translate")
-            self._prefs["presentation_side_font"] = int(d.get("font") or 16)
+            self._prefs["presentation_side_font"] = int(d.get("font") or SIDE_FONT_DEFAULT)
             self._prefs["presentation_side_pin"] = bool(d.get("pin"))
         except Exception:
             return
@@ -551,7 +540,7 @@ class PresentMixin:
              "vocab": bool(p.get("presentation_vocab", False)),
              "side_panel": bool(p.get("presentation_side_panel", False)),
              "side_kind": str(p.get("presentation_side_kind") or "translate"),
-             "side_font": p.get("presentation_side_font", 16),
+             "side_font": p.get("presentation_side_font", SIDE_FONT_DEFAULT),
              "side_pin": bool(p.get("presentation_side_pin", False)),
              "split_mode": None}
         mem = getattr(self, "_pres_view_mem", None)

@@ -112,7 +112,10 @@ try:
     vsrc = inspect.getsource(MainWindow._view_ocr_words)
     rsrc = inspect.getsource(MainWindow._reload_text_panel)
     chk("pick_ocr_words" in vsrc, "① 앱의 판단도 그 함수를 거친다(_view_ocr_words)")
-    chk("_view_ocr_words(cur, page)" in rsrc and "in forced else" not in rsrc,
+    # 261205-32: 텍스트 창 일꾼 인자는 발표 패널과 공용 도우미 `_text_page_worker_args` → `_ocr_words_in`(본문 `_view_ocr_words` 와 같은 판단)
+    hsrc = inspect.getsource(MainWindow._text_page_worker_args) + inspect.getsource(MainWindow._ocr_words_in)
+    chk("_text_page_worker_args(" in rsrc and "_ocr_words_in(" in hsrc and "pick_ocr_words" in hsrc
+        and "_ocr_words_in(" in vsrc and "in forced else" not in rsrc + hsrc,
         "① 텍스트 창은 본문과 **같은 규칙**(종전: 다시 읽힌 쪽만 우리 OCR)")
     # 261014-5(텍스트 창 SOT §7): Word 저장은 배경 스레드라 메인 전용 `_view_ocr_words` 대신 **같은 판단 함수**를 직접 부른다
     #   (`[OCR 다시 읽기]` 한 쪽은 `forced_pages` 로 넘긴다).

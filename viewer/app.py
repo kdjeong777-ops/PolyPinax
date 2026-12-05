@@ -81,6 +81,7 @@ from viewer.widgets.thumbs_list import PageThumbs
 from viewer.widgets.main_view import MainView
 from viewer.widgets.search_panel import SearchBar, SearchResults
 from viewer.widgets.strip import MiniStrip
+from viewer.widgets.pres_side_panel import SIDE_FONT_DEFAULT as _SIDE_FONT_DEFAULT   # 261205-32(점검 L4): 값은 한 곳
 from viewer.widgets.study_panel import StudyPanel
 from viewer import screenshot as ss
 from viewer.resources_path import resource_path
@@ -289,7 +290,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "presentation_vocab": False,            # 261107-37(발표 SOT §6.2): 띠 '단어장' — 밑줄·뜻 풍선
             "presentation_side_panel": False,       # 261205-9(발표 SOT §6.5): 띠 '우측 패널'
             "presentation_side_kind": "translate",  # 261205-9(§6.5): 패널 내용 translate·text·vocab(기본 번역)
-            "presentation_side_font": 16,           # 261205-9(§6.5): 패널 글 크기 pt(pres_side_panel.SIDE_FONT_DEFAULT)
+            "presentation_side_font": _SIDE_FONT_DEFAULT,  # 261205-9(§6.5): 패널 글 크기 pt(261205-32: 값은 pres_side_panel 한 곳)
             "presentation_side_pin": False,         # 261205-9(§6.5): 패널 핀 고정
             # 260609-16(F3): 발표 펜(빈 값이면 모듈 기본)·활성·단축키
             "presentation_pens": [],
@@ -4318,14 +4319,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             tp.set_page("", 0, [], tr("PDF 를 먼저 여세요."))
             return
         page = mv.current_page()
-        from viewer import text_extract2 as tx
         note = ""
-        ocr_text = ""
-        if not tx.has_text_layer(mv._doc.doc, page):
-            ocr_text = self._ocr_page_text(cur, page)
-            if not ocr_text:
-                note = (tr("이 쪽은 스캔본이라 글자가 없습니다. "
-                        "[단어장 생성] 으로 이 문서를 읽으면 여기에 글이 나옵니다."))
+        # 261205-32(점검 M6): 일꾼 인자는 발표 우측 패널과 같은 도우미 하나(_text_page_worker_args)
+        kw, has_layer = self._text_page_worker_args(mv._doc.doc, cur, page)
+        if not has_layer and not kw["ocr_text"]:
+            note = (tr("이 쪽은 스캔본이라 글자가 없습니다. "
+                    "[단어장 생성] 으로 이 문서를 읽으면 여기에 글이 나옵니다."))
         # 260908-3(감사): 추출을 **워커로** 옮긴다. 표 인식이 큰 문서의 첫 쪽에서 7.4초라
         #   메인에서 돌리면 쪽을 넘길 때마다 창이 멈췄다(응답성 SOT §4 ①②·§5 #1).
         from viewer.workers import TextPageWorker, run_in_thread
@@ -4338,24 +4337,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._text_token = getattr(self, "_text_token", 0) + 1
         tok = self._text_token
         tp.set_busy(tr('p.{page} 읽는 중…').format(page=page + 1) if not note else note)
-        # 260908-5(응답성 SOT §4 ①): 인덱싱이 도는 동안에는 표 인식을 미룬다 —
+        # 260908-5(응답성 SOT §4 ①): 인덱싱이 도는 동안에는 표 인식을 미룬다(kw["cached_only"]) —
         #   둘 다 GIL 을 오래 쥔다. 미룬 것은 인덱싱이 끝나면 다시 뽑는다.
-        busy_idx = bool(getattr(self, "_index_workers", None))
-        self._text_tables_deferred = busy_idx
-        # 260908-8: [OCR 다시 읽기] 로 다시 읽은 쪽은 **그 결과**를 쓴다(SOT §3.1).
-        # 260913-6(SOT §3.1, 사용자 결정): 원천은 본문과 **같은 규칙** — 스캔 쪽은 우리 OCR.
-        ow, odpi = self._view_ocr_words(cur, page)
-        # 260913-4(SOT §3.5.2): 옆 쪽 OCR 낱말 — 조금씩 다르게 읽힌 꼬리말을 알아본다
-        #   261101-1: 모으는 법은 `_peer_words` 한 곳(앞뒤 둘씩 — 짝·홀수 쪽 머리말이 다르다)
-        peers = []
-        if ow:
-            from viewer import text_extract2 as _tx
-            peers = _tx._peer_words(lambda k: self._view_ocr_words(cur, k), page, mv._doc.page_count)
-        w = TextPageWorker(cur, page,
-                           tables=tp.tables_mode(),      # 261204-17(텍스트 창 SOT §3.3.2): '표·그림 생략'
-                           ocr_text=ocr_text, token=tok, cached_only=busy_idx,
-                           ocr_words=ow or None, ocr_dpi=odpi, ocr_peer_words=peers or None,
-                           join_lines=tp.join_lines())
+        self._text_tables_deferred = kw["cached_only"]
+        w = TextPageWorker(cur, page, token=tok, **kw)
         self._text_worker = w
         w.done.connect(lambda pg, rows, t, _w=w:
                        self._on_text_rows(cur, pg, rows, t, note,
@@ -4415,14 +4400,51 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 return ([], 0)
             if getattr(self, "_photo_mode", False) and self._is_photo_path(path):
                 return self._photo_view_words(path) if int(page) == 0 else ([], 0)   # 261104-14(사진 보기 SOT 4.39): 사진 위 글자 고르기
+            return self._ocr_words_in(mv._doc.doc, path, page)
+        except Exception:
+            return ([], 0)
+
+    def _ocr_words_in(self, doc, path, page: int):
+        """261205-32: 문서 `doc` 의 이 쪽에 쓸 **우리 OCR** `(낱말목록, dpi)` — 판단은 `pick_ocr_words` 한 곳
+        (본문 `_view_ocr_words`·발표 우측 패널이 함께 쓴다, 텍스트 창 SOT §3.1)."""
+        try:
             from viewer import text_extract2 as _tx
             forced = getattr(self, "_text_force_ocr", None) or set()
             return _tx.pick_ocr_words(
-                mv._doc.doc, int(page),
+                doc, int(page),
                 lambda k: (self._ocr_page_words(path, k), self._ocr_page_dpi(path, k)),
                 forced=(str(path), int(page)) in forced)
         except Exception:
             return ([], 0)
+
+    def _text_page_worker_args(self, doc, path, page: int):
+        """261205-32(점검 M6, 응답성 SOT §4.4): `TextPageWorker` 인자(token 뺀 것) 하나 — 텍스트 창과 발표 우측 패널이 함께 쓴다.
+        `(kwargs, 글자층 있음)` 을 돌려준다. 문서 `doc` 은 부른 쪽이 연 것(메인 스레드)."""
+        from viewer import text_extract2 as tx
+        ocr_text = ""
+        has_layer = True
+        try:
+            has_layer = bool(tx.has_text_layer(doc, page))
+            if not has_layer:
+                ocr_text = self._ocr_page_text(path, page) or ""
+        except Exception:
+            pass
+        # 260908-8·260913-6(텍스트 창 SOT §3.1): 원천은 본문과 같은 규칙 — 스캔 쪽은 우리 OCR
+        ow, odpi = self._ocr_words_in(doc, path, page)
+        # 260913-4(SOT §3.5.2)·261101-1: 옆 쪽 OCR 낱말(앞뒤 둘씩) — 조금씩 다르게 읽힌 꼬리말
+        peers = []
+        if ow:
+            try:
+                peers = tx._peer_words(lambda k: self._ocr_words_in(doc, path, k), page, doc.page_count)
+            except Exception:
+                peers = []
+        tp = getattr(self, "text_panel", None)
+        kw = dict(tables=(tp.tables_mode() if tp is not None else "lines"),   # 261204-17: '표·그림 생략'
+                  ocr_text=ocr_text,
+                  cached_only=bool(getattr(self, "_index_workers", None)),   # 260908-5: 색인 중엔 표 인식을 미룬다
+                  ocr_words=ow or None, ocr_dpi=odpi, ocr_peer_words=peers or None,
+                  join_lines=(tp.join_lines() if tp is not None else False))
+        return kw, has_layer
 
     def _study_read(self, fn, default):
         """261010-11(응답성 SOT §4 ⑤): 메인 스레드의 study.db 읽기는 **연결 하나를 다시 쓴다**.
@@ -8621,6 +8643,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 QTimer.singleShot(600, self._reload_text_panel)
             except Exception:
                 pass
+        self._pres_side_after_index()        # 261205-32(점검 M7): 발표 우측 패널도 색인 중 받은 쪽을 다시
         if getattr(self, "_index_user_stopped", False):
             # 261105-25(응답성 SOT §4.6): 사용자가 중단 — '완료' 라 하지 않고, 이어지는 태그 계산도 걸지 않는다
             self._index_user_stopped = False
@@ -11620,7 +11643,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._prefs.setdefault("presentation_vocab", False)  # 261107-37(발표 SOT §6.2)
         self._prefs.setdefault("presentation_side_panel", False)       # 261205-9(발표 SOT §6.5)
         self._prefs.setdefault("presentation_side_kind", "translate")  # 261205-9(§6.5)
-        self._prefs.setdefault("presentation_side_font", 16)           # 261205-9(§6.5)
+        self._prefs.setdefault("presentation_side_font", _SIDE_FONT_DEFAULT)   # 261205-9(§6.5)
         self._prefs.setdefault("presentation_side_pin", False)         # 261205-9(§6.5)
         self._prefs.setdefault("presentation_pens", [])           # 260609-16(F3)
         self._prefs.setdefault("presentation_pen_active", 0)      # 260609-16(F3)
@@ -12140,7 +12163,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "presentation_side_kind": str(prefs.get(
                 "presentation_side_kind", old.get("presentation_side_kind", "translate")) or "translate"),
             "presentation_side_font": prefs.get(
-                "presentation_side_font", old.get("presentation_side_font", 16)),
+                "presentation_side_font", old.get("presentation_side_font", _SIDE_FONT_DEFAULT)),
             "presentation_side_pin": bool(prefs.get(
                 "presentation_side_pin", old.get("presentation_side_pin", False))),
             # 260609-16(F3): 발표 펜

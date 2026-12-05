@@ -84,6 +84,10 @@ try:
                  "_pres_side_start", "_pres_side_next", "_pres_side_cancel"):
         if hasattr(PresentMixin, name):            # 수정 전 코드에는 뒤 셋이 없다
             setattr(_Host, name, getattr(PresentMixin, name))
+    from viewer.app import MainWindow as _MW          # 261205-32: 일꾼 인자 도우미는 앱 한 곳(텍스트 창과 공용)
+    for name in ("_text_page_worker_args", "_ocr_words_in"):
+        if hasattr(_MW, name):
+            setattr(_Host, name, getattr(_MW, name))
     host = _Host()
 
     def open_pres():

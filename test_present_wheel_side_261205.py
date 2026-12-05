@@ -304,6 +304,10 @@ try:
                  "_pres_side_start", "_pres_side_next", "_pres_side_cancel"):     # 뒤 셋은 261205-18(일꾼 하나)
         if hasattr(PresentMixin, name):
             setattr(_Host, name, getattr(PresentMixin, name))
+    from viewer.app import MainWindow as _MW          # 261205-32: 일꾼 인자 도우미는 앱 한 곳(텍스트 창과 공용)
+    for name in ("_text_page_worker_args", "_ocr_words_in"):
+        if hasattr(_MW, name):
+            setattr(_Host, name, getattr(_MW, name))
     h = _Host()
     w = open_pres(pa)
     h._present = w

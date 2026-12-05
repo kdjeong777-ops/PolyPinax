@@ -52,6 +52,9 @@ class _Host:
     def _start_autotag_scan(self, *a, **k):
         self.autotag += 1
 
+    def _pres_side_after_index(self):           # 261205-32: 발표 우측 패널 다시 받기(그 검사는 test_present_side_cost_261205)
+        pass
+
 
 def spin(sec):
     end = time.time() + sec

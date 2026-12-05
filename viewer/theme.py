@@ -14,6 +14,8 @@ def is_dark() -> bool:
     return _DARK
 
 
+LINK_BLUE = "#1565c0"        # 261205-32(디자인 SOT §2.5 하이퍼링크 파랑): 코드가 쓰는 링크 파랑 값은 이 한 곳
+
 THEME_MODES = ("auto", "light", "dark")       # 설정 파일 preferences.theme 값(본 뷰어·명함 환경설정 같은 키)
 
 

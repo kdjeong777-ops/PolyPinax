@@ -1,8 +1,8 @@
 """발표(전체화면) 우측 패널 — 번역·텍스트·단어장 (발표 SOT §6.5, 261205-9).
 
 무엇을 보이는지(줄 만들기·고침·OCR·번역 엔진·단어 뜻)는 텍스트 창 SOT §3·§11·단어장 SOT §11 이 소유한다 — 이 패널은
-발표 창이 넘겨 준 결과를 보이고, 누른 줄을 `lineActivated(page0, i)` 로 알린다. 패널 안의 현재 줄 칠은 **패널 안에서만**
-(발표 화면에는 아무것도 그리지 않는다 — 사용자 지시).
+발표 창이 넘겨 준 결과를 보이고, 누른 줄을 `lineActivated(page0, i)` 로 알린다. 패널 안의 현재 줄 칠은 **패널 안에서만**,
+발표 화면에는 그 줄의 링크 밑줄 하나뿐(§6.5 링크 표시, 261205-24 — 칠·상자 없음).
 """
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QPushButton, QStackedWidget, Q
                              QVBoxLayout, QWidget)
 
 from viewer.i18n import tr
+from viewer.theme import LINK_BLUE
 
 SIDE_EDGE_PX = 6            # 창 오른쪽 끝 이만큼 안으로 마우스가 가면 펼친다(왼쪽 썸네일 §10 과 짝)
 SIDE_W_FRAC = 0.30          # 패널 폭 = 창 폭 × 이 값
@@ -20,8 +21,9 @@ SIDE_FONT_DEFAULT = 16      # 패널 전체 글 크기(pt)
 SIDE_FONT_MIN = 10
 SIDE_FONT_MAX = 40
 SIDE_FONT_STEP = 2
-SIDE_MARK_COLOR = "#1565c0"  # 261205-24: 발표 화면의 현재 줄 링크 밑줄 — 디자인 SOT §2.5 하이퍼링크 파랑
+SIDE_MARK_COLOR = LINK_BLUE  # 261205-24: 발표 화면의 현재 줄 링크 밑줄 — 디자인 SOT §2.5 하이퍼링크 파랑(261205-32: 공용 토큰)
 SIDE_MARK_PX = 2            # 그 밑줄 굵기(px)
+SIDE_KEEP_PAGES = 40         # 261205-32(점검 L2): 발표 창이 쪽 줄·단어장을 보관하는 최근 쪽 수
 SIDE_KINDS = ("translate", "text", "vocab")      # 기본은 번역(사용자 결정 261205)
 
 _CSS = ("QWidget#pres_side{background:#2b2b2b;}"
@@ -277,6 +279,14 @@ class PresSidePanel(QWidget):
                 self._reveal(w, blk)
         if self._kind == "translate" and self._cur >= 0:
             self.tr_pane.set_current(self._cur, reveal=True)
+        self._emit_current()
+
+    def _emit_current(self) -> None:
+        """261205-32(점검 L2): (쪽·줄·종류·보임) 이 실제로 바뀔 때만 currentChanged — 같은 줄을 다시 칠해도 발표 화면은 그대로."""
+        st = (self._page, self._cur, self._kind, self.isVisible())
+        if st == getattr(self, "_cur_sent", None):
+            return
+        self._cur_sent = st
         self.currentChanged.emit()
 
     @staticmethod
@@ -305,11 +315,11 @@ class PresSidePanel(QWidget):
     # ---------- 이벤트 ----------
     def showEvent(self, e):
         super().showEvent(e)
-        self.currentChanged.emit()            # 261205-24: 펼치면 링크 밑줄을 긋고
+        self._emit_current()                  # 261205-24: 펼치면 링크 밑줄을 긋고
 
     def hideEvent(self, e):
         super().hideEvent(e)
-        self.currentChanged.emit()            # 접히면 지운다
+        self._emit_current()                  # 접히면 지운다
 
     def eventFilter(self, obj, ev):
         """글 칸을 누르고 뗀 클릭(끌어 고르기가 아닌 것)이면 그 줄로 가기 — 고르기·복사는 그대로."""

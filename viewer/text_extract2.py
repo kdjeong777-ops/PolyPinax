@@ -4169,6 +4169,12 @@ def merge_layer_and_ocr(layer_rows, ocr_rows, *, frac: float = 0.5) -> list:
                 continue
             if q[1] <= rc[1] and (best_y is None or q[1] >= best_y):
                 best, best_y = k, q[1]
+        if best < 0:
+            # 261205-35(SOT §3.1.3): 어느 단과도 가로로 안 겹치는 줄(두 단 사이 틈의 그림 속 글) — 단을 따지지 않고 바로 위 줄 뒤.
+            #   종전엔 쪽 맨 앞으로 가 '표·그림 생략' 의 [그림] 이 쪽 첫 줄 앞에 나왔다
+            for k, q in subs:
+                if q[1] <= rc[1] and (best_y is None or q[1] >= best_y):
+                    best, best_y = k, q[1]
         after.setdefault(best, []).append(r)
     for v in after.values():
         v.sort(key=lambda x: (x['rect'][1], x['rect'][0]))

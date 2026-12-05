@@ -11,7 +11,8 @@ import re
 
 FIG_OMIT_TEXT = "[그림]"         # 화면 문구가 아니라 본문 줄(표의 `[표 n열 × m행]` 과 같은 결) — 번역하지 않는다
 
-_NUM = r"\s*[\dIVX]+(?:[.\-–]\d+)*"
+# 261205-35(SOT §3.3.2): 부록 번호(`A-1`·`B.2`·`A3`)도 — 대문자 하나(+ `-`·`.`) 뒤에 숫자가 와야 한다(`Figure A shows` 는 아님)
+_NUM = r"\s*(?:[A-Z]\s*[.\-–]?\s*(?=\d))?[\dIVX]+(?:[.\-–]\d+)*"
 _PARTICLE = re.compile(r"^(?:에서|에는|에|은|는|을|를|과|와|의|이|가|로|으로|처럼|보다|까지)(?:\s|$|[,.)])")
 _CAP_TABLE = re.compile(r"^\s*[<\[(]?\s*(?:TABLE|Table|표)" + _NUM)
 _CAP_FIG = re.compile(r"^\s*[<\[(]?\s*(?:FIGURE|Figure|FIG\.?|Fig\.?|그림|사진)" + _NUM)

@@ -172,12 +172,14 @@ try:
     from viewer.widgets.tag_apply_dialog import TagApplyDialog
     ts.set(fb, ["여행", "가족"])
     dlg = TagApplyDialog(ts, [fa, fb], [fa, fb])
+    # 261205-5(태그 SOT §8.7): 찾기 칸은 '붙일 수 있는 태그'(lst_avail)만 거른다 — 붙은 태그(lst_tags)는 늘 모두
+    av = lambda: sorted(dlg.lst_avail.item(i).data(0x0100) for i in range(dlg.lst_avail.count()) if dlg.lst_avail.item(i).data(0x0100))  # noqa: E731
     dlg.ed_find.setText("여행|보고서"); app.processEvents()
-    got = sorted(dlg.lst_tags.item(i).data(0x0100) for i in range(dlg.lst_tags.count()) if dlg.lst_tags.item(i).data(0x0100))
+    got = av()
     chk(got == ["보고서", "여행"], "G5 태그 붙이기 창 찾기 — OR", str(got))
     dlg.ed_find.setText("-여행"); app.processEvents()
-    chk(dlg.lst_tags.count() == 0 or not any(dlg.lst_tags.item(i).data(0x0100) for i in range(dlg.lst_tags.count())),
-        "G6 태그 찾기 — NOT 뿐이면 없다")
+    chk(av() == [], "G6 태그 찾기 — NOT 뿐이면 없다", str(av()))
+    chk(dlg.lst_tags.count() == 3, "G6 붙은 태그는 찾기와 상관없이 모두(261205-5)", str(dlg.lst_tags.count()))
     dlg.close()
 
     from viewer.widgets.settings_dialog import SettingsDialog, page_name, PAGES

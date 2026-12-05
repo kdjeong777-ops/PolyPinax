@@ -54,7 +54,10 @@ try:
     dlg.cmb_sort.setCurrentIndex(1)
     chk(names()[:2] == ["배수성", "보고서"], "B 등록순 — 먼저 붙은 태그 먼저", str(names()))
     dlg.ed_find.setText("보")
-    chk(names() == ["보고서"] and avail("cand") == ["보수"], "C 검색 — 두 목록 모두 담은 태그만(후보도)", f"{names()} {avail('cand')}")
+    # 261205-5(태그 SOT §8.7, 사용자 보고 '붙은 태그의 내용이 사라져'): 찾기는 '붙일 수 있는 태그' 만 거르고 붙은 태그는 늘 모두
+    chk(sorted(names()) == sorted(["가족", "영수증", "배수성", "보고서"]),
+        "C 검색 — 붙은 태그는 그대로 모두", str(names()))
+    chk(avail("cand") == ["보수"], "C 검색 — 붙일 수 있는 태그는 담은 것만(후보도)", str(avail("cand")))
     chk(dlg.btn_find_add.isEnabled(), "C 같은 이름이 없으면 [추가] 켜짐")
     dlg.ed_find.setText("보고서")
     chk(dlg.btn_find_add.text() == "모두에 붙이기" and (not dlg.btn_find_add.isEnabled()) == ("이미 모두에 붙어 있음" in dlg.btn_find_add.toolTip()),

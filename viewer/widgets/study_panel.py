@@ -756,7 +756,13 @@ class StudyPanel(QWidget):
         if keep:
             it = self._find_item(keep)
             if it is not None:
-                self.tree.setCurrentItem(it)
+                # 되살리기는 프로그램 선택 — 사용자가 고른 게 아니라 '선택시읽기'·wordSelected 를 다시 내지 않는다.
+                #   종전에는 본문을 누를 때마다(창 활성화가 목록을 다시 그림)·배경 용어 계산이 끝날 때 고른 단어를 저절로 읽었다
+                self._programmatic = True
+                try:
+                    self.tree.setCurrentItem(it)
+                finally:
+                    self._programmatic = False
 
     def selected_levels(self) -> list[str]:
         return [lv for lv in _LEVELS if self._chk[lv].isChecked()]

@@ -642,7 +642,8 @@ def _run_bizcard(app) -> int:
     from viewer.bizcard import standalone
     import getpass
     name = app.applicationName() + standalone.SERVER_SUFFIX + "-" + "".join(ch for ch in getpass.getuser() if ch.isalnum())
-    return standalone.run(app, name)
+    _kind, _f = standalone.job_of(sys.argv[1:])     # 261205-12·-13(명함 SOT §5.33·§5.34): '명함에 추가'·'이메일 보내기' 목록
+    return standalone.run(app, name, _f, _kind or "add")
 
 
 def main():

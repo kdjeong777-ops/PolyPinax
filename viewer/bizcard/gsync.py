@@ -67,6 +67,7 @@ GOOGLE_WRITES = (NEW_GOOGLE, TO_GOOGLE, GONE_CARD, MERGED_GOOGLE, GOOGLE_EXTRA, 
                  TAB_LABEL, TAB_GONE, LINK_MOVE, PHOTO_GONE)   # 구글 쪽을 바꾸는 갈래 — 미리보기의 백업 권함(261122-18: 구글에만 있음 지우기도)
 
 
+OPT_GMAIL = "gsync_gmail"                        # meta — Gmail 로 파일 보내기 범위를 연결에 더함(처음 꺼짐, 명함 SOT §5.34, 261205-13)
 OPT_AUTO = "gsync_auto"                          # meta — PolyCardex 를 켤 때 자동 싱크(처음 켬, §5.29 '시작 때 자동 싱크', 261128-36)
 AUTO_KINDS = (NEW_CARD, TO_CARD, KAKAO_DOWN, PHOTO_DOWN, DRIVE_DOWN, "link", TAB_G_GONE)   # 구글을 바꾸지 않는 갈래 — 자동 적용 후보
 

@@ -52,7 +52,8 @@ class Api:
         self._token, self._sleep = token, sleep
 
     # ── HTTP ──
-    def _req(self, method: str, url: str, body=None, raw: bytes = None, ctype: str = "application/json") -> bytes:
+    def _req(self, method: str, url: str, body=None, raw: bytes = None, ctype: str = "application/json", head=None) -> bytes:
+        """head = 받은 응답 머리를 채울 dict(재개 업로드의 Location — 261205-13)."""
         data = raw if raw is not None else (json.dumps(body).encode("utf-8") if body is not None else None)
         n429 = 0
         i = 0
@@ -63,6 +64,8 @@ class Api:
                 req.add_header("Content-Type", ctype)
             try:
                 with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
+                    if head is not None:
+                        head.update({k.lower(): v for k, v in r.headers.items()})
                     return r.read()
             except urllib.error.HTTPError as e:
                 if e.code == 429 and n429 < RATE_TRIES:     # 한도 — 실패로 끝내지 않고 쉬었다 이어 감(구글 싱크 SOT §5.29 '네트워크', 261120-71)
@@ -216,6 +219,24 @@ class Api:
             method = "POST"
         b = self._req(method, url, raw=body, ctype="multipart/related; boundary=" + bound)
         return json.loads(b.decode("utf-8"))["id"]
+
+    def upload_big(self, path: str, name: str, folder_id: str, mime: str = "application/octet-stream") -> str:
+        """큰 파일 올리기 — 재개 가능 업로드(세션 열기 → 내용 한 번에), 반환 = 파일 id. 메일 보내기의 드라이브 링크(명함 SOT §5.34)."""
+        head = {}
+        self._req("POST", DRIVE_BASE + "/upload/drive/v3/files?uploadType=resumable&fields=id",
+                  {"name": name, "parents": [folder_id]}, head=head, ctype="application/json; charset=UTF-8")
+        loc = head.get("location") or ""
+        if not loc:
+            raise ApiError("no upload session")
+        with open(path, "rb") as f:
+            content = f.read()
+        b = self._req("PUT", loc, raw=content, ctype=mime or "application/octet-stream")
+        return json.loads(b.decode("utf-8"))["id"]
+
+    def share_anyone(self, file_id: str) -> None:
+        """'링크가 있는 누구나 보기' 권한 — drive.file 은 이 앱이 만든 파일에만(명함 SOT §5.34)."""
+        self._json("POST", DRIVE_BASE + "/drive/v3/files/%s/permissions" % urllib.parse.quote(file_id, safe=""),
+                   {"role": "reader", "type": "anyone"})
 
 
 def drive_link(file_id: str) -> str:

@@ -114,6 +114,46 @@ def known_sigs(folder, extra=()) -> set:
     return seen
 
 
+def read_sigs(db) -> list:
+    """meta `photo_in_sigs` — 앞서 들인 사진·PDF 의 지문([명함 사진으로 입력]·명함에 추가 함께, 명함 SOT §5.33)."""
+    if not db:
+        return []
+    from viewer.bizcard.store import BizcardStore
+    st = BizcardStore(db, ui=True)
+    try:
+        return list(st.meta_get(READ_SIGS_KEY, []) or [])
+    finally:
+        st.close()
+
+
+def remember_read_sigs(db, sigs) -> None:
+    """들인 지문을 적어 둔다 — 정리본으로 옮겨진 뒤에도 다시 들이지 않게."""
+    if not sigs or not db:
+        return
+    from viewer.bizcard.store import BizcardStore
+    st = BizcardStore(db, ui=True)
+    try:
+        st.meta_set(READ_SIGS_KEY, list(dict.fromkeys(list(st.meta_get(READ_SIGS_KEY, []) or []) + list(sigs))))
+    finally:
+        st.close()
+
+
+def copied_notes(parent, out, bad, skipped=0, heif_bad=0) -> bool:
+    """`CopyWorker` 결과 알림(장 수만 — §2.1 의 3). 반환 = 읽을 사진이 있음."""
+    title = tr("명함 사진으로 입력")
+    if bad:
+        QMessageBox.warning(parent, title, tr("사진 {n}장을 명함 폴더에 복사하지 못했습니다.").format(n=bad))
+    if heif_bad:                                           # '사진 없음' 대신 까닭(261129-6)
+        QMessageBox.warning(parent, title, tr("HEIC 사진 {n}장은 이 PC 에서 열 수 없어 넣지 못했습니다(HEIC 해독기 없음).").format(n=heif_bad))
+    if not out:
+        if skipped:
+            QMessageBox.information(parent, title, tr("모두 이미 읽은 명함입니다({n}장) — 새로 넣을 것이 없습니다.").format(n=skipped))
+        return False
+    if skipped:
+        QMessageBox.information(parent, title, tr("{m}장을 넣습니다 — 이미 읽은 명함 {n}장은 뺐습니다.").format(m=len(out), n=skipped))
+    return True
+
+
 class CopyWorker(QObject):
     """[명함 사진으로 입력](261120-31, 261129-4) — 고른 사진·PDF 를 명함 폴더 맨 위에 복사(배경, 원본 그대로, 같은 이름이면 ' (2)').
     이미 읽은 것(내용 지문이 명함 폴더 원천·앞서 들인 지문과 같음, 고른 것끼리 겹침)은 뺀다.
@@ -396,14 +436,7 @@ class NewCardDialog(QDialog):
             st.close()
 
     def _read_sigs(self) -> list:
-        if not self._db:
-            return []
-        from viewer.bizcard.store import BizcardStore
-        st = BizcardStore(self._db, ui=True)
-        try:
-            return list(st.meta_get(READ_SIGS_KEY, []) or [])
-        finally:
-            st.close()
+        return read_sigs(self._db)
 
     def _copied(self, out, bad, skipped=0, sigs=(), heif_bad=0):
         self.busy = False
@@ -411,24 +444,9 @@ class NewCardDialog(QDialog):
         self.read_heif_bad = heif_bad
         for b in (self.btn_read, self.btn_save):
             b.setEnabled(True)
-        if sigs and self._db:                                  # 들인 지문을 적어 둔다 — 정리본으로 옮겨진 뒤에도 다시 들이지 않게
-            from viewer.bizcard.store import BizcardStore
-            st = BizcardStore(self._db, ui=True)
-            try:
-                st.meta_set(READ_SIGS_KEY, list(dict.fromkeys(list(st.meta_get(READ_SIGS_KEY, []) or []) + list(sigs))))
-            finally:
-                st.close()
-        if bad:
-            QMessageBox.warning(self, tr("명함 사진으로 입력"), tr("사진 {n}장을 명함 폴더에 복사하지 못했습니다.").format(n=bad))
-        if heif_bad:                                           # '사진 없음' 대신 까닭(261129-6)
-            QMessageBox.warning(self, tr("명함 사진으로 입력"), tr("HEIC 사진 {n}장은 이 PC 에서 열 수 없어 넣지 못했습니다(HEIC 해독기 없음).").format(n=heif_bad))
-        if not out:
-            if skipped:
-                QMessageBox.information(self, tr("명함 사진으로 입력"), tr("모두 이미 읽은 명함입니다({n}장) — 새로 넣을 것이 없습니다.").format(n=skipped))
+        remember_read_sigs(self._db, sigs)                     # 명함에 추가(명함 SOT §5.33)와 한 함수
+        if not copied_notes(self, out, bad, skipped, heif_bad):
             return
-        if skipped:
-            QMessageBox.information(self, tr("명함 사진으로 입력"),
-                                    tr("{m}장을 넣습니다 — 이미 읽은 명함 {n}장은 뺐습니다.").format(m=len(out), n=skipped))
         self.read_files = list(out)
         self.accept()
 

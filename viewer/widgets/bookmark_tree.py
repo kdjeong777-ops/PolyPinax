@@ -710,6 +710,10 @@ class BookmarkTree(QWidget):
         self._probe_done = 0
         self.probe_provider = None   # 앱이 주입: (path,size,mtime) -> (enc,has_toc,auth)|None
         self.bizcard_import = None    # 261117-8(명함 SOT §5.10, D11): 앱이 주입 — (폴더) 명함 OCR 관리 창
+        self.bizcard_add = None       # 261205-12(명함 SOT §5.33): 앱이 주입 — (경로들) '명함에 추가'
+        self.bizcard_add_on = lambda: False   # 명함 모드(명함 폴더가 정해짐)일 때만 그 줄
+        self.bizcard_mail = None      # 261205-13(명함 SOT §5.34): 앱이 주입 — (경로들) '이메일 보내기'
+        self.bizcard_mail_on = lambda: False  # 명함 모드이고 구글 계정이 연결됐을 때만
         self.photo_menu_fill = None   # 앱이 주입: (메뉴, 사진 경로들, 'tree', 책갈피창 줄) — 사진 세 메뉴 한 함수(사진 보기 SOT §4.20, 261107-2)
         self.view_only = None           # 앱이 주입: () -> True 면 보기만(섞은 2단의 아래 창, 사진 보기 SOT §4.47, 261116-19) — 우클릭·Del·이름 변경 막음
         self.view_only_menu = None      # 앱이 주입: (파일 경로|None, 전역 좌표) — 보기만일 때의 우클릭 메뉴('그 모드로 보기')
@@ -4100,9 +4104,37 @@ class BookmarkTree(QWidget):
             menu.group("tool")
             self._act(menu, tr("즐겨찾기에 추가"), lambda d=str(_folder_row): self.addFolderFavoriteRequested.emit(d),
                       tip=tr("이 폴더를 즐겨찾기(등록 폴더)에 추가합니다."))
-        if pm:                                      # 261104-13(사진 보기 SOT 4.38): 사진 모드 줄 표기 — 메뉴 끝
+        # 261205-12(명함 SOT §5.33, 사용자 지시): 명함 모드면 도구 묶음 맨 끝 '명함에 추가' — 고른 파일·폴더 모두(책갈피 줄 제외)
+        _bz_paths = [] if is_bookmark else self._bizcard_add_paths(item)
+        if _bz_paths and self.bizcard_add is not None and self.bizcard_add_on():
+            menu.group("tool")
+            self._act(menu, tr("명함에 추가"), lambda ps=list(_bz_paths): self.bizcard_add(ps),
+                      tip=tr("고른 파일·폴더를 명함 프로그램으로 — 명함은 새 명함으로 읽고, 사진·문서는 고른 사람의 인물 사진으로 넣습니다."))
+        # 261205-13(명함 SOT §5.34, 사용자 지시): 그 아래 '이메일 보내기' — 고른 파일 줄만(폴더·책갈피 줄 제외), 구글 연결일 때
+        _ml_paths = [] if is_bookmark else [p for p in _bz_paths if os.path.isfile(p)]
+        if _ml_paths and self.bizcard_mail is not None and self.bizcard_mail_on():
+            menu.group("tool")
+            self._act(menu, tr("이메일 보내기"), lambda ps=list(_ml_paths): self.bizcard_mail(ps),
+                      tip=tr("고른 파일을 붙여 메일로 — 명함 프로그램에서 받는 사람을 골라 Gmail 로 보냅니다."))
+        if pm:                                    # 261104-13(사진 보기 SOT 4.38): 사진 모드 줄 표기 — 메뉴 끝
             self._act(menu, tr("보기설정"), lambda: self.photoActionRequested.emit("label_style_tree", []))
         menu.exec(gpos)
+
+    def _bizcard_add_paths(self, item) -> list:
+        """'명함에 추가'(명함 SOT §5.33) 로 넘길 경로 — 고른 파일 줄·폴더 줄 모두(책갈피 줄은 뺌), 누른 줄이 고른 것 밖이면 그 줄만."""
+        def path_of(it):
+            if self._is_folder_node(it):
+                return str(it.toolTip(0) or "")
+            if self._is_file_node(it):
+                return str(it.data(0, self.DATA_FILE) or "")
+            return ""
+        sel = [it for it in self.tree.selectedItems()] if item.isSelected() else [item]
+        out = []
+        for it in sel:
+            p = path_of(it)
+            if p and p not in out:
+                out.append(p)
+        return out
 
     # ===== v1.6.18: 책갈피 편집 모드 ========================================
     def _apply_edit_row_stretch(self, on: bool):

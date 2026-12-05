@@ -292,6 +292,11 @@ class BizcardSettingsDialog(QDialog):
         f.addWidget(self.chk_gphotos)
         f.addWidget(self.chk_gdrive)
         f.addLayout(rd)
+        self.chk_ggmail = QCheckBox(tr("Gmail 로 파일 보내기(본 화면 '이메일 보내기')"))   # 명함 SOT §5.34(261205-13)
+        self.chk_ggmail.setToolTip(tr("켠 뒤 [구글 계정 연결] 을 다시 누르면 Gmail 보내기 권한을 받습니다 — 메일함은 읽지 않습니다. "
+                                      "구글 콘솔에서 'Gmail API' 도 [사용] 해야 합니다"))
+        self.chk_ggmail.setChecked(bool(meta(G.OPT_GMAIL, False)))
+        f.addWidget(self.chk_ggmail)
         # 구글 라벨로 올릴 해시태그(§5.29 '라벨', 261120-61) — 체크한 해시태그만 구글 연락처 라벨과 양방향
         from PyQt6.QtWidgets import QListWidget, QListWidgetItem
         f.addWidget(QLabel(tr("구글 라벨로 올릴 해시태그:")))
@@ -360,7 +365,7 @@ class BizcardSettingsDialog(QDialog):
             return False
         if not A.set_client(self._st, cid, sec):
             QMessageBox.information(self, tr("구글 주소록"), tr("이 PC 에서 비밀값을 잠글 수 없어 보안 비밀은 저장하지 않습니다(이번 연결에만 씁니다)."))
-        w = LoginWorkerRef(cid, sec, self.chk_gdrive.isChecked(), open_url)
+        w = LoginWorkerRef(cid, sec, self.chk_gdrive.isChecked(), open_url, self.chk_ggmail.isChecked())
         self._gworker = w
         self.btn_gconnect.setEnabled(False)
         self.lbl_gsync.setText(tr("브라우저에서 구글 로그인을 마치세요…"))
@@ -392,6 +397,7 @@ class BizcardSettingsDialog(QDialog):
         self._st.meta_set(G.OPT_AUTO, bool(self.chk_gauto.isChecked()))                   # 261128-36
         self._st.meta_set(G.OPT_KAKAO_NEW, bool(self.chk_gkakao.isChecked()))
         self._st.meta_set(G.OPT_DRIVE, bool(self.chk_gdrive.isChecked()))
+        self._st.meta_set(G.OPT_GMAIL, bool(self.chk_ggmail.isChecked()))     # 261205-13
         self._st.meta_set(G.OPT_FOLDER, self.ed_gfolder.text().strip() or G.DRIVE_FOLDER_DEFAULT)
         on = self.label_tags_checked()
         self._st.meta_set(G.OPT_LABELS, on)                # 구글 라벨로 올릴 해시태그(261120-61)
@@ -417,7 +423,7 @@ _GKEEP = []
 GSYNC_HELP = tr_noop("구글 주소록 연결 — 처음 한 번, 구글 클라우드 콘솔(console.cloud.google.com)에서:\n"
                      "\n"
                      "1. 프로젝트 만들기: 위쪽 프로젝트 고르기 → [새 프로젝트].\n"
-                     "2. People API 켜기: 왼쪽 'API 및 서비스 → 라이브러리' 에서 'People API' 를 검색해 [사용](처음 보이는 '사용 설정된 API' 목록에는 켜기 전이라 없습니다). 명함 그림을 드라이브에 올리려면 'Google Drive API' 도 같은 방법으로.\n"
+                     "2. People API 켜기: 왼쪽 'API 및 서비스 → 라이브러리' 에서 'People API' 를 검색해 [사용](처음 보이는 '사용 설정된 API' 목록에는 켜기 전이라 없습니다). 명함 그림을 드라이브에 올리려면 'Google Drive API' 도, 본 화면 '이메일 보내기' 를 쓰려면 'Gmail API' 도 같은 방법으로.\n"
                      "3. 'Google 인증 플랫폼' 시작하기: 앱 이름(예: PolyCardex)·사용자 지원 이메일·연락처 이메일에 본인 Gmail. 대상은 '외부'(개인 Gmail 은 '내부' 를 고를 수 없습니다). 로고·홈페이지·개인정보처리방침·도메인은 비워 둡니다(로고를 올리면 구글 검증 제출이 필요해집니다).\n"
                      "4. 테스트 사용자: 'Google 인증 플랫폼 → 대상 → 테스트 사용자 → [+ Add users]' 에 로그인할 본인 Gmail 을 넣습니다(빠뜨리면 로그인 때 '403 오류: access_denied — 앱은 현재 테스트 중' 이 뜹니다). 테스트 상태에서는 7일마다 다시 연결해야 합니다.\n"
                      "5. 클라이언트 만들기: 'Google 인증 플랫폼 → 클라이언트 → [클라이언트 만들기]' → 애플리케이션 유형 '데스크톱 앱', 이름(예: PolyCardex), 'AI 기반 에이전트에 이 클라이언트 사용' 은 체크하지 않음 → [만들기] → 나온 클라이언트 ID·보안 비밀을 복사합니다.\n"

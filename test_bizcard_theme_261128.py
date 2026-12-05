@@ -67,7 +67,7 @@ try:
     from viewer.bizcard import standalone
     seen = {}
 
-    def _fake_run(_app, _name):
+    def _fake_run(_app, _name, *_a, **_k):        # 261205-12·-13: 넘길 목록 파일·갈래 인자가 붙음
         seen["dark"] = theme.is_dark()
         seen["win"] = _app.palette().color(QPalette.ColorRole.Window).lightness()
         return 0

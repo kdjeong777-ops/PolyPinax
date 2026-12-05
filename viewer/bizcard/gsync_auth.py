@@ -29,6 +29,7 @@ REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 
 SCOPE_CONTACTS = "https://www.googleapis.com/auth/contacts"
 SCOPE_DRIVE = "https://www.googleapis.com/auth/drive.file"      # 이 앱이 만든 파일만(비민감 범위)
+SCOPE_GMAIL = "https://www.googleapis.com/auth/gmail.send"    # 파일 메일 보내기만(메일함을 읽지 않음, 명함 SOT §5.34, 261205-13)
 SCOPE_ID = ("openid", "email")                                  # 연결한 계정 메일을 보이려고만
 BUILT_CLIENT_ID = ""            # 검증받은 ID 를 빌드에 넣는 자리(§5.29 '클라이언트 ID' — 지금은 비어 있음)
 BUILT_CLIENT_SECRET = ""
@@ -151,12 +152,12 @@ def _jwt_email(id_token: str) -> str:
         return ""
 
 
-def scopes(drive: bool = False) -> list:
-    return [SCOPE_CONTACTS] + ([SCOPE_DRIVE] if drive else []) + list(SCOPE_ID)
+def scopes(drive: bool = False, gmail: bool = False) -> list:
+    return [SCOPE_CONTACTS] + ([SCOPE_DRIVE] if drive else []) + ([SCOPE_GMAIL] if gmail else []) + list(SCOPE_ID)
 
 
 def login(cid: str, secret: str, drive: bool = False, open_url=None, timeout: float = LOGIN_TIMEOUT,
-          cancel=None) -> str:
+          cancel=None, gmail: bool = False) -> str:
     """루프백 로그인 — 브라우저를 열고 인가 코드를 받아 토큰으로 바꿔 보관. 반환 = 연결한 계정 메일. 배경에서 부른다.
     open_url = 브라우저 열기(기본 webbrowser.open — 검사는 바꿔 끼운다). cancel() 이 True 면 그만둔다."""
     from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -189,7 +190,7 @@ def login(cid: str, secret: str, drive: bool = False, open_url=None, timeout: fl
     srv = HTTPServer(("127.0.0.1", 0), H)
     srv.timeout = 0.5
     redirect = "http://127.0.0.1:%d" % srv.server_address[1]
-    sc = scopes(drive)
+    sc = scopes(drive, gmail)
     url = AUTH_URL + "?" + urllib.parse.urlencode({
         "client_id": cid, "redirect_uri": redirect, "response_type": "code", "scope": " ".join(sc),
         "code_challenge": challenge, "code_challenge_method": "S256", "state": state,
@@ -242,6 +243,11 @@ def access_token(cid: str, secret: str) -> str:
 
 def granted_drive() -> bool:
     return SCOPE_DRIVE in (load_state().get("scopes") or [])
+
+
+def granted_gmail() -> bool:
+    """연결이 Gmail 보내기 범위를 받았는지(명함 SOT §5.34) — 토큰 파일의 `scopes` 만 본다(네트워크 없음)."""
+    return SCOPE_GMAIL in (load_state().get("scopes") or [])
 
 
 def disconnect() -> bool:

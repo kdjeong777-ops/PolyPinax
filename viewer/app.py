@@ -3247,6 +3247,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             _bt.save_first_check = self._copy_blocked                # 261107-21(§4.7.13): 저장 ▸ 사본 넷은 저장 전 쪽 편집이 있으면 먼저 저장
             _bt.pdf_backup_of = self._pdf_backup_of                  # 261107-29(§4.7.5): '원본으로 되돌리기' 는 처음 원본 백업이 있을 때만
             _bt.bizcard_import = self._action_bizcard_import         # 261117-8(명함 SOT §5.10, D11): 사진 모드 폴더 줄 우클릭 '명함 OCR 관리'
+            _bt.bizcard_add = self._bizcard_add_files                # 261205-12(명함 SOT §5.33): 우클릭 '명함에 추가' — 명함 모드일 때만
+            _bt.bizcard_add_on = self._bizcard_mode_on
+            _bt.bizcard_mail = self._bizcard_mail_files              # 261205-13(명함 SOT §5.34): 우클릭 '이메일 보내기' — 명함 모드·구글 연결일 때만
+            _bt.bizcard_mail_on = self._bizcard_mail_on
             _bt.xfer_quick = self._xfer_fill_quick                   # 261112-18: 폴더로 복사·이동 맨 위 즐겨찾기 폴더 + 최근 폴더(사진과 한 함수)
             _bt.xfer_done = self._xfer_remember
             _bt.xfer_open_offer = self._xfer_open_offer               # 261201-33(§4.7.14): 복사·이동 뒤 새 창에서 열지 묻기(사진과 한 함수)
@@ -8432,6 +8436,43 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if self._bizcard_proc is None:
             from viewer.bizcard.standalone import APP_TITLE
             QMessageBox.warning(self, APP_TITLE, tr("명함 프로그램을 띄우지 못했습니다."))
+
+    def _bizcard_mode_on(self) -> bool:
+        """명함 모드 — 환경설정 명함 폴더가 정해짐(본 화면 명함 아이콘이 보이는 조건과 같음, 명함 SOT §5.33·§5.27)."""
+        pic = self._prefs.get("picture") if isinstance(self._prefs.get("picture"), dict) else {}
+        return bool(str(pic.get("bizcard_folder") or "").strip())
+
+    def _bizcard_add_files(self, paths):
+        """우클릭 '명함에 추가'(명함 SOT §5.33, 261205-12) — 고른 파일·폴더 경로를 PolyCardex 로 넘긴다(판정·복사는 그쪽 배경)."""
+        from viewer.bizcard import standalone
+        paths = [str(p) for p in paths or [] if p]
+        if not paths:
+            return None
+        proc = standalone.send_add(paths)
+        if proc is None:
+            QMessageBox.warning(self, standalone.APP_TITLE, tr("명함 프로그램을 띄우지 못했습니다."))
+        return proc
+
+    def _bizcard_mail_on(self) -> bool:
+        """'이메일 보내기' 줄을 보일 때(명함 SOT §5.34) — 명함 모드이고 구글 계정이 연결됨(토큰 파일이 있는지만, 네트워크 없음)."""
+        if not self._bizcard_mode_on():
+            return False
+        try:
+            from viewer.bizcard import gsync_auth
+            return gsync_auth.connected()
+        except Exception:
+            return False
+
+    def _bizcard_mail_files(self, paths):
+        """우클릭 '이메일 보내기'(명함 SOT §5.34, 261205-13) — 고른 파일 경로를 PolyCardex 로 넘긴다(받는 사람 고르기·보내기는 그쪽)."""
+        from viewer.bizcard import standalone
+        paths = [str(p) for p in paths or [] if p]
+        if not paths:
+            return None
+        proc = standalone.send_mail(paths)
+        if proc is None:
+            QMessageBox.warning(self, standalone.APP_TITLE, tr("명함 프로그램을 띄우지 못했습니다."))
+        return proc
 
     def _action_bizcard_find(self):
         """명함찾기 SOT §5.9(P4): 명함찾기 창 — 하나만(다시 누르면 앞으로)."""

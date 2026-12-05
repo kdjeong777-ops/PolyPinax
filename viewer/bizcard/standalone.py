@@ -16,6 +16,10 @@ from viewer.i18n import tr
 
 SERVER_SUFFIX = "-bizcard"            # 단일 실행 통로 이름 = <앱 이름> + 이것
 ARG = "--bizcard"
+ADD_ARG = "--add"                     # 명함에 추가(§5.33) — 뒤에 목록 파일(JSON 경로 목록)
+ADD_PREFIX = "polycardex-add-"        # 목록 파일 이름 머리(임시 폴더)
+MAIL_ARG = "--mail"                   # 이메일 보내기(§5.34) — 뒤에 같은 꼴 목록 파일
+JOB_ARGS = {ADD_ARG: "add", MAIL_ARG: "mail"}
 
 
 APP_TITLE = "PolyCardex"            # 프로그램 이름(사용자 결정 261119, D32) — 제품 이름이라 번역하지 않는다. 바꿀 때는 여기 한 곳
@@ -41,6 +45,94 @@ def launch(popen=subprocess.Popen):
         return popen(main_cmd([ARG]), close_fds=True, creationflags=flags if sys.platform == "win32" else 0)
     except Exception:
         return None
+
+
+# ── 명함에 추가(명함 SOT §5.33, 261205-12) — 본 화면은 경로 목록만 넘긴다 ──
+def write_add(paths) -> str:
+    """경로 목록 → 임시 폴더의 목록 파일(JSON). 반환 = 그 파일 경로."""
+    import json
+    import tempfile
+    fd, f = tempfile.mkstemp(prefix=ADD_PREFIX, suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump([str(p) for p in paths or []], fh, ensure_ascii=False)
+    return f
+
+
+def read_add(f) -> list:
+    """목록 파일 → 경로 목록. 읽고 곧바로 지운다(경로만 담긴 파일이라도 남기지 않음). 못 읽으면 []."""
+    import json
+    out = []
+    try:
+        with open(f, encoding="utf-8") as fh:
+            v = json.load(fh)
+        out = [str(x) for x in v if x] if isinstance(v, list) else []
+    except Exception:
+        out = []
+    try:
+        if os.path.basename(str(f)).startswith(ADD_PREFIX):
+            os.remove(f)
+    except OSError:
+        pass
+    return out
+
+
+def add_file_of(argv) -> str:
+    """명령 인자에서 `--add <목록 파일>` 의 파일('' = 없음)."""
+    a = list(argv or [])
+    try:
+        i = a.index(ADD_ARG)
+        return str(a[i + 1]) if i + 1 < len(a) else ""
+    except ValueError:
+        return ""
+
+
+def job_of(argv) -> tuple:
+    """명령 인자에서 넘길 일 — ('add'|'mail', 목록 파일) · 없으면 ('', '')(§5.33·§5.34)."""
+    a = list(argv or [])
+    for i, x in enumerate(a):
+        if x in JOB_ARGS and i + 1 < len(a):
+            return JOB_ARGS[x], str(a[i + 1])
+    return "", ""
+
+
+def add_msg(f, kind: str = "add") -> bytes:
+    """단일 실행 통로 말 `add <목록 파일>` · `mail <목록 파일>`."""
+    return kind.encode("ascii") + b" " + str(f).encode("utf-8")
+
+
+def parse_msg(data) -> tuple:
+    """단일 실행 통로 말 → ('add'|'mail', 목록 파일) · ('show', '')."""
+    b = bytes(data or b"")
+    for kind in JOB_ARGS.values():
+        k = kind.encode("ascii") + b" "
+        if b.startswith(k):
+            return kind, b[len(k):].decode("utf-8", "replace").strip()
+    return "show", ""
+
+
+def _send_job(paths, arg, popen=None):
+    paths = [str(p) for p in paths or [] if p]
+    if not paths:
+        return None
+    f = write_add(paths)
+    try:
+        popen = popen or subprocess.Popen
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        return popen(main_cmd([ARG, arg, f]), close_fds=True, creationflags=flags if sys.platform == "win32" else 0)
+    except Exception:
+        read_add(f)                                    # 못 띄웠으면 목록 파일도 지운다
+        return None
+
+
+def send_add(paths, popen=None):
+    """본 화면 '명함에 추가' — 목록 파일을 쓰고 `--bizcard --add <파일>` 로 띄운다(이미 떠 있으면 새 실행이 첫째에게 넘기고 끝남).
+    반환 = Popen 또는 None."""
+    return _send_job(paths, ADD_ARG, popen)
+
+
+def send_mail(paths, popen=None):
+    """본 화면 '이메일 보내기'(§5.34, 261205-13) — 같은 꼴로 `--bizcard --mail <파일>`."""
+    return _send_job(paths, MAIL_ARG, popen)
 
 
 def bizcard_folder() -> str:
@@ -143,13 +235,14 @@ class Host(QObject):
             return False
 
 
-def _single_instance(name: str, on_show):
-    """단일 실행 — 첫째면 서버를 열어 돌려주고, 둘째면 첫째에게 'show' 를 보내고 None."""
+def _single_instance(name: str, on_show, msg: bytes = b"show", on_msg=None):
+    """단일 실행 — 첫째면 서버를 열어 돌려주고, 둘째면 첫째에게 `msg`('show' 또는 `add <목록 파일>` — §5.33)를 보내고 None.
+    첫째는 받은 말을 `on_msg(바이트)` 로(없으면 `on_show()`)."""
     from PyQt6.QtNetwork import QLocalServer, QLocalSocket
     sock = QLocalSocket()
     sock.connectToServer(name)
     if sock.waitForConnected(300):
-        sock.write(b"show")
+        sock.write(msg)
         sock.flush()
         sock.waitForBytesWritten(300)
         sock.disconnectFromServer()
@@ -161,14 +254,32 @@ def _single_instance(name: str, on_show):
     def _on_new():
         c = srv.nextPendingConnection()
         if c is not None:
-            c.readyRead.connect(lambda: (c.readAll(), on_show()))
+            box = {"done": False}
+
+            def _got():                                # 말은 한 번에 쓴 짧은 바이트 — 처음 받은 것을 한 번만
+                if box["done"]:
+                    return
+                data = bytes(c.readAll())
+                if not data:
+                    return
+                box["done"] = True
+                if on_msg is not None:
+                    on_msg(data)
+                else:
+                    on_show()
+            def _bye():                                # 끊긴 뒤에도 남은 말을 읽고 지운다
+                _got()
+                c.deleteLater()
+            c.readyRead.connect(_got)
+            c.disconnected.connect(_bye)
+            _got()                                     # 연결과 함께 이미 와 있던 말
     srv.newConnection.connect(_on_new)
     return srv
 
 
-def run(app, server_name: str) -> int:
-    """`main.py --bizcard` — 명함찾기 창 하나. 반환 = 끝 코드."""
-    from PyQt6.QtCore import Qt
+def run(app, server_name: str, add_file: str = "", kind: str = "add") -> int:
+    """`main.py --bizcard [--add|--mail <목록 파일>]` — 명함찾기 창 하나. kind = add(명함에 추가)·mail(이메일 보내기). 반환 = 끝 코드."""
+    from PyQt6.QtCore import Qt, QTimer
     from viewer.widgets.bizcard_find_dialog import BizcardFindDialog
     host = Host()
     box = {}
@@ -181,9 +292,23 @@ def run(app, server_name: str) -> int:
             d.show()
             d.raise_()
             d.activateWindow()
-    srv = _single_instance(server_name, show_front)
+
+    def add_from(f, k="add"):                          # 명함에 추가(§5.33)·이메일 보내기(§5.34) — 목록을 읽고(파일은 지움) 창에서 처리
+        paths = read_add(f) if f else []
+        d = box.get("dlg")
+        if paths and d is not None:
+            show_front()
+            fn = d.mail_from_viewer if k == "mail" else d.add_from_viewer
+            QTimer.singleShot(0, lambda: fn(paths))
+
+    def on_msg(data):
+        k, f = parse_msg(data)
+        show_front()
+        if k in JOB_ARGS.values():
+            add_from(f, k)
+    srv = _single_instance(server_name, show_front, msg=add_msg(add_file, kind or "add") if add_file else b"show", on_msg=on_msg)
     if srv is None:
-        return 0                                       # 이미 떠 있음 — 그 창을 앞으로
+        return 0                                       # 이미 떠 있음 — 그 창을 앞으로(목록이 있으면 첫째가 받음)
     dlg = BizcardFindDialog(None, host=host)
     dlg.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowMinimizeButtonHint
                        | Qt.WindowType.WindowMaximizeButtonHint | Qt.WindowType.WindowCloseButtonHint)
@@ -194,4 +319,6 @@ def run(app, server_name: str) -> int:
     app.setQuitOnLastWindowClosed(True)
     dlg.finished.connect(lambda _r: app.quit())
     dlg.show()
+    if add_file:
+        QTimer.singleShot(0, lambda: add_from(add_file, kind or "add"))
     return app.exec()

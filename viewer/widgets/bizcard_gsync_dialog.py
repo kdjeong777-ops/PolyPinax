@@ -84,16 +84,16 @@ class LoginWorker(QObject):
     done = pyqtSignal(str, str)
     finished = pyqtSignal()
 
-    def __init__(self, cid, secret, drive, open_url=None):
+    def __init__(self, cid, secret, drive, open_url=None, gmail=False):
         super().__init__()
-        self._a = (cid, secret, drive, open_url)
+        self._a = (cid, secret, drive, open_url, bool(gmail))   # gmail = 파일 메일 보내기 범위(명함 SOT §5.34, 261205-13)
         self.stop = False
 
     def run(self):
         from viewer.bizcard import gsync_auth as A
-        cid, sec, drive, op = self._a
+        cid, sec, drive, op, gmail = self._a
         try:
-            email = A.login(cid, sec, drive, open_url=op, cancel=lambda: self.stop)
+            email = A.login(cid, sec, drive, open_url=op, cancel=lambda: self.stop, gmail=gmail)
             self.done.emit(email or "", "")
         except Exception as e:
             self.done.emit("", str(e) if isinstance(e, A.AuthError) else type(e).__name__)

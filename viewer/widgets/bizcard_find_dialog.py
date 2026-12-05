@@ -73,6 +73,8 @@ PHOTO_FAVOR = 0.68                  # 그때 그림이 있는 칸의 몫
 KEYS_BAK = ".keys_bak"            # 그림 없는 명함 열쇠 바로잡기 전 DB 백업 뒤붙이(261122-24)
 PHOTO_SAVE_DIR = "photo_save_dir"  # meta — '다른 이름으로 저장' 지난 폴더(§5.24.3, 261122-25)
 FLASH_MS = 4000                    # 아래 줄 잠깐 알림(사진 복사·저장)
+PHOTO_PDF_DPI = 200               # 명함에 추가 — PDF 쪽을 인물 사진으로 그릴 때(명함 SOT §5.33, 261205-12)
+ADD_CONFIRM_MIN = 10              # 명함에 추가 — 한 사람에게 이만큼 이상 넣으면 정말 묻는다(명함 SOT §5.33, 사용자 지시)
 PHOTO_SPLIT_KEY = "photo_split"     # 사람이 끈 비율(위 칸 몫) — 명함 DB meta
 PRELOAD_MS = 1500                  # 창이 뜬 뒤 이만큼 쉬면 '해시태그 수정' 창 준비(모듈·전체 태그 목록 — §5.24.4 '빠르게')
 DROP_TINT, DROP_TINT_HOT = "0.04", "0.14"   # 놓을 자리 틀 바탕(강조색 투명도) — 창 위 / 그 자리 위(§5.24.3 '끌어 놓기')
@@ -358,11 +360,16 @@ class _CardPickDialog(QDialog):
     """명함 하나 고르기(§5.24.3 '다른 명함으로 복사', 261122-25) — 찾기 칸(이름·회사·전화 숫자) + 목록, 두 번 누르거나 [확인]."""
     SHOW_MAX = 500
 
-    def __init__(self, parent, cards, title):
+    def __init__(self, parent, cards, title, note: str = ""):
         super().__init__(parent)
         self.setWindowTitle(title)
         self._cards = list(cards)
         v = QVBoxLayout(self)
+        self.lbl_note = None
+        if note:                                       # 명함에 추가 — '사진 n장'(명함 SOT §5.33)
+            self.lbl_note = QLabel(note)
+            self.lbl_note.setWordWrap(True)
+            v.addWidget(self.lbl_note)
         self.ed = QLineEdit()
         self.ed.setPlaceholderText(tr("이름·회사·전화로 찾기"))
         self.ed.setClearButtonEnabled(True)
@@ -519,7 +526,8 @@ def _rounded(img, name: str) -> QPixmap:
 
 class PhotoWorker(QObject):
     """인물 사진 넣기(배경) — 그림마다 JPG·EXIF 뺌. srcs = 파일 경로 또는 QImage(클립보드 그림 자체 — 여기서 PNG 로 풀어
-    같은 `save_person_photo` 에, §5.24.3 '붙여넣기'). done(만든 경로들, 실패 수)."""
+    같은 `save_person_photo` 에, §5.24.3 '붙여넣기') 또는 PDF 쪽 `(경로, 쪽)`(명함에 추가 — `PHOTO_PDF_DPI` 로 그려, 명함 SOT §5.33).
+    done(만든 경로들, 실패 수)."""
     done = pyqtSignal(list, int)
     finished = pyqtSignal()
 
@@ -539,12 +547,21 @@ class PhotoWorker(QObject):
         buf.close()
         return io.BytesIO(bytes(ba))
 
+    @staticmethod
+    def _pdf_page(path, page):
+        import io
+        import fitz
+        with fitz.open(str(path)) as d:
+            pix = d[int(page)].get_pixmap(dpi=PHOTO_PDF_DPI)
+            return io.BytesIO(pix.tobytes("png"))
+
     def run(self):
         made, bad = [], 0
         for s in self._srcs:
             try:
                 dst = P.next_photo_path(self._front)
-                P.save_person_photo(self._png(s) if isinstance(s, QImage) else s, dst)
+                src = self._png(s) if isinstance(s, QImage) else self._pdf_page(*s) if isinstance(s, tuple) else s
+                P.save_person_photo(src, dst)
                 made.append(str(dst))
             except Exception:
                 bad += 1
@@ -1671,21 +1688,27 @@ class BizcardFindDialog(QDialog):
         self.after_new_card(dlg)
         return dlg
 
+    def open_import_for(self, files) -> bool:
+        """명함 폴더에 들인 사진만 명함 OCR 관리로 — [명함 사진으로 입력](261120-31)·명함에 추가(명함 SOT §5.33)가 함께 쓴다."""
+        fn = getattr(self._mw, "_action_bizcard_import", None)
+        if not files or not callable(fn):
+            return False
+        imp = getattr(self._mw, "_bizcard_dlg", None)
+        try:
+            from PyQt6 import sip
+            alive = imp is not None and not sip.isdeleted(imp) and imp.isVisible()
+        except Exception:
+            alive = False
+        if alive:                                  # 이미 열린 창 — 그 창에 더한다(다중 먼저 센 뒤 새 줄만)
+            fn(self._bizcard_folder())
+            imp.read_sent(list(files))
+        else:                                      # 새 창은 들인 사진만(폴더 전체를 훑어 읽지 않음, 261129-7)
+            fn(self._bizcard_folder(), only=list(files))
+        return True
+
     def after_new_card(self, dlg):
         if getattr(dlg, "read_files", None):           # 261120-31: [명함 사진으로 입력] — 명함 OCR 관리(명함 폴더)에서 읽어 확인
-            fn = getattr(self._mw, "_action_bizcard_import", None)
-            if callable(fn):
-                imp = getattr(self._mw, "_bizcard_dlg", None)
-                try:
-                    from PyQt6 import sip
-                    alive = imp is not None and not sip.isdeleted(imp) and imp.isVisible()
-                except Exception:
-                    alive = False
-                if alive:                                  # 이미 열린 창 — 그 창에 더한다(다중 먼저 센 뒤 새 줄만)
-                    fn(self._bizcard_folder())
-                    imp.read_sent(dlg.read_files)
-                else:                                      # 새 창은 들인 사진만(폴더 전체를 훑어 읽지 않음, 261129-7)
-                    fn(self._bizcard_folder(), only=list(dlg.read_files))
+            self.open_import_for(dlg.read_files)
             return
         if not getattr(dlg, "new_id", 0):
             return
@@ -4317,6 +4340,141 @@ class BizcardFindDialog(QDialog):
         if not self._copy_target_ok(card):
             return False
         self.add_photos(paths, card=card)
+        return True
+
+    # ── 이메일 보내기 — 본 화면에서 넘어온 파일을 붙여 Gmail 로(명함 SOT §5.34, D34, 261205-13) ──
+    def mail_from_viewer(self, files):
+        """보내기 창(`MailDialog`)을 띄운다 — Gmail 보내기 권한이 없으면 안내만. 반환 = 창 또는 None."""
+        from viewer.bizcard import gsync_auth as A
+        from viewer.widgets.bizcard_mail_dialog import MailDialog
+        files = [str(f) for f in files or [] if f and os.path.isfile(str(f))]
+        if not files:
+            QMessageBox.information(self, tr("이메일 보내기"), tr("보낼 파일이 없습니다."))
+            return None
+        if not A.connected() or not A.granted_gmail():
+            QMessageBox.information(self, tr("이메일 보내기"),
+                                    tr("Gmail 보내기 권한이 없습니다 — 명함 환경설정 '구글 주소록' 에서 'Gmail 로 파일 보내기' 를 켜고 "
+                                       "[구글 계정 연결] 을 다시 누르세요."))
+            return None
+        st = self._store()
+        cid, sec = A.client(st)
+        dlg = MailDialog(self, st, files, A.account_email(), A.granted_drive(), cid, sec)
+        self._mail_dlg = dlg
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+        return dlg
+
+    # ── 명함에 추가 — 본 화면 책갈피창·사진 목록에서 넘어온 파일(명함 SOT §5.33, D33, 261205-12) ──
+    def add_from_viewer(self, paths) -> bool:
+        """펼치기·갈래 판정(배경 `AddSortWorker`, 진행 창) → 확인 표 → 사진·문서는 사람 하나에 인물 사진, 명함은 명함 OCR 관리."""
+        from PyQt6.QtWidgets import QProgressDialog
+        from viewer.widgets.bizcard_add_dialog import AddSortWorker
+        from viewer.workers import run_in_thread
+        paths = [str(p) for p in paths or [] if p]
+        if not paths or getattr(self, "add_busy", False):
+            return False
+        if self._dirty and not self._ask_save():
+            return False
+        self.add_busy = True
+        w = AddSortWorker(paths)
+        prog = QProgressDialog(tr("파일 살피는 중 %v / %m"), tr("멈춤"), 0, 0, self)
+        prog.setWindowTitle(tr("명함에 추가"))
+        prog.setWindowModality(Qt.WindowModality.WindowModal)
+        prog.setMinimumDuration(300)
+        prog.canceled.connect(w.stop)
+        self.add_prog = prog                                # 검사가 찾는다
+
+        def _prog(i, n):
+            prog.setMaximum(max(1, n))
+            prog.setValue(i)
+
+        def _done(items, skipped, stopped):
+            self.add_busy = False
+            prog.reset()
+            prog.deleteLater()
+            if not stopped:
+                QTimer.singleShot(0, lambda: self._add_sorted(items, skipped))
+        w.progress.connect(_prog)
+        w.done.connect(_done)
+        keep = getattr(self._mw, "_thread_keep", None)
+        run_in_thread(w, keep if isinstance(keep, list) else _KEEP)
+        return True
+
+    def _add_sorted(self, items, skipped=0) -> None:
+        from viewer.bizcard import addfiles as AF
+        from viewer.widgets.bizcard_add_dialog import AddSortDialog
+        if not items:
+            QMessageBox.information(self, tr("명함에 추가"),
+                                    tr("명함·사진으로 넣을 파일이 없습니다(받지 않는 파일 {n}개).").format(n=skipped) if skipped
+                                    else tr("명함·사진으로 넣을 파일이 없습니다."))
+            return
+        dlg = AddSortDialog(self, items, skipped)
+        self.add_dlg = dlg                                   # 검사가 찾는다
+        if not dlg.exec():
+            return
+        got = dlg.items()
+        cards = [p for p, k, _n in got if k == AF.CARD]
+        photos = [(p, n) for p, k, n in got if k == AF.PHOTO]
+        docs = [(p, n) for p, k, n in got if k == AF.DOC]
+        self._add_as_photos(photos, docs)                   # 창 묻기를 먼저 끝내고(D33 '차례')
+        self._add_as_cards(cards)
+
+    def _add_as_photos(self, photos, docs) -> bool:
+        """사진·문서 갈래 — 문서는 쪽 고르기, 사람을 한 번 골라 한꺼번에 인물 사진(`ADD_CONFIRM_MIN` 장 이상이면 정말 묻기)."""
+        from viewer.widgets.bizcard_add_dialog import AddPagesDialog
+        srcs = []
+
+        def put(p, pages):
+            if p.lower().endswith(".pdf"):
+                srcs.extend((p, i) for i in pages)
+            elif pages:
+                srcs.append(p)
+        for p, n in photos:
+            put(p, list(range(max(1, n))))
+        for p, n in docs:
+            pd = AddPagesDialog(self, p, n)
+            self.pages_dlg = pd                              # 검사가 찾는다
+            if pd.exec():
+                put(p, pd.pages())
+        if not srcs:
+            return False
+        st = self._store()
+        cands = [c for c in (st._row(r) for r in st.con.execute("SELECT * FROM cards ORDER BY name")) if c and self._photo_front(c)]
+        pick = _CardPickDialog(self, cands, tr("명함에 추가 — 사진을 넣을 사람"), note=tr("사진 {n}장을 넣습니다.").format(n=len(srcs)))
+        self.pick_dlg = pick
+        if not pick.exec() or pick.picked() is None:
+            return False
+        card = P.card_by_id(self._store(), pick.picked())
+        if not card or not self._photo_front(card):
+            return False
+        if len(srcs) >= ADD_CONFIRM_MIN and QMessageBox.question(
+                self, tr("명함에 추가"),
+                tr("'{name}' 에 사진 {n}장을 넣습니다 — 정말 이 사람으로 등록할까요?").format(name=card.get("name") or "", n=len(srcs))) \
+                != QMessageBox.StandardButton.Yes:
+            return False
+        self.add_photos(srcs, card=card)
+        return True
+
+    def _add_as_cards(self, cards) -> bool:
+        """명함 갈래 — [명함 사진으로 입력] 과 같은 복사(지문으로 이미 읽은 것 뺌) 뒤 들인 사진만 명함 OCR 관리."""
+        if not cards:
+            return False
+        from viewer.widgets import bizcard_new_dialog as ND
+        from viewer.workers import run_in_thread
+        folder = self._bizcard_folder()
+        if not folder or not os.path.isdir(folder):
+            QMessageBox.warning(self, tr("명함에 추가"), tr("명함 폴더가 정해지지 않아 명함을 넣을 수 없습니다(환경설정에서 정함)."))
+            return False
+        w = ND.CopyWorker(cards, folder, ND.read_sigs(self._db or self._store().path))
+
+        def _copied(out, bad, skipped, sigs, heif_bad):
+            ND.remember_read_sigs(self._db or self._store().path, sigs)
+            if ND.copied_notes(self, out, bad, skipped, heif_bad):
+                self.open_import_for(out)
+        w.done.connect(_copied)
+        keep = getattr(self._mw, "_thread_keep", None)
+        run_in_thread(w, keep if isinstance(keep, list) else _KEEP)
         return True
 
     def save_photos_as(self, paths) -> bool:

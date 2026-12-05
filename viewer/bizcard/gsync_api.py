@@ -242,5 +242,11 @@ class Api:
                    {"role": "reader", "type": "anyone"})
 
 
+    def delete_file(self, file_id: str) -> None:
+        """드라이브 파일 지우기 — 메일 보내기가 실패했을 때 올린 공개 파일을 남기지 않게(명함 SOT §5.34 '응답성', 261205-29).
+        drive.file 은 이 앱이 만든 파일만 지울 수 있다."""
+        self._req("DELETE", DRIVE_BASE + "/drive/v3/files/%s" % urllib.parse.quote(file_id, safe=""))
+
+
 def drive_link(file_id: str) -> str:
     return "https://drive.google.com/file/d/%s/view" % file_id

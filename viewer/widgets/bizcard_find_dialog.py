@@ -4373,6 +4373,7 @@ class BizcardFindDialog(QDialog):
         cid, sec = A.client(st)
         dlg = MailDialog(self, st, files, A.account_email(), A.granted_drive(), cid, sec)
         self._mail_dlg = dlg
+        dlg.sendEnded.connect(lambda note, d=dlg: self._mail_ended(d, note))
         dlg.show()
         dlg.raise_()
         dlg.activateWindow()
@@ -5017,7 +5018,34 @@ class BizcardFindDialog(QDialog):
         self.open_dupes(exec_=ask)              # 가져온 뒤에는 늘 병합 창(§5.24.8, 사용자 지시 261119) — 검사(ask=False)는 모달 없이
         return res
 
+    def _mail_busy(self) -> bool:
+        """보내는 중인 이메일 보내기 창이 있나(보내기 창을 닫았어도) — 261205-29."""
+        d = getattr(self, "_mail_dlg", None)
+        try:
+            from PyQt6 import sip
+            return d is not None and not sip.isdeleted(d) and d.busy()
+        except RuntimeError:
+            return False
+
+    def _mail_ended(self, dlg, note: str):
+        """보내기 끝 — 보내기 창이 닫혀 있으면 결과를 아래 줄에, 미뤄 둔 닫기가 있으면 닫는다(§5.34 '응답성', 261205-29)."""
+        try:
+            if not dlg.isVisible():
+                self._flash(note)
+        except RuntimeError:
+            pass
+        if getattr(self, "_close_after_mail", False):
+            self._close_after_mail = False
+            QTimer.singleShot(0, self.close)
+
     def closeEvent(self, e):
+        if self._mail_busy():                   # 보내는 중에 닫으면 PolyCardex 가 끝나 메일 없이 공개 파일만 남는다(점검 261205-27 H1)
+            e.ignore()
+            if not getattr(self, "_close_after_mail", False):
+                self._close_after_mail = QMessageBox.question(
+                    self, tr("이메일 보내기"),
+                    tr("이메일을 보내는 중입니다 — 보내기가 끝나면 창을 닫을까요?")) == QMessageBox.StandardButton.Yes
+            return
         if self._dirty and not self._ask_save():
             e.ignore()
             return

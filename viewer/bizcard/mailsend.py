@@ -97,6 +97,19 @@ def _detail(e) -> str:
     return ("HTTP %d" % st + (" · " + r if r else "")) if st else str(e)
 
 
+def _drop(api, fids, why: str) -> None:
+    """보내기가 실패하면 이번에 올린 '링크가 있는 누구나' 파일을 지운다(점검 261205-27 H1, 261205-29) —
+    메일 없이 공개 파일만 남거나 다시 보낼 때마다 쌓이지 않게. 보냈는지 모르는 `unknown` 은 메일이 갔을 수 있어 그대로.
+    지우기 실패는 넘어간다(본래 오류를 가리지 않게)."""
+    if why == "unknown":
+        return
+    for fid in fids:
+        try:
+            api.delete_file(fid)
+        except Exception:                        # noqa: BLE001
+            pass
+
+
 def send(api, sender: str, bcc, subject: str, body: str, files, drive_ok: bool, progress=None) -> dict:
     """보내기 — api = `gsync_api.Api`(접근 토큰을 주는 함수가 든). 반환 {'attached': n, 'links': m, 'rcpt': k}.
     progress(i, n) = 드라이브 올림·보내기 단계. 실패는 MailError."""
@@ -107,6 +120,7 @@ def send(api, sender: str, bcc, subject: str, body: str, files, drive_ok: bool, 
         raise MailError("drive")
     n = len(big) + 1
     links = []
+    fids = []                                          # 이번에 올린 드라이브 파일 — 보내기가 실패하면 지운다(261205-29)
     sending = False
     try:
         if big:
@@ -116,6 +130,7 @@ def send(api, sender: str, bcc, subject: str, body: str, files, drive_ok: bool, 
                     progress(i, n)
                 mime = mimetypes.guess_type(p)[0] or "application/octet-stream"
                 fid = api.upload_big(p, os.path.basename(p), folder, mime)
+                fids.append(fid)
                 api.share_anyone(fid)
                 links.append((os.path.basename(p), drive_link(fid)))
         if progress:
@@ -125,9 +140,15 @@ def send(api, sender: str, bcc, subject: str, body: str, files, drive_ok: bool, 
         api._req("POST", GMAIL_BASE + "/upload/gmail/v1/users/me/messages/send?uploadType=media", raw=raw,
                  ctype="message/rfc822", retry=False)
     except ApiError as e:
-        raise MailError(_why(e, sending), _detail(e))
+        why = _why(e, sending)
+        _drop(api, fids, why)
+        raise MailError(why, _detail(e))
     except AuthError as e:                       # 토큰을 받지 못함(연결 끊김·철회)
+        _drop(api, fids, "perm")
         raise MailError("perm", str(e))
+    except BaseException:                        # 이 PC 에서 난 예외(파일 읽기 등) — 메일은 나가지 않았다
+        _drop(api, fids, "other")
+        raise
     if progress:
         progress(n, n)
     return {"attached": len(attach), "links": len(links), "rcpt": len(list(bcc))}

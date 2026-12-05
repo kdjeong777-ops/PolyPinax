@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-05 14:23+0900\n"
+"POT-Creation-Date: 2026-12-05 15:06+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -9916,6 +9916,10 @@ msgid "사진 {n}장을 저장했습니다"
 msgstr "Saved {n} photo(s)"
 
 #: viewer/widgets/bizcard_find_dialog.py
+msgid "이메일을 보내는 중입니다 — 보내기가 끝나면 창을 닫을까요?"
+msgstr "An email is being sent — close this window when sending finishes?"
+
+#: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
 msgid "같은 휴대폰·메일의 명함이 {n}장 있습니다 — 같은 사람일 수 있습니다. [중복 검토]를 열까요?"
 msgstr "{n} card(s) have the same mobile number or email — this may be the same person. Open [Review Duplicates]?"
@@ -10819,12 +10823,12 @@ msgid "구글이 받지 않았습니다({detail})."
 msgstr "Google did not accept it ({detail})."
 
 #: viewer/widgets/bizcard_mail_dialog.py
-msgid "받는 쪽 회사가 구글 드라이브를 막아 두었으면 링크를 열 수 없습니다 — 그럴 땐 [취소] 하고 파일을 나눠(한 통 첨부 25MB 까지) 여러 번 보내세요."
-msgstr "If the recipient's company blocks Google Drive, they cannot open the link — in that case press [Cancel] and send the files in several emails (up to 25MB of attachments each)."
-
-#: viewer/widgets/bizcard_mail_dialog.py
 msgid "드라이브 링크로 보내기"
 msgstr "Send as Drive link"
+
+#: viewer/widgets/bizcard_mail_dialog.py
+msgid "링크가 있는 누구나 이 파일을 볼 수 있습니다."
+msgstr "Anyone with the link can view these files."
 
 #: viewer/widgets/bizcard_mail_dialog.py
 msgid "이름·회사·메일로 찾기 — 전체에서"
@@ -10885,6 +10889,10 @@ msgid "브라우저에서 구글 로그인을 마치세요…"
 msgstr "Finish signing in to Google in the browser…"
 
 #: viewer/widgets/bizcard_mail_dialog.py
+msgid "받는 쪽 회사가 구글 드라이브를 막아 두었으면 링크를 열 수 없습니다 — 그럴 땐 [취소] 하고 파일을 나눠(한 통 첨부 25MB 까지) 여러 번 보내세요."
+msgstr "If the recipient's company blocks Google Drive, they cannot open the link — in that case press [Cancel] and send the files in several emails (up to 25MB of attachments each)."
+
+#: viewer/widgets/bizcard_mail_dialog.py
 msgid "왼쪽에서 고른 사람을 받는 사람에 넣습니다(두 번 눌러도)"
 msgstr "Add the people selected on the left as recipients (or double-click)"
 
@@ -10915,6 +10923,16 @@ msgid "받는 사람(숨은 참조) {n}명"
 msgstr "Recipients (Bcc): {n}"
 
 #: viewer/widgets/bizcard_mail_dialog.py
+#, python-brace-format
+msgid "보냈습니다 — {n}명"
+msgstr "Sent — {n} recipient(s)"
+
+#: viewer/widgets/bizcard_mail_dialog.py
+#, python-brace-format
+msgid "이메일: {note}"
+msgstr "Email: {note}"
+
+#: viewer/widgets/bizcard_mail_dialog.py
 msgid "권한을 받았습니다 — [보내기] 를 다시 누르세요."
 msgstr "Permission granted — press [Send] again."
 
@@ -10935,11 +10953,6 @@ msgstr "Added {n} file(s)."
 #, python-brace-format
 msgid "한 통에 {m}명까지 보낼 수 있습니다(지금 {n}명)."
 msgstr "One email can go to at most {m} people (now {n})."
-
-#: viewer/widgets/bizcard_mail_dialog.py
-#, python-brace-format
-msgid "보냈습니다 — {n}명"
-msgstr "Sent — {n} recipient(s)"
 
 #: viewer/widgets/bizcard_mail_dialog.py
 #: viewer/widgets/bizcard_settings_dialog.py

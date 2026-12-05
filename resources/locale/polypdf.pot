@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-05 14:23+0900\n"
+"POT-Creation-Date: 2026-12-05 15:06+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -9630,6 +9630,10 @@ msgid "사진 {n}장을 저장했습니다"
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
+msgid "이메일을 보내는 중입니다 — 보내기가 끝나면 창을 닫을까요?"
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
 msgid "같은 휴대폰·메일의 명함이 {n}장 있습니다 — 같은 사람일 수 있습니다. [중복 검토]를 열까요?"
 msgstr ""
@@ -10528,11 +10532,11 @@ msgid "구글이 받지 않았습니다({detail})."
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
-msgid "받는 쪽 회사가 구글 드라이브를 막아 두었으면 링크를 열 수 없습니다 — 그럴 땐 [취소] 하고 파일을 나눠(한 통 첨부 25MB 까지) 여러 번 보내세요."
+msgid "드라이브 링크로 보내기"
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
-msgid "드라이브 링크로 보내기"
+msgid "링크가 있는 누구나 이 파일을 볼 수 있습니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
@@ -10594,6 +10598,10 @@ msgid "브라우저에서 구글 로그인을 마치세요…"
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
+msgid "받는 쪽 회사가 구글 드라이브를 막아 두었으면 링크를 열 수 없습니다 — 그럴 땐 [취소] 하고 파일을 나눠(한 통 첨부 25MB 까지) 여러 번 보내세요."
+msgstr ""
+
+#: viewer/widgets/bizcard_mail_dialog.py
 msgid "왼쪽에서 고른 사람을 받는 사람에 넣습니다(두 번 눌러도)"
 msgstr ""
 
@@ -10624,6 +10632,16 @@ msgid "받는 사람(숨은 참조) {n}명"
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
+#, python-brace-format
+msgid "보냈습니다 — {n}명"
+msgstr ""
+
+#: viewer/widgets/bizcard_mail_dialog.py
+#, python-brace-format
+msgid "이메일: {note}"
+msgstr ""
+
+#: viewer/widgets/bizcard_mail_dialog.py
 msgid "권한을 받았습니다 — [보내기] 를 다시 누르세요."
 msgstr ""
 
@@ -10643,11 +10661,6 @@ msgstr ""
 #: viewer/widgets/bizcard_mail_dialog.py
 #, python-brace-format
 msgid "한 통에 {m}명까지 보낼 수 있습니다(지금 {n}명)."
-msgstr ""
-
-#: viewer/widgets/bizcard_mail_dialog.py
-#, python-brace-format
-msgid "보냈습니다 — {n}명"
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py

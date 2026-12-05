@@ -17,6 +17,9 @@ E (261205-15) 5xx·시간 초과에도 보내기 요청 한 번·보낸 뒤 [보
 F (261205-16, 사용자 보고 '보내기 창이 떠 있을 때 PDF 창에서 이메일 보내기 → 명함 화면 종료') 실제 둘째 프로세스의 단일 실행 말로 —
   열린 보내기 창에 파일 더함(같은 파일 한 번·받는 사람·본문 그대로)·보낸 뒤면 새 창·명함에 추가 흐름 중 온 일은 끝난 뒤·
   일 처리 예외 기록·[권한 받기]·`--bizcard` 의 crash_bizcard.log (수정 전 코드로 8 실패 — scratch 사본에서 확인)
+H (261205-29, 점검 261205-27 H1) 보내기가 확실히 실패하면 올린 드라이브 파일을 지움(모름 `unknown` 은 그대로)·
+  보내는 중 명함찾기를 닫으면 묻고 [아니요] 그대로·[예] 끝난 뒤 닫힘·보내기 창을 닫은 뒤 결과는 명함찾기 아래 줄·
+  드라이브 경고에 '링크가 있는 누구나'
 """
 import os, sys, tempfile, time, json, subprocess, faulthandler, threading, email
 from email import policy
@@ -151,6 +154,12 @@ class H(BaseHTTPRequestHandler):
             self._send({"access_token": "ACCESS-NEW", "expires_in": 3600, "scope": MODE["scope"]})
         else:
             self._send({}, 404)
+
+    def do_DELETE(self):
+        REQ.append(("DELETE", self.path, b"", self.headers.get("Authorization")))
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def do_PUT(self):
         b = self._body()
@@ -662,4 +671,71 @@ except Exception as e:
     SEEN.append(("err", repr(e)))
 chk(SEEN and SEEN[0] == ("crash_bizcard.log",), "F --bizcard 길이 crash_bizcard.log 를 연다", str(SEEN))
 chk(len(BOXES) == N_BOX, "G 드라이브로 갈 파일이 없으면 경고 없음(E·F 보내기)", str(len(BOXES) - N_BOX))
+
+# ════════ H 261205-29 (점검 261205-27 H1) — 공개 드라이브 파일이 메일 없이 남지 않게 ════════
+print("=== H 실패 때 드라이브 파일 지움·보내는 중 닫기 ===")
+A._MEM.clear()
+A.token_path().write_text(json.dumps({"refresh": "dpapi:FAKE", "email": "me@example.com",
+                                      "scopes": [A.SCOPE_CONTACTS, A.SCOPE_DRIVE, A.SCOPE_GMAIL]}), encoding="utf-8")
+A._MEM["access"] = ("ACCESS-FAKE", time.time() + 3600)
+MS.ATTACH_MAX = 3000                                        # 큰 도면은 드라이브로
+ANSWER["q"] = QMessageBox.StandardButton.Yes
+
+
+def big_send(mode):
+    MODE["gmail"] = mode
+    d = fd.mail_from_viewer([str(SMALL), str(BIG)])
+    d.lst_left.item(0).setSelected(True)
+    d.add_selected()
+    n0 = len(REQ)
+    d.send()
+    return d, n0
+
+
+def new_reqs(n0, method):
+    return [r for r in REQ[n0:] if r[0] == method]
+
+
+d, n0 = big_send("403scope")
+pump(lambda: d.result_info is not None, 30)
+pump(timeout=0.3)
+dels = [r[1] for r in new_reqs(n0, "DELETE")]
+chk((d.result_info or {}).get("error") == "perm", "H (준비) Gmail 403 — 보내기 실패", str(d.result_info))
+chk(len(dels) == 1 and dels[0].startswith("/drive/v3/files/FILE"), "H 보내기가 실패하면 이번에 올린 드라이브 파일(공개)을 지운다",
+    str(dels))
+d.close()
+GA.HTTP_TIMEOUT, GA.RETRY_WAITS = 30, (0.05, 0.05, 0.05)
+d, n0 = big_send("500")
+pump(lambda: d.result_info is not None, 30)
+pump(timeout=0.3)
+chk((d.result_info or {}).get("error") == "unknown" and not new_reqs(n0, "DELETE"),
+    "H 보냈는지 모르면(5xx) 지우지 않는다 — 메일이 갔으면 링크가 살아 있어야", str((d.result_info, new_reqs(n0, "DELETE"))))
+d.close()
+chk(BOXES and "누구나" in BOXES[-1]["text"], "H 드라이브 경고 창에 '링크가 있는 누구나 볼 수 있다'(명함 SOT §5.34 '개인정보')",
+    BOXES[-1]["text"] if BOXES else "")
+
+# 보내는 중 — 보내기 창을 닫고, 명함찾기도 닫으려 함
+d, n0 = big_send("slow")                                     # 2.5초 늦게 성공
+pump(lambda: d._worker is not None and bool(new_reqs(n0, "PUT")), 10)
+d.close()                                                   # '보내는 중 — 닫을까요?' [예]
+pump(timeout=0.1)
+chk(not d.isVisible(), "H (준비) 보내는 중 보내기 창 닫힘")
+ANSWER["q"] = QMessageBox.StandardButton.No
+ASKED.clear()
+fd.close()
+pump(timeout=0.2)
+chk(fd.isVisible() and ASKED and "보내는 중" in ASKED[-1], "H 보내는 중 명함찾기를 닫으면 묻는다 — [아니요] 면 창 그대로",
+    str((fd.isVisible(), ASKED[-1:])))
+ANSWER["q"] = QMessageBox.StandardButton.Yes
+fd.close()
+pump(timeout=0.2)
+chk(fd.isVisible() and fd._st is not None, "H [예] — 보내기가 끝날 때까지는 창·명함 DB 그대로", str(fd.isVisible()))
+pump(lambda: d.result_info is not None, 30)
+pump(lambda: not fd.isVisible(), 5)
+chk(not (d.result_info or {}).get("error") and len([r for r in REQ[n0:] if "/gmail/" in r[1]]) == 1,
+    "H 창을 닫으려 해도 메일은 끝까지 한 통", str(d.result_info))
+chk("보냈습니다" in (getattr(fd, "flash_text", "") or ""), "H 보내기 창을 닫은 뒤 끝나면 결과를 명함찾기 아래 줄에",
+    str(getattr(fd, "flash_text", None)))
+chk(not fd.isVisible(), "H [예] — 보내기가 끝나면 명함찾기가 닫힌다")
+MODE["gmail"] = "ok"
 finish()

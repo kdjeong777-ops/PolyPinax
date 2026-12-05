@@ -111,7 +111,8 @@ def ask_drive(parent, head: str, big) -> bool:
                       head + "\n\n" + tr("첨부 한도(25MB)를 넘어 아래 파일은 구글 드라이브 링크로 보냅니다:") + "\n" + "\n".join(lines),
                       QMessageBox.StandardButton.NoButton, parent)
     box.setInformativeText(tr("받는 쪽 회사가 구글 드라이브를 막아 두었으면 링크를 열 수 없습니다 — "
-                              "그럴 땐 [취소] 하고 파일을 나눠(한 통 첨부 25MB 까지) 여러 번 보내세요."))
+                              "그럴 땐 [취소] 하고 파일을 나눠(한 통 첨부 25MB 까지) 여러 번 보내세요.")
+                           + "\n" + tr("링크가 있는 누구나 이 파일을 볼 수 있습니다."))   # 공개 범위(§5.34 '개인정보', 261205-29)
     go = box.addButton(tr("드라이브 링크로 보내기"), QMessageBox.ButtonRole.AcceptRole)
     no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(no)
@@ -125,6 +126,9 @@ def _size_text(n: int) -> str:
 
 
 class MailDialog(QDialog):
+    # 보내기 끝 — 글(보냈음·실패 갈래). 창을 닫은 뒤 끝나도 명함찾기가 받아 아래 줄에 알리고, 미뤄 둔 닫기를 한다(§5.34 '응답성', 261205-29)
+    sendEnded = pyqtSignal(str)
+
     def __init__(self, parent, store, files, sender: str, drive_ok: bool, cid: str = "", secret: str = ""):
         super().__init__(parent)
         self.setWindowTitle(tr("이메일 보내기"))
@@ -343,6 +347,10 @@ class MailDialog(QDialog):
             self.lst_files.addItem(it)
         self._big = big
 
+    def busy(self) -> bool:
+        """보내는 중(배경 일꾼이 돈다) — 명함찾기가 닫기 전에 본다(261205-29)."""
+        return self._worker is not None
+
     def can_take(self) -> bool:
         """파일을 더 받을 수 있나 — 보내는 중·보낸 뒤면 아니다(그때는 새 창, §5.34 '넘기기', 261205-16)."""
         return self._worker is None and not self._sent
@@ -416,13 +424,19 @@ class MailDialog(QDialog):
         self.result_info = dict(res)
         if res.get("error"):
             from viewer.widgets.help_dialog import linkify
-            self.lbl_status.setText(linkify(_why_text(res["error"], res.get("detail", ""))))
+            note = _why_text(res["error"], res.get("detail", ""))
+            self.lbl_status.setText(linkify(note))
             self.btn_regrant.setVisible(res["error"] == "perm")
         else:
             self._sent = True
-            recent_add(self._st, getattr(self, "_sending_rcpts", None) or self.recipients())   # '최근' 탭(§5.34)
-            self.lbl_status.setText(tr("보냈습니다 — {n}명").format(n=res.get("rcpt", 0)))
+            try:
+                recent_add(self._st, getattr(self, "_sending_rcpts", None) or self.recipients())   # '최근' 탭(§5.34)
+            except Exception:                         # noqa: BLE001 — 명함 DB 가 닫혔어도 결과 알림은 한다
+                pass
+            note = tr("보냈습니다 — {n}명").format(n=res.get("rcpt", 0))
+            self.lbl_status.setText(note)
         self._update()
+        self.sendEnded.emit(tr("이메일: {note}").format(note=note))
 
     # ── 권한 받기(다시 연결) — §5.34 '권한', 261205-15 덧(사용자 결정) ──
     def regrant(self, open_url=None) -> bool:

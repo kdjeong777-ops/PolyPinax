@@ -240,11 +240,11 @@ class StudyPanel(QWidget):
         self.btn_word = QPushButton("Word")
         self.btn_word.setToolTip(tr("전체 내용을 Word(.docx)로 저장"))
         self.btn_word.clicked.connect(self.exportRequested.emit)
-        hdr.addWidget(self.btn_word)
         self.btn_mp3 = QPushButton("mp3")
         self.btn_mp3.setToolTip(tr("재생내용을 페이지별 mp3로 저장(폴더)"))
         self.btn_mp3.clicked.connect(self.mp3Requested.emit)
         hdr.addWidget(self.btn_mp3)
+        hdr.addWidget(self.btn_word)        # 261205-4(디자인 SOT §2.25 R6, 사용자 지시): 저장 단추는 오른쪽 끝, Word 가 맨 끝(종전 mp3 왼쪽)
         # 260611-66: 동작 버튼을 메인 툴바 버튼과 동일 크기(높이 26·아이콘 24)로 통일
         try:
             from PyQt6.QtCore import QSize

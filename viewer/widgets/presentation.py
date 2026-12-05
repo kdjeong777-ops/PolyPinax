@@ -322,6 +322,7 @@ class _DrawOverlay(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         self._owner._paint_vocab_marks(p)    # 261107-37(§6.2): 단어장 밑줄 — 그린 선보다 먼저(아래)
+        self._owner._paint_side_mark(p)      # 261205-24(§6.5): 우측 패널 현재 줄 링크 밑줄
         # 260905(§4.1.2): 좌우 2쪽이면 보이는 두 쪽의 선을 모두 그린다(한 쪽만 보면
         #   오른쪽 칸에 그린 선이 사라진다).
         strokes = []
@@ -503,6 +504,7 @@ class PresentationWindow(QWidget):
         self._side_opts = (side_kind, side_font, bool(side_pin), side_tr_dir)
         self._side_rows = {}                  # {(path, page0): [(글, 표시 쪽 pt QRectF|None)] | None(받는 중)}
         self._side_vrows = {}                 # {(path, page0): [(단어장 줄 글, QRectF|None)] | None(단어장 없음)}
+        self._side_lines = {}                 # 261205-24: {(path, page0): [줄마다 글줄 사각형 QRectF 목록]} — 링크 밑줄
         self._side_browse = None              # 패널만 ‹ › 로 넘긴 쪽(발표 화면은 그대로) — 발표 쪽이 바뀌면 None
         self._side_seen_page = None
         self._side_mouse = None               # 패널이 따라가는 마우스 자리(발표 창 px)
@@ -1573,8 +1575,16 @@ class PresentationWindow(QWidget):
                 H = pm.height()
                 ov = int(H * self._overlap_frac)
                 mid = H // 2
+                top_h = min(H, mid + ov // 2)
+                y0 = max(0, mid - ov // 2)
+                if self._side_reserve() > 0:
+                    # 261205-24(§6.5): 핀 고정 — 줄어든 폭에 폭 맞춤이라 반쪽이 화면보다 낮으면 화면 높이까지
+                    #   (위 반쪽은 맨 위부터, 아래 반쪽은 끝에서). 픽스맵이 화면보다 넓으면 줄일 배율만큼 더 높게.
+                    want = min(H, int(sh * max(1.0, pm.width() / max(1, sw))))
+                    top_h = max(top_h, want)
+                    y0 = min(y0, max(0, H - want))
                 if self._split_half == 0:
-                    pm = pm.copy(0, 0, pm.width(), min(H, mid + ov // 2))
+                    pm = pm.copy(0, 0, pm.width(), top_h)
                     # 260905: 상부를 볼 때 '다음에 다시 볼' 아래쪽 겹침부를 연한 띠로
                     if ov > 0:
                         _p = QPainter(pm)
@@ -1582,7 +1592,6 @@ class PresentationWindow(QWidget):
                                     QColor(0, 0, 0, self.OVERLAP_ALPHA_UPPER))
                         _p.end()
                 else:
-                    y0 = max(0, mid - ov // 2)
                     split_y = y0
                     pm = pm.copy(0, y0, pm.width(), H - y0)
                     # 260609-16(F2): 하단 볼 때, 상단에서 이미 본 겹침부를 반투명 띠로
@@ -2150,6 +2159,9 @@ class PresentationWindow(QWidget):
             self._numbuf = self._numbuf[:-1]
             self._update_hint()
             return
+        # 261205-25(§6.5 '키 ↑↓'): 우측 패널이 펼쳐져 있으면 ↑↓ 는 패널 현재 줄 — 쪽은 넘기지 않는다
+        if plain and k in (Qt.Key.Key_Down, Qt.Key.Key_Up) and self._side_key_step(1 if k == Qt.Key.Key_Down else -1):
+            return
         if k in (Qt.Key.Key_Right, Qt.Key.Key_Space, Qt.Key.Key_PageDown,
                  Qt.Key.Key_Down):
             self._next()
@@ -2564,6 +2576,7 @@ class PresentationWindow(QWidget):
         sp.lineActivated.connect(self._side_goto)
         sp.pageBrowse.connect(self._side_browse_step)
         sp.optionsChanged.connect(self._side_opts_changed)
+        sp.currentChanged.connect(self._side_mark_update)   # 261205-24: 링크 밑줄
         self._side = sp
         if self._side_on and sp.pinned() and self._side_available():
             self._side_show()
@@ -2740,13 +2753,18 @@ class PresentationWindow(QWidget):
                 if self._side.isVisible() and key == (str(self._path), self._side_target_page()):
                     self._side_load(key[1])   # 그 사이 다시 이 쪽으로 왔다
             return
-        out = []
+        out, lines = [], []
         for r in rows or []:
             t = str((r or {}).get("text") or "")
             if not t.strip():
                 continue
-            out.append((t, self._side_qrect(r.get("rect"), key[1])))
+            qr = self._side_qrect(r.get("rect"), key[1])
+            out.append((t, qr))
+            # 261205-24: 링크 밑줄은 글줄마다 — 이은 줄은 원래 줄 사각형 모두(텍스트 창 SOT §11.6 `rects`)
+            lr = [self._side_qrect(x, key[1]) for x in (r.get("rects") or ())]
+            lines.append([x for x in lr if x is not None] or ([qr] if qr is not None else []))
         self._side_rows[key] = out
+        self._side_lines[key] = lines
         try:
             self._side.tr_pane.set_remember(bool(remember))
         except Exception:
@@ -2800,6 +2818,80 @@ class PresentationWindow(QWidget):
                     if bd is None or d < bd:
                         best, bd = i, d
         sp.set_current(best)
+
+    def _side_mark_update(self) -> None:
+        """261205-24(§6.5): 패널 현재 줄·보임이 바뀌었다 — 그리기 층을 다시(링크 밑줄)."""
+        ov = getattr(self, "_draw_overlay", None)
+        if ov is not None:
+            ov.update()
+
+    def _side_mark_rects(self) -> list:
+        """링크 밑줄을 그을 화면 사각형들 — 패널이 보이고, 패널이 보는 쪽이 지금 화면에 있을 때만."""
+        sp = getattr(self, "_side", None)
+        if sp is None or not self._side_on or not sp.isVisible() or self._armed:
+            return []
+        key = getattr(self, "_side_filled", None)
+        i = sp.current()
+        if key is None or key[0] != str(self._path) or i < 0 or sp.page() != key[1]:
+            return []
+        xf = self._page_xf.get(int(key[1]))
+        if xf is None:
+            return []
+        if sp.kind() == "vocab":
+            items = self._side_vrows.get(key) or []
+            rs = [items[i][1]] if i < len(items) else []
+        else:
+            lines = self._side_lines.get(key) or []
+            rs = lines[i] if i < len(lines) else []
+        t, clip = xf
+        out = []
+        for r in rs:
+            if r is None:
+                continue
+            sr = t.mapRect(r)
+            if clip.intersects(sr):
+                out.append((sr, clip))
+        return out
+
+    def _paint_side_mark(self, p) -> None:
+        """261205-24(§6.5, 사용자 지시 '하이퍼링크로 표시'): 패널 현재 줄의 글줄마다 바로 아래 파랑 밑줄 — 칠·상자 없음."""
+        boxes = self._side_mark_rects()
+        if not boxes:
+            return
+        from viewer.widgets.pres_side_panel import SIDE_MARK_COLOR, SIDE_MARK_PX
+        p.save()
+        pen = QPen(QColor(SIDE_MARK_COLOR), SIDE_MARK_PX)
+        pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+        p.setPen(pen)
+        for sr, clip in boxes:
+            p.setClipRect(clip)
+            y = sr.bottom() + SIDE_MARK_PX
+            p.drawLine(QPointF(sr.left(), y), QPointF(sr.right(), y))
+        p.restore()
+
+    def _side_key_step(self, d: int) -> bool:
+        """261205-25(§6.5 '키 ↑↓'): 패널이 펼쳐져 있으면 현재 줄을 한 줄 옮기고 True(쪽 넘김 없음).
+        끝에서는 머문다. 상하 2분할에서 그 줄이 다른 반쪽이면 반쪽만 바꾼다(같은 쪽 안)."""
+        sp = getattr(self, "_side", None)
+        if sp is None or not self._side_on or not sp.isVisible() or self._armed:
+            return False
+        key = getattr(self, "_side_filled", None)
+        if key is None or key[0] != str(self._path):
+            return True                       # 받는 중 — 그래도 넘기지 않는다
+        items = self._side_vrows.get(key) if sp.kind() == "vocab" else self._side_rows.get(key)
+        if not items:
+            return True
+        n, i = len(items), sp.current()
+        j = (0 if d > 0 else n - 1) if not (0 <= i < n) else max(0, min(n - 1, i + d))
+        self._side_hold = (key, int(j))       # 누른 줄처럼 붙잡아 둔다(마우스가 발표 화면에 오면 풀림)
+        sp.set_current(j)
+        r = items[j][1]
+        if r is not None and int(key[1]) == self._page and self._page_is_split():
+            xf = self._page_xf.get(int(key[1]))
+            if xf is not None and not xf[1].contains(xf[0].mapRect(r).center()):
+                self._split_half = 1 - self._split_half
+                self._render()
+        return True
 
     def _side_browse_step(self, d: int) -> None:
         """패널 ‹ › — 패널만 앞·뒤 쪽(발표 화면은 그대로, 사용자 결정)."""
@@ -3523,7 +3615,7 @@ class PresentationWindow(QWidget):
         except Exception:
             pass
         # 261205-18(§6.5·응답성 SOT §9.2): 닫힌 창은 지워진다(present_controller) — 쪽 그림·패널 줄 보관도 놓는다
-        for _n in ("_pm_cache", "_side_rows", "_side_vrows"):
+        for _n in ("_pm_cache", "_side_rows", "_side_vrows", "_side_lines"):
             try:
                 getattr(self, _n, {}).clear()
             except Exception:

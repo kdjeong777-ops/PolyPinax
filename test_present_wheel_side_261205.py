@@ -8,7 +8,7 @@ S2. 켜면 오른쪽 끝에서 펼침, 기본 내용 '번역', '텍스트' 로 �
 S3. 핀 없으면 패널 밖으로 나가 잠시 뒤 접힘 · 핀이면 안 접히고 발표 화면이 패널 왼쪽 자리에(가리지 않음)
 S4. 마우스 구역의 줄 — 2단 쪽 오른쪽 단 줄 위면 그 줄, 왼쪽 단이면 그 줄 · 상하 2분할은 보이는 반쪽의 줄만
 S5. ‹ › 로 패널만 다음 쪽(발표 쪽 그대로) · 패널 줄을 누르면 발표 화면이 그 쪽으로 · 상하 2분할이면 그 줄이 보이는 반쪽으로
-S6. 발표 화면에는 표시 없음(현재 줄이 바뀌어도 발표 화면 픽셀 같음) · 패널 위 휠은 넘기지 않음 · 패널은 NoFocus · 글 크기 단추
+S6. 현재 줄이 바뀌면 발표 화면 그림도 바뀜(261205-24 링크 밑줄 — 종전 '표시 없음' 을 바꿈, 자세히는 test_present_side_mark_261205) · 패널 위 휠은 넘기지 않음 · 패널은 NoFocus · 글 크기 단추
 S7. 실제 공급 길 — PresentMixin._presentation_side_text(TextPageWorker·고침 얹기) / _presentation_side_vocab(단어장 행 → '단어 — 뜻')
 수정 전 코드: 발표 창에 wheelEvent·우측 패널이 없어 W·S 모두 실패.
 """
@@ -214,14 +214,14 @@ try:
         QTest.mouseMove(w, r_l4.center().toPoint() + QPoint(0, 3)); spin(0.2)
         chk(sp.current() == i_l4, "S4 왼쪽 단 줄 위 → 그 줄", str((sp.current(), i_l4)))
 
-    # ===== S6. 발표 화면에는 표시 없음 =====
+    # ===== S6. 현재 줄 링크 밑줄(261205-24 — 종전 '표시 없음') =====
     area = QRect(0, 0, w.width() - sp.width(), w.height())
     QTest.mouseMove(w, QPoint(5, 5)); spin(0.15)
     w._hide_topbar(); spin(0.1)
     img_a = w.grab(area).toImage()
     sp.set_current(i_r2 if i_r2 is not None else 3); spin(0.1)
     img_b = w.grab(area).toImage()
-    chk(img_a == img_b, "S6 패널 현재 줄이 바뀌어도 발표 화면 픽셀은 같다(하이라이트 없음)")
+    chk(img_a != img_b, "S6 패널 현재 줄이 바뀌면 발표 화면에 링크 밑줄(261205-24)")
     pg0 = w._page
     wheel(sp.text_view.viewport(), -120, at=QPoint(20, 20)); spin(0.2)
     wheel(sp.text_view.viewport(), -120, at=QPoint(20, 20)); spin(0.2)

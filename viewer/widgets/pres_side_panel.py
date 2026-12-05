@@ -20,6 +20,8 @@ SIDE_FONT_DEFAULT = 16      # 패널 전체 글 크기(pt)
 SIDE_FONT_MIN = 10
 SIDE_FONT_MAX = 40
 SIDE_FONT_STEP = 2
+SIDE_MARK_COLOR = "#1565c0"  # 261205-24: 발표 화면의 현재 줄 링크 밑줄 — 디자인 SOT §2.5 하이퍼링크 파랑
+SIDE_MARK_PX = 2            # 그 밑줄 굵기(px)
 SIDE_KINDS = ("translate", "text", "vocab")      # 기본은 번역(사용자 결정 261205)
 
 _CSS = ("QWidget#pres_side{background:#2b2b2b;}"
@@ -44,6 +46,7 @@ class PresSidePanel(QWidget):
     lineActivated = pyqtSignal(int, int)     # (page0, 줄 번호 — 단어장이면 단어 번호) 누른 줄로 가기
     pageBrowse = pyqtSignal(int)             # ‹ › — 패널만 앞·뒤 쪽(발표 화면은 그대로)
     optionsChanged = pyqtSignal(object)      # {"kind", "font", "pin"} — 기억
+    currentChanged = pyqtSignal()            # 261205-24: 현재 줄·보임이 바뀜 — 발표 화면 링크 밑줄을 다시 긋게
 
     def __init__(self, owner, kind: str = "translate", font: int = SIDE_FONT_DEFAULT, pin: bool = False):
         super().__init__(owner)
@@ -270,6 +273,7 @@ class PresSidePanel(QWidget):
                 self._reveal(w, blk)
         if self._kind == "translate" and self._cur >= 0:
             self.tr_pane.set_current(self._cur, reveal=True)
+        self.currentChanged.emit()
 
     @staticmethod
     def _reveal(w, blk) -> None:
@@ -295,6 +299,14 @@ class PresSidePanel(QWidget):
                 own.setFocus()
 
     # ---------- 이벤트 ----------
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.currentChanged.emit()            # 261205-24: 펼치면 링크 밑줄을 긋고
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        self.currentChanged.emit()            # 접히면 지운다
+
     def eventFilter(self, obj, ev):
         """글 칸을 누르고 뗀 클릭(끌어 고르기가 아닌 것)이면 그 줄로 가기 — 고르기·복사는 그대로."""
         tv, vv = getattr(self, "text_view", None), getattr(self, "vocab_view", None)   # 만드는 중에도 이벤트가 온다

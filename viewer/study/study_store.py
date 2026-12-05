@@ -14,6 +14,7 @@ file_key = 파일 절대경로의 sha1(앞 16자) — 동일 파일 재오픈 �
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
 
 from viewer import dbutil as _dbutil
@@ -23,6 +24,19 @@ from typing import Iterable, Optional
 
 
 _KEY_PATHS: dict = {}          # file_key → 경로(보류 목록을 사람이 읽게 — 이 프로세스에서 본 것)
+
+# 261205-46: 집계 안 ORDER BY(`json_group_array(… ORDER BY …)`)는 SQLite 3.44 부터 — 아니면 줄 읽기로
+_GROUP_ORDER_OK = sqlite3.sqlite_version_info >= (3, 44, 0)
+
+
+def _qnum(s):
+    """`quote()` 로 받은 숫자 글자 → 줄 읽기와 같은 값·형(정수 int, 실수 float, NULL None)."""
+    if s is None or s == "NULL":
+        return None
+    try:
+        return int(s)
+    except ValueError:
+        return float(s)
 
 
 def file_key_for(path: str | Path) -> str:
@@ -516,7 +530,23 @@ class StudyStore:
         ).fetchone()
         return int(row["dpi"]) if row else 0
 
+    _WORD_COLS = ("surface", "lemma", "lang", "x0", "y0", "x1", "y1", "conf")
+
     def get_page_words(self, file_key: str, page: int) -> list[dict]:
+        """쪽 낱말(`ORDER BY y0, x0`). 261205-46(단어학습 SOT §4, 응답성 SOT §6): **SQL 한 번에 한 덩이로** 받는다 —
+        줄마다 받으면 sqlite3 가 줄마다 GIL 을 놓았다 다시 받아, 배경 파이썬 스레드가 바쁠 때 메인이 쪽당 수 초 섰다.
+        실수 칸은 `quote()` 글자로(JSON 실수는 15자리로 잘린다) — 값·형(int/float/None)이 줄 읽기와 같다."""
+        if _GROUP_ORDER_OK:
+            try:
+                row = self.conn.execute(
+                    "SELECT json_group_array(json_array(surface,lemma,lang,quote(x0),quote(y0),quote(x1),quote(y1),quote(conf))"
+                    " ORDER BY y0,x0) FROM ocr_word WHERE file_key=? AND page=?", (file_key, page)).fetchone()
+                cols = self._WORD_COLS
+                return [{cols[0]: a[0], cols[1]: a[1], cols[2]: a[2], cols[3]: _qnum(a[3]), cols[4]: _qnum(a[4]),
+                         cols[5]: _qnum(a[5]), cols[6]: _qnum(a[6]), cols[7]: _qnum(a[7])}
+                        for a in json.loads(row[0] or "[]")]
+            except sqlite3.OperationalError:
+                pass
         return [dict(r) for r in self.conn.execute(
             "SELECT surface,lemma,lang,x0,y0,x1,y1,conf FROM ocr_word"
             " WHERE file_key=? AND page=? ORDER BY y0,x0", (file_key, page))]

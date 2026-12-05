@@ -650,22 +650,19 @@ class RibbonCustomizePanel(QWidget):
         lv.addWidget(self.tree, 1)
         h.addLayout(lv, 1)
 
-        mid = QVBoxLayout()
-        mid.addStretch(1)
-        from viewer.widgets.icons import themed_icon as _ti   # 261128-10(디자인 SOT §4.8 ②): ▲▼·> < → 파란 꺾쇠 ∧ ∨ › ‹
-        self.btn_add = QPushButton(_ti("chevron_right", accent=True, dpr=2.0), tr("추가"))
-        self.btn_remove = QPushButton(_ti("chevron_left", accent=True, dpr=2.0), tr("제거"))
-        self.btn_sep = QPushButton(tr("구분선"))
-        self.btn_up = QPushButton(_ti("chevron_up", accent=True, dpr=2.0), "")
-        self.btn_down = QPushButton(_ti("chevron_down", accent=True, dpr=2.0), "")
+        from viewer.widgets.icons import themed_icon as _ti   # 261128-10(디자인 SOT §4.8 ②): ▲▼ → 파란 꺾쇠 ∧ ∨
+        from viewer.widgets.transfer_buttons import TransferButtons   # 가운데 단추 줄은 공용(디자인 SOT §4.9, 261205-21)
+        self.transfer = TransferButtons(self)
+        self.btn_add, self.btn_remove = self.transfer.btn_add, self.transfer.btn_remove
+        self.btn_sep = self.transfer.extra_in(tr("구분선"), arrow=False)
+        self.btn_up = self.transfer.tail(QPushButton(_ti("chevron_up", accent=True, dpr=2.0), ""))
+        self.btn_down = self.transfer.tail(QPushButton(_ti("chevron_down", accent=True, dpr=2.0), ""))
         self.btn_up.setToolTip(tr("위로"))
         self.btn_down.setToolTip(tr("아래로"))
         for b, fn in ((self.btn_add, self._add), (self.btn_remove, self._remove), (self.btn_sep, self._add_sep),
                       (self.btn_up, lambda: self._move(-1)), (self.btn_down, lambda: self._move(1))):
             b.clicked.connect(fn)
-            mid.addWidget(b)
-        mid.addStretch(1)
-        h.addLayout(mid)
+        h.addWidget(self.transfer)
 
         rv = QVBoxLayout()
         rv.addWidget(QLabel(tr("모음")))

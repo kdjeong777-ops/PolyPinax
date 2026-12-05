@@ -92,25 +92,18 @@ class DictManagerPanel(QWidget):
         self.lst_wait.itemDoubleClicked.connect(lambda _it: self._add())
         left.addWidget(self.lst_wait, 1)
         body.addLayout(left, 1)
-        mid = QVBoxLayout(); mid.addStretch(1)
-        from viewer.widgets.icons import themed_icon as _ti   # 261128-10(디자인 SOT §4.8 ②): 글리프 → 파란 꺾쇠
-        self.btn_add = QPushButton(_ti("chevron_right", accent=True, dpr=2.0), "추가")
-        self.btn_add.setToolTip("고른 사전을 적용할 사전에 넣습니다.")
-        self.btn_remove = QPushButton(_ti("chevron_left", accent=True, dpr=2.0), "삭제")
-        self.btn_remove.setToolTip("고른 사전을 적용할 사전에서 뺍니다(사전은 지우지 않습니다).")
-        self.btn_add_all = QPushButton(_ti("chevron_right", accent=True, dpr=2.0), "모두 추가")
-        self.btn_remove_all = QPushButton(_ti("chevron_left", accent=True, dpr=2.0), "모두 삭제")
+        from viewer.widgets.icons import themed_icon as _ti   # 261128-10(디자인 SOT §4.8 ②): 순서 ∧ ∨ 파란 꺾쇠
+        from viewer.widgets.transfer_buttons import TransferButtons   # 가운데 단추 줄은 공용(디자인 SOT §4.9, 261205-21 — 종전 '삭제' → '빼기')
+        self.transfer = TransferButtons(self, add_tip=tr("고른 사전을 적용할 사전에 넣습니다."),
+                                        remove_tip=tr("고른 사전을 적용할 사전에서 뺍니다(사전은 지우지 않습니다)."))
+        self.btn_add, self.btn_remove = self.transfer.btn_add, self.transfer.btn_remove
+        self.btn_add_all = self.transfer.extra_in(tr("모두 추가"))
+        self.btn_remove_all = self.transfer.extra_out(tr("모두 빼기"))
         self.btn_add.clicked.connect(self._add)
         self.btn_remove.clicked.connect(self._remove)
         self.btn_add_all.clicked.connect(lambda: self._move_all(True))
         self.btn_remove_all.clicked.connect(lambda: self._move_all(False))
-        for b in (self.btn_add, self.btn_remove):
-            mid.addWidget(b)
-        mid.addSpacing(10)
-        for b in (self.btn_add_all, self.btn_remove_all):
-            mid.addWidget(b)
-        mid.addStretch(1)
-        body.addLayout(mid)
+        body.addWidget(self.transfer)
         right = QVBoxLayout(); right.addWidget(QLabel("적용할 사전"))
         self.lst_use = self._make_list()
         self.lst_use.itemDoubleClicked.connect(lambda _it: self._remove())

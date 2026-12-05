@@ -199,16 +199,13 @@ class TranslateFilesDialog(QDialog):
         self._populate_left()
 
         # 가운데: → 버튼
-        mid = QVBoxLayout()
-        mid.addStretch(1)
-        from viewer.widgets.icons import themed_icon as _ti   # 261128-10(디자인 SOT §4.8 ②)
-        btn_add = QPushButton(_ti("chevron_right", accent=True, dpr=2.0), "")
-        btn_add.setToolTip(tr("선택 파일을 오른쪽(번역 대상)으로"))
-        btn_add.setFixedWidth(44)
-        btn_add.clicked.connect(self._move_selected)
-        mid.addWidget(btn_add)
-        mid.addStretch(1)
-        body.addLayout(mid)
+        from viewer.widgets.transfer_buttons import TransferButtons   # 가운데 단추 줄은 공용(디자인 SOT §4.9, 261205-21)
+        self.transfer = TransferButtons(self, add_tip=tr("선택 파일을 오른쪽(번역 대상)으로"),
+                                        remove_tip=tr("고른 파일을 번역 대상에서 뺍니다"))
+        self.btn_add, self.btn_del = self.transfer.btn_add, self.transfer.btn_remove
+        self.btn_add.clicked.connect(self._move_selected)
+        self.btn_del.clicked.connect(self._delete_right)
+        body.addWidget(self.transfer)
 
         # 우: 번역 대상 + ▲▼·삭제
         rcol = QVBoxLayout()
@@ -227,11 +224,7 @@ class TranslateFilesDialog(QDialog):
         btn_up.clicked.connect(lambda: self._move_right(-1))
         btn_dn.clicked.connect(lambda: self._move_right(+1))
         rbtncol.addWidget(btn_up); rbtncol.addWidget(btn_dn)
-        rbtncol.addSpacing(18)
-        btn_del = QPushButton(tr("삭제"))
-        btn_del.setFixedWidth(max(40, btn_del.fontMetrics().horizontalAdvance(btn_del.text()) + 14))   # 언어마다 길이가 다르다
-        btn_del.clicked.connect(self._delete_right)
-        rbtncol.addWidget(btn_del)
+        # 종전 [삭제] 는 가운데 [‹ 빼기] 로 옮김(디자인 SOT §4.9, 261205-21)
         rbtncol.addStretch(1)
         rlist_row.addLayout(rbtncol)
         rcol.addLayout(rlist_row, 1)

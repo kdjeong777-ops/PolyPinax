@@ -97,7 +97,7 @@ try:
         seen.append(self_)
         chk(bool(self_.windowFlags() & Qt.WindowType.WindowMaximizeButtonHint), "E 최대화 단추") if len(seen) == 1 else None
         if len(seen) == 1:
-            self_.show(); self_.resize(1000, 640); self_.cmb_sort.setCurrentIndex(1); app.processEvents()   # 261114-2 덧붙임: 두 목록이라 최소 너비가 900 보다 넓다
+            self_.show(); self_.resize(1100, 640); self_.cmb_sort.setCurrentIndex(1); app.processEvents()   # 261114-2 덧붙임: 두 목록이라 최소 너비가 900 보다 넓다(261205-21: 가운데 단추에 글이 붙어 1000 보다 넓다)
             self_.showMaximized(); app.processEvents()
         else:
             self_.show(); app.processEvents(); app.processEvents()
@@ -106,7 +106,7 @@ try:
     TAD.TagApplyDialog.exec = fake_exec
     mw.open_tag_apply()
     stv = (mw._prefs or {}).get("tag_apply_window") or {}
-    chk(stv.get("max") is True and stv.get("sort") == "reg" and stv.get("w") == 1000 and stv.get("h") == 640,
+    chk(stv.get("max") is True and stv.get("sort") == "reg" and stv.get("w") == 1100 and stv.get("h") == 640,
         "E 닫을 때 크기·최대화·정렬을 설정에 기억", str(stv))
     mw.open_tag_apply()
     d2 = seen[-1]

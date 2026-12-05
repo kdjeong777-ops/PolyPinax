@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-05 12:58+0900\n"
+"POT-Creation-Date: 2026-12-05 13:42+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -1835,6 +1835,7 @@ msgid "최근에 연 폴더·파일·검색어"
 msgstr "Recently opened folders, files and searches"
 
 #: viewer/app.py viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/bizcard_mail_dialog.py
 msgid "최근"
 msgstr "Recent"
 
@@ -1851,9 +1852,9 @@ msgstr "Saved"
 msgid "지금 연 폴더·파일·검색어를 등록"
 msgstr "Save the current folder, file or search"
 
-#: viewer/app.py viewer/widgets/bizcard_mail_dialog.py
-#: viewer/widgets/bizcard_roster_dialog.py viewer/widgets/ribbon.py
+#: viewer/app.py viewer/widgets/bizcard_roster_dialog.py
 #: viewer/widgets/stamp_dialog.py viewer/widgets/tag_apply_dialog.py
+#: viewer/widgets/transfer_buttons.py
 msgid "추가"
 msgstr "Add"
 
@@ -3037,7 +3038,7 @@ msgstr "Please try again after the current task finishes."
 #: viewer/widgets/line_text_settings_dialog.py viewer/widgets/merge_dialog.py
 #: viewer/widgets/merge_preview.py viewer/widgets/strip.py
 #: viewer/widgets/thumbs_list.py viewer/widgets/toc_review_dialog.py
-#: viewer/widgets/translate_files_dialog.py viewer/widgets/twoup_dialog.py
+#: viewer/widgets/twoup_dialog.py
 msgid "삭제"
 msgstr "Delete"
 
@@ -8660,8 +8661,8 @@ msgstr "Portrait Photo"
 msgid "문서 → 그림"
 msgstr "Document → Image"
 
-#: viewer/widgets/bizcard_add_dialog.py viewer/widgets/bizcard_mail_dialog.py
-#: viewer/widgets/bizcard_new_dialog.py viewer/widgets/sign_dialogs.py
+#: viewer/widgets/bizcard_add_dialog.py viewer/widgets/bizcard_new_dialog.py
+#: viewer/widgets/sign_dialogs.py viewer/widgets/transfer_buttons.py
 msgid "빼기"
 msgstr "Remove"
 
@@ -10818,16 +10819,8 @@ msgid "구글이 받지 않았습니다({detail})."
 msgstr "Google did not accept it ({detail})."
 
 #: viewer/widgets/bizcard_mail_dialog.py
-msgid "이름·회사·메일로 찾기"
-msgstr "Find by name, company or email"
-
-#: viewer/widgets/bizcard_mail_dialog.py
-msgid "왼쪽에서 고른 사람을 받는 사람에 넣습니다(두 번 눌러도)"
-msgstr "Add the people selected on the left as recipients (or double-click)"
-
-#: viewer/widgets/bizcard_mail_dialog.py
-msgid "오른쪽에서 고른 사람을 뺍니다(두 번 눌러도)"
-msgstr "Remove the people selected on the right (or double-click)"
+msgid "이름·회사·메일로 찾기 — 전체에서"
+msgstr "Find by name, company or email — in All"
 
 #: viewer/widgets/bizcard_mail_dialog.py
 msgid "탭 모두 추가"
@@ -10878,6 +10871,14 @@ msgstr "Sending…"
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "브라우저에서 구글 로그인을 마치세요…"
 msgstr "Finish signing in to Google in the browser…"
+
+#: viewer/widgets/bizcard_mail_dialog.py
+msgid "왼쪽에서 고른 사람을 받는 사람에 넣습니다(두 번 눌러도)"
+msgstr "Add the people selected on the left as recipients (or double-click)"
+
+#: viewer/widgets/bizcard_mail_dialog.py
+msgid "오른쪽에서 고른 사람을 뺍니다(두 번 눌러도)"
+msgstr "Remove the people selected on the right (or double-click)"
 
 #: viewer/widgets/bizcard_mail_dialog.py
 msgid "이미 붙인 파일입니다."
@@ -13121,10 +13122,26 @@ msgstr "Overlay: {n} page(s) left"
 msgid "대상 {n}쪽의 크롭을 해제해 원래 쪽 크기로 되돌릴까요?"
 msgstr "Remove the crop from {n} page(s) and restore the original page size?"
 
+#: viewer/widgets/dict_manager_dialog.py
+msgid "모두 추가"
+msgstr "Add All"
+
+#: viewer/widgets/dict_manager_dialog.py viewer/widgets/redact_dialog.py
+msgid "모두 빼기"
+msgstr "Remove all"
+
 #: viewer/widgets/dict_manager_dialog.py viewer/widgets/encrypt_dialog.py
 #: viewer/widgets/settings_dialog.py viewer/widgets/study_panel.py
 msgid "고급"
 msgstr "Advanced"
+
+#: viewer/widgets/dict_manager_dialog.py
+msgid "고른 사전을 적용할 사전에 넣습니다."
+msgstr "Adds the selected dictionaries to the ones in use."
+
+#: viewer/widgets/dict_manager_dialog.py
+msgid "고른 사전을 적용할 사전에서 뺍니다(사전은 지우지 않습니다)."
+msgstr "Removes the selected dictionaries from the ones in use (the dictionaries are not deleted)."
 
 #: viewer/widgets/drawer_band.py
 msgid "오른쪽 패널 펼치기/접기"
@@ -15508,10 +15525,6 @@ msgid "고른 것 빼기"
 msgstr "Remove selected"
 
 #: viewer/widgets/redact_dialog.py
-msgid "모두 빼기"
-msgstr "Remove all"
-
-#: viewer/widgets/redact_dialog.py
 msgid "문서 정보·숨은 데이터도 지우기"
 msgstr "Also remove document info and hidden data"
 
@@ -15586,10 +15599,6 @@ msgstr "Click = place a {w}×{h} box · Esc/right-click = cancel"
 #: viewer/widgets/ribbon.py
 msgid "왼쪽에서 명령을 골라 '모음' 탭에 넣습니다. 차례는 오른쪽 목록 차례입니다."
 msgstr "Choose commands on the left to put them in the 'Quick Access' tab. They appear in the order of the list on the right."
-
-#: viewer/widgets/ribbon.py viewer/widgets/vprinter_dialog.py
-msgid "제거"
-msgstr "Remove"
 
 #: viewer/widgets/ribbon.py
 msgid "구분선"
@@ -17837,6 +17846,22 @@ msgid "전역 기록 — 다시 적립되지 않습니다"
 msgstr "Global record — will not be collected again"
 
 #: viewer/widgets/tag_apply_dialog.py
+msgid "붙이기"
+msgstr "Attach"
+
+#: viewer/widgets/tag_apply_dialog.py
+msgid "떼기"
+msgstr "Detach"
+
+#: viewer/widgets/tag_apply_dialog.py
+msgid "붙이기 — 고른 태그를 고른 파일 모두에"
+msgstr "Add — the chosen tags to all chosen files"
+
+#: viewer/widgets/tag_apply_dialog.py
+msgid "떼기 — 고른 태그를 고른 파일 모두에서(자동 태그는 거절)"
+msgstr "Remove — the chosen tags from all chosen files (automatic tags are rejected)"
+
+#: viewer/widgets/tag_apply_dialog.py
 msgid "붙은 태그"
 msgstr "Tags on files"
 
@@ -17889,14 +17914,6 @@ msgstr "Undo (Ctrl+Z)"
 #: viewer/widgets/tag_apply_dialog.py
 msgid "다시 실행 (Ctrl+Y)"
 msgstr "Redo (Ctrl+Y)"
-
-#: viewer/widgets/tag_apply_dialog.py
-msgid "붙이기 — 고른 태그를 고른 파일 모두에"
-msgstr "Add — the chosen tags to all chosen files"
-
-#: viewer/widgets/tag_apply_dialog.py
-msgid "떼기 — 고른 태그를 고른 파일 모두에서(자동 태그는 거절)"
-msgstr "Remove — the chosen tags from all chosen files (automatic tags are rejected)"
 
 #: viewer/widgets/tag_apply_dialog.py
 msgid "짝 낱말"
@@ -18935,10 +18952,6 @@ msgid "오름/내림차순 전환"
 msgstr "Toggle ascending/descending"
 
 #: viewer/widgets/translate_files_dialog.py
-msgid "선택 파일을 오른쪽(번역 대상)으로"
-msgstr "Move selected files to the right (translation queue)"
-
-#: viewer/widgets/translate_files_dialog.py
 msgid "각 PDF 옆에 '<이름>_번역.docx/.pdf' 로 저장됩니다 (서지→요약→전문→용어집, PDF 책갈피)."
 msgstr "Saved next to each PDF as '<name>_번역.docx/.pdf' (bibliography → summary → full text → glossary, with PDF bookmarks)."
 
@@ -18949,6 +18962,14 @@ msgstr "Drag and drop PDFs here (adds to the translation list)"
 #: viewer/widgets/translate_files_dialog.py
 msgid "왼쪽에서 파일을 골라 <b>→</b> 로 오른쪽(번역 대상)에 등록하세요. 오른쪽 <b>위에서부터</b> 순서대로 번역합니다. 외부 PDF는 끌어다 놓기로 추가."
 msgstr "Select files on the left and click <b>→</b> to add them to the translation queue on the right. Files are translated in order <b>from the top</b>. Drag and drop to add external PDFs."
+
+#: viewer/widgets/translate_files_dialog.py
+msgid "선택 파일을 오른쪽(번역 대상)으로"
+msgstr "Move selected files to the right (translation queue)"
+
+#: viewer/widgets/translate_files_dialog.py
+msgid "고른 파일을 번역 대상에서 뺍니다"
+msgstr "Removes the selected files from the translation list"
 
 #: viewer/widgets/translate_files_dialog.py
 msgid "번역 대상 (위→아래 순서)"
@@ -19647,6 +19668,10 @@ msgstr "Virtual Printer (PolyPinax)"
 #: viewer/widgets/vprinter_dialog.py
 msgid "상태 확인 중…"
 msgstr "Checking status…"
+
+#: viewer/widgets/vprinter_dialog.py
+msgid "제거"
+msgstr "Remove"
 
 #: viewer/widgets/vprinter_dialog.py
 msgid "받은 문서 저장"

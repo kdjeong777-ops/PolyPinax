@@ -317,19 +317,13 @@ class TagApplyDialog(QDialog):
         self.btn_dismiss.clicked.connect(self._dismiss)
         gal.addWidget(self.btn_dismiss)
         lists.addWidget(ga, 1)
-        mid = QVBoxLayout()
-        mid.addStretch(1)
-        self.btn_to = QPushButton(themed_icon("chevron_right", accent=True, dpr=2.0), "")    # 261128-10(§4.8 ②): →← → 파란 꺾쇠
-        self.btn_from = QPushButton(themed_icon("chevron_left", accent=True, dpr=2.0), "")
-        for b, tip in ((self.btn_to, tr("붙이기 — 고른 태그를 고른 파일 모두에")), (self.btn_from, tr("떼기 — 고른 태그를 고른 파일 모두에서(자동 태그는 거절)"))):
-            b.setFixedWidth(32)
-            b.setToolTip(tip)
-            b.setAccessibleName(tip)
-            mid.addWidget(b)
+        from viewer.widgets.transfer_buttons import TransferButtons   # 가운데 단추 줄은 공용(디자인 SOT §4.9, 261205-21 — 그림만 32px → 꺾쇠+글)
+        self.transfer = TransferButtons(self, tr("붙이기"), tr("떼기"), tr("붙이기 — 고른 태그를 고른 파일 모두에"),
+                                        tr("떼기 — 고른 태그를 고른 파일 모두에서(자동 태그는 거절)"))
+        self.btn_to, self.btn_from = self.transfer.btn_add, self.transfer.btn_remove
         self.btn_to.clicked.connect(lambda: self.apply_tags(True))
         self.btn_from.clicked.connect(lambda: self.apply_tags(False))
-        mid.addStretch(1)
-        lists.addLayout(mid)
+        lists.addWidget(self.transfer)
         self.g_attached = QGroupBox(tr("붙은 태그"))
         gtl = QVBoxLayout(self.g_attached)
         self.lst_tags = _MoveList(self)

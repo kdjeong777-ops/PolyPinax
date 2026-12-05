@@ -67,6 +67,36 @@ class MailSendWorker(QObject):
         self.finished.emit()
 
 
+RECENT_TAB = "recent"                         # 탭 자료 — '최근'
+MAIL_RECENT_KEY = "mail_recent"               # 명함 DB meta — 최근 보낸 주소(최근 먼저, 주소만)
+MAIL_RECENT_MAX = 50
+
+
+def recent_get(store) -> list:
+    try:
+        v = store.meta_get(MAIL_RECENT_KEY, []) if store is not None else []
+    except Exception:
+        return []
+    return [str(x) for x in v if x] if isinstance(v, list) else []
+
+
+def recent_add(store, emails) -> list:
+    """보낸 주소를 맨 앞에 — 같은 주소는 한 번(소문자로 견줌), `MAIL_RECENT_MAX` 개까지."""
+    out, seen = [], set()
+    for e in list(emails or []) + recent_get(store):
+        e = str(e or "").strip()
+        if e and e.lower() not in seen:
+            seen.add(e.lower())
+            out.append(e)
+    out = out[:MAIL_RECENT_MAX]
+    try:
+        store.meta_set(MAIL_RECENT_KEY, out)
+        store.con.commit()
+    except Exception:
+        pass
+    return out
+
+
 def _size_text(n: int) -> str:
     return "%.1f MB" % (n / 1_000_000.0) if n >= 100_000 else "%d KB" % max(1, n // 1000)
 
@@ -87,47 +117,42 @@ class MailDialog(QDialog):
         self._rows = []                               # 지금 탭의 (명함 id, 메일, 이름, 회사)
         v = QVBoxLayout(self)
         top = QHBoxLayout()
-        # 왼쪽 — 탭·찾기·명단
+        # 왼쪽 — 찾기(맨 위)·탭·명단 (§5.34 '보내기 창', 261205-21)
         lv = QVBoxLayout()
+        self.ed_find = QLineEdit()
+        self.ed_find.setPlaceholderText(tr("이름·회사·메일로 찾기 — 전체에서"))
+        self.ed_find.setClearButtonEnabled(True)
+        self.ed_find.textChanged.connect(self._find_changed)
+        lv.addWidget(self.ed_find)
+        self._tab_before = None                       # 찾기 전에 보던 탭(글을 지우면 돌아감)
         self.tabs = QTabBar()
         self.tabs.setExpanding(False)
         self.tabs.addTab(tr("전체"))
         self.tabs.setTabData(0, None)
+        self.tabs.addTab(tr("최근"))                   # 최근 보낸 주소(명함 DB meta `mail_recent`)
+        self.tabs.setTabData(1, RECENT_TAB)
         from viewer.bizcard import people as P
         for gid, name in P.fav_groups(store, datetime.date.today().isoformat()):
             i = self.tabs.addTab(name)
             self.tabs.setTabData(i, gid)
+        self.tabs.setCurrentIndex(1 if recent_get(store) else 0)   # 창을 열면 '최근' 먼저(비었으면 '전체')
         self.tabs.currentChanged.connect(lambda _i: self._fill_left())
         lv.addWidget(self.tabs)
-        self.ed_find = QLineEdit()
-        self.ed_find.setPlaceholderText(tr("이름·회사·메일로 찾기"))
-        self.ed_find.setClearButtonEnabled(True)
-        self.ed_find.textChanged.connect(lambda _t: self._show_left())
-        lv.addWidget(self.ed_find)
         self.lst_left = QListWidget()
         self.lst_left.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.lst_left.itemDoubleClicked.connect(lambda it: self._add([it]))
         lv.addWidget(self.lst_left, 1)
         top.addLayout(lv, 3)
-        # 가운데 — 추가·빼기
-        mv = QVBoxLayout()
-        mv.addStretch(1)
-        from viewer.widgets import icons
-        self.btn_add = QPushButton(tr("추가"))
-        icons.set_button_icon(self.btn_add, "plus")
-        self.btn_add.setToolTip(tr("왼쪽에서 고른 사람을 받는 사람에 넣습니다(두 번 눌러도)"))
+        # 가운데 — 공용 두 목록 단추(디자인 SOT §4.9)
+        from viewer.widgets.transfer_buttons import TransferButtons
+        self.transfer = TransferButtons(self, add_tip=tr("왼쪽에서 고른 사람을 받는 사람에 넣습니다(두 번 눌러도)"),
+                                        remove_tip=tr("오른쪽에서 고른 사람을 뺍니다(두 번 눌러도)"))
+        self.btn_add, self.btn_del = self.transfer.btn_add, self.transfer.btn_remove
+        self.btn_tab_all = self.transfer.extra_in(tr("탭 모두 추가"), tr("지금 탭(찾기 칸으로 거른 것)의 사람을 모두 넣습니다"))
         self.btn_add.clicked.connect(lambda _c=False: self.add_selected())
-        self.btn_del = QPushButton(tr("빼기"))
-        icons.set_button_icon(self.btn_del, "close")
-        self.btn_del.setToolTip(tr("오른쪽에서 고른 사람을 뺍니다(두 번 눌러도)"))
         self.btn_del.clicked.connect(lambda _c=False: self.remove_selected())
-        self.btn_tab_all = QPushButton(tr("탭 모두 추가"))
-        self.btn_tab_all.setToolTip(tr("지금 탭(찾기 칸으로 거른 것)의 사람을 모두 넣습니다"))
         self.btn_tab_all.clicked.connect(lambda _c=False: self.add_tab_all())
-        for b in (self.btn_add, self.btn_del, self.btn_tab_all):
-            mv.addWidget(b)
-        mv.addStretch(1)
-        top.addLayout(mv)
+        top.addWidget(self.transfer)
         # 오른쪽 — 받는 사람
         rv = QVBoxLayout()
         self.lbl_right = QLabel("")
@@ -190,6 +215,8 @@ class MailDialog(QDialog):
     def _cards(self):
         from viewer.bizcard import people as P
         gid = self.tabs.tabData(self.tabs.currentIndex()) if self.tabs.currentIndex() >= 0 else None
+        if gid == RECENT_TAB:
+            return []
         if gid is None:
             rows = self._st.con.execute("SELECT * FROM cards ORDER BY name, id").fetchall()
             return [self._st._row(r) for r in rows]
@@ -197,6 +224,17 @@ class MailDialog(QDialog):
 
     def _fill_left(self):
         self._rows = []
+        if self.tabs.tabData(self.tabs.currentIndex()) == RECENT_TAB:   # 최근 보낸 차례 — 그 주소의 명함이 있으면 이름·회사
+            who = {}
+            for r in self._st.con.execute("SELECT * FROM cards ORDER BY name, id").fetchall():
+                c = self._st._row(r)
+                for em in (c.get("emails") or []):
+                    who.setdefault(str(em or "").strip().lower(), c)
+            for em in recent_get(self._st):
+                c = who.get(em.lower()) or {}
+                self._rows.append((c.get("id"), em, c.get("name") or "", c.get("company") or ""))
+            self._show_left()
+            return
         for c in self._cards():
             for em in c.get("emails") or []:
                 em = str(em or "").strip()
@@ -210,9 +248,23 @@ class MailDialog(QDialog):
         for cid, em, name, comp in self._rows:
             if q and q not in ("%s %s %s" % (name, comp, em)).lower():
                 continue
-            it = QListWidgetItem(("%s · %s  <%s>" % (name, comp, em)) if comp else ("%s  <%s>" % (name, em)))
+            it = QListWidgetItem(("%s · %s  <%s>" % (name, comp, em)) if comp else (("%s  <%s>" % (name, em)) if name else em))
             it.setData(ROLE, (cid, em, name))
             self.lst_left.addItem(it)
+
+    def _find_changed(self, text):
+        """찾기는 '전체' 에서(사용자 지시) — 글을 넣으면 전체 탭으로, 지우면 앞에 보던 탭으로."""
+        if text.strip():
+            if self.tabs.currentIndex() != 0:
+                self._tab_before = self.tabs.currentIndex()
+                self.tabs.setCurrentIndex(0)                    # _fill_left → _show_left 가 거른다
+                return
+        elif self._tab_before is not None:
+            i, self._tab_before = self._tab_before, None
+            if 0 <= i < self.tabs.count():
+                self.tabs.setCurrentIndex(i)
+                return
+        self._show_left()
 
     def recipients(self) -> list:
         return [self.lst_right.item(i).data(ROLE)[1] for i in range(self.lst_right.count())]
@@ -312,6 +364,7 @@ class MailDialog(QDialog):
         w = MailSendWorker(cid, sec, self._sender, rc, self.ed_subject.text().strip(), self.ed_body.toPlainText(),
                            self._files, self._drive_ok)
         self._worker = w
+        self._sending_rcpts = list(rc)
         self.result_info = None
         self.btn_regrant.setVisible(False)
         self.bar.setVisible(True)
@@ -337,6 +390,7 @@ class MailDialog(QDialog):
             self.btn_regrant.setVisible(res["error"] == "perm")
         else:
             self._sent = True
+            recent_add(self._st, getattr(self, "_sending_rcpts", None) or self.recipients())   # '최근' 탭(§5.34)
             self.lbl_status.setText(tr("보냈습니다 — {n}명").format(n=res.get("rcpt", 0)))
         self._update()
 

@@ -580,6 +580,12 @@ class PresentMixin:
         self._prefs["presentation_vocab"] = bool(on)
         self._save_settings_now()
 
+    def _on_present_page_color(self, mode: str):
+        """261205-33(발표 SOT §6.7): 띠 '쪽 색' — 발표 것만 따로 기억(본화면 쪽 색은 그대로)."""
+        from viewer import page_color as _pcm
+        self._prefs["presentation_page_color"] = _pcm.norm(mode)
+        self._save_settings_now()
+
     def _on_presentation_closed(self):
         """발표 창을 닫으면 마지막 파일·페이지를 메인 뷰에 동기화."""
         # 260609-17(F4): 녹화 중이면 안전 종료(파일 마감)

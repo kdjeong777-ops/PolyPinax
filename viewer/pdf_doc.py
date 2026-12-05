@@ -246,6 +246,16 @@ class PdfDocument:
         except Exception:
             pass
         self.apply_form_pending()
+        # 261205-33(디자인 SOT §2.26): 쪽 색 — None 이면 본화면 쪽 색(page_color.screen()), 발표 창은 자기 값을 둔다
+        self.page_color = None
+
+    def _pc_mode(self) -> str:
+        from viewer import page_color as _pcm
+        return _pcm.norm(self.page_color) if self.page_color is not None else _pcm.screen()
+
+    def _pc_key(self) -> str:
+        from viewer import page_color as _pcm
+        return self._cache_tag + _pcm.tag(self._pc_mode())
 
     def apply_form_pending(self) -> None:
         """261128-13(편집 꾸밈 SOT §4.6.14): 저장 안 한 서식 체크박스 값을 연 문서(메모리)에 덧입히고 그림 캐시 꼬리표를 바꾼다
@@ -355,7 +365,8 @@ class PdfDocument:
             effective_dpi = round(base_dpi * scale)
         effective_dpi = max(72, min(600, effective_dpi))   # 안전 범위
 
-        key = RenderKey(self._cache_tag, page_index, effective_dpi, rgba)   # 260829: mtime 포함 태그
+        mode = self._pc_mode()
+        key = RenderKey(self._pc_key(), page_index, effective_dpi, rgba)   # 260829: mtime 포함 태그 · 261205-33 쪽 색
         cached = self.cache.get(key) if cache else None
         if cached is not None:
             return cached
@@ -363,6 +374,9 @@ class PdfDocument:
         page = self.doc.load_page(page_index)
         mat = fitz.Matrix(effective_dpi / 72, effective_dpi / 72)
         pix = page.get_pixmap(matrix=mat, alpha=rgba, colorspace=fitz.csRGB)
+        if not rgba:
+            from viewer import page_color as _pcm
+            _pcm.apply(pix, page, mat, mode)
         result = RenderedPage(
             width=pix.width,
             height=pix.height,
@@ -384,13 +398,16 @@ class PdfDocument:
         """
         q = max(0.1, min(20.0, float(physical_scale)))
         scale_q = int(round(q * 10000))                 # 정수화(부동소수 지터 미스 방지)
-        key = RenderKey(self._cache_tag, page_index, scale_q, False)
+        mode = self._pc_mode()
+        key = RenderKey(self._pc_key(), page_index, scale_q, False)
         cached = self.cache.get(key)
         if cached is not None:
             return cached
         page = self.doc.load_page(page_index)
         mat = fitz.Matrix(scale_q / 10000, scale_q / 10000)
         pix = page.get_pixmap(matrix=mat, alpha=False, colorspace=fitz.csRGB)
+        from viewer import page_color as _pcm
+        _pcm.apply(pix, page, mat, mode)        # 261205-33(디자인 SOT §2.26)
         result = RenderedPage(width=pix.width, height=pix.height,
                               samples=pix.samples, page_rect=tuple(page.rect))
         self.cache.put(key, result)

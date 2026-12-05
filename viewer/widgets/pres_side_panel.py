@@ -23,6 +23,7 @@ SIDE_FONT_MAX = 40
 SIDE_FONT_STEP = 2
 SIDE_MARK_COLOR = LINK_BLUE  # 261205-24: 발표 화면의 현재 줄 링크 밑줄 — 디자인 SOT §2.5 하이퍼링크 파랑(261205-32: 공용 토큰)
 SIDE_MARK_PX = 2            # 그 밑줄 굵기(px)
+SIDE_LAND_STICK_MS = 1500    # 261205-34: 앞 쪽으로 넘어와 끝을 보일 때, 글이 늦게 채워져도 끝에 붙어 있는 상한
 SIDE_KEEP_PAGES = 40         # 261205-32(점검 L2): 발표 창이 쪽 줄·단어장을 보관하는 최근 쪽 수
 SIDE_KINDS = ("translate", "text", "vocab")      # 기본은 번역(사용자 결정 261205)
 
@@ -124,8 +125,9 @@ class PresSidePanel(QWidget):
         self.text_view = self._make_view()
         self.vocab_view = self._make_view()
         self.tr_pane.view.viewport().installEventFilter(self)   # 261205-28: 번역 글 칸 휠도 끝에서 쪽 넘김
-        from viewer.wheel_step import FitPageWheel
-        self._edge_wheel = FitPageWheel(lambda d: self.pageEdge.emit(1 if d > 0 else -1))   # 한 칸 한 걸음(§3 휠과 같은 판정)
+        # 261205-34(입력 SOT §2.13 B): 글 칸 끝의 휠은 텍스트 창과 같은 '멈췄다 한 번 더' — 공용 도우미 하나
+        from viewer.widgets.wheel_pager import EdgeWheelPager
+        self._pager = EdgeWheelPager(lambda d: self.pageEdge.emit(1 if d > 0 else -1))
         self._stack = QStackedWidget()
         for w in (self.tr_pane, self.text_view, self.vocab_view):
             self._stack.addWidget(w)
@@ -192,6 +194,8 @@ class PresSidePanel(QWidget):
 
     def set_content(self, page0: int, texts, vwords, note: str = "") -> None:
         """그 쪽의 줄 글(번역·텍스트가 함께 씀)과 단어장 줄 글 — None 이면 그 내용이 없다(안내만)."""
+        if int(page0) != self._page:
+            self._land_stick = None           # 다른 쪽 — 앞 쪽 끝에 붙어 있기 끝(같은 쪽을 다시 채우면 남는다)
         self._page = int(page0)
         self._lbl_page.setText(tr("p.{page}").format(page=self._page + 1))
         self._texts = [str(t or "").replace("\n", " ") for t in (texts or [])]
@@ -203,6 +207,37 @@ class PresSidePanel(QWidget):
         self._bold_lemmas()
         self._note_text = note
         self._sync_kind()
+        if not note:
+            self._land(self._pager.arrived())  # 261205-34: 휠로 넘어온 쪽 — 다음 쪽 맨 위, 앞 쪽 맨 끝
+
+    def edge_cancel(self) -> None:
+        """261205-34: 휠로 낸 넘김이 넘어가지 않았다(파일 첫·끝) — 기다림·자리 잡기 표식을 지운다."""
+        self._pager.cancel()
+
+    def _land(self, kind) -> None:
+        """다음 쪽은 맨 위, 앞 쪽은 맨 끝. 끝은 글 배치·번역이 늦게 채워져 막대 범위가 뒤에 늘어도 끝에 붙어 있는다 —
+        다음 휠을 굴리거나 다른 쪽이 오거나 SIDE_LAND_STICK_MS 가 지나면 놓는다."""
+        if kind not in ("top", "end"):
+            return
+        self._land_stick = None
+        sb = self._view().verticalScrollBar()
+        sb.setValue(sb.minimum() if kind == "top" else sb.maximum())
+        if kind == "end":
+            import time as _time
+            self._land_stick = (sb, _time.monotonic() + SIDE_LAND_STICK_MS / 1000.0)
+            if not getattr(sb, "_pres_land_hooked", False):
+                sb._pres_land_hooked = True
+                sb.rangeChanged.connect(lambda _a, b, _sb=sb: self._land_follow(_sb, b))
+
+    def _land_follow(self, sb, mx) -> None:
+        st = getattr(self, "_land_stick", None)
+        if st is None or st[0] is not sb:
+            return
+        import time as _time
+        if _time.monotonic() > st[1]:
+            self._land_stick = None
+            return
+        sb.setValue(mx)
 
     def set_current(self, i: int) -> None:
         """마우스 구역의 줄(단어장이면 단어) — 패널 안에서만 칠하고 보이게."""
@@ -279,6 +314,9 @@ class PresSidePanel(QWidget):
                 self._reveal(w, blk)
         if self._kind == "translate" and self._cur >= 0:
             self.tr_pane.set_current(self._cur, reveal=True)
+        st = getattr(self, "_land_stick", None)
+        if st is not None:                    # 261205-34: 앞 쪽 끝으로 넘어온 직후 — 현재 줄 보이기가 끝 자리를 옮기지 않게
+            self._land_follow(st[0], st[0].maximum())
         self._emit_current()
 
     def _emit_current(self) -> None:
@@ -325,10 +363,21 @@ class PresSidePanel(QWidget):
         """글 칸을 누르고 뗀 클릭(끌어 고르기가 아닌 것)이면 그 줄로 가기 — 고르기·복사는 그대로."""
         tv, vv = getattr(self, "text_view", None), getattr(self, "vocab_view", None)   # 만드는 중에도 이벤트가 온다
         if ev.type() == QEvent.Type.Wheel and tv is not None and vv is not None \
-                and getattr(self, "_edge_wheel", None) is not None:
+                and getattr(self, "_pager", None) is not None \
+                and not (ev.modifiers() & Qt.KeyboardModifier.ControlModifier):
             view = {tv.viewport(): tv, vv.viewport(): vv, self.tr_pane.view.viewport(): self.tr_pane.view}.get(obj)
-            if view is not None and self._wheel_at_edge(view, ev):
-                self._edge_wheel.feed(ev)     # 261205-28: 끝까지 스크롤된 뒤 — 다음·앞 쪽(발표 SOT §6.5 '키 ↑↓')
+            if view is not None:
+                # 261205-34(입력 SOT §2.13 B, 발표 SOT §6.5 '키 ↑↓'): 넘긴 흐름의 남은 휠은 버리고,
+                #   스크롤한 뒤 끝에서 멈췄다 한 번 더면 넘긴다
+                ev.accept()
+                if self._pager.swallow(ev):
+                    return True
+                self._land_stick = None       # 사람이 다시 굴렸다 — 끝에 붙어 있기 끝
+                sb = view.verticalScrollBar()
+                before = sb.value()
+                view.wheelEvent(ev)           # 글 칸 기본 스크롤 그대로
+                self._pager.flow(ev, sb.value() - before, sb)
+                self._pager.done()
                 return True
         if tv is not None and vv is not None and obj in (tv.viewport(), vv.viewport()):
             t = ev.type()
@@ -345,14 +394,6 @@ class PresSidePanel(QWidget):
                     if 0 <= i < n:
                         self._activate(i)
         return super().eventFilter(obj, ev)
-
-    @staticmethod
-    def _wheel_at_edge(view, ev) -> bool:
-        dy = ev.angleDelta().y() or ev.pixelDelta().y()
-        if not dy:
-            return False
-        sb = view.verticalScrollBar()
-        return sb.value() >= sb.maximum() if dy < 0 else sb.value() <= sb.minimum()
 
     def enterEvent(self, e):
         self._hide_timer.stop()

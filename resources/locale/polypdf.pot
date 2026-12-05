@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-05 15:06+0900\n"
+"POT-Creation-Date: 2026-12-05 16:38+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -608,6 +608,10 @@ msgid "책갈피 생성 실패"
 msgstr ""
 
 #: viewer/app.py
+msgid "이 쪽은 스캔본이라 글자가 없습니다. [단어장 생성] 으로 이 문서를 읽으면 여기에 글이 나옵니다."
+msgstr ""
+
+#: viewer/app.py
 msgid "늘린 자리를 읽는 중…"
 msgstr ""
 
@@ -1142,6 +1146,10 @@ msgid "발표 전체화면 보기"
 msgstr ""
 
 #: viewer/app.py
+msgid "화면에 보이는 PDF 쪽의 바탕·글 색 — 기본(흰 종이)·세피아·어둡게. 사진·그림은 원래 색, 인쇄·저장·스크린샷은 그대로"
+msgstr ""
+
+#: viewer/app.py
 msgid "일괄 OCR (OCR·단어장·책갈피)"
 msgstr ""
 
@@ -1286,10 +1294,6 @@ msgstr ""
 
 #: viewer/app.py
 msgid "PDF 를 먼저 여세요."
-msgstr ""
-
-#: viewer/app.py
-msgid "이 쪽은 스캔본이라 글자가 없습니다. [단어장 생성] 으로 이 문서를 읽으면 여기에 글이 나옵니다."
 msgstr ""
 
 #: viewer/app.py
@@ -4825,6 +4829,22 @@ msgstr ""
 #: viewer/ocr_layer_save.py
 #, python-brace-format
 msgid "OCR {n}쪽을 PDF 글자층에 넣을까요?"
+msgstr ""
+
+#: viewer/page_color_ui.py
+msgid "기본(흰 종이)"
+msgstr ""
+
+#: viewer/page_color_ui.py
+msgid "세피아"
+msgstr ""
+
+#: viewer/page_color_ui.py
+msgid "어둡게"
+msgstr ""
+
+#: viewer/page_color_ui.py viewer/widgets/presentation.py
+msgid "쪽 색"
 msgstr ""
 
 #: viewer/page_edit_build.py viewer/toc_page.py
@@ -14646,6 +14666,10 @@ msgstr ""
 
 #: viewer/widgets/presentation.py
 msgid "켜면 마우스를 화면 오른쪽 끝으로 가져갈 때 번역·텍스트·단어장 패널이 펼쳐집니다. 패널 글을 누르면 발표 화면이 그 자리로 갑니다."
+msgstr ""
+
+#: viewer/widgets/presentation.py
+msgid "발표 화면의 쪽 바탕·글 색 — 기본(흰 종이)·세피아·어둡게. 사진·그림은 원래 색, 본화면 쪽 색은 그대로"
 msgstr ""
 
 #: viewer/widgets/presentation.py

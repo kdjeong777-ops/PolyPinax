@@ -436,6 +436,18 @@ def _present(p, c):
     p.drawLine(QPointF(8.0, 11.0), QPointF(11.4, 14.4))
 
 
+def _page_color(p, c):
+    """쪽 색(261205-33, 디자인 SOT §2.26) — 쪽 테두리 + 오른쪽 절반을 칠한 바탕(흰 종이 ↔ 어두운 종이)."""
+    _pen(p, c)
+    p.drawRoundedRect(QRectF(3.0, 1.6, 10.0, 12.8), 1.0, 1.0)
+    p.setBrush(c)
+    p.drawRect(QRectF(8.0, 1.6, 5.0, 12.8))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawLine(QPointF(4.8, 5.0), QPointF(7.0, 5.0))
+    p.drawLine(QPointF(4.8, 8.0), QPointF(7.0, 8.0))
+    p.drawLine(QPointF(4.8, 11.0), QPointF(7.0, 11.0))
+
+
 def _book(p, c):
     """단어장(📖) — 펼친 책(가운데 등 + 양쪽 면)."""
     _pen(p, c)
@@ -789,7 +801,7 @@ _DRAW = {
     "pencil": _pencil, "trash": _trash, "copy": _copy, "clip_in": _clip_in, "brush": _brush,
     "fullscreen": _fullscreen, "monitor": _monitor, "timer": _timer, "pause": _pause,
     "play_line": _play_line, "restart": _restart, "volume": _volume, "volume_down": _volume_down,
-    "volume_up": _volume_up, "mute": _mute, "eye": _eye, "two_page": _two_page, "present": _present,
+    "volume_up": _volume_up, "mute": _mute, "eye": _eye, "two_page": _two_page, "present": _present, "page_color": _page_color,
     "book": _book, "vocab": _vocab, "pin": _pin, "check": _check, "undo": _undo, "redo": _redo,
     "scale": _scale, "road": _road, "link": _link,
     "check_box": _check_box,                     # 261128-13(편집 꾸밈 SOT §4.6.14): 꾸미기 체크 단추

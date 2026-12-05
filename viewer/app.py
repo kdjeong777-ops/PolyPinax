@@ -292,6 +292,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "presentation_side_kind": "translate",  # 261205-9(§6.5): 패널 내용 translate·text·vocab(기본 번역)
             "presentation_side_font": _SIDE_FONT_DEFAULT,  # 261205-9(§6.5): 패널 글 크기 pt(261205-32: 값은 pres_side_panel 한 곳)
             "presentation_side_pin": False,         # 261205-9(§6.5): 패널 핀 고정
+            "presentation_page_color": None,        # 261205-33(발표 SOT §6.7): 띠 '쪽 색' — None = 열 때의 본화면 쪽 색
+            "page_color": None,                     # 261205-33(디자인 SOT §2.26): 보기 탭 '쪽 색' — None = 고르기 전(다크면 어둡게)
             # 260609-16(F3): 발표 펜(빈 값이면 모듈 기본)·활성·단축키
             "presentation_pens": [],
             "presentation_pen_active": 0,
@@ -2138,6 +2140,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self._view_acts[_id] = _a           # 260621-P3: API 키 게이팅용
             self._reg_cmd("view." + _id, _a, short=_short, tip=_tip)
         self._split_menu_install(self._view_acts["split"])   # 261116-13(사진 보기 SOT §4.47): 2단 ▾ PDF·PIX·스크린샷
+        # 261205-33(디자인 SOT §2.26, 사용자 지시·결정): 보기 탭 '쪽 색 ▾' — 기본·세피아·어둡게(기본 동작 없는 메뉴 단추 §2.25 R1)
+        from viewer import page_color_ui as _pcui
+        m_view.addSeparator()
+        _pc_act = _pcui.install_view(self, m_view)       # 키 없는 메뉴 단추 — _view_acts(키 있는 보기 항목)에 넣지 않는다
+        self._reg_cmd("view.page_color", _pc_act,
+                      tip=tr("화면에 보이는 PDF 쪽의 바탕·글 색 — 기본(흰 종이)·세피아·어둡게. 사진·그림은 원래 색, 인쇄·저장·스크린샷은 그대로"))
 
         # 260825: 뷰어 옵션(우클릭) 메뉴를 단축키로 — 보기 메뉴에 노출(단축키 표시) + 설정 등록
         m_view.addSeparator()
@@ -2330,7 +2338,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "view.single": ("one_page", False), "view.split": ("two_page", False), "view.text": ("text", False),
             "view.study": ("vocab", False), "view.search": ("search", False), "view.shot": ("camera_view", True),
             "view.law": ("scale", False), "view.kipo": ("patent", False), "view.kcsc": ("road", False),
-            "view.present": ("present", False),
+            "view.present": ("present", False), "view.page_color": ("page_color", False),
             "file.save": ("save", True), "file.save_as": ("save_as", True), "file.flatten": ("flatten", False),
             "fav.manage": ("manage", False),
             "tools.online_enrich": ("dict_web", False), "tools.study_and_bookmarks": ("ocr_batch", True),
@@ -10449,10 +10457,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                                            side_text_resolver=(None if photo else self._presentation_side_text),
                                            side_vocab_resolver=(None if photo else self._presentation_side_vocab),
                                            side_tr_dir=(self.text_panel.translate_direction()
-                                                        if getattr(self, "text_panel", None) is not None else "auto"))
+                                                        if getattr(self, "text_panel", None) is not None else "auto"),
+                                           # 261205-33(발표 SOT §6.7): 띠 '쪽 색' — 따로 고른 값, 없으면 지금 본화면 쪽 색
+                                           page_color=self._prefs.get("presentation_page_color"))
         self._present.otherScreenChanged.connect(self._on_present_other_screen)
         self._present.backZoneChanged.connect(self._on_present_back_zone)
         self._present.vocabChanged.connect(self._on_present_vocab)
+        self._present.pageColorChanged.connect(self._on_present_page_color)    # 261205-33(발표 SOT §6.7)
         self._present.sidePanelChanged.connect(self._on_present_side)          # 261205-9(발표 SOT §6.5)
         self._present.sideOptionsChanged.connect(self._on_present_side_opts)   # 261205-9
         self._present.viewStateLeft.connect(self._pres_view_put)              # 261205-31(§6.6): 파일별 보기 기억
@@ -11645,6 +11656,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._prefs.setdefault("presentation_side_kind", "translate")  # 261205-9(§6.5)
         self._prefs.setdefault("presentation_side_font", _SIDE_FONT_DEFAULT)   # 261205-9(§6.5)
         self._prefs.setdefault("presentation_side_pin", False)         # 261205-9(§6.5)
+        self._prefs.setdefault("presentation_page_color", None)        # 261205-33(발표 SOT §6.7)
+        self._prefs.setdefault("page_color", None)                     # 261205-33(디자인 SOT §2.26)
         self._prefs.setdefault("presentation_pens", [])           # 260609-16(F3)
         self._prefs.setdefault("presentation_pen_active", 0)      # 260609-16(F3)
         self._prefs.setdefault("presentation_pen_keys", [])       # 260609-16(F3)
@@ -12166,6 +12179,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 "presentation_side_font", old.get("presentation_side_font", _SIDE_FONT_DEFAULT)),
             "presentation_side_pin": bool(prefs.get(
                 "presentation_side_pin", old.get("presentation_side_pin", False))),
+            # 261205-33(디자인 SOT §2.26·발표 SOT §6.7): 쪽 색 — 설정창이 모르는 키라 old 로 보존
+            "page_color": prefs.get("page_color", old.get("page_color")),
+            "presentation_page_color": prefs.get("presentation_page_color", old.get("presentation_page_color")),
             # 260609-16(F3): 발표 펜
             "presentation_pens": list(prefs.get(
                 "presentation_pens", old.get("presentation_pens", []))),
@@ -12370,6 +12386,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
     def _apply_theme_widgets(self, dark: bool):
         """260606-14: 팔레트로 안 잡히는 곳(메인뷰 배경·드로어·썸네일 카드)에 테마 반영."""
+        try:                                       # 261205-33(디자인 SOT §2.26): 쪽 색을 고르기 전이면 테마를 따라간다
+            from viewer import page_color_ui as _pcui
+            _pcui.apply_screen(self, dark)
+        except Exception:
+            pass
         # 261011-6(디자인 SOT §2.5): 본문 도구 줄의 테마 단색 아이콘(크롭·전자서명)도 — 창보다 테마가 나중에 적용된다
         for _mv in getattr(self, "_mv", []) or []:
             try:

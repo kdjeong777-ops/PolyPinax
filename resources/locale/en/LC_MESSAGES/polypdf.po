@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-05 15:06+0900\n"
+"POT-Creation-Date: 2026-12-05 16:38+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -608,6 +608,10 @@ msgid "책갈피 생성 실패"
 msgstr "Bookmark generation failed"
 
 #: viewer/app.py
+msgid "이 쪽은 스캔본이라 글자가 없습니다. [단어장 생성] 으로 이 문서를 읽으면 여기에 글이 나옵니다."
+msgstr "This page is a scan and has no text. Read this document with [Build Vocabulary] and the text will appear here."
+
+#: viewer/app.py
 msgid "늘린 자리를 읽는 중…"
 msgstr "Reading the extended area…"
 
@@ -1157,6 +1161,10 @@ msgid "발표 전체화면 보기"
 msgstr "Full-screen presentation"
 
 #: viewer/app.py
+msgid "화면에 보이는 PDF 쪽의 바탕·글 색 — 기본(흰 종이)·세피아·어둡게. 사진·그림은 원래 색, 인쇄·저장·스크린샷은 그대로"
+msgstr "Background and text color of PDF pages on screen — Default (white paper) · Sepia · Dark. Photos and images keep their colors; printing, saving and screenshots are unchanged"
+
+#: viewer/app.py
 msgid "일괄 OCR (OCR·단어장·책갈피)"
 msgstr "Batch OCR (OCR · vocabulary · bookmarks)"
 
@@ -1305,10 +1313,6 @@ msgstr "Discard OCR Results Too"
 #: viewer/app.py
 msgid "PDF 를 먼저 여세요."
 msgstr "Open a PDF first."
-
-#: viewer/app.py
-msgid "이 쪽은 스캔본이라 글자가 없습니다. [단어장 생성] 으로 이 문서를 읽으면 여기에 글이 나옵니다."
-msgstr "This page is a scan and has no text. Read this document with [Build Vocabulary] and the text will appear here."
 
 #: viewer/app.py
 msgid "늘린 자리에서 글을 찾지 못했습니다."
@@ -4992,6 +4996,22 @@ msgstr "Also replace {m} pages whose text layer differs from the app's OCR"
 #, python-brace-format
 msgid "OCR {n}쪽을 PDF 글자층에 넣을까요?"
 msgstr "Add {n} OCR pages to the PDF text layer?"
+
+#: viewer/page_color_ui.py
+msgid "기본(흰 종이)"
+msgstr "Default (white paper)"
+
+#: viewer/page_color_ui.py
+msgid "세피아"
+msgstr "Sepia"
+
+#: viewer/page_color_ui.py
+msgid "어둡게"
+msgstr "Dark"
+
+#: viewer/page_color_ui.py viewer/widgets/presentation.py
+msgid "쪽 색"
+msgstr "Page color"
 
 #: viewer/page_edit_build.py viewer/toc_page.py
 msgid "원본에 놓을 준비"
@@ -15108,6 +15128,10 @@ msgstr "Right panel"
 #: viewer/widgets/presentation.py
 msgid "켜면 마우스를 화면 오른쪽 끝으로 가져갈 때 번역·텍스트·단어장 패널이 펼쳐집니다. 패널 글을 누르면 발표 화면이 그 자리로 갑니다."
 msgstr "When on, the Translation, Text and Vocabulary panel opens when you move the mouse to the right edge of the screen. Clicking text in the panel moves the presentation to that spot."
+
+#: viewer/widgets/presentation.py
+msgid "발표 화면의 쪽 바탕·글 색 — 기본(흰 종이)·세피아·어둡게. 사진·그림은 원래 색, 본화면 쪽 색은 그대로"
+msgstr "Page background and text color in the presentation — Default (white paper) · Sepia · Dark. Photos and images keep their colors; the main view's page color is unchanged"
 
 #: viewer/widgets/presentation.py
 msgid "링크실행"

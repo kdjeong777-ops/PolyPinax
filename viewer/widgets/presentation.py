@@ -165,6 +165,15 @@ class _PresThumbPanel(QWidget):
         self._set_width(self._width)
         self._render_visible()
 
+    def recolor(self) -> None:
+        """261205-33(§6.7): 쪽 색이 바뀌었다 — 그린 썸네일을 비우고 보이는 것만 다시."""
+        from PyQt6.QtGui import QIcon as _QIcon
+        for i in range(self.list.count()):
+            it = self.list.item(i)
+            if not it.icon().isNull():
+                it.setIcon(_QIcon())
+        self._render_visible()
+
     def _render_visible(self):
         doc = self._owner._doc
         if doc is None:
@@ -448,6 +457,7 @@ class PresentationWindow(QWidget):
     vocabChanged = pyqtSignal(bool)             # 261107-37(발표 SOT §6.2): 띠 '단어장' — 영속
     sidePanelChanged = pyqtSignal(bool)         # 261205-9(발표 SOT §6.5): 띠 '우측 패널' — 영속
     sideOptionsChanged = pyqtSignal(object)     # 261205-9(§6.5): {"kind", "font", "pin"} — 영속
+    pageColorChanged = pyqtSignal(str)          # 261205-33(발표 SOT §6.7): 띠 '쪽 색' — 영속(본화면과 따로)
 
     def __init__(self, file_path, page0: int = 0, parent=None,
                  pointers=None, pointer_active: int = 0,
@@ -464,8 +474,11 @@ class PresentationWindow(QWidget):
                  vocab: bool = False, vocab_resolver=None,
                  side_panel: bool = False, side_kind: str = "translate", side_font: int = SIDE_FONT_DEFAULT,
                  side_pin: bool = False, side_text_resolver=None, side_vocab_resolver=None,
-                 side_tr_dir: str = "auto", split_mode=None):
+                 side_tr_dir: str = "auto", split_mode=None, page_color=None):
         super().__init__(parent)
+        # 261205-33(발표 SOT §6.7·디자인 SOT §2.26): 쪽 색 — 따로 고른 값, 없으면 지금 본화면 쪽 색
+        from viewer import page_color as _pcm
+        self._pcolor = _pcm.norm(page_color) if page_color in _pcm.MODES else _pcm.screen()
         # 261104-7(사진 보기 SOT 4.12 슬라이드쇼, 발표 SOT §6.4): 사진이면 사진 문서로 열고(Pillow 줄여 읽기 — 화면 크기만큼),
         #   세로 사진에서 상하 2분할을 저절로 켜지 않고, 파일 경계는 무장 없이 바로 넘기고, DPI 하한(72)을 걸지 않는다
         self._photo = bool(photo)
@@ -816,6 +829,16 @@ class PresentationWindow(QWidget):
         self._tb_side.toggled.connect(self.set_side_panel)
         self._tb_side.setVisible(self._side_available())
         row1.addWidget(self._tb_side)
+        # 261205-33(§6.7, 사용자 지시·결정 '발표 띠에서 따로 고름'): '쪽 색' — 기본·세피아·어둡게 메뉴(기본 동작 없음, 디자인 SOT §2.25 R1)
+        from viewer import page_color_ui as _pcui
+        self._tb_pcolor = QPushButton(tr("쪽 색"))
+        self._tb_pcolor.setObjectName("pres_page_color")
+        self._tb_pcolor.setIcon(_ti("page_color", True, 18, dpr=2.0)); self._tb_pcolor.setIconSize(QSize(18, 18))
+        self._tb_pcolor.setToolTip(tr("발표 화면의 쪽 바탕·글 색 — 기본(흰 종이)·세피아·어둡게. 사진·그림은 원래 색, 본화면 쪽 색은 그대로"))
+        self._tb_pcolor.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._tb_pcolor.setMenu(_pcui.build_menu(self, lambda: self._pcolor, self.set_page_color, "pres_page_color_menu"))
+        self._tb_pcolor.setVisible(not getattr(self, "_photo", False))
+        row1.addWidget(self._tb_pcolor)
         # 260611-85/86: '링크실행' — 페이지의 사진·동영상 링크를 전체화면으로 순서대로
         #   (미디어 링크 없는 페이지에선 비활성)
         self._tb_linkplay = QPushButton(tr("링크실행"))
@@ -1435,7 +1458,29 @@ class PresentationWindow(QWidget):
         if getattr(self, "_photo", False) and not rp.lower().endswith(".pdf"):
             from viewer.photo_doc import open_document
             return open_document(rp)
-        return PdfDocument(rp)
+        d = PdfDocument(rp)
+        d.page_color = getattr(self, "_pcolor", None)    # 261205-33(§6.7): 발표 쪽 색 — 화면·썸네일·넘김 미리보기 같은 색
+        return d
+
+    def page_color(self) -> str:
+        return self._pcolor
+
+    def set_page_color(self, mode) -> None:
+        """261205-33(§6.7): 띠 '쪽 색' 고름 — 지금 문서·캐시·썸네일을 다시 그리고 기억(`pageColorChanged`)."""
+        from viewer import page_color as _pcm
+        m = _pcm.norm(mode)
+        if m == self._pcolor:
+            return
+        self._pcolor = m
+        if isinstance(self._doc, PdfDocument):
+            self._doc.page_color = m
+        self._pm_cache = {}
+        try:
+            self._thumb_panel.recolor()
+        except Exception:
+            pass
+        self.pageColorChanged.emit(m)
+        self._render()
 
     def refresh_photo(self, path) -> None:
         """사진 배경 해독이 끝났다 — 이 사진을 보이는 중이면 임시 그림 대신 다시 그린다(앱이 부른다)."""
@@ -1514,7 +1559,7 @@ class PresentationWindow(QWidget):
             rot = 0
         key = (str(self._path), int(p), int(dpi), rot,
                round(float(ct), 3), round(float(cb), 3),
-               round(float(cl), 3), round(float(cr), 3))
+               round(float(cl), 3), round(float(cr), 3), getattr(self, "_pcolor", "default"))   # 261205-33 쪽 색(§11)
         cache = getattr(self, "_pm_cache", None)
         if cache is None:
             cache = self._pm_cache = {}
@@ -2950,8 +2995,10 @@ class PresentationWindow(QWidget):
         if not boxes:
             return
         from viewer.widgets.pres_side_panel import SIDE_MARK_COLOR, SIDE_MARK_PX
+        from viewer.theme import LINK_BLUE_ON_DARK
         p.save()
-        pen = QPen(QColor(SIDE_MARK_COLOR), SIDE_MARK_PX)
+        # 261205-33(§6.7·디자인 SOT §2.5): 어두운 쪽 위에서는 다크 짝 파랑
+        pen = QPen(QColor(LINK_BLUE_ON_DARK if getattr(self, "_pcolor", "") == "dark" else SIDE_MARK_COLOR), SIDE_MARK_PX)
         pen.setCapStyle(Qt.PenCapStyle.FlatCap)
         p.setPen(pen)
         for sr, clip in boxes:
@@ -2991,16 +3038,17 @@ class PresentationWindow(QWidget):
         """261205-28: 패널 글 칸이 끝·처음까지 스크롤된 뒤의 휠 — 키 ↑↓ 가 줄 끝을 넘을 때와 같다."""
         key = getattr(self, "_side_filled", None)
         sp = getattr(self, "_side", None)
-        if key is None or sp is None or not sp.isVisible() or key[0] != str(self._path):
-            return
-        self._side_cross(key, d)
+        if key is None or sp is None or not sp.isVisible() or key[0] != str(self._path) \
+                or not self._side_cross(key, d):
+            if sp is not None:
+                sp.edge_cancel()              # 261205-34: 넘어가지 않았다 — 패널의 넘김 기다림을 푼다
 
     def _side_cross(self, key, d: int) -> None:
         """261205-28(§6.5 '키 ↑↓'): 패널 쪽의 다음·앞 쪽으로 — 그 쪽이 발표에 보이던 쪽이면 발표도 간다
         (앞 쪽이면 상하 2분할 아래 반쪽, 좌우 2쪽의 같은 펼침이면 발표는 그대로). 패널 현재 줄은 새 쪽 첫·끝 줄. 파일 끝이면 머문다."""
         nxt = self._visible_step(int(key[1]), 1 if d > 0 else -1)
         if nxt is None:
-            return
+            return False
         nxt = int(nxt)
         self._side_land = ((str(self._path), nxt), "first" if d > 0 else "last")
         self._side_hold = None
@@ -3015,6 +3063,7 @@ class PresentationWindow(QWidget):
         else:
             self._side_browse = nxt           # 같은 펼침의 다른 쪽·패널만 다른 쪽을 보는 중
         self._side_sync(force=True)
+        return True
 
     def _side_browse_step(self, d: int) -> None:
         """패널 ‹ › — 패널만 앞·뒤 쪽(발표 화면은 그대로, 사용자 결정)."""

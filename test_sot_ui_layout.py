@@ -7,7 +7,7 @@
 A. `모음` 탭 — 디자인 SOT §2.9 표의 명령 id·그룹 = 실제 모음 줄(기본값, 키·한국어로 모두 보일 때)
 B. `즐겨찾기` 탭 — §2.9.5 표의 명령 id 차례·구분선 = 실제 줄(등록 항목이 없을 때 — 개별 단추 없음)
 C. `보기` 탭 — §2.9.5 '보기 탭' 표의 그룹별 단추 이름 = 실제 줄
-D. `ui_layout.where` — 하위 메뉴(▾) 안 명령도 찾는다(`tools.vprinter` → `설치·설정` 안)
+D. `ui_layout.where` — 하위 메뉴(▾) 안 명령도 찾는다(`tools.vprinter` → `설치` 안)
 SOT 문서가 없으면(공개 저장소 단독) 건너뛴다.
 """
 import os, re, sys, faulthandler
@@ -113,7 +113,9 @@ try:
     live_fav = [g for g in live_fav if g]
     chk(bool(doc_fav) and doc_fav == live_fav, "B 디자인 SOT §2.9.5 즐겨찾기 표 = 실제 줄", "문서 %s / 실제 %s" % (doc_fav, live_fav))
 
-    live_view = [[mw._cmds[x].iconText() if x in mw._cmds else x for x in g] for g in lay.get("view", [])]
+    # 261205-6: 그룹 표시(mark.*)는 그 글자로 — 문서 표는 `보기` 처럼 글자를 적는다
+    live_view = [[mw._cmds[x].iconText() if x in mw._cmds else getattr(mw._marks.get(x), "_text", x) for x in g]
+                 for g in lay.get("view", [])]
     chk(bool(doc_view) and doc_view == live_view, "C 디자인 SOT §2.9.5 보기 탭 표 = 실제 줄", "문서 %s / 실제 %s" % (doc_view, live_view))
 
     w = where(mw, "tools.vprinter")

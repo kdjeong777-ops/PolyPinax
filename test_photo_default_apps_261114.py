@@ -5,7 +5,7 @@
 쓰지 않는다 — 마스터 §14.7.2 의 3), 실제 메뉴 항목·환경설정 단추를 누른다.
 A. 보기 종류 — 값이 없으면 혼용(사진 단추 보임), 옛 설정 'PDF 전용' 도 한 번 혼용으로, 그 뒤 고른 PDF 전용은 지킨다
 B. 환경설정 — '보기 종류' 콤보 **오른쪽 같은 줄**에 [기본 앱 설정], 콤보 아래 사진 전용 단추는 없다, 값 없으면 콤보도 혼용
-C. 도구 탭 `설치·설정 ▾` — '기본 앱 설정' 한 항목(명령 id tools.pdf_handler), 사진 항목·tools.photo_handler 는 없다
+C. 도구 탭 `설치 ▾` — '기본 앱 설정' 한 항목(명령 id tools.pdf_handler), 사진 항목·tools.photo_handler 는 없다
 D. 두 단계 — 혼용: PDF 화면 → [사진 계속] → 사진 화면(PDF·사진 키 둘 다) · [닫기]: PDF 만 · PDF 전용: PDF 만(묻지 않음)
 E. 환경설정 단추는 [확인] 전 콤보에서 고른 값을 따른다
 F. 개발 실행은 쓰지도 열지도 않는다(안내만)
@@ -171,12 +171,12 @@ try:
     for a in mw.menuBar().actions():
         m = a.menu()
         for b in (m.actions() if m is not None else []):
-            if b.menu() is not None and b.text() == "설치·설정":
+            if b.menu() is not None and b.text() == "설치":
                 inst = b.menu()
     items = [a for a in (inst.actions() if inst else []) if not a.isSeparator()]
     names = [a.text() for a in items]
     chk(names[:1] == ["기본 앱 설정"] and "기본 사진 앱으로 설정" not in names and "기본 PDF 앱으로 설정" not in names,   # 종전 이름 두 항목이 없다
-        "C 설치·설정 ▾ — '기본 앱 설정' 한 항목", str(names))
+        "C 설치 ▾ — '기본 앱 설정' 한 항목", str(names))
     act = next((a for a in items if a.text() == "기본 앱 설정"), None)
     chk(act is not None and cmd_id(act) == "tools.pdf_handler" and "tools.photo_handler" not in mw._cmds,
         "C 명령 id tools.pdf_handler 그대로, tools.photo_handler 없음")

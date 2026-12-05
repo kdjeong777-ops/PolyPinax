@@ -2107,6 +2107,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 261008(다국어 SOT §5): 항목은 **고정 id** 로 찾는다 — 종전에는 화면 이름('법령/고시')이
         #   키라 번역하면 게이팅이 항목을 못 찾았다. 화면 이름은 tr() 로만 쓴다.
         self._view_acts = {}
+        # 261205-6(디자인 SOT §2.9.4·§2.9.5, 사용자 지시·결정 '탭 위에도'): 첫 무리(1단·2단) 바깥 왼쪽 글자 `보기` — 그룹 표시 mark.view
+        self._view_mark = RibbonIconMark(self, None, tr("보기"), tr("보기"))
+        m_view.addAction(self._view_mark)
         # 261024-1(디자인 SOT §2.9): 단추 이름·툴팁은 종전 패널 단추 그대로(모음·보기 탭이 이 액션을 보인다)
         # 261025-1(디자인 SOT §2.9.5, 사용자 지시): 차례 1단…스크린샷 | 법령·고시·특허·건설기준 | 발표보기, 키는 입력 SOT §3.2.1
         for _id, _label, _short, _tip, _slot in (
@@ -2228,7 +2231,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         _mk_pdf = RibbonIconMark(self, None, tr("PDF 만들기·합치기·암호·서명"), tr("PDF"))
         m_tools.addAction(_mk_pdf)
         # 261031-17(디자인 SOT §2.9.4): 그룹 표시 — 모음에도 같은 표시를 넣을 수 있다(id 로)
+        #   261205-6: 탭 차례로 여덟 — 즐겨찾기 최근·등록·추가, 보기 탭 `보기` 를 더함(도움말 탭은 표시 없음)
         self._marks = {"mark.open": self._file_marks["open"], "mark.save": self._file_marks["save"],
+                       "mark.recent": self._fav_marks["recent"], "mark.reg": self._fav_marks["reg"],
+                       "mark.add": self._fav_marks["add"], "mark.view": self._view_mark,
                        "mark.create": _mk_create, "mark.pdf": _mk_pdf}
         for _mid, _mk in self._marks.items():
             _mk.setProperty("mark_id", _mid)          # 자리 표(ui_layout)·검사가 표시를 id 로 읽는다
@@ -2272,7 +2278,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
         # 설치·설정(261107-24, 종전 '등록·설치') — 261107-17(디자인 SOT §2.9.1, 사용자 지시 '환경설정과 등록.설치를 같은 그룹으로'): 환경설정과 한 묶음 '설정·설치'(구분선 없음)
         # 261025-1(디자인 SOT §2.9.1, 사용자 지시·결정): 세 항목을 `설치·설정 ▾`(261107-24 이름) 하나로 — 명령 id 는 그대로(모음에 넣은 단추가 남는다)
-        _inst = m_tools.addMenu(tr("설치·설정"))
+        _inst = m_tools.addMenu(tr("설치"))   # 261205-11(디자인 SOT §2.9.1, 사용자 지시): 종전 '설치·설정' — 펼친 넷이 모두 설치 쪽
         for _t, _s, _cid, _short, _tip in (
                 # 261114-7(사진 보기 SOT §4.45, 사용자 결정 '하나로 합침'): 종전 PDF·사진 두 항목 → '기본 앱 설정' 하나 — 보기 종류에 맞춰
                 #   PDF 화면 → [사진 계속] → 사진 화면. 명령 id 는 tools.pdf_handler 그대로(모음 단추가 남는다)
@@ -12589,12 +12595,16 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 261031-12(디자인 SOT §2.9.5, 사용자 지시): (최근 셋) | (등록 셋 + 기타) | (폴더 단추) | (파일 단추) | 추가·관리
         #   보완(사용자 지시): 최근·등록 무리는 바깥 왼쪽에 글자 '최근'·'등록', 단추는 폴더·파일·검색어 그림만
         from viewer.widgets.ribbon import RibbonIconMark
-        m.addAction(RibbonIconMark(self, None, tr("최근에 연 폴더·파일·검색어"), tr("최근")))
+        # 261205-6(디자인 SOT §2.9.4): 세 글자 표시는 모음에도 넣는 그룹 표시(mark.recent·reg·add) — 들고 있다가 `_marks` 에
+        self._fav_marks = {"recent": RibbonIconMark(self, None, tr("최근에 연 폴더·파일·검색어"), tr("최근")),
+                           "reg": RibbonIconMark(self, None, tr("등록한 폴더·파일·검색어"), tr("등록")),
+                           "add": RibbonIconMark(self, None, tr("지금 연 폴더·파일·검색어를 등록"), tr("추가"))}
+        m.addAction(self._fav_marks["recent"])
         m.addMenu(self.menu_recent)
         m.addMenu(self.menu_recent_files)
         m.addMenu(self.menu_recent_searches)
         m.addSeparator()
-        m.addAction(RibbonIconMark(self, None, tr("등록한 폴더·파일·검색어"), tr("등록")))
+        m.addAction(self._fav_marks["reg"])
         m.addMenu(self.menu_fav_folders)
         m.addMenu(self.menu_fav_files)
         m.addMenu(self.menu_fav_searches)
@@ -12603,7 +12613,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._fav_sep_files = m.addSeparator()     # 파일 단추 무리는 이 뒤 · 다음 구분선 앞
         self._fav_sep_adds = m.addSeparator()      # 추가는 이 뒤
         # 261031-12 보완(사용자 지시): 추가 무리도 바깥 왼쪽 글자 '추가' + 그림만 단추, '항목 관리' 는 따로 그룹
-        m.addAction(RibbonIconMark(self, None, tr("지금 연 폴더·파일·검색어를 등록"), tr("추가")))
+        m.addAction(self._fav_marks["add"])
         acts = {}
         for cid, text, slot in (
                 ("fav.add_folder", tr("현재 폴더 추가"), self._add_current_folder_favorite),

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-05 09:03+0900\n"
+"POT-Creation-Date: 2026-12-05 10:05+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -405,6 +405,10 @@ msgstr ""
 msgid "보기(&B)"
 msgstr ""
 
+#: viewer/app.py viewer/widgets/bizcard_find_dialog.py
+msgid "보기"
+msgstr ""
+
 #: viewer/app.py
 msgid "옵션 메뉴 (현재 페이지)"
 msgstr ""
@@ -510,8 +514,8 @@ msgstr ""
 msgid "환경설정"
 msgstr ""
 
-#: viewer/app.py
-msgid "설치·설정"
+#: viewer/app.py viewer/widgets/vprinter_dialog.py
+msgid "설치"
 msgstr ""
 
 #: viewer/app.py
@@ -2567,10 +2571,6 @@ msgstr ""
 
 #: viewer/app.py viewer/widgets/bookmark_tree.py
 msgid "책갈피 모두 접기"
-msgstr ""
-
-#: viewer/app.py viewer/widgets/bizcard_find_dialog.py
-msgid "보기"
 msgstr ""
 
 #: viewer/app.py
@@ -18805,10 +18805,6 @@ msgstr ""
 
 #: viewer/widgets/vprinter_dialog.py
 msgid "상태 확인 중…"
-msgstr ""
-
-#: viewer/widgets/vprinter_dialog.py
-msgid "설치"
 msgstr ""
 
 #: viewer/widgets/vprinter_dialog.py

@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-05 09:03+0900\n"
+"POT-Creation-Date: 2026-12-05 10:05+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -405,6 +405,10 @@ msgstr "Fa&vorites"
 msgid "보기(&B)"
 msgstr "&View"
 
+#: viewer/app.py viewer/widgets/bizcard_find_dialog.py
+msgid "보기"
+msgstr "View"
+
 #: viewer/app.py
 msgid "옵션 메뉴 (현재 페이지)"
 msgstr "Option Menu (current page)"
@@ -510,9 +514,9 @@ msgstr "Translate PDF (list window)"
 msgid "환경설정"
 msgstr "Settings"
 
-#: viewer/app.py
-msgid "설치·설정"
-msgstr "Install & Setup"
+#: viewer/app.py viewer/widgets/vprinter_dialog.py
+msgid "설치"
+msgstr "Install"
 
 #: viewer/app.py
 msgid "도움말(&H)"
@@ -2636,10 +2640,6 @@ msgstr "Expand All Bookmarks"
 #: viewer/app.py viewer/widgets/bookmark_tree.py
 msgid "책갈피 모두 접기"
 msgstr "Collapse All Bookmarks"
-
-#: viewer/app.py viewer/widgets/bizcard_find_dialog.py
-msgid "보기"
-msgstr "View"
 
 #: viewer/app.py
 msgid "기본 크기"
@@ -19277,10 +19277,6 @@ msgid "상태 확인 중…"
 msgstr "Checking status…"
 
 #: viewer/widgets/vprinter_dialog.py
-msgid "설치"
-msgstr "Install"
-
-#: viewer/widgets/vprinter_dialog.py
 msgid "받은 문서 저장"
 msgstr "Saving printed documents"
 
@@ -21269,4 +21265,7 @@ msgstr "Getting Started"
 
 #~ msgid "직전 자동 부여 되돌리기"
 #~ msgstr "Undo Last Automatic Tagging"
+
+#~ msgid "설치·설정"
+#~ msgstr "Install & Setup"
 

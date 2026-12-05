@@ -250,7 +250,7 @@ try:
     mw = MainWindow(); mw._skip_save_on_close = True
     mw.resize(1100, 800); mw.show(); pump()
     act = (getattr(mw, "_cmds", {}) or {}).get("tools.default_apps_off")
-    chk(act is not None and act.text() == "기본 앱 해제", "B 도구 탭 설치·설정 ▾ 에 '기본 앱 해제'(tools.default_apps_off)")
+    chk(act is not None and act.text() == "기본 앱 해제", "B 도구 탭 설치 ▾ 에 '기본 앱 해제'(tools.default_apps_off)")
     if act is not None and need:
         r = fake["reg"]; installed_hklm(r); portable_keys(r, HERE)
         # 이사 전 이름의 사진·PDF 등록도

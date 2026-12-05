@@ -123,7 +123,7 @@ chk(all(v > 180 for v in dark.values()), "C2 다크로 바꾸면 밝은 색(#e8e
 mw.apply_theme("light"); app.processEvents()
 
 # D 261204-37: 변환·환경설정·설치·설정 — 변환 = convert(⇄), 환경설정 = gear(재사용), 설치·설정 = install. 변환은 파일 탭에도
-WANT2 = {"변환": "convert", "환경설정": "gear", "설치·설정": "install"}
+WANT2 = {"변환": "convert", "환경설정": "gear", "설치": "install"}
 acts2 = list(getattr(mw, "_tools_setup_icon_acts", ()))
 chk(sorted(n for _a, n in acts2) == sorted(WANT2.values()), "D0 변환·환경설정·설치·설정 그림 목록", str([n for _a, n in acts2]))
 for a, name in acts2:

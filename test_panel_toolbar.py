@@ -90,7 +90,8 @@ chk(_w["file.open_folder"].toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIco
     and _w["tools.build_study"].text() == "단어장" and _w["view.text"].text() == "텍스트",
     "모음 단추 모양 = 원 탭(그림만·짧은 이름)", str((_w["file.open_folder"].toolButtonStyle(), _w["tools.build_study"].text())))
 cat, labels = mw.ribbon_catalog()
-chk(cat[-1][1] == ["mark.open", "mark.save", "mark.create", "mark.pdf"] and labels["mark.create"] == "〔표시〕 생성",
+chk(cat[-1][1] == ["mark.open", "mark.save", "mark.recent", "mark.reg", "mark.add", "mark.view", "mark.create", "mark.pdf"]
+    and labels["mark.create"] == "〔표시〕 생성",   # 261205-6: 즐겨찾기 셋·보기 더해 여덟(탭 차례)
     "모음 관리 창에 '그룹 표시' 항목(넣고 빼기)", str((cat[-1], labels.get("mark.create"))))
 chk("스크린샷 PDF 저장" not in names and "전체화면" not in names and "책갈피·단어장 동시 생성" not in names,
     "옛 단추 없음(스크린샷 PDF 저장·전체화면·동시 생성)")

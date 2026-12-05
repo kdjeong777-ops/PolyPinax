@@ -174,7 +174,7 @@ for a in mw.menuBar().actions():
     if m is None:
         continue
     for b in m.actions():
-        if b.menu() is not None and b.text() == "설치·설정":
+        if b.menu() is not None and b.text() == "설치":
             names = [c.text() for c in b.menu().actions()]
 chk(names[:1] == ["기본 앱 설정"], "F 메뉴 이름 '기본 앱 설정'(261114-7)", str(names))
 

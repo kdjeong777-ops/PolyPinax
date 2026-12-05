@@ -26,12 +26,18 @@ WHY_TEXT = {
     "rate": tr_noop("구글 한도를 넘었습니다 — 잠시 뒤 다시 보내세요."),
     "net": tr_noop("구글에 연결하지 못했습니다 — 인터넷 연결을 확인하세요."),
     "drive": tr_noop("드라이브 권한이 없어 25MB 를 넘는 파일을 보낼 수 없습니다 — 명함 환경설정에서 드라이브를 켜고 다시 연결하세요."),
+    "api_off": tr_noop("구글 콘솔에서 Gmail API 가 켜져 있지 않습니다 — 'API 및 서비스 → 라이브러리' 에서 'Gmail API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."),
+    "unknown": tr_noop("보냈는지 확인하지 못했습니다 — Gmail 보낸편지함을 확인한 뒤 필요하면 다시 보내세요."),
     "other": tr_noop("구글이 받지 않았습니다({detail})."),
 }
 
 
 def _why_text(why: str, detail: str = "") -> str:
-    return tr(WHY_TEXT.get(why, WHY_TEXT["other"])).format(detail=detail or why)
+    """갈래 글 — 끝에 HTTP 상태·구글 reason(값·토큰 없음, 261205-15: '권한 없음' 만으로는 까닭을 알 수 없었다)."""
+    if why not in WHY_TEXT or why == "other":
+        return tr(WHY_TEXT["other"]).format(detail=detail or why)
+    t = tr(WHY_TEXT[why])
+    return t + ("  [%s]" % detail if detail and why in ("perm", "api_off", "unknown") else "")
 
 
 class MailSendWorker(QObject):
@@ -74,6 +80,8 @@ class MailDialog(QDialog):
         self._drive_ok = bool(drive_ok)
         self._client = (cid, secret)
         self._worker = None
+        self._login = None                            # [권한 받기] 로그인 일꾼(261205-15 덧)
+        self._sent = False                           # 보낸 뒤엔 [보내기] 꺼짐 — 같은 창에서 또 보내지 않는다(261205-15)
         self.result_info = None
         self._rows = []                               # 지금 탭의 (명함 id, 메일, 이름, 회사)
         v = QVBoxLayout(self)
@@ -149,7 +157,14 @@ class MailDialog(QDialog):
         v.addWidget(self.bar)
         self.lbl_status = QLabel("")
         self.lbl_status.setWordWrap(True)
-        v.addWidget(self.lbl_status)
+        sv = QHBoxLayout()
+        sv.addWidget(self.lbl_status, 1)
+        self.btn_regrant = QPushButton(tr("권한 받기(다시 연결)"))   # '권한 없음' 일 때만(§5.34 '권한', 261205-15 덧)
+        self.btn_regrant.setToolTip(tr("'Gmail 로 파일 보내기' 를 켜고 브라우저에서 구글 로그인을 다시 합니다 — 끝나면 [보내기] 를 다시 누르세요"))
+        self.btn_regrant.setVisible(False)
+        self.btn_regrant.clicked.connect(lambda _c=False: self.regrant())
+        sv.addWidget(self.btn_regrant)
+        v.addLayout(sv)
         bb = QHBoxLayout()
         bb.addStretch(1)
         self.btn_send = QPushButton(tr("보내기"))
@@ -245,14 +260,34 @@ class MailDialog(QDialog):
             self.lst_files.addItem(it)
         self._big = big
 
+    def can_take(self) -> bool:
+        """파일을 더 받을 수 있나 — 보내는 중·보낸 뒤면 아니다(그때는 새 창, §5.34 '넘기기', 261205-16)."""
+        return self._worker is None and not self._sent
+
+    def add_files(self, files) -> int:
+        """열린 창에 파일 더하기 — 같은 파일은 한 번, 받는 사람·제목·본문 그대로. 반환 = 더한 개수."""
+        have = {os.path.normcase(os.path.abspath(f)) for f in self._files}
+        n = 0
+        for f in files or []:
+            k = os.path.normcase(os.path.abspath(str(f)))
+            if k in have:
+                continue
+            have.add(k)
+            self._files.append(str(f))
+            n += 1
+        self.refresh_files()
+        self.lbl_status.setText(tr("파일 {n}개를 더했습니다.").format(n=n) if n else tr("이미 붙인 파일입니다."))
+        self._update()
+        return n
+
     def _update(self):
         n = self.lst_right.count()
         self.lbl_right.setText(tr("받는 사람(숨은 참조) {n}명").format(n=n))
-        self.btn_send.setEnabled(n > 0 and self._worker is None)
+        self.btn_send.setEnabled(n > 0 and self._worker is None and self._login is None and not self._sent)
 
     # ── 보내기 ──
     def send(self) -> bool:
-        if self._worker is not None:
+        if self._worker is not None or self._login is not None or self._sent:
             return False
         rc = self.recipients()
         if not rc:
@@ -275,6 +310,7 @@ class MailDialog(QDialog):
                            self._files, self._drive_ok)
         self._worker = w
         self.result_info = None
+        self.btn_regrant.setVisible(False)
         self.bar.setVisible(True)
         self.bar.setRange(0, 0)
         self.lbl_status.setText(tr("보내는 중…"))
@@ -294,11 +330,53 @@ class MailDialog(QDialog):
         self.result_info = dict(res)
         if res.get("error"):
             self.lbl_status.setText(_why_text(res["error"], res.get("detail", "")))
+            self.btn_regrant.setVisible(res["error"] == "perm")
         else:
+            self._sent = True
             self.lbl_status.setText(tr("보냈습니다 — {n}명").format(n=res.get("rcpt", 0)))
         self._update()
 
+    # ── 권한 받기(다시 연결) — §5.34 '권한', 261205-15 덧(사용자 결정) ──
+    def regrant(self, open_url=None) -> bool:
+        """'Gmail 로 파일 보내기'(meta `gsync_gmail`)를 켜고 배경에서 브라우저 로그인을 다시(Gmail 범위, 드라이브는 meta 그대로)."""
+        if self._login is not None or self._worker is not None:
+            return False
+        from viewer.bizcard import gsync as G
+        from viewer.widgets.bizcard_gsync_dialog import LoginWorker
+        from viewer.workers import run_in_thread
+        cid, sec = self._client
+        if not cid:
+            QMessageBox.information(self, tr("이메일 보내기"), tr(WHY_TEXT["perm"]))
+            return False
+        self._st.meta_set(G.OPT_GMAIL, True)
+        drive = bool(self._st.meta_get(G.OPT_DRIVE, False))
+        w = LoginWorker(cid, sec, drive, open_url, True)
+        self._login = w
+        self.btn_regrant.setEnabled(False)
+        self.lbl_status.setText(tr("브라우저에서 구글 로그인을 마치세요…"))
+        w.done.connect(self._regranted)
+        self._update()
+        run_in_thread(w, _KEEP)
+        return True
+
+    def _regranted(self, email, err):
+        from viewer.bizcard import gsync_auth as A
+        self._login = None
+        self.btn_regrant.setEnabled(True)
+        if err:
+            self.lbl_status.setText(tr("구글 계정을 연결하지 못했습니다({err}).").format(err=err))
+        elif A.granted_gmail():
+            self._drive_ok = A.granted_drive()
+            self.refresh_files()
+            self.btn_regrant.setVisible(False)
+            self.lbl_status.setText(tr("권한을 받았습니다 — [보내기] 를 다시 누르세요."))
+        else:
+            self.lbl_status.setText(_why_text("perm"))
+        self._update()
+
     def closeEvent(self, ev):
+        if self._login is not None:
+            self._login.stop = True                   # 브라우저 로그인 기다림을 멈춤
         if self._worker is not None:
             if QMessageBox.question(self, tr("이메일 보내기"),
                                     tr("보내는 중입니다 — 창을 닫아도 보내기는 끝까지 합니다. 닫을까요?")) != QMessageBox.StandardButton.Yes:

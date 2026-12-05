@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-05 10:48+0900\n"
+"POT-Creation-Date: 2026-12-05 12:02+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -10788,6 +10788,14 @@ msgid "드라이브 권한이 없어 25MB 를 넘는 파일을 보낼 수 없습
 msgstr "Without Drive permission, files over 25MB cannot be sent — turn on Drive in Business Card Preferences and reconnect."
 
 #: viewer/widgets/bizcard_mail_dialog.py
+msgid "구글 콘솔에서 Gmail API 가 켜져 있지 않습니다 — 'API 및 서비스 → 라이브러리' 에서 'Gmail API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."
+msgstr "Gmail API is not enabled in the Google console — enable 'Gmail API' in 'APIs & Services → Library', then try again in a few minutes."
+
+#: viewer/widgets/bizcard_mail_dialog.py
+msgid "보냈는지 확인하지 못했습니다 — Gmail 보낸편지함을 확인한 뒤 필요하면 다시 보내세요."
+msgstr "Could not confirm whether it was sent — check your Gmail Sent folder and send again only if needed."
+
+#: viewer/widgets/bizcard_mail_dialog.py
 #, python-brace-format
 msgid "구글이 받지 않았습니다({detail})."
 msgstr "Google did not accept it ({detail})."
@@ -10834,12 +10842,29 @@ msgid "받는 사람은 모두 숨은 참조로 한 통 — 서로의 주소가 
 msgstr "One email with all recipients in Bcc — they cannot see each other's addresses. The sent email stays in your Gmail Sent folder."
 
 #: viewer/widgets/bizcard_mail_dialog.py
+msgid "권한 받기(다시 연결)"
+msgstr "Get permission (reconnect)"
+
+#: viewer/widgets/bizcard_mail_dialog.py
+msgid "'Gmail 로 파일 보내기' 를 켜고 브라우저에서 구글 로그인을 다시 합니다 — 끝나면 [보내기] 를 다시 누르세요"
+msgstr "Turns on 'Send files with Gmail' and signs in to Google again in the browser — when done, press [Send] again"
+
+#: viewer/widgets/bizcard_mail_dialog.py
 msgid "보내기"
 msgstr "Send"
 
 #: viewer/widgets/bizcard_mail_dialog.py
 msgid "보내는 중…"
 msgstr "Sending…"
+
+#: viewer/widgets/bizcard_mail_dialog.py
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "브라우저에서 구글 로그인을 마치세요…"
+msgstr "Finish signing in to Google in the browser…"
+
+#: viewer/widgets/bizcard_mail_dialog.py
+msgid "이미 붙인 파일입니다."
+msgstr "The file is already attached."
 
 #: viewer/widgets/bizcard_mail_dialog.py
 #, python-brace-format
@@ -10856,12 +10881,21 @@ msgid "받는 사람(숨은 참조) {n}명"
 msgstr "Recipients (Bcc): {n}"
 
 #: viewer/widgets/bizcard_mail_dialog.py
+msgid "권한을 받았습니다 — [보내기] 를 다시 누르세요."
+msgstr "Permission granted — press [Send] again."
+
+#: viewer/widgets/bizcard_mail_dialog.py
 msgid "보내는 중입니다 — 창을 닫아도 보내기는 끝까지 합니다. 닫을까요?"
 msgstr "Sending — the email will still be sent if you close this window. Close it?"
 
 #: viewer/widgets/bizcard_mail_dialog.py
 msgid "첨부 한도(25MB)를 넘어 구글 드라이브에 올리고 링크를 본문에 넣습니다 — 링크가 있는 누구나 볼 수 있습니다"
 msgstr "Over the attachment limit (25MB) — uploaded to Google Drive and linked in the message; anyone with the link can view it"
+
+#: viewer/widgets/bizcard_mail_dialog.py
+#, python-brace-format
+msgid "파일 {n}개를 더했습니다."
+msgstr "Added {n} file(s)."
 
 #: viewer/widgets/bizcard_mail_dialog.py
 #, python-brace-format
@@ -10872,6 +10906,12 @@ msgstr "One email can go to at most {m} people (now {n})."
 #, python-brace-format
 msgid "보냈습니다 — {n}명"
 msgstr "Sent — {n} recipient(s)"
+
+#: viewer/widgets/bizcard_mail_dialog.py
+#: viewer/widgets/bizcard_settings_dialog.py
+#, python-brace-format
+msgid "구글 계정을 연결하지 못했습니다({err})."
+msgstr "Could not connect the Google account ({err})."
 
 #: viewer/widgets/bizcard_mail_dialog.py
 msgid "드라이브 링크"
@@ -11459,10 +11499,6 @@ msgstr "Only checked hashtags are matched with Google contact labels — adding 
 msgid "켜면 명함의 글 칸(과 고른 사진)을 구글 People·Drive API 로만 주고받습니다. 적용 전에는 늘 미리보기를 거칩니다."
 msgstr "When on, card text fields (and the chosen photos) are exchanged only with the Google People and Drive APIs. Changes always go through a preview before [Apply]."
 
-#: viewer/widgets/bizcard_settings_dialog.py
-msgid "브라우저에서 구글 로그인을 마치세요…"
-msgstr "Finish signing in to Google in the browser…"
-
 #: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/settings_dialog.py
 msgid "테마:"
 msgstr "Theme:"
@@ -11511,11 +11547,6 @@ msgstr "Connected"
 #, python-brace-format
 msgid "연결됨 — {email}"
 msgstr "Connected — {email}"
-
-#: viewer/widgets/bizcard_settings_dialog.py
-#, python-brace-format
-msgid "구글 계정을 연결하지 못했습니다({err})."
-msgstr "Could not connect the Google account ({err})."
 
 #: viewer/widgets/bizcard_todo_panel.py
 msgid "이전 기록"

@@ -52,8 +52,11 @@ class Api:
         self._token, self._sleep = token, sleep
 
     # ── HTTP ──
-    def _req(self, method: str, url: str, body=None, raw: bytes = None, ctype: str = "application/json", head=None) -> bytes:
-        """head = 받은 응답 머리를 채울 dict(재개 업로드의 Location — 261205-13)."""
+    def _req(self, method: str, url: str, body=None, raw: bytes = None, ctype: str = "application/json", head=None,
+             retry: bool = True) -> bytes:
+        """head = 받은 응답 머리를 채울 dict(재개 업로드의 Location — 261205-13).
+        retry=False = 5xx·시간 초과·연결 끊김에 다시 보내지 않는다 — 멱등이 아닌 요청(Gmail 보내기, 261205-15: 다시 보내 2~4통이 갔다).
+        한도(429)는 구글이 받지 않은 것이라 그대로 쉬었다 다시."""
         data = raw if raw is not None else (json.dumps(body).encode("utf-8") if body is not None else None)
         n429 = 0
         i = 0
@@ -76,13 +79,13 @@ class Api:
                     self._sleep(wait or RATE_WAITS[min(n429, len(RATE_WAITS) - 1)])
                     n429 += 1
                     continue
-                if e.code >= 500 and i < len(RETRY_WAITS):
+                if e.code >= 500 and retry and i < len(RETRY_WAITS):
                     self._sleep(RETRY_WAITS[i])
                     i += 1
                     continue
                 raise ApiError("http %d" % e.code, e.code, _reason(e))
             except Exception as e:
-                if i < len(RETRY_WAITS):
+                if retry and i < len(RETRY_WAITS):
                     self._sleep(RETRY_WAITS[i])
                     i += 1
                     continue

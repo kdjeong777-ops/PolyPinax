@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-05 10:48+0900\n"
+"POT-Creation-Date: 2026-12-05 12:02+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -10498,6 +10498,14 @@ msgid "드라이브 권한이 없어 25MB 를 넘는 파일을 보낼 수 없습
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
+msgid "구글 콘솔에서 Gmail API 가 켜져 있지 않습니다 — 'API 및 서비스 → 라이브러리' 에서 'Gmail API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."
+msgstr ""
+
+#: viewer/widgets/bizcard_mail_dialog.py
+msgid "보냈는지 확인하지 못했습니다 — Gmail 보낸편지함을 확인한 뒤 필요하면 다시 보내세요."
+msgstr ""
+
+#: viewer/widgets/bizcard_mail_dialog.py
 #, python-brace-format
 msgid "구글이 받지 않았습니다({detail})."
 msgstr ""
@@ -10544,11 +10552,28 @@ msgid "받는 사람은 모두 숨은 참조로 한 통 — 서로의 주소가 
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
+msgid "권한 받기(다시 연결)"
+msgstr ""
+
+#: viewer/widgets/bizcard_mail_dialog.py
+msgid "'Gmail 로 파일 보내기' 를 켜고 브라우저에서 구글 로그인을 다시 합니다 — 끝나면 [보내기] 를 다시 누르세요"
+msgstr ""
+
+#: viewer/widgets/bizcard_mail_dialog.py
 msgid "보내기"
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
 msgid "보내는 중…"
+msgstr ""
+
+#: viewer/widgets/bizcard_mail_dialog.py
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "브라우저에서 구글 로그인을 마치세요…"
+msgstr ""
+
+#: viewer/widgets/bizcard_mail_dialog.py
+msgid "이미 붙인 파일입니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
@@ -10566,11 +10591,20 @@ msgid "받는 사람(숨은 참조) {n}명"
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
+msgid "권한을 받았습니다 — [보내기] 를 다시 누르세요."
+msgstr ""
+
+#: viewer/widgets/bizcard_mail_dialog.py
 msgid "보내는 중입니다 — 창을 닫아도 보내기는 끝까지 합니다. 닫을까요?"
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
 msgid "첨부 한도(25MB)를 넘어 구글 드라이브에 올리고 링크를 본문에 넣습니다 — 링크가 있는 누구나 볼 수 있습니다"
+msgstr ""
+
+#: viewer/widgets/bizcard_mail_dialog.py
+#, python-brace-format
+msgid "파일 {n}개를 더했습니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
@@ -10581,6 +10615,12 @@ msgstr ""
 #: viewer/widgets/bizcard_mail_dialog.py
 #, python-brace-format
 msgid "보냈습니다 — {n}명"
+msgstr ""
+
+#: viewer/widgets/bizcard_mail_dialog.py
+#: viewer/widgets/bizcard_settings_dialog.py
+#, python-brace-format
+msgid "구글 계정을 연결하지 못했습니다({err})."
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
@@ -11117,10 +11157,6 @@ msgstr ""
 msgid "켜면 명함의 글 칸(과 고른 사진)을 구글 People·Drive API 로만 주고받습니다. 적용 전에는 늘 미리보기를 거칩니다."
 msgstr ""
 
-#: viewer/widgets/bizcard_settings_dialog.py
-msgid "브라우저에서 구글 로그인을 마치세요…"
-msgstr ""
-
 #: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/settings_dialog.py
 msgid "테마:"
 msgstr ""
@@ -11168,11 +11204,6 @@ msgstr ""
 #: viewer/widgets/bizcard_settings_dialog.py
 #, python-brace-format
 msgid "연결됨 — {email}"
-msgstr ""
-
-#: viewer/widgets/bizcard_settings_dialog.py
-#, python-brace-format
-msgid "구글 계정을 연결하지 못했습니다({err})."
 msgstr ""
 
 #: viewer/widgets/bizcard_todo_panel.py

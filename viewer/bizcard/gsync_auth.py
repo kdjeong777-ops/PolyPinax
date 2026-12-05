@@ -215,9 +215,10 @@ def login(cid: str, secret: str, drive: bool = False, open_url=None, timeout: fl
     if not refresh:
         raise AuthError("no refresh token")
     email = _jwt_email(tok.get("id_token") or "")
+    got_sc = _granted(tok, sc)                         # 구글이 실제로 준 범위(동의 화면에서 뺀 것은 빠짐, 261205-15)
     with _LOCK:
         _MEM["access"] = (tok.get("access_token") or "", time.time() + float(tok.get("expires_in") or 0) - 60)
-        if not _save_state(refresh, email, sc):
+        if not _save_state(refresh, email, got_sc):
             _MEM["refresh"] = refresh
     return email
 
@@ -238,7 +239,30 @@ def access_token(cid: str, secret: str) -> str:
         raise AuthError("no access token")
     with _LOCK:
         _MEM["access"] = (at, time.time() + float(tok.get("expires_in") or 0) - 60)
+        if tok.get("scope"):
+            _set_scopes(_granted(tok, []))             # 예전 연결도 받은 범위로 고쳐 적음(261205-15)
     return at
+
+
+def _granted(tok: dict, asked) -> list:
+    """토큰 응답의 `scope`(빈칸으로 나눈 실제 범위) — 없으면 요청한 것(구글 싱크 SOT §5.29 '연결', 261205-15)."""
+    v = str(tok.get("scope") or "").split()
+    return v if v else list(asked or [])
+
+
+def _set_scopes(sc) -> None:
+    """토큰 파일의 `scopes` 만 고친다(잠긴 갱신 토큰·메일은 그대로)."""
+    st = load_state()
+    if not st.get("refresh") or list(st.get("scopes") or []) == list(sc):
+        return
+    st["scopes"] = list(sc)
+    try:
+        p = token_path()
+        tmp = p.with_name(p.name + ".part")
+        tmp.write_text(json.dumps(st), encoding="utf-8")
+        os.replace(str(tmp), str(p))
+    except OSError:
+        pass
 
 
 def granted_drive() -> bool:

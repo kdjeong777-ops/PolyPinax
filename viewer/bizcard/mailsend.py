@@ -72,15 +72,29 @@ def build_message(sender: str, bcc, subject: str, body: str, attach, links) -> b
     return m.as_bytes()
 
 
-def _why(e) -> str:
+API_OFF = ("accessNotConfigured", "SERVICE_DISABLED")   # 403 — 콘솔에서 Gmail API 를 켜지 않음(261205-15)
+
+
+def _why(e, sending: bool = False) -> str:
+    """갈래 — sending = Gmail 보내기 요청 중(응답을 못 받으면 보냈는지 모른다, 261205-15)."""
     st = getattr(e, "status", 0) or 0
+    if st == 403 and getattr(e, "reason", "") in API_OFF:
+        return "api_off"
     if st in (401, 403):
         return "perm"
     if st == 429:
         return "rate"
+    if sending and (st == 0 or st >= 500):
+        return "unknown"
     if st == 0:
         return "net"
     return "other"
+
+
+def _detail(e) -> str:
+    st = getattr(e, "status", 0) or 0
+    r = getattr(e, "reason", "") or ""
+    return ("HTTP %d" % st + (" · " + r if r else "")) if st else str(e)
 
 
 def send(api, sender: str, bcc, subject: str, body: str, files, drive_ok: bool, progress=None) -> dict:
@@ -93,6 +107,7 @@ def send(api, sender: str, bcc, subject: str, body: str, files, drive_ok: bool, 
         raise MailError("drive")
     n = len(big) + 1
     links = []
+    sending = False
     try:
         if big:
             folder = api.ensure_folder(DRIVE_FOLDER)
@@ -106,10 +121,11 @@ def send(api, sender: str, bcc, subject: str, body: str, files, drive_ok: bool, 
         if progress:
             progress(n - 1, n)
         raw = build_message(sender, list(bcc), subject, body, attach, links)
+        sending = True                                 # ★ 한 번만 — 다시 보내면 같은 메일이 여러 통(261205-15)
         api._req("POST", GMAIL_BASE + "/upload/gmail/v1/users/me/messages/send?uploadType=media", raw=raw,
-                 ctype="message/rfc822")
+                 ctype="message/rfc822", retry=False)
     except ApiError as e:
-        raise MailError(_why(e), "HTTP %d" % e.status if e.status else str(e))
+        raise MailError(_why(e, sending), _detail(e))
     except AuthError as e:                       # 토큰을 받지 못함(연결 끊김·철회)
         raise MailError("perm", str(e))
     if progress:

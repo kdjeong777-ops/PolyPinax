@@ -75,6 +75,7 @@ PHOTO_SAVE_DIR = "photo_save_dir"  # meta — '다른 이름으로 저장' 지�
 FLASH_MS = 4000                    # 아래 줄 잠깐 알림(사진 복사·저장)
 PHOTO_PDF_DPI = 200               # 명함에 추가 — PDF 쪽을 인물 사진으로 그릴 때(명함 SOT §5.33, 261205-12)
 ADD_CONFIRM_MIN = 10              # 명함에 추가 — 한 사람에게 이만큼 이상 넣으면 정말 묻는다(명함 SOT §5.33, 사용자 지시)
+JOB_POLL_MS = 500                 # 차례 줄 — 흐름·모달이 끝났는지 살피는 간격(명함 SOT §5.27, 261205-16)
 PHOTO_SPLIT_KEY = "photo_split"     # 사람이 끈 비율(위 칸 몫) — 명함 DB meta
 PRELOAD_MS = 1500                  # 창이 뜬 뒤 이만큼 쉬면 '해시태그 수정' 창 준비(모듈·전체 태그 목록 — §5.24.4 '빠르게')
 DROP_TINT, DROP_TINT_HOT = "0.04", "0.14"   # 놓을 자리 틀 바탕(강조색 투명도) — 창 위 / 그 자리 위(§5.24.3 '끌어 놓기')
@@ -4351,6 +4352,18 @@ class BizcardFindDialog(QDialog):
         if not files:
             QMessageBox.information(self, tr("이메일 보내기"), tr("보낼 파일이 없습니다."))
             return None
+        old = getattr(self, "_mail_dlg", None)             # 열린 보내기 창이 있으면 그 창에 더한다(§5.34 '넘기기', 261205-16)
+        try:
+            from PyQt6 import sip
+            if old is not None and not sip.isdeleted(old) and old.isVisible() and old.can_take():
+                old.add_files(files)
+                if old.isMinimized():
+                    old.showNormal()
+                old.raise_()
+                old.activateWindow()
+                return old
+        except RuntimeError:
+            pass
         if not A.connected() or not A.granted_gmail():
             QMessageBox.information(self, tr("이메일 보내기"),
                                     tr("Gmail 보내기 권한이 없습니다 — 명함 환경설정 '구글 주소록' 에서 'Gmail 로 파일 보내기' 를 켜고 "
@@ -4365,6 +4378,51 @@ class BizcardFindDialog(QDialog):
         dlg.activateWindow()
         return dlg
 
+    # ── 차례 줄 — 단일 실행 통로로 받은 일(명함 SOT §5.27, 261205-16 '끝난 뒤 이어서') ──
+    def take_job(self, kind: str, paths) -> None:
+        """`add`·`mail` 일을 줄에 넣고 할 수 있으면 곧바로 — 명함에 추가 흐름·모달 창이 떠 있으면 끝난 뒤 차례로."""
+        if not hasattr(self, "_jobs"):
+            self._jobs = []
+        self._jobs.append((str(kind), [str(p) for p in paths or [] if p]))
+        self._pump_jobs()
+
+    def job_busy(self) -> bool:
+        from PyQt6.QtWidgets import QApplication
+        return bool(getattr(self, "add_flow", False) or getattr(self, "add_busy", False)
+                    or QApplication.activeModalWidget() is not None)
+
+    def _job_timer(self):
+        t = getattr(self, "_jobs_timer", None)
+        if t is None:
+            t = QTimer(self)
+            t.setInterval(JOB_POLL_MS)
+            t.timeout.connect(self._pump_jobs)
+            self._jobs_timer = t
+        return t
+
+    def _pump_jobs(self) -> None:
+        import sys
+        jobs = getattr(self, "_jobs", None)
+        if not jobs:
+            self._job_timer().stop()
+            return
+        if self.job_busy():
+            if not self._job_timer().isActive():
+                self._job_timer().start()
+            return
+        self._job_timer().stop()
+        kind, paths = jobs.pop(0)
+        try:
+            (self.mail_from_viewer if kind == "mail" else self.add_from_viewer)(paths)
+        except Exception:                                   # noqa: BLE001 — 기록(error.log)하고 창은 그대로
+            sys.excepthook(*sys.exc_info())
+        if jobs:
+            self._job_timer().start()
+
+    def _flow_end(self) -> None:
+        self.add_flow = False
+        QTimer.singleShot(0, self._pump_jobs)
+
     # ── 명함에 추가 — 본 화면 책갈피창·사진 목록에서 넘어온 파일(명함 SOT §5.33, D33, 261205-12) ──
     def add_from_viewer(self, paths) -> bool:
         """펼치기·갈래 판정(배경 `AddSortWorker`, 진행 창) → 확인 표 → 사진·문서는 사람 하나에 인물 사진, 명함은 명함 OCR 관리."""
@@ -4377,6 +4435,7 @@ class BizcardFindDialog(QDialog):
         if self._dirty and not self._ask_save():
             return False
         self.add_busy = True
+        self.add_flow = True                                # 확인 표·사람 고르기까지 — 그동안 온 일은 차례 줄(§5.27)
         w = AddSortWorker(paths)
         prog = QProgressDialog(tr("파일 살피는 중 %v / %m"), tr("멈춤"), 0, 0, self)
         prog.setWindowTitle(tr("명함에 추가"))
@@ -4395,6 +4454,8 @@ class BizcardFindDialog(QDialog):
             prog.deleteLater()
             if not stopped:
                 QTimer.singleShot(0, lambda: self._add_sorted(items, skipped))
+            else:
+                self._flow_end()
         w.progress.connect(_prog)
         w.done.connect(_done)
         keep = getattr(self._mw, "_thread_keep", None)
@@ -4402,6 +4463,12 @@ class BizcardFindDialog(QDialog):
         return True
 
     def _add_sorted(self, items, skipped=0) -> None:
+        try:
+            self._add_sorted_run(items, skipped)
+        finally:
+            self._flow_end()                                 # 흐름 끝 — 줄에 남은 일 차례로(§5.27)
+
+    def _add_sorted_run(self, items, skipped=0) -> None:
         from viewer.bizcard import addfiles as AF
         from viewer.widgets.bizcard_add_dialog import AddSortDialog
         if not items:

@@ -277,6 +277,23 @@ def _single_instance(name: str, on_show, msg: bytes = b"show", on_msg=None):
     return srv
 
 
+def job_handler(get_dlg, show_front=lambda: None):
+    """단일 실행 말 처리(첫째 쪽) — 창을 앞으로 내고 `add`·`mail` 목록을 읽어(파일은 지움) 명함찾기 창의 차례 줄로(§5.27, 261205-16).
+    예외는 `sys.excepthook`(error.log)에 남기고 창은 그대로."""
+    def on_msg(data):
+        try:
+            k, f = parse_msg(data)
+            show_front()
+            if k in JOB_ARGS.values():
+                paths = read_add(f) if f else []
+                d = get_dlg()
+                if paths and d is not None:
+                    d.take_job(k, paths)
+        except Exception:                              # noqa: BLE001
+            sys.excepthook(*sys.exc_info())
+    return on_msg
+
+
 def run(app, server_name: str, add_file: str = "", kind: str = "add") -> int:
     """`main.py --bizcard [--add|--mail <목록 파일>]` — 명함찾기 창 하나. kind = add(명함에 추가)·mail(이메일 보내기). 반환 = 끝 코드."""
     from PyQt6.QtCore import Qt, QTimer
@@ -293,19 +310,7 @@ def run(app, server_name: str, add_file: str = "", kind: str = "add") -> int:
             d.raise_()
             d.activateWindow()
 
-    def add_from(f, k="add"):                          # 명함에 추가(§5.33)·이메일 보내기(§5.34) — 목록을 읽고(파일은 지움) 창에서 처리
-        paths = read_add(f) if f else []
-        d = box.get("dlg")
-        if paths and d is not None:
-            show_front()
-            fn = d.mail_from_viewer if k == "mail" else d.add_from_viewer
-            QTimer.singleShot(0, lambda: fn(paths))
-
-    def on_msg(data):
-        k, f = parse_msg(data)
-        show_front()
-        if k in JOB_ARGS.values():
-            add_from(f, k)
+    on_msg = job_handler(lambda: box.get("dlg"), show_front)   # 명함에 추가(§5.33)·이메일 보내기(§5.34) — 차례 줄로(§5.27)
     srv = _single_instance(server_name, show_front, msg=add_msg(add_file, kind or "add") if add_file else b"show", on_msg=on_msg)
     if srv is None:
         return 0                                       # 이미 떠 있음 — 그 창을 앞으로(목록이 있으면 첫째가 받음)
@@ -320,5 +325,5 @@ def run(app, server_name: str, add_file: str = "", kind: str = "add") -> int:
     dlg.finished.connect(lambda _r: app.quit())
     dlg.show()
     if add_file:
-        QTimer.singleShot(0, lambda: add_from(add_file, kind or "add"))
+        QTimer.singleShot(0, lambda: on_msg(add_msg(add_file, kind or "add")))
     return app.exec()

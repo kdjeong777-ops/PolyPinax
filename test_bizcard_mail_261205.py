@@ -13,6 +13,10 @@ C mailsend — 큰 파일부터 드라이브 링크로·MIME(받는 사람 = 나
 D PolyCardex 보내기 창 — 전체/탭 명단(메일 있는 명함만·메일마다 한 줄)·추가·빼기·같은 주소 한 번·[보내기] 전엔 요청 없음 →
   확인 뒤 배경 보내기(드라이브 재개 업로드·누구나 보기 권한·Gmail 업로드 보내기) · Gmail 권한이 없으면 안내만
 수정 전 코드: 메뉴 줄·`mailsend`·`send_mail`·`mail_from_viewer` 가 없어 모두 실패.
+E (261205-15) 5xx·시간 초과에도 보내기 요청 한 번·보낸 뒤 [보내기] 꺼짐·403 reason 가르기·받은 범위 = 토큰 응답 scope(수정 전 9 실패)
+F (261205-16, 사용자 보고 '보내기 창이 떠 있을 때 PDF 창에서 이메일 보내기 → 명함 화면 종료') 실제 둘째 프로세스의 단일 실행 말로 —
+  열린 보내기 창에 파일 더함(같은 파일 한 번·받는 사람·본문 그대로)·보낸 뒤면 새 창·명함에 추가 흐름 중 온 일은 끝난 뒤·
+  일 처리 예외 기록·[권한 받기]·`--bizcard` 의 crash_bizcard.log (수정 전 코드로 8 실패 — scratch 사본에서 확인)
 """
 import os, sys, tempfile, time, json, subprocess, faulthandler, threading, email
 from email import policy
@@ -81,6 +85,7 @@ def finish():
 
 # ── 가짜 구글 서버 ──
 REQ = []
+MODE = {"gmail": "ok", "scope": ""}                     # E: gmail = ok·500·slow·403cfg·403scope, scope = 토큰 응답 scope
 
 
 class H(BaseHTTPRequestHandler):
@@ -92,7 +97,10 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(b)))
         self.end_headers()
-        self.wfile.write(b)
+        try:
+            self.wfile.write(b)
+        except OSError:                                  # 늦은 응답 — 받는 쪽이 이미 시간 초과로 끊음
+            pass
 
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -112,7 +120,20 @@ class H(BaseHTTPRequestHandler):
         elif self.path.startswith("/drive/v3/files"):
             self._send({"id": "FOLDER1"})
         elif self.path.startswith("/upload/gmail/v1/users/me/messages/send"):
-            self._send({"id": "MSG1"})
+            g = MODE["gmail"]
+            if g == "500":
+                self._send({"error": {"code": 500, "status": "INTERNAL"}}, 500)
+            elif g == "slow":
+                time.sleep(2.5)                          # 구글은 받았는데 응답이 늦음
+                self._send({"id": "MSG1"})
+            elif g == "403cfg":
+                self._send({"error": {"code": 403, "errors": [{"reason": "accessNotConfigured"}]}}, 403)
+            elif g == "403scope":
+                self._send({"error": {"code": 403, "errors": [{"reason": "insufficientPermissions"}]}}, 403)
+            else:
+                self._send({"id": "MSG1"})
+        elif self.path.startswith("/token"):
+            self._send({"access_token": "ACCESS-NEW", "expires_in": 3600, "scope": MODE["scope"]})
         else:
             self._send({}, 404)
 
@@ -407,4 +428,215 @@ chk(len(REQ) == n0, "D 권한 없음 — 요청 없음")
 from viewer.widgets.bizcard_gsync_dialog import LoginWorker
 lw = LoginWorker("cid", "", True, None, True)
 chk(lw._a[-1] is True, "D 로그인 일꾼이 gmail 범위를 받음", str(lw._a))
+
+# ════════ E 261205-15 — 중복 발송·권한 없음 ════════
+print("=== E 중복 발송·권한 ===")
+A.token_path().write_text(json.dumps({"refresh": "dpapi:FAKE", "email": "me@example.com",
+                                      "scopes": [A.SCOPE_CONTACTS, A.SCOPE_DRIVE, A.SCOPE_GMAIL]}), encoding="utf-8")
+A._MEM["access"] = ("ACCESS-FAKE", time.time() + 3600)
+MS.ATTACH_MAX = 10 ** 9
+
+
+def gmail_posts():
+    return len([r for r in REQ if r[1].startswith("/upload/gmail/v1/users/me/messages/send")])
+
+
+def one_send(mode):
+    MODE["gmail"] = mode
+    d = fd.mail_from_viewer([str(SMALL)])
+    d.lst_left.item(0).setSelected(True)
+    d.add_selected()
+    n0 = gmail_posts()
+    d.send()
+    pump(lambda: d.result_info is not None, 40)
+    pump(timeout=0.5)
+    return d, gmail_posts() - n0
+
+
+GA_TIMEOUT = GA.HTTP_TIMEOUT
+GA.HTTP_TIMEOUT = 1                                       # 가짜 서버는 2.5초 늦게 답함
+GA.RETRY_WAITS = (0.05, 0.05, 0.05)
+d, n = one_send("500")
+chk(n == 1, "E 5xx 여도 Gmail 보내기 요청은 한 번만(다시 보내지 않음)", str(n))
+chk((d.result_info or {}).get("error") == "unknown" and "보낸편지함" in d.lbl_status.text(), "E 5xx — '보냈는지 모름'·보낸편지함 확인 안내",
+    str((d.result_info, d.lbl_status.text())))
+d.close()
+d, n = one_send("slow")
+chk(n == 1, "E 응답이 늦어도(시간 초과) 한 번만", str(n))
+chk((d.result_info or {}).get("error") == "unknown", "E 시간 초과 — '보냈는지 모름'", str(d.result_info))
+d.close()
+GA.HTTP_TIMEOUT = GA_TIMEOUT
+d, n = one_send("ok")
+chk(n == 1 and not (d.result_info or {}).get("error"), "E 보내기 성공 한 통", str(d.result_info))
+chk(not d.btn_send.isEnabled() and d.send() is False, "E 보낸 뒤 [보내기] 꺼짐 — 같은 창에서 또 보내지 않음")
+chk(gmail_posts() - (n0 := gmail_posts()) == 0, "E 다시 눌러도 요청 없음")
+d.close()
+d, n = one_send("403cfg")
+chk((d.result_info or {}).get("error") == "api_off" and "Gmail API" in d.lbl_status.text(), "E 403 accessNotConfigured — 'Gmail API 꺼짐' 안내",
+    str((d.result_info, d.lbl_status.text())))
+d.close()
+d, n = one_send("403scope")
+chk((d.result_info or {}).get("error") == "perm" and "insufficientPermissions" in d.lbl_status.text(), "E 403 범위 모자람 — 권한 없음 + 구글 reason",
+    str((d.result_info, d.lbl_status.text())))
+d.close()
+MODE["gmail"] = "ok"
+# 받은 범위 = 구글이 토큰 응답으로 준 것(요청한 것 아님)
+from viewer import secure_store
+A._MEM.clear()
+A.token_path().write_text(json.dumps({"refresh": secure_store.protect_text("RT-FAKE"), "email": "me@example.com",
+                                      "scopes": [A.SCOPE_CONTACTS, A.SCOPE_GMAIL]}), encoding="utf-8")
+MODE["scope"] = A.SCOPE_CONTACTS + " openid email"        # 동의 화면에서 Gmail 을 뺀 연결
+chk(A.granted_gmail(), "E (준비) 토큰 파일은 gmail 을 받았다고 적힘")
+A.access_token("cid", "")
+chk(not A.granted_gmail(), "E 토큰을 새로 받으면 구글이 준 범위로 고쳐 적음(gmail 없음)", str(A.load_state().get("scopes")))
+chk("RT-FAKE" not in A.token_path().read_text(encoding="utf-8"), "E 갱신 토큰은 평문으로 남지 않음")
+MODE["scope"] = A.SCOPE_CONTACTS + " " + A.SCOPE_GMAIL
+A._MEM.clear()
+A.access_token("cid", "")
+chk(A.granted_gmail(), "E 범위를 받으면 다시 '받음'")
+import urllib.parse, urllib.request
+
+
+def fake_browser(url):                                    # 구글 로그인 대신 — 루프백 주소로 인가 코드를 넘김
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+    back = q["redirect_uri"][0] + "/?" + urllib.parse.urlencode({"code": "CODE", "state": q["state"][0]})
+    threading.Thread(target=lambda: urllib.request.urlopen(back, timeout=5).read(), daemon=True).start()
+MODE["scope"] = A.SCOPE_CONTACTS + " openid email"        # Gmail 을 요청했지만 사용자가 동의 화면에서 뺌
+TOKEN_REPLY = {"refresh_token": "RT2-FAKE"}
+_orig_post = A._post
+A._post = lambda url, data: dict(_orig_post(url, data), **TOKEN_REPLY)
+A.login("cid", "", drive=False, open_url=fake_browser, timeout=10, gmail=True)
+A._post = _orig_post
+chk(not A.granted_gmail(), "E 로그인도 구글이 준 범위로 적음(요청한 gmail 이 아니라)", str(A.load_state().get("scopes")))
+
+# ════════ F 261205-16 — 보내기 창이 열린 채 PDF 창에서 다시 '이메일 보내기' · 명함에 추가 흐름 중 온 일 ════════
+print("=== F 열린 창에 더하기·차례 줄 ===")
+from PyQt6.QtCore import QTimer
+GMAIL_TOKEN = json.dumps({"refresh": "dpapi:FAKE", "email": "me@example.com",
+                          "scopes": [A.SCOPE_CONTACTS, A.SCOPE_DRIVE, A.SCOPE_GMAIL]})
+A.token_path().write_text(GMAIL_TOKEN, encoding="utf-8")
+A._MEM["access"] = ("ACCESS-FAKE", time.time() + 3600)
+MODE["gmail"] = "ok"
+HOOKED = []
+sys.excepthook = lambda *e: HOOKED.append(e[1])
+
+
+def old_handler(data):                                    # 수정 전 run() 의 on_msg 와 같은 일(job_handler 가 없을 때)
+    k, f = SA.parse_msg(data)
+    paths = SA.read_add(f) if f else []
+    if paths:
+        fn = fd.mail_from_viewer if k == "mail" else fd.add_from_viewer
+        QTimer.singleShot(0, lambda: fn(paths))
+
+
+SRV_NAME = "polypdf_mail_f_%d" % os.getpid()
+handler = SA.job_handler(lambda: fd, lambda: None) if hasattr(SA, "job_handler") else old_handler
+SRVF = SA._single_instance(SRV_NAME, lambda: None, on_msg=handler)
+CHILD = TMP / "second.py"
+CHILD.write_text(
+    "import os, sys\nos.environ['QT_QPA_PLATFORM']='offscreen'\nsys.path.insert(0, %r)\n"
+    "from PyQt6.QtCore import QCoreApplication\napp = QCoreApplication(sys.argv[:1])\n"
+    "from viewer.bizcard import standalone as SA\n"
+    "r = SA._single_instance(sys.argv[1], lambda: None, msg=SA.add_msg(sys.argv[3], sys.argv[2]))\n"
+    "sys.exit(0 if r is None else 3)\n" % HERE, encoding="utf-8")
+
+
+def second(kind, paths):
+    """실제 둘째 프로세스 — PDF 창의 '이메일 보내기'·'명함에 추가' 가 띄우는 것과 같이 단일 실행 통로로 말을 보낸다."""
+    lf = SA.write_add(paths)
+    p = subprocess.Popen([sys.executable, str(CHILD), SRV_NAME, kind, lf])
+    pump(lambda: p.poll() is not None, 30)
+    return p.returncode
+
+
+d1 = fd.mail_from_viewer([str(D_PDF)])
+d1.lst_left.item(0).setSelected(True)
+d1.add_selected()
+d1.ed_body.setPlainText("본문 그대로")
+rc0 = second("mail", [str(SMALL)])
+chk(rc0 == 0, "F (준비) 둘째 프로세스가 첫째에게 말을 넘김", str(rc0))
+pump(lambda: str(SMALL) in d1.files(), 5)
+pump(timeout=0.3)
+chk(fd._mail_dlg is d1 and d1.files() == [str(D_PDF), str(SMALL)], "F 열린 보내기 창에 파일을 더함(새 창 아님)",
+    str((fd._mail_dlg is d1, [os.path.basename(f) for f in d1.files()])))
+chk(len(d1.recipients()) == 1 and d1.ed_body.toPlainText() == "본문 그대로", "F 받는 사람·본문 그대로")
+chk("1" in d1.lbl_status.text() and d1.isVisible() and fd.isVisible(), "F '파일 1개를 더했습니다'·두 창 그대로", d1.lbl_status.text())
+open_mail = [w for w in QApplication.topLevelWidgets() if isinstance(w, MD.MailDialog) and w.isVisible()]
+chk(len(open_mail) == 1, "F 보내기 창은 하나", str(len(open_mail)))
+second("mail", [str(SMALL)])
+pump(timeout=1.0)
+chk(d1.files() == [str(D_PDF), str(SMALL)], "F 같은 파일은 한 번만", str(len(d1.files())))
+n0 = gmail_posts()
+d1.send()
+pump(lambda: d1.result_info is not None, 30)
+chk(gmail_posts() - n0 == 1 and not (d1.result_info or {}).get("error"), "F 더한 창에서 한 통", str(d1.result_info))
+second("mail", [str(P_JPG)])
+pump(lambda: fd._mail_dlg is not d1, 5)
+d3 = fd._mail_dlg
+chk(d3 is not d1 and d3 is not None and d3.files() == [str(P_JPG)], "F 이미 보낸 창이면 새 창", str(d3.files() if d3 else None))
+if d3 is not None:
+    d3.close()
+d1.close()
+# 명함에 추가 흐름 중 온 'add' — 줄에 두었다가 흐름이 끝난 뒤
+CALLED = []
+fd.add_flow, fd.add_busy = True, True
+fd.add_from_viewer = lambda paths: (CALLED.append((bool(getattr(fd, "add_busy", False)), list(paths))), True)[1]
+second("add", [str(P_JPG)])
+pump(timeout=1.5)
+chk(not CALLED, "F 명함에 추가 흐름 중 온 일은 바로 하지 않음(차례 줄)", str(CALLED))
+fd.add_busy = False
+if hasattr(fd, "_flow_end"):
+    fd._flow_end()
+else:
+    fd.add_flow = False
+pump(lambda: CALLED, 3)
+chk(CALLED == [(False, [str(P_JPG)])], "F 흐름이 끝난 뒤 이어서 함", str(CALLED))
+del fd.add_from_viewer
+# 일 처리 예외 — 기록하고 창은 그대로
+real_mfv = fd.mail_from_viewer
+fd.mail_from_viewer = lambda paths: 1 / 0
+HOOKED.clear()
+second("mail", [str(SMALL)])
+pump(lambda: HOOKED, 3)
+chk(HOOKED and isinstance(HOOKED[0], ZeroDivisionError) and fd.isVisible(), "F 일 처리 예외는 기록(excepthook)·창 그대로", str(HOOKED))
+del fd.mail_from_viewer
+# [권한 받기(다시 연결)] — 261205-15 덧
+d, n = one_send("403scope")
+chk(d.btn_regrant.isVisible(), "F '권한 없음' 이면 [권한 받기] 보임")
+LOGIN = []
+_login = A.login
+
+
+def fake_login(cid, sec, drive=False, open_url=None, cancel=None, gmail=False, **k):
+    LOGIN.append((cid, bool(drive), bool(gmail)))
+    A.token_path().write_text(GMAIL_TOKEN, encoding="utf-8")
+    return "me@example.com"
+
+
+A.login = fake_login
+MODE["gmail"] = "ok"
+d._st.meta_set("gsync_gmail", False)
+d.btn_regrant.click()
+pump(lambda: LOGIN and d._login is None, 10)
+A.login = _login
+chk(LOGIN and LOGIN[0][2] is True and LOGIN[0][0] == "cid.apps.example.com", "F [권한 받기] — Gmail 범위로 다시 로그인", str(LOGIN))
+chk(bool(d._st.meta_get("gsync_gmail")), "F [권한 받기] — 'Gmail 로 파일 보내기' 켬")
+chk("다시 누르" in d.lbl_status.text() and not d.btn_regrant.isVisible() and d.btn_send.isEnabled(),
+    "F 권한을 받으면 '[보내기] 를 다시' ·같은 창에서 보낼 수 있음", d.lbl_status.text())
+n0 = gmail_posts()
+d.send()
+pump(lambda: d.result_info is not None and not (d.result_info or {}).get("error") or gmail_posts() > n0, 30)
+pump(timeout=0.3)
+chk(gmail_posts() - n0 == 1, "F 권한 받은 뒤 같은 창에서 한 통", str(d.result_info))
+d.close()
+# PolyCardex 도 네이티브 크래시 기록
+import main as M
+SEEN = []
+M._install_crash_log = lambda *a: SEEN.append(a)
+SA.run = lambda *a, **k: 0
+try:
+    M._run_bizcard(app)
+except Exception as e:
+    SEEN.append(("err", repr(e)))
+chk(SEEN and SEEN[0] == ("crash_bizcard.log",), "F --bizcard 길이 crash_bizcard.log 를 연다", str(SEEN))
 finish()

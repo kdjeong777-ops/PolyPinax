@@ -515,21 +515,23 @@ def _install_excepthook() -> None:
 
 
 CRASH_LOG_NAME = "crash.log"
+BIZCARD_CRASH_LOG_NAME = "crash_bizcard.log"   # PolyCardex(명함 SOT §5.27, 261205-16)
 _crash_file = None                 # faulthandler 가 쓰는 파일 — 프로세스가 끝날 때까지 열어 둔다
 
 
-def _install_crash_log() -> None:
+def _install_crash_log(name: str = CRASH_LOG_NAME) -> None:
     """261025-8(마스터 §14.7.3, 사용자 결정): **네이티브 크래시**(접근 위반 0xC0000005 등)의 호출 경로를 남긴다.
 
     excepthook 은 Python 예외만 받는다 — Qt·PyMuPDF 안에서 죽으면 이벤트 로그에 모듈 이름·주소만 남아
     원인을 찾을 수 없었다. `faulthandler` 가 그 순간 모든 스레드의 Python 스택을 설정 폴더 `crash.log` 에 쓴다.
-    시작 때 `ERROR_LOG_MAX` 를 넘었으면 비운다. 실패해도 앱은 계속한다."""
+    시작 때 `ERROR_LOG_MAX` 를 넘었으면 비운다. 실패해도 앱은 계속한다.
+    name — PolyCardex(`--bizcard`)는 따로 `BIZCARD_CRASH_LOG_NAME`(두 프로세스가 한 파일을 비우지 않게, 명함 SOT §5.27, 261205-16)."""
     global _crash_file
     try:
         import faulthandler
         import time
         from viewer.settings_store import settings_dir
-        log = settings_dir() / CRASH_LOG_NAME
+        log = settings_dir() / name
         mode = "w" if log.exists() and log.stat().st_size > ERROR_LOG_MAX else "a"
         _crash_file = open(log, mode, encoding="utf-8")
         _crash_file.write(f"=== 시작 {time.strftime('%Y-%m-%d %H:%M:%S')} pid={os.getpid()}\n")
@@ -633,6 +635,7 @@ def _run_bizcard(app) -> int:
     if _ico:
         app.setWindowIcon(QIcon(_ico))
     _install_excepthook()
+    _install_crash_log(BIZCARD_CRASH_LOG_NAME)  # 261205-16(명함 SOT §5.27): PolyCardex 가 꺼졌는데 기록이 없었다
     _install_language(app)
     try:                                       # 261128-29(명함찾기 SOT §5.24.9 '테마 적용'): 창을 만들기 전에 본 뷰어와 같은 테마
         from viewer import settings_store, theme

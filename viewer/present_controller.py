@@ -541,6 +541,51 @@ class PresentMixin:
             return
         self._save_settings_now()
 
+    # ===== 261205-31(발표 SOT §6.6): 파일별 보기 기억 — 메모리만(앱이 켜져 있는 동안) =====
+    def _pres_view_args(self, path: str) -> dict:
+        """발표 창 생성 인자 — 전역 기본값(설정) 위에 그 파일 기억을 얹는다(기억을 써도 설정은 바꾸지 않는다)."""
+        p = self._prefs
+        d = {"dual_mode": bool(p.get("presentation_dual", False)),
+             "facing": bool(p.get("presentation_facing", False)),
+             "overlap_pct": int(p.get("presentation_overlap_pct", 10)),
+             "vocab": bool(p.get("presentation_vocab", False)),
+             "side_panel": bool(p.get("presentation_side_panel", False)),
+             "side_kind": str(p.get("presentation_side_kind") or "translate"),
+             "side_font": p.get("presentation_side_font", 16),
+             "side_pin": bool(p.get("presentation_side_pin", False)),
+             "split_mode": None}
+        mem = getattr(self, "_pres_view_mem", None)
+        m = mem.get(str(path)) if mem else None
+        if m:
+            mem.move_to_end(str(path))
+            for src, dst in (("split", "split_mode"), ("dual", "dual_mode"), ("facing", "facing"),
+                             ("overlap", "overlap_pct"), ("vocab", "vocab"), ("side_panel", "side_panel"),
+                             ("side_kind", "side_kind"), ("side_font", "side_font"), ("side_pin", "side_pin")):
+                if src in m:
+                    d[dst] = m[src]
+        return d
+
+    def _pres_view_put(self, path: str, st) -> None:
+        """발표 창이 그 파일을 떠났다(`viewStateLeft`) — 최근 `PRES_VIEW_MEM_MAX` 파일만."""
+        from collections import OrderedDict
+        from viewer.widgets.presentation import PRES_VIEW_MEM_MAX
+        mem = getattr(self, "_pres_view_mem", None)
+        if mem is None:
+            mem = self._pres_view_mem = OrderedDict()
+        mem.pop(str(path), None)
+        mem[str(path)] = dict(st or {})
+        while len(mem) > PRES_VIEW_MEM_MAX:
+            mem.popitem(last=False)
+
+    def _pres_view_rehome(self, pairs) -> None:
+        """이름 변경·이동(`filesRelocated` 한 길, 책갈피창·저장 SOT §4.7.14) — 기억 키를 새 경로로. 복사(옛 \"\")는 그대로."""
+        mem = getattr(self, "_pres_view_mem", None)
+        if not mem:
+            return
+        for old, new in pairs or ():
+            if old and str(old) in mem:
+                mem[str(new)] = mem.pop(str(old))
+
     def _on_present_vocab(self, on: bool):
         """261107-37(발표 SOT §6.2): 띠 '단어장' — 다음 발표에도."""
         self._prefs["presentation_vocab"] = bool(on)

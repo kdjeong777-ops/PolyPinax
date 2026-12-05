@@ -4056,6 +4056,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         검색 인덱스를 지우고 새 경로를 인덱싱하며, 메인 뷰어가 옮겨진 파일을 보고
         있었다면 새 경로로 다시 연다(핸들은 트리가 이미 풀어 둔 상태)."""
         self._cold_follow([(o, n) for o, n in pairs if o])   # 261201-26: 데우는 중인 열기도 새 경로로(응답성 SOT §4.9)
+        self._pres_view_rehome(pairs)          # 261205-31(발표 SOT §6.6): 파일별 발표 보기 기억도 새 경로로
         # 261008-1(§4.7.14): 이동·이름 변경은 본문이 그대로다 → 색인은 **경로만** 고친다.
         #   종전에는 옛 행을 지우고 새로 색인했다 — 그 사이 검색에서 빠지고, 새 색인 작업이 진행 중인
         #   다른 색인(방금 더한 파일들)을 취소했다(한 번에 하나). 색인에 없던 파일만 새로 색인한다.
@@ -10385,16 +10386,16 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         page = self.main_view.current_page()
         pointers = self._prefs.get("presentation_pointers") or DEFAULT_POINTERS
         active = int(self._prefs.get("presentation_pointer_active", 0))
-        overlap = int(self._prefs.get("presentation_overlap_pct", 10))
+        view = self._pres_view_args(cur)     # 261205-31(발표 SOT §6.6): 전역 기본 + 이 파일 기억(앱이 켜져 있는 동안)
         self._present = PresentationWindow(cur, page, self,
                                            pointers=pointers, pointer_active=active,
-                                           overlap_pct=overlap,
+                                           overlap_pct=view["overlap_pct"],
                                            sibling_resolver=(self._photo_sibling if photo else self._presentation_sibling),
                                            hyperlink_resolver=self._presentation_hyperlinks,
                                            bookmark_resolver=self._presentation_bookmarks,
                                            # 260905(발표 SOT §4.1): 좌우 2쪽·맞쪽은 영속 설정
-                                           dual_mode=bool(self._prefs.get("presentation_dual", False)),
-                                           facing=bool(self._prefs.get("presentation_facing", False)),
+                                           dual_mode=view["dual_mode"], facing=view["facing"],
+                                           split_mode=view["split_mode"],
                                            crop_resolver=self._crop_for,
                                            hidden_resolver=self._hidden_for,
                                            rotation_resolver=self._rotation_for,
@@ -10417,13 +10418,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                                            # 261025-3(발표 SOT §3.1): 왼쪽 뒤로 가기 영역 폭(%)
                                            back_zone_pct=self._back_zone_pct(BACK_ZONE_DEFAULT),
                                            # 261107-37(발표 SOT §6.2): 띠 '단어장' — 쪽마다 단어장 상자·뜻 풍선 글
-                                           vocab=bool(self._prefs.get("presentation_vocab", False)),
+                                           vocab=view["vocab"],
                                            vocab_resolver=(None if photo else self._presentation_vocab),
                                            # 261205-9(발표 SOT §6.5): 띠 '우측 패널' — 번역·텍스트·단어장(사진은 없음)
-                                           side_panel=bool(self._prefs.get("presentation_side_panel", False)),
-                                           side_kind=str(self._prefs.get("presentation_side_kind") or "translate"),
-                                           side_font=self._prefs.get("presentation_side_font", 16),
-                                           side_pin=bool(self._prefs.get("presentation_side_pin", False)),
+                                           side_panel=view["side_panel"], side_kind=view["side_kind"],
+                                           side_font=view["side_font"], side_pin=view["side_pin"],
                                            side_text_resolver=(None if photo else self._presentation_side_text),
                                            side_vocab_resolver=(None if photo else self._presentation_side_vocab),
                                            side_tr_dir=(self.text_panel.translate_direction()
@@ -10433,6 +10432,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._present.vocabChanged.connect(self._on_present_vocab)
         self._present.sidePanelChanged.connect(self._on_present_side)          # 261205-9(발표 SOT §6.5)
         self._present.sideOptionsChanged.connect(self._on_present_side_opts)   # 261205-9
+        self._present.viewStateLeft.connect(self._pres_view_put)              # 261205-31(§6.6): 파일별 보기 기억
         self._present.splitModeChanged.connect(self._on_present_split_changed)
         self._present.dualModeChanged.connect(self._on_present_dual_changed)    # 260905
         self._present.facingChanged.connect(self._on_present_facing_changed)    # 260905

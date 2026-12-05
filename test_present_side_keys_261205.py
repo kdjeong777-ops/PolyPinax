@@ -3,7 +3,7 @@
 
 실제 키 이벤트(QTest.keyClick)로 본다(검사 작성 SOT §14.7.2).
 K1. 핀 고정 패널(텍스트) — ↓ 첫 줄 → 다음 줄, ↑ 앞 줄, 발표 쪽·반쪽 그대로
-K2. 끝 줄에서 ↓ 은 머묾(쪽 안 넘김) · 링크 밑줄 자리(_side_mark_rects)가 옮긴 줄
+K2. 끝 줄까지는 쪽 그대로 · 링크 밑줄 자리(_side_mark_rects)가 옮긴 줄 · 끝 줄에서 한 번 더 ↓ 은 다음 쪽(261205-28 — 종전 '머묾' 을 바꿈)
 K3. 상하 2분할 — 위 반쪽에서 ↓ 로 아래 반쪽 줄로 가면 반쪽만 바뀜(쪽 그대로)
 K4. PageDown 은 그대로 넘김 · 패널이 접히면 ↓ 이 종전대로 넘김
 수정 전 코드: ↓ 가 쪽(반쪽)을 넘겨 K1~K3 실패.
@@ -101,16 +101,19 @@ try:
     chk(cur_text() == "P0BOT0" and w._page == 0 and w._split_half == 1,
         "K3 아래 반쪽 줄로 가면 반쪽만 바뀜(쪽 그대로)", str((cur_text(), w._page, w._split_half)))
 
-    # K2 — 끝 줄에서 머묾 · 밑줄 자리
-    for _ in range(4):
+    # K2 — 끝 줄까지 · 밑줄 자리 · 끝에서 한 번 더 ↓ 는 다음 쪽(261205-28)
+    for _ in range(2):
         QTest.keyClick(w, Qt.Key.Key_Down); spin(0.15)
     chk(cur_text() == "P0BOT2" and w._page == 0 and w._split_half == 1,
-        "K2 끝 줄에서 ↓ — 머묾(쪽 안 넘김)", str((cur_text(), w._page, w._split_half)))
+        "K2 끝 줄까지 ↓ — 쪽 그대로", str((cur_text(), w._page, w._split_half)))
     mk = w._side_mark_rects() if hasattr(w, "_side_mark_rects") else []
     xf0 = w._page_xf.get(0)
     r_last = xf0[0].mapRect(w._side_rows[(str(pb), 0)][5][1]) if xf0 is not None else None
     chk(r_last is not None and len(mk) == 1 and abs(mk[0][0].top() - r_last.top()) < 1.5,
         "K2 링크 밑줄이 옮긴 줄에", str(mk))
+    QTest.keyClick(w, Qt.Key.Key_Down); spin(0.4)
+    chk(w._page == 1 and sp.page() == 1 and sp.current() == 0, "K2 끝 줄에서 한 번 더 ↓ — 다음 쪽·첫 줄(261205-28)",
+        str((w._page, sp.page(), sp.current())))
 
     # K4 — PageDown 은 넘김, 패널이 접히면 ↓ 는 종전대로
     QTest.keyClick(w, Qt.Key.Key_PageDown); spin(0.3)
@@ -118,6 +121,7 @@ try:
     QTest.mouseClick(sp._b_pin, Qt.MouseButton.LeftButton); spin(0.2)
     QTest.mouseMove(w, QPoint(200, 400)); spin(SP.SIDE_HIDE_MS / 1000.0 + 0.5)
     chk(not sp.isVisible(), "K4 준비 — 핀 풀고 접힘")
+    QTest.keyClick(w, Qt.Key.Key_Home); spin(0.3)      # 첫 쪽 위 반쪽에서(마지막 쪽 끝이면 ↓ 는 파일 넘김 무장뿐)
     h0 = (w._page, w._split_half)
     QTest.keyClick(w, Qt.Key.Key_Down); spin(0.3)
     chk((w._page, w._split_half) != h0, "K4 패널이 접히면 ↓ 는 종전대로 넘김", str((h0, w._page, w._split_half)))

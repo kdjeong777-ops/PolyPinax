@@ -31,6 +31,7 @@ DEFAULT_POINTERS = [
 POINTER_HIDE_MS = 2000          # 2초 무동작 시 포인터 숨김
 # 261025-3(발표 SOT §3.1): 왼쪽 '뒤로 가기 영역' 폭(창 폭 %)과 '❮ 뒤로' 표시 시간
 BACK_ZONE_DEFAULT = 20
+PRES_VIEW_MEM_MAX = 50     # 261205-31(§6.6): 파일별 보기 기억(메모리만) — 최근 이만큼 파일
 BACK_ZONE_MIN = 5
 BACK_ZONE_MAX = 50
 BACK_HINT_MS = 800
@@ -438,6 +439,7 @@ class PresentationWindow(QWidget):
     applyDrawingsRequested = pyqtSignal(object, str)  # 260609-25(I4): (정규화 strokes{page:[..]}, file)
     timerConfigChanged = pyqtSignal(object)     # 260611-19: 발표시간 설정 변경(cfg dict)
     fileChanged = pyqtSignal(str)               # 260611-23: 발표 중 파일 전환(새 파일 경로)
+    viewStateLeft = pyqtSignal(str, object)     # 261205-31(§6.6): 이 파일을 떠난다 — (경로, view_state())
     viewSettingsRequested = pyqtSignal()        # 260611-25: '보기 설정…'(상단띠+크롭)
     overlapChanged = pyqtSignal(int)            # 260611-26: 중앙겹침(%) 변경(메뉴 입력박스)
     otherScreenChanged = pyqtSignal(bool)       # 261021-3(발표 SOT §6.1): 본화면(거짓)/다른 화면(참) — 영속
@@ -461,7 +463,7 @@ class PresentationWindow(QWidget):
                  vocab: bool = False, vocab_resolver=None,
                  side_panel: bool = False, side_kind: str = "translate", side_font: int = 16,
                  side_pin: bool = False, side_text_resolver=None, side_vocab_resolver=None,
-                 side_tr_dir: str = "auto"):
+                 side_tr_dir: str = "auto", split_mode=None):
         super().__init__(parent)
         # 261104-7(사진 보기 SOT 4.12 슬라이드쇼, 발표 SOT §6.4): 사진이면 사진 문서로 열고(Pillow 줄여 읽기 — 화면 크기만큼),
         #   세로 사진에서 상하 2분할을 저절로 켜지 않고, 파일 경계는 무장 없이 바로 넘기고, DPI 하한(72)을 걸지 않는다
@@ -582,6 +584,8 @@ class PresentationWindow(QWidget):
         # 260611-26: 상하 2분할 기본값 = 페이지 방향(세로>가로)일 때만 ON.
         # 260905: 좌우 2쪽이 켜져 있으면 자동판정을 건너뛴다(§4.1 — 안 그러면 좌우 2쪽이 저 혼자 꺼진다).
         self._split_mode = False if self._dual_mode else self._orient_split_default()
+        if split_mode is not None and not self._dual_mode:
+            self._split_mode = bool(split_mode)      # 261205-31(§6.6): 이 파일 기억(앱이 켜져 있는 동안)
         # 260615-2: ⑦ 화면 채움(비율 변경) / ⑧ 표시 모니터 선택
         self._fill_screen = False           # True=비율 무시하고 화면 꽉 채움(늘림)
         self._target_screen = None          # 표시할 QScreen(None=기본/현재)
@@ -1768,6 +1772,7 @@ class PresentationWindow(QWidget):
             return None
 
     def _render(self):
+        self._side_apply_margin()             # 261205-28(§6.5): 여백과 렌더 폭이 늘 같은 자리 값으로
         sw = max(1, self.width() - self._side_reserve())     # 261205-9(§6.5): 핀 고정 패널 자리는 비운다
         sh = max(1, self.height())
         if self._armed:
@@ -1922,7 +1927,26 @@ class PresentationWindow(QWidget):
             self._armed_path = None
             self._render()
 
+    def view_state(self) -> dict:
+        """261205-31(§6.6): 파일별로 기억할 보기 값 — 화면 채움·쪽·포인터·펜은 넣지 않는다."""
+        d = {"split": bool(self._split_mode), "dual": bool(self._dual_mode), "facing": bool(self._facing),
+             "overlap": int(round(self._overlap_frac * 100)), "vocab": bool(getattr(self, "_vocab_on", False))}
+        sp = getattr(self, "_side", None)
+        if sp is not None:
+            d.update(side_panel=bool(self._side_on), side_kind=sp.kind(), side_font=int(sp.font_pt()),
+                     side_pin=bool(sp.pinned()))
+        return d
+
+    def _emit_view_left(self) -> None:
+        if getattr(self, "_photo", False) or getattr(self, "_doc", None) is None:
+            return
+        try:
+            self.viewStateLeft.emit(str(self._path), self.view_state())
+        except Exception:
+            pass
+
     def _switch_file(self, path, to_end: bool):
+        self._emit_view_left()                # 261205-31(§6.6): 넘어가기 전 이 파일 값
         try:
             self._doc.close()
         except Exception:
@@ -2577,6 +2601,7 @@ class PresentationWindow(QWidget):
         sp.pageBrowse.connect(self._side_browse_step)
         sp.optionsChanged.connect(self._side_opts_changed)
         sp.currentChanged.connect(self._side_mark_update)   # 261205-24: 링크 밑줄
+        sp.pageEdge.connect(self._side_edge)                 # 261205-28: 글 끝에서 휠 — 앞·뒤 쪽
         self._side = sp
         if self._side_on and sp.pinned() and self._side_available():
             self._side_show()
@@ -2608,7 +2633,8 @@ class PresentationWindow(QWidget):
     def _side_reserve(self) -> int:
         """핀으로 고정해 펼친 패널의 폭 — 그만큼 발표 화면을 왼쪽에 그린다(패널이 쪽을 가리지 않게)."""
         sp = getattr(self, "_side", None)
-        if sp is None or not self._side_on or not sp.pinned() or not sp.isVisible():
+        # 261205-28: 펼쳤는지(isHidden)로 센다 — 창이 숨은 채 크기를 받는 동안 isVisible 은 거짓이라 여백이 0 으로 남았다
+        if sp is None or not self._side_on or not sp.pinned() or sp.isHidden():
             return 0
         return sp.width()
 
@@ -2786,6 +2812,12 @@ class PresentationWindow(QWidget):
         if key is None or key[0] != str(self._path):
             return
         pg = key[1]
+        land = getattr(self, "_side_land", None)
+        if land is not None and land[0] == key:   # 261205-28: 줄 끝을 넘어 온 쪽 — 첫·끝 줄
+            self._side_land = None
+            its = self._side_vrows.get(key) if sp.kind() == "vocab" else self._side_rows.get(key)
+            if its:
+                self._side_hold = (key, 0 if land[1] == "first" else len(its) - 1)
         hold = getattr(self, "_side_hold", None)
         if hold is not None and hold[0] == key:
             sp.set_current(hold[1])           # 방금 누른 줄 — 마우스가 발표 화면으로 돌아올 때까지
@@ -2882,7 +2914,10 @@ class PresentationWindow(QWidget):
         if not items:
             return True
         n, i = len(items), sp.current()
-        j = (0 if d > 0 else n - 1) if not (0 <= i < n) else max(0, min(n - 1, i + d))
+        if 0 <= i < n and not (0 <= i + d < n):
+            self._side_cross(key, d)          # 261205-28: 끝·첫 줄을 넘음 — 다음·앞 쪽
+            return True
+        j = (0 if d > 0 else n - 1) if not (0 <= i < n) else i + d
         self._side_hold = (key, int(j))       # 누른 줄처럼 붙잡아 둔다(마우스가 발표 화면에 오면 풀림)
         sp.set_current(j)
         r = items[j][1]
@@ -2892,6 +2927,35 @@ class PresentationWindow(QWidget):
                 self._split_half = 1 - self._split_half
                 self._render()
         return True
+
+    def _side_edge(self, d: int) -> None:
+        """261205-28: 패널 글 칸이 끝·처음까지 스크롤된 뒤의 휠 — 키 ↑↓ 가 줄 끝을 넘을 때와 같다."""
+        key = getattr(self, "_side_filled", None)
+        sp = getattr(self, "_side", None)
+        if key is None or sp is None or not sp.isVisible() or key[0] != str(self._path):
+            return
+        self._side_cross(key, d)
+
+    def _side_cross(self, key, d: int) -> None:
+        """261205-28(§6.5 '키 ↑↓'): 패널 쪽의 다음·앞 쪽으로 — 그 쪽이 발표에 보이던 쪽이면 발표도 간다
+        (앞 쪽이면 상하 2분할 아래 반쪽, 좌우 2쪽의 같은 펼침이면 발표는 그대로). 패널 현재 줄은 새 쪽 첫·끝 줄. 파일 끝이면 머문다."""
+        nxt = self._visible_step(int(key[1]), 1 if d > 0 else -1)
+        if nxt is None:
+            return
+        nxt = int(nxt)
+        self._side_land = ((str(self._path), nxt), "first" if d > 0 else "last")
+        self._side_hold = None
+        shown = self._shown_pages()
+        if int(key[1]) in shown and nxt not in shown:
+            self._go(nxt)
+            if d < 0 and self._page_is_split() and self._split_half != 1:
+                self._split_half = 1
+                self._render()
+            if self._dual_mode:
+                self._side_browse = nxt
+        else:
+            self._side_browse = nxt           # 같은 펼침의 다른 쪽·패널만 다른 쪽을 보는 중
+        self._side_sync(force=True)
 
     def _side_browse_step(self, d: int) -> None:
         """패널 ‹ › — 패널만 앞·뒤 쪽(발표 화면은 그대로, 사용자 결정)."""
@@ -3578,6 +3642,7 @@ class PresentationWindow(QWidget):
                     return
         except Exception:
             pass
+        self._emit_view_left()                # 261205-31(§6.6): 닫기 — 이 파일 값을 기억
         # 260611-19: 타이머/소리 정리
         try:
             self._timer_ctl.off()

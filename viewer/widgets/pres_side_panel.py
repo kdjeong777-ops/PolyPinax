@@ -47,6 +47,7 @@ class PresSidePanel(QWidget):
     pageBrowse = pyqtSignal(int)             # ‹ › — 패널만 앞·뒤 쪽(발표 화면은 그대로)
     optionsChanged = pyqtSignal(object)      # {"kind", "font", "pin"} — 기억
     currentChanged = pyqtSignal()            # 261205-24: 현재 줄·보임이 바뀜 — 발표 화면 링크 밑줄을 다시 긋게
+    pageEdge = pyqtSignal(int)               # 261205-28: 글이 끝(+1)·처음(-1)까지 스크롤된 뒤 휠 — 다음·앞 쪽
 
     def __init__(self, owner, kind: str = "translate", font: int = SIDE_FONT_DEFAULT, pin: bool = False):
         super().__init__(owner)
@@ -120,6 +121,9 @@ class PresSidePanel(QWidget):
         self.tr_pane.lineClicked.connect(lambda i: self._activate(i))
         self.text_view = self._make_view()
         self.vocab_view = self._make_view()
+        self.tr_pane.view.viewport().installEventFilter(self)   # 261205-28: 번역 글 칸 휠도 끝에서 쪽 넘김
+        from viewer.wheel_step import FitPageWheel
+        self._edge_wheel = FitPageWheel(lambda d: self.pageEdge.emit(1 if d > 0 else -1))   # 한 칸 한 걸음(§3 휠과 같은 판정)
         self._stack = QStackedWidget()
         for w in (self.tr_pane, self.text_view, self.vocab_view):
             self._stack.addWidget(w)
@@ -310,6 +314,12 @@ class PresSidePanel(QWidget):
     def eventFilter(self, obj, ev):
         """글 칸을 누르고 뗀 클릭(끌어 고르기가 아닌 것)이면 그 줄로 가기 — 고르기·복사는 그대로."""
         tv, vv = getattr(self, "text_view", None), getattr(self, "vocab_view", None)   # 만드는 중에도 이벤트가 온다
+        if ev.type() == QEvent.Type.Wheel and tv is not None and vv is not None \
+                and getattr(self, "_edge_wheel", None) is not None:
+            view = {tv.viewport(): tv, vv.viewport(): vv, self.tr_pane.view.viewport(): self.tr_pane.view}.get(obj)
+            if view is not None and self._wheel_at_edge(view, ev):
+                self._edge_wheel.feed(ev)     # 261205-28: 끝까지 스크롤된 뒤 — 다음·앞 쪽(발표 SOT §6.5 '키 ↑↓')
+                return True
         if tv is not None and vv is not None and obj in (tv.viewport(), vv.viewport()):
             t = ev.type()
             if t == QEvent.Type.MouseButtonPress and ev.button() == Qt.MouseButton.LeftButton:
@@ -325,6 +335,14 @@ class PresSidePanel(QWidget):
                     if 0 <= i < n:
                         self._activate(i)
         return super().eventFilter(obj, ev)
+
+    @staticmethod
+    def _wheel_at_edge(view, ev) -> bool:
+        dy = ev.angleDelta().y() or ev.pixelDelta().y()
+        if not dy:
+            return False
+        sb = view.verticalScrollBar()
+        return sb.value() >= sb.maximum() if dy < 0 else sb.value() <= sb.minimum()
 
     def enterEvent(self, e):
         self._hide_timer.stop()

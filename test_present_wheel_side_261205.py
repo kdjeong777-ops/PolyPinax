@@ -8,7 +8,7 @@ S2. 켜면 오른쪽 끝에서 펼침, 기본 내용 '번역', '텍스트' 로 �
 S3. 핀 없으면 패널 밖으로 나가 잠시 뒤 접힘 · 핀이면 안 접히고 발표 화면이 패널 왼쪽 자리에(가리지 않음)
 S4. 마우스 구역의 줄 — 2단 쪽 오른쪽 단 줄 위면 그 줄, 왼쪽 단이면 그 줄 · 상하 2분할은 보이는 반쪽의 줄만
 S5. ‹ › 로 패널만 다음 쪽(발표 쪽 그대로) · 패널 줄을 누르면 발표 화면이 그 쪽으로 · 상하 2분할이면 그 줄이 보이는 반쪽으로
-S6. 현재 줄이 바뀌면 발표 화면 그림도 바뀜(261205-24 링크 밑줄 — 종전 '표시 없음' 을 바꿈, 자세히는 test_present_side_mark_261205) · 패널 위 휠은 넘기지 않음 · 패널은 NoFocus · 글 크기 단추
+S6. 현재 줄이 바뀌면 발표 화면 그림도 바뀜(261205-24 링크 밑줄 — 종전 '표시 없음' 을 바꿈, 자세히는 test_present_side_mark_261205) · 패널 위 휠은 글 스크롤·끝까지 스크롤된 뒤는 다음 쪽(261205-28) · 패널은 NoFocus · 글 크기 단추
 S7. 실제 공급 길 — PresentMixin._presentation_side_text(TextPageWorker·고침 얹기) / _presentation_side_vocab(단어장 행 → '단어 — 뜻')
 수정 전 코드: 발표 창에 wheelEvent·우측 패널이 없어 W·S 모두 실패.
 """
@@ -223,9 +223,15 @@ try:
     img_b = w.grab(area).toImage()
     chk(img_a != img_b, "S6 패널 현재 줄이 바뀌면 발표 화면에 링크 밑줄(261205-24)")
     pg0 = w._page
-    wheel(sp.text_view.viewport(), -120, at=QPoint(20, 20)); spin(0.2)
-    wheel(sp.text_view.viewport(), -120, at=QPoint(20, 20)); spin(0.2)
-    chk(w._page == pg0, "S6 패널 위 휠은 발표 쪽을 넘기지 않는다", str(w._page))
+    sb = sp.text_view.verticalScrollBar()
+    if sb.maximum() > 0:
+        sb.setValue(0); spin(0.05)
+        wheel(sp.text_view.viewport(), -120, at=QPoint(20, 20)); spin(0.2)
+        chk(w._page == pg0, "S6 패널 위 휠은 글을 스크롤(끝이 아니면 쪽 그대로)", str(w._page))
+    sb.setValue(sb.maximum()); spin(0.05)
+    wheel(sp.text_view.viewport(), -120, at=QPoint(20, 20)); spin(0.3)
+    chk(w._page == pg0 + 1, "S6 글이 끝까지 스크롤된 뒤 휠 아래는 다음 쪽(261205-28)", str((pg0, w._page)))
+    w._go(pg0); spin(0.3)                     # 아래 S5 를 위해 제자리로
     chk(sp.text_view.focusPolicy() == Qt.FocusPolicy.NoFocus and sp._b_pin.focusPolicy() == Qt.FocusPolicy.NoFocus,
         "S6 패널 글 칸·단추는 NoFocus(방향키는 발표 창)")
     f0 = sp.font_pt()

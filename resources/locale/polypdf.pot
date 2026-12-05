@@ -3971,6 +3971,28 @@ msgstr ""
 msgid "번역할 글이 없습니다."
 msgstr ""
 
+#: viewer/convert/untranslated.py
+msgid "_미번역 단어"
+msgstr ""
+
+#: viewer/convert/untranslated.py
+#, python-brace-format
+msgid "미번역 단어 {n}개 → {name}"
+msgstr ""
+
+#: viewer/convert/untranslated.py
+#, python-brace-format
+msgid "미번역 단어 {n}개 → 엑셀 {files}개"
+msgstr ""
+
+#: viewer/convert/untranslated.py
+msgid "영어단어"
+msgstr ""
+
+#: viewer/convert/untranslated.py
+msgid "한글단어"
+msgstr ""
+
 #: viewer/convert/writers.py
 msgid "Word 가 이 PDF 의 글을 그림으로만 바꿨습니다 — 'Word (줄잇기)' 나 'Word (원본 모양)' 을 쓰세요"
 msgstr ""

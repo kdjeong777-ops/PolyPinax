@@ -171,6 +171,8 @@ class ConvertMixin:
         bad = [(p, w) for p, s, w, _r in res["done"] if s == folder_batch.FAIL]
         msg = (tr('변환 {ok}개 · 건너뜀 {skip}개 · 실패 {bad}개').format(ok=c["ok"], skip=c["skip"], bad=c["fail"])
                + "".join("\n· %s — %s" % (Path(p).name, w) for p, w in bad[:folder_batch.SUMMARY_LIST]))
+        from viewer.convert import untranslated          # 형식 변환 SOT §2.6.1(261205-50): 미번역 단어 엑셀 한 줄
+        msg = untranslated.with_note(msg, [r for _p, s, _w, r in res["done"] if s == folder_batch.OK])
         if c["ok"]:
             self.status.showMessage(msg.split("\n")[0], 8000)
             if QMessageBox.question(self, tr("변환"), msg + "\n\n" + tr("폴더를 열까요?")) == QMessageBox.StandardButton.Yes:
@@ -293,6 +295,8 @@ class ConvertMixin:
         msg = (tr('변환했습니다: {name}').format(name=Path(ok[0][1]).name) if len(files) == 1
                else tr('변환 {ok}개 · 실패 {bad}개').format(ok=len(ok), bad=len(bad))
                + ("".join("\n· %s — %s" % (Path(s).name, w) for s, _o, w in bad[:10])))
+        from viewer.convert import untranslated          # 형식 변환 SOT §2.6.1(261205-50): 미번역 단어 엑셀 한 줄
+        msg = untranslated.with_note(msg, [o for _s, o, _w in ok])
         if ok and QMessageBox.question(self, tr("변환"), msg + "\n\n" + tr("폴더를 열까요?")) == QMessageBox.StandardButton.Yes:
             self._reveal_converted(ok[0][1])
         elif not ok:

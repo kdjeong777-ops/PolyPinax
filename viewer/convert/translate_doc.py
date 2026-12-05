@@ -220,4 +220,6 @@ def run(ps, pages, src, key: str, opts: dict | None, tick, out_dir=None) -> Path
         except OSError:
             pass
         raise
+    from viewer.convert import untranslated               # §2.6.1(261205-50): 남은 원문 낱말 → 옆에 엑셀
+    untranslated.after_translate(per_page, tr_pages, pair, dst)
     return dst

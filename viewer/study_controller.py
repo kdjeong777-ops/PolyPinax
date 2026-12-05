@@ -1588,9 +1588,11 @@ class StudyMixin:
         from PyQt6.QtWidgets import QFileDialog
         fn, _ = QFileDialog.getOpenFileName(
             self, "용어집 파일 선택", "",
-            "용어집 (*.pdf *.csv *.tsv *.txt *.jsonl *.gz);;모든 파일 (*.*)")
+            "용어집 (*.pdf *.csv *.tsv *.txt *.jsonl *.gz *.xlsx);;모든 파일 (*.*)")
         if not fn:
             return
+        if fn.lower().endswith(".xlsx"):                       # 261205-50(단어장 SOT §5.2): 미번역 단어 엑셀 → 사용자 사전
+            return self._import_user_xlsx(fn)
         if fn.lower().endswith((".jsonl", ".gz", ".json")):    # 261107-27(단어장 SOT §5.1): Wiktionary 는 그 길로
             from viewer.study import wiktionary_import as _wi
             if _wi.is_wiktextract(fn):
@@ -1634,6 +1636,41 @@ class StudyMixin:
             self._refresh_study_panel(self.main_view.current_page())
         except Exception as e:
             QMessageBox.warning(self, "용어집 가져오기", f"실패: {e}")
+
+    def _import_user_xlsx(self, fn: str):
+        """261205-50(단어장 SOT §5.2): 엑셀(영어단어·한글단어·한글뜻·영어뜻) → 사용자 사전 — 확인 한 번, 끝에 더함·바꿈·건너뜀."""
+        from viewer.study.glossary_import import XlsxHeadError, parse_user_xlsx
+        title = "용어집 가져오기"
+        try:
+            rows = parse_user_xlsx(fn)
+        except XlsxHeadError as e:
+            QMessageBox.warning(self, title, str(e))
+            return
+        except Exception as e:                                 # noqa: BLE001
+            QMessageBox.warning(self, title, f"실패: {e}")
+            return
+        n = sum(1 for r in rows if (r.get("term_en") or "").strip() and (r.get("term_ko") or "").strip())
+        if not n:
+            QMessageBox.information(self, title, f"{Path(fn).name} — 영어단어·한글단어가 다 있는 행이 없습니다.")
+            return
+        if QMessageBox.question(
+                self, title,
+                f"{Path(fn).name} — 두 단어가 다 있는 행 {n}개를 사용자 단어장에 넣을까요?\n"
+                "같은 단어가 있으면 엑셀 값으로 바꿉니다(빈 뜻 칸은 그대로).") != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            res = self._study_get_dict().import_user_rows(rows)
+        except Exception as e:                                 # noqa: BLE001
+            QMessageBox.warning(self, title, f"실패: {e}")
+            return
+        self._spot_terms_cache = None          # 용어 추가 → spotting 목록 무효화
+        msg = f"더함 {res['added']}개 · 바꿈 {res['replaced']}개 · 건너뜀 {res['skipped']}개"
+        QMessageBox.information(self, title, f"사용자 단어장 — {msg}")
+        self.status.showMessage(f"사용자 단어장 가져오기: {msg}", 4000)
+        try:
+            self._refresh_study_panel(self.main_view.current_page())
+        except Exception:
+            pass
 
     @korea_only                 # 한국 전용(다국어 SOT §7) — 처리기에(공용 도우미 `_import_wiktionary` 가 아니라)
     def _action_download_wiktionary(self, checked: bool = False):

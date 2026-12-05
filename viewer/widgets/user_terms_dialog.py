@@ -17,7 +17,7 @@ class UserTermsDialog(QDialog):
         """store = DictStore, edit_fn(entry: dict) -> 'saved'|'deleted'|None (편집 창을 띄우고 저장까지)."""
         super().__init__(parent)
         self.setWindowTitle("사용자 뜻 편집")
-        self.setMinimumSize(720, 480)
+        self.setMinimumSize(860, 480)
         self._store = store
         self._edit_fn = edit_fn
         self._rows = []
@@ -32,14 +32,16 @@ class UserTermsDialog(QDialog):
         self.ed_q.setClearButtonEnabled(True)
         top.addWidget(self.ed_q, 1)
         v.addLayout(top)
-        self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["한글 표제어", "영문 표제어", "한글 뜻", "영어 뜻"])
+        self.table = QTableWidget(0, 6)        # 261205-50(단어장 SOT §4.1): 추가일·수정일
+        self.table.setHorizontalHeaderLabels(["한글 표제어", "영문 표제어", "한글 뜻", "영어 뜻", "추가일", "수정일"])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         hh = self.table.horizontalHeader()
         hh.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         hh.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        hh.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        hh.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
         self.table.cellDoubleClicked.connect(lambda r, _c: self._edit())
         v.addWidget(self.table, 1)
         row = QHBoxLayout()
@@ -78,6 +80,8 @@ class UserTermsDialog(QDialog):
             for c, k in enumerate(("term_ko", "term_en", "def_ko", "def_en")):
                 t = str(e.get(k) or "").replace("\n", " ")
                 self.table.setItem(r, c, QTableWidgetItem(t[:120]))
+            for c, k in ((4, "created_at"), (5, "updated_at")):
+                self.table.setItem(r, c, QTableWidgetItem(str(e.get(k) or "")[:10]))
         self.info.setText(f"사용자 뜻 {len(self._rows)}개")
         self.btn_edit.setEnabled(bool(self._rows))
         self.btn_del.setEnabled(bool(self._rows))

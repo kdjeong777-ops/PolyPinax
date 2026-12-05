@@ -218,3 +218,42 @@ def import_glossary_file(store, path: str, *, source_id: str, name: str,
                      priority=60, version=version, is_termbase=is_termbase,
                      category=category)
     return store.replace_source_entries(source_id, rows)
+
+
+# --- 261205-50(단어장 SOT §5.2): 미번역 단어 엑셀 → 사용자 사전 --------------------------------
+# 머리 이름(띄어쓰기·대소문자 무시) → 칸. 한국어·영어 화면의 미번역 단어 엑셀(형식 변환 SOT §2.6.1)과 옛 CSV 이름.
+USER_XLSX_HEADS = {
+    "영어단어": "term_en", "englishword": "term_en", "termen": "term_en",
+    "한글단어": "term_ko", "koreanword": "term_ko", "termko": "term_ko",
+    "한글뜻": "def_ko", "koreanmeaning": "def_ko", "defko": "def_ko",
+    "영어뜻": "def_en", "englishmeaning": "def_en", "defen": "def_en",
+}
+
+
+class XlsxHeadError(ValueError):
+    """머리 줄에 영어단어·한글단어 칸이 없다."""
+
+
+def parse_user_xlsx(path: str) -> list[dict]:
+    """첫 시트의 첫 줄 = 머리 줄 → [{term_en, term_ko, def_ko, def_en}] (빈 줄은 뺀다, 두 단어 검사는 넣는 쪽이)."""
+    from openpyxl import load_workbook
+    wb = load_workbook(str(path), read_only=True, data_only=True)
+    try:
+        ws = wb.worksheets[0]
+        it = ws.iter_rows(values_only=True)
+        head = next(it, None) or ()
+        cols = {}
+        for i, h in enumerate(head):
+            k = USER_XLSX_HEADS.get(re.sub(r"[\s_]+", "", str(h or "")).lower())
+            if k and k not in cols:
+                cols[k] = i
+        if "term_en" not in cols or "term_ko" not in cols:
+            raise XlsxHeadError("머리 줄(영어단어·한글단어·한글뜻·영어뜻)을 찾지 못했습니다")
+        rows = []
+        for vals in it:
+            r = {k: ("" if i >= len(vals) or vals[i] is None else str(vals[i]).strip()) for k, i in cols.items()}
+            if any(r.values()):
+                rows.append(r)
+        return rows
+    finally:
+        wb.close()

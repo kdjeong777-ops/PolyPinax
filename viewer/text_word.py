@@ -271,6 +271,12 @@ def export_docx_views_job(pdf_path, pages, styles, *, paths: dict, direction: st
         for tmp, dst in tmps:
             os.replace(tmp, dst)
             made.append(dst)
+        if tr_pages is not None and "tr" in paths:         # 형식 변환 SOT §2.6.1(261205-50): 미번역 단어 엑셀
+            from viewer.convert import untranslated
+            from viewer.study import offline_mt as _mt
+            pair = direction if direction in ("en-ko", "ko-en") else (
+                _mt.detect_pair([str(r.get("text", "")) for _pg, rows in per_page for r in rows]) or "en-ko")
+            untranslated.after_translate(per_page, tr_pages, pair, paths["tr"])
         return True, "", made
     except Exception as e:                       # noqa: BLE001
         for tmp, _d in tmps:

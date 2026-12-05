@@ -178,6 +178,11 @@ class DictStore:
             CREATE INDEX IF NOT EXISTS u.ix_uentry_normko ON dict_entry(norm_ko);
             CREATE INDEX IF NOT EXISTS u.ix_uentry_normen ON dict_entry(norm_en);
             """)
+        # 261205-50(단어장 SOT §3.1): 사용자 표에만 추가일 — 옛 파일(백업 복원 포함)은 칸을 더하고 수정일로 채운다
+        try:
+            self.conn.execute("ALTER TABLE u.dict_entry ADD COLUMN created_at TEXT")
+        except sqlite3.OperationalError:
+            pass
         if not self.conn.execute("SELECT 1 FROM u.sqlite_sequence WHERE name='dict_entry'").fetchone():
             self.conn.execute("INSERT INTO u.sqlite_sequence(name, seq) VALUES('dict_entry', ?)", (USER_ID_BASE,))
         # 한 번만: dict.db 에 있던 사용자 항목을 옮긴다(번호는 새로 — 항목 번호를 밖에 적어 두는 곳은 없다)
@@ -193,6 +198,7 @@ class DictStore:
             #   (사이에 끊기면 다음에 다시 옮기되 위 겹침 검사가 막는다 — 사용자 뜻을 잃지 않는다)
             self.conn.commit()
             self.conn.execute("DELETE FROM main.dict_entry WHERE source_id=?", (USER_SOURCE_ID,))
+        self._fill_created()
         self.conn.executescript(f"""
             CREATE TEMP VIEW IF NOT EXISTS dict_entry AS
               SELECT {_ENTRY_COLS} FROM main.dict_entry UNION ALL SELECT {_ENTRY_COLS} FROM u.dict_entry;
@@ -208,9 +214,13 @@ class DictStore:
     def _t_id(entry_id) -> str:
         return "u.dict_entry" if int(entry_id) >= USER_ID_BASE else "main.dict_entry"
 
+    def _fill_created(self) -> None:
+        """빈 추가일 = 그 행의 수정일(261205-50) — 새로 넣은 행·옛 파일. 확정은 부른 쪽이."""
+        self.conn.execute("UPDATE u.dict_entry SET created_at=updated_at WHERE created_at IS NULL OR created_at=''")
+
     def user_entries(self, query: str = "") -> list[dict]:
-        """사용자 뜻만 — 편집 창 '사용자 뜻' 목록(261019-5). query 가 있으면 표제어 부분일치."""
-        sql = f"SELECT {_ENTRY_COLS} FROM u.dict_entry WHERE enabled=1"
+        """사용자 뜻만 — 편집 창 '사용자 뜻' 목록(261019-5). query 가 있으면 표제어 부분일치. 추가일 `created_at` 도(261205-50)."""
+        sql = f"SELECT {_ENTRY_COLS},created_at FROM u.dict_entry WHERE enabled=1"
         sql += " ORDER BY COALESCE(NULLIF(term_ko,''), term_en)"
         rows = [dict(r) for r in self.conn.execute(sql)]
         # 261117-30(검색창 SOT §4.2): 연산자 — 단위는 항목 하나, 낱말마다 표제어(한·영) `normalize_key` 부분일치
@@ -396,6 +406,8 @@ class DictStore:
             (source_id, term_ko, term_en, normalize_key(term_ko),
              normalize_key(term_en), def_ko, def_en, examples, reference,
              level, hanja, image, image_ref, _now()))
+        if source_id == USER_SOURCE_ID:
+            self._fill_created()                       # 261205-50: 추가일 = 지금
         self.conn.commit()
         return int(cur.lastrowid)
 
@@ -403,17 +415,71 @@ class DictStore:
         """사용자 사전(User)에 (영문 표제어 → 한글 대역) 교정 1건 저장(중복 시 갱신).
 
         번역 용어집의 오역을 고칠 때 사용 — User 가 최우선이라 이후 모든 번역에 반영된다.
-        같은 영문 표제어의 기존 User 항목은 비우고 새로 넣어 중복을 막는다."""
+        같은 영문 표제어의 기존 User 항목이 있으면 **그것을 고친다**(추가일을 잃지 않게 — 261205-50, 단어장 SOT §3.1),
+        같은 표제어의 나머지 겹친 항목은 지운다."""
         en = (term_en or "").strip()
         ko = (term_ko or "").strip()
         if not en or not ko:
             return 0
         nen = normalize_key(en)
-        self.conn.execute(
-            "DELETE FROM u.dict_entry WHERE source_id=? AND norm_en=?",
-            (USER_SOURCE_ID, nen))
-        self.conn.commit()
-        return self.add_entry(source_id=USER_SOURCE_ID, term_en=en, term_ko=ko, def_ko=def_ko)
+        ids = [int(r[0]) for r in self.conn.execute(
+            "SELECT entry_id FROM u.dict_entry WHERE source_id=? AND norm_en=? ORDER BY enabled DESC, entry_id",
+            (USER_SOURCE_ID, nen))]
+        if not ids:
+            return self.add_entry(source_id=USER_SOURCE_ID, term_en=en, term_ko=ko, def_ko=def_ko)
+        if len(ids) > 1:
+            self.conn.execute(f"DELETE FROM u.dict_entry WHERE entry_id IN ({','.join('?' * (len(ids) - 1))})", ids[1:])
+        fields = {"term_en": en, "term_ko": ko, "enabled": 1}
+        if def_ko:
+            fields["def_ko"] = def_ko
+        self.update_entry(ids[0], **fields)
+        return ids[0]
+
+    def import_user_rows(self, rows: Iterable[dict]) -> dict:
+        """엑셀 → 사용자 사전(261205-50, 단어장 SOT §5.2) — 한 트랜잭션. rows: term_en/term_ko/def_ko/def_en.
+        두 표제어가 다 있는 행만. 같은 단어(켜진 사용자 항목의 norm_en, 없으면 norm_ko)는 엑셀 값으로 — 빈 뜻 칸은 있던 값.
+        반환 {"added", "replaced", "skipped"}."""
+        out = {"added": 0, "replaced": 0, "skipped": 0}
+        now = _now()
+        try:
+            for r in rows:
+                en = str(r.get("term_en") or "").strip()
+                ko = str(r.get("term_ko") or "").strip()
+                dk = str(r.get("def_ko") or "").strip()
+                de = str(r.get("def_en") or "").strip()
+                nen, nko = normalize_key(en), normalize_key(ko)
+                if not nen or not nko:
+                    out["skipped"] += 1
+                    continue
+                old = None
+                for col, key in (("norm_en", nen), ("norm_ko", nko)):
+                    old = self.conn.execute(
+                        f"SELECT entry_id,term_en,term_ko,def_ko,def_en FROM u.dict_entry"
+                        f" WHERE source_id=? AND enabled=1 AND {col}=? ORDER BY entry_id LIMIT 1",
+                        (USER_SOURCE_ID, key)).fetchone()
+                    if old is not None:
+                        break
+                if old is None:
+                    self.conn.execute(
+                        "INSERT INTO u.dict_entry(source_id,term_ko,term_en,norm_ko,norm_en,def_ko,def_en,examples,"
+                        " reference,level,hanja,image,image_ref,enabled,updated_at,created_at)"
+                        " VALUES(?,?,?,?,?,?,?,'','','','','','',1,?,?)",
+                        (USER_SOURCE_ID, ko, en, nko, nen, dk, de, now, now))
+                    out["added"] += 1
+                    continue
+                new = (en, ko, dk or (old["def_ko"] or ""), de or (old["def_en"] or ""))
+                if new == (old["term_en"] or "", old["term_ko"] or "", old["def_ko"] or "", old["def_en"] or ""):
+                    out["skipped"] += 1
+                    continue
+                self.conn.execute(
+                    "UPDATE u.dict_entry SET term_en=?,term_ko=?,norm_en=?,norm_ko=?,def_ko=?,def_en=?,updated_at=?"
+                    " WHERE entry_id=?", (new[0], new[1], nen, nko, new[2], new[3], now, int(old["entry_id"])))
+                out["replaced"] += 1
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        return out
 
     def add_entries(self, source_id: str, rows: Iterable[dict]) -> int:
         """대량 적재(임포트용). rows: term_ko/term_en/def_ko/def_en/examples/reference/level/hanja/image."""
@@ -428,6 +494,8 @@ class DictStore:
             "(source_id,term_ko,term_en,norm_ko,norm_en,def_ko,def_en,examples,"
             " reference,level,hanja,image,image_ref,enabled,updated_at)"
             " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)", data)
+        if source_id == USER_SOURCE_ID:
+            self._fill_created()                       # 261205-50: 추가일 = 지금
         self.conn.commit()
         return len(data)
 

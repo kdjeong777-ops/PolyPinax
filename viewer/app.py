@@ -5484,6 +5484,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return
         ok, msg, made = out.get("r") or (False, res.get("err") or tr("알 수 없는 오류"), [])
         if ok:
+            from viewer.convert import untranslated          # 형식 변환 SOT §2.6.1(261205-50)
+            note = untranslated.note_for([paths.get("tr")])
             self.status.showMessage(tr('Word 저장: {name} ({n}쪽)').format(
                 name=" · ".join(Path(p).name for p in made), n=len(pages)), 8000)
         else:

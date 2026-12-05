@@ -132,8 +132,8 @@ try:
     en_pdf(src_en)
     dlg = ConvertDialog(None, files=[str(src_en)], page_count=1, ext_ai=(False, "까닭 글"))
     names = [dlg.lst_groups.item(i).text() for i in range(dlg.lst_groups.count())]
-    chk(names == ["문서", "이미지", "문서 번역"], "A 왼쪽 목록 셋째가 '문서 번역'", str(names))
-    dlg.lst_groups.setCurrentRow(2); app.processEvents()
+    chk(names == ["문서", "문서 번역", "이미지"], "A 왼쪽 목록 둘째가 '문서 번역'(261205-49 '문서' 아래로)", str(names))
+    dlg.lst_groups.setCurrentRow(1); app.processEvents()
     page = dlg.stack.currentWidget()
     radios = [b.text() for b in page.findChildren(QRadioButton) if b.objectName().startswith("fmt_")]
     chk(radios == ["Word (줄잇기)", "한글 HWPX (줄잇기)"], "A 오른쪽 형식은 줄잇기 둘뿐", str(radios))
@@ -146,7 +146,7 @@ try:
     chk(dlg.translate_options() == {"engine": "internal"}, "A 흐린 외부는 골라도 내부로", str(dlg.translate_options()))
     dlg.close()
     dlg = ConvertDialog(None, files=[str(src_en)], page_count=1, ext_ai=(True, ""))
-    dlg.lst_groups.setCurrentRow(2); app.processEvents()
+    dlg.lst_groups.setCurrentRow(1); app.processEvents()
     chk(dlg.rb_tr_external.isEnabled(), "A 연결되면 '외부 AI' 를 고를 수 있다")
     dlg.rb_tr_external.click(); dlg._tr_btn["tr_hwpx"].click(); app.processEvents()
     chk(dlg.format_key() == "tr_hwpx" and dlg.translate_options() == {"engine": "external"},
@@ -172,11 +172,29 @@ try:
     paras = [p.text for p in D.paragraphs if p.text]
     chk(paras and all(p.startswith("[KO] ") for p in paras), "C 글 줄은 모두 번역(영→한)", str(paras))
     chk(any("Table 1." in p for p in paras) and any("Figure 1." in p for p in paras), "C 캡션 줄은 글로 번역", str(paras))
-    chk(len(D.inline_shapes) == 2, "C 표·그림은 그림 2장으로", str(len(D.inline_shapes)))
+    # 261205-49(형식 변환 SOT §1.8): 표는 표가 처음 값(칸 글도 번역 — 처음 값 켬), 그림은 원문 그림. 종전 '표·그림은 그림 2장' 은 표 = 그림일 때
+    cells = [c.text for tb in D.tables for row in tb.rows for c in row.cells]
+    chk(len(D.inline_shapes) == 1 and len(D.tables) == 1, "C 표는 표·그림은 그림 1장(표 = 표 처음 값)",
+        str((len(D.inline_shapes), len(D.tables))))
+    chk("[KO] Sand equivalent" in cells and "[KO] Item" in cells, "C '표 안 글도 번역' 처음 값 켬 — 칸 글도 번역", str(cells))
     joined = " ".join(paras)
     chk("Sand equivalent" not in joined and "[표" not in joined and "[그림]" not in joined,
         "C 표 안 글·표지 글은 넣지 않는다(번역하지 않음)", joined[:200])
     chk(all(p == "en-ko" for p, _t in FakeEngine.calls), "C 방향은 문서 전체로 영→한", str({p for p, _t in FakeEngine.calls}))
+    mt.Engine = FakeEngine
+    try:
+        out_i = in_thread(lambda: convert.run(str(src_en), "tr_docx", None, translate={"engine": "internal"},
+                                              table={"mode": "image"}, out_dir=str(root / "c_img")))
+        out_k = in_thread(lambda: convert.run(str(src_en), "tr_docx", None, translate={"engine": "internal"},
+                                              table={"mode": "table", "translate": False}, out_dir=str(root / "c_keep")))
+    finally:
+        mt.Engine = real_engine
+    Di, Dk = Document(str(out_i)), Document(str(out_k))
+    chk(len(Di.inline_shapes) == 2 and not Di.tables, "C 표 = 그림이면 표·그림은 그림 2장(종전 261205-10)",
+        str((len(Di.inline_shapes), len(Di.tables))))
+    kc = [c.text for tb in Dk.tables for row in tb.rows for c in row.cells]
+    chk("Sand equivalent" in kc and not any(c.startswith("[KO]") for c in kc),
+        "C '표 안 글도 번역' 끄면 칸 글은 원문", str(kc))
 
     # ── D 한글 2쪽 → _eng.hwpx ──
     src_ko = root / "보고서.pdf"
@@ -278,7 +296,7 @@ try:
     ok2, _w = mw._convert_ext_ai()
     chk(ok2 == ta.available(), "G 키가 있으면(모듈이 있을 때) 고를 수 있다", str((ok2, ta.available())))
     dlg = ConvertDialog(mw, files=[str(src_en)], page_count=1, ext_ai=(True, ""))
-    dlg.lst_groups.setCurrentRow(2); dlg.rb_tr_external.click(); app.processEvents()
+    dlg.lst_groups.setCurrentRow(1); dlg.rb_tr_external.click(); app.processEvents()
     opts = mw._convert_translate_opts(dlg)
     chk(opts == {"engine": "external", "api": {"key": "sk-test", "auth": "api", "model": "claude-sonnet-4-6"}},
         "G 외부 엔진은 설정의 키·인증·모델을 담아 넘긴다", str({k: v for k, v in opts.items() if k != "api"}))

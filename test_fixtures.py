@@ -588,6 +588,133 @@ def scanned_form_pdf() -> str:
         _build_scanned_form_pdf(p)
     return str(p)
 
+CAPS_TOC = [[1, "1 Introduction", 1], [2, "1.1 Scope of the work", 1], [1, "2 Materials", 2], [1, "3 Results", 3]]
+
+
+def _build_captions_pdf(dst) -> None:
+    """형식 변환 SOT §1.7: 책갈피(깊이 1·2) + 표 위 제목·그림 아래 제목 + 장 번호(`Table 2.1`) + 겹친 번호(`Figure 3` 두 번) +
+    개체 곁이 아닌 제목 꼴 본문 줄(`Figure 1 shows …`). 영문만(글꼴 없는 기계에서도 같다)."""
+    import fitz
+    doc = fitz.open()
+    pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 200, 110), False)
+    pix.set_rect(pix.irect, (60, 140, 90))
+    png = pix.tobytes("png")
+
+    def table(pg, y0, label):
+        x = [80.0, 230.0, 380.0, 515.0]
+        y = [y0, y0 + 22, y0 + 44, y0 + 66]
+        for yy in y:
+            pg.draw_line(fitz.Point(x[0], yy), fitz.Point(x[-1], yy))
+        for xx in x:
+            pg.draw_line(fitz.Point(xx, y[0]), fitz.Point(xx, y[-1]))
+        for r in range(3):
+            for c in range(3):
+                pg.insert_text((x[c] + 6, y[r] + 15), "%s r%dc%d" % (label, r, c), fontsize=9)
+
+    def figure(pg, y0, cap):
+        pg.insert_image(fitz.Rect(197, y0, 397, y0 + 110), stream=png)
+        pg.insert_text((210, y0 + 128), cap, fontsize=9)
+
+    def body(pg, y, text):
+        pg.insert_text((72, y), text, fontsize=10)
+    p1 = doc.new_page(width=595, height=842)
+    p1.insert_text((72, 80), "1 Introduction", fontsize=16)
+    body(p1, 110, "This report describes the plant and the trial sections in short sentences.")
+    p1.insert_text((80, 150), "Table 1. Test results", fontsize=9)
+    table(p1, 160, "T1")
+    body(p1, 270, "The values in the table are averages of three specimens each.")
+    figure(p1, 300, "Figure 1. Overall structure")
+    p1.insert_text((72, 500), "1.1 Scope of the work", fontsize=13)
+    body(p1, 530, "Body text after the scope heading keeps going for a while here.")
+    body(p1, 640, "Figure 1 shows the layout of the plant from the north side.")
+    # 장 제목은 쪽마다 다른 높이에 — 같은 자리에 '숫자 = 쪽' 이면 텍스트 창이 머리말(쪽 번호)로 본다
+    p2 = doc.new_page(width=595, height=842)
+    body(p2, 80, "The first chapter ends with this closing remark on the second page.")
+    p2.insert_text((72, 130), "2 Materials", fontsize=16)
+    p2.insert_text((80, 170), "Table 2.1 Mix design", fontsize=9)
+    table(p2, 180, "T21")
+    body(p2, 290, "Second paragraph between the two tables of this chapter.")
+    p2.insert_text((80, 330), "Table 2.2 Gradation", fontsize=9)
+    table(p2, 340, "T22")
+    figure(p2, 460, "Figure 2.1 Sample photo")
+    p3 = doc.new_page(width=595, height=842)
+    body(p3, 80, "Some words about the materials before the results chapter starts.")
+    p3.insert_text((72, 200), "3 Results", fontsize=16)
+    figure(p3, 230, "Figure 3. Trend of strength")
+    body(p3, 410, "The trend repeats in the next figure with another sample set.")
+    figure(p3, 440, "Figure 3. Trend of stiffness")
+    doc.set_toc(CAPS_TOC)
+    doc.save(str(dst))
+    doc.close()
+
+
+def captions_pdf() -> str:
+    """책갈피·표/그림 제목(캡션)·장 번호가 든 3쪽 PDF 경로 — 변환의 캡션·제목 스타일(형식 변환 SOT §1.7)."""
+    d = _ensure_dir()
+    p = d / "sample_captions.pdf"
+    if not p.exists() or p.stat().st_size == 0:
+        _build_captions_pdf(p)
+    return str(p)
+
+
+PIC_JPEG_SIZE = (240, 160)      # pictures_pdf 사진의 픽셀 크기
+
+
+def picture_jpeg() -> bytes:
+    """`pictures_pdf()` 에 넣은 사진의 원본 JPEG 바이트(같은 값을 다시 만든다 — 결과와 바이트를 견준다)."""
+    import io
+    from PIL import Image
+    im = Image.new("RGB", PIC_JPEG_SIZE)
+    px = im.load()
+    for x in range(PIC_JPEG_SIZE[0]):
+        for y in range(PIC_JPEG_SIZE[1]):
+            px[x, y] = ((x * 3) % 256, (y * 5) % 256, ((x + y) * 2) % 256)
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=85)
+    return buf.getvalue()
+
+
+def _build_pictures_pdf(dst) -> None:
+    import fitz
+    doc = fitz.open()
+    pg = doc.new_page(width=595, height=842)
+    pg.insert_text((70, 70), "Pictures and tables report", fontsize=14)
+    pg.insert_text((70, 95), "This page has a photo, a drawn chart and a ruled table for conversion tests.", fontsize=10)
+    pg.insert_image(fitz.Rect(70, 110, 310, 270), stream=picture_jpeg())          # 제목 없는 사진(원본 JPEG)
+    pg.insert_text((70, 290), "The chart below is drawn with lines and has short labels.", fontsize=10)
+    # 선으로 그린 막대 그래프 — 축 둘·막대 다섯·눈금 글 몇 자(그림 한 장이어야 한다)
+    x0, y0, x1, y1 = 100.0, 310.0, 400.0, 470.0
+    pg.draw_line(fitz.Point(x0, y1), fitz.Point(x1, y1))
+    pg.draw_line(fitz.Point(x0, y0), fitz.Point(x0, y1))
+    for k, h in enumerate((60, 120, 90, 140, 40)):
+        bx = x0 + 20 + k * 55
+        pg.draw_rect(fitz.Rect(bx, y1 - h, bx + 30, y1), color=(0, 0, 0), fill=(0.3, 0.5, 0.8))
+        pg.insert_text((bx + 6, y1 + 12), "Q%d" % (k + 1), fontsize=8)
+    pg.insert_text((x0 - 16, y0 + 10), "Zk", fontsize=8)
+    pg.insert_text((70, 500), "Table 1. Measured values", fontsize=10)
+    xs = [70.0, 230.0, 380.0, 520.0]
+    ys = [510.0, 535.0, 560.0, 585.0]
+    for yy in ys:
+        pg.draw_line(fitz.Point(xs[0], yy), fitz.Point(xs[-1], yy))
+    for xx in xs:
+        pg.draw_line(fitz.Point(xx, ys[0]), fitz.Point(xx, ys[-1]))
+    for r, cells in enumerate([("Item", "Method", "Value"), ("Density", "KS F 2353", "2.35"), ("Voids", "KS F 2364", "4.1")]):
+        for c, tx in enumerate(cells):
+            pg.insert_text((xs[c] + 6, ys[r] + 17), tx, fontsize=10)
+    pg.insert_text((70, 620), "The values in the table were measured twice and averaged for the report.", fontsize=10)
+    doc.save(str(dst))
+    doc.close()
+
+
+def pictures_pdf() -> str:
+    """제목 없는 사진(원본 JPEG `picture_jpeg()`)·선 그림 막대 그래프·제목 붙은 줄 친 표가 든 1쪽 PDF — 변환의 그림·표 넣기(형식 변환 SOT §1.8)."""
+    d = _ensure_dir()
+    p = d / "sample_pictures.pdf"
+    if not p.exists() or p.stat().st_size == 0:
+        _build_pictures_pdf(p)
+    return str(p)
+
+
 def toc_entries():
     """`text_pdf()` 에 심은 TOC(레벨, 제목, 1-based 페이지) 사본."""
     return list(_TOC)

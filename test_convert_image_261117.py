@@ -47,11 +47,12 @@ try:
     dlg.show(); app.processEvents()
     lst = getattr(dlg, "lst_groups", None)
     items = [lst.item(i).text() for i in range(lst.count())] if lst is not None else []
-    chk(lst is not None and lst.isVisible() and items[:2] == ["문서", "이미지"], "A 왼쪽 분류 '문서'·'이미지'(셋째 '문서 번역' 은 261205-10)", str(items))
+    chk(lst is not None and lst.isVisible() and items == ["문서", "문서 번역", "이미지"],
+        "A 왼쪽 분류 '문서'·'문서 번역'·'이미지'(문서 번역 261205-10, 차례 261205-49)", str(items))
     chk("png" not in getattr(dlg, "_fmt_btn", {}) and dlg.format_key() == "docx_shape",
         "A 문서 쪽에는 이미지 밖 형식만, 처음은 Word (원본 모양)", str(list(getattr(dlg, "_fmt_btn", {}))))
     if lst is not None:
-        lst.setCurrentRow(1); app.processEvents()
+        lst.setCurrentRow(2); app.processEvents()
         img_ok = all(hasattr(dlg, a) for a in ("img_fmt", "img_q", "img_dpi"))
         chk(img_ok and dlg.format_key() == "png" and set(dlg.img_fmt) == {"jpg", "png", "webp"}
             and set(dlg.img_q) == {"high", "normal"} and set(dlg.img_dpi) == {96, 150, 300}

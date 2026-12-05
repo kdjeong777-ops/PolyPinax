@@ -298,10 +298,10 @@ class _Styles:
         return self.para(0, 0, wrap=True)
 
     def para(self, left_pt: float, prev_pt: float, wrap: bool = False, *, right_pt: float = 0.0, intent_pt: float = 0.0,
-             line_pct: int = LINE_PCT) -> str:
+             line_pct: int = LINE_PCT, align: str = "LEFT") -> str:
         """문단 서식 id. 이은 문단(편집 가능, 261113-3)은 `wrap`·오른쪽 여백·첫 줄 들여쓰기(음수 = 내어쓰기)·줄 간격(%)도."""
         key = (_u0(left_pt) // 50 * 50, _u0(prev_pt) // 10 * 10, bool(wrap),
-               _u0(right_pt) // 50 * 50, int(round(intent_pt * HWPUNIT_PER_PT)) // 50 * 50, int(line_pct))
+               _u0(right_pt) // 50 * 50, int(round(intent_pt * HWPUNIT_PER_PT)) // 50 * 50, int(line_pct), str(align))
         if key not in self._para:
             # 바탕을 복제해 직접 붙인다 — python-hwpx 의 `ensure_paragraph_format` 은 만들 때마다 있는 것 전부와
             # 구조를 비교해(같은 것 되쓰기) 줄이 많은 문서에서 O(n²)이다(실측 10쪽 4.3초). 같은 값은 위 사전이 되쓴다.
@@ -316,6 +316,10 @@ class _Styles:
                 for e in el.iter():
                     if e.tag.endswith("}breakSetting"):
                         e.set("lineWrap", "BREAK")
+            if key[6] != "LEFT":                     # 캡션 가운데(§1.7)
+                for e in el.iter():
+                    if e.tag.endswith("}align"):
+                        e.set("horizontal", key[6])
             # 번호는 그때마다 '지금 가장 큰 번호 + 1' — 사이에 python-hwpx 가 머리말·꼬리말 문단 서식을 더하면
             # 미리 잡아 둔 번호와 겹친다(261014-15 한글 대조: 본문 줄이 머리말 서식(오른쪽·160%)을 받았다)
             if len(self._parent) != self._seen:
@@ -565,6 +569,99 @@ def _col_def(doc, sec, para, spans, lines) -> None:
         doc.page.set_columns(n, paragraph=para, **kw)
 
 
+# ---- 캡션·제목 스타일 (형식 변환 SOT §1.7) ------------------------------------
+def style_id(doc, eng: str):
+    """머리 문서의 스타일 id — 영문 이름(`Outline 1`·`Caption`)으로 찾는다(한글 이름은 판마다 같지만 영문이 확실하다)."""
+    for h in doc.parts.headers:
+        for e in h.element.iter():
+            if e.tag.endswith("}style") and e.get("engName") == eng:
+                return e.get("id")
+    return None
+
+
+def heading_style(doc, level: int):
+    from viewer.convert.structure import HWPX_HEADING_MAX
+    return style_id(doc, "Outline %d" % min(int(level), HWPX_HEADING_MAX))
+
+
+def _mark_heading(st, text, p) -> None:
+    """책갈피 제목 줄이면 문단 스타일을 '개요 n'으로 — 스타일 id 만(문단·글자 모양은 원본 맞춤 그대로라 개요 번호가 붙지 않는다)."""
+    heads = getattr(st, "heads", None)
+    if not heads or p is None:
+        return
+    lv = heads.level(st.pg, text)
+    sid = heading_style(st.doc, lv) if lv else None
+    # 제목이 아니면 '바탕글'(0) — python-hwpx `add_paragraph` 는 앞 문단의 스타일을 물려받는다(제목 뒤 본문이 '개요'가 되었다)
+    (p.element if hasattr(p, "element") else p).set("styleIDRef", str(sid) if sid is not None else "0")
+
+
+def cap_num_type(owner, cap):
+    """한글 자동 번호 종류 — 개체 종류와 같을 때만(`TABLE`·`PICTURE`), 다르면 None(번호를 글로). 한글은 캡션 번호를 **개체 종류**로 센다 —
+    그림으로 넣은 표(§1.8)의 캡션에 `TABLE` 자동 번호를 두니 그림 차례(3)가 찍혔다(한글 2022 대조, 261205-49)."""
+    want = "TABLE" if cap["kind"] == "table" else "PICTURE"
+    own = "TABLE" if str(owner.tag).endswith("}tbl") else "PICTURE"
+    return want if want == own else None
+
+
+def caption_el(doc, owner, side: str, width_pt: float, gap_pt: float, cap: dict, value, note: str, restart: bool,
+               para_pr, char_pr, tail: str = ""):
+    """그림·표 개체(`owner` 요소)에 한글 캡션(`hp:caption`) — 문단 하나: 앞 글 · 자동 번호 · 덧붙임 + 뒤 글.
+    번호가 없으면(`value` None) 글 그대로. `restart` 면 개체를 든 런 바로 앞에 '새 번호로 시작'(`hp:newNum`) — 캡션 안에 두면
+    한글이 **다음** 캡션부터 적용했다(한글 2022 대조: `Table 2.1` 이 2.2 로). 개체 종류와 캡션 종류가 다르면(`cap_num_type` None) 번호를 글로.
+    넣은 `hp:caption` 요소."""
+    num_type = cap_num_type(owner, cap)
+
+    def el(parent, tag, **at):
+        e = parent.makeelement(_HP + tag, {k: str(v) for k, v in at.items()})
+        parent.append(e)
+        return e
+    capel = owner.makeelement(_HP + "caption", {"side": side, "fullSz": "0", "width": str(_u(width_pt)),
+                                                "gap": str(_u0(gap_pt)), "lastWidth": str(_u(width_pt))})
+    sub = el(capel, "subList", id="", textDirection="HORIZONTAL", lineWrap="BREAK", vertAlign="TOP",
+             linkListIDRef=0, linkListNextIDRef=0, textWidth=0, textHeight=0, hasTextRef=0, hasNumRef=0)
+    p = el(sub, "p", id="0", paraPrIDRef=para_pr, styleIDRef=style_id(doc, "Caption") or "0",
+           pageBreak=0, columnBreak=0, merged=0)
+
+    def text_run(t):
+        if t:
+            r = el(p, "run", charPrIDRef=char_pr)
+            el(r, "t").text = t
+    if value is None:
+        text_run(cap["before"] + cap["after"] + tail)
+    elif num_type is None:
+        text_run(cap["before"] + str(int(value)) + note + cap["after"] + tail)
+    else:
+        text_run(cap["before"])
+        holder = owner.getparent()                     # 개체를 든 런
+        if restart and holder is not None:
+            nr = holder.makeelement(_HP + "run", {"charPrIDRef": holder.get("charPrIDRef", "0")})
+            el(el(nr, "ctrl"), "newNum", num=int(value), numType=num_type)
+            holder.addprevious(nr)
+        r = el(p, "run", charPrIDRef=char_pr)
+        an = el(el(r, "ctrl"), "autoNum", num=int(value), numType=num_type)
+        el(an, "autoNumFormat", type="DIGIT", userChar="", prefixChar="", suffixChar="", supscript=0)
+        text_run(note + cap["after"] + tail)
+    at = None
+    for k, c in enumerate(owner):
+        if c.tag.endswith("}outMargin"):
+            at = k + 1
+    if at is None:
+        owner.append(capel)
+    else:
+        owner.insert(at, capel)
+    return capel
+
+
+def _caption_style(st, info, obj_rect):
+    """캡션 문단·글자 모양 — 글자 크기·굵기·바탕/돋움 = 원본 제목 줄, 가운데 맞춤이면 가운데(줄 가운데가 개체 가운데와 가까움)."""
+    b = info["lines"][0]
+    cx = (b["rect"][0] + b["rect"][2]) / 2.0
+    ox = (obj_rect[0] + obj_rect[2]) / 2.0
+    centered = abs(cx - ox) <= max(6.0, 0.05 * (obj_rect[2] - obj_rect[0])) and b["rect"][0] > obj_rect[0] + 3
+    return (st.para(0, 0, wrap=True, align="CENTER" if centered else "LEFT"),
+            st.run(float(b.get("size") or 10.0), 0, bool(b.get("bold")), bool(b.get("serif", True))))
+
+
 def _write_flow(doc, sec, st, lines, joins, eqs, cur, body_bottom, x_base, x_end, add) -> float:
     """한 흐름(쪽, 또는 다단 구역의 단 하나)의 줄을 문단으로 — 왼쪽 여백은 `x_base`(그 단 왼쪽 끝) 기준,
     위 간격은 `cur`(그 흐름에서 지금까지 쓴 높이)부터. 이은 문단(줄잇기)은 이 흐름 안의 줄만 잇는다. 쓴 뒤의 `cur` 를 돌려준다."""
@@ -595,9 +692,9 @@ def _write_flow(doc, sec, st, lines, joins, eqs, cur, body_bottom, x_base, x_end
             lpct = max(LINE_PCT, int(round(pitch / max(1.0, fsize) * 100)))
             spacing = int(max(SPACING_MIN, min(0, round(plan["shrink"] * 100))))
             # 왼쪽 여백 = 줄들의 가장 왼쪽. 들여쓰기(양수)면 첫 줄이 더 들어가고, 내어쓰기(음수)면 둘째 줄부터 |intent| 들어간다
-            add(jtext, st.para(max(0.0, jx0 - x_base), prev, wrap=True, right_pt=max(0.0, x_end - jx1 - 0.5),
-                               intent_pt=intent, line_pct=lpct),
-                st.run(fsize, spacing, bold, serif))
+            _mark_heading(st, jtext, add(jtext, st.para(max(0.0, jx0 - x_base), prev, wrap=True, right_pt=max(0.0, x_end - jx1 - 0.5),
+                                                         intent_pt=intent, line_pct=lpct),
+                                         st.run(fsize, spacing, bold, serif)))
             continue
         text, x0, width, size, bold, serif = layout.band_text(band)
         lh = size * LINE_PCT / 100.0
@@ -608,7 +705,8 @@ def _write_flow(doc, sec, st, lines, joins, eqs, cur, body_bottom, x_base, x_end
         prev = max(0.0, top - cur)
         cur = max(cur, top) + lh
         ptext, pwidth = _plain(text, width, eqs)          # 수식 표지·너비는 빼고 잰다(§1.4)
-        add(text, st.para(max(0.0, x0 - x_base), prev), st.run(size, _spacing(ptext, pwidth, size, serif), bold, serif))
+        _mark_heading(st, text, add(text, st.para(max(0.0, x0 - x_base), prev),
+                                    st.run(size, _spacing(ptext, pwidth, size, serif), bold, serif)))
     return cur
 
 
@@ -627,6 +725,24 @@ def write_hwpx_shape(ps, pages, dst: Path, tick, join: bool = False) -> None:
             pass
 
 
+def _put_cap(doc, st, owner, b, cap_of, cap_num, cap_cnt) -> float:
+    """개체 `b` 에 붙일 캡션이 있으면 넣고, 개체를 띄울 세로 자리를 돌려준다 — 위 캡션이면 제목 줄 자리(캡션 + 개체가 원본 제목 ~ 개체 아래끝)."""
+    info = cap_of.get(id(b))
+    y = b["rect"][1]
+    if not info:
+        return y
+    cap = info["cap"]
+    value, note = cap_num.take(cap)
+    nt = cap_num_type(owner, cap)
+    restart = value is not None and nt is not None and cap_cnt.restart(nt, value)
+    tail = "".join(" " + str(q.get("text", "")).strip() for q in info["lines"][1:])
+    pid, cid = _caption_style(st, info, b["rect"])
+    caption_el(doc, owner, info["side"], b["rect"][2] - b["rect"][0], info["gap"], cap, value, note, restart, pid, cid, tail)
+    if info["side"] == "TOP":
+        y = min(y, min(q["rect"][1] for q in info["lines"]))
+    return y
+
+
 def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
     from hwpx import HwpxDocument
     doc = HwpxDocument.new()
@@ -638,7 +754,12 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
     anchor_run = st.run(ANCHOR_PT, 0, False, True)
     bg_all, bg_cache = layout.backgrounds(ps, pages), {}      # 배경 그림(§1.6) — 쪽마다, 본문 그림에서는 빠진다
     no_border = None                                  # 머리 상자 표의 테두리 없음 id(§1.5) — 처음 쓸 때 만든다
+    from viewer.convert import structure
+    st.doc = doc
+    st.heads = structure.Headings(ps.doc, pages)      # 책갈피 제목 → '개요 n'(§1.7) — 책갈피가 없으면 주지 않는다
+    cap_num, cap_cnt = structure.Numberer(), structure.Counter()     # 캡션 자동 번호(§1.7) — 문서 전체로 센다
     for i, pg in enumerate(pages):
+        st.pg = int(pg)
         tick(i, len(pages), page_step(ps, pages, i))
         page = ps.doc.load_page(int(pg))
         w, h = page.rect.width, page.rect.height
@@ -656,6 +777,12 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
         heads = [e for e in edges if e["where"] == "head"]
         foots = [e for e in edges if e["where"] == "foot"]
         blocks = _edge_zone_lines(blocks, heads, foots, w, h)
+        # 캡션(§1.7) — 곁의 표·그림에 붙일 제목 줄은 본문에서 빼고 그 개체의 한글 캡션으로
+        objs = [b for b in blocks if b["kind"] in ("image", "table")]
+        caps = structure.caption_lines([b for b in blocks if b["kind"] == "line"], objs, kind_of=layout.obj_kind)   # 그림으로 넣은 표는 표(§1.8)
+        cap_of = {id(objs[k]): v for k, v in caps.items()}
+        gone = {id(q) for v in caps.values() for q in v["lines"]}
+        blocks = [b for b in blocks if id(b) not in gone]
         top = max(0.0, min((e["rect"][1] for e in heads), default=0.0) - 1)
         hlen = (max(e["rect"][3] for e in heads) - top + 1) if heads else 0.0
         bottom = max(0.0, h - max((e["rect"][3] for e in foots), default=h) - 1)
@@ -705,7 +832,7 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
                 bid = spill.add(doc, data, fmt)                  # 바이트는 문서 밖에(§1.6 '메모리', 261204-5)
                 obj = head.add_picture(bid, width=_u(bw), height=_u(bh), treat_as_char=False,
                                        text_wrap="IN_FRONT_OF_TEXT", char_pr_id_ref=anchor_run)
-                _float(obj.element, b["rect"][0], b["rect"][1])
+                _float(obj.element, b["rect"][0], _put_cap(doc, st, obj.element, b, cap_of, cap_num, cap_cnt))
             elif b["kind"] == "table":
                 rows = b["rows"]
                 x0, y0, x1, y1 = b["rect"]
@@ -730,7 +857,7 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
                     except Exception:
                         pass
                 _shape_cells(t, st.run(float(b.get("size") or layout.TABLE_PT_DEFAULT), 0, False, True), st.cell_para())
-                _float(t.element, x0, y0)
+                _float(t.element, x0, _put_cap(doc, st, t.element, b, cap_of, cap_num, cap_cnt))
         line_blocks = [b for b in blocks if b["kind"] == "line"]
         joins = layout.join_groups(ps, pg, line_blocks) if join else []
         for si, g in enumerate(regs):             # 머리 상자(§1.5) — 테두리 숨긴 1칸 표

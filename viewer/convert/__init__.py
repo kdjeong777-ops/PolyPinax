@@ -75,8 +75,22 @@ FORMATS = (
     Format("tr_docx", tr_noop("Word (줄잇기)"), ".docx", True, "translate"),
     Format("tr_hwpx", tr_noop("한글 HWPX (줄잇기)"), ".hwpx", True, "translate"),
 )
-GROUPS = (("doc", tr_noop("문서")), ("image", tr_noop("이미지")), ("translate", tr_noop("문서 번역")))    # 변환 창 왼쪽 분류 차례(§5)
+# 변환 창 왼쪽 분류 차례(§5) — 261205-49(사용자 지시 "'문서 번역' -> '문서' 아래로 이동"): 문서 → 문서 번역 → 이미지
+GROUPS = (("doc", tr_noop("문서")), ("translate", tr_noop("문서 번역")), ("image", tr_noop("이미지")))
 TRANSLATE_KEYS = ("tr_docx", "tr_hwpx")
+
+# 261205-49(§1.8, 사용자 결정 '공통 하나·마지막 값 기억'): 표를 표(처음 값)/그림으로 — 고를 수 있는 형식. Excel·텍스트·이미지는 없다(창에서 숨김),
+#   MS Word 모듈 적용은 Word 가 다시 흘려 만들어 고르지 못한다(창에서 흐리게)
+TABLE_KEYS = ("docx_shape", "docx_edit", "hwpx_shape", "hwpx_edit", "pptx_shape", "tr_docx", "tr_hwpx")
+TABLE_FIXED_KEYS = ("docx_word",)
+TABLE_MODES = (("table", tr_noop("표")), ("image", tr_noop("그림")))
+
+
+def table_opts(raw=None) -> dict:
+    """표 선택(§1.8) — {"mode": "table"|"image", "translate": bool}. 모르는 값은 처음 값(표·표 안 글도 번역 켬)."""
+    raw = raw if isinstance(raw, dict) else {}
+    mode = raw.get("mode")
+    return {"mode": mode if mode in dict(TABLE_MODES) else "table", "translate": bool(raw.get("translate", True))}
 
 
 # 진행 창 2줄의 단계 이름(§5, 261026-2) — 엔진 내부 이름(pdf2docx parse/make)·날 글(p.12)은 화면에 내지 않는다
@@ -217,11 +231,12 @@ PHOTO_KEYS = ("docx_shape", "docx_edit", "hwpx_shape", "hwpx_edit", "txt")   # �
 
 
 def run(src, key: str, pages=None, *, fixes=None, forced_pages=(), progress=None, photo_rot: int = 0, photo_crop=None,
-        image=None, out_dir=None, math_ocr: bool = False, translate=None) -> Path:
+        image=None, out_dir=None, math_ocr: bool = False, translate=None, table=None) -> Path:
     """한 파일을 변환해 결과 경로를 돌려준다. 배경 스레드에서 부른다. 사진이면 `photo_rot`(보기 회전)·`photo_crop`(보기 크롭)대로 구운 1쪽으로.
     이미지(`png` 키)는 `image`={"fmt","quality","dpi"}(§2.3.1, 없으면 처음 값). `out_dir` — 결과를 둘 폴더(없으면 원본 옆, 폴더 변환 §2.5 — 없으면 만든다).
     `math_ocr` — 그림 쪽에서 수식도 찾는다(§1.4 2단계, 단어학습 SOT §14.26 켜고 끄기 — 기본 끔, 261202-4). 글자층 수식은 늘 쓴다.
-    `translate` — '문서 번역'(§2.6) 키의 엔진 {"engine": "internal"|"external", "api": {...}, "remember": bool}."""
+    `translate` — '문서 번역'(§2.6) 키의 엔진 {"engine": "internal"|"external", "api": {...}, "remember": bool}.
+    `table` — 표를 표/그림으로·번역은 표 안 글도(§1.8 `table_opts`, 없으면 처음 값). `TABLE_KEYS` 밖 형식은 무시한다."""
     from viewer.convert import writers
     from viewer.convert.source import PageSource
     if not available(key):
@@ -235,9 +250,11 @@ def run(src, key: str, pages=None, *, fixes=None, forced_pages=(), progress=None
         os.makedirs(str(out_dir), exist_ok=True)
     with PageSource(src, fixes=fixes, forced_pages=forced_pages, photo_rot=photo_rot, photo_crop=photo_crop) as ps:
         pg = list(pages) if pages else list(range(ps.page_count))
+        topts = table_opts(table)
+        ps.table_mode = topts["mode"] if key in TABLE_KEYS else "table"     # 261205-49(§1.8) — 쓰기는 이 값만 본다
         if key in TRANSLATE_KEYS:                             # 261205-10(§2.6): 텍스트 창 글을 번역한 문서
             from viewer.convert import translate_doc
-            return translate_doc.run(ps, pg, src, key, translate, tick, out_dir)
+            return translate_doc.run(ps, pg, src, key, dict(translate or {}, table_text=topts["translate"]), tick, out_dir)
         if key in MATH_KEYS:
             ps.math_mode = MATH_KEYS[key]
             ps.use_math(pg, tick, mode=MATH_KEYS[key])      # 수식 → 표지 사본(§1.4). 없으면 그대로

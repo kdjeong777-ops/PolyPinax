@@ -137,7 +137,8 @@ class PageSource:
         self.conv_path = None       # 수식 표지 사본 파일 — `use_math`
         self.math = {}              # {표지 번호: math_eq.Eq}
         self.math_mode = None
-        self.eq_font = False        # 범위 쪽에 수식 글꼴이 있는가
+        self.table_mode = "table"   # 표를 "table"(진짜 표) / "image"(그림 한 장) — 형식 변환 SOT §1.8, `convert.run` 이 정한다
+        self.eq_font = False       # 범위 쪽에 수식 글꼴이 있는가
         self._conv_ocr = {}         # 변환 중에 읽은 쪽 {쪽: (낱말, dpi, 글)} — 저장하지 않는다(형식 변환 SOT §1.4 2단계)
         self._ocr_tok = {}          # 쪽마다 수식 낱말을 표지로 바꾼 결과(번호가 바뀌지 않게)
         self._cols = {}             # 쪽마다 텍스트 창이 판정한 구역(다단, 형식 변환 SOT §1.5) — `columns`

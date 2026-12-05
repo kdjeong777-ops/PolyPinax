@@ -12496,6 +12496,14 @@ msgstr ""
 msgid "{lbl} 내용 검색"
 msgstr ""
 
+#: viewer/convert/__init__.py viewer/widgets/convert_dialog.py
+msgid "표"
+msgstr ""
+
+#: viewer/widgets/convert_dialog.py
+msgid "표 안 글도 번역"
+msgstr ""
+
 #: viewer/widgets/convert_dialog.py
 msgid "폴더 안 PDF 를 한 번에 변환합니다 — 하위 폴더까지."
 msgstr ""

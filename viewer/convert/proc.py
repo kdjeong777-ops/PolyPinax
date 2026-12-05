@@ -67,18 +67,31 @@ def convert_docx(ps, pages, dst: Path, tick, mode: str = "shape") -> None:
     # 머리말·꼬리말(§1.1): 사본에서 그 글을 지우고 변환한 뒤 Word 머리글·바닥글 기능으로 다시 넣는다
     from viewer.convert import layout
     per_page = {}
+    flat = {}                                     # 261205-49(§1.8): 도표·(표 = 그림이면) 표 → 사본에서 그린 그림 한 장
     plan = {"mode": mode, "pages": {}}
     for k, pg in enumerate(pages):
         tick(0, 1, step_text("edges", k + 1, len(pages), int(pg) + 1, ps.page_count))
         per_page[int(pg)] = layout.page_edges(ps, pg)
+        got = []
+        try:
+            regions = layout.flat_regions(ps, pg)
+        except Exception:                          # 판정을 못 하면 종전대로(엔진 판정)
+            regions = []
+        for r, _kind in regions:
+            try:
+                got.append((r, layout.render_png(ps, pg, r)))
+            except Exception:
+                pass
+        if got:
+            flat[int(pg)] = got
         regs = layout.word_regions(ps, pg)          # 다단 구역(§1.5) — pdf2docx 가 제 판정 대신 쓴다(고침 10)
         if regs:
             plan.setdefault("regions", {})[int(pg)] = regs
         if mode == "edit":
             plan["pages"][int(pg)] = word_fit.page_plan(ps, pg)
     bgs = layout.backgrounds(ps, pages)            # 배경 그림(§1.6) — 사본에서 빼고 머리글에 '글 뒤로'
-    if any(per_page.values()) or bgs:
-        src = _without_edges(src, ps.path, per_page, base=_src(ps), bgs=bgs)
+    if any(per_page.values()) or bgs or flat:
+        src = _without_edges(src, ps.path, per_page, base=_src(ps), bgs=bgs, flat=flat)
     state = {"cancel": False, "err": None}
 
     def on_progress(done, total, label):
@@ -104,6 +117,9 @@ def convert_docx(ps, pages, dst: Path, tick, mode: str = "shape") -> None:
     from viewer.convert.docx_writer import no_hidden, put_math
     no_hidden(dst)                             # 글이 숨지 않게 — 줄 간격·표 행 '최소'(§1.3, 261116-30)
     put_math(dst, getattr(ps, "math", None))                     # 수식 표지 → Word 수식(§1.4)
+    from viewer.convert.docx_writer import put_structure
+    from viewer.convert.structure import Headings
+    put_structure(dst, pages, Headings(ps.doc, pages))          # 캡션·책갈피 제목 스타일(§1.7)
 
 
 def _child_step(done, total, label, doc_pages) -> str:
@@ -120,10 +136,12 @@ def _child_step(done, total, label, doc_pages) -> str:
     return step_text("pages", None, None, page, doc_pages)
 
 
-def _without_edges(src: str, orig: str, per_page: dict, base: str | None = None, bgs=None) -> str:
+def _without_edges(src: str, orig: str, per_page: dict, base: str | None = None, bgs=None, flat=None) -> str:
     """머리말·꼬리말 글을 지운 임시 사본(그림·선은 그대로). `src` 가 이미 임시 사본이면 그것을 고친다.
     `bgs`(배경 그림 §1.6 `{쪽: [..]}`)의 그림도 그 쪽에서 지운다 — 머리글 배경과 본문에 두 번 들어가지 않게.
-    `base`(수식 표지 사본, §1.4)는 PageSource 가 쥐고 지우는 것 — 그 폴더에 쓰지 않고 새 폴더에."""
+    `base`(수식 표지 사본, §1.4)는 PageSource 가 쥐고 지우는 것 — 그 폴더에 쓰지 않고 새 폴더에.
+    `flat`(§1.8 `{쪽: [(사각형, PNG)]}`) — 그 자리의 글·선·그림을 가리고 그린 그림 한 장을 놓는다(pdf2docx 가 도표를 조각내지 않게,
+    표 = 그림이면 표로 읽지 않게)."""
     import fitz
     if _is_original(src, orig) or (base and _is_original(src, base)):
         out = Path(tempfile.mkdtemp(prefix=TEMP_PREFIX)) / "noedge.pdf"
@@ -143,10 +161,28 @@ def _without_edges(src: str, orig: str, per_page: dict, base: str | None = None,
             page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE)
         for pg, items in (bgs or {}).items():
             _drop_images(doc, int(pg), {int(b["xref"]) for b in items if b.get("xref")})
+        for pg, items in (flat or {}).items():
+            _flatten(doc.load_page(int(pg)), items)
         doc.save(str(out))
     finally:
         doc.close()
     return str(out)
+
+
+FLAT_PAD = 1.0       # 그림으로 바꾸는 자리의 여유(pt) — 자리 끝에 걸친 표 테두리·선까지 가린다
+
+
+def _flatten(page, items) -> None:
+    """§1.8 — 자리마다 가림(글·덮인 선 지움, 그림은 겹친 픽셀만 지움) 뒤 그 자리에 그린 그림 한 장."""
+    import fitz
+    try:
+        for r, _png in items:
+            page.add_redact_annot(fitz.Rect(r) + (-FLAT_PAD, -FLAT_PAD, FLAT_PAD, FLAT_PAD))
+        page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_PIXELS, graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED)
+        for r, png in items:
+            page.insert_image(fitz.Rect(r), stream=png, keep_proportion=False, overlay=True)
+    except Exception:
+        pass
 
 
 def _drop_images(doc, pg: int, xrefs: set) -> None:

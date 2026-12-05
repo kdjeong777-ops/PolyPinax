@@ -310,3 +310,317 @@ def put_background(part, bgs, image) -> int:
         inline.getparent().replace(inline, anchor)
         n += 1
     return n
+
+
+# ---- 캡션·제목 스타일 (형식 변환 SOT §1.7) ------------------------------------
+_XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
+
+
+def _q(tag: str) -> str:
+    return "{%s}%s" % (_W, tag)
+
+
+def para_text(p) -> str:
+    return "".join(t.text or "" for t in p.iter(_q("t")))
+
+
+def _is_obj(el) -> bool:
+    """Word 문서의 표·그림 개체 — 표, 또는 그림(`w:drawing`·`w:pict`)이 든 문단."""
+    if el.tag == _q("tbl"):
+        return True
+    return el.tag == _q("p") and (next(el.iter(_q("drawing")), None) is not None or next(el.iter(_q("pict")), None) is not None)
+
+
+def _is_empty(el) -> bool:
+    return el.tag == _q("p") and not para_text(el).strip() and not _is_obj(el)
+
+
+def _has_sect(el) -> bool:
+    return el.tag == _q("p") and next(el.iter(_q("sectPr")), None) is not None
+
+
+def _neighbor(p, step: int):
+    """같은 부모에서 `step`(±1) 쪽으로 빈 문단을 `CAP_NEAR` 개까지 건너 처음 만나는 것이 개체면 그것."""
+    from viewer.convert.structure import CAP_NEAR
+    parent = p.getparent()
+    kids = list(parent)
+    i = kids.index(p) + step
+    skipped = 0
+    while 0 <= i < len(kids):
+        el = kids[i]
+        if _is_obj(el):
+            return el
+        if not _is_empty(el) or skipped >= CAP_NEAR or _has_sect(el):
+            return None
+        skipped += 1
+        i += step
+    return None
+
+
+def set_pstyle(p, style_id: str) -> None:
+    from lxml import etree
+    ppr = p.find(_q("pPr"))
+    if ppr is None:
+        ppr = etree.SubElement(p, _q("pPr"))
+        p.remove(ppr)
+        p.insert(0, ppr)
+    ps = ppr.find(_q("pStyle"))
+    if ps is None:
+        ps = etree.Element(_q("pStyle"))
+        ppr.insert(0, ps)
+    ps.set(_q("val"), style_id)
+
+
+def _keep_next(p) -> None:
+    from lxml import etree
+    ppr = p.find(_q("pPr"))
+    if ppr is None or ppr.find(_q("keepNext")) is not None:
+        return
+    st = ppr.find(_q("pStyle"))
+    el = etree.Element(_q("keepNext"))
+    if st is not None:
+        st.addnext(el)
+    else:
+        ppr.insert(0, el)
+
+
+def _split_runs(p, a: int, b: int):
+    """문단의 [a, b) 글 자리를 런 경계로 떼어 그 런들(차례)을 돌려준다. 런이 글 하나(`w:t`)가 아니면 None(필드 없이 스타일만)."""
+    import copy
+    runs = [r for r in p if r.tag == _q("r") and r.find(_q("t")) is not None]
+    pos = 0
+    mid = []
+    for r in runs:
+        ts = [c for c in r if c.tag not in (_q("rPr"),)]
+        txt = "".join(t.text or "" for t in r.iter(_q("t")))
+        s, e = pos, pos + len(txt)
+        pos = e
+        if e <= a or s >= b:
+            continue
+        if len(ts) != 1 or ts[0].tag != _q("t"):
+            return None
+        cut = [(s, max(a, s)), (max(a, s), min(b, e)), (min(b, e), e)]
+        pieces = []
+        for k, (x, y) in enumerate(cut):
+            if y <= x:
+                continue
+            c = copy.deepcopy(r)
+            t = c.find(_q("t"))
+            t.text = txt[x - s:y - s]
+            t.set(_XML_SPACE, "preserve")
+            pieces.append((k, c))
+        for _k, c in pieces:
+            r.addprevious(c)
+        p.remove(r)
+        mid += [c for k, c in pieces if k == 1]
+    return mid or None
+
+
+def _field_runs(proto, instr: str, result: str) -> list:
+    """`proto` 런 모양으로 필드 런 다섯(시작·명령·나눔·결과·끝)."""
+    import copy
+    from lxml import etree
+    out = []
+    for kind in ("begin", "instr", "separate", "result", "end"):
+        r = copy.deepcopy(proto)
+        for c in list(r):
+            if c.tag != _q("rPr"):
+                r.remove(c)
+        if kind == "instr":
+            t = etree.SubElement(r, _q("instrText"))
+            t.text = instr
+            t.set(_XML_SPACE, "preserve")
+        elif kind == "result":
+            t = etree.SubElement(r, _q("t"))
+            t.text = result
+        else:
+            etree.SubElement(r, _q("fldChar")).set(_q("fldCharType"), kind)
+        out.append(r)
+    return out
+
+
+def word_caption(p, cap, value, note: str, restart: bool) -> bool:
+    """문단 `p` 를 캡션으로 — 스타일 `Caption`, 마지막 번호 숫자 자리에 `SEQ <라벨>` 필드(`restart` 면 `\\r 번호`), 뒤에 `note`.
+    번호가 없거나 런을 뗄 수 없으면 스타일만. 필드를 넣었으면 True."""
+    import copy
+    set_pstyle(p, "Caption")
+    if value is None or not cap.get("num_at"):
+        return False
+    a, b = cap["num_at"]
+    mid = _split_runs(p, a, b)
+    if not mid:
+        return False
+    instr = " SEQ %s \\* ARABIC%s " % (cap["label"], (" \\r %d" % int(value)) if restart else "")
+    new = _field_runs(mid[0], instr, str(int(value)))
+    if note:
+        r = copy.deepcopy(mid[0])
+        r.find(_q("t")).text = note
+        r.find(_q("t")).set(_XML_SPACE, "preserve")
+        new.append(r)
+    for r in new:
+        mid[0].addprevious(r)
+    for r in mid:
+        p.remove(r)
+    return True
+
+
+def plain_structure_styles(doc, used) -> None:
+    """원본 모양·줄잇기(§1.7 '모양') — 쓴 `Heading n`·`Caption` 스타일 정의에서 글자·문단 서식을 비우고 개요 수준만 남긴다
+    (글꼴·크기·간격은 원본 맞춤 그대로 — 쪽 맞춤 §1.2)."""
+    from lxml import etree
+    root = doc.styles.element
+    for st in root.iter(_q("style")):
+        sid = st.get(_q("styleId"))
+        if sid not in used:
+            continue
+        for tag in ("rPr", "pPr"):
+            el = st.find(_q(tag))
+            if el is None:
+                continue
+            keep = [c for c in el if c.tag == _q("outlineLvl")] if tag == "pPr" else []
+            for c in list(el):
+                if c not in keep:
+                    el.remove(c)
+        if sid.startswith("Heading"):
+            ppr = st.find(_q("pPr"))
+            if ppr is None:
+                ppr = etree.SubElement(st, _q("pPr"))
+            if ppr.find(_q("outlineLvl")) is None:
+                etree.SubElement(ppr, _q("outlineLvl")).set(_q("val"), str(int(sid[7:]) - 1))
+
+
+def page_of_paragraphs(doc, pages):
+    """본문 위 단계 요소 → 쪽(원본 쪽 번호). pdf2docx 는 쪽마다 새 쪽 구역 + 단 나눔용 이어지는 구역(§1.5) — 새 쪽 구역의 차례 = 쪽 차례."""
+    from docx.enum.section import WD_SECTION
+    secs = list(doc.sections)
+    starts = [i == 0 or s.start_type not in (WD_SECTION.CONTINUOUS, WD_SECTION.NEW_COLUMN) for i, s in enumerate(secs)]
+    pages = [int(p) for p in pages]
+    out = []
+    si, k = 0, 0
+    for el in doc.element.body:
+        if el.tag == _q("sectPr"):
+            continue
+        out.append((el, pages[min(k, len(pages) - 1)] if pages else 0))
+        if _has_sect(el):
+            si += 1
+            if si < len(starts) and starts[si]:
+                k += 1
+    return out
+
+
+def _br_lines(p) -> list:
+    """문단의 줄(줄 바꿈 `w:br` 로 나뉜 글) — pdf2docx 는 가까운 줄들을 한 문단에 줄 바꿈으로 묶는다(제목 + 본문 첫 줄)."""
+    out = [""]
+    for r in p:
+        if r.tag != _q("r"):
+            continue
+        for c in r:
+            if c.tag == _q("br"):
+                out.append("")
+            elif c.tag == _q("t"):
+                out[-1] += c.text or ""
+    return out
+
+
+def _split_at_br(p) -> list:
+    """줄 바꿈마다 문단을 나눈다(문단 서식 복사, 뒤 문단 위 간격 0) — 책갈피 제목 줄만 제목 스타일을 받게(§1.7).
+    런 안에 줄 바꿈과 글이 섞였으면 나누지 않는다(문단 하나 그대로)."""
+    import copy
+    runs = [r for r in p if r.tag == _q("r")]
+    if any(r.find(_q("br")) is not None and len([c for c in r if c.tag != _q("rPr")]) > 1 for r in runs):
+        return [p]
+    ppr = p.find(_q("pPr"))
+    parts, cur = [p], p
+    for r in runs:
+        if r.find(_q("br")) is not None:
+            new = p.makeelement(_q("p"), {})
+            if ppr is not None:
+                np = copy.deepcopy(ppr)
+                for e in np.iter(_q("sectPr")):
+                    e.getparent().remove(e)
+                sp = np.find(_q("spacing"))
+                if sp is not None:
+                    sp.set(_q("before"), "0")
+                new.append(np)
+            cur.addnext(new)
+            p.remove(r)
+            cur = new
+            parts.append(new)
+            continue
+        if cur is not p:
+            p.remove(r)
+            cur.append(r)
+    sect = ppr.find(_q("sectPr")) if ppr is not None else None
+    if sect is not None and len(parts) > 1 and parts[-1].find(_q("pPr")) is not None:
+        ppr.remove(sect)                                  # 구역 끝은 마지막 조각에(쪽 구역이 어긋나지 않게)
+        parts[-1].find(_q("pPr")).append(sect)
+    return parts
+
+
+def put_structure(path, pages, headings, *, plain_styles: bool = True) -> dict:
+    """pdf2docx 가 만든 docx 에 캡션·제목 스타일(형식 변환 SOT §1.7). 반환 `{"heading": n, "caption": n, "field": n}`."""
+    from docx import Document
+    from viewer.convert import structure as S
+    doc = Document(str(path))
+    n = {"heading": 0, "caption": 0, "field": 0}
+    used = set()
+    placed = page_of_paragraphs(doc, pages)
+    paras = []                               # (문단, 쪽) — 표 칸 안 문단도 그 표의 쪽
+    for el, pg in placed:
+        if el.tag == _q("p"):
+            paras.append((el, pg))
+        else:
+            paras += [(p, pg) for p in el.iter(_q("p"))]
+    if headings:
+        for p, pg in paras:
+            segs = _br_lines(p)
+            lvs = [headings.level(pg, t) for t in segs]
+            if not any(lvs):
+                continue
+            parts = _split_at_br(p) if len(segs) > 1 else [p]
+            for q, lv in zip(parts, lvs):
+                if lv:
+                    sid = "Heading%d" % min(int(lv), S.WORD_HEADING_MAX)
+                    set_pstyle(q, sid)
+                    used.add(sid)
+                    n["heading"] += 1
+        paras = [(p, pg) for el, pg in page_of_paragraphs(doc, pages)
+                 for p in ([el] if el.tag == _q("p") else el.iter(_q("p")))]
+    caps = []
+    for p, _pg in paras:
+        if p.find(_q("pPr")) is not None and p.find(_q("pPr")).find(_q("pStyle")) is not None \
+                and str(p.find(_q("pPr")).find(_q("pStyle")).get(_q("val"))).startswith("Heading"):
+            continue
+        cap = S.parse_caption(para_text(p))
+        if cap is None:
+            continue
+        cands = [(side, el) for side, el in (("TOP", _neighbor(p, 1)), ("BOTTOM", _neighbor(p, -1))) if el is not None]
+        if not cands:
+            continue                                  # 붙일 표·그림이 없으면 본문 글(§1.7)
+        want = "TOP" if cap["kind"] == "table" else "BOTTOM"
+        cands.sort(key=lambda c: (0 if S._same_kind(cap["kind"], "table" if c[1].tag == _q("tbl") else "image") else 1,
+                                  0 if c[0] == want else 1))
+        side, obj = cands[0]
+        if not _has_sect(p) and not _has_sect(obj):
+            p.getparent().remove(p)
+            (obj.addprevious if side == "TOP" else obj.addnext)(p)
+        if side == "TOP":
+            _keep_next(p)
+        caps.append((p, cap))
+    order = {id(p): k for k, p in enumerate(doc.element.body.iter(_q("p")))}
+    caps.sort(key=lambda c: order.get(id(c[0]), 0))
+    num, cnt = S.Numberer(), S.Counter()
+    for p, cap in caps:
+        value, note = num.take(cap)
+        restart = value is not None and cnt.restart(cap["label"], value)
+        if word_caption(p, cap, value, note, restart):
+            n["field"] += 1
+        n["caption"] += 1
+    if caps:
+        used.add("Caption")
+    if not (n["heading"] or n["caption"]):
+        return n
+    if plain_styles:
+        plain_structure_styles(doc, used)
+    doc.save(str(path))
+    return n

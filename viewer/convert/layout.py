@@ -19,6 +19,8 @@ FIG_MAX_TEXT = 0.5      # 영역 안 글 면적이 이 비율 이상이면 글 �
 FIG_TEXT_LINES = 2      # 영역 너비의 FIG_LINE_FRAC 넘는 긴 글 줄이 이만큼 있으면 글 상자다(테두리 친 문단 — 261014-30 표본 시험)
 FIG_LINE_FRAC = 0.5
 FIG_MAX_CHARS = 150     # 영역 안 글 줄의 글자(빈칸 뺌)가 이만큼이면 글 영역(261202-2 — 단을 둘러싼 선 묶음)
+FIG_LABEL_CHARS = 12    # 선 그림 곁의 이름표(눈금·축 글)로 보는 줄의 글자 수 상한(빈칸 뺌) — 261205-49 §1.8 '도표는 한 장'
+FIG_LABEL_GAP = 12.0    # 선 그림 영역에서 이만큼(pt) 안의 이름표는 그림에 넣는다
 BG_MIN_AREA = 0.8       # 쪽의 이만큼을 덮는 그림은 바탕(스캔 쪽 그림·장식) — 넣지 않는다
 IMG_MIN_PT = 4          # 이보다 작은 그림은 장식
 
@@ -114,8 +116,88 @@ def _figures(page, tables, lines) -> list:
         #   본문이 그림 한 장이 되었다(그래프 이름표는 몇 글자뿐이다)
         if sum(len(str(ln.get("text", "")).replace(" ", "")) for ln in inside) >= FIG_MAX_CHARS:
             continue
-        out.append(r)
+        out.append(_with_labels(r, lines))
     return out
+
+
+def _with_labels(r, lines):
+    """선 그림 곁의 짧은 이름표(눈금·축 글 — 선 묶음 밖에 놓인다)까지 그림 영역을 넓힌다(§1.8 '도표는 한 장', 261205-49).
+    그림·표 제목 꼴(`caption_at`)은 글로 둔다(§1.7 캡션)."""
+    from viewer.text_regions import caption_at
+    r = tuple(r)
+    for _round in range(4):
+        grown = r
+        for ln in lines:
+            lr = ln.get("rect")
+            text = str(ln.get("text", ""))
+            if not lr or _inside(lr, grown) or len(text.replace(" ", "")) > FIG_LABEL_CHARS or caption_at(text):
+                continue
+            dx = max(grown[0] - lr[2], lr[0] - grown[2], 0.0)
+            dy = max(grown[1] - lr[3], lr[1] - grown[3], 0.0)
+            if dx <= FIG_LABEL_GAP and dy <= FIG_LABEL_GAP:
+                grown = (min(grown[0], lr[0]), min(grown[1], lr[1]), max(grown[2], lr[2]), max(grown[3], lr[3]))
+        if grown == r:
+            break
+        r = grown
+    return r
+
+
+def _no_col_seps(page, regs, figs) -> list:
+    """단 구분선으로 쓸 세로선만으로 된 선 그림은 그림이 아니다(§1.5)."""
+    if not regs:
+        return figs
+    seps = [r for g in regs if multi(g) and any(col_lines(page, g)) for r in col_line_rects(page, g)]
+    return [f for f in figs if not (seps and all(_inside(s, f) for s in seps) and (f[2] - f[0]) <= 2 * COL_LINE_PAD + 3)]
+
+
+def _table_picture(page, o):
+    """표 블록 → 그 자리를 그린 그림 블록(§1.8 '표 = 그림'). 못 그리면 None."""
+    try:
+        return {"kind": "image", "was": "table", "rect": o["rect"], "data": _render(page, o["rect"]), "fmt": "png"}
+    except Exception:
+        return None
+
+
+def obj_kind(b) -> str:
+    """캡션(§1.7)이 보는 개체 종류 — 그림으로 넣은 표는 표."""
+    return b.get("was") or b.get("kind")
+
+
+def _text_lines(ps, pg) -> list:
+    """선 그림 판정(`_figures`)에 쓰는 글 줄 — 자리·글만."""
+    return [{"rect": tuple(r["rect"]), "text": r.get("text", "")} for r in ps.lines(pg, tables="omit")
+            if r.get("rect") and r.get("kind", "text") == "text" and str(r.get("text", "")).strip()]
+
+
+def flat_regions(ps, pg) -> list:
+    """Word(pdf2docx) 사본에서 그림 한 장으로 바꿀 자리(§1.8) — 선 그림(도표) + 표 = 그림이면 표. [(사각형, 종류)]."""
+    page = ps.doc.load_page(int(pg))
+    tables = ps.tables(pg)
+    regs = cover(ps.columns(pg) if hasattr(ps, "columns") else [], page.rect.width, page.rect.height)
+    out = [(f, "figure") for f in _no_col_seps(page, regs, _figures(page, tables, _text_lines(ps, pg)))]
+    if getattr(ps, "table_mode", "table") == "image":
+        out += [(tuple(b), "table") for b, rows in tables if any(rows)]
+    return out
+
+
+def page_pictures(ps, pg) -> list:
+    """쪽의 그림 블록(§1.8) — 선 그림(그린 한 장) + 박힌 사진(원본 바이트가 되면 원본). 문서 번역이 쓴다."""
+    page = ps.doc.load_page(int(pg))
+    tables = ps.tables(pg)
+    regs = cover(ps.columns(pg) if hasattr(ps, "columns") else [], page.rect.width, page.rect.height)
+    figs = _no_col_seps(page, regs, _figures(page, tables, _text_lines(ps, pg)))
+    out = []
+    for f in figs:
+        try:
+            out.append({"kind": "image", "rect": f, "data": _render(page, f), "fmt": "png"})
+        except Exception:
+            pass
+    return out + _images(ps, page, figs)
+
+
+def render_png(ps, pg, r) -> bytes:
+    """그 쪽의 자리를 `FIGURE_DPI` 로 그린 PNG."""
+    return _render(ps.doc.load_page(int(pg)), r)
 
 
 def _render(page, r) -> bytes:
@@ -354,10 +436,7 @@ def page_blocks(ps, pg, *, join: bool, edges=None, regions=None) -> list:
             bold, serif = _style_of(rects, spans, default_serif)
             lines.append({"kind": "line", "rect": prect, "rects": rects, "text": ptext, "style": r.get("style", "body"),
                           "size": max(4.0, size), "bold": bold, "serif": serif})
-    figs = _figures(page, tables, lines)
-    if regs:     # 단 구분선으로 쓸 세로선만으로 된 선 그림은 넣지 않는다(§1.5)
-        seps = [r for g in regs if multi(g) and any(col_lines(page, g)) for r in col_line_rects(page, g)]
-        figs = [f for f in figs if not (seps and all(_inside(s, f) for s in seps) and (f[2] - f[0]) <= 2 * COL_LINE_PAD + 3)]
+    figs = _no_col_seps(page, regs, _figures(page, tables, lines))
     if figs:
         lines = [ln for ln in lines if not (ln["rect"] and any(_inside(ln["rect"], f) for f in figs))]
     objs = [{"kind": "table", "rect": tuple(b), "rows": [list(x) for x in rows_ if x], "size": _size_in(page, tuple(b)),
@@ -365,6 +444,9 @@ def page_blocks(ps, pg, *, join: bool, edges=None, regions=None) -> list:
              "heights": _row_heights(page, tuple(b), len([x for x in rows_ if x]))}
             for b, rows_ in tables]
     objs = [o for o in objs if o["rows"]]
+    if getattr(ps, "table_mode", "table") == "image":      # 261205-49(§1.8): 표 = 그림 한 장, 캡션 번호 종류는 표(`was`)
+        objs = [_table_picture(page, o) for o in objs]
+        objs = [o for o in objs if o is not None]
     for f in figs:
         try:
             objs.append({"kind": "image", "rect": f, "data": _render(page, f), "fmt": "png"})

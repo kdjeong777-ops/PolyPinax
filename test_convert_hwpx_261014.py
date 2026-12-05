@@ -132,7 +132,9 @@ try:
         chk(len(xs_b) == 2 and re.findall(r'<hp:pagePr[^>]*width="(\d+)"', x) == ["59500", "84200"],
             "B 쪽마다 구역·원본 쪽 크기(모양 그대로 기반)", str(len(xs_b)))
         chk(x.count("<hp:pic") == 2, "B 그림 둘(바탕 그림은 뺌)", str(x.count("<hp:pic")))
-        chk("Figure 1. Vector chart caption" in x and "axislabel" not in x, "B 그림 제목은 글, 선 그림 안 글은 그림 안에")
+        # 261205-48(§1.7): 그림 제목 줄은 그 그림의 한글 캡션(글 + 자동 번호) — 글로 남아 고칠 수 있다
+        chk(re.search(r"<hp:caption [^>]*>.*?Figure .*?<hp:autoNum [^>]*numType=\"PICTURE\".*?\. Vector chart caption.*?</hp:caption>", x, re.S)
+            and "axislabel" not in x, "B 그림 제목은 그림 캡션(글), 선 그림 안 글은 그림 안에")
         from hwpx import HwpxDocument
         try:
             HwpxDocument.open(str(out_b)); reopened = True
@@ -176,8 +178,9 @@ try:
         m = re.search(r'<hp:case[^>]*>.*?<hc:%s value="(-?\d+)"' % name, pp, re.S)
         return int(m.group(1)) if m else None
 
+    # 261205-48(§1.7): 그림 제목 줄은 본문 문단이 아니라 그 그림의 캡션 — 아래 '그림 제목' 줄에서 본다
     lines = ["Mixture Design Title", "Body text before the table.", "Indented second line.",
-             "Body text after the table.", "Figure 1. Vector chart caption", "Landscape page text"]
+             "Body text after the table.", "Landscape page text"]
     ps_ = {t: para_of(t) for t in lines}
     chk(all(ps_[t] and len(re.findall(r"<hp:t>", ps_[t])) == 1 for t in lines), "C 원본 줄마다 문단 하나(글로 — 고칠 수 있다)",
         str([t for t in lines if not ps_[t]]))
@@ -208,8 +211,9 @@ try:
     tbl = re.search(r'<hp:tbl [^>]*>.*?<hp:pos [^>]*>', full, re.S)
     chk(tbl and 'vertOffset="16000"' in tbl.group(0) and 'horzOffset="7200"' in tbl.group(0)
         and "R2C2" in full, "C 표는 원본 자리(72, 160 pt)에 진짜 표로")
-    chk("Figure 1. Vector chart caption" in full and "axislabel" not in full and "[표" not in full,
-        "C 그림 제목은 글, 선 그림 안 글은 그림 안에, 표 자리 표시는 없다")
+    chk(re.search(r"<hp:caption [^>]*>.*?\. Vector chart caption.*?</hp:caption>", full, re.S)
+        and "axislabel" not in full and "[표" not in full,
+        "C 그림 제목은 그림 캡션(글), 선 그림 안 글은 그림 안에, 표 자리 표시는 없다")
     from hwpx import HwpxDocument
     try:
         HwpxDocument.open(str(out_c)); reopened = True

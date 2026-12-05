@@ -221,6 +221,11 @@ class ImagesExtractor:
                     total_rotation = (rotation or 0) - image_rotation
                     if total_rotation:
                         raw_dict["image"] = self._rotate_image(pix, total_rotation)
+                    else:
+                        # PolyPDF 고침 12(형식 변환 SOT §1.8, 261205-49): 원본 그림 그대로 — 홀로 놓인 jpg·png(마스크·CMYK 없음)는 원본 바이트
+                        orig = self._original_bytes(doc, item)
+                        if orig is not None:
+                            raw_dict["image"] = orig
 
             images.append(raw_dict)
 
@@ -410,6 +415,22 @@ class ImagesExtractor:
                 source[xref] = src  # save original stream
 
         return source
+
+    @staticmethod
+    def _original_bytes(doc: fitz.Document, item: list):
+        """PolyPDF 고침 12 — 원본 그림 바이트(jpg·png, 마스크·CMYK 없음, 회색·RGB) 또는 None."""
+        try:
+            if item[1] or "CMYK" in str(item[5]).upper():
+                return None
+            img = doc.extract_image(item[0])
+        except Exception:
+            return None
+        ext = str((img or {}).get("ext", "")).lower()
+        if not img or not img.get("image") or ext not in ("png", "jpeg", "jpg") or img.get("smask"):
+            return None
+        if int(img.get("colorspace", 3) or 3) not in (1, 3):
+            return None
+        return img["image"]
 
     @staticmethod
     def _recover_pixmap(doc: fitz.Document, item: list):

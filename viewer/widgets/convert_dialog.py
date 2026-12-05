@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """변환 창 — 분류·형식·범위를 고른다 (형식 변환 SOT §2·§5, 261014-11 · 261117-5).
 
-왼쪽 분류 목록 '문서'·'이미지'·'문서 번역'(`convert.GROUPS`, 보이는 분류가 하나면 숨김), 오른쪽 세부:
+왼쪽 분류 목록 '문서'·'문서 번역'·'이미지'(`convert.GROUPS`, 보이는 분류가 하나면 숨김), 오른쪽 세부:
 문서 = 다 만든 문서 형식(`convert.ready_formats`), 이미지 = 형식(JPG·PNG·WebP)·화질·크기(§2.3.1, 고른 값은 `prefs` 에 기억),
 문서 번역 = 줄잇기 형식 둘 + 엔진(내부 번역 처음 값 · 외부 AI — `ext_ai` 가 준비 안 됨이면 흐림, §2.6 261205-10).
-범위는 두 분류 공통 — 문서 전체 / 쪽 범위(`3-12`·`1,4,7-9`) / 고른 쪽(썸네일에서 왔을 때). 여러 파일(책갈피창 일괄)이면 문서 전체만.
+'문서'·'문서 번역' 공통 `표: ○표 ○그림` 한 줄 + 번역의 [표 안 글도 번역](§1.8 261205-49, 고른 값은 `table_prefs` 에 기억).
+범위는 세 분류 공통 — 문서 전체 / 쪽 범위(`3-12`·`1,4,7-9`) / 고른 쪽(썸네일에서 왔을 때). 여러 파일(책갈피창 일괄)이면 문서 전체만.
 폴더 모드(261202-6, §2.5) — 대상 줄 [폴더 고르기] 또는 `folder=` 로 열면 '폴더' 묶음(하위 폴더·건너뛰기·저장 위치)이 보이고 범위는 문서 전체만.
 모양은 디자인 SOT §2.24.
 """
@@ -21,7 +22,8 @@ from viewer import convert
 class ConvertDialog(QDialog):
     def __init__(self, parent=None, *, files=(), page_count: int = 0, preset: str | None = None,
                  picked_pages=None, keys=None, prefs: dict | None = None, folder=None,
-                 folder_prefs: dict | None = None, math: bool | None = None, ext_ai: tuple | None = None):
+                 folder_prefs: dict | None = None, math: bool | None = None, ext_ai: tuple | None = None,
+                 table_prefs: dict | None = None):
         super().__init__(parent)
         self.setWindowTitle(tr("변환"))
         self.setMinimumWidth(420)
@@ -29,6 +31,7 @@ class ConvertDialog(QDialog):
         self._picked = list(picked_pages or [])
         self._prefs = prefs
         self._fprefs = folder_prefs
+        self._tprefs = table_prefs
         self._folder = None
         files = list(files)
         self._files = files
@@ -178,6 +181,11 @@ class ConvertDialog(QDialog):
         self.lbl_tr_dir.setObjectName("tr_direction_note")
         self.lbl_tr_dir.setWordWrap(True)
         el.addWidget(self.lbl_tr_dir)
+        topts = convert.table_opts(table_prefs)
+        self.chk_tr_table = QCheckBox(tr("표 안 글도 번역"))            # 261205-49(§1.8) — 처음 값 켬, 표 = 그림이면 흐리게
+        self.chk_tr_table.setObjectName("tr_table_text")
+        self.chk_tr_table.setChecked(topts["translate"])
+        el.addWidget(self.chk_tr_table)
         tl.addWidget(g_eng)
         tl.addStretch(1)
         if "translate" in self._groups:
@@ -193,6 +201,27 @@ class ConvertDialog(QDialog):
         start = "image" if (preset is not None and preset == self._image_key) else (self._groups[0] if self._groups else None)
         if preset in convert.TRANSLATE_KEYS and "translate" in self._groups:
             start = "translate"
+        # ── 표: ○표 ○그림(§1.8, 261205-49 사용자 결정 '공통 하나·마지막 값 기억') — 문서·문서 번역 공통, 뜻 없는 형식이면 숨김 ──
+        self.row_table = QWidget()
+        self.row_table.setObjectName("convert_table_row")
+        hl_t = QHBoxLayout(self.row_table)
+        hl_t.setContentsMargins(0, 0, 0, 0)
+        self.lbl_table = QLabel(tr("표"))
+        hl_t.addWidget(self.lbl_table)
+        self._tbl_grp = QButtonGroup(self.row_table)
+        self.rb_table = {}
+        for k, n in convert.TABLE_MODES:
+            rb = QRadioButton(tr(n))
+            rb.setObjectName("table_mode_" + k)
+            self._tbl_grp.addButton(rb)
+            hl_t.addWidget(rb)
+            self.rb_table[k] = rb
+            rb.setChecked(k == topts["mode"])
+            rb.toggled.connect(self._sync_table)
+        hl_t.addStretch(1)
+        lay.addWidget(self.row_table)
+        for b in list(self._fmt_btn.values()) + list(self._tr_btn.values()):
+            b.toggled.connect(self._sync_table)
         self.lst_groups.currentRowChanged.connect(self._on_group)
         if start in self._groups:
             self.lst_groups.setCurrentRow(self._groups.index(start))
@@ -303,6 +332,22 @@ class ConvertDialog(QDialog):
     def _on_group(self, row: int):
         if 0 <= row < len(self._groups):
             self.stack.setCurrentIndex(self._page[self._groups[row]])
+        self._sync_table()
+
+    def _sync_table(self, *_a):
+        """표 줄(§1.8) — 고른 형식이 표를 고를 수 있으면 보이고, MS Word 모듈 적용이면 흐리게, 그 밖(Excel·텍스트·이미지)은 숨김.
+        번역의 '표 안 글도 번역' 은 표 = 그림이면 흐리게."""
+        if not hasattr(self, "row_table"):
+            return
+        key = self.format_key()
+        self.row_table.setVisible(key in convert.TABLE_KEYS or key in convert.TABLE_FIXED_KEYS)
+        self.row_table.setEnabled(key in convert.TABLE_KEYS)
+        self.chk_tr_table.setEnabled(self.table_options()["mode"] == "table")
+
+    def table_options(self) -> dict:
+        """표 선택(§1.8) — {"mode": "table"|"image", "translate": bool}."""
+        mode = next((k for k, rb in self.rb_table.items() if rb.isChecked()), None)
+        return convert.table_opts({"mode": mode, "translate": self.chk_tr_table.isChecked()})
 
     def _sync_quality(self, *_a):
         """PNG 는 손실이 없어 화질 줄을 흐리게(§2.3.1)."""
@@ -361,6 +406,9 @@ class ConvertDialog(QDialog):
             self._fprefs.update({"sub": self.chk_sub.isChecked(), "skip": self.chk_skip.isChecked(),
                                  "dest": "dir" if self.rb_dest_dir.isChecked() else "src",
                                  "dest_dir": self.ed_dest.text().strip()})
+        if isinstance(self._tprefs, dict) and self.format_key() in convert.TABLE_KEYS:   # settings.json `convert_table`(§1.8)
+            self._tprefs.clear()
+            self._tprefs.update(self.table_options())
         if self.group() == "image" and self._prefs is not None:
             self._prefs.clear()
             self._prefs.update(self.image_options())       # 다음 창의 처음 값(settings.json `convert_image`)

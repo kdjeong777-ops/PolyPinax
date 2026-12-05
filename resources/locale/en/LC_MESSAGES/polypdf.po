@@ -2153,7 +2153,7 @@ msgstr "{n} bookmarks added — save (💾) in the bookmarks panel edit mode (�
 
 #: viewer/app.py viewer/widgets/bizcard_add_dialog.py
 #: viewer/widgets/convert_dialog.py viewer/widgets/ocr_options_dialog.py
-#: viewer/widgets/sign_dialogs.py
+#: viewer/widgets/sign_dialogs.py viewer/widgets/text_panel.py
 msgid "쪽 범위"
 msgstr "Page Range"
 
@@ -13787,8 +13787,8 @@ msgid "빨강"
 msgstr "Red"
 
 #: viewer/widgets/image_tune_dialog.py
-msgid "고른 색…"
-msgstr "Custom Color…"
+msgid "고른 색"
+msgstr "Custom Color"
 
 #: viewer/widgets/image_tune_dialog.py
 msgid "밝기"
@@ -18353,10 +18353,6 @@ msgid "먼저 [하이라이트] 로 글을 칠하세요."
 msgstr "Highlight text with [Highlight] first."
 
 #: viewer/widgets/text_panel.py
-msgid "쪽 범위…"
-msgstr "Page range…"
-
-#: viewer/widgets/text_panel.py
 #, python-brace-format
 msgid "{n}줄을 '{v}' 으로 바꿨습니다."
 msgstr "Changed {n} lines to '{v}'."
@@ -21782,4 +21778,7 @@ msgstr "Getting Started"
 
 #~ msgid "붙은 태그 — 보이는 파일 {n}개"
 #~ msgstr "Tags on files — {n} shown"
+
+#~ msgid "쪽 범위…"
+#~ msgstr "Page range…"
 

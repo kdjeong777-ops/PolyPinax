@@ -291,7 +291,7 @@ class ImageTuneDialog(QDialog):
         f.addRow(tr("흑백"), self.cmb_gray)
 
         self.cmb_ink = QComboBox()
-        for k, t in (("", tr("그대로")), ("black", tr("검정")), ("blue", tr("파랑")), ("red", tr("빨강")), ("pick", tr("고른 색…"))):
+        for k, t in (("", tr("그대로")), ("black", tr("검정")), ("blue", tr("파랑")), ("red", tr("빨강")), ("pick", tr("고른 색"))):   # 261205-43: 콤보 항목 끝 '…' 금지(디자인 SOT §2.7)
             self.cmb_ink.addItem(t, k)
         self._ink_hex = None
         f.addRow(tr("글씨·선 색"), self.cmb_ink)

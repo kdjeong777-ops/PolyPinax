@@ -34,7 +34,13 @@ PERSONAL_PREF_KEYS = {"recording_dir", "recording_mic", "recording_system",
                       "dict_file_off", "dict_styles",
                       # 261104-2(사진 보기 SOT 4.7·4.15): 사진 모드 묶음 — 사진 즐겨찾기·최근(이 PC 의 경로)이 들어 있다.
                       #   배포용 기본값에 섞이면 경로가 새고, 초기화로 지워지면 안 된다
-                      "picture"}
+                      "picture",
+                      # 261205-43(점검 261205-14 M1·261205-39): 사람 이름·이 PC 의 폴더·파일별 답 — 배포 기본값에 섞이면
+                      #   받는 PC 의 하이라이트 작성자(`/T`)가 배포자 이름이 되고 경로가 샌다, 초기화로 지워져도 안 된다
+                      "annot_author", "startup_path", "shot_save_dir", "patent_save_dir",
+                      "folder_batch", "ocr_layer_save", "read_ocr_offer"}
+# 261205-43: 묶음 설정 안의 개인 값 — 묶음의 나머지(하위 폴더·건너뛰기 등)는 배포 기본값에 남기고 이 칸만 뺀다/지킨다
+PERSONAL_PREF_SUBKEYS = {"convert_folder": ("dest_dir",)}
 
 # 260628(보안감사): API 키 등 **비밀 값** — 마스터 SOT §8.2.0 의 3중 규칙 대상.
 #   ① 저장 시 DPAPI 암호화, ② 마이그레이션 백업에서 제거, ③ 배포용 기본값에서 제외.
@@ -169,6 +175,9 @@ def extract_distributable_defaults(settings: dict, name: str = "기본값") -> d
     prefs = dict(out.get("preferences") or {})
     for pk in PERSONAL_PREF_KEYS:
         prefs.pop(pk, None)
+    for pk, subs in PERSONAL_PREF_SUBKEYS.items():      # 261205-43: 묶음 안의 개인 칸
+        if isinstance(prefs.get(pk), dict):
+            prefs[pk] = {k: v for k, v in prefs[pk].items() if k not in subs}
     # ★ 260628(보안): API 키는 **무조건 제외**. 이 파일은 프로그램과 함께 배포되므로
     #   키가 섞이면 배포본을 받는 사람 전원에게 유출된다. SOT §8.2.0 규칙 ③.
     for sk in SECRET_PREF_KEYS:
@@ -187,6 +196,14 @@ def merge_reset(current: dict, profile: Optional[dict]) -> dict:
     for k in PERSONAL_PREF_KEYS:          # 머신 경로 등은 유지
         if k in cur_prefs:
             new_prefs[k] = cur_prefs[k]
+    for pk, subs in PERSONAL_PREF_SUBKEYS.items():      # 261205-43: 묶음 안의 개인 칸은 지금 값 유지
+        cur = cur_prefs.get(pk)
+        if isinstance(cur, dict) and any(s in cur for s in subs):
+            grp = dict(new_prefs.get(pk) or {}) if isinstance(new_prefs.get(pk), dict) else {}
+            for s in subs:
+                if s in cur:
+                    grp[s] = cur[s]
+            new_prefs[pk] = grp
     for k in CONFIG_TOP_KEYS:
         if k == "preferences":
             out["preferences"] = new_prefs

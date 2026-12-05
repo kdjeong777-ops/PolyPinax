@@ -12,7 +12,7 @@
 (`_start_bg_update_download`/`_on_bg_dl_done`), 업그레이드 시작(`_begin_upgrade`),
 구성요소 설치 창(`_open_components_installer`).
 
-무결성·다중 인스턴스 규칙은 마스터 SOT §14.5(U1~U7), 실제 적용은 `viewer/updater.py`.
+무결성·다중 인스턴스 규칙은 릴리스 SOT §14.5(U1~U7 — 261108-1 에 마스터에서 옮김), 실제 적용은 `viewer/updater.py`.
 """
 from __future__ import annotations
 
@@ -128,7 +128,7 @@ class UpdateMixin:
         is_beta = updater.is_prerelease_tag(info.get("tag", ""))
         kind = tr("베타(테스트) 버전") if is_beta else tr("버전")
         if manual:
-            # 261008-17·-18(마스터 §14.5 U13·U14): 업데이트 창에서 **바뀐 내용**을 보고 고른다 →
+            # 261008-17·-18(릴리스 SOT §14.5 U13·U14): 업데이트 창에서 **바뀐 내용**을 보고 고른다 →
             #   ① 앱이 켜진 채 먼저 받는다 ② 닫는다(편집 저장 확인은 종료 길) ③ 설치 도우미가
             #   다른 창을 모두 닫고 확인 ④ 설치. 받기를 실패·취소하면 닫지 않는다.
             #   261026-5: 먼저 띄운 확인 창(`_check_for_updates`)에 결과를 넣는다 — [업데이트] 는 그 창이 닫힌 뒤 `_upgrade_now`
@@ -252,7 +252,7 @@ class UpdateMixin:
             return False
 
     def _ensure_update_zip(self, info) -> bool:
-        """261008-17(마스터 §14.5 U13): 업그레이드 **전에** 앱 안에서 받고 검증까지 끝낸다.
+        """261008-17(릴리스 SOT §14.5 U13): 업그레이드 **전에** 앱 안에서 받고 검증까지 끝낸다.
         진행 창(취소 가능)을 띄우고, 백그라운드 받기가 이미 돌고 있으면 그것을 기다린다.
         받아 둔 같은 버전이 있으면 바로 True. 실패·취소면 False(호출자는 닫지 않는다)."""
         from viewer import updater
@@ -485,7 +485,7 @@ class UpdateMixin:
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
         return ans == QMessageBox.StandardButton.Yes       # 예 → 설치본이 남은 PolyPDF 를 닫는다(PrepareToInstall)
 
-    # ── 구성요소 설치 (마스터 §14.5 U16, 261107-11 — 확인·내려받기는 배경, 응답성 SOT §4.4) ──────────
+    # ── 구성요소 설치 (릴리스 SOT §14.5 U16, 261107-11 — 확인·내려받기는 배경, 응답성 SOT §4.4) ──────────
     def _comp_specs(self):
         from viewer import components
         return {"ffmpeg": (tr("녹화 (ffmpeg)"), components.ffmpeg_installed, components.install_ffmpeg),

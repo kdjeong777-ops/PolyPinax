@@ -305,7 +305,7 @@ class TextPanel(QWidget):
         # 261205-3(디자인 SOT §2.25 C1, 사용자 결정 '▾ 마지막 고른 것 기억'): 본체 = ▾ 에서 마지막에 고른 범위(처음엔 현재 쪽)
         from viewer.widgets.icons import split_remember as _split_mem
         _split_mem(self.btn_word, "text_word",
-                   (("page", tr("현재 쪽")), ("range", tr("쪽 범위…")), ("all", tr("문서 전체"))),
+                   (("page", tr("현재 쪽")), ("range", tr("쪽 범위")), ("all", tr("문서 전체"))),
                    self.exportWordRequested.emit, tip=self.btn_word.toolTip())
         self.btn_word.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)   # split_button 은 글자 옆 그림 — 그림만으로 되돌림
         # 261202-1(SOT §11, 사용자 지시): 오른쪽 번역창 — 내부 번역(API 없음). 켜면 원문·번역을 좌우로 나눈다.

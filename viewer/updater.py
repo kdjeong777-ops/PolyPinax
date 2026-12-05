@@ -314,7 +314,7 @@ def check_latest(repo: str, timeout: float = 8.0, channel: str = "stable"):
         best = _get_json(_API_LATEST.format(repo=repo), timeout)
     info = _to_info(best)
     if info is not None:
-        # 261008-18(마스터 §14.5 U14): 지금 버전 다음부터 새 버전까지 **모든 버전의 설명**.
+        # 261008-18(릴리스 SOT §14.5 U14): 지금 버전 다음부터 새 버전까지 **모든 버전의 설명**.
         #   여러 버전을 건너뛰어도 무엇이 바뀌는지 업데이트 창에서 볼 수 있게.
         info["changes"] = collect_changes(data if isinstance(data, list) else [best],
                                           current_version(), beta, _vkey(info.get("tag", "")))
@@ -515,7 +515,7 @@ if (-not $Elevated) {
     Start-Sleep -Milliseconds 400
 
     # 1.5) 다운로드(파일이 없을 때만) — 진행바만, 용량 숫자 표시 안 함
-    #   261008-17(마스터 §14.5 U13): 보통은 앱이 **닫기 전에** 받아 넘긴다(이 단계는 예비).
+    #   261008-17(릴리스 SOT §14.5 U13): 보통은 앱이 **닫기 전에** 받아 넘긴다(이 단계는 예비).
     #   예비로 받을 때도 **다른 창을 닫기 전에** 받는다 — 받기가 실패하면 다른 창은 그대로 둔다.
     if (([string]::IsNullOrEmpty($zipPath) -or -not (Test-Path $zipPath)) -and -not [string]::IsNullOrEmpty($url)) {
         $zipPath = Join-Path $env:TEMP "polypdf_update_dl.zip"
@@ -753,13 +753,13 @@ if ($fail -gt 0 -and $denied -and -not $Elevated -and -not $isAdmin) {
 }
 
 if ($fail -eq 0) {
-    # 261010-14(마스터 §14.5): 아이콘 캐시 새로 고침 — 앱 안 업데이트로 exe 를 바꾸면 작업 표시줄·바로가기에
+    # 261010-14(릴리스 SOT §14.5): 아이콘 캐시 새로 고침 — 앱 안 업데이트로 exe 를 바꾸면 작업 표시줄·바로가기에
     #   빈 페이지 아이콘이 남았다(설치 프로그램은 끝에 같은 일을 한다, PolyPDF.iss [Run]).
     try {
         $ie = Join-Path $env:WINDIR 'System32\ie4uinit.exe'
         if (Test-Path $ie) { Start-Process -FilePath $ie -ArgumentList '-show' -WindowStyle Hidden }
     } catch {}
-    # 261010-15(마스터 §14.5): 설치 정보(제어판 '프로그램 추가/제거')의 버전도 새 판으로 — 앱 안 업데이트는 파일만 바꿔
+    # 261010-15(릴리스 SOT §14.5): 설치 정보(제어판 '프로그램 추가/제거')의 버전도 새 판으로 — 앱 안 업데이트는 파일만 바꿔
     #   설치 정보가 옛 판으로 남았다(설치 시험: 설치 정보 beta.223 · 앱 파일 beta.228). 판 번호는 **방금 깐 파일**에서 읽고,
     #   설치 위치가 같은 항목만 고친다(휴대용 판은 항목이 없어 건드리지 않는다).
     try {

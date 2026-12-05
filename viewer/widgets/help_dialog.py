@@ -38,6 +38,29 @@ def pdf_name(code: str) -> str:
     return "PolyPinax_help_%s.pdf" % (code or "ko")
 
 
+TEMP_SUBDIR = "PolyPinax_help"
+
+
+def temp_pdf_path(name: str) -> str:
+    """[PDF 로 열기] 가 쓸 임시 경로 — `%TEMP%\\PolyPinax_help\\` 한 곳(261205-43, 점검 261205-27 L6).
+    ① 지난번에 연 임시 PDF 들을 지운다 — 리더가 아직 잡고 있으면 못 지워 그대로 두고, 놓은 것은 이때 정리된다(쌓이지 않게).
+    ② 같은 이름이 남아 있으면(리더가 잡음) `이름 (2).pdf` 처럼 새 이름 — 잡힌 파일에 다시 써서 '만들지 못했습니다' 가 나지 않게.
+    사용법·명함 구글 도움말이 함께 쓰는 한 길. 파일 몇 개 지우기라 메인에서 한다."""
+    d = os.path.join(tempfile.gettempdir(), TEMP_SUBDIR)
+    os.makedirs(d, exist_ok=True)
+    for f in os.listdir(d):
+        try:
+            os.remove(os.path.join(d, f))
+        except OSError:
+            pass                                # 리더가 잡고 있음 — 다음에 지운다
+    stem, ext = os.path.splitext(name)
+    p, i = os.path.join(d, name), 2
+    while os.path.exists(p):
+        p = os.path.join(d, "%s (%d)%s" % (stem, i, ext))
+        i += 1
+    return p
+
+
 _URL_RE = re.compile(r"(?<![\w/\"'>])((?:https?://)?console\.cloud\.google\.com(?:/[\w./?=&%-]*[\w/])?)")
 
 
@@ -141,7 +164,7 @@ class HelpDialog(QDialog):
 
     def _open_pdf(self):
         """임시 폴더에 만들어 새 PolyPinax 창으로 연다 — 지금 창의 폴더·편집은 그대로(new_window 한 길)."""
-        path = os.path.join(tempfile.gettempdir(), pdf_name(_usage()[0]))
+        path = temp_pdf_path(pdf_name(_usage()[0]))         # 261205-43: 잡힌 임시 파일에 다시 쓰지 않게
         if not self._make(path):
             return
         from viewer import new_window

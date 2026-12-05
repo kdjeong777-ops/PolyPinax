@@ -73,7 +73,7 @@ try:
     chk(got == ["page"] and not [w for w in shown if w], "C 본체를 누르면 메뉴 없이 '현재 쪽' 저장", str((got, shown)))
 
     acts = [a.text() for a in tp.btn_word.menu().actions()]
-    chk(acts == ["현재 쪽", "쪽 범위…", "문서 전체"], "D ▾ 메뉴 = 현재 쪽·쪽 범위…·문서 전체", str(acts))
+    chk(acts == ["현재 쪽", "쪽 범위", "문서 전체"], "D ▾ 메뉴 = 현재 쪽·쪽 범위·문서 전체(끝 '…' 없음, 261205-43)", str(acts))
     got.clear()
     picked = []
 

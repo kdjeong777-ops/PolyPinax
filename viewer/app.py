@@ -2322,7 +2322,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         a_update.triggered.connect(lambda: self._check_for_updates(manual=True))
         m_help.addAction(a_update)
         # 261026-5(사용자 지시): '업데이트 자동 다운로드'·'베타(테스트) 버전도 받기' 체크 항목은 리본 단추로는 체크를 다룰 수 없어
-        #   **업데이트 확인 창 아래**로 옮겼다(`UpdateDialog` options, 마스터 §14.5 U14). 도움말 탭에서는 뺐다.
+        #   **업데이트 확인 창 아래**로 옮겼다(`UpdateDialog` options, 릴리스 SOT §14.5 U14). 도움말 탭에서는 뺐다.
         m_help.addSeparator()
         a_about = QAction(tr("정보"), self)
         a_about.triggered.connect(self._show_about)
@@ -13284,7 +13284,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return
 
         # 260618-24(C): 새 버전이 준비돼 있으면 종료 시 업그레이드 후 종료 제안
-        # 261008-17·-18(마스터 §14.5 U13·U14): 바뀐 내용을 보이는 업데이트 창에서 고르고,
+        # 261008-17·-18(릴리스 SOT §14.5 U13·U14): 바뀐 내용을 보이는 업데이트 창에서 고르고,
         #   '업그레이드 후 종료' 면 **닫기 전에 받는다**(실패·취소면 닫지 않는다).
         #   도움말 → 업데이트에서 이미 받고 닫기를 요청했으면(_upgrade_requested) 묻지 않는다.
         #   261113-2(릴리스 SOT §14.5 U25): 다른 창이 업데이트하려고 이 창을 닫는 중이면 묻지 않는다(업데이트는 그 창이 한다).

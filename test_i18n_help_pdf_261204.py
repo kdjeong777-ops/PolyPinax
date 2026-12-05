@@ -4,6 +4,8 @@ A. `help_dialog.usage_pdf` 가 ko·en 사용법을 PDF 로 만든다 — 쪽이 
 B. `<h3>` 절마다 PDF 책갈피가 하나씩, 같은 이름·같은 차례, 쪽 번호가 줄지 않는다
 C. 실제 사용법 창에 [PDF 로 열기]·[PDF 로 저장] 단추 — 열기는 임시 폴더에 만들고 새 창 한 길(`new_window.launch`, `--new-window` 와 그 파일)로
 D. 저장은 고른 자리에 쓰고 `.part` 를 남기지 않는다
+E. (261205-43) 열기 임시 PDF 는 `%TEMP%\PolyPinax_help` 한 곳 — 리더가 잡고 있으면 새 이름으로 만들고, 놓은 것은 다음 열기 때 지운다
+   (수정 전 코드는 잡힌 같은 파일에 다시 써서 '만들지 못했습니다' — E 가 실패한다)
 글꼴: 오프스크린 Qt 는 글꼴이 없어 글자가 네모가 된다 — `QT_QPA_FONTDIR` 로 Windows 글꼴을 준다(test_i18n_settings_layout 과 같음).
 수정 전 코드(261204-27 전 help_dialog)에는 `usage_pdf`·단추가 없어 A~D 가 실패한다.
 """
@@ -71,7 +73,7 @@ try:
         dlg._open_pdf()
     finally:
         new_window.launch = real_launch
-    want = os.path.join(tempfile.gettempdir(), hd.pdf_name("ko"))
+    want = os.path.join(tempfile.gettempdir(), hd.TEMP_SUBDIR, hd.pdf_name("ko"))   # 261205-43: 임시 PDF 는 한 폴더에
     chk(len(seen) == 1 and "--new-window" in seen[0] and any(os.path.normcase(a) == os.path.normcase(want) for a in seen[0]),
         "C [PDF 로 열기] 는 임시 폴더 PDF 를 새 창 한 길로", str(seen))
     chk(os.path.isfile(want) and fitz.open(want).page_count >= 5, "C 열기 전에 PDF 를 만들어 두었다")
@@ -88,6 +90,38 @@ try:
         QFileDialog.getSaveFileName, QMessageBox.information = real_get, real_info
     chk(target.is_file() and fitz.open(str(target)).get_toc(), "D [PDF 로 저장] 은 고른 자리에(.pdf 붙임) 책갈피 있는 PDF")
     chk(not list(target.parent.glob("*.part")), "D .part 를 남기지 않는다")
+
+    # ── E (261205-43, 점검 261205-27 L6) — 리더가 잡은 임시 PDF 에 다시 쓰지 않고, 놓은 것은 다음에 정리 ──
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING = 0x80000000, 1, 3
+    h = k32.CreateFileW(want, GENERIC_READ, FILE_SHARE_READ, None, OPEN_EXISTING, 0, None)   # 리더처럼 — 쓰기·지우기 막음
+    chk(h not in (None, wintypes.HANDLE(-1).value), "E 준비 — 첫 PDF 를 쓰기 막고 잡았다")
+    warned, seen2 = [], []
+    real_warn = QMessageBox.warning
+    QMessageBox.warning = staticmethod(lambda *a, **k: (warned.append(a[2] if len(a) > 2 else a), QMessageBox.StandardButton.Ok)[1])
+    new_window.launch = lambda args: (seen2.append(list(args)), True)[1]
+    try:
+        dlg._open_pdf()
+    finally:
+        new_window.launch = real_launch
+        QMessageBox.warning = real_warn
+        k32.CloseHandle(h)
+    p2 = [a for a in (seen2[0] if seen2 else []) if a.lower().endswith(".pdf")]
+    chk(not warned and len(seen2) == 1, "E 잡힌 PDF 가 있어도 [PDF 로 열기] 가 실패하지 않는다", str(warned))
+    chk(p2 and os.path.normcase(p2[0]) != os.path.normcase(want) and os.path.isfile(p2[0]),
+        "E 새 이름으로 만들었다(잡힌 파일에 다시 쓰지 않음)", str(p2))
+    new_window.launch = lambda args: True
+    try:
+        dlg._open_pdf()                                    # 놓인 뒤 다시 열기 — 지난 임시 PDF 들은 지운다
+    finally:
+        new_window.launch = real_launch
+    left = sorted(os.listdir(os.path.dirname(want)))
+    chk(left == [hd.pdf_name("ko")], "E 놓인 지난 임시 PDF 는 다음 열기 때 정리 — 하나만 남음", str(left))
     dlg.close()
 except Exception:
     import traceback

@@ -13,7 +13,9 @@
 규칙:
   ① 글이 '…'·'...' 로 **끝나면** 실패 — 문장 속 말줄임('…중… 기다림')은 끝이 아니므로 통과
   ② 진행 상태 글(끝이 '중…'·'중...', 예: '읽는 중…')은 단추·메뉴 이름이 아니라 상태 표시라 제외
-  ③ 변수만 넘기는 꼴(`addAction(label)`)·목록에서 꺼내 쓰는 꼴은 보지 않는다(이 검사가 읽을 수 없다)
+  ③ 변수만 넘기는 꼴(`addAction(label)`)은 보지 않는다(이 검사가 읽을 수 없다)
+  ④ 261205-43(점검 261205-14 M4): 메뉴·콤보 항목을 만드는 **(키, 글) 짝** `("키", tr("…"))` 도 본다 — 짝 목록을 돌며
+     `addItem(t, k)`·`split_remember(…, (("page", tr("현재 쪽")), …))` 로 넣는 꼴이라 ① 이 못 봐 '쪽 범위…'·'고른 색…' 이 남았다.
 수정 전 코드(261107-20 앞)로 실패한다 — '사용자 크기 설정...' 등. 조건식 갈래는 261107-24 앞 코드로 실패한다.
 """
 import io, os, re, sys
@@ -85,11 +87,16 @@ class _M:                                    # scan() 이 쓰는 꼴 — (시작
         return self._s
 
 
+PAIR = re.compile(r'\(\s*' + STR + r'\s*,\s*(?:\b(?:tr|_tr)\(|\btrp\(\s*"(?:[^"\\]|\\.)*"\s*,)\s*(["\'])((?:(?!\3)[^\\\n]|\\.)*)\3\s*\)\s*\)')
+
+
 def matches(src):
     for m in CALL.finditer(src):
         for arg in call_args(src, m):
             for s in labels(arg):
                 yield _M(m.start(), s)
+    for m in PAIR.finditer(src):                 # ④ (키, 글) 짝
+        yield _M(m.start(), m.group(4))
 
 
 def scan():
@@ -119,7 +126,8 @@ print(("PASS" if not bad else "FAIL"), "- 메뉴·단추 글 끝에 '…'·'...'
 probe = ['a = m.addAction(tr("설정..."))', 'QPushButton("새 뜻…")', 'b.addButton(trp("메뉴", "열기…"), r)',
          'QPushButton(tr("하나") if x else tr("둘…"))',                      # 261107-24: 조건식 갈래
          'c.addItem(tr("스타일 수정…"), KEY)', 'c.addItems([tr("가"), "나…"])',     # 261204-31 후속: 콤보 항목
-         'c.addItem(icon, tr("지정…"), "x")', 'c.insertItem(0, tr("맨 앞…"))']
+         'c.addItem(icon, tr("지정…"), "x")', 'c.insertItem(0, tr("맨 앞…"))',
+         'for k, t in (("a", tr("가")), ("pick", tr("고른 색…"))):', '(("range", tr("쪽 범위…")), ("all", tr("전체")))']   # 261205-43: ④ 짝
 ok_probe = all(any(m.group("s").endswith(("…", "...")) for m in matches(t)) for t in probe)
 print(("PASS" if ok_probe else "FAIL"), "- 검사 정규식이 알려진 꼴을 잡는다")
 fails = (1 if bad else 0) + (0 if ok_probe else 1)

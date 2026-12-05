@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""빌드 결과에서 앱이 쓰지 않는 묶음을 뺀다 (마스터 §14.5 U23, 261014-27 — 개선 로드맵 P3-9 설치 크기).
+"""빌드 결과에서 앱이 쓰지 않는 묶음을 뺀다 (릴리스 SOT §14.5 U23, 261014-27 — 개선 로드맵 P3-9 설치 크기).
 
 `build_ci.bat` 의 `--collect-all PyQt6` 는 Qt 전체(Quick·QML·3D·Designer·블루투스…)를 싣고, wordfreq 는 40여 언어 사전을 싣는다.
 앱이 쓰는 것은 QtCore·Gui·Widgets·Network·Multimedia(+Widgets)·PrintSupport·Svg 와 영어·한국어 사전뿐이다.

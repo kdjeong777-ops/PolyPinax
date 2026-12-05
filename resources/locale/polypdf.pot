@@ -2106,7 +2106,7 @@ msgstr ""
 
 #: viewer/app.py viewer/widgets/bizcard_add_dialog.py
 #: viewer/widgets/convert_dialog.py viewer/widgets/ocr_options_dialog.py
-#: viewer/widgets/sign_dialogs.py
+#: viewer/widgets/sign_dialogs.py viewer/widgets/text_panel.py
 msgid "쪽 범위"
 msgstr ""
 
@@ -13353,7 +13353,7 @@ msgid "빨강"
 msgstr ""
 
 #: viewer/widgets/image_tune_dialog.py
-msgid "고른 색…"
+msgid "고른 색"
 msgstr ""
 
 #: viewer/widgets/image_tune_dialog.py
@@ -17862,10 +17862,6 @@ msgstr ""
 
 #: viewer/widgets/text_panel.py
 msgid "먼저 [하이라이트] 로 글을 칠하세요."
-msgstr ""
-
-#: viewer/widgets/text_panel.py
-msgid "쪽 범위…"
 msgstr ""
 
 #: viewer/widgets/text_panel.py

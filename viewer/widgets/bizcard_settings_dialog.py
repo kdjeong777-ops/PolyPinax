@@ -532,10 +532,10 @@ class GsyncHelpDialog(QDialog):
 
     def open_pdf(self) -> str:
         """임시 폴더에 만들어 이 PC 의 기본 PDF 프로그램으로 연다."""
-        import tempfile
         from PyQt6.QtCore import QUrl
         from PyQt6.QtGui import QDesktopServices
-        path = os.path.join(tempfile.gettempdir(), self.PDF_NAME)
+        from viewer.widgets.help_dialog import temp_pdf_path
+        path = temp_pdf_path(self.PDF_NAME)                 # 261205-43: 리더가 잡은 임시 파일에 다시 쓰지 않게(사용법과 한 길)
         if not self._make(path):
             return ""
         if not QDesktopServices.openUrl(QUrl.fromLocalFile(path)):

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from PyQt6.QtCore import Qt, QPointF, QRectF
 from PyQt6.QtGui import QIcon, QPixmap, QPainter, QPainterPath, QPainterPathStroker, QPen, QColor, QPolygonF, QTransform
+from viewer.i18n import tr                   # 261205-3 후속: 모듈 머리에서(함수 안 import 는 UnboundLocalError 위험 — test_i18n_keys F)
 
 
 def fg_color(dark: bool | None = None) -> str:
@@ -1245,7 +1246,6 @@ def split_remember(btn, key: str, items, run, tip: str = "") -> None:
     items = [(갈래, 이름)]. ▾ 메뉴는 지금 갈래에 체크, 툴팁은 `tip` + '누르면: 이름'. 그림·글자 꼴은 부르는 쪽이 정한다."""
     from PyQt6.QtGui import QActionGroup
     from PyQt6.QtWidgets import QMenu
-    from viewer.i18n import tr
     split_button(btn)
     items = list(items)
     names = dict(items)

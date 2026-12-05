@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 
 from viewer.widgets.toggle_splitter import ToggleSplitter
 from viewer.widgets.icons import themed_icon
+from viewer.i18n import tr                   # 261205-3 후속: 모듈 머리에서(함수 안 import 는 UnboundLocalError 위험 — test_i18n_keys F)
 
 _SITE = "https://www.kcsc.re.kr"
 _ROLE_ROW = Qt.ItemDataRole.UserRole + 1       # 결과(row dict)
@@ -183,7 +184,6 @@ class KcscSearchPanel(QWidget):
         SearchGhost(self.ed)
         self.ed.setPlaceholderText("이름 또는 코드 검색 (예: 콘크리트, 114010)")
         self.ed.returnPressed.connect(self._search)
-        from viewer.i18n import tr
         from viewer.widgets.icons import set_button_icon
         self.btn_search = QPushButton(tr("검색"))
         set_button_icon(self.btn_search, "search", "accent")   # 261205-3(디자인 SOT §2.25 R2): 그림 + 짧은 글, 이 창 그림 단추는 파란 라인(§4.3)

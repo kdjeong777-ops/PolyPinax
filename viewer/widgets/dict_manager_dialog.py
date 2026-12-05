@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 
 from PyQt6.QtCore import Qt, pyqtSignal
+from viewer.i18n import tr                   # 261205-3 후속: 모듈 머리에서(함수 안 import 는 UnboundLocalError 위험 — test_i18n_keys F)
 from PyQt6.QtWidgets import (
     QDialog, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QComboBox, QGroupBox,
     QListWidget, QListWidgetItem, QAbstractItemView, QMessageBox, QInputDialog,
@@ -165,7 +166,6 @@ class DictManagerPanel(QWidget):
             b.clicked.connect(fn); r0.addWidget(b)
         # 261205-3(디자인 SOT §2.25 R1): 기본 동작 없는 메뉴 단추 — QToolButton + InstantPopup + drop_button, 글자에 ▾ 없음
         from PyQt6.QtWidgets import QToolButton
-        from viewer.i18n import tr
         from viewer.widgets.icons import drop_button
         self.btn_adv = QToolButton()
         self.btn_adv.setText(tr("고급"))

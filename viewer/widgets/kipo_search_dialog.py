@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
 from viewer.study.kipo_api import SEARCH_FIELDS, item_label, format_item
 from viewer.widgets.toggle_splitter import ToggleSplitter
 from viewer.widgets.icons import themed_icon
+from viewer.i18n import tr                   # 261205-3 후속: 모듈 머리에서(함수 안 import 는 UnboundLocalError 위험 — test_i18n_keys F)
 
 _SITE = "https://www.kipris.or.kr"
 _ROLE_ROW = Qt.ItemDataRole.UserRole + 1
@@ -154,7 +155,6 @@ class KipoSearchPanel(QWidget):
         self.ed.returnPressed.connect(self._search)
         # 261205-3(디자인 SOT §2.25 R2·R4): 그림 + 짧은 글 — 검색 = search·원문 = book(이 창 그림 단추는 파란 라인, §4.3),
         #   명세서 PDF = 형식 배지 PDF + 글 'PDF'(설명은 툴팁)
-        from viewer.i18n import tr
         from viewer.widgets.icons import set_button_icon
         self.btn_search = QPushButton(tr("검색"))
         set_button_icon(self.btn_search, "search", "accent")

@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
 from viewer.study.law_api import TARGETS, CATEGORY
 from viewer.widgets.toggle_splitter import ToggleSplitter
 from viewer.widgets.icons import themed_icon
+from viewer.i18n import tr                   # 261205-3 후속: 모듈 머리에서(함수 안 import 는 UnboundLocalError 위험 — test_i18n_keys F)
 
 # 책갈피 1차 그룹 표시 순서(법령 → 행정규칙 → 법령해석)
 _GROUP_ORDER = ["법령", "행정규칙", "법령해석"]
@@ -256,7 +257,6 @@ class LawSearchPanel(QWidget):
         self.find_edit.textChanged.connect(lambda *_: self._find(False, True))
         # 261205-3(디자인 SOT §2.25 C2): 툴팁 글에 (Enter)·(Esc) 를 박지 않고 key_hints.bind 로 키캡
         #   — 찾기칸 Enter = 다음(returnPressed), Esc = 찾기 바 닫기(QShortcut). 이전은 키 없음.
-        from viewer.i18n import tr
         from viewer.widgets import key_hints
         b_prev = QPushButton(); b_prev.setIcon(themed_icon("chevron_up"))
         b_prev.setFixedWidth(30); b_prev.setToolTip(tr("이전 일치"))

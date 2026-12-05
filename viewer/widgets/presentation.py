@@ -65,7 +65,8 @@ class _PresThumbPanel(QWidget):
         self._aspect = 1.3          # 260611-97: 썸네일 세로/가로 비(페이지에서 계산)
         # 260611-98: 패널 배경 짙은 회색(스타일 배경이 실제로 칠해지도록 WA_StyledBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet("background:#2b2b2b;")
+        from viewer.theme import PRES_PANEL_BG as _BG, LINK_BLUE as _LINK, rgba as _rgba
+        self.setStyleSheet("background:%s;" % _BG)          # 261205-42(디자인 SOT §2.5): theme 토큰
         # 260611-6: 슬라이드 패널 안에서는 일반(화살표) 포인터로 — 발표 커스텀/숨김 포인터가
         #   패널 위에서 안 보이던 문제 해소(자식 위젯 커서가 창 커서를 덮어씀)
         self.setCursor(Qt.CursorShape.ArrowCursor)
@@ -86,9 +87,9 @@ class _PresThumbPanel(QWidget):
         self.list.setUniformItemSizes(True)
         # 260611-98: 리스트 배경도 짙은 회색(투명이면 발표 화면이 비쳐 보임)
         self.list.setStyleSheet(
-            "QListWidget{background:#2b2b2b;border:none;color:#ddd;}"
+            "QListWidget{background:%s;border:none;color:#ddd;}" % _BG +
             "QListWidget::item{color:#ddd;}"
-            "QListWidget::item:selected{background:rgba(21,101,192,0.6);}")
+            "QListWidget::item:selected{background:%s;}" % _rgba(_LINK, 0.6))
         self.list.itemClicked.connect(self._on_click)
         self.list.verticalScrollBar().valueChanged.connect(
             lambda _=0: self._render_visible())
@@ -476,9 +477,11 @@ class PresentationWindow(QWidget):
                  side_pin: bool = False, side_text_resolver=None, side_vocab_resolver=None,
                  side_tr_dir: str = "auto", split_mode=None, page_color=None):
         super().__init__(parent)
-        # 261205-33(발표 SOT §6.7·디자인 SOT §2.26): 쪽 색 — 따로 고른 값, 없으면 지금 본화면 쪽 색
+        # 261205-33·-44(발표 SOT §6.7·디자인 SOT §2.26): 바탕색 — 따로 고른 값(_pchoice, 맨 위 자동), 없으면 지금 본화면 바탕색.
+        #   `_pcolor` 는 그리는 값(자동을 앱 테마로 푼 것)
         from viewer import page_color as _pcm
-        self._pcolor = _pcm.norm(page_color) if page_color in _pcm.MODES else _pcm.screen()
+        self._pchoice = page_color if page_color in _pcm.CHOICES else _pcm.screen()
+        self._pcolor = _pcm.resolve(self._pchoice, self._app_dark())
         # 261104-7(사진 보기 SOT 4.12 슬라이드쇼, 발표 SOT §6.4): 사진이면 사진 문서로 열고(Pillow 줄여 읽기 — 화면 크기만큼),
         #   세로 사진에서 상하 2분할을 저절로 켜지 않고, 파일 경계는 무장 없이 바로 넘기고, DPI 하한(72)을 걸지 않는다
         self._photo = bool(photo)
@@ -831,12 +834,12 @@ class PresentationWindow(QWidget):
         row1.addWidget(self._tb_side)
         # 261205-33(§6.7, 사용자 지시·결정 '발표 띠에서 따로 고름'): '쪽 색' — 기본·세피아·어둡게 메뉴(기본 동작 없음, 디자인 SOT §2.25 R1)
         from viewer import page_color_ui as _pcui
-        self._tb_pcolor = QPushButton(tr("쪽 색"))
+        self._tb_pcolor = QPushButton(tr("바탕색"))
         self._tb_pcolor.setObjectName("pres_page_color")
         self._tb_pcolor.setIcon(_ti("page_color", True, 18, dpr=2.0)); self._tb_pcolor.setIconSize(QSize(18, 18))
-        self._tb_pcolor.setToolTip(tr("발표 화면의 쪽 바탕·글 색 — 기본(흰 종이)·세피아·어둡게. 사진·그림은 원래 색, 본화면 쪽 색은 그대로"))
+        self._tb_pcolor.setToolTip(tr("발표 화면의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 본화면 바탕색은 그대로"))
         self._tb_pcolor.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._tb_pcolor.setMenu(_pcui.build_menu(self, lambda: self._pcolor, self.set_page_color, "pres_page_color_menu"))
+        self._tb_pcolor.setMenu(_pcui.build_menu(self, lambda: self._pchoice, self.set_page_color, "pres_page_color_menu"))
         self._tb_pcolor.setVisible(not getattr(self, "_photo", False))
         row1.addWidget(self._tb_pcolor)
         # 260611-85/86: '링크실행' — 페이지의 사진·동영상 링크를 전체화면으로 순서대로
@@ -1463,12 +1466,26 @@ class PresentationWindow(QWidget):
         return d
 
     def page_color(self) -> str:
-        return self._pcolor
+        """고른 값(자동 포함) — 그리는 값은 `_pcolor`."""
+        return self._pchoice
+
+    @staticmethod
+    def _app_dark() -> bool:
+        try:
+            from viewer import theme as _t
+            return bool(_t.is_dark())
+        except Exception:
+            return False
 
     def set_page_color(self, mode) -> None:
-        """261205-33(§6.7): 띠 '쪽 색' 고름 — 지금 문서·캐시·썸네일을 다시 그리고 기억(`pageColorChanged`)."""
+        """261205-33·-44(§6.7): 띠 '바탕색' 고름 — 기억(`pageColorChanged`)하고, 그리는 값이 바뀌면 문서·캐시·썸네일을 다시 그린다."""
         from viewer import page_color as _pcm
-        m = _pcm.norm(mode)
+        c = _pcm.norm_choice(mode)
+        if c == self._pchoice:
+            return
+        self._pchoice = c
+        self.pageColorChanged.emit(c)
+        m = _pcm.resolve(c, self._app_dark())
         if m == self._pcolor:
             return
         self._pcolor = m
@@ -1479,7 +1496,6 @@ class PresentationWindow(QWidget):
             self._thumb_panel.recolor()
         except Exception:
             pass
-        self.pageColorChanged.emit(m)
         self._render()
 
     def refresh_photo(self, path) -> None:

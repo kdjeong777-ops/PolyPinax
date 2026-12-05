@@ -44,12 +44,12 @@ try:
     row = mw._ribbon.row("view")
     names = [a.iconText() for a in row.actions() if not a.isSeparator() and row.widgetForAction(a)
              and not row.widgetForAction(a).property("ribbonSpacer") and not a.property("ribbonMark")]
-    chk(names == ["1단", "2단", "텍스트", "단어장", "검색", "캡처창", "법령·고시", "특허", "건설기준", "발표보기", "쪽 색"],
+    chk(names == ["1단", "2단", "텍스트", "단어장", "검색", "캡처창", "법령·고시", "특허", "건설기준", "발표보기", "바탕색"],
         "A 보기 탭 차례·이름", str(names))
     mw._prefs.update({"law_oc": "x", "kcsc_key": "y", "kipo_signkey": "z"})
     mw._gate_api_dependent_ui(mw._prefs); QTest.qWait(50)
     chk([[b.text() for b in g] for g in row.groups()] ==
-        [["보기", "1단", "2단"], ["텍스트", "단어장", "검색", "캡처창"], ["법령·고시", "특허", "건설기준"], ["발표보기"], ["쪽 색"]],   # 261205-33(디자인 SOT §2.26): 쪽 색 ▾ 따로
+        [["보기", "1단", "2단"], ["텍스트", "단어장", "검색", "캡처창"], ["법령·고시", "특허", "건설기준"], ["발표보기"], ["바탕색"]],   # 261205-33·-44(디자인 SOT §2.26): 바탕색 ▾ 따로
         "A 구분선 셋(1단·2단 따로 — 261031-15, 법령 앞·발표 앞)", str([[b.text() for b in g] for g in row.groups()]))
     mw._prefs.update({"law_oc": "", "kcsc_key": "", "kipo_signkey": ""})
     mw._gate_api_dependent_ui(mw._prefs); QTest.qWait(50)

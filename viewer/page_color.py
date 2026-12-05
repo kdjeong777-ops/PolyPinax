@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-"""261205-33(디자인 SOT §2.26): 쪽 색 — 화면에 보이는 PDF 쪽의 바탕·글 색.
+"""261205-33·-44(디자인 SOT §2.26): 바탕색 — 화면에 보이는 PDF 쪽의 바탕·글 색.
 
-값 셋: `default`(흰 종이 그대로) · `sepia` · `dark`. 화면 렌더(`PdfDocument.render`·`render_scaled`·`render_thumbnail`,
+고르는 값 넷(`CHOICES`, 메뉴 차례): `auto`(앱 테마가 다크면 `dark`) · `default`(흰색 — 기본) · `sepia` · `dark`(검은색).
+그리는 값 셋(`MODES`): `default`(흰 종이 그대로) · `sepia` · `dark`. 화면 렌더(`PdfDocument.render`·`render_scaled`·`render_thumbnail`,
 본문 끼운 쪽)만 바꾼다 — 스크린샷·인쇄·저장·변환·OCR 은 `get_pixmap` 을 따로 불러 흰 종이 그대로.
 그림 자리는 바꾸기 전 색으로 되돌린다(스캔 쪽은 함께 바꾼다 — `PAGE_SCAN_FRAC`).
 """
@@ -9,7 +10,8 @@ from __future__ import annotations
 
 import fitz
 
-MODES = ("default", "sepia", "dark")
+MODES = ("default", "sepia", "dark")              # 그리는 값
+CHOICES = ("auto",) + MODES                         # 261205-44: 고르는 값(설정 page_color·presentation_page_color)
 
 PAGE_SEPIA_INK = 0x5B4636
 PAGE_SEPIA_PAPER = 0xF4ECD8
@@ -46,11 +48,17 @@ def set_screen(mode) -> bool:
     return True
 
 
+def norm_choice(choice) -> str:
+    """261205-44: 고르는 값 — 모르는 값·옛 `None`(-33 의 '고르기 전')은 `default`(흰색, 테마 무관)."""
+    return choice if choice in CHOICES else "default"
+
+
 def resolve(pref, dark_theme: bool) -> str:
-    """설정 값(`None` = 고르기 전)과 앱 테마로 실제 쪽 색."""
-    if pref in MODES:
-        return pref
-    return "dark" if dark_theme else "default"
+    """고른 값과 앱 테마로 그리는 값 — `auto` 만 테마를 따른다(261205-44: 기본은 테마와 상관없이 흰색)."""
+    c = norm_choice(pref)
+    if c == "auto":
+        return "dark" if dark_theme else "default"
+    return c
 
 
 def apply(pix, page, mat, mode) -> None:

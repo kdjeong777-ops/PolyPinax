@@ -820,7 +820,8 @@ _DRAW = {
 # --- 색 아이콘(채움) — 본문 도구 줄의 읽기 ▶/■·캡처 카메라 (261025-10, 디자인 SOT §4.5) ----------
 #   글리프 ▶·■ 는 글꼴 기준선 탓에 단추 가운데보다 아래로 처졌다 — 16x16 캔버스 가운데에 그린다.
 #   다크는 같은 색 계열을 밝게(어두운 바탕에서 또렷하게). 값은 이 표 하나.
-ACCENT = {"play": {False: "#1565c0", True: "#5aa0f0"},
+from viewer.theme import LINK_BLUE as _LB, LINK_BLUE_ON_DARK as _LBD   # 261205-42(점검 L4): 파랑 값은 theme 토큰
+ACCENT = {"play": {False: _LB, True: _LBD},
           "stop": {False: "#c0392b", True: "#e05545"}}
 ACCENT["camera"] = ACCENT["play"]
 

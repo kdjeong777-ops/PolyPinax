@@ -16,6 +16,13 @@ def is_dark() -> bool:
 
 LINK_BLUE = "#1565c0"        # 261205-32(디자인 SOT §2.5 하이퍼링크 파랑): 코드가 쓰는 링크 파랑 값은 이 한 곳
 LINK_BLUE_ON_DARK = "#5aa0f0"  # 261205-33(디자인 SOT §2.5·§2.26): 쪽 색 '어둡게' 위 링크 파랑(색 아이콘 다크 파랑과 같은 값)
+PRES_PANEL_BG = "#2b2b2b"      # 261205-42(디자인 SOT §2.5 발표 썸네일 패널 배경): 발표 썸네일·우측 패널 바탕(테마 무관)
+
+
+def rgba(hex_color: str, alpha: float) -> str:
+    """261205-42: 토큰 색의 반투명 꼴 — 스타일시트 `rgba(r,g,b,a)` 글(값 사본을 쓰지 않게)."""
+    h = str(hex_color).lstrip("#")
+    return "rgba(%d,%d,%d,%s)" % (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), ("%g" % float(alpha)))
 
 THEME_MODES = ("auto", "light", "dark")       # 설정 파일 preferences.theme 값(본 뷰어·명함 환경설정 같은 키)
 

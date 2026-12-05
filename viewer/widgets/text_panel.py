@@ -383,8 +383,9 @@ class TextPanel(QWidget):
         self.edit._wheel_cb = self._wheel_flow
         self.edit._swallow_cb = self._wheel_swallow                # 261203-3(SOT §4.1)
         # 261203-12(SOT §4.1, 단어장 SOT §11.7): 휠 쪽 넘김 상태는 공용 도우미 하나(단어장 창과 같은 규칙)
-        from viewer.widgets.wheel_pager import EdgeWheelPager
+        from viewer.widgets.wheel_pager import EdgeWheelPager, ScrollLander
         self._pager = EdgeWheelPager(self.pageStepRequested.emit)
+        self._lander = ScrollLander(self.edit.verticalScrollBar())   # 261205-42(SOT §4.1): 새 쪽 자리 잡기 — 공용 도우미
         self.edit.setAcceptRichText(False)
         self.edit.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
         self.edit.cursorPositionChanged.connect(self._on_cursor)
@@ -846,7 +847,8 @@ class TextPanel(QWidget):
         return self._pager.spent
 
     def _wheel_swallow(self, e) -> bool:
-        """쪽을 넘긴 흐름의 남은 휠인가(넘긴 뒤 0.8초까지) — 그러면 스크롤하지 않고 버린다."""
+        """쪽을 넘긴 흐름의 남은 휠인가(넘긴 뒤 0.8초까지) — 그러면 스크롤하지 않고 버린다. 휠이 오면 끝에 붙어 있기는 놓는다."""
+        self._lander.release()
         return self._pager.swallow(e)
 
     def _wheel_flow(self, e, moved_px: int, sb=None) -> None:
@@ -874,14 +876,8 @@ class TextPanel(QWidget):
             self.edit.setTextCursor(c)
         finally:
             self._loading = False
-        sb = self.edit.verticalScrollBar()
-        if kind == "end":
-            sb.setValue(sb.maximum())
-            # 글 배치가 한 박자 늦게 끝나 범위가 늘 수 있다 — 한 번 더(사용자가 그새 옮겼으면 두지 않는다)
-            want = sb.value()
-            QTimer.singleShot(0, lambda: sb.setValue(sb.maximum()) if sb.value() == want else None)
-        else:
-            sb.setValue(sb.minimum())
+        # 261205-42(SOT §4.1): 맨 위·끝은 공용 도우미 — 끝은 글 배치가 늦게 끝나 범위가 늘어도 붙어 있는다(휠·상한까지)
+        self._lander.land("end" if kind == "end" else "top")
 
     def set_page(self, path: str, page: int, rows: list, note: str = ""):
         """앱이 뽑아 준 줄 목록을 표시(SOT §3)."""

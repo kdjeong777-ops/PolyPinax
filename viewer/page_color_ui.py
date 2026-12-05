@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""261205-33(디자인 SOT §2.26·발표 SOT §6.7): 쪽 색 고르기 — 본화면 보기 탭 `쪽 색 ▾` 와 발표 띠 `쪽 색` 이 같은 메뉴를 쓴다."""
+"""261205-33·-44(디자인 SOT §2.26·발표 SOT §6.7): 바탕색 고르기 — 본화면 보기 탭 `바탕색 ▾`·PDF 우클릭 메뉴 셋의 `바탕색 ▸`·
+발표 띠 `바탕색` 이 같은 네 값 메뉴(맨 위 자동)를 쓴다."""
 from __future__ import annotations
 
 from PyQt6.QtGui import QAction, QActionGroup
@@ -10,12 +11,18 @@ from viewer.i18n import tr
 
 
 def labels() -> dict:
-    return {"default": tr("기본(흰 종이)"), "sepia": tr("세피아"), "dark": tr("어둡게")}
+    """메뉴 차례 그대로(`PC.CHOICES`)."""
+    return {"auto": tr("자동"), "default": tr("흰색"), "sepia": tr("세피아"), "dark": tr("검은색")}
 
 
 def build_menu(parent, current, on_pick, name: str) -> QMenu:
-    """세 값 메뉴 — `current()` 로 체크를 맞추고, 고르면 `on_pick(mode)`."""
+    """네 값 메뉴 — `current()`(고른 값)로 체크를 맞추고, 고르면 `on_pick(고른 값)`."""
     m = QMenu(parent)
+    return fill_menu(m, current, on_pick, name)
+
+
+def fill_menu(m, current, on_pick, name: str):
+    """있는 메뉴(우클릭 하위 `CtxMenu` 포함)에 네 값을 채운다."""
     m.setObjectName(name)
     grp = QActionGroup(m)
     grp.setExclusive(True)
@@ -30,7 +37,7 @@ def build_menu(parent, current, on_pick, name: str) -> QMenu:
         acts[mode] = a
 
     def _sync():
-        cur = PC.norm(current())
+        cur = PC.norm_choice(current())
         for md, a in acts.items():
             a.setChecked(md == cur)
     m.aboutToShow.connect(_sync)
@@ -51,10 +58,10 @@ def is_dark_theme() -> bool:
 
 
 def install_view(win, m_view) -> QAction:
-    """보기 탭 `쪽 색 ▾` — 기본 동작 없는 메뉴 단추(디자인 SOT §2.25 R1)."""
-    act = QAction(tr("쪽 색"), win)
+    """보기 탭 `바탕색 ▾` — 기본 동작 없는 메뉴 단추(디자인 SOT §2.25 R1)."""
+    act = QAction(tr("바탕색"), win)
     act.setObjectName("view_page_color")
-    menu = build_menu(win, lambda: PC.screen(), lambda md: pick_screen(win, md), "page_color_menu")
+    menu = build_menu(win, lambda: screen_choice(win), lambda md: pick_screen(win, md), "page_color_menu")
     act.setMenu(menu)
     m_view.addAction(act)
     win._page_color_act = act
@@ -62,9 +69,27 @@ def install_view(win, m_view) -> QAction:
     return act
 
 
+def screen_choice(win) -> str:
+    """본화면에서 고른 값(설정 `page_color`, 옛 `None` 은 흰색)."""
+    return PC.norm_choice(win._prefs.get("page_color"))
+
+
+def add_ctx_menu(menu, win):
+    """261205-44(디자인 SOT §2.9.8 표 '보기' 첫 줄): PDF 우클릭 메뉴의 보기 묶음 맨 위 `바탕색 ▸` — 보기 탭과 같은 네 값."""
+    if win is None or not hasattr(win, "_prefs"):
+        return None
+    sub = menu.sub(tr("바탕색")) if hasattr(menu, "sub") else menu.addMenu(tr("바탕색"))
+    try:
+        from viewer.widgets.icons import themed_icon
+        sub.menuAction().setIcon(themed_icon("page_color"))
+    except Exception:
+        pass
+    return fill_menu(sub, lambda: screen_choice(win), lambda md: pick_screen(win, md), "ctx_page_color_menu")
+
+
 def pick_screen(win, mode) -> None:
-    """보기 탭에서 고름 — 설정에 남기고 본화면을 다시 그린다."""
-    win._prefs["page_color"] = PC.norm(mode)
+    """보기 탭·우클릭에서 고름 — 설정에 남기고 본화면을 다시 그린다."""
+    win._prefs["page_color"] = PC.norm_choice(mode)
     try:
         win._save_settings_now()
     except Exception:
@@ -73,7 +98,7 @@ def pick_screen(win, mode) -> None:
 
 
 def apply_screen(win, dark=None) -> None:
-    """설정·테마로 본화면 쪽 색을 정하고, 바뀌었으면 보이는 그림을 다시 그린다(테마를 바꿀 때도 부른다)."""
+    """설정·테마로 본화면 바탕색을 정하고, 바뀌었으면 보이는 그림을 다시 그린다(테마를 바꿀 때도 부른다 — `auto` 만 따라간다)."""
     if dark is None:
         dark = is_dark_theme()
     mode = PC.resolve(win._prefs.get("page_color"), bool(dark))
@@ -88,6 +113,6 @@ def apply_screen(win, dark=None) -> None:
     for tl in (getattr(win, "page_thumbs", None), getattr(win, "page_thumbs_right", None)):
         try:
             if tl is not None:
-                tl._rerender_all()
+                tl.restyle()                 # 261205-42: 옛 색 표지 그림도 버린다
         except Exception:
             pass

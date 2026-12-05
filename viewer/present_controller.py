@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import QMessageBox
 
 from viewer.workers import run_in_thread
 from viewer.i18n import tr
-from viewer.widgets.pres_side_panel import SIDE_FONT_DEFAULT   # 261205-32(점검 L4)
+from viewer.widgets.pres_side_panel import SIDE_FONT_DEFAULT, SIDE_KINDS   # 261205-32·-42(점검 L4·L5): 값은 한 곳
 
 __all__ = ["PresentMixin"]
 
@@ -523,7 +523,7 @@ class PresentMixin:
     def _on_present_side_opts(self, d):
         """261205-9(§6.5): 패널 내용·글 크기·핀 — 다음 발표에도."""
         try:
-            self._prefs["presentation_side_kind"] = str(d.get("kind") or "translate")
+            self._prefs["presentation_side_kind"] = str(d.get("kind") or SIDE_KINDS[0])
             self._prefs["presentation_side_font"] = int(d.get("font") or SIDE_FONT_DEFAULT)
             self._prefs["presentation_side_pin"] = bool(d.get("pin"))
         except Exception:
@@ -539,7 +539,7 @@ class PresentMixin:
              "overlap_pct": int(p.get("presentation_overlap_pct", 10)),
              "vocab": bool(p.get("presentation_vocab", False)),
              "side_panel": bool(p.get("presentation_side_panel", False)),
-             "side_kind": str(p.get("presentation_side_kind") or "translate"),
+             "side_kind": str(p.get("presentation_side_kind") or SIDE_KINDS[0]),
              "side_font": p.get("presentation_side_font", SIDE_FONT_DEFAULT),
              "side_pin": bool(p.get("presentation_side_pin", False)),
              "split_mode": None}
@@ -581,9 +581,9 @@ class PresentMixin:
         self._save_settings_now()
 
     def _on_present_page_color(self, mode: str):
-        """261205-33(발표 SOT §6.7): 띠 '쪽 색' — 발표 것만 따로 기억(본화면 쪽 색은 그대로)."""
+        """261205-33·-44(발표 SOT §6.7): 띠 '바탕색' — 발표 것만 따로 기억(본화면 바탕색은 그대로, 자동도 그대로 남긴다)."""
         from viewer import page_color as _pcm
-        self._prefs["presentation_page_color"] = _pcm.norm(mode)
+        self._prefs["presentation_page_color"] = _pcm.norm_choice(mode)
         self._save_settings_now()
 
     def _on_presentation_closed(self):

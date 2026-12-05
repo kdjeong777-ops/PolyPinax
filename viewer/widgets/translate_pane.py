@@ -228,7 +228,8 @@ class TranslatePane(QWidget):
         self._repaint_pending = False
         self.view.document().documentLayout().documentSizeChanged.connect(lambda _s: self._repaint_soon())
         self._press = None
-        self._land = None                                     # 261203-4: 'end' 이면 채워지는 동안 끝에 붙어 있다
+        from viewer.widgets.wheel_pager import ScrollLander
+        self._lander = ScrollLander(self.view.verticalScrollBar(), stick_ms=None)   # 261203-4·261205-42(텍스트 창 SOT §4.1): 'end' 이면 채워지는 동안 끝에 붙어 있다(상한 없음)
         v.addWidget(self.view, 1)
 
         self._start = QTimer(self)
@@ -557,21 +558,14 @@ class TranslatePane(QWidget):
     # ---------- 261203-4(텍스트 창 SOT §11.5): 번역만 보기의 쪽 넘김 뒤 자리 ----------
     def land(self, kind: str) -> None:
         """새 쪽 — 'top' 은 맨 위, 'end' 는 끝. 끝은 번역이 채워져 길어지는 동안 끝에 붙어 있는다(`release_land` 까지)."""
-        self._land = kind if kind in ("top", "end") else None
-        self._hold_land()
-        if self._land == "top":
-            self._land = None                  # 위는 아래가 길어져도 그대로 — 한 번이면 된다
+        self._lander.land(kind)
 
     def release_land(self) -> None:
         """사용자가 굴리거나 눌렀다 — 끝에 붙어 있기를 그만둔다."""
-        self._land = None
+        self._lander.release()
 
     def _hold_land(self) -> None:
-        kind = getattr(self, "_land", None)
-        if not kind:
-            return
-        sb = self.view.verticalScrollBar()
-        sb.setValue(sb.minimum() if kind == "top" else sb.maximum())
+        self._lander.hold()                    # 내용을 바꾼 뒤(현재 줄 보이기가 옮겼어도) 끝에 다시 붙인다
 
     def set_hl_rows(self, rows) -> None:
         """261204-6(텍스트 창 SOT §6.1): 칠할 줄(원문 줄 번호와 같다) — 텍스트 창이 준다."""

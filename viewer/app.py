@@ -82,6 +82,8 @@ from viewer.widgets.main_view import MainView
 from viewer.widgets.search_panel import SearchBar, SearchResults
 from viewer.widgets.strip import MiniStrip
 from viewer.widgets.pres_side_panel import SIDE_FONT_DEFAULT as _SIDE_FONT_DEFAULT   # 261205-32(점검 L4): 값은 한 곳
+from viewer import page_color_ui as _pcui_ctx   # 261205-44: 우클릭 '바탕색 ▸'
+from viewer.widgets.pres_side_panel import SIDE_KINDS as _SIDE_KINDS   # 261205-42(점검 L5): 패널 기본 내용 = SIDE_KINDS[0]
 from viewer.widgets.study_panel import StudyPanel
 from viewer import screenshot as ss
 from viewer.resources_path import resource_path
@@ -289,11 +291,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "presentation_back_zone_pct": None,     # 261025-3(발표 SOT §3.1): 왼쪽 뒤로 가기 영역 폭(%). None = 기본값(presentation.BACK_ZONE_DEFAULT — 261025-5 보완, 값은 한 곳)
             "presentation_vocab": False,            # 261107-37(발표 SOT §6.2): 띠 '단어장' — 밑줄·뜻 풍선
             "presentation_side_panel": False,       # 261205-9(발표 SOT §6.5): 띠 '우측 패널'
-            "presentation_side_kind": "translate",  # 261205-9(§6.5): 패널 내용 translate·text·vocab(기본 번역)
+            "presentation_side_kind": _SIDE_KINDS[0],  # 261205-9(§6.5): 패널 내용 SIDE_KINDS 중 하나(기본 번역 — 261205-42 값은 한 곳)
             "presentation_side_font": _SIDE_FONT_DEFAULT,  # 261205-9(§6.5): 패널 글 크기 pt(261205-32: 값은 pres_side_panel 한 곳)
             "presentation_side_pin": False,         # 261205-9(§6.5): 패널 핀 고정
-            "presentation_page_color": None,        # 261205-33(발표 SOT §6.7): 띠 '쪽 색' — None = 열 때의 본화면 쪽 색
-            "page_color": None,                     # 261205-33(디자인 SOT §2.26): 보기 탭 '쪽 색' — None = 고르기 전(다크면 어둡게)
+            "presentation_page_color": None,        # 261205-33·-44(발표 SOT §6.7): 띠 '바탕색' — None = 열 때의 본화면 바탕색
+            "page_color": "default",                # 261205-44(디자인 SOT §2.26): 보기 탭 '바탕색' — auto·default(흰색, 기본·테마 무관)·sepia·dark
             # 260609-16(F3): 발표 펜(빈 값이면 모듈 기본)·활성·단축키
             "presentation_pens": [],
             "presentation_pen_active": 0,
@@ -2140,12 +2142,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self._view_acts[_id] = _a           # 260621-P3: API 키 게이팅용
             self._reg_cmd("view." + _id, _a, short=_short, tip=_tip)
         self._split_menu_install(self._view_acts["split"])   # 261116-13(사진 보기 SOT §4.47): 2단 ▾ PDF·PIX·스크린샷
-        # 261205-33(디자인 SOT §2.26, 사용자 지시·결정): 보기 탭 '쪽 색 ▾' — 기본·세피아·어둡게(기본 동작 없는 메뉴 단추 §2.25 R1)
+        # 261205-33·-44(디자인 SOT §2.26, 사용자 지시·결정): 보기 탭 '바탕색 ▾' — 자동·흰색·세피아·검은색(기본 동작 없는 메뉴 단추 §2.25 R1)
         from viewer import page_color_ui as _pcui
         m_view.addSeparator()
         _pc_act = _pcui.install_view(self, m_view)       # 키 없는 메뉴 단추 — _view_acts(키 있는 보기 항목)에 넣지 않는다
         self._reg_cmd("view.page_color", _pc_act,
-                      tip=tr("화면에 보이는 PDF 쪽의 바탕·글 색 — 기본(흰 종이)·세피아·어둡게. 사진·그림은 원래 색, 인쇄·저장·스크린샷은 그대로"))
+                      tip=tr("화면에 보이는 PDF 쪽의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 인쇄·저장·스크린샷은 그대로"))
 
         # 260825: 뷰어 옵션(우클릭) 메뉴를 단축키로 — 보기 메뉴에 노출(단축키 표시) + 설정 등록
         m_view.addSeparator()
@@ -7575,6 +7577,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             A["paste"].setData("deco" if can_deco else "pages")
             self._ctx_paste_items(menu, A)
         menu.group("view")
+        _pcui_ctx.add_ctx_menu(menu, self)                  # 261205-44(디자인 SOT §2.9.8): 보기 묶음 맨 위 '바탕색 ▸'
         if getattr(self, "_split_on", False):
             add("single", tr("1단 보기"))      # 261025-1: Ctrl+1(261128-14 종전 Ctrl+Shift+1) 은 보기 탭 `1단`(오른쪽 창도 숨김) — 하는 일이 달라 키를 보이지 않는다
             add("other", tr("옆 창에 열기"))               # 옛 '1창으로 복사'·'2창으로 복사'
@@ -7798,6 +7801,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
     def _ctx_pdf_view(self, menu) -> None:
         menu.group("view")
+        _pcui_ctx.add_ctx_menu(menu, self)                  # 261205-44(디자인 SOT §2.9.8): 보기 묶음 맨 위 '바탕색 ▸'
         if getattr(self, "_split_on", False):
             a = menu.addAction(tr("1단 보기"))
             a.triggered.connect(lambda _=False: self._view_single_keep(self._active_pane))
@@ -11653,11 +11657,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._prefs.setdefault("presentation_back_zone_pct", None)  # 261025-3(발표 SOT §3.1) — None = presentation.BACK_ZONE_DEFAULT
         self._prefs.setdefault("presentation_vocab", False)  # 261107-37(발표 SOT §6.2)
         self._prefs.setdefault("presentation_side_panel", False)       # 261205-9(발표 SOT §6.5)
-        self._prefs.setdefault("presentation_side_kind", "translate")  # 261205-9(§6.5)
+        self._prefs.setdefault("presentation_side_kind", _SIDE_KINDS[0])  # 261205-9(§6.5)
         self._prefs.setdefault("presentation_side_font", _SIDE_FONT_DEFAULT)   # 261205-9(§6.5)
         self._prefs.setdefault("presentation_side_pin", False)         # 261205-9(§6.5)
         self._prefs.setdefault("presentation_page_color", None)        # 261205-33(발표 SOT §6.7)
-        self._prefs.setdefault("page_color", None)                     # 261205-33(디자인 SOT §2.26)
+        self._prefs.setdefault("page_color", "default")                # 261205-33·-44(디자인 SOT §2.26) — 옛 None 은 흰색으로 읽는다(norm_choice)
         self._prefs.setdefault("presentation_pens", [])           # 260609-16(F3)
         self._prefs.setdefault("presentation_pen_active", 0)      # 260609-16(F3)
         self._prefs.setdefault("presentation_pen_keys", [])       # 260609-16(F3)
@@ -12174,7 +12178,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "presentation_side_panel": bool(prefs.get(              # 261205-9(발표 SOT §6.5)
                 "presentation_side_panel", old.get("presentation_side_panel", False))),
             "presentation_side_kind": str(prefs.get(
-                "presentation_side_kind", old.get("presentation_side_kind", "translate")) or "translate"),
+                "presentation_side_kind", old.get("presentation_side_kind", _SIDE_KINDS[0])) or _SIDE_KINDS[0]),
             "presentation_side_font": prefs.get(
                 "presentation_side_font", old.get("presentation_side_font", _SIDE_FONT_DEFAULT)),
             "presentation_side_pin": bool(prefs.get(
@@ -12386,7 +12390,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
     def _apply_theme_widgets(self, dark: bool):
         """260606-14: 팔레트로 안 잡히는 곳(메인뷰 배경·드로어·썸네일 카드)에 테마 반영."""
-        try:                                       # 261205-33(디자인 SOT §2.26): 쪽 색을 고르기 전이면 테마를 따라간다
+        try:                                       # 261205-33·-44(디자인 SOT §2.26): 바탕색이 '자동' 이면 테마를 따라간다
             from viewer import page_color_ui as _pcui
             _pcui.apply_screen(self, dark)
         except Exception:

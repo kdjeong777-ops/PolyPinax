@@ -6,14 +6,15 @@
   P2 어둡게: 바탕이 어둡고 글이 밝다, 사진 자리는 원래 색, 스캔 쪽은 바뀐다 · 세피아는 바탕이 세피아 종이
   P3 렌더 캐시 키가 쪽 색마다 갈린다(바꾼 뒤 옛 그림이 나오지 않는다)
   P4 스크린샷 길(render_page_png)은 쪽 색과 무관하게 흰 종이
-  M1 보기 탭(리본)에 '쪽 색' 메뉴 단추 — 기본 동작 없음, 세 값
-  M2 메뉴에서 '어둡게' → 본문 그림 바탕이 어두워지고 설정 page_color 에 남음 · '기본' 으로 되돌림
-  M3 page_color 가 None(고르기 전)이면 테마 다크에서 어둡게, 라이트에서 기본
+  M1 보기 탭(리본)에 '바탕색' 메뉴 단추 — 기본 동작 없음, 네 값(맨 위 자동)
+  M2 메뉴에서 '검은색' → 본문 그림 바탕이 어두워지고 설정 page_color 에 남음 · '흰색' 으로 되돌림
+  M3 261205-44: 기본(설정 기본값 "default")·옛 None 은 다크 테마여도 흰색, '자동' 일 때만 다크면 검은색·라이트면 흰색
+  B  261205-44: PDF 우클릭 메뉴 셋(책갈피창 PDF 줄·썸네일·본문)의 보기 묶음 맨 위(2단 보기 위)에 '바탕색 ▸' — 고르면 본화면 바탕색
   S1 발표 띠 '쪽 색' 메뉴에서 어둡게 → 발표 화면 바탕이 어둡고, 설정 presentation_page_color 에 남고, 본화면 쪽 색은 그대로
   S2 발표 쪽 색이 어둡게면 우측 패널 링크 밑줄은 다크 짝 파랑
-**수정 전 코드로 실패**(viewer.page_color 가 없다).
+**수정 전 코드로 실패**(-33: viewer.page_color 가 없다 · -44: 이름 '쪽 색'·세 값·None+다크=어둡게·우클릭 메뉴에 없음).
 """
-import os, sys, tempfile, shutil, time
+import os, re, sys, tempfile, shutil, time
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ.setdefault("POLYPDF_PROFILE", "ptest261205pc")
 sys.stdout.reconfigure(encoding="utf-8")
@@ -129,7 +130,8 @@ try:
         from test_fixtures import wait_main_open   # 검사 작성 SOT §14.7.2 의 28
         wait_main_open(mw); spin(0.3)
         act = getattr(mw, "_page_color_act", None)
-        chk(act is not None and act.menu() is not None, "M1 보기 메뉴에 '쪽 색 ▾'")
+        chk(act is not None and act.menu() is not None and act.text() == "바탕색", "M1 보기 메뉴에 '바탕색 ▾'",
+            act.text() if act is not None else "")
         btn = None
         try:
             mw._ribbon.select("view"); spin(0.3)
@@ -139,13 +141,16 @@ try:
                     btn = b_
         except Exception:
             pass
-        chk(btn is not None and btn.isVisible(), "M1 보기 탭에 '쪽 색' 단추가 보임")
+        chk(btn is not None and btn.isVisible(), "M1 보기 탭에 '바탕색' 단추가 보임")
         if btn is not None:
             chk(btn.popupMode() == QToolButton.ToolButtonPopupMode.InstantPopup, "M1 기본 동작 없는 메뉴 단추(R1)",
                 str(btn.popupMode()))
         m = act.menu() if act is not None else None
-        names = sorted(a_.objectName() for a_ in (m.actions() if m else []) if a_.isCheckable())
-        chk(len(names) == 3, "M1 세 값(기본·세피아·어둡게)", str(names))
+        names = [a_.objectName().rsplit("_", 1)[-1] for a_ in (m.actions() if m else []) if a_.isCheckable()]
+        texts = [a_.text() for a_ in (m.actions() if m else []) if a_.isCheckable()]
+        chk(names == ["auto", "default", "sepia", "dark"] and texts == ["자동", "흰색", "세피아", "검은색"],
+            "M1 네 값 — 맨 위 자동·흰색·세피아·검은색", str((names, texts)))
+        chk(mw._prefs.get("page_color") is None or mw._prefs.get("page_color") == "default", "준비 — 설정")
 
         def body_corner():
             it = mw.main_view._page_item
@@ -160,22 +165,89 @@ try:
                     a_.trigger()
             spin(0.4)
         chk(lum(body_corner()) < 60 and mw._prefs.get("page_color") == "dark",
-            "M2 '어둡게' → 본문 바탕 어둡고 설정에 남음", str((body_corner(), mw._prefs.get("page_color"))))
+            "M2 '검은색' → 본문 바탕 어둡고 설정에 남음", str((body_corner(), mw._prefs.get("page_color"))))
         if m is not None:
             for a_ in m.actions():
                 if a_.objectName().endswith("_default"):
                     a_.trigger()
             spin(0.4)
-        chk(lum(body_corner()) > 240 and mw._prefs.get("page_color") == "default", "M2 '기본' 으로 되돌림",
+        chk(lum(body_corner()) > 240 and mw._prefs.get("page_color") == "default", "M2 '흰색' 으로 되돌림",
             str(body_corner()))
-        # M3
+        # M3 (261205-44)
+        _src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "viewer", "app.py"), encoding="utf-8").read()
+        chk(re.search(r'^\s*"page_color":\s*"default",', _src, re.M) is not None, "M3 설정 기본값 page_color = \"default\"(흰색)")
         mw._prefs["page_color"] = None
         mw.apply_theme("dark"); spin(0.4)
-        chk(PC.screen() == "dark" and lum(body_corner()) < 60, "M3 고르기 전 + 다크 테마 → 어둡게",
+        chk(PC.screen() == "default" and lum(body_corner()) > 240, "M3 옛 None + 다크 테마 → 흰색(기본은 테마 무관)",
             str((PC.screen(), body_corner())))
+        mw._prefs["page_color"] = "default"
+        mw.apply_theme("light"); spin(0.2); mw.apply_theme("dark"); spin(0.4)
+        chk(PC.screen() == "default" and lum(body_corner()) > 240, "M3 흰색 + 다크 테마 → 흰색", str(PC.screen()))
+        if m is not None:
+            for a_ in m.actions():
+                if a_.objectName().endswith("_auto"):
+                    a_.trigger()
+            spin(0.4)
+        chk(mw._prefs.get("page_color") == "auto" and PC.screen() == "dark" and lum(body_corner()) < 60,
+            "M3 '자동' + 다크 테마 → 검은색, 설정 auto", str((mw._prefs.get("page_color"), PC.screen())))
         mw.apply_theme("light"); spin(0.4)
-        chk(PC.screen() == "default" and lum(body_corner()) > 240, "M3 고르기 전 + 라이트 → 기본",
-            str((PC.screen(), body_corner())))
+        chk(PC.screen() == "default" and lum(body_corner()) > 240, "M3 '자동' + 라이트 → 흰색", str(PC.screen()))
+        if m is not None:
+            m._pc_sync()
+            chk([a_.objectName().rsplit("_", 1)[-1] for a_ in m.actions() if a_.isChecked()] == ["auto"],
+                "M3 메뉴 체크는 고른 값(자동)", "")
+
+        # B (261205-44) — PDF 우클릭 메뉴 셋의 보기 묶음 맨 위 '바탕색 ▸'
+        from PyQt6.QtWidgets import QMenu as _QMenu
+        seen = {}
+        _oexec = _QMenu.exec
+
+        def _fake(self_, *a, **k):
+            seen["m"] = self_
+            return None
+
+        def _view_run(menu_):
+            acts = [a_ for a_ in menu_.actions() if not a_.isSeparator()]
+            return [a_ for a_ in acts if a_.property("ctx_group") == "view"]
+
+        _QMenu.exec = _fake
+        try:
+            menus = {}
+            bt = mw.bookmark_tree
+            it = next((n for n in bt._iter_file_nodes() if Path(str(n.data(0, bt.DATA_FILE))).name == pdf.name), None)
+            if it is not None:
+                bt.tree.scrollToItem(it); seen.clear()
+                bt._on_tree_context_menu(bt.tree.visualItemRect(it).center()); menus["책갈피창"] = seen.get("m")
+            pt = mw.page_thumbs
+            it0 = pt.list.item(0)
+            if it0 is not None:
+                pt.list.clearSelection(); it0.setSelected(True); seen.clear()
+                pt._on_list_menu(pt.list.visualItemRect(it0).center()); menus["썸네일"] = seen.get("m")
+            mv = mw.main_view; seen.clear()
+            mw._on_viewer_context_menu(mv.mapToGlobal(mv.rect().center())); menus["본문"] = seen.get("m")
+        finally:
+            _QMenu.exec = _oexec
+        for nm in ("책갈피창", "썸네일", "본문"):
+            mm = menus.get(nm)
+            vr = _view_run(mm) if mm is not None else []
+            first = vr[0] if vr else None
+            ok = (first is not None and first.text().split("\t")[0] == "바탕색" and first.menu() is not None
+                  and len(vr) > 1 and vr[1].text().split("\t")[0] in ("2단 보기", "1단 보기", "옆 창에 열기"))
+            chk(ok, "B %s 보기 묶음 맨 위(2단 보기 위)에 '바탕색 ▸'" % nm,
+                str([a_.text() for a_ in vr][:3]))
+            if ok and nm == "본문":
+                subs = [a_ for a_ in first.menu().actions() if a_.isCheckable()]
+                chk([a_.text() for a_ in subs] == ["자동", "흰색", "세피아", "검은색"], "B 하위 = 같은 네 값",
+                    str([a_.text() for a_ in subs]))
+                for a_ in subs:
+                    if a_.text() == "세피아":
+                        a_.trigger()
+                spin(0.4)
+                chk(mw._prefs.get("page_color") == "sepia" and PC.screen() == "sepia", "B 우클릭 '세피아' → 본화면 바탕색·설정",
+                    str((mw._prefs.get("page_color"), PC.screen())))
+        mw._prefs["page_color"] = "default"
+        _pcui_mod = __import__("viewer.page_color_ui", fromlist=["x"])
+        _pcui_mod.apply_screen(mw); spin(0.3)
 
         # ---- 발표 ----
         from viewer.widgets.presentation import PresentationWindow
@@ -184,10 +256,11 @@ try:
         w.pageColorChanged.connect(mw._on_present_page_color)
         w.resize(1280, 720); w.show(); spin(0.3); w._render(); spin(0.3)
         tb = getattr(w, "_tb_pcolor", None)
-        chk(tb is not None and tb.menu() is not None, "S1 발표 띠에 '쪽 색' 메뉴 단추")
+        chk(tb is not None and tb.menu() is not None and tb.text() == "바탕색", "S1 발표 띠에 '바탕색' 메뉴 단추",
+            tb.text() if tb is not None else "")
         pm0 = w._render_cropped(96, 0).toImage()
         chk(lum((pm0.pixelColor(5, 5).red(), pm0.pixelColor(5, 5).green(), pm0.pixelColor(5, 5).blue())) > 240,
-            "S1 준비 — 처음은 본화면 쪽 색(기본)")
+            "S1 준비 — 처음은 본화면 바탕색(흰색)")
         if tb is not None:
             for a_ in tb.menu().actions():
                 if a_.objectName().endswith("_dark"):
@@ -198,7 +271,7 @@ try:
         chk(lum((c1.red(), c1.green(), c1.blue())) < 60, "S1 발표 화면 바탕이 어두움", str((c1.red(), c1.green(), c1.blue())))
         chk(mw._prefs.get("presentation_page_color") == "dark", "S1 설정 presentation_page_color 에 남음",
             str(mw._prefs.get("presentation_page_color")))
-        chk(PC.screen() == "default" and lum(body_corner()) > 240, "S1 본화면 쪽 색은 그대로", str(PC.screen()))
+        chk(PC.screen() == "default" and lum(body_corner()) > 240, "S1 본화면 바탕색은 그대로", str(PC.screen()))
         # S2
         from viewer.theme import LINK_BLUE_ON_DARK
         got = []

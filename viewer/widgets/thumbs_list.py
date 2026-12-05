@@ -1407,10 +1407,14 @@ class PageThumbs(QWidget):
             bg.request(need, self._thumb_dpi())     # 기다리는 줄을 지금 보이는 칸으로 바꾼다(비면 지나간 칸을 버린다)
         self._drop_far_icons(deadline)
 
-    def _on_bg_thumb(self, gen: int, page: int, dpi: int, img) -> None:
-        """261115-16: 배경이 그린 쪽 그림 — 낡은 문서·해상도면 버리고, 아직 빈 칸이면 카드를 합성한다."""
+    def _on_bg_thumb(self, gen: int, page: int, dpi: int, img, mode=None) -> None:
+        """261115-16: 배경이 그린 쪽 그림 — 낡은 문서·해상도·쪽 색이면 버리고, 아직 빈 칸이면 카드를 합성한다."""
         if gen != self._bg.gen() or not self._doc or dpi != self._thumb_dpi():
             return
+        if mode is not None:
+            from viewer import page_color as _pcm
+            if mode != _pcm.screen():          # 261205-42(디자인 SOT §2.26): 바꾸는 사이 그린 옛 쪽 색 — 새 요청이 다시 그린다
+                return
         row = self.row_of_page(int(page))
         if row < 0:
             return
@@ -1653,6 +1657,11 @@ class PageThumbs(QWidget):
                 if pg is not None:
                     self.pageActivated.emit(int(pg))
         self._render_timer.start()
+
+    def restyle(self) -> None:
+        """261205-42(디자인 SOT §2.26): 쪽 색이 바뀌었다 — 본문이 넘긴 표지 그림(옛 색)을 버리고 그린 칸을 모두 다시 그린다."""
+        self._seed_pix = {}
+        self._rerender_all()
 
     def _rerender_all(self, pages=None):
         """아이콘을 비우고 다시 그리게 한다 — **이미 그린 항목만**(`_iconed`), `pages` 를 주면 그 쪽만.

@@ -17,7 +17,7 @@ from viewer.i18n import tr
 
 HANDLE_PX = 9
 MIN_PX = 14
-ACCENT = "#1565c0"          # 디자인 SOT §2.16 — 서명 자리 테두리(테마 무관, 본문 위)
+from viewer.theme import LINK_BLUE as ACCENT   # 디자인 SOT §2.16 — 서명 자리 테두리(테마 무관, 본문 위) = 링크 파랑 토큰(261205-42)
 
 
 class _DraftBox(QWidget):
@@ -47,7 +47,8 @@ class _DraftBox(QWidget):
             else:
                 p.drawPixmap(r, pix)                 # 전자서명 미리보기는 자리 크기 그대로 그렸다(투명 바탕)
         else:
-            p.fillRect(r, QColor(21, 101, 192, 28))
+            fill = QColor(ACCENT); fill.setAlpha(28)
+            p.fillRect(r, fill)
         pen = QPen(QColor(ACCENT))
         pen.setWidth(2 if self.hasFocus() else 1)
         pen.setStyle(Qt.PenStyle.DashLine)

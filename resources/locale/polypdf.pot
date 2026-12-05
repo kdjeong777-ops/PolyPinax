@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-05 16:38+0900\n"
+"POT-Creation-Date: 2026-12-05 19:22+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1146,7 +1146,7 @@ msgid "발표 전체화면 보기"
 msgstr ""
 
 #: viewer/app.py
-msgid "화면에 보이는 PDF 쪽의 바탕·글 색 — 기본(흰 종이)·세피아·어둡게. 사진·그림은 원래 색, 인쇄·저장·스크린샷은 그대로"
+msgid "화면에 보이는 PDF 쪽의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 인쇄·저장·스크린샷은 그대로"
 msgstr ""
 
 #: viewer/app.py
@@ -4831,8 +4831,15 @@ msgstr ""
 msgid "OCR {n}쪽을 PDF 글자층에 넣을까요?"
 msgstr ""
 
-#: viewer/page_color_ui.py
-msgid "기본(흰 종이)"
+#: viewer/page_color_ui.py viewer/widgets/bookmarker_dialog.py
+#: viewer/widgets/image_tune_dialog.py viewer/widgets/ocr_options_dialog.py
+#: viewer/widgets/sign_dialogs.py viewer/widgets/stamp_dialog.py
+#: viewer/widgets/translate_pane.py viewer/widgets/twoup_dialog.py
+msgid "자동"
+msgstr ""
+
+#: viewer/page_color_ui.py viewer/widgets/image_tune_dialog.py
+msgid "흰색"
 msgstr ""
 
 #: viewer/page_color_ui.py
@@ -4840,11 +4847,11 @@ msgid "세피아"
 msgstr ""
 
 #: viewer/page_color_ui.py
-msgid "어둡게"
+msgid "검은색"
 msgstr ""
 
 #: viewer/page_color_ui.py viewer/widgets/presentation.py
-msgid "쪽 색"
+msgid "바탕색"
 msgstr ""
 
 #: viewer/page_edit_build.py viewer/toc_page.py
@@ -12358,13 +12365,6 @@ msgstr ""
 msgid "TOC 오프셋 (목차 표기 페이지 → 실제 페이지 보정)"
 msgstr ""
 
-#: viewer/widgets/bookmarker_dialog.py viewer/widgets/image_tune_dialog.py
-#: viewer/widgets/ocr_options_dialog.py viewer/widgets/sign_dialogs.py
-#: viewer/widgets/stamp_dialog.py viewer/widgets/translate_pane.py
-#: viewer/widgets/twoup_dialog.py
-msgid "자동"
-msgstr ""
-
 #: viewer/widgets/bookmarker_dialog.py
 msgid " 페이지"
 msgstr ""
@@ -13386,10 +13386,6 @@ msgstr ""
 
 #: viewer/widgets/image_tune_dialog.py
 msgid "zip·휴대 장치 사진은 'PC 로 복사' 한 뒤 저장하세요 — 클립보드로 복사는 됩니다."
-msgstr ""
-
-#: viewer/widgets/image_tune_dialog.py
-msgid "흰색"
 msgstr ""
 
 #: viewer/widgets/image_tune_dialog.py
@@ -14681,7 +14677,7 @@ msgid "켜면 마우스를 화면 오른쪽 끝으로 가져갈 때 번역·텍�
 msgstr ""
 
 #: viewer/widgets/presentation.py
-msgid "발표 화면의 쪽 바탕·글 색 — 기본(흰 종이)·세피아·어둡게. 사진·그림은 원래 색, 본화면 쪽 색은 그대로"
+msgid "발표 화면의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 본화면 바탕색은 그대로"
 msgstr ""
 
 #: viewer/widgets/presentation.py

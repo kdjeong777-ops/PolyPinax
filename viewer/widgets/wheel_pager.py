@@ -150,3 +150,50 @@ class EdgeWheelPager:
         if land and self.now_ms() <= land[1]:
             return land[0]
         return None
+
+
+class ScrollLander:
+    """261205-42(텍스트 창 SOT §4.1 '자리 잡기', 점검 261205-39 M7): 새 쪽 자리 잡기 — 한 곳.
+
+    텍스트 창 원문 칸·번역창·발표 우측 패널(텍스트·단어장 칸 — 번역 칸은 번역창 것)이 스크롤 막대 하나에 하나씩 붙인다.
+    `land('top')` 은 맨 위 한 번. `land('end')` 는 맨 끝에 두고, 글 배치·늦게 채우는 글(번역)로 막대 범위가 뒤에 늘어도
+    끝에 붙어 있는다 — `release()`(사람이 굴리거나 누름·다른 쪽) 또는 `stick_ms` 상한(None 이면 없음)까지.
+    막대 손잡이를 누르면 저절로 놓는다. 창은 내용을 바꾼 뒤 `hold()` 로 한 번 더 붙일 수 있다(범위가 그대로여도 현재 줄 보이기가 옮긴 때)."""
+    STICK_MS = 1500          # 원문 칸·발표 패널의 끝 붙어 있기 상한 — 글 배치가 늦게 끝나는 몫(번역창은 상한 없음 — 번역이 몇 초 걸려 채워진다)
+
+    def __init__(self, sb, stick_ms=STICK_MS):
+        self._sb = sb
+        self._stick_ms = stick_ms
+        self._until = None       # 끝에 붙어 있는 상한(ms, 없으면 inf) — None 이면 붙어 있지 않다
+        sb.rangeChanged.connect(self._on_range)
+        sb.sliderPressed.connect(self.release)
+
+    def land(self, kind) -> None:
+        self._until = None
+        if kind not in ("top", "end"):
+            return
+        sb = self._sb
+        if kind == "top":
+            sb.setValue(sb.minimum())
+            return
+        sb.setValue(sb.maximum())
+        self._until = float("inf") if self._stick_ms is None else EdgeWheelPager.now_ms() + float(self._stick_ms)
+
+    def release(self) -> None:
+        self._until = None
+
+    def active(self) -> bool:
+        if self._until is None:
+            return False
+        if EdgeWheelPager.now_ms() > self._until:
+            self._until = None
+            return False
+        return True
+
+    def hold(self) -> None:
+        if self.active():
+            self._sb.setValue(self._sb.maximum())
+
+    def _on_range(self, _lo, hi) -> None:
+        if self.active():
+            self._sb.setValue(hi)

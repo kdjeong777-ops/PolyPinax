@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-05 16:38+0900\n"
+"POT-Creation-Date: 2026-12-05 19:22+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -1161,8 +1161,8 @@ msgid "발표 전체화면 보기"
 msgstr "Full-screen presentation"
 
 #: viewer/app.py
-msgid "화면에 보이는 PDF 쪽의 바탕·글 색 — 기본(흰 종이)·세피아·어둡게. 사진·그림은 원래 색, 인쇄·저장·스크린샷은 그대로"
-msgstr "Background and text color of PDF pages on screen — Default (white paper) · Sepia · Dark. Photos and images keep their colors; printing, saving and screenshots are unchanged"
+msgid "화면에 보이는 PDF 쪽의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 인쇄·저장·스크린샷은 그대로"
+msgstr "Background color of PDF pages on screen — Auto (black when the app is dark) · White · Sepia · Black. Photos and images keep their colors; printing, saving and screenshots are unchanged"
 
 #: viewer/app.py
 msgid "일괄 OCR (OCR·단어장·책갈피)"
@@ -4997,21 +4997,28 @@ msgstr "Also replace {m} pages whose text layer differs from the app's OCR"
 msgid "OCR {n}쪽을 PDF 글자층에 넣을까요?"
 msgstr "Add {n} OCR pages to the PDF text layer?"
 
-#: viewer/page_color_ui.py
-msgid "기본(흰 종이)"
-msgstr "Default (white paper)"
+#: viewer/page_color_ui.py viewer/widgets/bookmarker_dialog.py
+#: viewer/widgets/image_tune_dialog.py viewer/widgets/ocr_options_dialog.py
+#: viewer/widgets/sign_dialogs.py viewer/widgets/stamp_dialog.py
+#: viewer/widgets/translate_pane.py viewer/widgets/twoup_dialog.py
+msgid "자동"
+msgstr "Auto"
+
+#: viewer/page_color_ui.py viewer/widgets/image_tune_dialog.py
+msgid "흰색"
+msgstr "White"
 
 #: viewer/page_color_ui.py
 msgid "세피아"
 msgstr "Sepia"
 
 #: viewer/page_color_ui.py
-msgid "어둡게"
-msgstr "Dark"
+msgid "검은색"
+msgstr "Black"
 
 #: viewer/page_color_ui.py viewer/widgets/presentation.py
-msgid "쪽 색"
-msgstr "Page color"
+msgid "바탕색"
+msgstr "Background color"
 
 #: viewer/page_edit_build.py viewer/toc_page.py
 msgid "원본에 놓을 준비"
@@ -12792,13 +12799,6 @@ msgstr "<small>If the TOC isn't detected (e.g. scans), enter its pages. The revi
 msgid "TOC 오프셋 (목차 표기 페이지 → 실제 페이지 보정)"
 msgstr "TOC offset (adjust printed TOC page → actual page)"
 
-#: viewer/widgets/bookmarker_dialog.py viewer/widgets/image_tune_dialog.py
-#: viewer/widgets/ocr_options_dialog.py viewer/widgets/sign_dialogs.py
-#: viewer/widgets/stamp_dialog.py viewer/widgets/translate_pane.py
-#: viewer/widgets/twoup_dialog.py
-msgid "자동"
-msgstr "Auto"
-
 #: viewer/widgets/bookmarker_dialog.py
 msgid " 페이지"
 msgstr " pages"
@@ -13821,10 +13821,6 @@ msgstr "Nothing is left — lower the background removal threshold (tolerance)."
 #: viewer/widgets/image_tune_dialog.py
 msgid "zip·휴대 장치 사진은 'PC 로 복사' 한 뒤 저장하세요 — 클립보드로 복사는 됩니다."
 msgstr "For photos in a zip or on a portable device, use 'Copy to PC' first, then save — copying to the clipboard works."
-
-#: viewer/widgets/image_tune_dialog.py
-msgid "흰색"
-msgstr "White"
 
 #: viewer/widgets/image_tune_dialog.py
 msgid "회색"
@@ -15142,8 +15138,8 @@ msgid "켜면 마우스를 화면 오른쪽 끝으로 가져갈 때 번역·텍�
 msgstr "When on, the Translation, Text and Vocabulary panel opens when you move the mouse to the right edge of the screen. Clicking text in the panel moves the presentation to that spot."
 
 #: viewer/widgets/presentation.py
-msgid "발표 화면의 쪽 바탕·글 색 — 기본(흰 종이)·세피아·어둡게. 사진·그림은 원래 색, 본화면 쪽 색은 그대로"
-msgstr "Page background and text color in the presentation — Default (white paper) · Sepia · Dark. Photos and images keep their colors; the main view's page color is unchanged"
+msgid "발표 화면의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 본화면 바탕색은 그대로"
+msgstr "Background color of the presentation — Auto (black when the app is dark) · White · Sepia · Black. Photos and images keep their colors; the main view's background color is unchanged"
 
 #: viewer/widgets/presentation.py
 msgid "링크실행"
@@ -21781,4 +21777,13 @@ msgstr "Getting Started"
 
 #~ msgid "쪽 범위…"
 #~ msgstr "Page range…"
+
+#~ msgid "기본(흰 종이)"
+#~ msgstr "Default (white paper)"
+
+#~ msgid "어둡게"
+#~ msgstr "Dark"
+
+#~ msgid "쪽 색"
+#~ msgstr "Page color"
 

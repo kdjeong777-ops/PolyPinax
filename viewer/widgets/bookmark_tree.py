@@ -4024,6 +4024,9 @@ class BookmarkTree(QWidget):
             self._act(menu, tr("새 폴더 만들기"), lambda b=_new_base: self._new_folder_notice(b), key="new_folder")
         # 보기 — 260618-27: 1단=‘2단 보기’(진입), 2단=이 창의 파일·쪽을 반대 창에 연다('옆 창에 열기', 261016-2)
         menu.group("view")
+        if not pm:                                   # 261205-44(디자인 SOT §2.9.8): PDF 줄 — 보기 묶음 맨 위 '바탕색 ▸'
+            from viewer import page_color_ui as _pcui
+            _pcui.add_ctx_menu(menu, self.window())
         if self._split_on:
             self._act(menu, tr("옆 창에 열기"), self.copyPaneRequested.emit)
         else:

@@ -103,19 +103,20 @@ class SearchBar(QWidget):
         self.chk_within.setToolTip(tr("켜고 검색하면 지금 검색결과에 있는 쪽 안에서만 다시 찾습니다(두 말이 모두 있는 쪽) — 끄고 검색하면 전체에서"))
         layout.insertWidget(layout.indexOf(self.btn_scope) + 1, self.chk_within)
 
-        # 261128-10(디자인 SOT §4.8 ②, 사용자 결정 '안 1 파란 가는 꺾쇠'): 법령 창 ∧∨ 와 같은 파란 꺾쇠 ‹ › — 종전 글리프 ◀▶
+        # 261128-10(디자인 SOT §4.8 ②, 사용자 결정 '안 1 파란 가는 꺾쇠'): 파란 꺾쇠 — 종전 글리프 ◀▶
+        # 261205-3(디자인 SOT §2.25 R2): 찾기 이전·다음 일치는 어디서나 위아래 ∧ ∨(chevron_up/down) — 법령 창 찾기 바와 같게(종전 ‹ ›)
         self.btn_prev = QPushButton()
         self.btn_prev.setFixedWidth(28)
         # 261201-1(디자인 SOT §2.9.2 '단추 툴팁의 키'): 키는 글이 아니라 툴팁 끝 키캡 — 설정에서 바꾸면 따라간다
         from viewer.widgets import key_hints as _kh
-        self.btn_prev.setToolTip(tr("이전 매치"))
+        self.btn_prev.setToolTip(tr("이전 일치"))      # 261205-3(디자인 SOT §2.25 R2): 다른 찾기 바와 같은 이름
         _kh.bind(self.btn_prev, "prev_match")
         self.btn_prev.clicked.connect(self.prevMatch.emit)
         layout.addWidget(self.btn_prev)
 
         self.btn_next = QPushButton()
         self.btn_next.setFixedWidth(28)
-        self.btn_next.setToolTip(tr("다음 매치"))
+        self.btn_next.setToolTip(tr("다음 일치"))      # 261205-3(디자인 SOT §2.25 R2): 다른 찾기 바와 같은 이름
         _kh.bind(self.btn_next, "next_match")
         self.btn_next.clicked.connect(self.nextMatch.emit)
         layout.addWidget(self.btn_next)
@@ -135,8 +136,8 @@ class SearchBar(QWidget):
     def _paint_nav(self) -> None:
         """261128-10(디자인 SOT §4.8): 이전·다음 파란 꺾쇠·즐겨찾기 별 — 테마가 바뀌면 다시."""
         from viewer.widgets.icons import themed_icon
-        self.btn_prev.setIcon(themed_icon("chevron_left", accent=True))
-        self.btn_next.setIcon(themed_icon("chevron_right", accent=True))
+        self.btn_prev.setIcon(themed_icon("chevron_up", accent=True))     # 261205-3(디자인 SOT §2.25 R2): 찾기 이전·다음 = ∧ ∨
+        self.btn_next.setIcon(themed_icon("chevron_down", accent=True))
         self.btn_fav.setIcon(themed_icon("star"))
 
         # v1.5.0 M7: 검색바의 📷/💾 버튼은 스크린샷 패널로 이동.
@@ -381,7 +382,7 @@ class SearchResults(QWidget):
         # v1.6.1 S4: 카메라 + "캡쳐". 디자인 SOT §4.6: 본문 도구 줄 캡쳐 단추와 같은 그린 카메라(종전 screenshot.png) —
         #   테마가 바뀌면 메인 창 _set_fav_icons 가 colorIcon 표시를 보고 다시 그린다
         from viewer.widgets.icons import color_icon
-        self.btn_shot_result = QPushButton(tr(" 전체 캡쳐"))
+        self.btn_shot_result = QPushButton(tr(" 전체 캡처"))     # 261205-3(디자인 SOT §2.25 R4): 표기는 '캡처' 하나
         self.btn_shot_result.setIcon(color_icon("camera"))
         self.btn_shot_result.setIconSize(QSize(16, 16))
         self.btn_shot_result.setProperty("colorIcon", "camera")

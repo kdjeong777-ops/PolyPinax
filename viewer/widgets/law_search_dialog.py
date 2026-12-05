@@ -149,11 +149,18 @@ class LawSearchPanel(QWidget):
         title.setFont(tf)
         title_row.addWidget(title)
         # 260616-20: '법령/고시' 우측 즐겨찾기 풀다운(목록 + 관리)
-        self.btn_fav = QPushButton("즐겨찾기")
+        # 261205-3(디자인 SOT §2.25 R1): 기본 동작 없는 메뉴 단추 = QToolButton(InstantPopup) + drop_button
+        from PyQt6.QtWidgets import QToolButton
+        from viewer.widgets.icons import drop_button
+        self.btn_fav = QToolButton()
+        self.btn_fav.setText("즐겨찾기")
         self.btn_fav.setIcon(themed_icon("star"))
+        self.btn_fav.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self._fav_menu = QMenu(self)
         self._fav_menu.aboutToShow.connect(self._rebuild_fav_menu)
         self.btn_fav.setMenu(self._fav_menu)
+        self.btn_fav.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        drop_button(self.btn_fav)
         title_row.addWidget(self.btn_fav)
         title_row.addStretch(1)
         self.btn_full = QPushButton("전체화면")   # 전체화면/내부화면 토글
@@ -247,14 +254,20 @@ class LawSearchPanel(QWidget):
                                  QLineEdit.ActionPosition.LeadingPosition)
         self.find_edit.returnPressed.connect(lambda: self._find(False))
         self.find_edit.textChanged.connect(lambda *_: self._find(False, True))
+        # 261205-3(디자인 SOT §2.25 C2): 툴팁 글에 (Enter)·(Esc) 를 박지 않고 key_hints.bind 로 키캡
+        #   — 찾기칸 Enter = 다음(returnPressed), Esc = 찾기 바 닫기(QShortcut). 이전은 키 없음.
+        from viewer.i18n import tr
+        from viewer.widgets import key_hints
         b_prev = QPushButton(); b_prev.setIcon(themed_icon("chevron_up"))
-        b_prev.setFixedWidth(30); b_prev.setToolTip("이전")
+        b_prev.setFixedWidth(30); b_prev.setToolTip(tr("이전 일치"))
         b_prev.clicked.connect(lambda: self._find(True))
         b_next = QPushButton(); b_next.setIcon(themed_icon("chevron_down"))
-        b_next.setFixedWidth(30); b_next.setToolTip("다음 (Enter)")
+        b_next.setFixedWidth(30); b_next.setToolTip(tr("다음 일치"))
+        key_hints.bind(b_next, fixed="Enter")
         b_next.clicked.connect(lambda: self._find(False))
         b_fclose = QPushButton(); b_fclose.setIcon(themed_icon("close"))
-        b_fclose.setFixedWidth(30); b_fclose.setToolTip("닫기 (Esc)")
+        b_fclose.setFixedWidth(30); b_fclose.setToolTip(tr("닫기"))
+        key_hints.bind(b_fclose, fixed="Esc")
         b_fclose.clicked.connect(self._hide_find)
         fb.addWidget(self.find_edit, 1)
         fb.addWidget(b_prev)

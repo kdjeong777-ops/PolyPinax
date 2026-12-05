@@ -43,7 +43,7 @@ def menu_texts(menu):
             out += menu_texts(a.menu())
     return out
 mt = menu_texts(mw._cap_btns[0].menu())
-check("'캡쳐 화질 설정' 메뉴", "캡쳐 화질 설정" in mt, f"{mt}")
+check("'캡처 화질 설정' 메뉴(261205-3 표기 '캡처')", "캡처 화질 설정" in mt, f"{mt}")
 check("'보이는 화질'", "보이는 화질" in mt)
 check("'원본 화질'", "원본 화질" in mt)
 check("구 용어 제거", "복사 크기" not in mt and "보이는 크기로 복사" not in mt)

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""261010-8: 글쓰기 단추('T'/'T↘') — 폭 38, 글자는 ▾ 칸(구분선·삼각형)을 뺀 칸의 가운데 (화면 디자인 SOT §2.10).
+"""261010-8 → 261205-3: 글쓰기 단추(그림 text_box·leader, 종전 글리프 'T'/'T↘') — 폭 38, 그림은 ▾ 칸(구분선·삼각형)을 뺀 칸의 가운데 (화면 디자인 SOT §2.10).
 
 사용자 지시: 'T↘' 기준으로 왼쪽 빈자리를 줄이고, 그 폭에서 'T' 를 ▾ 칸을 뺀 칸의 가운데로.
 실제 MainView 의 단추를 그려 픽셀로 잰다 — 구분선 x 와 글자 경계(실제 글꼴, 오프스크린).
@@ -53,12 +53,9 @@ for active in (False, True):
         sep, l, r = measure(b)
         border = 3 if active else 1
         lg, rg = l - border, sep - 1 - r
-        if kind == "leader":
-            full = b.fontMetrics().horizontalAdvance(glyph)
-            chk(lg <= 3 and rg >= 1, "A [%s] 'T↘' 왼쪽 빈자리 ≤ 3px, 오른쪽에 붙지 않음" % tag, "왼 %d 오른 %d" % (lg, rg))
-            chk(r - l + 1 >= full - 4, "A [%s] 'T↘' 글자가 다 보인다" % tag, "%d px < %d" % (r - l + 1, full))
-        else:
-            chk(abs(lg - rg) <= 1, "B [%s] 'T' 가 ▾ 칸을 뺀 칸의 가운데(좌우 차 ≤ 1px)" % tag, "왼 %d 오른 %d" % (lg, rg))
+        # 261205-3(디자인 SOT §2.25 R2): 글리프 T·T↘ → 그림 text_box·leader — 그림이 ▾ 칸을 뺀 칸의 가운데, 다 보인다
+        chk(abs(lg - rg) <= 1, "B [%s] '%s' 그림이 ▾ 칸을 뺀 칸의 가운데(좌우 차 ≤ 1px)" % (tag, glyph), "왼 %d 오른 %d" % (lg, rg))
+        chk(r - l + 1 >= 10, "A [%s] '%s' 그림이 다 보인다" % (tag, glyph), "%d px" % (r - l + 1))
 
 print("\n=== " + ("ALL PASS" if not fails else "FAILURE (%d)" % len(fails)) + " ===")
 for m in fails:

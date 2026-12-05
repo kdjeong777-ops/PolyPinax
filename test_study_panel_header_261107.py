@@ -43,8 +43,9 @@ chk(xs == sorted(xs), "A3 화면에서도 그 차례로 왼쪽→오른쪽", str
 
 # ---- B ----
 b = sp.btn_build
-chk(b.text() == "" and not b.icon().isNull() and b.width() == 26 and b.height() == 26 and b.property("colorIcon") == "ocr",
-    "B1 [OCR] 은 그림만·26×26·colorIcon='ocr'", f"{b.text()!r} {b.width()}x{b.height()} {b.property('colorIcon')}")
+# 261205-3(디자인 SOT §2.25 R2): 단어장 만들기 그림은 리본과 같은 사전 vocab(종전 ocr — ocr 는 OCR 읽기 단추만)
+chk(b.text() == "" and not b.icon().isNull() and b.width() == 26 and b.height() == 26 and b.property("iconSpec") == "line:vocab",
+    "B1 [단어장 생성] 은 그림만·26×26·그림 vocab", f"{b.text()!r} {b.width()}x{b.height()} {b.property('iconSpec')}")
 sp.set_building(True); sp.set_building(False)
 chk(b.text() == "" and "단어장" in b.toolTip(), "B2 만들고 난 뒤에도 글자가 붙지 않는다(설명은 툴팁)", repr(b.text()))
 

@@ -129,9 +129,10 @@ class TocReviewDialog(QDialog):
             self.cmb_cand.addItem(tr("(추천 없음)"), None); self.cmb_cand.setEnabled(False)
         self.cmb_cand.currentIndexChanged.connect(self._pick_candidate)
         fo.addWidget(QLabel(tr("추천:"))); fo.addWidget(self.cmb_cand)
-        self.btn_apply_off = QPushButton(tr("오프셋 적용"))
-        self.btn_apply_off.clicked.connect(lambda: self._apply_offset())   # 261031-3: clicked(checked) 가 initial 자리로 들어가지 않게
-        fo.addWidget(self.btn_apply_off)
+        # 261205-3(디자인 SOT §2.25 R3): [오프셋 적용] 단추 없앰 — 추천을 고르면 바로, 스핀을 손으로 고치면 Enter·포커스 이동 때 바로 적용
+        self._off_applied = int(self._offset)        # 마지막으로 적용한(또는 열 때의) 오프셋 — 같은 값이면 다시 덮어쓰지 않는다(맞춘 쪽 보호)
+        self.spin_offset.editingFinished.connect(self._on_offset_edited)
+        self.spin_offset.setToolTip(tr("값을 고치고 Enter 를 누르거나 다른 칸으로 옮기면 바로 적용합니다 — 직접 고친 실제 쪽은 그대로 둡니다"))
         self.btn_verify = QPushButton(tr("제목 대조"))
         self.btn_verify.setToolTip(tr("각 행의 실제 쪽 텍스트에 제목 앞부분이 있는지 검사(✓/✗). 저장에는 영향 없음"))
         self.btn_verify.clicked.connect(self._verify)
@@ -147,7 +148,7 @@ class TocReviewDialog(QDialog):
             self.cmb_numstyle.addItem(label, key)
         self.cmb_numstyle.setToolTip(tr("번호 수정 형식 — 자동: 바로 위 같은 단계 형제의 형식을 따름(없으면 단계 2 '1.', 그 아래 '1)')"))
         fo.addWidget(self.cmb_numstyle)
-        for b in (self.btn_apply_off, self.btn_verify, self.btn_renumber):
+        for b in (self.btn_verify, self.btn_renumber):
             b.setAutoDefault(False); b.setDefault(False)
         fo.addStretch(1)
         root.addWidget(self.grp_offset)
@@ -175,6 +176,9 @@ class TocReviewDialog(QDialog):
         self.table.customContextMenuRequested.connect(self._on_table_menu)
         ll.addWidget(self.table, 1)
         ops = QHBoxLayout()
+        # 261205-3(디자인 SOT §2.25 R2·§4.8 ②): ▲▼◀▶ 글리프 → 파란 라인 꺾쇠 그림 + 툴팁(글자 없음)
+        from viewer.widgets.icons import set_button_icon
+        _chev = {"▲": "chevron_up", "▼": "chevron_down", "◀": "chevron_left", "▶": "chevron_right"}
         for label, tip, slot in (
                 (tr("행 추가"), tr("현재 행 아래에 새 항목"), lambda: self._add_row("below")),
                 (tr("제목 수정"), tr("현재 행의 제목을 고칩니다(더블 클릭·F2 와 같음)"), self._edit_title),
@@ -185,7 +189,12 @@ class TocReviewDialog(QDialog):
                 ("▶", tr("단계 내리기(하위)"), lambda: self._level(+1)),
                 (tr("쪽순 정렬"), tr("목차 쪽이 중간에 줄어들지 않도록 — 자릿수가 빠진 쪽은 고치고(20→120), 순서 밖 행은 제자리로 옮깁니다"
                              "(표·그림 목록은 따로). 바뀐 행은 목차 쪽 셀이 파란색"), self._sort_pages)):
-            b = QPushButton(label); b.setToolTip(tip); b.clicked.connect(slot)
+            if label in _chev:
+                b = QPushButton(""); set_button_icon(b, _chev[label], "accent"); b.setAccessibleName(tip)
+                b.setFixedWidth(40)                                # merge_dialog 위·아래 단추와 같은 폭
+            else:
+                b = QPushButton(label)
+            b.setToolTip(tip); b.clicked.connect(slot)
             b.setAutoDefault(False); b.setDefault(False)          # 디자인 §2.7
             ops.addWidget(b)
         ops.addStretch(1)
@@ -376,7 +385,7 @@ class TocReviewDialog(QDialog):
     def _shift_following(self, item: QTableWidgetItem):
         """260904-6: 실제 쪽을 고치면(직접 입력·[이 쪽으로 확정]) 그 차이만큼 **이후 행도 같이** 옮긴다
         — 스캔본의 오프셋은 그 지점부터 바뀐 것이므로(76→75 면 다음 80→79). 다음 수동 행(이미 확인한 쪽)
-        전까지만; 수동 행은 건드리지 않는다. 옮긴 행은 수동이 아니므로 [오프셋 적용] 은 다시 계산한다."""
+        전까지만; 수동 행은 건드리지 않는다. 옮긴 행은 수동이 아니므로 오프셋 적용(추천 고르기·스핀 고침)은 다시 계산한다."""
         old = item.data(Qt.ItemDataRole.UserRole)
         new = toc_parse.fix_ocr_number(item.text())
         item.setData(Qt.ItemDataRole.UserRole, new)
@@ -550,6 +559,12 @@ class TocReviewDialog(QDialog):
             self._apply_mapped()
         elif off is not None:
             self.spin_offset.setValue(int(off))
+            self._apply_offset()                  # 261205-3(디자인 SOT §2.25 R3): 고르면 바로 적용
+
+    def _on_offset_edited(self):
+        """스핀을 손으로 고친 뒤(Enter·포커스 이동) — 값이 바뀌었을 때만 적용(261205-3 §2.25 R3)."""
+        if int(self.spin_offset.value()) != self._off_applied:
+            self._apply_offset()
 
     def _apply_mapped(self):
         """261101-2(§4.4.4): 수동 아닌 행을 쪽 번호·장 제목으로 맞춘 쪽으로 되돌린다."""
@@ -568,6 +583,7 @@ class TocReviewDialog(QDialog):
 
     def _apply_offset(self, initial: bool = False):
         off = int(self.spin_offset.value())
+        self._off_applied = off
         rows = self.rows()
         toc_parse.apply_offset(rows, off, self._page_count, keep_manual=not initial)
         self.table.blockSignals(True)

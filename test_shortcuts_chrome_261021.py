@@ -189,7 +189,7 @@ try:
 
     # H — 아래 오른쪽 단추
     btns = getattr(mw, "_zoom_btns", [])
-    chk([b.text() for b in btns] == ["+", "0", "−"], "H1 창 아래 오른쪽 + 0 − 단추", str([b.text() for b in btns]))
+    chk([b.property("iconSpec") for b in btns] == ["line:zoom_in", "line:zoom_reset", "line:zoom_out"], "H1 창 아래 오른쪽 확대·원래 크기·축소 그림 단추(261205-3)", str([b.property("iconSpec") for b in btns]))
     chk(btns and all(b.focusPolicy() == Qt.FocusPolicy.NoFocus and isinstance(b, QToolButton) for b in btns)
         and all(b.parent() is not None and mw.status.isAncestorOf(b) for b in btns), "H2 상태 막대에, 포커스를 받지 않는다")
     if btns:

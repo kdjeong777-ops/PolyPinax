@@ -221,28 +221,20 @@ class StudyPanel(QWidget):
         self.btn_build.clicked.connect(self.buildRequested.emit)
         hdr.addWidget(self.btn_build)
         # 261107-17·-34(단어장 SOT §11.1): 이 PDF 에만 쓸 사전 — 기본 선택은 환경설정 '고급 › 사전' (종전 이름 '이 PDF 사전')
-        self.btn_file_dict = QToolButton()
-        self.btn_file_dict.setText(tr("사전"))
-        self.btn_file_dict.setToolTip(tr("지금 PDF 에만 쓸 사전을 고릅니다 — 모든 PDF 의 기본은 환경설정 › 고급 › 사전"))
-        self.btn_file_dict.setFixedHeight(26)
+        # 261205-3(디자인 SOT §2.25 R2): 머리줄 단추는 모두 그림만 26px — 글만이던 [사전]·[사용자], 글리프 [＋] 를 그림으로(이름은 툴팁)
+        from viewer.widgets.icons import icon_button as _ib
+        self.btn_file_dict = _ib("book", tr("사전 — 지금 PDF 에만 쓸 사전을 고릅니다. 모든 PDF 의 기본은 환경설정 › 고급 › 사전"))
         self.btn_file_dict.clicked.connect(lambda _c=False: self.fileDictRequested.emit())
         hdr.addWidget(self.btn_file_dict)
-        self.btn_add = QPushButton("＋")
-        self.btn_add.setToolTip(tr("새 용어 등록(사용자 사전)"))
+        self.btn_add = _ib("plus", tr("새 용어 — 사용자 사전에 새 용어를 등록합니다"))
         self.btn_add.clicked.connect(self.addTermRequested.emit)
-        from PyQt6.QtCore import QSize as _QSize
-        self.btn_add.setFixedSize(_QSize(26, 26))
-        self.btn_add.setStyleSheet("QPushButton{padding:0px;font-size:15px;font-weight:bold;}")
         hdr.addWidget(self.btn_add)
         self.btn_edit = QPushButton()              # 그림 = 라인 연필(아래 261128-10)
         self.btn_edit.setToolTip(tr("선택 단어/용어 편집(한글뜻·영어뜻·예시·참고문헌, 삭제)"))
         self.btn_edit.clicked.connect(self._edit_current)
         hdr.addWidget(self.btn_edit)
         # 261107-34(단어장 SOT §11.4, 사용자 지시 '사용자 단어장을 수정/보완할 수 있도록 단어장창에 버튼 추가'): 사용자 뜻 편집 창
-        self.btn_user_terms = QToolButton()
-        self.btn_user_terms.setText(tr("사용자"))
-        self.btn_user_terms.setToolTip(tr("사용자 단어장 고치기·보완 — 직접 넣거나 고친 뜻만 모아 봅니다"))
-        self.btn_user_terms.setFixedHeight(26)
+        self.btn_user_terms = _ib("user", tr("사용자 단어장 — 직접 넣거나 고친 뜻만 모아 고치고 보완합니다"))
         self.btn_user_terms.clicked.connect(lambda _c=False: self.userTermsRequested.emit())
         hdr.addWidget(self.btn_user_terms)
         self.btn_word = QPushButton("Word")
@@ -264,9 +256,10 @@ class StudyPanel(QWidget):
                 b.setStyleSheet("QPushButton{padding:0px;}")
             # 261128-10(디자인 SOT §4.8 ①·④, 사용자 결정 '안 A 형식 색 배지'): 편집 = 라인 연필, Word = 워드 형식 배지
             #   (종전 icon_edit.png·MS 로고 icon_word.png) — 테마가 바뀌면 다시 칠한다
-            bind_theme_refresh(self.btn_word, lambda: (
-                self.btn_edit.setIcon(themed_icon("pencil", size=BTN_ICON_PX, dpr=2.0)),
-                self.btn_word.setIcon(file_kind_icon("DOCX", size=BTN_ICON_PX))))
+            # 261205-3(디자인 SOT §2.25 R2, 사용자 결정 '텍스트 창 것으로'): Word 저장 = 텍스트 창과 같은 형식 배지 + ✚(docx_add)
+            from viewer.widgets.icons import set_button_icon as _sbi
+            _sbi(self.btn_edit, "pencil")
+            _sbi(self.btn_word, "docx_add", "color")
             # 261031-18(디자인 SOT §4.5, 사용자 지시): mp3 음표는 ▶ 와 같은 색 그림 — 테마가 바뀌면 메인 창이 다시 그린다
             self.btn_mp3.setText("")
             self.btn_mp3.setIcon(color_icon("mp3", size=BTN_ICON_PX))
@@ -275,12 +268,12 @@ class StudyPanel(QWidget):
             self.btn_mp3.setStyleSheet("QPushButton{padding:0px;}")
             self.btn_mp3.setProperty("colorIcon", "mp3")
             # 261107-34(디자인 SOT §4.5): 단어장 생성 = 'OCR' 색 그림(종전 icon_vocab_add.png 가 '어장' 으로 잘려 보였다)
+            # 261205-3(디자인 SOT §2.25 R2): 단어장 만들기 = 리본과 같은 사전 그림 vocab(종전 ocr 색 그림 — ocr 는 OCR 읽기 단추만)
             self.btn_build.setText("")
-            self.btn_build.setIcon(color_icon("ocr", size=BTN_ICON_PX))
             self.btn_build.setIconSize(QSize(BTN_ICON_PX, BTN_ICON_PX))
             self.btn_build.setFixedSize(QSize(26, 26))
             self.btn_build.setStyleSheet("QPushButton{padding:0px;}")
-            self.btn_build.setProperty("colorIcon", "ocr")
+            _sbi(self.btn_build, "vocab")
         except Exception:
             pass
         root.addLayout(hdr)
@@ -364,15 +357,20 @@ class StudyPanel(QWidget):
 
         # 읽기 — ▶/■ 토글 + 재생구간 + 재생내용 + 선택시읽기
         flow.addWidget(QLabel(tr("읽기")))
-        self.btn_play = QToolButton()
-        set_play_state(self.btn_play, False)     # 261025-10: 본문 도구 줄과 같은 색 아이콘(디자인 SOT §4.5)
-        self.btn_play.setToolTip(tr("단어장 자동 읽기 시작/정지"))
-        self.btn_play.clicked.connect(self._on_play_clicked)
-        flow.addWidget(self.btn_play)
+        # 261205-3(디자인 SOT §2.25 R1): 본문 읽기와 같은 분할 단추 하나 [▶ 전체연속 | ▾] — 종전 ▶ 단추와 '재생구간' 메뉴 단추가 따로였다.
+        #   본체 = 읽기/정지, 글자 = 지금 재생 구간, ▾ = 구간·빠르기·성우. btn_readmode 는 같은 단추(옛 이름)
+        from viewer.widgets.icons import split_button as _split
         self._read_mode = READ_ALL_REPEAT     # 전체 연속 기본
-        self.btn_readmode = self._make_readmode_button()
-        self.btn_readmode.setText(self._read_mode)
-        flow.addWidget(self.btn_readmode)
+        self.btn_play = QToolButton()
+        self.btn_play.setProperty("splitPlay", True)
+        _split(self.btn_play)
+        set_play_state(self.btn_play, False)     # 261025-10: 본문 도구 줄과 같은 색 아이콘(디자인 SOT §4.5)
+        self.btn_play.setToolTip(tr("단어장 자동 읽기 시작/정지") + "\n▾ " + tr("재생 구간 / 빠르기 / 성우"))
+        self.btn_play.clicked.connect(self._on_play_clicked)
+        self.btn_play.setMenu(self._make_readmode_menu(self.btn_play))
+        self.btn_play.setText(self._read_mode)
+        flow.addWidget(self.btn_play)
+        self.btn_readmode = self.btn_play
         # 재생내용 풀다운(한글뜻/영어뜻/예시)
         self.btn_content = QToolButton()
         self.btn_content.setText(tr("재생내용"))
@@ -439,11 +437,7 @@ class StudyPanel(QWidget):
         self._bold.setBold(True)
 
     # --- 재생구간 메뉴(구간 | 빠르기 | 성우) — 빠르기/성우는 본화면과 공유 ---
-    def _make_readmode_button(self) -> QToolButton:
-        btn = QToolButton()
-        btn.setText(tr("재생구간"))
-        drop_button(btn)
-        btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+    def _make_readmode_menu(self, btn) -> QMenu:
         menu = QMenu(btn)
         g = QActionGroup(menu); g.setExclusive(True)
         for label in READ_MODES:
@@ -463,8 +457,7 @@ class StudyPanel(QWidget):
         a0 = QAction(tr("자동(언어별)"), self._voice_menu, checkable=True); a0.setChecked(True)
         a0.triggered.connect(lambda: self.voiceChanged.emit(""))
         self._voice_group.addAction(a0); self._voice_menu.addAction(a0)
-        btn.setMenu(menu)
-        return btn
+        return menu
 
     def set_voices(self, names) -> None:
         """성우 목록 채움(빠르기/성우는 본화면과 공유). `names` 가 함수면 '성우' 메뉴를 처음 열 때 불러 채운다

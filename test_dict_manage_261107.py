@@ -15,7 +15,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pathlib import Path
 from PyQt6.QtCore import Qt, QStandardPaths, QCoreApplication, QTimer
-from PyQt6.QtWidgets import (QApplication, QMessageBox, QInputDialog, QFileDialog, QPushButton, QDialog)
+from PyQt6.QtWidgets import (QApplication, QMessageBox, QInputDialog, QFileDialog, QPushButton, QDialog, QToolButton)
 from PyQt6.QtTest import QTest
 
 app = QApplication.instance() or QApplication(sys.argv)
@@ -92,8 +92,8 @@ host = Host()
 d = DictManagerPanel(host._study_get_dict(), host._prefs, host=host, mode="default")
 d.show(); QTest.qWait(10)
 chk(d.grp_run is not None and d.grp_run.title() == RUN_NOW_TITLE, "B1 바로 실행 묶음 — 제목에 '[취소]로 되돌리지 않음'")
-texts = [b.text() for b in d.findChildren(QPushButton)]
-WANT = ["가져오기", "내보내기", "백업", "복원", "고급 ▾", "사전 지우기", "지운 사전 되살리기",
+texts = [b.text() for b in d.findChildren(QPushButton)] + [b.text() for b in d.findChildren(QToolButton)]   # 261205-3: [고급] 은 메뉴 단추(QToolButton, 글자 ▾ 없음)
+WANT = ["가져오기", "내보내기", "백업", "복원", "고급", "사전 지우기", "지운 사전 되살리기",
         "폴더 열기", "새로고침", "양식 CSV", "사용자 뜻 편집"]
 chk(all(w in texts for w in WANT), "B2 사전 파일 단추가 모두 바로 실행 묶음에", str(texts))
 chk(not [t for t in texts if t.endswith("...") or t.endswith("…")], "B3 단추 이름에 '…' 없음", str(texts))

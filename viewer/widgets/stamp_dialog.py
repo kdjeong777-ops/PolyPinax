@@ -431,13 +431,19 @@ class StampManagerDialog(QDialog):
         self.lb_info.setWordWrap(True)
         right.addWidget(self.lb_info)
         row = QHBoxLayout()
-        self.btn_add = QPushButton(tr("추가"))
-        m = QMenu(self.btn_add)
-        m.addAction(tr("파일에서"), self._add_file)
-        m.addAction(tr("클립보드에서"), self._add_clip)
-        self._m_shot = m.addMenu(tr("캡처에서"))
+        # 261205-3(디자인 SOT §2.25 R1·C1): 분할 단추 — 본체 = 마지막에 고른 출처(처음 파일에서), ▾ = 출처 + 캡처에서 ▸
+        from PyQt6.QtWidgets import QToolButton
+        from viewer.widgets.icons import split_remember, set_button_icon
+        self.btn_add = QToolButton()
+        self.btn_add.setText(tr("추가"))
+        set_button_icon(self.btn_add, "plus")         # §2.25 R2 '추가 = plus'
+        _add_run = {"file": self._add_file, "clip": self._add_clip}
+        split_remember(self.btn_add, "stamp_add", [("file", tr("파일에서")), ("clip", tr("클립보드에서"))],
+                       lambda k: _add_run.get(k, self._add_file)(), tip=tr("이미지를 등록합니다"))
+        m = self.btn_add.menu()
+        m.addSeparator()
+        self._m_shot = m.addMenu(tr("캡처에서"))       # 하위 메뉴라 기억 갈래가 아니다 — 고르면 바로 넣음
         self._m_shot.aboutToShow.connect(self._fill_shots)
-        self.btn_add.setMenu(m)
         self.btn_edit = QPushButton(tr("고치기"))
         self.btn_edit.clicked.connect(self._edit)
         self.btn_del = QPushButton(tr("지우기"))

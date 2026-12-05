@@ -59,7 +59,7 @@ mv._cycle_draw_mode(); app.processEvents()
 chk(mv._draw_line_mode == 1 and mv._draw_mode_btn.text() == "" and not mv._draw_mode_btn.icon().isNull(),
     "순환1 하이라이트(형광펜 그림 — 261111-5)")
 mv._cycle_draw_mode(); app.processEvents()
-chk(mv._draw_line_mode == 2 and mv._draw_mode_btn.text() == "〜", "순환2 자유곡선(〜)")
+chk(mv._draw_line_mode == 2 and mv._draw_mode_btn.text() == "" and not mv._draw_mode_btn.icon().isNull(), "순환2 자유곡선(그림 — 261205-3)")
 mv._cycle_draw_mode(); app.processEvents()
 chk(mv._draw_line_mode == 0, "순환3 다시 직선")
 

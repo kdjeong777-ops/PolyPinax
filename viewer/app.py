@@ -758,7 +758,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         for i in range(5):
             addmode(f"user{i}", self._cap_sizes[i]["name"])
         m.addSeparator()
-        cm = m.addMenu(tr("캡쳐 화질 설정"))
+        cm = m.addMenu(tr("캡처 화질 설정"))           # 261205-3(디자인 SOT §2.25 R4): 표기 '캡처' 하나
         cg = QActionGroup(cm); cg.setExclusive(True)
         for key, label in (("visible", tr("보이는 화질")), ("original", tr("원본 화질"))):
             a = cm.addAction(label); a.setCheckable(True)
@@ -847,7 +847,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # 261024-2(스크린샷 SOT §3): 이 길만 클립보드 복사가 빠져 있었다 — 여러 쪽이면 마지막 쪽
             self._copy_image_to_clipboard(last)
         if n:
-            self.status.showMessage(tr('{n}개 페이지 캡쳐').format(n=n), 4000)
+            self.status.showMessage(tr('{n}개 페이지 캡처').format(n=n), 4000)
             self._after_capture()
 
     def _capture_region(self, view, fixed_size):
@@ -868,7 +868,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._copy_image_to_clipboard(pm)
         self.shot_strip.add_item(str(saved), kind="image",
                                  label=Path(name).stem, prepend=False)
-        self.status.showMessage(tr("영역 캡쳐 저장"), 4000)
+        self.status.showMessage(tr("영역 캡처 저장"), 4000)
         self._after_capture()
 
     # ── 스크롤 캡처 (261115-14, 스크린샷 SOT §3.2) ─────────────────
@@ -1694,13 +1694,15 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 260606-17: 클립보드로 복사(전체 스크린샷을 순서대로 클립보드 히스토리에)
         #   261008-1(스크린샷 SOT §8, 사용자 요청): '클립보드 저장' → '클립보드로 복사' — 파일로
         #   남는 것이 아니라 복사라서. 반대 방향 '클립보드 가져오기' 를 그 앞에 둔다.
-        self.btn_clip = QPushButton(tr(" 클립보드로 복사"))
-        self.btn_clip.setToolTip(tr("복사한 뒤 'Win+v'로 여러 목록을 붙여넣으세요"))
+        # 261205-3(디자인 SOT §2.25 R4): 머리 단추 글은 짧게(앞 공백도 뺌) — 긴 이름은 툴팁 첫머리로
+        self.btn_clip = QPushButton(tr("복사"))
+        self.btn_clip.setToolTip(tr("클립보드로 복사") + " — " + tr("복사한 뒤 'Win+v'로 여러 목록을 붙여넣으세요"))
         self.btn_clip.clicked.connect(self._on_clipboard_save)
         from viewer.widgets import key_hints as _kh
         _kh.bind(self.btn_clip, "clipboard_save")      # 261201-1: 툴팁 끝 키캡(디자인 SOT §2.9.2)
-        self.btn_clip_in = QPushButton(tr("클립보드 가져오기"))
-        self.btn_clip_in.setToolTip(tr("클립보드의 그림(캡처·탐색기에서 복사한 그림 파일)을 캡처 목록에 넣습니다"))
+        self.btn_clip_in = QPushButton(tr("가져오기"))      # 261205-3(§2.25 R4): 종전 '클립보드 가져오기'
+        self.btn_clip_in.setToolTip(tr("클립보드 가져오기") + " — "
+                                    + tr("클립보드의 그림(캡처·탐색기에서 복사한 그림 파일)을 캡처 목록에 넣습니다"))
         self.btn_clip_in.clicked.connect(self._on_clipboard_import)
         # 261112-16(스크린샷 SOT §4.1, 사용자 결정 '컷 우클릭 + 머리 단추 하나'): 고른 컷(없으면 지금 컷)을 다듬기 창으로
         self.btn_shot_tune = QPushButton(tr("다듬기"))
@@ -2240,6 +2242,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             (tr("서명 편집"), self.action_sign_edit),
             (tr("빈 서명 칸 만들기"), self.action_sign_field),
             (tr("디지털 ID 관리"), self.action_digital_ids)), "tools.sign")   # 261031-1: 서명 그림은 디지털 ID 가 갖는다
+        # 261205-3(디자인 SOT §2.25 R1): 첫 항목 `서명` 이 기본 동작 — 분할 단추(본체 = 서명, ▾ = 나머지). 갈래가 서로 다른 일이라 기억하지 않음(C1)
+        _m_sign.menuAction().triggered.connect(_no_checked(self.action_sign_pdf))
+        _m_sign.menuAction().setProperty("ribbonSplit", True)
         # 261204-36(디자인 SOT §4.5 '… PDF 묶음', 사용자 지시·결정): PDF 묶음 다섯도 그림 + 글자 — ① 단색 라인, 그림은 `_set_fav_icons`
         self._tools_pdf_icon_acts = ((_a_img, "img2pdf"), (a_merge, "merge"), (_a_nup, "nup"),
                                      (_a_enc, "lock"), (_m_sign.menuAction(), "sign"))
@@ -2859,9 +2864,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             _mv.fitShown.connect(lambda _m, v=_mv: v is self.main_view and self._sync_fit_combo())
         self._zoom_last = None
         self._zoom_btns = []
-        for text, d in (("+", +1), ("0", 0), ("−", -1)):
+        from viewer.widgets.icons import set_button_icon as _sbi
+        # 261205-3(디자인 SOT §2.25 R2): 종전 글자 `+ 0 −` → 그린 그림(테마 다시 칠함, R5), 이름은 툴팁(`_refresh_zoom_tips`)
+        for icon, d in (("zoom_in", +1), ("zoom_reset", 0), ("zoom_out", -1)):
             b = _TB(self.status)
-            b.setText(text)
+            b.setIconSize(__import__("PyQt6.QtCore", fromlist=["QSize"]).QSize(14, 14))   # 단추 높이 22 에서 위아래 여백 ICON_MARGIN(디자인 SOT §4.6)
+            b.setMinimumHeight(22)
+            _sbi(b, icon)
+            b.setObjectName("zoom_btn_" + icon)
             b.setAutoRaise(True)
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             b.setMinimumWidth(22)
@@ -2885,7 +2895,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
     def _refresh_zoom_tips(self) -> None:
         """단추 툴팁 = 이름 + 지금 키 — 261201-1 부터 키는 툴팁이 뜰 때 키캡으로(`key_hints`, 디자인 SOT §2.9.2)."""
         from viewer.widgets import key_hints as _kh
-        names = ((tr("확대"), "zoom_in"), (tr("기본 크기"), "zoom_reset"), (tr("축소"), "zoom_out"))
+        names = ((tr("확대"), "zoom_in"), (tr("원래 크기"), "zoom_reset"), (tr("축소"), "zoom_out"))   # 261205-3(§2.25 R2): 그림 단추 이름
         for b, (name, sid) in zip(getattr(self, "_zoom_btns", []), names):
             b.setToolTip(name + "\n" + tr("포커스가 있는 창(본문·썸네일·책갈피창·텍스트 창)에 적용합니다"))
             _kh.bind(b, sid)
@@ -7972,7 +7982,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from PyQt6.QtCore import QRect, Qt as _Qt
         pm = QPixmap(20, 20); pm.fill(QColor(0, 0, 0, 0))
         p = QPainter(pm); p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        p.setPen(QPen(QColor("#333333"), 2)); p.setBrush(QColor(120, 170, 235))
+        from viewer import theme as _theme
+        # 261205-3(디자인 SOT §2.25 R5): 테두리 고정 #333333 은 다크 메뉴에 묻혔다 — 테마 따라. 메뉴를 열 때마다 만들므로 다시 칠하기는 필요 없다
+        edge = "#e8e8e8" if _theme.is_dark() else "#333333"
+        p.setPen(QPen(QColor(edge), 2)); p.setBrush(QColor(120, 170, 235))
         r = QRect(3, 3, 14, 14)
         if kind == "circle":
             p.drawEllipse(r)
@@ -9708,7 +9721,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             )
 
         ret = QMessageBox.question(
-            self, tr("일괄 캡쳐"),
+            self, tr("일괄 캡처"),             # 261205-3(디자인 SOT §2.25 R4): 표기 '캡처' 하나 — 이 함수의 '캡쳐' 글 모두
             tr('검색 결과 {n} 페이지를 모두 캡처합니까?\n(시간이 걸릴 수 있습니다.)').format(n=len(results)),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
@@ -9724,8 +9737,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from PyQt6.QtWidgets import QProgressDialog
         # v1.6.6: 결과를 만든 실제 검색어를 전달해야 형광펜(D2/C1)이 적용됨.
         q = self.search_results.current_query()
-        dlg = QProgressDialog(tr("일괄 캡쳐 중…"), tr("취소"), 0, len(results), self)
-        dlg.setWindowTitle(tr("일괄 캡쳐"))
+        dlg = QProgressDialog(tr("일괄 캡처 중…"), tr("취소"), 0, len(results), self)
+        dlg.setWindowTitle(tr("일괄 캡처"))
         dlg.setWindowModality(Qt.WindowModality.WindowModal)
         dlg.setMinimumDuration(400)       # 금방 끝나면 깜빡이지 않는다
         dlg.setAutoClose(True)
@@ -9738,12 +9751,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 self._load_main(item, sync=True)       # 261108-22(§4.9): 열고 곧바로 찍는다 — 데우지 않는다
                 self.action_screenshot()
                 done = i
-                dlg.setLabelText(tr('일괄 캡쳐 {i} / {n}\n{name}').format(i=i, n=len(results), name=Path(r.file_path).name))
+                dlg.setLabelText(tr('일괄 캡처 {i} / {n}\n{name}').format(i=i, n=len(results), name=Path(r.file_path).name))
                 dlg.setValue(i)           # setValue 가 이벤트를 처리한다(취소 반응)
             if done < len(results):
-                self.status.showMessage(tr('일괄 캡쳐 취소됨: {done} 장').format(done=done), 5000)
+                self.status.showMessage(tr('일괄 캡처 취소됨: {done} 장').format(done=done), 5000)
             else:
-                self.status.showMessage(tr('일괄 캡쳐 완료: {done} 장').format(done=done), 5000)
+                self.status.showMessage(tr('일괄 캡처 완료: {done} 장').format(done=done), 5000)
         finally:
             dlg.close()
 
@@ -11676,6 +11689,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """260606-17: 캡쳐 모드/복사크기/사용자 크기 복원 — 파일을 열지 않으므로 시작 동작과 무관."""
         try:
             self._cap_mode = str(data.get("capture_mode", "full"))
+            from viewer.widgets.icons import split_restore      # 261205-3(디자인 SOT §2.25 C1): 분할 단추 마지막 고른 갈래
+            split_restore(data.get("split_last") or {})
             self.search_bar.set_mode(bool(data.get("search_case")), bool(data.get("search_regex")))
             _lr = data.get("capture_last_region")
             self._cap_last_region = list(_lr) if isinstance(_lr, (list, tuple)) and len(_lr) == 5 else None
@@ -12372,6 +12387,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 self._prefs, getattr(self, "_shared_pic_base", None), self.SETTINGS_FILE)
         except Exception:
             pass
+        from viewer.widgets.icons import SPLIT_LAST as _split_last
         return {
             "schema_version": settings_store.CURRENT_SCHEMA,
             "render_dpi": self.main_view._base_dpi,
@@ -12396,6 +12412,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "last_main": self._photo_saved_last("last_main", self._current_main.to_dict() if self._current_main else None),
             # 260606-17: 캡쳐 모드/복사크기/사용자 크기
             "capture_mode": getattr(self, "_cap_mode", "full"),
+            "split_last": dict(_split_last),                     # 261205-3(디자인 SOT §2.25 C1)
             "capture_copy": getattr(self, "_cap_copy", "visible"),
             "capture_sizes": getattr(self, "_cap_sizes", []),
             # 261014-18: 검색 토글(검색창 SOT §4.1)·영역 캡처 지난 영역(스크린샷 SOT §3.1)
@@ -12862,7 +12879,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
     def _xfer_fill_quick(self, sub, run) -> bool:
         """'폴더로 복사 ▸'·'폴더로 이동 ▸' 맨 위 — ⭐ 지금 모드의 즐겨찾기 폴더(등록 차례) → 최근 폴더. 더한 것이 있으면 True.
         즐겨찾기는 만들 때 있는지 보지 않는다(즐겨찾기 메뉴와 같은 규칙) — 누를 때 `_fav_resolve`. `run(폴더)` 는 메뉴가 닫힌 뒤에 부른다."""
-        from viewer.widgets.icons import themed_icon   # 261128-10(디자인 SOT §4.8)
+        from viewer.widgets.icons import color_icon    # 261128-10(디자인 SOT §4.8)
         from viewer.widgets.favorites_dialog import fav_kind
         seen, n = set(), 0
 
@@ -12872,7 +12889,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if fav_kind(f) != "folder":
                 continue
             folder = str(f.get("folder") or "")
-            a = sub.addAction(themed_icon("star", dpr=2.0), str(f.get("name") or Path(folder).name or folder))   # 261128-10(종전 ⭐)
+            # 261205-3(디자인 SOT §2.25 R2): 즐겨찾기 폴더 = 리본과 같은 `fav_folder` 색 그림(종전 별). 메뉴는 열 때마다 만들어 테마를 따른다
+            a = sub.addAction(color_icon("fav_folder"), str(f.get("name") or Path(folder).name or folder))
             a.setToolTip(folder)
             a.triggered.connect(later(lambda ff=f: self._xfer_fav_run(ff, run)))
             seen.add(os.path.normcase(folder))

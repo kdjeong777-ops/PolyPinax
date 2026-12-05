@@ -43,7 +43,7 @@ try:
     x = lambda w: w.mapTo(mw, w.rect().topLeft()).x()
     btns = mw._zoom_btns
     chk(hasattr(mw, "cmb_fit") and mw.cmb_fit.isVisible() and x(mw.cmb_fit) < x(btns[0]) < x(btns[1]) < x(btns[2])
-        and [b.text() for b in btns] == ["+", "0", "−"], "A 상태 막대 차례 [맞춤 ▾] + 0 −")
+        and [b.property("iconSpec") for b in btns] == ["line:zoom_in", "line:zoom_reset", "line:zoom_out"], "A 상태 막대 차례 [맞춤 ▾] 확대·원래 크기·축소 그림(261205-3)")
     chk(all(not hasattr(m, "cmb_fit") and not hasattr(m, "btn_zoom_in") and not hasattr(m, "btn_zoom_out") for m in mw._mv),
         "A 본문 툴바에 맞춤 콤보·− / + 가 없다(두 창)")
     chk(mw.cmb_fit.focusPolicy() == Qt.FocusPolicy.NoFocus, "A 맞춤 콤보는 포커스를 받지 않는다")

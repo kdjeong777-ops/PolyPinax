@@ -61,15 +61,15 @@ for dark in (False, True):
     mv.set_draw_line_mode(0); app.processEvents()
     t0 = "직선 그림" if (mv._draw_mode_btn.text() == "" and not mv._draw_mode_btn.icon().isNull()) else mv._draw_mode_btn.text()
     mv.set_draw_line_mode(2); app.processEvents()
-    t2 = mv._draw_mode_btn.text()
+    t2 = "자유곡선 그림" if (mv._draw_mode_btn.text() == "" and not mv._draw_mode_btn.icon().isNull()) else mv._draw_mode_btn.text()
     mv.set_draw_line_mode(1); mv._update_line_button(); app.processEvents()
     b = mv._draw_mode_btn
     b.show(); b.resize(30, 26); app.processEvents()
     g = b.grab().toImage()
     ys = sum(1 for y in range(g.height()) for x in range(g.width()) if yellowish(g.pixelColor(x, y)))
     tag = "다크" if dark else "라이트"
-    chk(t0 == "직선 그림" and t2 == "〜" and b.text() == "" and not b.icon().isNull(),
-        "A %s 본문 단추 — 직선 그림·자유곡선 〜 글리프, 하이라이트는 그림" % tag, "%r %r %r" % (t0, t2, b.text()))
+    chk(t0 == "직선 그림" and t2 == "자유곡선 그림" and b.text() == "" and not b.icon().isNull(),
+        "A %s 본문 단추 — 직선·자유곡선(261205-3)·하이라이트 모두 그림" % tag, "%r %r %r" % (t0, t2, b.text()))
     chk(ys >= 25, "D %s 본문 단추를 그리면 노란 띠가 보인다" % tag, "노란 픽셀 %d" % ys)
     mv.close()
 theme.set_dark(False)

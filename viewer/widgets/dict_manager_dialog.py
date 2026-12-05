@@ -163,7 +163,14 @@ class DictManagerPanel(QWidget):
                       (self.btn_export, self._export),
                       (self.btn_backup, self._backup), (self.btn_restore_all, self._restore_all)):
             b.clicked.connect(fn); r0.addWidget(b)
-        self.btn_adv = QPushButton("고급 ▾")
+        # 261205-3(디자인 SOT §2.25 R1): 기본 동작 없는 메뉴 단추 — QToolButton + InstantPopup + drop_button, 글자에 ▾ 없음
+        from PyQt6.QtWidgets import QToolButton
+        from viewer.i18n import tr
+        from viewer.widgets.icons import drop_button
+        self.btn_adv = QToolButton()
+        self.btn_adv.setText(tr("고급"))
+        self.btn_adv.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        drop_button(self.btn_adv)
         self.btn_adv.setToolTip("고치거나 다시 받을 때만 쓰는 일")
         adv = QMenu(self.btn_adv)
         self.act_sanitize = adv.addAction("사전 정리 (HTML 마크업 제거)")

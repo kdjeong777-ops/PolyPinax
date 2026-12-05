@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-04 21:11+0900\n"
+"POT-Creation-Date: 2026-12-05 09:03+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -199,6 +199,10 @@ msgstr "All"
 msgid "책갈피 생성을 멈췄습니다. PDF 는 바뀌지 않았습니다."
 msgstr "Bookmark generation stopped. The PDF was not changed."
 
+#: viewer/app.py
+msgid "이 쪽 하이라이트를 모두 지웠습니다."
+msgstr "Removed all highlights on this page."
+
 #: viewer/app.py viewer/photo_controller.py viewer/widgets/bookmark_tree.py
 msgid "원본으로 되돌리기"
 msgstr "Restore original"
@@ -232,7 +236,7 @@ msgid "스크롤 캡처"
 msgstr "Scrolling capture"
 
 #: viewer/app.py
-msgid "캡쳐 화질 설정"
+msgid "캡처 화질 설정"
 msgstr "Capture quality"
 
 #: viewer/app.py viewer/widgets/capture_settings.py
@@ -240,7 +244,7 @@ msgid "사용자 크기 설정"
 msgstr "Custom Size Settings"
 
 #: viewer/app.py
-msgid "영역 캡쳐 저장"
+msgid "영역 캡처 저장"
 msgstr "Save region capture"
 
 #: viewer/app.py
@@ -260,21 +264,13 @@ msgstr "Copying to clipboard..."
 msgid "PDF 저장"
 msgstr "Save as PDF"
 
-#: viewer/app.py
-msgid " 클립보드로 복사"
-msgstr " Copy to clipboard"
+#: viewer/app.py viewer/doc_info.py viewer/widgets/bookmark_tree.py
+msgid "복사"
+msgstr "Copy"
 
-#: viewer/app.py
-msgid "복사한 뒤 'Win+v'로 여러 목록을 붙여넣으세요"
-msgstr "After copying, press 'Win+V' to paste multiple items"
-
-#: viewer/app.py
-msgid "클립보드 가져오기"
-msgstr "Import from Clipboard"
-
-#: viewer/app.py
-msgid "클립보드의 그림(캡처·탐색기에서 복사한 그림 파일)을 캡처 목록에 넣습니다"
-msgstr "Add the clipboard image (captures or image files copied in Explorer) to the capture list"
+#: viewer/app.py viewer/widgets/sign_dialogs.py
+msgid "가져오기"
+msgstr "Import"
 
 #: viewer/app.py viewer/widgets/image_tune_dialog.py
 msgid "다듬기"
@@ -298,7 +294,8 @@ msgid "단어장"
 msgstr "Vocabulary"
 
 #: viewer/app.py viewer/widgets/favorites_dialog.py
-#: viewer/widgets/image_search_dialog.py
+#: viewer/widgets/image_search_dialog.py viewer/widgets/kcsc_search_dialog.py
+#: viewer/widgets/kipo_search_dialog.py
 msgid "검색"
 msgstr "Search"
 
@@ -432,7 +429,8 @@ msgstr "Create OCR text, word lists, bookmarks, tags and the index"
 msgid "생성"
 msgstr "Create"
 
-#: viewer/app.py viewer/study_controller.py viewer/widgets/bookmark_tree.py
+#: viewer/app.py viewer/study_controller.py viewer/study_folder.py
+#: viewer/widgets/batch_ocr_target.py viewer/widgets/bookmark_tree.py
 msgid "일괄 OCR"
 msgstr "Batch OCR"
 
@@ -575,11 +573,14 @@ msgstr "Bookmark Generation Stopped"
 #: viewer/widgets/bizcard_import_dialog.py
 #: viewer/widgets/bizcard_newdupe_dialog.py
 #: viewer/widgets/bizcard_roster_dialog.py
+#: viewer/widgets/content_find_overlay.py
 #: viewer/widgets/glossary_edit_dialog.py viewer/widgets/hyperlink_dialog.py
-#: viewer/widgets/image_tune_dialog.py viewer/widgets/search_help.py
-#: viewer/widgets/stamp_dialog.py viewer/widgets/tag_apply_dialog.py
-#: viewer/widgets/translate_dialog.py viewer/widgets/translate_files_dialog.py
-#: viewer/widgets/update_dialog.py viewer/widgets/vprinter_dialog.py
+#: viewer/widgets/image_tune_dialog.py viewer/widgets/kcsc_search_dialog.py
+#: viewer/widgets/kipo_search_dialog.py viewer/widgets/law_search_dialog.py
+#: viewer/widgets/search_help.py viewer/widgets/stamp_dialog.py
+#: viewer/widgets/tag_apply_dialog.py viewer/widgets/translate_dialog.py
+#: viewer/widgets/translate_files_dialog.py viewer/widgets/update_dialog.py
+#: viewer/widgets/vprinter_dialog.py
 msgid "닫기"
 msgstr "Close"
 
@@ -628,9 +629,9 @@ msgstr "Continue with Available Languages"
 #: viewer/present_controller.py viewer/read_ocr_offer.py
 #: viewer/share_controller.py viewer/sign_controller.py
 #: viewer/sign_draft_controller.py viewer/study_controller.py
-#: viewer/update_controller.py viewer/widgets/bizcard_dupe_dialog.py
-#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_new_dialog.py
-#: viewer/widgets/bizcard_roster_dialog.py
+#: viewer/update_controller.py viewer/widgets/batch_ocr_target.py
+#: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/bizcard_new_dialog.py viewer/widgets/bizcard_roster_dialog.py
 #: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/bookmark_tree.py
 #: viewer/widgets/crop_dialog.py viewer/widgets/encrypt_dialog.py
 #: viewer/widgets/line_text_settings_dialog.py viewer/widgets/main_view.py
@@ -761,10 +762,6 @@ msgstr "Preparing…"
 msgid "  (저장 후)"
 msgstr "  (after saving)"
 
-#: viewer/app.py viewer/doc_info.py viewer/widgets/bookmark_tree.py
-msgid "복사"
-msgstr "Copy"
-
 #: viewer/app.py viewer/photo_controller.py
 msgid "블럭설정 후 텍스트 복사"
 msgstr "Copy Text After Selecting a Block"
@@ -823,6 +820,10 @@ msgstr "Move Business Card Folder"
 msgid "인덱싱 완료"
 msgstr "Indexing complete"
 
+#: viewer/app.py
+msgid "자동 부여할 파일이 없습니다"
+msgstr "No files to tag automatically"
+
 #: viewer/app.py viewer/widgets/bookmark_tree.py
 #: viewer/widgets/tag_export_dialog.py
 msgid "해시태그 폴더로 사본 저장"
@@ -833,6 +834,10 @@ msgid "자동 태그를 전부 지웠습니다(수동 태그는 유지)"
 msgstr "All automatic tags were deleted (manual tags are kept)"
 
 #: viewer/app.py
+msgid "삭제 파일 태그 정리"
+msgstr "Clean Up Tags of Deleted Files"
+
+#: viewer/app.py
 msgid "엑셀로 저장"
 msgstr "Save as Excel"
 
@@ -841,11 +846,11 @@ msgid "검색결과"
 msgstr "Search Results"
 
 #: viewer/app.py
-msgid "일괄 캡쳐"
-msgstr "Batch Capture"
+msgid "일괄 캡처"
+msgstr "Batch capture"
 
 #: viewer/app.py
-msgid "일괄 캡쳐 중…"
+msgid "일괄 캡처 중…"
 msgstr "Batch capturing…"
 
 #: viewer/app.py
@@ -1008,6 +1013,10 @@ msgid "복사할 캡처가 없습니다."
 msgstr "There are no captures to copy."
 
 #: viewer/app.py
+msgid "클립보드 가져오기"
+msgstr "Import from Clipboard"
+
+#: viewer/app.py
 msgid ""
 "클립보드에 가져올 그림이 없습니다.\n"
 "(캡처 도구로 복사한 그림이나 탐색기에서 복사한 그림 파일을 가져옵니다.)"
@@ -1022,6 +1031,14 @@ msgstr "Form checkbox checked — it goes into the PDF when you press [Save]."
 #: viewer/app.py
 msgid "서식 체크박스를 껐습니다 — [저장] 때 PDF 에 들어갑니다."
 msgstr "Form checkbox cleared — it goes into the PDF when you press [Save]."
+
+#: viewer/app.py
+msgid "복사한 뒤 'Win+v'로 여러 목록을 붙여넣으세요"
+msgstr "After copying, press 'Win+V' to paste multiple items"
+
+#: viewer/app.py
+msgid "클립보드의 그림(캡처·탐색기에서 복사한 그림 파일)을 캡처 목록에 넣습니다"
+msgstr "Add the clipboard image (captures or image files copied in Explorer) to the capture list"
 
 #: viewer/app.py
 msgid "열기"
@@ -1213,9 +1230,9 @@ msgstr "Unsaved edits are not in the new window — it opens the saved file."
 msgid "확대"
 msgstr "Zoom In"
 
-#: viewer/app.py
-msgid "기본 크기"
-msgstr "Default Size"
+#: viewer/app.py viewer/photo_controller.py
+msgid "원래 크기"
+msgstr "Actual Size"
 
 #: viewer/app.py
 msgid "축소"
@@ -1553,6 +1570,10 @@ msgstr "Copy Text"
 msgid "하이라이트 지우기"
 msgstr "Remove highlight"
 
+#: viewer/app.py viewer/widgets/text_panel.py
+msgid "이 쪽 하이라이트 모두 지우기"
+msgstr "Remove all highlights on this page"
+
 #: viewer/app.py viewer/photo_controller.py
 msgid "1단 보기"
 msgstr "Single View"
@@ -1703,7 +1724,7 @@ msgstr "Tag backup failed — automatic tagging skipped"
 msgid "태그 자동 부여: {get}개 검토, {n_auto}개 파일에 부여"
 msgstr "Automatic tagging: {get} reviewed, tags added to {n_auto} files"
 
-#: viewer/app.py
+#: viewer/app.py viewer/widgets/tag_apply_dialog.py
 msgid "태그 자동 부여"
 msgstr "Automatic Tagging"
 
@@ -1929,14 +1950,6 @@ msgstr "Bookmarks, page edits, rotation and crop go into the original PDF; annot
 msgid "OCR 로 모든 쪽을 읽고 단어장(한국어 화면)과 책갈피를 한 번에 만듭니다"
 msgstr "Reads every page with OCR and makes the bookmarks in one go"
 
-#: viewer/app.py viewer/widgets/tag_batch_dialog.py
-msgid "새 태그 후보 검토"
-msgstr "Review New Tag Candidates"
-
-#: viewer/app.py
-msgid "자동 태그 전체 삭제"
-msgstr "Delete All Automatic Tags"
-
 #: viewer/app.py
 msgid "전체 태그 자동 부여"
 msgstr "Auto-Tag All"
@@ -1946,42 +1959,8 @@ msgid "태그 수정"
 msgstr "Edit Tags"
 
 #: viewer/app.py
-msgid "삭제 파일 태그 정리"
-msgstr "Clean Up Tags of Deleted Files"
-
-#: viewer/app.py
-msgid "자동 부여할 파일이 없습니다"
-msgstr "No files to tag automatically"
-
-#: viewer/app.py
-msgid "태그 계산 중 — 끝난 뒤 다시 누르세요"
-msgstr "Tags are being calculated — press again when it finishes"
-
-#: viewer/app.py
-msgid "자동 부여할 PDF 가 없습니다"
-msgstr "No PDFs to tag automatically"
-
-#: viewer/photo_controller.py
-msgid "사진 자동 태그 중 — 끝난 뒤 다시 누르세요"
-msgstr "Photos are being auto-tagged — press again when it finishes"
-
-#: viewer/photo_controller.py
-#, python-brace-format
-msgid "사진 자동 태그: {n}장 바뀜"
-msgstr "Photo auto-tags: {n} photos changed"
-
-#: viewer/widgets/tag_apply_dialog.py
-msgid "고른 파일(없으면 보이는 파일)에 자동 태그를 다시 붙입니다 — 되돌리기(↶)로 되돌립니다"
-msgstr "Re-applies automatic tags to the chosen files (or the visible files if none are chosen) — undo (↶) reverts it"
-
-#: viewer/widgets/tag_apply_dialog.py
-msgid "자동 부여 중…"
-msgstr "Auto-tagging…"
-
-#: viewer/widgets/tag_apply_dialog.py
-#, python-brace-format
-msgid "태그 자동 부여: {n}개 파일이 바뀌었습니다 — 되돌리기(↶)로 되돌립니다"
-msgstr "Auto-tagging: {n} files changed — undo (↶) reverts it"
+msgid "자동 태그 전체 삭제"
+msgstr "Delete All Automatic Tags"
 
 #: viewer/app.py viewer/doc_info.py viewer/sign_controller.py
 #: viewer/sign_draft_controller.py viewer/widgets/bookmark_tree.py
@@ -2371,6 +2350,14 @@ msgid "인덱싱 {done}/{total} - {name}"
 msgstr "Indexing {done}/{total} - {name}"
 
 #: viewer/app.py
+msgid "태그 계산 중 — 끝난 뒤 다시 누르세요"
+msgstr "Tags are being calculated — press again when it finishes"
+
+#: viewer/app.py
+msgid "자동 부여할 PDF 가 없습니다"
+msgstr "No PDFs to tag automatically"
+
+#: viewer/app.py
 #, python-brace-format
 msgid "태그 계산 오류: {msg}"
 msgstr "Tag calculation error: {msg}"
@@ -2379,6 +2366,10 @@ msgstr "Tag calculation error: {msg}"
 #, python-brace-format
 msgid ", 이동 재연결 {n_moved}건"
 msgstr ", {n_moved} moved files relinked"
+
+#: viewer/app.py viewer/widgets/tag_batch_dialog.py
+msgid "새 태그 후보 검토"
+msgstr "Review New Tag Candidates"
 
 #: viewer/app.py
 #, python-brace-format
@@ -2560,7 +2551,7 @@ msgstr "Custom{i}"
 
 #: viewer/app.py
 #, python-brace-format
-msgid "{n}개 페이지 캡쳐"
+msgid "{n}개 페이지 캡처"
 msgstr "Capture {n} pages"
 
 #: viewer/app.py
@@ -2617,11 +2608,11 @@ msgstr "Navigation"
 msgid "쪽 번호로 가기"
 msgstr "Go to Page"
 
-#: viewer/app.py viewer/widgets/search_panel.py
+#: viewer/app.py
 msgid "다음 매치"
 msgstr "Next Match"
 
-#: viewer/app.py viewer/widgets/search_panel.py
+#: viewer/app.py
 msgid "이전 매치"
 msgstr "Previous Match"
 
@@ -2648,6 +2639,10 @@ msgstr "Collapse All Bookmarks"
 #: viewer/app.py viewer/widgets/bizcard_find_dialog.py
 msgid "보기"
 msgstr "View"
+
+#: viewer/app.py
+msgid "기본 크기"
+msgstr "Default Size"
 
 #: viewer/app.py viewer/photo_controller.py viewer/widgets/bookmark_tree.py
 msgid "왼쪽 90° 회전"
@@ -3012,7 +3007,7 @@ msgstr "Could not make the photos into pages: {err}"
 msgid "새 페이지를 만들지 못했습니다: %s"
 msgstr "Could not create the new page: %s"
 
-#: viewer/app.py
+#: viewer/app.py viewer/study_folder.py
 msgid "앞 작업이 끝난 뒤에 다시 하세요."
 msgstr "Please try again after the current task finishes."
 
@@ -3483,7 +3478,7 @@ msgstr "Search complete: {n} pages"
 #: viewer/app.py
 #, python-brace-format
 msgid ""
-"일괄 캡쳐 {i} / {n}\n"
+"일괄 캡처 {i} / {n}\n"
 "{name}"
 msgstr ""
 "Batch capture {i} / {n}\n"
@@ -3491,12 +3486,12 @@ msgstr ""
 
 #: viewer/app.py
 #, python-brace-format
-msgid "일괄 캡쳐 취소됨: {done} 장"
+msgid "일괄 캡처 취소됨: {done} 장"
 msgstr "Batch capture canceled: {done} pages"
 
 #: viewer/app.py
 #, python-brace-format
-msgid "일괄 캡쳐 완료: {done} 장"
+msgid "일괄 캡처 완료: {done} 장"
 msgstr "Batch capture complete: {done} pages"
 
 #: viewer/app.py
@@ -3695,10 +3690,6 @@ msgstr ""
 "'{name}' is open in {n} other PolyPinax window(s).\n"
 "Close it there for a moment, restore it, and reopen it?"
 
-#: viewer/app.py viewer/photo_controller.py
-msgid "블럭 좌상점을 누르고 우하점까지 드래그하면 그 영역 텍스트가 복사됩니다."
-msgstr "Click the top-left corner of the block and drag to the bottom-right corner to copy the text in that area."
-
 #: viewer/app.py
 #, python-brace-format
 msgid "PDF 를 열 수 없습니다: {name}"
@@ -3708,6 +3699,10 @@ msgstr "Cannot open this PDF: {name}"
 #, python-brace-format
 msgid "{p}쪽({r})"
 msgstr "p.{p} ({r})"
+
+#: viewer/app.py viewer/photo_controller.py
+msgid "블럭 좌상점을 누르고 우하점까지 드래그하면 그 영역 텍스트가 복사됩니다."
+msgstr "Click the top-left corner of the block and drag to the bottom-right corner to copy the text in that area."
 
 #: viewer/app.py
 #, python-brace-format
@@ -3947,10 +3942,12 @@ msgid "압축 중"
 msgstr "Compressing"
 
 #: viewer/compress_controller.py viewer/ocr_batch_controller.py
+#: viewer/study_folder.py
 msgid "건너뛴 파일:"
 msgstr "Skipped files:"
 
 #: viewer/compress_controller.py viewer/ocr_batch_controller.py
+#: viewer/study_folder.py
 msgid "실패:"
 msgstr "Failed:"
 
@@ -4466,6 +4463,7 @@ msgstr ""
 "{v}"
 
 #: viewer/edit_controller.py viewer/widgets/main_view.py
+#: viewer/widgets/presentation.py
 msgid "링크"
 msgstr "Link"
 
@@ -4895,7 +4893,7 @@ msgstr "Stopped — {k} file(s) were left untouched (pages already read are kept
 msgid "OCR 글자층: {n}개 파일 · {p}쪽"
 msgstr "OCR text layer: {n} files · {p} pages"
 
-#: viewer/ocr_batch_controller.py
+#: viewer/ocr_batch_controller.py viewer/study_folder.py
 #, python-brace-format
 msgid ""
 "지난번에 멈춘 이 폴더 작업이 남아 있습니다 — 남은 {n}개부터 이어서 할까요?\n"
@@ -5297,6 +5295,10 @@ msgid "이 모드에서 마지막으로 연 폴더가 없어졌습니다."
 msgstr "The folder last opened in this mode no longer exists."
 
 #: viewer/photo_controller.py
+msgid "태그 백업 실패 — 사진 자동 태그를 건너뜀"
+msgstr "Tag backup failed — automatic photo tagging skipped"
+
+#: viewer/photo_controller.py
 msgid "사진 검색을 지웠습니다 — 폴더 전체."
 msgstr "Photo search cleared — showing the whole folder."
 
@@ -5562,8 +5564,13 @@ msgid "기록 값 {v}초"
 msgstr "Recorded value {v} s"
 
 #: viewer/photo_controller.py
-msgid "태그 백업 실패 — 사진 자동 태그를 건너뜀"
-msgstr "Tag backup failed — automatic photo tagging skipped"
+msgid "사진 자동 태그 중 — 끝난 뒤 다시 누르세요"
+msgstr "Photos are being auto-tagged — press again when it finishes"
+
+#: viewer/photo_controller.py
+#, python-brace-format
+msgid "사진 자동 태그: {n}장 바뀜"
+msgstr "Photo auto-tags: {n} photos changed"
 
 #: viewer/photo_controller.py
 #, python-brace-format
@@ -5764,10 +5771,6 @@ msgstr "Moved {n} photos: {dst}"
 #, python-brace-format
 msgid "사진 {n}장을 복사했습니다: {dst}"
 msgstr "Copied {n} photos: {dst}"
-
-#: viewer/photo_controller.py
-msgid "원래 크기"
-msgstr "Actual Size"
 
 #: viewer/photo_controller.py
 #, python-brace-format
@@ -8533,6 +8536,60 @@ msgstr "Print_{stamp}"
 msgid "변환 도구 오류(코드 {rc})"
 msgstr "Conversion tool error (code {rc})"
 
+#: viewer/widgets/batch_ocr_target.py viewer/widgets/bookmark_tree.py
+#: viewer/widgets/convert_dialog.py viewer/widgets/favorites_dialog.py
+#: viewer/widgets/ocr_batch_dialog.py viewer/widgets/settings_dialog.py
+msgid "폴더"
+msgstr "Folders"
+
+#: viewer/widgets/batch_ocr_target.py viewer/widgets/convert_dialog.py
+#: viewer/widgets/ocr_batch_dialog.py viewer/widgets/sign_dialogs.py
+msgid "폴더 고르기"
+msgstr "Choose Folder"
+
+#: viewer/widgets/batch_ocr_target.py viewer/widgets/convert_dialog.py
+#: viewer/widgets/ocr_batch_dialog.py
+msgid "하위 폴더 포함"
+msgstr "Include subfolders"
+
+#: viewer/widgets/batch_ocr_target.py
+msgid "책갈피도 모두 새로 만들기"
+msgstr "Recreate all bookmarks too"
+
+#: viewer/widgets/batch_ocr_target.py
+msgid "끄면 책갈피가 이미 있는 PDF 는 책갈피를 그대로 두고 OCR·단어장만 만듭니다."
+msgstr "When off, PDFs that already have bookmarks keep them and only get OCR and vocabulary."
+
+#: viewer/widgets/batch_ocr_target.py
+msgid "폴더는 파일마다 원본 PDF 에 책갈피를 써서 저장합니다(처음 덮어쓸 때 원본을 백업). 시작 전에 파일 수와 대략 걸릴 시간을 알려 드립니다."
+msgstr "For a folder, bookmarks are written into each original PDF and saved (the untouched original is backed up the first time). Before starting, you will see the number of files and the approximate time."
+
+#: viewer/widgets/batch_ocr_target.py viewer/widgets/print_dialog.py
+#: viewer/widgets/settings_dialog.py
+msgid "시작"
+msgstr "Start"
+
+#: viewer/widgets/batch_ocr_target.py
+msgid "일괄 OCR 할 폴더"
+msgstr "Folder to batch OCR"
+
+#: viewer/widgets/batch_ocr_target.py
+msgid "OCR 로 모든 쪽을 읽고 단어장과 책갈피를 만듭니다. 대상을 고르세요."
+msgstr "Reads every page with OCR and creates the vocabulary and bookmarks. Choose what to process."
+
+#: viewer/widgets/batch_ocr_target.py
+msgid "현재 파일 (열린 PDF 없음)"
+msgstr "Current file (no PDF open)"
+
+#: viewer/widgets/batch_ocr_target.py
+msgid "(고르지 않음)"
+msgstr "(not chosen)"
+
+#: viewer/widgets/batch_ocr_target.py
+#, python-brace-format
+msgid "현재 파일: {name}"
+msgstr "Current file: {name}"
+
 #: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
 msgid "리멤버"
 msgstr "Remember"
@@ -8687,7 +8744,6 @@ msgstr "(no card image)"
 #: viewer/widgets/bizcard_import_dialog.py viewer/widgets/crop_dialog.py
 #: viewer/widgets/line_text_settings_dialog.py
 #: viewer/widgets/photo_label_dialog.py viewer/widgets/tag_apply_dialog.py
-#: viewer/widgets/view_settings_dialog.py
 msgid "적용"
 msgstr "Apply"
 
@@ -8755,6 +8811,7 @@ msgstr "This person's mobile is also in an entry with a different name that has 
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
+#: viewer/widgets/bizcard_import_dialog.py
 #: viewer/widgets/bizcard_multi_dialog.py
 #: viewer/widgets/bizcard_roster_dialog.py viewer/widgets/crop_dialog.py
 msgid "나누기"
@@ -8958,6 +9015,10 @@ msgid "명함 환경설정 — 명함 폴더·전화번호·'최근' 제한·메
 msgstr "Business card settings — card folder, phone numbers, 'Recent' limit, sending mail, memo, Google Contacts"
 
 #: viewer/widgets/bizcard_find_dialog.py
+msgid "새 즐겨찾기 탭·새 할 일"
+msgstr "New favorites tab · new to-do"
+
+#: viewer/widgets/bizcard_find_dialog.py
 msgid "새 즐겨찾기 탭·새 할 일 — 표에서 고른 명단이 들어갑니다(사람 칸에서 끌어 놓아도)"
 msgstr "New favorites tab or to-do — the people selected in the list are added (you can also drop people here)"
 
@@ -8972,6 +9033,10 @@ msgstr "Drop list rows here to add them to this tab — drag to reorder, drop on
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "세부내용"
 msgstr "Details"
+
+#: viewer/widgets/bizcard_find_dialog.py
+msgid "칸 추가"
+msgstr "Add field"
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "칸 추가 — 생일·별명·기념일·관계·메신저·주소·직업·사용자 칸(구글 주소록과 함께 오갑니다)"
@@ -9394,10 +9459,6 @@ msgstr "Adding portrait photos — try again when it finishes."
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "즐겨찾기"
 msgstr "Favorites"
-
-#: viewer/widgets/bizcard_find_dialog.py
-msgid "칸 추가"
-msgstr "Add field"
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "이름표 — 예: 배우자·카카오톡·결혼기념일·집 (비워도 됩니다)"
@@ -10313,25 +10374,20 @@ msgid "다시 읽기"
 msgstr "Read Again"
 
 #: viewer/widgets/bizcard_import_dialog.py
-msgid "지금의 인식으로 다시 읽습니다 — 고른 줄만 또는 모두. 손으로 고친 칸은 그대로 둡니다"
-msgstr "Reads cards again with the current recognition — selected rows only or all. Fields you edited by hand are kept"
+msgid "고른 줄을 지금의 인식으로 다시 읽습니다 — ▾ 에서 모두 다시 읽기. 손으로 고친 칸은 그대로 둡니다"
+msgstr "Reads the selected rows again with the current recognition — ▾ to read all again. Fields you edited by hand are kept"
 
 #: viewer/widgets/bizcard_import_dialog.py
-#: viewer/widgets/bizcard_multi_dialog.py
-msgid "다중 명함 나누기"
-msgstr "Split Multi-card Photo"
-
-#: viewer/widgets/bizcard_import_dialog.py
-msgid "고른 줄의 사진에 명함이 여럿이면 명함마다 잘라 따로 읽습니다 — 찾은 테두리를 고치거나 새로 그릴 수 있습니다"
-msgstr "If the selected rows' photos contain several cards, crop each card and read it separately — you can fix the detected borders or draw new ones"
+msgid "다중 명함 나누기 — 고른 줄의 사진에 명함이 여럿이면 명함마다 잘라 따로 읽습니다. 찾은 테두리를 고치거나 새로 그릴 수 있습니다"
+msgstr "Split multiple cards — if the selected rows' photos contain several cards, crops each card and reads it separately. You can fix the detected borders or draw new ones"
 
 #: viewer/widgets/bizcard_import_dialog.py
 msgid "중복 검사"
 msgstr "Check duplicates"
 
 #: viewer/widgets/bizcard_import_dialog.py
-msgid "아직 적용하지 않은 명함끼리 같은 사람으로 보이는 것을 찾아 합치거나 지웁니다 — [적용] 전에는 되돌릴 수 있습니다"
-msgstr "Finds unapplied cards that look like the same person so you can merge or delete them — this can be undone until [Apply]"
+msgid "아직 적용하지 않은 명함끼리 같은 사람으로 보이는 것을 찾아 합치거나 지웁니다 — [적용] 전에는 ▾ 에서 되돌릴 수 있습니다"
+msgstr "Finds unapplied cards that look like the same person to merge or delete them — can be undone from ▾ until [Apply]"
 
 #: viewer/widgets/bizcard_import_dialog.py
 msgid "적용한 명함을 vCard(.vcf) 로 내보내거나 기존 vCard 에 합칩니다 — 구글 연락처·휴대폰에서 읽습니다"
@@ -10414,8 +10470,17 @@ msgid "지금 읽는 중입니다 — 다 읽은 뒤에 다시 하세요."
 msgstr "Reading is in progress — try again when it finishes."
 
 #: viewer/widgets/bizcard_import_dialog.py
+msgid "다시 읽을 줄을 고르세요 — 모두 다시 읽으려면 ▾ 를 누르세요."
+msgstr "Select the rows to read again — to read all again, click ▾."
+
+#: viewer/widgets/bizcard_import_dialog.py
 msgid "(다시 읽는 중)"
 msgstr "(reading again)"
+
+#: viewer/widgets/bizcard_import_dialog.py
+#: viewer/widgets/bizcard_multi_dialog.py
+msgid "다중 명함 나누기"
+msgstr "Split Multi-card Photo"
 
 #: viewer/widgets/bizcard_import_dialog.py
 msgid "나눌 사진 줄을 고르세요(뒷면이 짝지어진 명함은 빼고)."
@@ -10465,11 +10530,6 @@ msgstr "Folder: {path}  ·  {n} cards"
 #: viewer/widgets/bizcard_import_dialog.py
 msgid "(읽는 중)"
 msgstr "(reading)"
-
-#: viewer/widgets/bizcard_import_dialog.py
-#, python-brace-format
-msgid "고른 줄 다시 읽기 ({n}장)"
-msgstr "Read Selected Rows Again ({n})"
 
 #: viewer/widgets/bizcard_import_dialog.py
 #, python-brace-format
@@ -11295,12 +11355,6 @@ msgstr "Search by hashtag — view/select registered tags"
 #: viewer/widgets/bookmark_tree.py
 msgid "책갈피 새로고침 (외부에서 파일이 추가/변경된 경우)"
 msgstr "Refresh bookmarks (when files were added/changed outside)"
-
-#: viewer/widgets/bookmark_tree.py viewer/widgets/convert_dialog.py
-#: viewer/widgets/favorites_dialog.py viewer/widgets/ocr_batch_dialog.py
-#: viewer/widgets/settings_dialog.py
-msgid "폴더"
-msgstr "Folders"
 
 #: viewer/widgets/bookmark_tree.py
 msgid ""
@@ -12348,7 +12402,7 @@ msgid "이 PDF에는 이미 책갈피 <b>{n}개</b>가 있습니다. 어떻게 �
 msgstr "This PDF already has <b>{n} bookmarks</b>. Choose what to do."
 
 #: viewer/widgets/capture_settings.py
-msgid "캡쳐 박스의 사용자 크기 5개 (이름·가로·세로 픽셀)"
+msgid "캡처 박스의 사용자 크기 5개 (이름·가로·세로 픽셀)"
 msgstr "5 custom capture box sizes (name, width, height in pixels)"
 
 #: viewer/widgets/capture_settings.py
@@ -12376,17 +12430,17 @@ msgstr "{name} — drag to reorder"
 msgid "본문 내용 검색"
 msgstr "Search content"
 
-#: viewer/widgets/content_find_overlay.py
-msgid "이전 (Shift+Enter)"
-msgstr "Previous (Shift+Enter)"
+#: viewer/widgets/content_find_overlay.py viewer/widgets/kcsc_search_dialog.py
+#: viewer/widgets/kipo_search_dialog.py viewer/widgets/law_search_dialog.py
+#: viewer/widgets/search_panel.py
+msgid "이전 일치"
+msgstr "Previous match"
 
-#: viewer/widgets/content_find_overlay.py
-msgid "다음 (Enter)"
-msgstr "Next (Enter)"
-
-#: viewer/widgets/content_find_overlay.py
-msgid "닫기 (Esc)"
-msgstr "Close (Esc)"
+#: viewer/widgets/content_find_overlay.py viewer/widgets/kcsc_search_dialog.py
+#: viewer/widgets/kipo_search_dialog.py viewer/widgets/law_search_dialog.py
+#: viewer/widgets/search_panel.py
+msgid "다음 일치"
+msgstr "Next match"
 
 #: viewer/widgets/content_find_overlay.py viewer/widgets/main_view.py
 msgid "본문"
@@ -12396,11 +12450,6 @@ msgstr "Body"
 #, python-brace-format
 msgid "{lbl} 내용 검색"
 msgstr "Search {lbl} content"
-
-#: viewer/widgets/convert_dialog.py viewer/widgets/ocr_batch_dialog.py
-#: viewer/widgets/sign_dialogs.py
-msgid "폴더 고르기"
-msgstr "Choose Folder"
 
 #: viewer/widgets/convert_dialog.py
 msgid "폴더 안 PDF 를 한 번에 변환합니다 — 하위 폴더까지."
@@ -12421,22 +12470,6 @@ msgstr "Whole document"
 #: viewer/widgets/convert_dialog.py
 msgid "예: 3-12 또는 1,4,7-9"
 msgstr "e.g. 3-12 or 1,4,7-9"
-
-#: viewer/widgets/convert_dialog.py viewer/widgets/ocr_batch_dialog.py
-msgid "하위 폴더 포함"
-msgstr "Include subfolders"
-
-#: viewer/widgets/batch_ocr_target.py
-msgid "책갈피도 모두 새로 만들기"
-msgstr "Recreate all bookmarks too"
-
-#: viewer/widgets/batch_ocr_target.py
-msgid "끄면 책갈피가 이미 있는 PDF 는 책갈피를 그대로 두고 OCR·단어장만 만듭니다."
-msgstr "When off, PDFs that already have bookmarks keep them and only get OCR and vocabulary."
-
-#: viewer/widgets/batch_ocr_target.py
-msgid "폴더는 파일마다 원본 PDF 에 책갈피를 써서 저장합니다(처음 덮어쓸 때 원본을 백업). 시작 전에 파일 수와 대략 걸릴 시간을 알려 드립니다."
-msgstr "For a folder, bookmarks are written into each original PDF and saved (the untouched original is backed up the first time). Before starting, you will see the number of files and the approximate time."
 
 #: viewer/widgets/convert_dialog.py
 msgid "결과가 원본보다 새로 있으면 건너뛰기"
@@ -12685,6 +12718,11 @@ msgstr "Overlay: {n} page(s) left"
 msgid "대상 {n}쪽의 크롭을 해제해 원래 쪽 크기로 되돌릴까요?"
 msgstr "Remove the crop from {n} page(s) and restore the original page size?"
 
+#: viewer/widgets/dict_manager_dialog.py viewer/widgets/encrypt_dialog.py
+#: viewer/widgets/settings_dialog.py viewer/widgets/study_panel.py
+msgid "고급"
+msgstr "Advanced"
+
 #: viewer/widgets/drawer_band.py
 msgid "오른쪽 패널 펼치기/접기"
 msgstr "Expand/collapse the right panel"
@@ -12752,11 +12790,6 @@ msgstr "Allow copying of text, images, and other content."
 #: viewer/widgets/encrypt_dialog.py
 msgid "제한 해제암호:"
 msgstr "Permissions password:"
-
-#: viewer/widgets/encrypt_dialog.py viewer/widgets/settings_dialog.py
-#: viewer/widgets/study_panel.py
-msgid "고급"
-msgstr "Advanced"
 
 #: viewer/widgets/encrypt_dialog.py
 msgid "호환 모드: 128-bit AES (Acrobat 7 등 구형 뷰어 호환)"
@@ -13043,6 +13076,11 @@ msgstr "Enter a URL or choose a file, then click Add."
 msgid "선택된 파일: {name}"
 msgstr "Selected file: {name}"
 
+#: viewer/widgets/icons.py
+#, python-brace-format
+msgid "누르면: {name}"
+msgstr "On click: {name}"
+
 #: viewer/widgets/image_search_dialog.py
 msgid "무료 이미지 검색 (Openverse · CC)"
 msgstr "Free Image Search (Openverse · CC)"
@@ -13077,9 +13115,10 @@ msgstr "Select a file to see a preview."
 msgid "다단 저장"
 msgstr "Save as N-up"
 
-#: viewer/widgets/image_to_pdf_dialog.py viewer/widgets/print_dialog.py
-msgid "설정"
-msgstr "Settings"
+#: viewer/widgets/image_to_pdf_dialog.py viewer/widgets/merge_dialog.py
+#: viewer/widgets/print_dialog.py
+msgid "다단 설정"
+msgstr "N-up Settings"
 
 #: viewer/widgets/image_to_pdf_dialog.py
 msgid "이미지 파일 선택"
@@ -13148,7 +13187,7 @@ msgstr "Cannot load preview."
 msgid "그림으로 저장"
 msgstr "Save as Image"
 
-#: viewer/widgets/image_tune_dialog.py
+#: viewer/widgets/image_tune_dialog.py viewer/widgets/main_view.py
 msgid "꾸미기"
 msgstr "Touch-ups"
 
@@ -13380,6 +13419,14 @@ msgstr "<b>Indexing</b>{v}"
 #, python-brace-format
 msgid "{done} / {total} 파일"
 msgstr "{done} / {total} files"
+
+#: viewer/widgets/kipo_search_dialog.py
+msgid "원문"
+msgstr "Original"
+
+#: viewer/widgets/kipo_search_dialog.py
+msgid "명세서 PDF — 선택 특허의 전자명세서 PDF 를 받아 뷰어로 열기(지정 폴더에 저장)"
+msgstr "Specification PDF — downloads the selected patent's electronic specification PDF and opens it in the viewer (saved to the chosen folder)"
 
 #: viewer/widgets/line_text_settings_dialog.py viewer/widgets/main_view.py
 #: viewer/widgets/presentation.py
@@ -13810,10 +13857,6 @@ msgstr "Reduce file size (dedupe fonts/images — large files take longer to sav
 #: viewer/widgets/merge_dialog.py
 msgid "다단 생성 (쪽번호·목차·표지)"
 msgstr "Create N-up (page numbers, TOC, cover)"
-
-#: viewer/widgets/merge_dialog.py
-msgid "배치 설정"
-msgstr "Layout Settings"
 
 #: viewer/widgets/merge_dialog.py
 msgid ""
@@ -14454,9 +14497,9 @@ msgstr "Volume"
 msgid "반복"
 msgstr "Repeat"
 
-#: viewer/widgets/pres_timer.py
-msgid "＋ 행 추가"
-msgstr "＋ Add Row"
+#: viewer/widgets/pres_timer.py viewer/widgets/toc_review_dialog.py
+msgid "행 추가"
+msgstr "Add Row"
 
 #: viewer/widgets/pres_timer.py
 msgid "회"
@@ -14584,12 +14627,8 @@ msgid "청소 — 현재 페이지의 선 모두 지우기"
 msgstr "Clear — erase all lines on this page"
 
 #: viewer/widgets/presentation.py
-msgid "본화면 적용"
-msgstr "Apply to Main View"
-
-#: viewer/widgets/presentation.py
-msgid "켜면 전체화면 종료 시 그린 선을 본화면/PDF에 적용할지 확인"
-msgstr "When on, asks on exiting full screen whether to apply drawn lines to the main view/PDF"
+msgid "선 남김"
+msgstr "Keep strokes"
 
 #: viewer/widgets/presentation.py
 msgid "켜면 이 쪽의 단어장 단어에 밑줄을 긋고, 단어 위에 마우스를 올리면 뜻을 풍선으로 보입니다."
@@ -14684,6 +14723,10 @@ msgid "전체화면 보기 취소"
 msgstr "Cancel Full Screen"
 
 #: viewer/widgets/presentation.py
+msgid "켜면 전체화면 종료 시 그린 선을 본화면/PDF에 적용할지 확인"
+msgstr "When on, asks on exiting full screen whether to apply drawn lines to the main view/PDF"
+
+#: viewer/widgets/presentation.py
 msgid "본화면으로"
 msgstr "To Main Screen"
 
@@ -14700,13 +14743,13 @@ msgid "뒤로 가기 영역"
 msgstr "Back zone"
 
 #: viewer/widgets/presentation.py
-msgid "본화면 적용 ✓"
-msgstr "Apply to Main View ✓"
-
-#: viewer/widgets/presentation.py
 #, python-brace-format
 msgid "발표 — {name}"
 msgstr "Presentation — {name}"
+
+#: viewer/widgets/presentation.py
+msgid "본화면 적용"
+msgstr "Apply to Main View"
 
 #: viewer/widgets/presentation.py
 #, python-brace-format
@@ -14862,31 +14905,6 @@ msgstr "Auto page orientation (landscape/portrait)"
 msgid "자동(페이지 크기)"
 msgstr "Auto (page size)"
 
-#: viewer/widgets/print_dialog.py viewer/widgets/settings_dialog.py
-msgid "시작"
-msgstr "Start"
-
-#: viewer/widgets/batch_ocr_target.py
-msgid "일괄 OCR 할 폴더"
-msgstr "Folder to batch OCR"
-
-#: viewer/widgets/batch_ocr_target.py
-msgid "OCR 로 모든 쪽을 읽고 단어장과 책갈피를 만듭니다. 대상을 고르세요."
-msgstr "Reads every page with OCR and creates the vocabulary and bookmarks. Choose what to process."
-
-#: viewer/widgets/batch_ocr_target.py
-msgid "현재 파일 (열린 PDF 없음)"
-msgstr "Current file (no PDF open)"
-
-#: viewer/widgets/batch_ocr_target.py
-msgid "(고르지 않음)"
-msgstr "(not chosen)"
-
-#: viewer/widgets/batch_ocr_target.py
-#, python-brace-format
-msgid "현재 파일: {name}"
-msgstr "Current file: {name}"
-
 #: viewer/widgets/print_dialog.py
 msgid "끝"
 msgstr "End"
@@ -15005,7 +15023,7 @@ msgstr "Full, continuous"
 msgid "빠르기"
 msgstr "Speed"
 
-#: viewer/widgets/read_aloud.py
+#: viewer/widgets/read_aloud.py viewer/widgets/study_panel.py
 msgid "재생 구간 / 빠르기 / 성우"
 msgstr "Range / speed / voice"
 
@@ -15393,7 +15411,7 @@ msgid "현재 결과를 엑셀(.xlsx)로 저장"
 msgstr "Save current results to Excel (.xlsx)"
 
 #: viewer/widgets/search_panel.py
-msgid " 전체 캡쳐"
+msgid " 전체 캡처"
 msgstr " Capture all"
 
 #: viewer/widgets/search_panel.py
@@ -15477,7 +15495,7 @@ msgstr "Shortcuts"
 msgid "리본 메뉴"
 msgstr "Ribbon"
 
-#: viewer/widgets/settings_dialog.py viewer/widgets/study_panel.py
+#: viewer/widgets/settings_dialog.py
 msgid "사전"
 msgstr "Dictionaries"
 
@@ -16118,8 +16136,9 @@ msgid "그 밖의 명함 설정(전화번호 꼴·'최근' 제한)은 명함찾�
 msgstr "Other business card settings (phone number format, 'Recent' limit) are in the gear (Business card settings) at the top right of Find Business Card."
 
 # | 수가 한도를 넘으면 자동으로 한도가 늘어납니다.</small>"
+# | 넘으면 자동으로 한도가 늘어납니다."
 #: viewer/widgets/settings_dialog.py
-msgid "한도 변경은 즉시 반영됩니다. 줄이면 가장 오래된 항목부터 자동 제거됩니다.<br>검색결과 일괄 캡쳐 시 결과 수가 한도를 넘으면 자동으로 한도가 늘어납니다."
+msgid "한도 변경은 즉시 반영됩니다. 줄이면 가장 오래된 항목부터 자동 제거됩니다.<br>검색결과 일괄 캡처 시 결과 수가 한도를 넘으면 자동으로 한도가 늘어납니다."
 msgstr "Limit changes apply immediately. Lowering it removes the oldest items first.<br>When batch-capturing search results exceeds the limit, the limit is raised automatically."
 
 #: viewer/widgets/settings_dialog.py
@@ -16357,10 +16376,6 @@ msgstr "(no signature image — only text will appear)"
 #: viewer/widgets/sign_dialogs.py
 msgid "새로 만들기"
 msgstr "New"
-
-#: viewer/widgets/sign_dialogs.py
-msgid "가져오기"
-msgstr "Import"
 
 #: viewer/widgets/sign_dialogs.py
 msgid "백업 내보내기"
@@ -17150,6 +17165,10 @@ msgstr "Color: ink"
 msgid "남은 그림이 없습니다 — 바탕 지우기 문턱을 낮추세요."
 msgstr "Nothing is left — lower the background removal threshold."
 
+#: viewer/widgets/stamp_dialog.py
+msgid "이미지를 등록합니다"
+msgstr "Registers the image"
+
 # | 본문의 영역을 등록합니다."
 #: viewer/widgets/stamp_dialog.py
 msgid "등록 이미지가 없습니다 — [추가] 로 파일·클립보드·캡처를 등록하거나, 이미지 ▾ 'PDF 에서 영역 등록' 으로 본문의 영역을 등록합니다."
@@ -17215,24 +17234,20 @@ msgid "이 PDF 를 OCR·분석해 단어장을 만듭니다 (1회)."
 msgstr "Build a vocabulary by running OCR and analysis on this PDF (once)."
 
 #: viewer/widgets/study_panel.py
-msgid "지금 PDF 에만 쓸 사전을 고릅니다 — 모든 PDF 의 기본은 환경설정 › 고급 › 사전"
-msgstr "Choose dictionaries for this PDF only — the default for all PDFs is in Settings › Advanced › Dictionaries"
+msgid "사전 — 지금 PDF 에만 쓸 사전을 고릅니다. 모든 PDF 의 기본은 환경설정 › 고급 › 사전"
+msgstr "Dictionaries — choose dictionaries for this PDF only. The default for all PDFs is in Settings › Advanced › Dictionaries"
 
 #: viewer/widgets/study_panel.py
-msgid "새 용어 등록(사용자 사전)"
-msgstr "Register a new term (user dictionary)"
+msgid "새 용어 — 사용자 사전에 새 용어를 등록합니다"
+msgstr "New term — adds a new term to the user dictionary"
 
 #: viewer/widgets/study_panel.py
 msgid "선택 단어/용어 편집(한글뜻·영어뜻·예시·참고문헌, 삭제)"
 msgstr "Edit the selected word/term (Korean meaning · English meaning · example · references, delete)"
 
 #: viewer/widgets/study_panel.py
-msgid "사용자"
-msgstr "User"
-
-#: viewer/widgets/study_panel.py
-msgid "사용자 단어장 고치기·보완 — 직접 넣거나 고친 뜻만 모아 봅니다"
-msgstr "Edit and extend My Vocabulary — shows only the meanings you added or changed"
+msgid "사용자 단어장 — 직접 넣거나 고친 뜻만 모아 고치고 보완합니다"
+msgstr "My Vocabulary — gathers only the meanings you added or changed so you can edit and extend them"
 
 #: viewer/widgets/study_panel.py
 msgid "전체 내용을 Word(.docx)로 저장"
@@ -17291,10 +17306,6 @@ msgid "본문의 단어장 단어에 마우스를 올리면 뜻을 풍선으로 
 msgstr "Hover over a vocabulary word in the page to see its meaning in a tooltip."
 
 #: viewer/widgets/study_panel.py
-msgid "단어장 자동 읽기 시작/정지"
-msgstr "Start/stop reading the vocabulary aloud"
-
-#: viewer/widgets/study_panel.py
 msgid "재생내용"
 msgstr "Playback"
 
@@ -17319,10 +17330,6 @@ msgid "단어장이 없습니다. [단어장 생성] 을 누르세요."
 msgstr "There is no vocabulary. Press [Build Vocabulary]."
 
 #: viewer/widgets/study_panel.py
-msgid "재생구간"
-msgstr "Range"
-
-#: viewer/widgets/study_panel.py
 msgid "읽기"
 msgstr "Read"
 
@@ -17337,6 +17344,10 @@ msgstr "Choose which word types to show and what to display"
 #: viewer/widgets/study_panel.py
 msgid "펼치기"
 msgstr "Expand"
+
+#: viewer/widgets/study_panel.py
+msgid "단어장 자동 읽기 시작/정지"
+msgstr "Start/stop reading the vocabulary aloud"
 
 #: viewer/widgets/study_panel.py
 #, python-brace-format
@@ -17378,6 +17389,10 @@ msgstr "Removes the selected tags from all selected files — automatic tags are
 #: viewer/widgets/tag_apply_dialog.py
 msgid "고른 PDF 의 문서 종류를 바꿉니다 — 잘못 붙은 자동 종류는 다시 붙지 않습니다"
 msgstr "Changes the document type of the chosen PDFs — a wrong automatic type won't be added again"
+
+#: viewer/widgets/tag_apply_dialog.py
+msgid "고른 파일(없으면 보이는 파일)에 자동 태그를 다시 붙입니다 — 되돌리기(↶)로 되돌립니다"
+msgstr "Re-applies automatic tags to the chosen files (or the visible files if none are chosen) — undo (↶) reverts it"
 
 #: viewer/widgets/tag_apply_dialog.py
 msgid "태그 찾기 · 새 태그 이름"
@@ -17448,6 +17463,10 @@ msgstr "Without tag"
 #: viewer/widgets/tag_apply_dialog.py
 msgid "(모두)"
 msgstr "(All)"
+
+#: viewer/widgets/tag_apply_dialog.py
+msgid "자동 부여 중…"
+msgstr "Auto-tagging…"
 
 #: viewer/widgets/tag_apply_dialog.py
 msgid "되돌리기 (Ctrl+Z)"
@@ -17532,6 +17551,11 @@ msgstr "Automatic {a} · Manual {m}"
 #: viewer/widgets/tag_apply_dialog.py
 msgid "문서 종류 — 붙이면 고른 PDF 의 종류가 이것 하나로 바뀝니다"
 msgstr "Document type — adding it makes this the only type of the chosen PDFs"
+
+#: viewer/widgets/tag_apply_dialog.py
+#, python-brace-format
+msgid "태그 자동 부여: {n}개 파일이 바뀌었습니다 — 되돌리기(↶)로 되돌립니다"
+msgstr "Auto-tagging: {n} files changed — undo (↶) reverts it"
 
 #: viewer/widgets/tag_apply_dialog.py
 #, python-brace-format
@@ -17734,9 +17758,10 @@ msgstr "Join sentences that were broken across lines by the page layout. Heading
 msgid "재OCR — 이 쪽을 OCR 로 다시 읽습니다. 빈 공간의 잡음 글자는 같은 규칙으로 걸러집니다."
 msgstr "Re-OCR — Read this page again with OCR. Noise characters in empty areas are filtered with the same rules."
 
+# | 버튼(없으면 선 1)."
 #: viewer/widgets/text_panel.py
-msgid "하이라이트 — 고른 글을 칠합니다(이미 전부 칠했으면 지웁니다). 본문·텍스트 창·번역창에 함께, 본문 색은 고른 색상 버튼(없으면 선 1)."
-msgstr "Highlight — Highlights the selected text (removes it if it is already fully highlighted). Shown in the page view, Text pane and translation pane together; the page view uses the selected color button (Line 1 if none)."
+msgid "하이라이트 — 고른 글을 칠합니다(이미 전부 칠했으면 지웁니다). 본문·텍스트 창·번역창에 함께 노랑으로."
+msgstr "Highlight — colours the selected text (removes it if all of it is already highlighted). Shown in yellow in the page view, the text panel and the translation panel together."
 
 #: viewer/widgets/text_panel.py
 msgid "책갈피로 — 칠한 곳으로 책갈피를 만듭니다(저장은 책갈피창 [저장])"
@@ -17769,10 +17794,6 @@ msgstr "Lines can't be deleted or added — clearing a line's content deletes th
 #: viewer/widgets/text_panel.py
 msgid "병렬 보기"
 msgstr "Side by side"
-
-#: viewer/widgets/text_panel.py
-msgid "쪽 범위…"
-msgstr "Page range…"
 
 #: viewer/widgets/text_panel.py
 msgid "나란히 (원문 + 번역)"
@@ -17810,6 +17831,10 @@ msgstr "Original only"
 #: viewer/widgets/text_panel.py
 msgid "먼저 [하이라이트] 로 글을 칠하세요."
 msgstr "Highlight text with [Highlight] first."
+
+#: viewer/widgets/text_panel.py
+msgid "쪽 범위…"
+msgstr "Page range…"
 
 #: viewer/widgets/text_panel.py
 #, python-brace-format
@@ -18049,8 +18074,8 @@ msgid "옛 목차가 있던 자리({p}쪽부터)에 새 목차를 바꿔 넣어 
 msgstr "The new table of contents replaces the old one where it was (from page {p}) and is saved. Page numbers are those after inserting it, and clicking a line goes to that page."
 
 #: viewer/widgets/toc_review_dialog.py
-msgid "오프셋 적용"
-msgstr "Apply Offset"
+msgid "값을 고치고 Enter 를 누르거나 다른 칸으로 옮기면 바로 적용합니다 — 직접 고친 실제 쪽은 그대로 둡니다"
+msgstr "Changes apply as soon as you press Enter or move to another cell — pages you set by hand are kept"
 
 #: viewer/widgets/toc_review_dialog.py
 msgid "제목 대조"
@@ -18143,10 +18168,6 @@ msgstr "TOC page"
 #: viewer/widgets/toc_review_dialog.py
 msgid "실제 쪽"
 msgstr "Actual page"
-
-#: viewer/widgets/toc_review_dialog.py
-msgid "행 추가"
-msgstr "Add Row"
 
 #: viewer/widgets/toc_review_dialog.py
 msgid "현재 행 아래에 새 항목"
@@ -19064,11 +19085,11 @@ msgstr "Apply to This Page Only"
 
 #: viewer/widgets/view_settings_dialog.py
 msgid ""
-"지금 미리보기에 보이는 쪽에 위 값을 고정합니다.\n"
-"쪽을 옮긴 뒤 다시 누르면 그 쪽에도 적용됩니다."
+"체크하면 지금 미리보기에 보이는 쪽에 아래 값을 바로 고정합니다.\n"
+"쪽을 옮긴 뒤 다시 체크하면 같은 값이 그 쪽에도 적용됩니다."
 msgstr ""
-"Locks the values above to the page currently shown in the preview.\n"
-"Move to another page and click again to apply them there too."
+"When checked, the values below are fixed to the page shown in the preview.\n"
+"Move to another page and check it again to apply the same values there too."
 
 #: viewer/widgets/view_settings_dialog.py
 msgid "크롭 초기화(이 파일 전체)"
@@ -21158,3 +21179,52 @@ msgstr "Getting Started"
 
 #~ msgid "스크린샷으로 복사 ({n}쪽)"
 #~ msgstr "Copy to Screenshots ({n} pages)"
+
+#~ msgid " 클립보드로 복사"
+#~ msgstr " Copy to clipboard"
+
+#~ msgid "고른 줄 다시 읽기 ({n}장)"
+#~ msgstr "Read Selected Rows Again ({n})"
+
+#~ msgid "새 용어 등록(사용자 사전)"
+#~ msgstr "Register a new term (user dictionary)"
+
+#~ msgid "사용자"
+#~ msgstr "User"
+
+#~ msgid "재생구간"
+#~ msgstr "Range"
+
+#~ msgid "이전 (Shift+Enter)"
+#~ msgstr "Previous (Shift+Enter)"
+
+#~ msgid "다음 (Enter)"
+#~ msgstr "Next (Enter)"
+
+#~ msgid "닫기 (Esc)"
+#~ msgstr "Close (Esc)"
+
+#~ msgid "오프셋 적용"
+#~ msgstr "Apply Offset"
+
+#~ msgid "설정"
+#~ msgstr "Settings"
+
+#~ msgid "배치 설정"
+#~ msgstr "Layout Settings"
+
+#~ msgid "＋ 행 추가"
+#~ msgstr "＋ Add Row"
+
+#~ msgid "본화면 적용 ✓"
+#~ msgstr "Apply to Main View ✓"
+
+#~ msgid "항목 정리"
+#~ msgstr "Clean Up Entries"
+
+#~ msgid "태그 다시 계산"
+#~ msgstr "Recalculate Tags"
+
+#~ msgid "직전 자동 부여 되돌리기"
+#~ msgstr "Undo Last Automatic Tagging"
+

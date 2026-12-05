@@ -108,7 +108,7 @@ class PrintScopeDialog(NupPresetMixin, QDialog):
         self.cmb_preset = QComboBox(); self.cmb_preset.setMinimumWidth(120)
         self._reload_presets()
         self.cmb_preset.activated.connect(self._on_preset_pick)
-        self.btn_nup = QPushButton(tr("설정")); self.btn_nup.setEnabled(False)
+        self.btn_nup = QPushButton(tr("다단 설정")); self.btn_nup.setEnabled(False)   # 261205-3(디자인 SOT §2.25 R4): 같은 창 같은 이름
         self.btn_nup.clicked.connect(self._open_nup)
         nrow.addWidget(self.chk_nup)
         nrow.addWidget(QLabel(tr("스타일:")))

@@ -339,27 +339,36 @@ class BizcardImportDialog(QDialog):
         top.addWidget(self.btn_date)
         # 261117-16(사용자 보고 '늘 한 줄만 다시 읽힘' — 표에는 늘 한 줄이 골라져 있다, 사용자 결정 '단추를 둘로'):
         #   [다시 읽기](메뉴) → '고른 줄 다시 읽기 (n장)' · '모두 다시 읽기 (N장)'
-        self.btn_reread = QPushButton(tr("다시 읽기"))   # 메뉴 단추 — ▾ 없이 Qt 화살표(디자인 SOT §2.7)
-        self.btn_reread.setToolTip(tr("지금의 인식으로 다시 읽습니다 — 고른 줄만 또는 모두. 손으로 고친 칸은 그대로 둡니다"))
+        # 261205-3(디자인 SOT §2.25 R1): 분할 단추 — 본체 = 고른 줄 다시 읽기, ▾ = 모두 다시 읽기(오래 걸려 기억하지 않음 C1)
+        from PyQt6.QtWidgets import QToolButton
+        from viewer.widgets.icons import drop_button, split_button
+        self.btn_reread = QToolButton()
+        self.btn_reread.setText(tr("다시 읽기"))
+        self.btn_reread.setToolTip(tr("고른 줄을 지금의 인식으로 다시 읽습니다 — ▾ 에서 모두 다시 읽기. 손으로 고친 칸은 그대로 둡니다"))
         self._reread_menu = QMenu(self)
         self._reread_menu.aboutToShow.connect(self._fill_reread_menu)
         self.btn_reread.setMenu(self._reread_menu)
+        split_button(self.btn_reread)
+        self.btn_reread.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.btn_reread.clicked.connect(lambda _c=False: self._reread_selected())
         top.addWidget(self.btn_reread)
-        from viewer.widgets.icons import drop_button
-        drop_button(self.btn_reread)
         # 명함 SOT §5.26(D31): 한 사진에 명함 여럿 — 창을 열 때·새 명함 때 저절로 세고, 이 단추는 고른 줄을 손으로
-        self.btn_multi = QPushButton(tr("다중 명함 나누기"))
-        self.btn_multi.setToolTip(tr("고른 줄의 사진에 명함이 여럿이면 명함마다 잘라 따로 읽습니다 — 찾은 테두리를 고치거나 새로 그릴 수 있습니다"))
+        self.btn_multi = QPushButton(tr("나누기"))   # 261205-3(디자인 SOT §2.25 R4): 짧은 이름, 설명은 툴팁
+        self.btn_multi.setToolTip(tr("다중 명함 나누기 — 고른 줄의 사진에 명함이 여럿이면 명함마다 잘라 따로 읽습니다. 찾은 테두리를 고치거나 새로 그릴 수 있습니다"))
         self.btn_multi.clicked.connect(lambda _c=False: self.split_selected())
         top.addWidget(self.btn_multi)
         # 261129-23(명함 SOT §5.10 '새 명함끼리 중복'): 읽기가 끝나면 저절로 — 이 단추는 손으로 다시(고친 뒤 등)
-        self.btn_dupe = QPushButton(tr("중복 검사"))
-        self.btn_dupe.setToolTip(tr("아직 적용하지 않은 명함끼리 같은 사람으로 보이는 것을 찾아 합치거나 지웁니다 — [적용] 전에는 되돌릴 수 있습니다"))
-        self._dupe_menu = QMenu(self)                 # 메뉴 단추(디자인 SOT §2.7) — 중복 검사 · 중복 정리 되돌리기(261129-24)
+        # 261205-3(디자인 SOT §2.25 R1): 분할 단추 — 본체 = 중복 검사, ▾ = 중복 정리 되돌리기(서로 다른 일이라 기억하지 않음 C1)
+        self.btn_dupe = QToolButton()
+        self.btn_dupe.setText(tr("중복 검사"))
+        self.btn_dupe.setToolTip(tr("아직 적용하지 않은 명함끼리 같은 사람으로 보이는 것을 찾아 합치거나 지웁니다 — [적용] 전에는 ▾ 에서 되돌릴 수 있습니다"))
+        self._dupe_menu = QMenu(self)                 # ▾ = 중복 정리 되돌리기(261129-24)
         self._dupe_menu.aboutToShow.connect(self._fill_dupe_menu)
         self.btn_dupe.setMenu(self._dupe_menu)
+        split_button(self.btn_dupe)
+        self.btn_dupe.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.btn_dupe.clicked.connect(lambda _c=False: self.check_new_dupes())
         top.addWidget(self.btn_dupe)
-        drop_button(self.btn_dupe)
         self._dupe_skip = set()                      # '따로 둠' 으로 둔 묶음(줄 열쇠들) — 이 창을 연 동안 저절로 다시 띄우지 않음
         # P3(구글 싱크 SOT §5.8): vCard 내보내기·기존 vCard 에 합치기
         self.btn_vcard = QPushButton("vCard")
@@ -925,13 +934,19 @@ class BizcardImportDialog(QDialog):
         m = self._reread_menu
         m.clear()
         sel = self.selected_rows_idx()
-        busy = self._worker is not None and not self._worker.done_event.is_set()   # 읽는 중에는 둘 다 끔
-        a1 = m.addAction(tr("고른 줄 다시 읽기 ({n}장)").format(n=len(sel)))
-        a1.setEnabled(bool(sel) and not busy)                                       # 고른 줄이 없으면 끔(숨기지 않음)
-        a1.triggered.connect(lambda _c=False, rs=list(sel): self.reread(rs))
+        busy = self._worker is not None and not self._worker.done_event.is_set()   # 읽는 중에는 끔
+        # 261205-3(디자인 SOT §2.25 R1): '고른 줄 다시 읽기' 는 분할 단추 본체(_reread_selected) — ▾ 는 나머지만
         a2 = m.addAction(tr("모두 다시 읽기 ({n}장)").format(n=len(self._items)))
         a2.setEnabled(bool(self._items) and not busy)
         a2.triggered.connect(lambda _c=False: self.reread(list(range(len(self._items)))))
+
+    def _reread_selected(self):
+        """[다시 읽기] 본체 — 고른 줄만(261205-3 §2.25 R1). 고른 줄이 없으면 모두 읽지 않고 알린다."""
+        sel = self.selected_rows_idx()
+        if not sel:
+            QMessageBox.information(self, tr("다시 읽기"), tr("다시 읽을 줄을 고르세요 — 모두 다시 읽으려면 ▾ 를 누르세요."))
+            return False
+        return self.reread(sel)
 
     def reread(self, rows=None, ask: bool = True):
         """[다시 읽기](261117-15 사용자 지시) — 고른 줄(없으면 모두)을 캐시를 건너뛰고 지금의 인식으로 다시 읽는다.
@@ -1846,7 +1861,7 @@ class BizcardImportDialog(QDialog):
     def _fill_dupe_menu(self):
         m = self._dupe_menu
         m.clear()
-        m.addAction(tr("중복 검사"), lambda: self.check_new_dupes())
+        # 261205-3(디자인 SOT §2.25 R1): '중복 검사' 는 분할 단추 본체 — ▾ 는 나머지만
         n = len(self.pending_dupes())
         a = m.addAction(tr("중복 정리 되돌리기 ({n}묶음)").format(n=n), lambda: self.undo_dupes())
         a.setEnabled(n > 0)

@@ -247,27 +247,29 @@ dlg4 = ViewSettingsDialog(page_no=1, global_crop=(4, 4, 0, 0), page_crop=(4, 4, 
                           pages_for=pw.preview_pages_for, step=pw.preview_step,
                           page_crop_of=(lambda p: stored.get(p)))
 dlg4.resize(900, 660); dlg4.show(); app.processEvents()
-chk(not dlg4.btn_apply_page.isVisible(), "'적용' 버튼은 체크 전에는 숨김")
+# 261205-3(디자인 SOT §2.25 R3): [적용] 단추 없음 — 체크하면 지금 쪽에 바로 고정, 체크한 동안 고친 값은 바로 반영
+chk(not hasattr(dlg4, "btn_apply_page"), "'적용' 단추 없음(바로 적용)")
 dlg4.chk_page.setChecked(True); app.processEvents()
-chk(dlg4.btn_apply_page.isVisible(), "체크하면 '적용' 버튼이 보임")
+chk(0 in dlg4._page_overrides, "체크하면 지금 쪽에 바로 고정", str(dlg4._page_overrides))
 chk("p.1" in dlg4.grp_page.title(), "개별 쪽 그룹 제목이 현재 쪽 표시", dlg4.grp_page.title())
 dlg4.sp_pt.setValue(20); dlg4.sp_pl.setValue(10)
 chk(dlg4.effective_crop(0) == (20, 4, 10, 0), "편집 중인 쪽은 스핀 값이 실시간 반영",
     str(dlg4.effective_crop(0)))
 chk(dlg4.effective_crop(2) == (4, 4, 0, 0), "다른 쪽은 아직 전역")
-dlg4._on_apply_page()
-chk(dlg4._page_overrides == {0: (20, 4, 10, 0)}, "'적용'이 현재 쪽에 고정",
+chk(dlg4._page_overrides == {0: (20, 4, 10, 0)}, "고친 값이 바로 현재 쪽에 고정",
     str(dlg4._page_overrides))
 chk("1" in dlg4.lbl_pinned.text(), "고정된 쪽 목록 표시", dlg4.lbl_pinned.text())
 # 쪽을 옮긴 뒤 다시 '적용' → 그 쪽에도 적용
 dlg4._step(+1); app.processEvents()
 chk(dlg4._cur == 2 and "p.3" in dlg4.grp_page.title(), "쪽 이동 후 그룹 제목 갱신",
     dlg4.grp_page.title())
-chk(dlg4.chk_page.isChecked(), "이동해도 체크 유지(연속 적용 흐름)")
+chk(not dlg4.chk_page.isChecked() and 2 not in dlg4._page_overrides,
+    "개별 크롭 없는 쪽으로 옮기면 체크만 꺼짐(지나간 쪽이 고정되지 않음)", str(dlg4._page_overrides))
+dlg4.chk_page.setChecked(True); app.processEvents()
+chk(dlg4._page_overrides.get(2) == (20, 4, 10, 0), "다시 체크하면 같은 값이 그 쪽에도", str(dlg4._page_overrides))
 dlg4.sp_pt.setValue(30)
-dlg4._on_apply_page()
 chk(dlg4._page_overrides == {0: (20, 4, 10, 0), 2: (30, 4, 10, 0)},
-    "이동한 쪽에도 '적용' 가능", str(dlg4._page_overrides))
+    "이동한 쪽에서 고친 값도 바로 고정", str(dlg4._page_overrides))
 chk(dlg4.effective_crop(0) == (20, 4, 10, 0), "먼저 고정한 쪽 값이 보존됨",
     str(dlg4.effective_crop(0)))
 r4 = dlg4.result_values()
@@ -276,7 +278,6 @@ chk(r4["page_crops"] == {0: (20, 4, 10, 0), 2: (30, 4, 10, 0)},
 chk(r4["page_clears"] == [], "지울 쪽 없음", str(r4["page_clears"]))
 # 체크를 끄면 그 쪽은 지움 대상
 dlg4.chk_page.setChecked(False); app.processEvents()
-chk(not dlg4.btn_apply_page.isVisible(), "체크 해제하면 '적용' 버튼 숨김")
 r4b = dlg4.result_values()
 chk(2 in r4b["page_clears"] and 2 not in r4b["page_crops"],
     "체크 해제한 쪽은 개별 크롭 삭제 대상", str(r4b))

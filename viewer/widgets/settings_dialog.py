@@ -1015,7 +1015,7 @@ class SettingsDialog(QDialog):
         self.spin_screenshot.setSuffix(tr(" 개"))
         fl.addRow(tr("캡처 리스트:"), self.spin_screenshot)
         fl.addRow(_small(tr("한도 변경은 즉시 반영됩니다. 줄이면 가장 오래된 항목부터 자동 제거됩니다.<br>"
-                            "검색결과 일괄 캡쳐 시 결과 수가 한도를 넘으면 자동으로 한도가 늘어납니다.")))
+                            "검색결과 일괄 캡처 시 결과 수가 한도를 넘으면 자동으로 한도가 늘어납니다.")))
         # 260906-3(사용자 결정): 시작은 항상 빈 목록, 종료 때 목록이 있으면 PDF 저장 여부를 묻는다(스크린샷 SOT)
         fl.addRow(_small(tr("캡처 목록은 항상 빈 상태로 시작합니다. 종료할 때 목록이 있으면 PDF 저장 여부를 묻습니다.")))
         layout.addWidget(grp)

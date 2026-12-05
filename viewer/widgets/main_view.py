@@ -47,27 +47,35 @@ PHOTO_FIT_MAX = 1.0                          # 261104-2(사진 보기 SOT 4.4): 
 
 
 def _hyperlink_icon(ln: dict) -> str:
-    """260611-107: 하이퍼링크 종류별 아이콘 — 사진/영상/유튜브/파일/링크."""
+    """260611-107: 하이퍼링크 종류별 아이콘 — 사진/영상/유튜브/파일/링크.
+    261205-3(디자인 SOT §2.25 R2): 종전 이모지(▶️·🔗·🖼️·🎬·📄) → 그린 그림 **이름**(`_hyperlink_qicon` 이 칠한다)."""
     target = str(ln.get("target", ""))
     if ln.get("kind") == "url":
         try:
             from viewer.widgets.media_overlay import is_youtube_url
             if is_youtube_url(target):
-                return "▶️"          # 외부 영상(유튜브)
+                return "play_line"   # 외부 영상(유튜브)
         except Exception:
             pass
-        return "🔗"                  # 일반 웹링크
+        return "link"                # 일반 웹링크
     # 파일 링크 — 확장자로 사진/영상 구분
     try:
         from viewer.widgets.media_overlay import media_kind
         k = media_kind(target)
         if k == "image":
-            return "🖼️"             # 사진
+            return "image"           # 사진
         if k == "video":
-            return "🎬"             # 영상
+            return "play_line"       # 영상
     except Exception:
         pass
-    return "📄"                      # 일반 파일
+    return "file"                    # 일반 파일
+
+
+def _hyperlink_qicon(ln: dict, size: int = 14):
+    """261205-3(디자인 SOT §2.25 R2): 링크 단추 그림 — 단추 바탕이 테마와 상관없이 진한 파랑(흰 글)이라
+    그림도 늘 밝은 라인(다크 꼴)으로 칠한다. 파랑 ▶(`play` 색 그림)은 파란 바탕에 묻혀 라인 `play_line` 을 쓴다."""
+    from viewer.widgets.icons import themed_icon
+    return themed_icon(_hyperlink_icon(ln), True, size=size, dpr=2.0)
 
 
 # 260609-22(J3) / 260611-1: 본문 선긋기 기본 펜(본문 전용 5개, 발표와 분리)
@@ -232,10 +240,11 @@ class _TextBoxBar(QWidget):
     적용 대상은 **그 박스의 글 전체**다. 글을 쓰는 중이거나 박스를 선택했을 때 보인다.
     디자인 근거: 화면 디자인 SOT §2 — 본문 위에 겹치는 도구는 작고 낮은 대비로."""
 
-    SIZE_BTNS = (("▲", tr_noop("글자 크게 (+1pt)"), 1.0, 0.0),
-                 ("▼", tr_noop("글자 작게 (-1pt)"), -1.0, 0.0))
-    SPACING_BTNS = (("◀", tr_noop("자간 좁게 (-0.5pt)"), 0.0, -0.5),
-                    ("▶", tr_noop("자간 넓게 (+0.5pt)"), 0.0, 0.5))
+    # 261205-3(디자인 SOT §2.25 R2): 첫 칸 = 그림 이름(종전 글리프 ▲▼◀▶) — 띠 바탕이 늘 흰색이라 라이트 꼴(kind="light")
+    SIZE_BTNS = (("chevron_up", tr_noop("글자 크게 (+1pt)"), 1.0, 0.0),
+                 ("chevron_down", tr_noop("글자 작게 (-1pt)"), -1.0, 0.0))
+    SPACING_BTNS = (("chevron_left", tr_noop("자간 좁게 (-0.5pt)"), 0.0, -0.5),
+                    ("chevron_right", tr_noop("자간 넓게 (+0.5pt)"), 0.0, 0.5))
     # 옛 이름(한 덩이 시절) — 검사·외부 참조 호환
     BTNS = SIZE_BTNS + SPACING_BTNS
 
@@ -255,9 +264,13 @@ class _TextBoxBar(QWidget):
             "QToolButton{border:none;background:transparent;padding:0px 3px;"
             "font-size:11px;color:#333;}"
             "QToolButton:hover{background:#e8f0fe;border-radius:3px;}")
-        for glyph, tip, ds, dsp in (buttons or self.BTNS):
+        from viewer.widgets.icons import set_button_icon
+        for icon, tip, ds, dsp in (buttons or self.BTNS):
             b = QToolButton(self)
-            b.setText(glyph)
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)   # 261205-3(§2.25 R2): 그림만, 이름은 툴팁
+            b.setIconSize(QSize(12, 12))
+            set_button_icon(b, icon, "light")
+            b.setText(tr(tip))                   # 보이지 않는다 — 접근성 이름
             b.setToolTip(tr(tip))
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             b.setAutoRepeat(True)
@@ -4184,6 +4197,8 @@ class MainView(QWidget):
         self._update_image_button()            # 261101-3: 이미지 단추(테마 단색)
         self._update_check_button()            # 261128-13(편집 꾸밈 SOT §4.6.14): 체크 단추
         self._update_draw_buttons()            # 261111-11(커밋 이름 261111-9 보완): 켜진 손바닥은 주황 바탕용 어두운 그림
+        self._update_line_button()             # 261205-3(디자인 SOT §2.25 R5): 선긋기(직선·자유곡선)·글쓰기 그림도 테마 다시 칠함
+        self._update_text_button()
 
     def set_rotations(self, rotations):
         """260609-15(A1): {page0: deg} — 현재 페이지 회전 반영."""
@@ -4195,7 +4210,12 @@ class MainView(QWidget):
     def _build_draw_bar(self, H):
         w = QWidget()
         hb = QHBoxLayout(w); hb.setContentsMargins(8, 0, 0, 0); hb.setSpacing(3)
-        sep = QLabel("✏"); sep.setFixedHeight(H); hb.addWidget(sep)
+        # 261205-3(디자인 SOT §2.25 R2): 꾸미기 줄 머리 표시 — 종전 글리프 ✏ → 라인 그림 `pencil`(테마가 바뀌면 다시 칠함, R5)
+        from viewer.widgets.icons import themed_icon as _ti_p, bind_theme_refresh as _btr
+        sep = QLabel(); sep.setFixedHeight(H); sep.setObjectName("draw_bar_mark")
+        sep.setToolTip(tr("꾸미기"))
+        _btr(sep, lambda s=sep: s.setPixmap(_ti_p("pencil", size=16, dpr=2.0).pixmap(16, 16)))
+        hb.addWidget(sep)
         # 260611-1: 펜 1~5, 각 버튼 배경을 펜 색·투명도로 채움
         #   (_build_ui 가 _draw_pens 초기화보다 먼저 호출되므로 모듈 상수로 개수 결정)
         self._draw_pen_btns = []
@@ -4241,7 +4261,7 @@ class MainView(QWidget):
         #   ▾ 칸(구분선·삼각형)을 뺀 칸의 가운데에 오게 오른쪽 안쪽 여백을 준다 — 실측 'T↘' 좌우 2·2px, 'T' 9·8px.
         self._text_btn.setFixedSize(self.TEXT_BTN_W, H)
         self._text_btn.setStyleSheet("QToolButton{font-size:15px;font-weight:bold;%s}" % self.TEXT_BTN_PAD)
-        self._text_btn.setText(self._TEXT_GLYPH["text"])
+        # 261205-3(디자인 SOT §2.25 R2): 글리프 T 대신 그림 — `_update_text_button` 이 단다
         self._text_btn.setToolTip(tr("글쓰기 — 클릭:선택/해제, 더블클릭:글쓰기↔지시선, ▾:스타일"))
         self._text_btn.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         self._text_btn.singleClick.connect(self._toggle_text)
@@ -4523,9 +4543,10 @@ class MainView(QWidget):
     # 260611-69/71: 도형 종류 순서. (261008-8: 글리프 대신 그린 아이콘 — _shape_kind_icon)
     _SHAPE_KIND_ORDER = ["rect", "round", "circle"]
     # 260611-74: 글쓰기 버튼 글리프 — 글쓰기=T, 지시선=T+지시(↘)
-    _TEXT_GLYPH = {"text": "T", "leader": "T↘"}
+    _TEXT_GLYPH = {"text": "T", "leader": "T↘"}  # 옛 글리프(검사·참조 호환) — 단추는 그림 `_TEXT_ICON`(261205-3)
+    _TEXT_ICON = {"text": "text_box", "leader": "leader"}   # 261205-3(디자인 SOT §2.25 R2)
     TEXT_BTN_W = 38                          # 261010-8(디자인 SOT §2.10): 글쓰기 단추 폭
-    TEXT_BTN_PAD = "padding-right:8px;"      # 글자를 ▾ 칸을 뺀 칸의 가운데로
+    TEXT_BTN_PAD = "padding-right:10px;"     # 그림을 ▾ 칸을 뺀 칸의 가운데로(261205-3 그림 text_box·leader — 종전 글리프는 8)
     _TEXT_NAME = {"text": tr_noop("글쓰기"), "leader": tr_noop("지시선 글쓰기")}   # 표시는 tr()
     # 클래스 기본값 — _build_ui→_update_text_button 이 __init__ 상태블록보다 먼저 호출됨
     _text_kind = "text"
@@ -4791,8 +4812,15 @@ class MainView(QWidget):
     def _update_text_button(self):
         if not hasattr(self, "_text_btn"):
             return
-        self._text_btn.setText(self._TEXT_GLYPH.get(self._text_kind, "T"))
-        _css = self._dbl_css(self._draw_kind == "text", font_px=15)
+        # 261205-3(디자인 SOT §2.25 R2): 종전 글리프 T·T↘ → 그림 `text_box`·`leader` — 켜지면(주황 바탕) 테마와 상관없이 밝은 바탕용(선긋기 단추와 같은 규칙)
+        from viewer.widgets.icons import themed_icon as _ti, LINE_ICON_PX as _LPX
+        from viewer import theme as _theme
+        _on = self._draw_kind == "text"
+        self._text_btn.setText("")
+        self._text_btn.setIcon(_ti(self._TEXT_ICON.get(self._text_kind, "text_box"),
+                                   dark=_theme.is_dark() and not _on, size=_LPX, dpr=2.0))
+        self._text_btn.setIconSize(QSize(_LPX, _LPX))
+        _css = self._dbl_css(_on, font_px=15)
         self._text_btn.setStyleSheet(_css[:-1] + self.TEXT_BTN_PAD + "}")   # 글자를 ▾ 칸을 뺀 칸 가운데로(§2.10)
         self._text_btn.setToolTip(
             tr('{get} — 클릭:선택/해제, 더블클릭:글쓰기↔지시선, ▾:스타일({text_style})').format(get=tr(self._TEXT_NAME.get(self._text_kind, self._TEXT_NAME["text"])), text_style=tr(self._text_style)))
@@ -7821,8 +7849,8 @@ class MainView(QWidget):
     def _make_hl_button(self, ln):
         from PyQt6.QtWidgets import QPushButton as _QPB
         name = str(ln.get("name", "")) or tr("링크")
-        tag = _hyperlink_icon(ln)
-        btn = _QPB(f"{tag} {name}", self._hl_overlay)
+        btn = _QPB(name, self._hl_overlay)       # 261205-3(디자인 SOT §2.25 R2): 글 앞 이모지 → 그림
+        btn.setIcon(_hyperlink_qicon(ln))
         btn.setToolTip(str(ln.get("target", "")))
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.setStyleSheet(

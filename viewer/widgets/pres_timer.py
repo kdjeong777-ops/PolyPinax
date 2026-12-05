@@ -597,7 +597,9 @@ class PresTimerDialog:
             self.pre_box.addWidget(QLabel(h), 0, ci)
         g.addLayout(self.pre_box)
         addr = QHBoxLayout()
-        self.bt_add_pre = QPushButton(tr("＋ 행 추가"))
+        self.bt_add_pre = QPushButton(tr("행 추가"))   # 261205-3(디자인 SOT §2.25 R2): '＋' 글리프 → plus 그림 + 글
+        from viewer.widgets.icons import set_button_icon
+        set_button_icon(self.bt_add_pre, "plus")
         self.bt_add_pre.clicked.connect(lambda: self._add_pre_row())
         addr.addWidget(self.bt_add_pre); addr.addStretch(1)
         g.addLayout(addr)

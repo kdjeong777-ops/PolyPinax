@@ -116,11 +116,18 @@ class KipoSearchPanel(QWidget):
         tf = title.font(); tf.setBold(True); tf.setPointSize(max(11, tf.pointSize() + 2))
         title.setFont(tf)
         title_row.addWidget(title)
-        self.btn_fav = QPushButton("즐겨찾기")
+        # 261205-3(디자인 SOT §2.25 R1): 기본 동작 없는 메뉴 단추 = QToolButton(InstantPopup) + drop_button
+        from PyQt6.QtWidgets import QToolButton
+        from viewer.widgets.icons import drop_button
+        self.btn_fav = QToolButton()
+        self.btn_fav.setText("즐겨찾기")
         self.btn_fav.setIcon(themed_icon("star"))
+        self.btn_fav.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self._fav_menu = QMenu(self)
         self._fav_menu.aboutToShow.connect(self._rebuild_fav_menu)
         self.btn_fav.setMenu(self._fav_menu)
+        self.btn_fav.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        drop_button(self.btn_fav)
         title_row.addWidget(self.btn_fav)
         title_row.addStretch(1)
         self.btn_full = QPushButton("전체화면")
@@ -145,13 +152,20 @@ class KipoSearchPanel(QWidget):
         SearchGhost(self.ed)
         self.ed.setPlaceholderText("검색어 (예: 콘크리트 포장)")
         self.ed.returnPressed.connect(self._search)
-        self.btn_search = QPushButton("검색")
+        # 261205-3(디자인 SOT §2.25 R2·R4): 그림 + 짧은 글 — 검색 = search·원문 = book(이 창 그림 단추는 파란 라인, §4.3),
+        #   명세서 PDF = 형식 배지 PDF + 글 'PDF'(설명은 툴팁)
+        from viewer.i18n import tr
+        from viewer.widgets.icons import set_button_icon
+        self.btn_search = QPushButton(tr("검색"))
+        set_button_icon(self.btn_search, "search", "accent")
         self.btn_search.clicked.connect(self._search)
-        self.btn_detail = QPushButton("원문")
+        self.btn_detail = QPushButton(tr("원문"))
+        set_button_icon(self.btn_detail, "book", "accent")
         self.btn_detail.setToolTip("선택 특허의 원문(상세·청구범위) 보기")
         self.btn_detail.clicked.connect(self._read_detail)
-        self.btn_pdf = QPushButton("명세서PDF")
-        self.btn_pdf.setToolTip("선택 특허의 전자명세서 PDF 를 받아 뷰어로 열기(지정 폴더에 저장)")
+        self.btn_pdf = QPushButton("PDF")
+        set_button_icon(self.btn_pdf, "PDF", "kind")
+        self.btn_pdf.setToolTip(tr("명세서 PDF — 선택 특허의 전자명세서 PDF 를 받아 뷰어로 열기(지정 폴더에 저장)"))
         self.btn_pdf.clicked.connect(self._open_fulltext)
         self.btn_globe = QPushButton()
         self.btn_globe.setIcon(themed_icon("globe"))
@@ -201,12 +215,18 @@ class KipoSearchPanel(QWidget):
         SearchGhost(self.find_edit, instant=True)
         self.find_edit.setPlaceholderText("내용에서 찾기")
         self.find_edit.returnPressed.connect(lambda: self._find(False))
+        # 261205-3(디자인 SOT §2.25 C2): 툴팁 + key_hints.bind — 찾기칸 Enter = 다음(returnPressed), Esc = 닫기(QShortcut).
+        #   이전은 키 없음(Shift+Enter 를 따로 받지 않는다 — returnPressed 가 다음으로 간다).
+        from viewer.widgets import key_hints
         b_prev = QPushButton(); b_prev.setIcon(themed_icon("chevron_up"))
         b_prev.setFixedWidth(30); b_prev.clicked.connect(lambda: self._find(True))
+        b_prev.setToolTip(tr("이전 일치"))
         b_next = QPushButton(); b_next.setIcon(themed_icon("chevron_down"))
         b_next.setFixedWidth(30); b_next.clicked.connect(lambda: self._find(False))
+        b_next.setToolTip(tr("다음 일치")); key_hints.bind(b_next, fixed="Enter")
         b_fclose = QPushButton(); b_fclose.setIcon(themed_icon("close"))
         b_fclose.setFixedWidth(30); b_fclose.clicked.connect(self._hide_find)
+        b_fclose.setToolTip(tr("닫기")); key_hints.bind(b_fclose, fixed="Esc")
         fb.addWidget(self.find_edit, 1); fb.addWidget(b_prev); fb.addWidget(b_next); fb.addWidget(b_fclose)
         self.find_bar.setVisible(False)
         v.addWidget(self.find_bar)

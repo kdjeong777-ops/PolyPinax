@@ -1317,7 +1317,9 @@ class BizcardFindDialog(QDialog):
         self.fav_tabs.currentChanged.connect(lambda _i: self._fav_tab_changed())
         tabs_row.addWidget(self.fav_tabs)
         self.btn_fav_tab = _DropButton(accepts=lambda e: e.source() in (self.fav, self.table))
-        self.btn_fav_tab.setText("+")
+        from viewer.widgets.icons import set_button_icon
+        set_button_icon(self.btn_fav_tab, "plus")          # 261205-3(디자인 SOT §2.25 R2): '+' 글리프 → plus 그림(추가 = plus)
+        self.btn_fav_tab.setAccessibleName(tr("새 즐겨찾기 탭·새 할 일"))
         self.btn_fav_tab.setAutoRaise(True)
         self.btn_fav_tab.setToolTip(tr("새 즐겨찾기 탭·새 할 일 — 표에서 고른 명단이 들어갑니다(사람 칸에서 끌어 놓아도)"))
         self.btn_fav_tab.clicked.connect(lambda _c=False: self.plus_menu())
@@ -1424,7 +1426,9 @@ class BizcardFindDialog(QDialog):
         hl.setContentsMargins(0, 0, 4, 0)
         hl.addStretch(1)
         self.btn_add_field = QToolButton()
-        self.btn_add_field.setText("+")
+        from viewer.widgets.icons import set_button_icon
+        set_button_icon(self.btn_add_field, "plus")        # 261205-3(디자인 SOT §2.25 R2): '+' 글리프 → plus 그림
+        self.btn_add_field.setAccessibleName(tr("칸 추가"))
         self.btn_add_field.setAutoRaise(True)
         self.btn_add_field.setToolTip(tr("칸 추가 — 생일·별명·기념일·관계·메신저·주소·직업·사용자 칸(구글 주소록과 함께 오갑니다)"))
         self.btn_add_field.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)

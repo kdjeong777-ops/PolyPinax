@@ -67,8 +67,9 @@ sp = mw.study_panel
 
 # A. 드롭다운 글자에 ▾ 없음 — 메뉴는 달려 있다(Qt 화살표가 그 하나)
 # 261108-24: 본문 캡처·읽기는 분할 단추(▾ 칸을 Qt 가 따로 그림 — drop_button 여백 없음, test_design_split_buttons_261108)
-drops = [("단어장 재생구간", sp.btn_readmode), ("단어장 재생내용", sp.btn_content)]     # 261107-34: 단어장 출처 ▾ 는 없앴다
-for name, b in [("캡쳐 모드", d) for d in mw._cap_btns] + [("재생구간", r) for r in mw._read_btns]:
+drops = [("단어장 재생내용", sp.btn_content)]     # 261107-34: 단어장 출처 ▾ 는 없앴다
+# 261205-3(디자인 SOT §2.25 R1): 단어장 재생구간은 본문 읽기와 같은 분할 단추(▶ 와 한 단추) — 분할 단추 줄에서 본다
+for name, b in [("캡쳐 모드", d) for d in mw._cap_btns] + [("재생구간", r) for r in mw._read_btns] + [("단어장 재생구간", sp.btn_readmode)]:
     chk("▾" not in b.text() and "▼" not in b.text() and b.menu() is not None, "A '%s' 분할 단추 글자에 ▾ 없음·메뉴 있음" % name, repr(b.text()))
 for name, b in drops:
     chk("▾" not in b.text() and "▼" not in b.text() and b.menu() is not None,

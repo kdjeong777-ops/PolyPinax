@@ -52,8 +52,9 @@ try:
     strip = mw.shot_strip
 
     # ── A ────────────────────────────────────────────────────────────
-    chk("클립보드로 복사" in mw.btn_clip.text(), "A '클립보드 저장' → '클립보드로 복사'", mw.btn_clip.text())
-    chk(hasattr(mw, "btn_clip_in") and "클립보드 가져오기" in mw.btn_clip_in.text(),
+    # 261205-3(디자인 SOT §2.25 R4): 짧은 이름 [복사]·[가져오기] — 긴 이름은 툴팁
+    chk(mw.btn_clip.text() == "복사" and "클립보드로 복사" in mw.btn_clip.toolTip(), "A [복사](툴팁 '클립보드로 복사')", mw.btn_clip.text())
+    chk(hasattr(mw, "btn_clip_in") and mw.btn_clip_in.text() == "가져오기" and "클립보드 가져오기" in mw.btn_clip_in.toolTip(),
         "A '클립보드 가져오기' 단추가 있다")
     order = [w for w in strip._extra_widgets]
     chk(order == [mw.btn_clip_in, mw.btn_clip, mw.btn_shot_tune, mw.btn_save_pdf], "A 순서: 가져오기 · 복사 · 다듬기(261112-16) · PDF 저장")

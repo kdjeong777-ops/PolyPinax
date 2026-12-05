@@ -146,14 +146,22 @@ class ImageToPdfDialog(NupPresetMixin, QDialog):
         self.lst.currentItemChanged.connect(lambda *_: self._update_preview())
         left.addWidget(self.lst, 1)
         lb = QHBoxLayout()
+        # 261205-3(디자인 SOT §2.25 R2·§4.8 ②): ▲▼ 글리프 → 파란 라인 꺾쇠 그림 + 툴팁(merge_dialog 위·아래와 같은 꼴)
+        from viewer.widgets.icons import set_button_icon
         for txt, fn, tip in (
             (tr("파일 추가"), self._pick_files, tr("이미지 파일 선택(여러 개 가능)")),
             (tr("삭제"), self._remove_sel, tr("선택 항목 삭제")),
             (tr("전체삭제"), self._clear_all, tr("목록 비우기")),
-            ("▲", lambda: self._move(-1), tr("위로 이동")),
-            ("▼", lambda: self._move(1), tr("아래로 이동")),
+            ("chevron_up", lambda: self._move(-1), tr("위로 이동")),
+            ("chevron_down", lambda: self._move(1), tr("아래로 이동")),
         ):
-            b = QPushButton(txt)
+            if txt.startswith("chevron_"):
+                b = QPushButton("")
+                set_button_icon(b, txt, "accent")
+                b.setAccessibleName(tip)
+                b.setFixedWidth(40)
+            else:
+                b = QPushButton(txt)
             b.setToolTip(tip)
             b.clicked.connect(fn)
             lb.addWidget(b)
@@ -187,7 +195,7 @@ class ImageToPdfDialog(NupPresetMixin, QDialog):
         self.cmb_preset.setMinimumWidth(150)
         self._reload_presets()
         self.cmb_preset.activated.connect(self._on_preset_pick)
-        self.btn_nup = QPushButton(tr("설정"))
+        self.btn_nup = QPushButton(tr("다단 설정"))   # 261205-3(디자인 SOT §2.25 R4): 같은 다단 설정 창 — 같은 이름
         self.btn_nup.setEnabled(False)
         self.btn_nup.clicked.connect(self._open_nup)
         nrow.addWidget(self.chk_nup)

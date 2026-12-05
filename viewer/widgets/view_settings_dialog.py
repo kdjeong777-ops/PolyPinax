@@ -115,17 +115,14 @@ class ViewSettingsDialog(QDialog):
         self.grp_page = QGroupBox(tr('크롭 — 개별 쪽 (p.{page_no})').format(page_no=int(page_no)))
         grp_p = self.grp_page
         pf = QFormLayout(grp_p)
-        # 체크박스 + '적용' 버튼 한 줄 — 버튼은 체크했을 때만 보인다(§4.2.3.1)
+        # 261205-3(디자인 SOT §2.25 R3): [적용] 단추 없앰 — 체크하면 지금 쪽에 바로 고정, 체크한 동안 값을 고치면 바로 반영.
+        #   체크는 '지금 쪽에 개별 크롭이 있음' 을 보인다 — 개별 크롭 없는 쪽으로 옮기면 꺼지고(값은 그대로), 다시 체크하면 그 쪽에도 적용
         prow = QHBoxLayout()
         self.chk_page = QCheckBox(tr("이 페이지에만 별도 적용"))
         self.chk_page.setChecked(bool(has_page_crop))
-        self.btn_apply_page = QPushButton(tr("적용"))
-        self.btn_apply_page.setAutoDefault(False)
-        self.btn_apply_page.setToolTip(tr("지금 미리보기에 보이는 쪽에 위 값을 고정합니다.\n"
-                                       "쪽을 옮긴 뒤 다시 누르면 그 쪽에도 적용됩니다."))
-        self.btn_apply_page.clicked.connect(self._on_apply_page)
+        self.chk_page.setToolTip(tr("체크하면 지금 미리보기에 보이는 쪽에 아래 값을 바로 고정합니다.\n"
+                                    "쪽을 옮긴 뒤 다시 체크하면 같은 값이 그 쪽에도 적용됩니다."))
         prow.addWidget(self.chk_page)
-        prow.addWidget(self.btn_apply_page)
         prow.addStretch(1)
         pf.addRow(prow)
         self.lbl_pinned = QLabel("")
@@ -181,6 +178,8 @@ class ViewSettingsDialog(QDialog):
                    self.sp_ol, self.sp_or, self.sp_el, self.sp_er,
                    self.sp_pt, self.sp_pb, self.sp_pl, self.sp_pr):
             sp.valueChanged.connect(self._update_preview)
+        for sp in (self.sp_pt, self.sp_pb, self.sp_pl, self.sp_pr):   # 261205-3(§2.25 R3): 체크한 동안 고친 값은 바로 고정
+            sp.valueChanged.connect(lambda _v: self._on_apply_page())
         self.chk_oe.toggled.connect(self._on_oe_toggled)
         self.chk_page.toggled.connect(self._on_page_toggled)
         self._on_oe_toggled(self.chk_oe.isChecked(), seed=False)
@@ -225,6 +224,7 @@ class ViewSettingsDialog(QDialog):
     def _on_page_toggled(self, on):
         if on:
             self._page_clears.discard(self._cur)
+            self._page_overrides[int(self._cur)] = self._live_page_crop()   # 261205-3(§2.25 R3): 체크하면 바로 지금 쪽에 고정
         else:
             # 끄면 그 쪽의 개별 크롭을 지운다(고정분도 함께 취소)
             self._page_overrides.pop(self._cur, None)
@@ -233,7 +233,8 @@ class ViewSettingsDialog(QDialog):
         self._update_preview()
 
     def _on_apply_page(self):
-        """지금 보고 있는 쪽에 현재 값을 **고정**한다 — 쪽을 옮겨도 유지된다."""
+        """지금 보고 있는 쪽에 현재 값을 **고정**한다 — 쪽을 옮겨도 유지된다.
+        261205-3(§2.25 R3): 단추 대신 체크한 동안 값이 바뀔 때마다 부른다."""
         if not self.chk_page.isChecked():
             return
         self._page_overrides[int(self._cur)] = self._live_page_crop()
@@ -242,8 +243,6 @@ class ViewSettingsDialog(QDialog):
         self._update_preview()
 
     def _sync_page_group(self):
-        on = self.chk_page.isChecked()
-        self.btn_apply_page.setVisible(on)
         self.grp_page.setTitle(tr('크롭 — 개별 쪽 (p.{cur})').format(cur=int(self._cur) + 1))
         pinned = sorted(self._page_overrides)
         self.lbl_pinned.setText(
@@ -252,8 +251,8 @@ class ViewSettingsDialog(QDialog):
     def _load_page_crop_for(self, page0):
         """쪽을 옮겼을 때 그 쪽의 개별 크롭을 불러온다.
 
-        고정분 ▶ 저장된 값 순으로 찾고, 둘 다 없으면 **체크와 값을 그대로 둔다**
-        (같은 값을 여러 쪽에 연속으로 '적용' 하는 흐름을 끊지 않기 위해)."""
+        고정분 ▶ 저장된 값 순으로 찾고, 둘 다 없으면 **값은 그대로 두고 체크만 끈다**
+        (261205-3 — 같은 값을 여러 쪽에 연속으로 적용할 때는 쪽마다 체크 한 번)."""
         page0 = int(page0)
         vals = self._page_overrides.get(page0)
         if vals is None and page0 not in self._page_clears and self._page_crop_of:
@@ -264,6 +263,12 @@ class ViewSettingsDialog(QDialog):
             if got is not None:
                 vals = _crop4(got)
         if vals is None:
+            # 261205-3(§2.25 R3): 체크 = 지금 쪽에 바로 적용이므로, 개별 크롭 없는 쪽으로 오면 체크만 끈다(값은 그대로 —
+            #   다시 체크하면 같은 값이 이 쪽에도 적용되어 '연속 적용' 흐름은 체크 한 번)
+            if self.chk_page.isChecked():
+                self.chk_page.blockSignals(True)
+                self.chk_page.setChecked(False)
+                self.chk_page.blockSignals(False)
             return
         for sp, v in zip((self.sp_pt, self.sp_pb, self.sp_pl, self.sp_pr), vals):
             sp.blockSignals(True)

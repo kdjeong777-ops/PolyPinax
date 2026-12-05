@@ -147,11 +147,18 @@ class KcscSearchPanel(QWidget):
         self.btn_fwd.clicked.connect(self._nav_fwd)
         self.btn_back.setEnabled(False); self.btn_fwd.setEnabled(False)
         title_row.addWidget(self.btn_back); title_row.addWidget(self.btn_fwd)
-        self.btn_fav = QPushButton("즐겨찾기")
+        # 261205-3(디자인 SOT §2.25 R1): 기본 동작 없는 메뉴 단추 = QToolButton(InstantPopup) + drop_button
+        from PyQt6.QtWidgets import QToolButton
+        from viewer.widgets.icons import drop_button
+        self.btn_fav = QToolButton()
+        self.btn_fav.setText("즐겨찾기")
         self.btn_fav.setIcon(themed_icon("star"))
+        self.btn_fav.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self._fav_menu = QMenu(self)
         self._fav_menu.aboutToShow.connect(self._rebuild_fav_menu)
         self.btn_fav.setMenu(self._fav_menu)
+        self.btn_fav.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        drop_button(self.btn_fav)
         title_row.addWidget(self.btn_fav)
         title_row.addStretch(1)
         self.btn_full = QPushButton("전체화면")
@@ -176,7 +183,10 @@ class KcscSearchPanel(QWidget):
         SearchGhost(self.ed)
         self.ed.setPlaceholderText("이름 또는 코드 검색 (예: 콘크리트, 114010)")
         self.ed.returnPressed.connect(self._search)
-        self.btn_search = QPushButton("검색")
+        from viewer.i18n import tr
+        from viewer.widgets.icons import set_button_icon
+        self.btn_search = QPushButton(tr("검색"))
+        set_button_icon(self.btn_search, "search", "accent")   # 261205-3(디자인 SOT §2.25 R2): 그림 + 짧은 글, 이 창 그림 단추는 파란 라인(§4.3)
         self.btn_search.clicked.connect(self._search)
         self.btn_globe = QPushButton()
         self.btn_globe.setIcon(themed_icon("globe"))
@@ -234,12 +244,18 @@ class KcscSearchPanel(QWidget):
         SearchGhost(self.find_edit, instant=True)
         self.find_edit.setPlaceholderText("내용에서 찾기")
         self.find_edit.returnPressed.connect(lambda: self._find(False))
+        # 261205-3(디자인 SOT §2.25 C2): 툴팁 + key_hints.bind — 찾기칸 Enter = 다음(returnPressed), Esc = 닫기(QShortcut).
+        #   이전은 키 없음(Shift+Enter 를 따로 받지 않는다 — returnPressed 가 다음으로 간다).
+        from viewer.widgets import key_hints
         b_prev = QPushButton(); b_prev.setIcon(themed_icon("chevron_up"))
         b_prev.setFixedWidth(30); b_prev.clicked.connect(lambda: self._find(True))
+        b_prev.setToolTip(tr("이전 일치"))
         b_next = QPushButton(); b_next.setIcon(themed_icon("chevron_down"))
         b_next.setFixedWidth(30); b_next.clicked.connect(lambda: self._find(False))
+        b_next.setToolTip(tr("다음 일치")); key_hints.bind(b_next, fixed="Enter")
         b_fclose = QPushButton(); b_fclose.setIcon(themed_icon("close"))
         b_fclose.setFixedWidth(30); b_fclose.clicked.connect(self._hide_find)
+        b_fclose.setToolTip(tr("닫기")); key_hints.bind(b_fclose, fixed="Esc")
         fb.addWidget(self.find_edit, 1); fb.addWidget(b_prev); fb.addWidget(b_next); fb.addWidget(b_fclose)
         self.find_bar.setVisible(False)
         v.addWidget(self.find_bar)

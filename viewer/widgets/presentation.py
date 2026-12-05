@@ -759,15 +759,19 @@ class PresentationWindow(QWidget):
         row1.addWidget(self._tb_erase)
         self._update_tool_buttons()
         # 260609-25(I4): '본화면 적용' 토글(기본 꺼짐) — 나갈 때 선을 본화면/PDF에 적용 확인
-        self._tb_apply = QPushButton(tr("본화면 적용"))
+        # 261205-3(디자인 SOT §2.25 R2·R4): 종전 '본화면 적용'(켜면 '… ✓') → 짧은 이름 '선 남김', 켜짐은 ✓ 글리프 없이 초록 바탕(`_paint_toggle`)만
+        self._tb_apply = QPushButton(tr("선 남김"))
+        self._tb_apply.setObjectName("pres_apply_on_exit")
         self._tb_apply.setCheckable(True); self._tb_apply.setChecked(self._apply_on_exit)
-        self._tb_apply.setToolTip(tr("켜면 전체화면 종료 시 그린 선을 본화면/PDF에 적용할지 확인"))
+        self._tb_apply.setToolTip(tr("본화면 적용") + " — " + tr("켜면 전체화면 종료 시 그린 선을 본화면/PDF에 적용할지 확인"))
         self._tb_apply.setCursor(Qt.CursorShape.PointingHandCursor)
         self._tb_apply.toggled.connect(self._on_apply_toggled)
         row1.addWidget(self._tb_apply)
         self._update_apply_button()
         # 261107-37(§6.2, 사용자 결정): '단어장' — 켜면 단어장 단어 밑줄·뜻 풍선(기본 꺼짐, 기억)
         self._tb_vocab = QPushButton(tr("단어장"))
+        # 261205-3(디자인 SOT §2.25 R2): 그림 + 짧은 글 — 리본 단어장과 같은 `vocab`, 띠는 늘 어두운 바탕이라 다크 꼴(옆 시계·모니터와 같이)
+        self._tb_vocab.setIcon(_ti("vocab", True, 18, dpr=2.0)); self._tb_vocab.setIconSize(QSize(18, 18))
         self._tb_vocab.setCheckable(True); self._tb_vocab.setChecked(self._vocab_on)
         self._paint_toggle(self._tb_vocab, self._vocab_on)
         self._tb_vocab.setToolTip(tr("켜면 이 쪽의 단어장 단어에 밑줄을 긋고, 단어 위에 마우스를 올리면 뜻을 풍선으로 보입니다."))
@@ -777,6 +781,8 @@ class PresentationWindow(QWidget):
         # 260611-85/86: '링크실행' — 페이지의 사진·동영상 링크를 전체화면으로 순서대로
         #   (미디어 링크 없는 페이지에선 비활성)
         self._tb_linkplay = QPushButton(tr("링크실행"))
+        # 261205-3(디자인 SOT §2.25 R2): 그림 + 글 — 링크 그림 `link`(다크 꼴, 띠는 늘 어두운 바탕)
+        self._tb_linkplay.setIcon(_ti("link", True, 18, dpr=2.0)); self._tb_linkplay.setIconSize(QSize(18, 18))
         self._tb_linkplay.setStyleSheet(
             "QPushButton{background:rgba(255,255,255,0.12);color:#fff;border:none;"
             "border-radius:6px;padding:4px 14px;font-size:16px;font-weight:bold;}"
@@ -1093,9 +1099,10 @@ class PresentationWindow(QWidget):
         spacing = 6
         rows = [[]]; cur_w = 0
         for ln in links:
-            from viewer.widgets.main_view import _hyperlink_icon
-            tag = _hyperlink_icon(ln)        # 260611-107: 사진/영상/유튜브/파일/링크 아이콘
-            b = QPushButton(f"{tag} {ln.get('name', '링크')}")
+            from viewer.widgets.main_view import _hyperlink_qicon
+            # 260611-107: 사진/영상/유튜브/파일/링크 아이콘 — 261205-3(디자인 SOT §2.25 R2): 글 앞 이모지 → 그림(본문 링크 단추와 같은 함수)
+            b = QPushButton(str(ln.get('name') or tr("링크")))
+            b.setIcon(_hyperlink_qicon(ln))
             b.setStyleSheet(
                 "QPushButton{background:rgba(21,101,192,0.95);color:#fff;border:none;"
                 "border-radius:6px;padding:4px 12px;font-weight:bold;}"
@@ -2749,7 +2756,8 @@ class PresentationWindow(QWidget):
         if b is None:
             return
         on = self._apply_on_exit
-        b.setText(tr("본화면 적용 ✓") if on else tr("본화면 적용"))
+        # 261205-3(디자인 SOT §2.25 R2): ✓ 글리프 대신 켜짐 = 초록 바탕(`_paint_toggle`) — 글은 늘 같다
+        b.setText(tr("선 남김"))
         self._paint_toggle(b, on)
 
     @staticmethod

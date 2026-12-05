@@ -158,8 +158,10 @@ try:
     print("\n=== G 중복 정리 되돌리기 ===")
     dlg._fill_dupe_menu()
     acts = [a.text() for a in dlg._dupe_menu.actions()]
-    chk(acts[:1] == ["중복 검사"] and acts[1].startswith("중복 정리 되돌리기 (3") and dlg._dupe_menu.actions()[1].isEnabled(),
-        "G [중복 검사] 메뉴에 '중복 정리 되돌리기 (3묶음)'", str(acts))
+    # 261205-3(디자인 SOT §2.25 R1): [중복 검사] 는 분할 단추 — 본체 = 중복 검사, ▾ = 되돌리기만
+    chk(acts[:1] and acts[0].startswith("중복 정리 되돌리기 (3") and dlg._dupe_menu.actions()[0].isEnabled()
+        and dlg.btn_dupe.popupMode() == dlg.btn_dupe.ToolButtonPopupMode.MenuButtonPopup,
+        "G [중복 검사] 분할 단추 ▾ 에 '중복 정리 되돌리기 (3묶음)'", str(acts))
     chk(dlg.undo_dupes(ask=False) == 3, "G 되돌림")
     pump_until(lambda: dlg._worker is not None and dlg._worker.done_event.is_set() and not dlg._drain.isActive(), 60)
     pump_until(lambda: getattr(dlg, "newdupe_dlg", None) is not None and dlg.newdupe_dlg is not nd and dlg.newdupe_dlg.isVisible(), 30)

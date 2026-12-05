@@ -14,7 +14,7 @@ class CaptureSizesDialog(QDialog):
         self.setWindowTitle(tr("사용자 크기 설정"))
         self.setMinimumWidth(420)
         v = QVBoxLayout(self)
-        v.addWidget(QLabel(tr("캡쳐 박스의 사용자 크기 5개 (이름·가로·세로 픽셀)")))
+        v.addWidget(QLabel(tr("캡처 박스의 사용자 크기 5개 (이름·가로·세로 픽셀)")))
         g = QGridLayout()
         g.addWidget(QLabel(tr("이름")), 0, 1)
         g.addWidget(QLabel(tr("가로(px)")), 0, 2)

@@ -43,7 +43,12 @@ class ColorBar(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(3)
         self.btn_add = QToolButton()
-        self.btn_add.setText("＋")
+        # 261205-3(디자인 SOT §2.25 R2): '＋' 글리프 → plus 그림(추가 = plus), 테마 다시 칠함
+        from PyQt6.QtCore import QSize
+        from viewer.widgets.icons import set_button_icon
+        self.btn_add.setIconSize(QSize(SW - 6, SW - 6))
+        set_button_icon(self.btn_add, "plus")
+        self.btn_add.setAccessibleName(tr("색 지정"))
         self.btn_add.setFixedSize(SW, SW)
         self.btn_add.setToolTip(tr("색 지정…"))
         self.btn_add.clicked.connect(self._ask_color)

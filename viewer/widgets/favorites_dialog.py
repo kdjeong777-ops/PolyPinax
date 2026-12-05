@@ -114,6 +114,8 @@ class _FavList(QWidget):
         b_dn = QPushButton(themed_icon("chevron_down", accent=True), tr("아래로"))
         b_dn.clicked.connect(lambda: self._move(+1))
         b_rn = QPushButton(tr("이름 변경"))
+        from viewer.widgets.icons import set_button_icon
+        set_button_icon(b_rn, "pencil")                  # 261205-3(디자인 SOT §2.25 R2): 같은 동작 같은 그림 — 글 유지
         b_rn.clicked.connect(lambda: self._on_rename(self.list.currentItem()))
         for b in (b_up, b_dn, b_rn):
             btns.addWidget(b)
@@ -124,6 +126,7 @@ class _FavList(QWidget):
             self.btn_short.clicked.connect(lambda: self._on_short(self.list.currentItem()))
             btns.addWidget(self.btn_short)
         b_rm = QPushButton(tr("삭제"))
+        set_button_icon(b_rm, "trash")                   # 261205-3(디자인 SOT §2.25 R2)
         b_rm.clicked.connect(self._remove)
         btns.addWidget(b_rm)
         btns.addStretch(1)
@@ -227,6 +230,16 @@ class FavoritesManagerDialog(QDialog):
             page = _FavList(kind, list(favs or []), self)
             self._pages[kind] = page
             self.tabs.addTab(page, kind_title(kind))
+        # 261205-3(디자인 SOT §2.25 R2 '즐겨찾기 폴더 = fav_folder'): 종류 탭에 리본·메뉴와 같은 색 그림, 테마 바뀌면 다시 칠함
+        from viewer.widgets.icons import bind_theme_refresh, color_icon
+        _tab_icon = {"folder": "fav_folder", "file": "fav_file", "search": "fav_search"}
+
+        def _paint_tabs():
+            for i in range(self.tabs.count()):
+                k = next((kk for kk, pg in self._pages.items() if pg is self.tabs.widget(i)), None)
+                if k in _tab_icon:
+                    self.tabs.setTabIcon(i, color_icon(_tab_icon[k]))
+        bind_theme_refresh(self.tabs, _paint_tabs)
         if start_kind in self._pages:
             self.tabs.setCurrentWidget(self._pages[start_kind])
         v.addWidget(self.tabs, 1)

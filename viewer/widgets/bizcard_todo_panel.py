@@ -121,11 +121,13 @@ class TodoPanel(QFrame):
         self.head_w = QWidget()                             # 머리 줄 — 높이는 탭 줄에 맞춤(set_head_height, 261120-75)
         head = QHBoxLayout(self.head_w)
         head.setContentsMargins(0, 0, 0, 0)
+        from viewer.widgets.icons import set_button_icon
+        # 261205-3(디자인 SOT §2.25 R2·§4.8 ②): Qt 화살표 → 파란 라인 ‹ › 그림(기록의 이전·다음), 테마 다시 칠함
         self.btn_prev = QToolButton()
-        self.btn_prev.setArrowType(Qt.ArrowType.LeftArrow)
+        set_button_icon(self.btn_prev, "chevron_left", "accent")
         self.btn_prev.setToolTip(tr("이전 기록"))
         self.btn_next = QToolButton()
-        self.btn_next.setArrowType(Qt.ArrowType.RightArrow)
+        set_button_icon(self.btn_next, "chevron_right", "accent")
         self.btn_next.setToolTip(tr("다음 기록"))
         self.lbl_title = QLabel("")
         f = self.lbl_title.font()

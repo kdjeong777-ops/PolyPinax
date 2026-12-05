@@ -699,6 +699,81 @@ def _info(p, c):
     p.drawEllipse(QPointF(8.0, 4.6), 1.0, 1.0)
 
 
+# 261205-3(디자인 SOT §2.25 R2): 글리프 단추(＋ + 0 − 〜 T T↘)·글만 단추(사전·사용자) 대신
+def _plus(p, c):
+    """추가(＋) — 가운데 십자."""
+    _pen(p, c, 1.7)
+    p.drawLine(QPointF(8.0, 2.6), QPointF(8.0, 13.4))
+    p.drawLine(QPointF(2.6, 8.0), QPointF(13.4, 8.0))
+
+
+def _user(p, c):
+    """사용자(사람) — 머리 원 + 어깨 반원."""
+    _pen(p, c, 1.5)
+    p.drawEllipse(QPointF(8.0, 5.2), 2.9, 2.9)
+    path = QPainterPath()
+    path.moveTo(2.4, 14.4)
+    path.cubicTo(2.6, 9.6, 13.4, 9.6, 13.6, 14.4)
+    p.drawPath(path)
+
+
+def _zoom(p, c, kind):
+    _pen(p, c, 1.5)
+    p.drawEllipse(QPointF(6.8, 6.8), 4.8, 4.8)
+    _pen(p, c, 2.0)
+    p.drawLine(QPointF(10.4, 10.4), QPointF(14.4, 14.4))
+    _pen(p, c, 1.4)
+    if kind in ("in", "out"):
+        p.drawLine(QPointF(4.4, 6.8), QPointF(9.2, 6.8))
+    if kind == "in":
+        p.drawLine(QPointF(6.8, 4.4), QPointF(6.8, 9.2))
+    if kind == "reset":
+        p.drawRect(QRectF(4.8, 4.8, 4.0, 4.0))
+
+
+def _zoom_in(p, c):
+    """확대 — 돋보기 + ＋."""
+    _zoom(p, c, "in")
+
+
+def _zoom_out(p, c):
+    """축소 — 돋보기 + −."""
+    _zoom(p, c, "out")
+
+
+def _zoom_reset(p, c):
+    """원래 크기(100%) — 돋보기 + 네모."""
+    _zoom(p, c, "reset")
+
+
+def _line_free(p, c):
+    """자유곡선(〜) — 물결 한 줄."""
+    _pen(p, c, 1.6)
+    path = QPainterPath()
+    path.moveTo(1.6, 10.4)
+    path.cubicTo(4.0, 3.0, 6.4, 3.0, 8.0, 8.0)
+    path.cubicTo(9.6, 13.0, 12.0, 13.0, 14.4, 5.6)
+    p.drawPath(path)
+
+
+def _text_box(p, c):
+    """글쓰기(T) — 큰 T."""
+    _pen(p, c, 1.8)
+    p.drawLine(QPointF(2.8, 2.8), QPointF(13.2, 2.8))
+    p.drawLine(QPointF(8.0, 2.8), QPointF(8.0, 13.6))
+
+
+def _leader(p, c):
+    """지시선 글쓰기(T↘) — 왼쪽 위 작은 T + 오른쪽 아래로 가는 화살 선."""
+    _pen(p, c, 1.6)
+    p.drawLine(QPointF(1.6, 2.2), QPointF(8.0, 2.2))
+    p.drawLine(QPointF(4.8, 2.2), QPointF(4.8, 8.6))
+    _pen(p, c, 1.4)
+    p.drawLine(QPointF(7.6, 7.6), QPointF(14.2, 14.2))
+    p.drawLine(QPointF(14.2, 14.2), QPointF(14.2, 10.2))
+    p.drawLine(QPointF(14.2, 14.2), QPointF(10.2, 14.2))
+
+
 _DRAW = {
     "search": _search, "globe": _globe, "close": _close,
     "chevron_up": _chevron_up, "chevron_down": _chevron_down,
@@ -723,6 +798,9 @@ _DRAW = {
     # 261204-37 확대: 보기·파일·즐겨찾기·도구·도움말 탭
     "one_page": _one_page, "text": _text, "patent": _patent, "flatten": _flatten, "manage": _manage,
     "dict_web": _dict_web, "tag": _tag, "reindex": _reindex, "update": _update, "info": _info,
+    # 261205-3(디자인 SOT §2.25): 글리프·글만 단추 대신
+    "plus": _plus, "user": _user, "zoom_in": _zoom_in, "zoom_out": _zoom_out, "zoom_reset": _zoom_reset,
+    "line_free": _line_free, "text_box": _text_box, "leader": _leader,
 }
 
 
@@ -1052,7 +1130,7 @@ HL_EDGE = {False: "#9a6b00", True: "#d9a400"}      # 띠 테 — 켜진 단추�
 
 def set_line_mode_face(btn, mode: int, glyphs, dark=None) -> None:
     """선긋기 단추 얼굴 — 하이라이트(1)는 형광펜 그림, 직선(0)은 도형 단추와 같은 굵기의 그림(`line_straight`, 크기 `LINE_ICON_PX`),
-    자유곡선(2)은 종전 글리프(본문 도구 줄·발표 보기가 함께 쓴다)."""
+    자유곡선(2)은 `line_free` 그림(261205-3 — 종전 글리프 〜, 본문 도구 줄·발표 보기가 함께 쓴다)."""
     from PyQt6.QtCore import QSize
     if int(mode) == 1:
         btn.setText("")
@@ -1063,8 +1141,10 @@ def set_line_mode_face(btn, mode: int, glyphs, dark=None) -> None:
         btn.setIcon(themed_icon("line_straight", dark=dark, size=LINE_ICON_PX, dpr=2.0))   # 도형 단추와 같은 dpr
         btn.setIconSize(QSize(LINE_ICON_PX, LINE_ICON_PX))
     else:
-        btn.setIcon(QIcon())
-        btn.setText(glyphs[int(mode) % len(glyphs)])
+        # 261205-3(디자인 SOT §2.25 R2): 자유곡선도 그림(`line_free`) — 종전 글리프 〜(`glyphs` 는 옛 호출 호환으로만 받는다)
+        btn.setText("")
+        btn.setIcon(themed_icon("line_free", dark=dark, size=LINE_ICON_PX, dpr=2.0))
+        btn.setIconSize(QSize(LINE_ICON_PX, LINE_ICON_PX))
 
 
 def _highlighter(p, c, dark=False):
@@ -1152,6 +1232,121 @@ def split_button(btn) -> None:
     btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
     btn.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
     btn.installEventFilter(_split_key_filter)
+
+
+# 261205-3(디자인 SOT §2.25 C1, 사용자 결정 '▾ 마지막 고른 것 기억'): 분할 단추 본체 = ▾ 에서 마지막에 고른 항목.
+#   값은 이 표 하나 — 메인 창이 settings 'split_last' 로 저장하고 시작 때 `split_restore` 로 되살린다.
+SPLIT_LAST: dict = {}
+_split_remember_btns: list = []
+
+
+def split_remember(btn, key: str, items, run, tip: str = "") -> None:
+    """메뉴 항목이 **같은 일의 갈래**(범위·출처)인 분할 단추 — 본체를 누르면 마지막에 고른 갈래(처음엔 첫 항목)로 `run(갈래)`.
+    items = [(갈래, 이름)]. ▾ 메뉴는 지금 갈래에 체크, 툴팁은 `tip` + '누르면: 이름'. 그림·글자 꼴은 부르는 쪽이 정한다."""
+    from PyQt6.QtGui import QActionGroup
+    from PyQt6.QtWidgets import QMenu
+    from viewer.i18n import tr
+    split_button(btn)
+    items = list(items)
+    names = dict(items)
+    m = QMenu(btn)
+    grp = QActionGroup(m)
+    grp.setExclusive(True)
+    acts = {}
+    for k, label in items:
+        a = m.addAction(label)
+        a.setCheckable(True)
+        grp.addAction(a)
+        acts[k] = a
+
+    def cur():
+        k = SPLIT_LAST.get(key)
+        return k if k in names else items[0][0]
+
+    def sync():
+        k = cur()
+        acts[k].setChecked(True)
+        head = tr("누르면: {name}").format(name=names[k].rstrip("…").strip())
+        btn.setToolTip(tip + "\n" + head if tip else head)
+
+    def pick(k):
+        SPLIT_LAST[key] = k
+        sync()
+        run(k)
+
+    for k, a in acts.items():
+        a.triggered.connect(lambda _=False, k=k: pick(k))
+    btn.setMenu(m)
+    btn.clicked.connect(lambda _=False: run(cur()))
+    btn.setProperty("splitKey", key)
+    btn._split_sync = sync
+    _split_remember_btns.append(btn)
+    sync()
+
+
+def split_restore(data) -> None:
+    """settings 'split_last' 를 되살리고 이미 만든 분할 단추의 체크·툴팁을 맞춘다."""
+    if isinstance(data, dict):
+        SPLIT_LAST.update({str(k): str(v) for k, v in data.items()})
+    alive = []
+    for b in _split_remember_btns:
+        try:
+            b._split_sync()
+            alive.append(b)
+        except RuntimeError:                 # 지워진 위젯
+            pass
+    _split_remember_btns[:] = alive
+
+
+def _paint_button_icon(btn) -> None:
+    spec = btn.property("iconSpec")
+    if not spec:
+        return
+    kind, name = spec.split(":", 1)
+    px = btn.iconSize().width() or BTN_ICON_PX
+    if kind == "color":
+        ic = color_icon(name, size=px)
+    elif kind == "kind":
+        ic = file_kind_icon(name, size=px)
+    elif kind == "accent":
+        ic = themed_icon(name, size=px, dpr=2.0, accent=True)
+    elif kind == "light":                    # 늘 밝은 바탕 위(본문 글상자 띠) — 테마와 상관없이 라이트 꼴
+        ic = themed_icon(name, False, size=px, dpr=2.0)
+    else:
+        ic = themed_icon(name, size=px, dpr=2.0)
+    btn.setIcon(ic)
+
+
+def set_button_icon(btn, name: str, kind: str = "line") -> None:
+    """261205-3(디자인 SOT §2.25 C3, 사용자 결정 '그림 단추 도우미 하나로'): 단추 그림을 이름·꼴로 달고 테마가 바뀌면 다시 칠한다.
+    kind = line(§4.8 ① 단색) · accent(② 파란 라인) · color(③ 색 그림) · kind(④ 형식 배지) · light(늘 라이트 꼴).
+    그림을 바꿀 때도 이 함수 — 테마 연결은 단추마다 한 번만 건다."""
+    btn.setProperty("iconSpec", "%s:%s" % (kind, name))
+    if not btn.property("iconSpecBound"):
+        btn.setProperty("iconSpecBound", True)
+        bind_theme_refresh(btn, lambda b=btn: _paint_button_icon(b))
+    else:
+        _paint_button_icon(btn)
+
+
+def icon_button(name: str, tip: str = "", *, kind: str = "line", parent=None, checkable: bool = False,
+                size: int = 26, text: str = ""):
+    """261205-3(디자인 SOT §2.25 R2·C3): 도구 줄 그림 단추 하나 — 그림만(이름은 툴팁·접근성 이름), 26px 정사각, 그림 `BTN_ICON_PX`.
+    텍스트 창 `_icon_btn` 꼴을 공용으로 올린 것."""
+    from PyQt6.QtCore import QSize
+    from PyQt6.QtWidgets import QToolButton
+    b = QToolButton(parent)
+    b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+    b.setIconSize(QSize(BTN_ICON_PX, BTN_ICON_PX))
+    b.setFixedHeight(size)
+    b.setMinimumWidth(size)
+    b.setCheckable(checkable)
+    if tip:
+        b.setToolTip(tip)
+    b.setText(text or tip.split(" — ")[0])     # 그림만이라 보이지 않는다 — 접근성 이름·검사가 쓴다
+    b.setAccessibleName(b.text())
+    set_button_icon(b, name, kind)
+    return b
 
 
 def corner_arrow_rect(widget):

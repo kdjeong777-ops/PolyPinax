@@ -1378,9 +1378,57 @@ class TextPanel(QWidget):
                 v.setTextCursor(c)
         self._sync_hl_button()
 
-    def cut_highlight(self) -> bool:
-        """우클릭 '하이라이트 지우기' — 고른 글(없으면 커서가 든 칠)의 칠을 세 곳에서 잘라 지운다(SOT §6.1)."""
-        pick = self._pick()
+    def _hl_run_at(self, view, pos):
+        """261205-8(SOT §6.1 '마우스 아래 칠'): 우클릭한 자리의 PolyPDF 칠 덩이 — [(줄, 시작, 끝)…] 또는 None.
+        자리가 고른 글 위(양 끝 포함)면 None(고른 글이 대상). 줄 끝까지 칠했고 다음 줄이 첫 글자부터 칠해져 있으면 이어 본다."""
+        if not self._hl_own or not self._rows:
+            return None
+        cur = view.textCursor()
+        k_abs = view.cursorForPosition(pos).position()
+        if cur.hasSelection() and min(cur.selectionStart(), cur.selectionEnd()) <= k_abs <= max(cur.selectionStart(), cur.selectionEnd()):
+            return None
+        blk = view.document().findBlock(k_abs)
+        i = blk.blockNumber()
+        if not (0 <= i < len(self._rows)):
+            return None
+        spans = sorted(self._hl_own.get(i, ()))
+        if view is self.edit:
+            k = k_abs - blk.position()
+            spans = [(a, b) for a, b in spans if a <= k <= b and (a < k or k < b)][:1]
+        if not spans:
+            return None
+
+        def text(j):
+            return self._rows[j].get("text") or ""
+
+        def head(j):                                        # 줄 첫 글자(앞 빈칸 건너)
+            t = text(j)
+            return len(t) - len(t.lstrip())
+
+        def tail(j):                                        # 줄 끝(뒤 빈칸 건너)
+            return len(text(j).rstrip())
+
+        run = [(i, a, b) for a, b in spans]
+        j = i
+        while run[-1][2] >= tail(j) and j + 1 < len(self._rows):
+            nxt = sorted(self._hl_own.get(j + 1, ()))
+            if not nxt or nxt[0][0] > head(j + 1):
+                break
+            j += 1
+            run.append((j, nxt[0][0], nxt[0][1]))
+        j = i
+        while run[0][1] <= head(j) and j - 1 >= 0:
+            prv = sorted(self._hl_own.get(j - 1, ()))
+            if not prv or prv[-1][1] < tail(j - 1):
+                break
+            j -= 1
+            run.insert(0, (j, prv[-1][0], prv[-1][1]))
+        return run
+
+    def cut_highlight(self, run=None) -> bool:
+        """우클릭 '하이라이트 지우기' — 우클릭한 자리의 칠 덩이(`run`, 261205-8), 없으면 고른 글(없으면 커서가 든 칠)의 칠을
+        세 곳에서 잘라 지운다(SOT §6.1)."""
+        pick = ("chars", list(run)) if run else self._pick()
         if pick is None:
             sp = self._cursor_span()
             pick = ("chars", [sp]) if sp is not None else None
@@ -1430,7 +1478,8 @@ class TextPanel(QWidget):
         a = menu.addAction(tr("하이라이트") + "\t" + self._hl_key_text())
         a.triggered.connect(lambda _=False: self.toggle_highlight())
         b = menu.addAction(tr("하이라이트 지우기"))
-        b.triggered.connect(lambda _=False: self.cut_highlight())
+        run = self._hl_run_at(view, pos)                     # 261205-8: 우클릭한 자리의 칠 — 고르지 않아도 그것을 지운다
+        b.triggered.connect(lambda _=False, r=run: self.cut_highlight(r))
         b.setEnabled(bool(self._hl_own))
         if self._hl_own:
             # 261205-2(SOT §6.1): 이 쪽에 PolyPDF 칠이 있을 때만 — 앱 `_hl_clear_page` 한 함수(본문 우클릭과 같은 동작)

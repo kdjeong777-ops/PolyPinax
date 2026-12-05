@@ -8,6 +8,7 @@ SOT: `PDF 번역·요약 작업 계획서.md`.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
@@ -163,7 +164,7 @@ class TranslateFilesDialog(QDialog):
 
         v = QVBoxLayout(self)
         v.addWidget(QLabel(
-            tr("왼쪽에서 파일을 골라 <b>→</b> 로 오른쪽(번역 대상)에 등록하세요. "
+            tr("왼쪽에서 파일을 골라 [추가 ›] 로(두 번 눌러도) 오른쪽(번역 대상)에 넣으세요. "
             "오른쪽 <b>위에서부터</b> 순서대로 번역합니다. 외부 PDF는 끌어다 놓기로 추가.")))
 
         self._all_files = [str(p) for p in (all_files or [])
@@ -209,24 +210,22 @@ class TranslateFilesDialog(QDialog):
 
         # 우: 번역 대상 + ▲▼·삭제
         rcol = QVBoxLayout()
-        rcol.addWidget(QLabel(tr("번역 대상 (위→아래 순서)")))
+        self.lbl_right = QLabel(tr("번역 대상 (위→아래 순서)"))
+        rcol.addWidget(self.lbl_right)
         rlist_row = QHBoxLayout()
         self.right = QListWidget()
         self.right.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.right.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.right.setDefaultDropAction(Qt.DropAction.MoveAction)
         rlist_row.addWidget(self.right, 1)
-        rbtncol = QVBoxLayout()
-        rbtncol.addStretch(1)
+        # 차례 ∧ ∨ 는 가운데 맨 아래(§4.9.1 '차례 단추', 261205-26 — 종전 오른쪽 옆 열), 종전 [삭제] 는 가운데 [‹ 빼기](261205-21)
         from viewer.widgets.icons import themed_icon as _ti   # 261128-10(디자인 SOT §4.8 ②): 글리프 → 파란 꺾쇠
-        btn_up = QPushButton(_ti("chevron_up", accent=True, dpr=2.0), ""); btn_up.setFixedWidth(40)
-        btn_dn = QPushButton(_ti("chevron_down", accent=True, dpr=2.0), ""); btn_dn.setFixedWidth(40)
-        btn_up.clicked.connect(lambda: self._move_right(-1))
-        btn_dn.clicked.connect(lambda: self._move_right(+1))
-        rbtncol.addWidget(btn_up); rbtncol.addWidget(btn_dn)
-        # 종전 [삭제] 는 가운데 [‹ 빼기] 로 옮김(디자인 SOT §4.9, 261205-21)
-        rbtncol.addStretch(1)
-        rlist_row.addLayout(rbtncol)
+        self.btn_up = self.transfer.tail(QPushButton(_ti("chevron_up", accent=True, dpr=2.0), ""))
+        self.btn_dn = self.transfer.tail(QPushButton(_ti("chevron_down", accent=True, dpr=2.0), ""))
+        self.btn_up.setToolTip(tr("위로"))
+        self.btn_dn.setToolTip(tr("아래로"))
+        self.btn_up.clicked.connect(lambda: self._move_right(-1))
+        self.btn_dn.clicked.connect(lambda: self._move_right(+1))
         rcol.addLayout(rlist_row, 1)
         body.addLayout(rcol, 1)
         v.addLayout(body, 1)
@@ -240,8 +239,8 @@ class TranslateFilesDialog(QDialog):
         self.btn_run.clicked.connect(self._run)
         self.btn_close = QPushButton(tr("닫기"))
         self.btn_close.clicked.connect(self.reject)
+        run_row.addStretch(1)                       # §4.9.1 '아래 단추' — 하는 일 단추 다음 [닫기], 오른쪽 아래(261205-26)
         run_row.addWidget(self.btn_run)
-        run_row.addStretch(1)
         run_row.addWidget(self.btn_close)
         v.addLayout(run_row)
 
@@ -254,6 +253,14 @@ class TranslateFilesDialog(QDialog):
         self.log.setReadOnly(True)
         self.log.setMaximumHeight(140)
         v.addWidget(self.log)
+
+        # 창 틀 §4.9.1(261205-26): 두 번 누르기·Enter/Delete·빈 안내·넣은 파일은 왼쪽에서 숨김·개수·크기 기억
+        from viewer.widgets.transfer_buttons import count_title, remember_window
+        _key = lambda it: os.path.normcase(os.path.abspath(str(it.data(self._DATA) or "")))
+        self.transfer.bind(self.left, self.right, self._move_selected, self._delete_right,
+                           tr("번역할 PDF 가 없습니다 — 왼쪽에서 골라 [추가 ›]"), left_key=_key, right_key=_key,
+                           count=(self.lbl_right, count_title(tr("번역 대상 (위→아래 순서)"))))
+        remember_window(self, prefs, "translate_files")
 
         # 드롭 오버레이
         self._overlay = QLabel(tr("여기에 PDF 를 끌어다 놓으세요 (번역 목록에 추가)"), self)

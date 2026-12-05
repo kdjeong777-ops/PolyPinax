@@ -97,6 +97,29 @@ def recent_add(store, emails) -> list:
     return out
 
 
+def ask_drive(parent, head: str, big) -> bool:
+    """드라이브 링크로 갈 파일 경고 — 받는 쪽 회사가 구글 드라이브를 막아 두면 링크를 못 연다(261205-22, 사용자 지시).
+    [드라이브 링크로 보내기]·[취소](기본 취소 — 모르고 지나치지 않게). 그대로 보내면 True."""
+    lines = []
+    for f in big:
+        try:
+            n = os.path.getsize(f)
+        except OSError:
+            n = 0
+        lines.append("· %s  (%s)" % (os.path.basename(f), _size_text(n)))
+    box = QMessageBox(QMessageBox.Icon.Warning, tr("이메일 보내기"),
+                      head + "\n\n" + tr("첨부 한도(25MB)를 넘어 아래 파일은 구글 드라이브 링크로 보냅니다:") + "\n" + "\n".join(lines),
+                      QMessageBox.StandardButton.NoButton, parent)
+    box.setInformativeText(tr("받는 쪽 회사가 구글 드라이브를 막아 두었으면 링크를 열 수 없습니다 — "
+                              "그럴 땐 [취소] 하고 파일을 나눠(한 통 첨부 25MB 까지) 여러 번 보내세요."))
+    go = box.addButton(tr("드라이브 링크로 보내기"), QMessageBox.ButtonRole.AcceptRole)
+    no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(no)
+    box.setEscapeButton(no)
+    box.exec()
+    return box.clickedButton() is go
+
+
 def _size_text(n: int) -> str:
     return "%.1f MB" % (n / 1_000_000.0) if n >= 100_000 else "%d KB" % max(1, n // 1000)
 
@@ -140,7 +163,6 @@ class MailDialog(QDialog):
         lv.addWidget(self.tabs)
         self.lst_left = QListWidget()
         self.lst_left.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.lst_left.itemDoubleClicked.connect(lambda it: self._add([it]))
         lv.addWidget(self.lst_left, 1)
         top.addLayout(lv, 3)
         # 가운데 — 공용 두 목록 단추(디자인 SOT §4.9)
@@ -159,7 +181,6 @@ class MailDialog(QDialog):
         rv.addWidget(self.lbl_right)
         self.lst_right = QListWidget()
         self.lst_right.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.lst_right.itemDoubleClicked.connect(lambda it: self._remove([it]))
         rv.addWidget(self.lst_right, 1)
         top.addLayout(rv, 3)
         v.addLayout(top, 1)
@@ -204,6 +225,13 @@ class MailDialog(QDialog):
         bb.addWidget(b_close)
         v.addLayout(bb)
         self.resize(820, 640)
+        # 창 틀 §4.9.1(261205-26): 두 번 누르기·Enter/Delete·빈 안내·받는 사람은 왼쪽에서 숨김·크기 기억(명함 DB meta `mail_window`)
+        _em = lambda it: str((it.data(ROLE) or (None, ""))[1] or "").lower()
+        self.transfer.bind(self.lst_left, self.lst_right, self.add_selected, self.remove_selected,
+                           tr("받는 사람이 없습니다 — 왼쪽에서 골라 [추가 ›]"), left_key=_em, right_key=_em)
+        from viewer.widgets.transfer_buttons import remember_window
+        self._win = {"two_list_windows": {"mail": self._st.meta_get("mail_window", {}) or {}}}
+        self._win_save = remember_window(self, self._win, "mail")
         self._fill_left()
         self.refresh_files()
         self._update()
@@ -355,9 +383,11 @@ class MailDialog(QDialog):
         if self._big and not self._drive_ok:
             QMessageBox.information(self, tr("이메일 보내기"), _why_text("drive"))
             return False
-        msg = tr("받는 사람 {n}명(숨은 참조)·첨부 {m}개(드라이브 링크 {k}개)를 보냅니다.").format(
-            n=len(rc), m=len(self._files), k=len(self._big))
-        if QMessageBox.question(self, tr("이메일 보내기"), msg) != QMessageBox.StandardButton.Yes:
+        msg = tr("받는 사람 {n}명(숨은 참조)·첨부 {m}개를 보냅니다.").format(n=len(rc), m=len(self._files))
+        if self._big:                                   # 드라이브로 갈 파일이 있으면 따로 경고(§5.34 '보내기', 261205-22)
+            if not ask_drive(self, msg, self._big):
+                return False
+        elif QMessageBox.question(self, tr("이메일 보내기"), msg) != QMessageBox.StandardButton.Yes:
             return False
         from viewer.workers import run_in_thread
         cid, sec = self._client
@@ -441,4 +471,10 @@ class MailDialog(QDialog):
                                     tr("보내는 중입니다 — 창을 닫아도 보내기는 끝까지 합니다. 닫을까요?")) != QMessageBox.StandardButton.Yes:
                 ev.ignore()
                 return
+        try:                                          # 크기·최대화 기억(§4.9.1, 261205-26)
+            self._win_save()
+            self._st.meta_set("mail_window", self._win["two_list_windows"]["mail"])
+            self._st.con.commit()
+        except Exception:
+            pass
         super().closeEvent(ev)

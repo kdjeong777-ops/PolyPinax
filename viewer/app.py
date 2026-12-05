@@ -12035,6 +12035,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "view_scales": prefs.get("view_scales", old.get("view_scales")),   # 261021-5(입력 SOT §3.2): Ctrl++/−/0 배율
             "settings_window": prefs.get("settings_window", old.get("settings_window")),   # 261107-12: 환경설정 창 크기·마지막 항목
             "tag_apply_window": prefs.get("tag_apply_window", old.get("tag_apply_window")),   # 261111-17: 해시태그 수정 창 크기·최대화·정렬
+            "two_list_windows": prefs.get("two_list_windows") or old.get("two_list_windows") or {},   # 261205-26(디자인 SOT §4.9.1): 두 목록 창 크기·최대화 — 이름별
             "crop_styles": prefs.get("crop_styles", old.get("crop_styles")),
             "crop_auto": prefs.get("crop_auto", old.get("crop_auto")),
             "crop_style_last": prefs.get("crop_style_last", old.get("crop_style_last")),

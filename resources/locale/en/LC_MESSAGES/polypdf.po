@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-05 13:42+0900\n"
+"POT-Creation-Date: 2026-12-05 14:23+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -650,7 +650,8 @@ msgstr "Continue with Available Languages"
 #: viewer/sign_draft_controller.py viewer/study_controller.py
 #: viewer/update_controller.py viewer/widgets/batch_ocr_target.py
 #: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/bizcard_new_dialog.py viewer/widgets/bizcard_roster_dialog.py
+#: viewer/widgets/bizcard_mail_dialog.py viewer/widgets/bizcard_new_dialog.py
+#: viewer/widgets/bizcard_roster_dialog.py
 #: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/bookmark_tree.py
 #: viewer/widgets/crop_dialog.py viewer/widgets/encrypt_dialog.py
 #: viewer/widgets/line_text_settings_dialog.py viewer/widgets/main_view.py
@@ -3035,10 +3036,9 @@ msgstr "Please try again after the current task finishes."
 #: viewer/widgets/bizcard_import_dialog.py viewer/widgets/bizcard_todo_panel.py
 #: viewer/widgets/bookmark_tree.py viewer/widgets/favorites_dialog.py
 #: viewer/widgets/hyperlink_dialog.py viewer/widgets/image_to_pdf_dialog.py
-#: viewer/widgets/line_text_settings_dialog.py viewer/widgets/merge_dialog.py
-#: viewer/widgets/merge_preview.py viewer/widgets/strip.py
-#: viewer/widgets/thumbs_list.py viewer/widgets/toc_review_dialog.py
-#: viewer/widgets/twoup_dialog.py
+#: viewer/widgets/line_text_settings_dialog.py viewer/widgets/merge_preview.py
+#: viewer/widgets/strip.py viewer/widgets/thumbs_list.py
+#: viewer/widgets/toc_review_dialog.py viewer/widgets/twoup_dialog.py
 msgid "삭제"
 msgstr "Delete"
 
@@ -10819,6 +10819,14 @@ msgid "구글이 받지 않았습니다({detail})."
 msgstr "Google did not accept it ({detail})."
 
 #: viewer/widgets/bizcard_mail_dialog.py
+msgid "받는 쪽 회사가 구글 드라이브를 막아 두었으면 링크를 열 수 없습니다 — 그럴 땐 [취소] 하고 파일을 나눠(한 통 첨부 25MB 까지) 여러 번 보내세요."
+msgstr "If the recipient's company blocks Google Drive, they cannot open the link — in that case press [Cancel] and send the files in several emails (up to 25MB of attachments each)."
+
+#: viewer/widgets/bizcard_mail_dialog.py
+msgid "드라이브 링크로 보내기"
+msgstr "Send as Drive link"
+
+#: viewer/widgets/bizcard_mail_dialog.py
 msgid "이름·회사·메일로 찾기 — 전체에서"
 msgstr "Find by name, company or email — in All"
 
@@ -10864,6 +10872,10 @@ msgid "보내기"
 msgstr "Send"
 
 #: viewer/widgets/bizcard_mail_dialog.py
+msgid "받는 사람이 없습니다 — 왼쪽에서 골라 [추가 ›]"
+msgstr "No recipients — pick on the left and press [Add ›]"
+
+#: viewer/widgets/bizcard_mail_dialog.py
 msgid "보내는 중…"
 msgstr "Sending…"
 
@@ -10886,8 +10898,12 @@ msgstr "The file is already attached."
 
 #: viewer/widgets/bizcard_mail_dialog.py
 #, python-brace-format
-msgid "받는 사람 {n}명(숨은 참조)·첨부 {m}개(드라이브 링크 {k}개)를 보냅니다."
-msgstr "Sending to {n} recipient(s) (Bcc) with {m} attachment(s) ({k} as Drive links)."
+msgid "받는 사람 {n}명(숨은 참조)·첨부 {m}개를 보냅니다."
+msgstr "Sending to {n} recipient(s) (Bcc) with {m} attachment(s)."
+
+#: viewer/widgets/bizcard_mail_dialog.py
+msgid "첨부 한도(25MB)를 넘어 아래 파일은 구글 드라이브 링크로 보냅니다:"
+msgstr "Attachments exceed the 25MB limit, so these files will be sent as Google Drive links:"
 
 #: viewer/widgets/bizcard_mail_dialog.py
 msgid "(알 수 없음)"
@@ -13246,11 +13262,13 @@ msgstr "Target: {file_name}"
 
 #: viewer/widgets/favorites_dialog.py viewer/widgets/ribbon.py
 #: viewer/widgets/stamp_dialog.py viewer/widgets/toc_review_dialog.py
+#: viewer/widgets/translate_files_dialog.py
 msgid "위로"
 msgstr "Up"
 
 #: viewer/widgets/favorites_dialog.py viewer/widgets/ribbon.py
 #: viewer/widgets/stamp_dialog.py viewer/widgets/toc_review_dialog.py
+#: viewer/widgets/translate_files_dialog.py
 msgid "아래로"
 msgstr "Down"
 
@@ -14213,8 +14231,16 @@ msgid "파일을 하나 고르면 여기에 미리 보입니다."
 msgstr "Select a file to preview it here."
 
 #: viewer/widgets/merge_dialog.py
-msgid "선택 파일을 오른쪽(병합 대상)으로"
-msgstr "Move selected files to the right (merge list)"
+msgid "선택 항목 위로 이동"
+msgstr "Move selected items up"
+
+#: viewer/widgets/merge_dialog.py
+msgid "선택 항목 아래로 이동"
+msgstr "Move selected items down"
+
+#: viewer/widgets/merge_dialog.py
+msgid "병합 대상 (위→아래 순서)"
+msgstr "Merge list (top → bottom)"
 
 #: viewer/widgets/merge_dialog.py viewer/widgets/tag_apply_dialog.py
 msgid "등록순"
@@ -14225,24 +14251,16 @@ msgid "파일명순"
 msgstr "File name"
 
 #: viewer/widgets/merge_dialog.py
-msgid "선택 항목 위로 이동"
-msgstr "Move selected items up"
-
-#: viewer/widgets/merge_dialog.py
-msgid "선택 항목 아래로 이동"
-msgstr "Move selected items down"
-
-#: viewer/widgets/merge_dialog.py
-msgid "선택 항목을 병합 대상에서 제거"
-msgstr "Remove selected items from the merge list"
-
-#: viewer/widgets/merge_dialog.py
 msgid "캡처 리스트 추가"
 msgstr "Add Capture List"
 
 #: viewer/widgets/merge_dialog.py
 msgid "캡처창의 내용을 '사용자 캡처' 1개로 추가"
 msgstr "Add the Captures panel contents as one 'User captures' item"
+
+#: viewer/widgets/merge_dialog.py
+msgid "병합할 파일이 없습니다 — 왼쪽에서 골라 [추가 ›]"
+msgstr "No files to merge — pick on the left and press [Add ›]"
 
 #: viewer/widgets/merge_dialog.py
 msgid "병합 후 책갈피와 단어장 자동 생성"
@@ -14268,17 +14286,22 @@ msgstr ""
 msgid "쪽이 없습니다."
 msgstr "No pages."
 
+# | 외부 PDF는 창에 <b>끌어다 놓기</b>로 추가."
 #: viewer/widgets/merge_dialog.py
-msgid "왼쪽에서 파일을 골라 <b>→</b> 로 오른쪽에 등록하세요. 오른쪽 목록의 <b>위에서부터</b> 순서대로 병합됩니다. 외부 PDF는 창에 <b>끌어다 놓기</b>로 추가."
-msgstr "Pick files on the left and click <b>→</b> to add them on the right. Files are merged in order <b>from the top</b> of the right list. Add external PDFs by <b>dragging and dropping</b> them onto the window."
+msgid "왼쪽에서 파일을 골라 [추가 ›] 로(두 번 눌러도) 오른쪽에 넣으세요. 오른쪽 목록의 <b>위에서부터</b> 순서대로 병합됩니다. 외부 PDF는 창에 <b>끌어다 놓기</b>로 추가."
+msgstr "Pick files on the left and press [Add ›] (or double-click) to put them on the right. Files are merged <b>from the top</b> of the right list. Drag external PDFs onto the window to <b>add</b> them."
 
 #: viewer/widgets/merge_dialog.py viewer/widgets/translate_files_dialog.py
 msgid "책갈피창 전체 파일"
 msgstr "All files in Bookmarks panel"
 
 #: viewer/widgets/merge_dialog.py
-msgid "병합 대상 (위→아래 순서)"
-msgstr "Merge list (top → bottom)"
+msgid "선택 파일을 오른쪽(병합 대상)으로"
+msgstr "Move selected files to the right (merge list)"
+
+#: viewer/widgets/merge_dialog.py
+msgid "선택 항목을 병합 대상에서 제거"
+msgstr "Remove selected items from the merge list"
 
 #: viewer/widgets/merge_dialog.py
 msgid "병합할 항목을 오른쪽에 추가하세요."
@@ -15601,16 +15624,24 @@ msgid "왼쪽에서 명령을 골라 '모음' 탭에 넣습니다. 차례는 오
 msgstr "Choose commands on the left to put them in the 'Quick Access' tab. They appear in the order of the list on the right."
 
 #: viewer/widgets/ribbon.py
+msgid "명령 찾기"
+msgstr "Find command"
+
+#: viewer/widgets/ribbon.py
 msgid "구분선"
 msgstr "Separator"
 
 #: viewer/widgets/ribbon.py
-msgid "명령 고르기"
-msgstr "Choose commands"
-
-#: viewer/widgets/ribbon.py
 msgid "모음"
 msgstr "Quick Access"
+
+#: viewer/widgets/ribbon.py
+msgid "모음이 비었습니다 — 왼쪽에서 골라 [추가 ›]"
+msgstr "The collection is empty — pick on the left and press [Add ›]"
+
+#: viewer/widgets/ribbon.py
+msgid "명령 고르기"
+msgstr "Choose commands"
 
 #: viewer/widgets/screenshot_pdf_dialog.py
 msgid "캡처 PDF 저장 옵션"
@@ -17900,6 +17931,10 @@ msgid "없음"
 msgstr "Without tag"
 
 #: viewer/widgets/tag_apply_dialog.py
+msgid "붙은 태그가 없습니다 — 왼쪽에서 골라 [붙이기 ›]"
+msgstr "No tags attached — pick on the left and press [Attach ›]"
+
+#: viewer/widgets/tag_apply_dialog.py
 msgid "(모두)"
 msgstr "(All)"
 
@@ -17953,6 +17988,21 @@ msgstr "Add to all"
 
 #: viewer/widgets/tag_apply_dialog.py
 #, python-brace-format
+msgid "고른 파일 {n}개"
+msgstr "{n} selected file(s)"
+
+#: viewer/widgets/tag_apply_dialog.py
+#, python-brace-format
+msgid "보이는 파일 {n}개"
+msgstr "{n} visible file(s)"
+
+#: viewer/widgets/tag_apply_dialog.py
+#, python-brace-format
+msgid "붙은 태그 {k}개 — {files}"
+msgstr "Attached tags ({k}) — {files}"
+
+#: viewer/widgets/tag_apply_dialog.py
+#, python-brace-format
 msgid "고른 파일 {n}개 / 보이는 {v}개 / 모두 {m}개"
 msgstr "{n} selected / {v} shown / {m} files"
 
@@ -17963,16 +18013,6 @@ msgstr "Already on all"
 #: viewer/widgets/tag_apply_dialog.py
 msgid "이 태그를 대상 파일 모두에 붙입니다(Enter) — 되돌리기 한 걸음"
 msgstr "Adds this tag to all target files (Enter) — one undo step"
-
-#: viewer/widgets/tag_apply_dialog.py
-#, python-brace-format
-msgid "붙은 태그 — 고른 파일 {n}개"
-msgstr "Tags on files — {n} chosen"
-
-#: viewer/widgets/tag_apply_dialog.py
-#, python-brace-format
-msgid "붙은 태그 — 보이는 파일 {n}개"
-msgstr "Tags on files — {n} shown"
 
 #: viewer/widgets/tag_apply_dialog.py
 #, python-brace-format
@@ -18761,6 +18801,11 @@ msgstr " ({skipped} chapter rows excluded)"
 msgid "쪽 번호로 맞춘 쪽 — 구간 {k}"
 msgstr "Page matched by printed page numbers — range {k}"
 
+#: viewer/widgets/transfer_buttons.py
+#, python-brace-format
+msgid "{title} {n}개"
+msgstr "{title} ({n})"
+
 #: viewer/widgets/translate_dialog.py
 msgid "용어집 생성 중…"
 msgstr "Generating glossary…"
@@ -18952,16 +18997,25 @@ msgid "오름/내림차순 전환"
 msgstr "Toggle ascending/descending"
 
 #: viewer/widgets/translate_files_dialog.py
+msgid "번역 대상 (위→아래 순서)"
+msgstr "Translation queue (top → bottom)"
+
+#: viewer/widgets/translate_files_dialog.py
 msgid "각 PDF 옆에 '<이름>_번역.docx/.pdf' 로 저장됩니다 (서지→요약→전문→용어집, PDF 책갈피)."
 msgstr "Saved next to each PDF as '<name>_번역.docx/.pdf' (bibliography → summary → full text → glossary, with PDF bookmarks)."
+
+#: viewer/widgets/translate_files_dialog.py
+msgid "번역할 PDF 가 없습니다 — 왼쪽에서 골라 [추가 ›]"
+msgstr "No PDFs to translate — pick on the left and press [Add ›]"
 
 #: viewer/widgets/translate_files_dialog.py
 msgid "여기에 PDF 를 끌어다 놓으세요 (번역 목록에 추가)"
 msgstr "Drag and drop PDFs here (adds to the translation list)"
 
+# | 번역합니다. 외부 PDF는 끌어다 놓기로 추가."
 #: viewer/widgets/translate_files_dialog.py
-msgid "왼쪽에서 파일을 골라 <b>→</b> 로 오른쪽(번역 대상)에 등록하세요. 오른쪽 <b>위에서부터</b> 순서대로 번역합니다. 외부 PDF는 끌어다 놓기로 추가."
-msgstr "Select files on the left and click <b>→</b> to add them to the translation queue on the right. Files are translated in order <b>from the top</b>. Drag and drop to add external PDFs."
+msgid "왼쪽에서 파일을 골라 [추가 ›] 로(두 번 눌러도) 오른쪽(번역 대상)에 넣으세요. 오른쪽 <b>위에서부터</b> 순서대로 번역합니다. 외부 PDF는 끌어다 놓기로 추가."
+msgstr "Pick files on the left and press [Add ›] (or double-click) to put them on the right (translation queue). Files are translated <b>from the top</b> of the right list. Drag external PDFs in to add them."
 
 #: viewer/widgets/translate_files_dialog.py
 msgid "선택 파일을 오른쪽(번역 대상)으로"
@@ -18970,10 +19024,6 @@ msgstr "Move selected files to the right (translation queue)"
 #: viewer/widgets/translate_files_dialog.py
 msgid "고른 파일을 번역 대상에서 뺍니다"
 msgstr "Removes the selected files from the translation list"
-
-#: viewer/widgets/translate_files_dialog.py
-msgid "번역 대상 (위→아래 순서)"
-msgstr "Translation queue (top → bottom)"
 
 #: viewer/widgets/translate_files_dialog.py
 msgid "번역할 파일을 오른쪽에 추가하세요."
@@ -21677,4 +21727,10 @@ msgstr "Getting Started"
 
 #~ msgid "권한이 없습니다 — 명함 환경설정 '구글 주소록' 에서 'Gmail 로 파일 보내기' 를 켜고 [구글 계정 연결] 을 다시 누르세요."
 #~ msgstr "No permission — in Business Card Preferences 'Google Contacts', turn on 'Send files with Gmail' and press [Connect Google account] again."
+
+#~ msgid "붙은 태그 — 고른 파일 {n}개"
+#~ msgstr "Tags on files — {n} chosen"
+
+#~ msgid "붙은 태그 — 보이는 파일 {n}개"
+#~ msgstr "Tags on files — {n} shown"
 

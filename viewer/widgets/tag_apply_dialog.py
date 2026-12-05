@@ -444,8 +444,9 @@ class TagApplyDialog(QDialog):
         for lw in (self.lst_tags, self.lst_avail):
             lw.itemSelectionChanged.connect(self._refresh_pair)       # 261113-9(§8.9)
             lw.dropped.connect(self._on_dropped)
-        self.lst_avail.itemDoubleClicked.connect(lambda _it: self.apply_tags(True))
-        self.lst_tags.itemDoubleClicked.connect(lambda _it: self.apply_tags(False))
+        # 창 틀 §4.9.1(디자인 SOT, 261205-26): 두 번 누르기·Enter(왼쪽 = 붙이기)·Delete(오른쪽 = 떼기)·빈 안내 — 공용 잇기
+        self.transfer.bind(self.lst_avail, self.lst_tags, lambda: self.apply_tags(True), lambda: self.apply_tags(False),
+                           tr("붙은 태그가 없습니다 — 왼쪽에서 골라 [붙이기 ›]"))
         self.cmb_pair.editTextChanged.connect(lambda _t: self.btn_link.setEnabled(bool(self._pair_target() and _t.strip())))
         self.cmb_period.currentIndexChanged.connect(self._on_period)
         self.d_from.dateChanged.connect(lambda *_: self._apply_filter())
@@ -726,8 +727,7 @@ class TagApplyDialog(QDialog):
         files = self.target_paths()
         m = len(files)
         sel_files = bool(self.selected_paths())
-        self.g_attached.setTitle(tr("붙은 태그 — 고른 파일 {n}개").format(n=m) if sel_files
-                                 else tr("붙은 태그 — 보이는 파일 {n}개").format(n=m))
+        self._title_files = (tr("고른 파일 {n}개") if sel_files else tr("보이는 파일 {n}개")).format(n=m)
         counts, manual = {}, {}
         for p in files:
             for t in self.shown_tags(p):
@@ -819,6 +819,9 @@ class TagApplyDialog(QDialog):
                 if t in keep_a:
                     it.setSelected(True)
         la.blockSignals(False)
+        # 오른쪽 제목 — 붙은 태그 개수 + 대상 파일 수(§4.9.1 '제목', 261205-26 — 종전 파일 수만)
+        k = sum(1 for i in range(self.lst_tags.count()) if self.lst_tags.item(i).data(Qt.ItemDataRole.UserRole))
+        self.g_attached.setTitle(tr("붙은 태그 {k}개 — {files}").format(k=k, files=self._title_files))
         self._refresh_marks()
 
     # 종전 이름(검사·부른 쪽) — 두 목록을 함께 채운다

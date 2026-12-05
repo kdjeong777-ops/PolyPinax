@@ -43,7 +43,7 @@ check("'스크린샷 추가'(구명칭) 없음", "스크린샷 추가" not in bt
 tips = {b.toolTip(): b for b in d.findChildren(QPushButton)}
 check("▲▼ 이동 버튼 존재(그림)", all(t in tips and not tips[t].icon().isNull() and not tips[t].text()
                                    for t in ("선택 항목 위로 이동", "선택 항목 아래로 이동")), f"{list(tips)}")
-check("삭제 버튼 존재", "삭제" in btns)
+check("빼기 버튼 존재(261205-26 — 종전 오른쪽 '삭제' 를 가운데 공용 '‹ 빼기' 로, 디자인 SOT §4.9.1)", "빼기" in btns)
 
 print("\n=== " + ("ALL PASS" if ok else "FAILURE") + " ===")
 sys.exit(0 if ok else 1)

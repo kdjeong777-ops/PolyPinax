@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
@@ -202,7 +203,7 @@ class MergeFilesDialog(QDialog):
 
         v = QVBoxLayout(self)
         v.addWidget(QLabel(
-            tr("왼쪽에서 파일을 골라 <b>→</b> 로 오른쪽에 등록하세요. 오른쪽 목록의 "
+            tr("왼쪽에서 파일을 골라 [추가 ›] 로(두 번 눌러도) 오른쪽에 넣으세요. 오른쪽 목록의 "
             "<b>위에서부터</b> 순서대로 병합됩니다. 외부 PDF는 창에 <b>끌어다 놓기</b>로 추가.")))
 
         body = QHBoxLayout()
@@ -219,22 +220,27 @@ class MergeFilesDialog(QDialog):
         lcol.addWidget(self.left, 1)
         body.addLayout(lcol, 1)
 
-        # 가운데: → 버튼
-        mid = QVBoxLayout()
-        mid.addStretch(1)
+        # 가운데: 공용 두 목록 단추(디자인 SOT §4.9, 261205-26 — 종전 그림만 › 하나, 빼기·∧ ∨ 는 오른쪽 옆 열)
         from viewer.widgets.icons import themed_icon as _ti   # 261128-10(디자인 SOT §4.8 ②): 글리프 → 파란 꺾쇠
-        btn_add = QPushButton(_ti("chevron_right", accent=True, dpr=2.0), "")
-        btn_add.setToolTip(tr("선택 파일을 오른쪽(병합 대상)으로"))
-        btn_add.setFixedWidth(44)
-        btn_add.clicked.connect(self._move_selected)
-        mid.addWidget(btn_add)
-        mid.addStretch(1)
-        body.addLayout(mid)
+        from viewer.widgets.transfer_buttons import TransferButtons
+        self.transfer = TransferButtons(self, add_tip=tr("선택 파일을 오른쪽(병합 대상)으로"),
+                                        remove_tip=tr("선택 항목을 병합 대상에서 제거"))
+        self.btn_add, self.btn_del = self.transfer.btn_add, self.transfer.btn_remove
+        self.btn_add.clicked.connect(self._move_selected)
+        self.btn_del.clicked.connect(self._delete_right)
+        self.btn_up = self.transfer.tail(QPushButton(_ti("chevron_up", accent=True, dpr=2.0), ""))
+        self.btn_dn = self.transfer.tail(QPushButton(_ti("chevron_down", accent=True, dpr=2.0), ""))
+        self.btn_up.setToolTip(tr("선택 항목 위로 이동"))
+        self.btn_dn.setToolTip(tr("선택 항목 아래로 이동"))
+        self.btn_up.clicked.connect(lambda: self._move_right(-1))
+        self.btn_dn.clicked.connect(lambda: self._move_right(+1))
+        body.addWidget(self.transfer)
 
         # 우측: 병합 대상
         rcol = QVBoxLayout()
         top_r = QHBoxLayout()
-        top_r.addWidget(QLabel(tr("병합 대상 (위→아래 순서)")))
+        self.lbl_right = QLabel(tr("병합 대상 (위→아래 순서)"))
+        top_r.addWidget(self.lbl_right)
         top_r.addStretch(1)
         top_r.addWidget(QLabel(tr("정렬:")))
         self.cmb_sort = QComboBox()
@@ -244,32 +250,12 @@ class MergeFilesDialog(QDialog):
         top_r.addWidget(self.cmb_sort)
         rcol.addLayout(top_r)
 
-        # 우측 리스트 + 그 오른쪽에 ▲▼(이동)·삭제 버튼 세로열
-        rlist_row = QHBoxLayout()
+        # 우측 리스트(∧ ∨·빼기는 가운데 공용 단추 — §4.9.1, 261205-26)
         self.right = _DropList()
         self.right.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.right.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.right.setDefaultDropAction(Qt.DropAction.MoveAction)
-        rlist_row.addWidget(self.right, 1)
-        rbtncol = QVBoxLayout()
-        rbtncol.addStretch(1)
-        btn_up = QPushButton(_ti("chevron_up", accent=True, dpr=2.0), ""); btn_up.setFixedWidth(40)
-        btn_dn = QPushButton(_ti("chevron_down", accent=True, dpr=2.0), ""); btn_dn.setFixedWidth(40)
-        btn_up.setToolTip(tr("선택 항목 위로 이동"))
-        btn_dn.setToolTip(tr("선택 항목 아래로 이동"))
-        btn_up.clicked.connect(lambda: self._move_right(-1))
-        btn_dn.clicked.connect(lambda: self._move_right(+1))
-        rbtncol.addWidget(btn_up)
-        rbtncol.addWidget(btn_dn)
-        rbtncol.addSpacing(18)
-        btn_del = QPushButton(tr("삭제"))
-        btn_del.setFixedWidth(max(40, btn_del.fontMetrics().horizontalAdvance(btn_del.text()) + 14))   # 언어마다 길이가 다르다
-        btn_del.setToolTip(tr("선택 항목을 병합 대상에서 제거"))
-        btn_del.clicked.connect(self._delete_right)
-        rbtncol.addWidget(btn_del)
-        rbtncol.addStretch(1)
-        rlist_row.addLayout(rbtncol)
-        rcol.addLayout(rlist_row, 1)
+        rcol.addWidget(self.right, 1)
 
         rbtns = QHBoxLayout()
         btn_shots = QPushButton(tr("캡처 리스트 추가"))
@@ -293,6 +279,19 @@ class MergeFilesDialog(QDialog):
         # 미리 선택된 파일
         for p in (preselected or []):
             self._add_right_pdf(p)
+        # 창 틀 §4.9.1(261205-26): 두 번 누르기·Enter/Delete·빈 안내·넣은 파일은 왼쪽에서 숨김·개수·크기 기억
+        from viewer.widgets.transfer_buttons import count_title, remember_window
+
+        def _lk(it):
+            return os.path.normcase(os.path.abspath(str(it.data(self._DATA) or "")))
+
+        def _rk(it):
+            d = it.data(self._DATA) or {}
+            return os.path.normcase(os.path.abspath(d["path"])) if d.get("type") == "pdf" and d.get("path") else None
+        self.transfer.bind(self.left, self.right, self._move_selected, self._delete_right,
+                           tr("병합할 파일이 없습니다 — 왼쪽에서 골라 [추가 ›]"), left_key=_lk, right_key=_rk,
+                           count=(self.lbl_right, count_title(tr("병합 대상 (위→아래 순서)"))))
+        remember_window(self, getattr(parent, "_prefs", None), "merge")
 
         self.chk_auto = QCheckBox(tr("병합 후 책갈피와 단어장 자동 생성"))
         # 260915-4(§4.8.4, 사용자 결정): 기본은 끔 — 책갈피 없는 원본마다 글꼴 분석·OCR 이 병합 안에서 돌아

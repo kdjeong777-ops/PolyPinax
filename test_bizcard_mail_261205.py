@@ -56,6 +56,21 @@ def _info(*a, **k):
 QMessageBox.question = staticmethod(_question)
 QMessageBox.information = staticmethod(_info)
 QMessageBox.warning = staticmethod(_info)
+BOXES = []                                                  # (261205-22) 드라이브 경고 확인 — 사람이 누르는 대신
+
+
+def _box_exec(box):
+    names = {b.text(): b for b in box.buttons()}
+    BOXES.append({"text": box.text() + " / " + box.informativeText(), "buttons": list(names),
+                  "default": box.defaultButton().text() if box.defaultButton() else ""})
+    ASKED.append(BOXES[-1]["text"])
+    want = QMessageBox.ButtonRole.AcceptRole if ANSWER["q"] == QMessageBox.StandardButton.Yes else QMessageBox.ButtonRole.RejectRole
+    for b in box.buttons():
+        if box.buttonRole(b) == want:
+            b.click()                                       # 실제 단추 누름 → clickedButton
+            break
+    return box.result()
+QMessageBox.exec = _box_exec
 fails = []
 
 
@@ -416,6 +431,13 @@ if gm:
     chk("자료 보냅니다" in bd and "drive.google.com" in bd and "큰 도면.pdf" in bd, "D 본문 + 드라이브 링크", bd)
 chk("2" in dlg.lbl_status.text(), "D 끝 글 — 보낸 사람 수", dlg.lbl_status.text())
 dlg.close()
+# (261205-22) 드라이브로 갈 파일이 있으면 [보내기] 때 따로 경고 — 회사가 드라이브를 막으면 받는 쪽이 못 연다(사용자 지시)
+bx = BOXES[-1] if BOXES else {}
+chk(len(BOXES) == 2, "G 드라이브 링크로 갈 파일이 있으면 [보내기] 때 경고 창(아니요·예 두 번 모두)", str(len(BOXES)))
+chk("큰 도면.pdf" in bx.get("text", "") and "보고서.pdf" not in bx.get("text", "") and "드라이브" in bx.get("text", "")
+    and "막" in bx.get("text", ""), "G 경고 — 링크로 갈 파일 이름·드라이브를 막은 회사는 못 연다는 뜻", bx.get("text", ""))
+chk("드라이브 링크로 보내기" in bx.get("buttons", []) and bx.get("default") == "취소", "G 경고 단추 — [드라이브 링크로 보내기]·[취소](기본 취소)", str(bx))
+N_BOX = len(BOXES)
 
 print("=== D Gmail 권한 없음 ===")
 A.token_path().write_text(json.dumps({"refresh": "dpapi:FAKE", "email": "me@example.com",
@@ -639,4 +661,5 @@ try:
 except Exception as e:
     SEEN.append(("err", repr(e)))
 chk(SEEN and SEEN[0] == ("crash_bizcard.log",), "F --bizcard 길이 crash_bizcard.log 를 연다", str(SEEN))
+chk(len(BOXES) == N_BOX, "G 드라이브로 갈 파일이 없으면 경고 없음(E·F 보내기)", str(len(BOXES) - N_BOX))
 finish()

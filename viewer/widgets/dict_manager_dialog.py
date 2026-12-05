@@ -56,7 +56,7 @@ class DictManagerPanel(QWidget):
         intro = QLabel(
             ("따로 고르지 않은 <b>모든 PDF</b> 에 쓸 사전을 오른쪽으로 옮깁니다. 오른쪽 차례가 <b>우선순위</b>입니다"
              "(사용자 ▶ 사전/용어집 ▶ 자동/인터넷 안에서 위부터).<br>"
-             "<small>한 PDF 에만 따로 고르려면 단어장 창의 [사전]. [← 삭제] 는 적용 목록에서 빼기만 합니다.</small>")
+             "<small>한 PDF 에만 따로 고르려면 단어장 창의 [사전]. [‹ 빼기] 는 적용 목록에서 빼기만 합니다(두 번 눌러도).</small>")
             if is_def else
             ("지금 PDF 에만 쓸 사전을 오른쪽으로 옮깁니다 — 다른 PDF·기본 선택은 그대로입니다.<br>"
              "<small>고른 사전은 [단어장 생성] 으로 만든 단어에 뜻을 붙입니다(단어장이 비어 있으면 먼저 [단어장 생성]).<br>"
@@ -89,7 +89,6 @@ class DictManagerPanel(QWidget):
         body = QHBoxLayout()
         left = QVBoxLayout(); left.addWidget(QLabel("대기 사전"))
         self.lst_wait = self._make_list()
-        self.lst_wait.itemDoubleClicked.connect(lambda _it: self._add())
         left.addWidget(self.lst_wait, 1)
         body.addLayout(left, 1)
         from viewer.widgets.icons import themed_icon as _ti   # 261128-10(디자인 SOT §4.8 ②): 순서 ∧ ∨ 파란 꺾쇠
@@ -104,19 +103,22 @@ class DictManagerPanel(QWidget):
         self.btn_add_all.clicked.connect(lambda: self._move_all(True))
         self.btn_remove_all.clicked.connect(lambda: self._move_all(False))
         body.addWidget(self.transfer)
-        right = QVBoxLayout(); right.addWidget(QLabel("적용할 사전"))
+        self.lbl_use = QLabel("적용할 사전")
+        right = QVBoxLayout(); right.addWidget(self.lbl_use)
         self.lst_use = self._make_list()
-        self.lst_use.itemDoubleClicked.connect(lambda _it: self._remove())
         right.addWidget(self.lst_use, 1)
         body.addLayout(right, 1)
-        col = QVBoxLayout(); col.addStretch(1)
-        self.btn_up = QPushButton(_ti("chevron_up", accent=True, dpr=2.0), ""); self.btn_up.setFixedWidth(40); self.btn_up.setToolTip("우선순위 올림")
-        self.btn_dn = QPushButton(_ti("chevron_down", accent=True, dpr=2.0), ""); self.btn_dn.setFixedWidth(40); self.btn_dn.setToolTip("우선순위 내림")
+        # 우선순위 ∧ ∨ 는 가운데 맨 아래(§4.9.1 '차례 단추', 261205-26 — 종전 오른쪽 옆 열), 이 PDF 판은 숨김(환경설정에서)
+        self.btn_up = self.transfer.tail(QPushButton(_ti("chevron_up", accent=True, dpr=2.0), "")); self.btn_up.setToolTip("우선순위 올림")
+        self.btn_dn = self.transfer.tail(QPushButton(_ti("chevron_down", accent=True, dpr=2.0), "")); self.btn_dn.setToolTip("우선순위 내림")
         self.btn_up.clicked.connect(lambda: self._move(-1))
         self.btn_dn.clicked.connect(lambda: self._move(+1))
-        col.addWidget(self.btn_up); col.addWidget(self.btn_dn); col.addStretch(1)
-        body.addLayout(col)
         self.btn_up.setVisible(is_def); self.btn_dn.setVisible(is_def)
+        self.transfer._tail_gap.setVisible(is_def)
+        # 창 틀 §4.9.1(261205-26): 두 번 누르기·Enter/Delete·빈 안내·개수(고른 사전은 왼쪽에 없음 — _render 가 한쪽에만)
+        from viewer.widgets.transfer_buttons import count_title
+        self.transfer.bind(self.lst_wait, self.lst_use, self._add, self._remove,
+                           "적용할 사전이 없습니다 — 왼쪽에서 골라 [추가 ›]", count=(self.lbl_use, count_title("적용할 사전")))
         for lst in (self.lst_wait, self.lst_use):
             lst.setMinimumHeight(160)
         gv.addLayout(body, 1)
@@ -593,6 +595,8 @@ class DictFileDialog(QDialog):
         row.addWidget(self.btn_close)
         v.addLayout(row)
         self._saved = False
+        from viewer.widgets.transfer_buttons import remember_window   # 크기·최대화 기억(디자인 SOT §4.9.1, 261205-26)
+        remember_window(self, prefs, "dict_file")
 
     def _make_default(self):
         """261107-25(단어장 SOT §11.1): 오른쪽 목록 → 기본 선택. 환경설정 [적용]/[취소] 밖이라 먼저 묻는다.

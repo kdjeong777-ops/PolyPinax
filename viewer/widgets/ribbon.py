@@ -15,7 +15,7 @@ import re
 
 from PyQt6.QtCore import QEvent, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter
-from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
+from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit,
                              QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QStackedWidget,
                              QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem,
                              QVBoxLayout, QWidget)
@@ -634,8 +634,14 @@ class RibbonCustomizePanel(QWidget):
 
         lv = QVBoxLayout()
         lv.addWidget(QLabel(tr("명령 고르기")))
+        self.ed_find = QLineEdit()                         # 찾기 칸은 목록 위(디자인 SOT §4.9.1, 261205-26)
+        self.ed_find.setPlaceholderText(tr("명령 찾기"))
+        self.ed_find.setClearButtonEnabled(True)
+        self.ed_find.textChanged.connect(lambda _t: self._sync_tree())
+        lv.addWidget(self.ed_find)
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
+        self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)   # 여러 개 넣기(§4.9.1)
         self.tree.setMinimumHeight(260)
         for title, ids in catalog:
             top = QTreeWidgetItem([short_text(title)])
@@ -646,7 +652,6 @@ class RibbonCustomizePanel(QWidget):
                 top.addChild(it)
             self.tree.addTopLevelItem(top)
         self.tree.expandAll()
-        self.tree.itemDoubleClicked.connect(lambda *_: self._add())
         lv.addWidget(self.tree, 1)
         h.addLayout(lv, 1)
 
@@ -665,7 +670,8 @@ class RibbonCustomizePanel(QWidget):
         h.addWidget(self.transfer)
 
         rv = QVBoxLayout()
-        rv.addWidget(QLabel(tr("모음")))
+        self.lbl_list = QLabel(tr("모음"))
+        rv.addWidget(self.lbl_list)
         self.list = QListWidget()
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
@@ -676,6 +682,14 @@ class RibbonCustomizePanel(QWidget):
         m = self.list.model()
         for sig in (m.rowsInserted, m.rowsRemoved, m.rowsMoved):
             sig.connect(lambda *_: self.changed.emit())
+        # 창 틀 §4.9.1(261205-26): 두 번 누르기(왼쪽 넣기·오른쪽 빼기)·Enter/Delete·빈 안내·개수·넣은 명령은 왼쪽에서 숨김.
+        #   오른쪽은 한 줄씩(넣은 줄이 지금 줄 아래에 들어가고 ∧ ∨ 가 한 줄을 옮긴다 — §4.9.2)
+        from viewer.widgets.transfer_buttons import count_title
+        self.transfer.bind(self.tree, self.list, self._add, self._remove,
+                           tr("모음이 비었습니다 — 왼쪽에서 골라 [추가 ›]"), count=(self.lbl_list, count_title(tr("모음"))))
+        for sig in (m.rowsInserted, m.rowsRemoved, m.modelReset):
+            sig.connect(self._sync_tree_safe)
+        self._sync_tree()
 
         row = QHBoxLayout()
         self.btn_default = QPushButton(tr("기본값으로"))
@@ -704,12 +718,39 @@ class RibbonCustomizePanel(QWidget):
         self.list.insertItem(row, self._item(cid))
         self.list.setCurrentRow(row)
 
+    def _sync_tree_safe(self, *_a) -> None:
+        try:
+            self._sync_tree()
+        except RuntimeError:                              # 창을 지우는 중 — 슬롯 예외는 PyQt 에서 치명이다
+            pass
+
+    def _sync_tree(self) -> None:
+        """넣은 명령은 왼쪽에서 숨기고, 찾기 칸 글이 든 명령만(묶음 머리는 보일 줄이 있을 때만) — §4.9.1(261205-26)."""
+        have = set(self._ids_in_list())
+        q = self.ed_find.text().strip().lower() if hasattr(self, "ed_find") else ""
+        for i in range(self.tree.topLevelItemCount()):
+            top = self.tree.topLevelItem(i)
+            shown = 0
+            for j in range(top.childCount()):
+                ch = top.child(j)
+                hid = ch.data(0, Qt.ItemDataRole.UserRole) in have or (bool(q) and q not in ch.text(0).lower())
+                ch.setHidden(hid)
+                if hid:
+                    ch.setSelected(False)
+                shown += not hid
+            top.setHidden(shown == 0)
+
     def _add(self) -> None:
-        it = self.tree.currentItem()
-        cid = it.data(0, Qt.ItemDataRole.UserRole) if it is not None else None
-        if not cid or cid in self._ids_in_list():       # 같은 명령은 한 번만
-            return
-        self._insert(cid)
+        sel = [it for it in self.tree.selectedItems() if it.data(0, Qt.ItemDataRole.UserRole)]
+        if not sel and self.tree.currentItem() is not None:
+            sel = [self.tree.currentItem()]
+        have = set(self._ids_in_list())
+        for it in sel:                                   # 고른 차례대로 지금 줄 아래에
+            cid = it.data(0, Qt.ItemDataRole.UserRole)
+            if not cid or cid in have:                   # 같은 명령은 한 번만
+                continue
+            have.add(cid)
+            self._insert(cid)
 
     def _add_sep(self) -> None:
         self._insert(SEP)

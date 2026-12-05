@@ -284,12 +284,12 @@ msgstr ""
 msgid "캡처창"
 msgstr ""
 
-#: viewer/app.py viewer/convert/__init__.py
+#: viewer/app.py viewer/convert/__init__.py viewer/widgets/pres_side_panel.py
 msgid "텍스트"
 msgstr ""
 
-#: viewer/app.py viewer/study_controller.py viewer/widgets/presentation.py
-#: viewer/widgets/study_panel.py
+#: viewer/app.py viewer/study_controller.py viewer/widgets/pres_side_panel.py
+#: viewer/widgets/presentation.py viewer/widgets/study_panel.py
 msgid "단어장"
 msgstr ""
 
@@ -497,7 +497,8 @@ msgid "전자서명"
 msgstr ""
 
 #: viewer/app.py viewer/study_controller.py viewer/text_word.py
-#: viewer/widgets/bookmark_tree.py viewer/widgets/translate_files_dialog.py
+#: viewer/widgets/bookmark_tree.py viewer/widgets/pres_side_panel.py
+#: viewer/widgets/translate_files_dialog.py
 msgid "번역"
 msgstr ""
 
@@ -2730,7 +2731,7 @@ msgstr ""
 msgid "OCR·작업 결과를 새 파일로 옮기지 못했습니다: {e}"
 msgstr ""
 
-#: viewer/app.py
+#: viewer/app.py viewer/widgets/presentation.py
 #, python-brace-format
 msgid "p.{page} 읽는 중…"
 msgstr ""
@@ -13955,6 +13956,39 @@ msgstr ""
 msgid "사용자 포인터 {i}"
 msgstr ""
 
+#: viewer/widgets/pres_side_panel.py
+msgid "앞 쪽 글 보기 (발표 화면은 그대로)"
+msgstr ""
+
+#: viewer/widgets/pres_side_panel.py
+msgid "뒤 쪽 글 보기 (발표 화면은 그대로)"
+msgstr ""
+
+#: viewer/widgets/pres_side_panel.py
+msgid "글자 작게"
+msgstr ""
+
+#: viewer/widgets/pres_side_panel.py
+msgid "글자 크게"
+msgstr ""
+
+#: viewer/widgets/pres_side_panel.py
+msgid "고정 — 켜면 패널을 접지 않고, 발표 화면은 패널 왼쪽에 맞춰 보입니다"
+msgstr ""
+
+#: viewer/widgets/pres_side_panel.py
+msgid "이 PDF 의 단어장이 없습니다 — 본화면 단어장 창에서 이 PDF 를 연 뒤 [단어장 생성] 을 누르세요."
+msgstr ""
+
+#: viewer/widgets/pres_side_panel.py
+msgid "이 쪽에는 글이 없습니다."
+msgstr ""
+
+#: viewer/widgets/pres_side_panel.py
+#, python-brace-format
+msgid "p.{page}"
+msgstr ""
+
 #: viewer/widgets/pres_timer.py
 msgid "종소리(종료)"
 msgstr ""
@@ -14214,6 +14248,14 @@ msgstr ""
 
 #: viewer/widgets/presentation.py
 msgid "켜면 이 쪽의 단어장 단어에 밑줄을 긋고, 단어 위에 마우스를 올리면 뜻을 풍선으로 보입니다."
+msgstr ""
+
+#: viewer/widgets/presentation.py
+msgid "우측 패널"
+msgstr ""
+
+#: viewer/widgets/presentation.py
+msgid "켜면 마우스를 화면 오른쪽 끝으로 가져갈 때 번역·텍스트·단어장 패널이 펼쳐집니다. 패널 글을 누르면 발표 화면이 그 자리로 갑니다."
 msgstr ""
 
 #: viewer/widgets/presentation.py

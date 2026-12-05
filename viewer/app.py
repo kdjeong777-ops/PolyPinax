@@ -287,6 +287,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "presentation_other_screen": False,     # 261021-3(발표 SOT §6.1): 띠 '본화면/다른 화면'
             "presentation_back_zone_pct": None,     # 261025-3(발표 SOT §3.1): 왼쪽 뒤로 가기 영역 폭(%). None = 기본값(presentation.BACK_ZONE_DEFAULT — 261025-5 보완, 값은 한 곳)
             "presentation_vocab": False,            # 261107-37(발표 SOT §6.2): 띠 '단어장' — 밑줄·뜻 풍선
+            "presentation_side_panel": False,       # 261205-9(발표 SOT §6.5): 띠 '우측 패널'
+            "presentation_side_kind": "translate",  # 261205-9(§6.5): 패널 내용 translate·text·vocab(기본 번역)
+            "presentation_side_font": 16,           # 261205-9(§6.5): 패널 글 크기 pt(pres_side_panel.SIDE_FONT_DEFAULT)
+            "presentation_side_pin": False,         # 261205-9(§6.5): 패널 핀 고정
             # 260609-16(F3): 발표 펜(빈 값이면 모듈 기본)·활성·단축키
             "presentation_pens": [],
             "presentation_pen_active": 0,
@@ -10367,10 +10371,21 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                                            back_zone_pct=self._back_zone_pct(BACK_ZONE_DEFAULT),
                                            # 261107-37(발표 SOT §6.2): 띠 '단어장' — 쪽마다 단어장 상자·뜻 풍선 글
                                            vocab=bool(self._prefs.get("presentation_vocab", False)),
-                                           vocab_resolver=(None if photo else self._presentation_vocab))
+                                           vocab_resolver=(None if photo else self._presentation_vocab),
+                                           # 261205-9(발표 SOT §6.5): 띠 '우측 패널' — 번역·텍스트·단어장(사진은 없음)
+                                           side_panel=bool(self._prefs.get("presentation_side_panel", False)),
+                                           side_kind=str(self._prefs.get("presentation_side_kind") or "translate"),
+                                           side_font=self._prefs.get("presentation_side_font", 16),
+                                           side_pin=bool(self._prefs.get("presentation_side_pin", False)),
+                                           side_text_resolver=(None if photo else self._presentation_side_text),
+                                           side_vocab_resolver=(None if photo else self._presentation_side_vocab),
+                                           side_tr_dir=(self.text_panel.translate_direction()
+                                                        if getattr(self, "text_panel", None) is not None else "auto"))
         self._present.otherScreenChanged.connect(self._on_present_other_screen)
         self._present.backZoneChanged.connect(self._on_present_back_zone)
         self._present.vocabChanged.connect(self._on_present_vocab)
+        self._present.sidePanelChanged.connect(self._on_present_side)          # 261205-9(발표 SOT §6.5)
+        self._present.sideOptionsChanged.connect(self._on_present_side_opts)   # 261205-9
         self._present.splitModeChanged.connect(self._on_present_split_changed)
         self._present.dualModeChanged.connect(self._on_present_dual_changed)    # 260905
         self._present.facingChanged.connect(self._on_present_facing_changed)    # 260905
@@ -11556,6 +11571,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._prefs.setdefault("presentation_other_screen", False)  # 261021-3(발표 SOT §6.1)
         self._prefs.setdefault("presentation_back_zone_pct", None)  # 261025-3(발표 SOT §3.1) — None = presentation.BACK_ZONE_DEFAULT
         self._prefs.setdefault("presentation_vocab", False)  # 261107-37(발표 SOT §6.2)
+        self._prefs.setdefault("presentation_side_panel", False)       # 261205-9(발표 SOT §6.5)
+        self._prefs.setdefault("presentation_side_kind", "translate")  # 261205-9(§6.5)
+        self._prefs.setdefault("presentation_side_font", 16)           # 261205-9(§6.5)
+        self._prefs.setdefault("presentation_side_pin", False)         # 261205-9(§6.5)
         self._prefs.setdefault("presentation_pens", [])           # 260609-16(F3)
         self._prefs.setdefault("presentation_pen_active", 0)      # 260609-16(F3)
         self._prefs.setdefault("presentation_pen_keys", [])       # 260609-16(F3)
@@ -12068,6 +12087,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 "presentation_back_zone_pct", old.get("presentation_back_zone_pct")),
             "presentation_vocab": bool(prefs.get(                   # 261107-37(발표 SOT §6.2)
                 "presentation_vocab", old.get("presentation_vocab", False))),
+            "presentation_side_panel": bool(prefs.get(              # 261205-9(발표 SOT §6.5)
+                "presentation_side_panel", old.get("presentation_side_panel", False))),
+            "presentation_side_kind": str(prefs.get(
+                "presentation_side_kind", old.get("presentation_side_kind", "translate")) or "translate"),
+            "presentation_side_font": prefs.get(
+                "presentation_side_font", old.get("presentation_side_font", 16)),
+            "presentation_side_pin": bool(prefs.get(
+                "presentation_side_pin", old.get("presentation_side_pin", False))),
             # 260609-16(F3): 발표 펜
             "presentation_pens": list(prefs.get(
                 "presentation_pens", old.get("presentation_pens", []))),

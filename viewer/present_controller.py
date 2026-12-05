@@ -383,6 +383,124 @@ class PresentMixin:
         except Exception:
             return None
 
+    # ===== 261205-9(발표 SOT §6.5): 우측 패널 공급자 — 무엇을 보이는지는 텍스트 창 SOT §3·§11, 단어장 SOT §11 =====
+    def _pres_side_doc(self, path: str):
+        """패널 줄을 뽑을 fitz 문서 — 발표 창이 연 그 문서(메인 스레드에서만 쓴다)."""
+        w = getattr(self, "_present", None)
+        try:
+            if w is not None and str(w._path) == str(path):
+                return w._doc.doc, bool(getattr(w._doc, "password_protected", False))
+        except Exception:
+            pass
+        mv = getattr(self, "main_view", None)
+        try:
+            if mv is not None and mv._doc is not None and str(mv.current_file()) == str(path):
+                return mv._doc.doc, bool(getattr(mv._doc, "password_protected", False))
+        except Exception:
+            pass
+        return None, True
+
+    def _pres_side_ocr_words(self, doc, path: str, page: int):
+        """텍스트 창 `_view_ocr_words` 와 같은 판단(`pick_ocr_words`) — 문서만 발표 창의 것."""
+        try:
+            from viewer import text_extract2 as _tx
+            forced = getattr(self, "_text_force_ocr", None) or set()
+            return _tx.pick_ocr_words(
+                doc, int(page),
+                lambda k: (self._ocr_page_words(path, k), self._ocr_page_dpi(path, k)),
+                forced=(str(path), int(page)) in forced)
+        except Exception:
+            return ([], 0)
+
+    def _presentation_side_text(self, path: str, page0: int, done):
+        """261205-9(발표 SOT §6.5): 패널 줄 — 텍스트 창과 같은 `TextPageWorker` 인자로 **배경에서** 뽑고 고침을 얹어
+        `done(rows, remember)`(rows = `{'text','rect'}`, rect 는 회전 전 쪽 pt, remember = 번역 기억에 남겨도 되나 — 텍스트 창 SOT §11.8)."""
+        path, page = str(path), int(page0)
+        doc, locked = self._pres_side_doc(path)
+        if doc is None:
+            done([], False)
+            return
+        from viewer import text_extract2 as tx
+        from viewer.workers import TextPageWorker, run_in_thread
+        ocr_text = ""
+        try:
+            if not tx.has_text_layer(doc, page):
+                ocr_text = self._ocr_page_text(path, page)
+        except Exception:
+            pass
+        ow, odpi = self._pres_side_ocr_words(doc, path, page)
+        peers = []
+        if ow:
+            try:
+                peers = tx._peer_words(lambda k: self._pres_side_ocr_words(doc, path, k), page, doc.page_count)
+            except Exception:
+                peers = []
+        tp = getattr(self, "text_panel", None)
+        w = TextPageWorker(path, page,
+                           tables=(tp.tables_mode() if tp is not None else "lines"),
+                           ocr_text=ocr_text, token=0,
+                           cached_only=bool(getattr(self, "_index_workers", None)),   # 텍스트 창과 같은 규칙(260908-5)
+                           ocr_words=ow or None, ocr_dpi=odpi, ocr_peer_words=peers or None,
+                           join_lines=(tp.join_lines() if tp is not None else False))
+
+        def _ok(_pg, rows, _t):
+            try:
+                rows = self._text_store().apply_to_rows(path, page, list(rows or []))
+            except Exception:
+                rows = list(rows or [])
+            done(rows, not locked)
+
+        w.done.connect(_ok)
+        w.error.connect(lambda _msg, _t: done([], False))
+        run_in_thread(w, self._thread_keep)
+
+    def _presentation_side_vocab(self, path: str, page0: int):
+        """261205-9(발표 SOT §6.5): 패널 '단어장' — 단어장 창과 같은 행·거름·뜻 글(단어장 SOT §11), 단어마다 첫 자리(표시 쪽 pt).
+        지금 단어장을 보는 PDF 가 아니거나 단어장이 없으면 None. 쪽이 바뀔 때 한 번(DB 를 읽는다)."""
+        try:
+            from viewer.pathutil import norm_key
+            from viewer.study.study_store import file_key_for
+            from viewer.widgets.pres_side_panel import vocab_line
+            spdf = getattr(self, "_study_pdf", None)
+            if not spdf or norm_key(str(path)) != norm_key(str(spdf)):
+                return None
+            store = self._study_get_store()
+            fkey = file_key_for(spdf)
+            if store.vocab_count(fkey) == 0:
+                return None
+            rows, term_rects = self._study_page_rows(store, fkey, int(page0))
+            panel = self.study_panel
+            shown = panel.filter_rows(rows)
+            first = {}
+            for (x0, y0, x1, y1, lm) in self._study_page_rects(int(page0), rows, term_rects):
+                first.setdefault(lm, (x0, y0, x1, y1))
+            out = []
+            for r in shown:
+                lm = r.get("lemma")
+                try:
+                    html = panel.tip_html(r) or ""
+                except Exception:
+                    html = ""
+                out.append({"lemma": lm, "text": vocab_line(lm, html), "rect": first.get(lm)})
+            return out
+        except Exception:
+            return None
+
+    def _on_present_side(self, on: bool):
+        """261205-9(발표 SOT §6.5): 띠 '우측 패널' — 다음 발표에도."""
+        self._prefs["presentation_side_panel"] = bool(on)
+        self._save_settings_now()
+
+    def _on_present_side_opts(self, d):
+        """261205-9(§6.5): 패널 내용·글 크기·핀 — 다음 발표에도."""
+        try:
+            self._prefs["presentation_side_kind"] = str(d.get("kind") or "translate")
+            self._prefs["presentation_side_font"] = int(d.get("font") or 16)
+            self._prefs["presentation_side_pin"] = bool(d.get("pin"))
+        except Exception:
+            return
+        self._save_settings_now()
+
     def _on_present_vocab(self, on: bool):
         """261107-37(발표 SOT §6.2): 띠 '단어장' — 다음 발표에도."""
         self._prefs["presentation_vocab"] = bool(on)

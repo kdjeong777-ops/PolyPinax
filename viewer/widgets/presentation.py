@@ -442,6 +442,8 @@ class PresentationWindow(QWidget):
     otherScreenChanged = pyqtSignal(bool)       # 261021-3(발표 SOT §6.1): 본화면(거짓)/다른 화면(참) — 영속
     backZoneChanged = pyqtSignal(int)           # 261025-3(발표 SOT §3.1): 뒤로 가기 영역 폭(%) — 영속
     vocabChanged = pyqtSignal(bool)             # 261107-37(발표 SOT §6.2): 띠 '단어장' — 영속
+    sidePanelChanged = pyqtSignal(bool)         # 261205-9(발표 SOT §6.5): 띠 '우측 패널' — 영속
+    sideOptionsChanged = pyqtSignal(object)     # 261205-9(§6.5): {"kind", "font", "pin"} — 영속
 
     def __init__(self, file_path, page0: int = 0, parent=None,
                  pointers=None, pointer_active: int = 0,
@@ -455,7 +457,10 @@ class PresentationWindow(QWidget):
                  line_mode: int = 0, highlight_alpha: int = 35, timer_cfg=None,
                  render_source=None, other_screen: bool = False,
                  back_zone_pct: int = BACK_ZONE_DEFAULT, photo: bool = False,
-                 vocab: bool = False, vocab_resolver=None):
+                 vocab: bool = False, vocab_resolver=None,
+                 side_panel: bool = False, side_kind: str = "translate", side_font: int = 16,
+                 side_pin: bool = False, side_text_resolver=None, side_vocab_resolver=None,
+                 side_tr_dir: str = "auto"):
         super().__init__(parent)
         # 261104-7(사진 보기 SOT 4.12 슬라이드쇼, 발표 SOT §6.4): 사진이면 사진 문서로 열고(Pillow 줄여 읽기 — 화면 크기만큼),
         #   세로 사진에서 상하 2분할을 저절로 켜지 않고, 파일 경계는 무장 없이 바로 넘기고, DPI 하한(72)을 걸지 않는다
@@ -491,6 +496,19 @@ class PresentationWindow(QWidget):
         self._crop_meta = {}                  # {page0: QTransform 쪽 pt → 크롭된 렌더 픽스맵 px}
         self._page_xf = {}                    # {page0: (QTransform 쪽 pt → 창 px, 보이는 QRectF)}
         self._vocab_tip_word = None           # 풍선을 띄운(띄울) (page0, lemma, 화면 QRectF)
+        # 261205-9(발표 SOT §6.5): 띠 '우측 패널' — 번역·텍스트·단어장. 받은 것은 (path, page0) 마다 보관
+        self._side_on = bool(side_panel)
+        self._side_text_resolver = side_text_resolver
+        self._side_vocab_resolver = side_vocab_resolver
+        self._side_opts = (side_kind, side_font, bool(side_pin), side_tr_dir)
+        self._side_rows = {}                  # {(path, page0): [(글, 표시 쪽 pt QRectF|None)] | None(받는 중)}
+        self._side_vrows = {}                 # {(path, page0): [(단어장 줄 글, QRectF|None)] | None(단어장 없음)}
+        self._side_browse = None              # 패널만 ‹ › 로 넘긴 쪽(발표 화면은 그대로) — 발표 쪽이 바뀌면 None
+        self._side_seen_page = None
+        self._side_mouse = None               # 패널이 따라가는 마우스 자리(발표 창 px)
+        # 261205-9(발표 SOT §3 휠): 보통 화면 쪽 맞춤과 같은 판정 — 한 칸 한 걸음·한 손짓 한 걸음
+        from viewer.wheel_step import FitPageWheel
+        self._wheel = FitPageWheel(lambda d: self._next() if d > 0 else self._prev())
         # 260905(발표 SOT §4.1): 좌우 2쪽 보기 · 맞쪽 — 상하 2분할과 **상호배타**.
         #   상하분할과 달리 사용자가 명시적으로 켜는 모드라 **설정에 저장**하고,
         #   켜져 있는 동안에는 상하분할 자동판정(_orient_split_default)을 건너뛴다.
@@ -634,6 +652,7 @@ class PresentationWindow(QWidget):
         # 260609-24(I5): 좌측 슬라이드 썸네일 패널
         self._thumb_panel = _PresThumbPanel(self)
         self._thumb_panel.pageSelected.connect(self._on_thumb_panel_select)
+        self._build_side_panel()              # 261205-9(§6.5): 우측 패널
         self._topbar.raise_()
         self._hint.raise_()
         self._back_hint.raise_()
@@ -778,6 +797,18 @@ class PresentationWindow(QWidget):
         self._tb_vocab.setCursor(Qt.CursorShape.PointingHandCursor)
         self._tb_vocab.toggled.connect(self.set_vocab)
         row1.addWidget(self._tb_vocab)
+        # 261205-9(§6.5, 사용자 지시): '우측 패널' — 켜면 오른쪽 끝에서 번역·텍스트·단어장 패널(기본 꺼짐, 기억)
+        self._tb_side = QPushButton(tr("우측 패널"))
+        self._tb_side.setObjectName("pres_side_toggle")
+        self._tb_side.setIcon(_ti("file", True, 18, dpr=2.0)); self._tb_side.setIconSize(QSize(18, 18))
+        self._tb_side.setCheckable(True); self._tb_side.setChecked(self._side_on)
+        self._paint_toggle(self._tb_side, self._side_on)
+        self._tb_side.setToolTip(tr("켜면 마우스를 화면 오른쪽 끝으로 가져갈 때 번역·텍스트·단어장 패널이 펼쳐집니다. "
+                                    "패널 글을 누르면 발표 화면이 그 자리로 갑니다."))
+        self._tb_side.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._tb_side.toggled.connect(self.set_side_panel)
+        self._tb_side.setVisible(self._side_available())
+        row1.addWidget(self._tb_side)
         # 260611-85/86: '링크실행' — 페이지의 사진·동영상 링크를 전체화면으로 순서대로
         #   (미디어 링크 없는 페이지에선 비활성)
         self._tb_linkplay = QPushButton(tr("링크실행"))
@@ -1728,7 +1759,7 @@ class PresentationWindow(QWidget):
             return None
 
     def _render(self):
-        sw = max(1, self.width())
+        sw = max(1, self.width() - self._side_reserve())     # 261205-9(§6.5): 핀 고정 패널 자리는 비운다
         sh = max(1, self.height())
         if self._armed:
             self._render_overlay(sw, sh)
@@ -1755,6 +1786,7 @@ class PresentationWindow(QWidget):
             self._position_topbar()
         # 260609-15(D3): 하이퍼링크 페이지는 2초 자동 표시
         self._maybe_autoshow_topbar()
+        self._side_after_render()             # 261205-9(§6.5): 패널이 새 쪽·새 자리를 따라간다
 
     def _render_overlay(self, sw, sh):
         """260609-7: 다음/이전 파일 첫/마지막 페이지를 50%로 중앙 오버레이.
@@ -2185,6 +2217,8 @@ class PresentationWindow(QWidget):
                 tp.slide_in()
             elif tp.isVisible() and pos.x() > tp.width():
                 tp.slide_out()
+        # 261205-9(§6.5): 오른쪽 끝 → 우측 패널(켜져 있을 때만), 밖이면 잠시 뒤 접기·마우스 구역의 줄을 패널에
+        self._side_on_mouse(pos if e.buttons() == Qt.MouseButton.NoButton else None)
         # 260609-8: 상단 근처면 호버 띠 표시, 벗어나면 숨김
         y = pos.y()
         if y <= max(48, int(self.height() * 0.10)):
@@ -2506,6 +2540,291 @@ class PresentationWindow(QWidget):
         tip.move(x, y)
         tip.show()
         tip.raise_()
+
+    # ===== 261205-9(발표 SOT §3 휠) =====
+    def wheelEvent(self, e):
+        """휠 아래/위 = `↓`/`↑`(다음/이전). 판정은 보통 화면 쪽 맞춤과 같은 `FitPageWheel`(입력 SOT §2.2). Ctrl+휠은 아무 일 없음."""
+        if e.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            e.accept()
+            return
+        if self._wheel.feed(e):
+            e.accept()
+        else:
+            e.ignore()
+
+    # ===== 261205-9(발표 SOT §6.5): 우측 패널 =====
+    def _side_available(self) -> bool:
+        return (self._side_text_resolver is not None and not getattr(self, "_photo", False))
+
+    def _build_side_panel(self) -> None:
+        from viewer.widgets.pres_side_panel import PresSidePanel
+        kind, font, pin, tr_dir = self._side_opts
+        sp = PresSidePanel(self, kind=kind, font=font, pin=pin)
+        sp.tr_pane.set_direction(tr_dir)
+        sp.lineActivated.connect(self._side_goto)
+        sp.pageBrowse.connect(self._side_browse_step)
+        sp.optionsChanged.connect(self._side_opts_changed)
+        self._side = sp
+        if self._side_on and sp.pinned() and self._side_available():
+            self._side_show()
+
+    def _side_opts_changed(self, d) -> None:
+        self._side_sync(force=True)
+        self.sideOptionsChanged.emit(dict(d))
+
+    def set_side_panel(self, on, emit: bool = True) -> None:
+        """띠 '우측 패널' 켜기/끄기(기억 — `sidePanelChanged`). 끄면 펼친 패널도 닫는다."""
+        self._side_on = bool(on) and self._side_available()
+        b = getattr(self, "_tb_side", None)
+        if b is not None:
+            if b.isChecked() != self._side_on:
+                b.blockSignals(True); b.setChecked(self._side_on); b.blockSignals(False)
+            self._paint_toggle(b, self._side_on)
+        sp = getattr(self, "_side", None)
+        if sp is not None:
+            if not self._side_on:
+                sp._hide_timer.stop()
+                if sp.isVisible():
+                    sp.hide()
+                    self._render()
+            elif sp.pinned():
+                self._side_show()
+        if emit:
+            self.sidePanelChanged.emit(self._side_on)
+
+    def _side_reserve(self) -> int:
+        """핀으로 고정해 펼친 패널의 폭 — 그만큼 발표 화면을 왼쪽에 그린다(패널이 쪽을 가리지 않게)."""
+        sp = getattr(self, "_side", None)
+        if sp is None or not self._side_on or not sp.pinned() or not sp.isVisible():
+            return 0
+        return sp.width()
+
+    def _side_reserve_changed(self) -> None:
+        """패널의 핀이 바뀌었다 — 켜졌으면 펼친 채로, 렌더 폭을 다시."""
+        sp = getattr(self, "_side", None)
+        if sp is not None and self._side_on and sp.pinned() and not sp.isVisible():
+            self._side_show()
+            return
+        self._side_apply_margin()
+        self._render()
+
+    def _side_apply_margin(self) -> None:
+        lay = self.layout()
+        if lay is not None:
+            lay.setContentsMargins(0, 0, self._side_reserve(), 0)   # 라벨(AlignCenter)이 남은 자리 가운데에
+
+    def _side_place(self) -> None:
+        sp = getattr(self, "_side", None)
+        if sp is None:
+            return
+        from viewer.widgets.pres_side_panel import SIDE_W_FRAC
+        w = max(240, int(self.width() * SIDE_W_FRAC))
+        sp.setGeometry(max(0, self.width() - w), 0, w, self.height())
+        self._side_apply_margin()
+
+    def _side_show(self) -> None:
+        sp = getattr(self, "_side", None)
+        if sp is None or not self._side_on:
+            return
+        self._side_place()
+        sp.show()
+        sp.raise_()
+        self._side_apply_margin()
+        if sp.pinned():
+            self._render()                    # 렌더 끝에 _side_after_render 가 내용을 맞춘다
+        else:
+            self._side_sync(force=True)
+
+    def _side_on_mouse(self, pos) -> None:
+        """발표 창 위 마우스 이동(패널 밖) — 오른쪽 끝이면 펼치고, 펼친 패널은 잠시 뒤 접고(핀 없을 때), 마우스 구역의 줄을 패널에."""
+        sp = getattr(self, "_side", None)
+        if sp is None or not self._side_on or pos is None:
+            return
+        from viewer.widgets.pres_side_panel import SIDE_EDGE_PX
+        if not sp.isVisible():
+            if pos.x() >= self.width() - SIDE_EDGE_PX:
+                self._side_mouse = pos
+                self._side_show()
+            return
+        if not sp.pinned() and not sp._hide_timer.isActive():
+            sp._hide_timer.start()
+        self._side_mouse = pos
+        self._side_hold = None                # 발표 화면 위로 돌아왔다 — 다시 마우스 구역을 따른다
+        self._side_sync()
+
+    def _side_after_render(self) -> None:
+        sp = getattr(self, "_side", None)
+        if sp is None:
+            return
+        if self._side_seen_page != (str(self._path), self._page):
+            self._side_seen_page = (str(self._path), self._page)
+            self._side_browse = None          # 발표 쪽이 바뀌면 다시 따라간다
+        if sp.isVisible():
+            self._side_sync()
+
+    def _side_target_page(self) -> int:
+        if self._side_browse is not None:
+            return int(self._side_browse)
+        shown = self._shown_pages()
+        if self._dual_mode and self._side_mouse is not None:
+            pg = self._stroke_page_at(self._side_mouse)       # 좌우 2쪽 — 마우스가 있는 쪽
+            if pg in shown:
+                return int(pg)
+        return int(shown[0]) if shown else int(self._page)
+
+    def _side_sync(self, force: bool = False) -> None:
+        """패널이 보여야 할 쪽의 내용을 넣고(받아 둔 것이 없으면 받기), 마우스 구역의 줄을 현재 줄로."""
+        sp = getattr(self, "_side", None)
+        if sp is None or not sp.isVisible() or self._armed:
+            return
+        pg = self._side_target_page()
+        key = (str(self._path), pg)
+        if force or sp.page() != pg or getattr(self, "_side_filled", None) != key:
+            self._side_load(pg)
+        self._side_follow()
+
+    def _side_load(self, pg: int) -> None:
+        sp = self._side
+        key = (str(self._path), int(pg))
+        if key not in self._side_vrows:
+            data = None
+            if self._side_vocab_resolver is not None:
+                try:
+                    data = self._side_vocab_resolver(str(self._path), int(pg))     # 쪽이 바뀔 때 한 번(DB 허용)
+                except Exception:
+                    data = None
+            self._side_vrows[key] = (None if data is None else
+                                     [(str(d.get("text") or d.get("lemma") or ""), self._side_qrect(d.get("rect")))
+                                      for d in data])
+        if key not in self._side_rows:
+            self._side_rows[key] = None       # 받는 중
+            self._side_filled = None
+            sp.set_busy(int(pg), tr('p.{page} 읽는 중…').format(page=int(pg) + 1))
+            try:
+                self._side_text_resolver(str(self._path), int(pg),
+                                         lambda rows, remember=True, k=key: self._side_got(k, rows, remember))
+            except Exception:
+                self._side_got(key, [], False)
+            return
+        if self._side_rows[key] is None:
+            return                            # 아직 받는 중
+        self._side_fill(key)
+
+    def _side_qrect(self, r, page0=None):
+        if not r:
+            return None
+        try:
+            x0, y0, x1, y1 = (float(v) for v in tuple(r)[:4])
+        except Exception:
+            return None
+        if page0 is not None:
+            # 텍스트 줄 상자는 회전 전 쪽 pt — 표시 쪽 pt 로(§6.2 변환의 입력과 같은 좌표)
+            try:
+                import fitz
+                pg = self._doc.doc.load_page(int(page0))
+                if pg.rotation:
+                    rr = fitz.Rect(x0, y0, x1, y1) * pg.rotation_matrix
+                    rr.normalize()
+                    x0, y0, x1, y1 = rr.x0, rr.y0, rr.x1, rr.y1
+            except Exception:
+                pass
+        return QRectF(x0, y0, x1 - x0, y1 - y0)
+
+    def _side_got(self, key, rows, remember) -> None:
+        """공급자가 줄을 다 뽑았다(배경 → 메인) — 보관하고, 패널이 그 쪽을 보고 있으면 넣는다."""
+        if getattr(self, "_side", None) is None:
+            return
+        out = []
+        for r in rows or []:
+            t = str((r or {}).get("text") or "")
+            if not t.strip():
+                continue
+            out.append((t, self._side_qrect(r.get("rect"), key[1])))
+        self._side_rows[key] = out
+        try:
+            self._side.tr_pane.set_remember(bool(remember))
+        except Exception:
+            pass
+        if self._side.isVisible() and key == (str(self._path), self._side_target_page()):
+            self._side_fill(key)
+            self._side_follow()
+
+    def _side_fill(self, key) -> None:
+        rows = self._side_rows.get(key) or []
+        vrows = self._side_vrows.get(key)
+        self._side.set_content(key[1], [t for t, _r in rows], None if vrows is None else [t for t, _r in vrows])
+        self._side_filled = key
+
+    def _side_follow(self) -> None:
+        """마우스 구역의 줄 — 화면 px 를 §6.2 의 변환으로 거꾸로 표시 쪽 pt 로 옮겨 가장 가까운 줄. 보이는 영역 밖 줄은 고르지 않는다."""
+        sp = self._side
+        key = getattr(self, "_side_filled", None)
+        if key is None or key[0] != str(self._path):
+            return
+        pg = key[1]
+        hold = getattr(self, "_side_hold", None)
+        if hold is not None and hold[0] == key:
+            sp.set_current(hold[1])           # 방금 누른 줄 — 마우스가 발표 화면으로 돌아올 때까지
+            return
+        items = self._side_vrows.get(key) if sp.kind() == "vocab" else self._side_rows.get(key)
+        xf = self._page_xf.get(int(pg))
+        if not items or xf is None:
+            return
+        t, clip = xf
+        vis = []
+        for i, (_txt, r) in enumerate(items):
+            if r is None:
+                continue
+            sr = t.mapRect(r)
+            if clip.intersects(sr):
+                vis.append((i, r))
+        if not vis:
+            return
+        pos = self._side_mouse
+        best = vis[0][0]
+        if pos is not None and clip.contains(QPointF(pos)):
+            inv, ok = t.inverted()
+            if ok:
+                pt = inv.map(QPointF(pos))
+                bd = None
+                for i, r in vis:
+                    dx = max(r.left() - pt.x(), 0.0, pt.x() - r.right())
+                    dy = max(r.top() - pt.y(), 0.0, pt.y() - r.bottom())
+                    d = dx * dx + dy * dy
+                    if bd is None or d < bd:
+                        best, bd = i, d
+        sp.set_current(best)
+
+    def _side_browse_step(self, d: int) -> None:
+        """패널 ‹ › — 패널만 앞·뒤 쪽(발표 화면은 그대로, 사용자 결정)."""
+        sp = getattr(self, "_side", None)
+        if sp is None:
+            return
+        base = sp.page() if sp.page() >= 0 else self._page
+        nxt = self._visible_step(int(base), 1 if d > 0 else -1)
+        if nxt is None:
+            return
+        self._side_browse = int(nxt)
+        self._side_sync(force=True)
+
+    def _side_goto(self, page0: int, i: int) -> None:
+        """패널 줄을 눌렀다 → 발표 화면이 그 자리로(다른 쪽이면 그 쪽, 상하 2분할이면 그 줄이 보이는 반쪽). 화면에는 표시하지 않는다."""
+        sp = self._side
+        key = (str(self._path), int(page0))
+        items = self._side_vrows.get(key) if sp.kind() == "vocab" else self._side_rows.get(key)
+        r = items[i][1] if (items and 0 <= i < len(items)) else None
+        self._side_browse = None
+        self._side_hold = (key, int(i))
+        if int(page0) not in self._shown_pages():
+            self._go(int(page0))
+        if r is not None and self._page_is_split() and int(page0) == self._page:
+            xf = self._page_xf.get(int(page0))
+            if xf is not None:
+                t, clip = xf
+                if not clip.contains(t.mapRect(r).center()):
+                    self._split_half = 1 - self._split_half
+                    self._render()
+        self.setFocus()
 
     def contextMenuEvent(self, e):
         menu = QMenu(self)
@@ -2904,6 +3223,7 @@ class PresentationWindow(QWidget):
         super().resizeEvent(e)
         if getattr(self, "_draw_overlay", None) is not None:
             self._draw_overlay.setGeometry(0, 0, self.width(), self.height())
+        self._side_place()                    # 261205-9(§6.5)
         tp = getattr(self, "_thumb_panel", None)
         if tp is not None and tp.isVisible():
             tp.setGeometry(0, 0, tp.width(), self.height())
@@ -3186,6 +3506,12 @@ class PresentationWindow(QWidget):
         except Exception:
             pass
         self._watch_screens(False)            # 261025-3(§6.1): 닫힌 창은 모니터 꽂기·빼기를 받지 않는다
+        try:
+            sp = getattr(self, "_side", None)
+            if sp is not None:
+                sp.tr_pane.shutdown()         # 261205-9(§6.5): 패널 번역 일꾼 정리
+        except Exception:
+            pass
         try:
             self._doc.close()
         except Exception:

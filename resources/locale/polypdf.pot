@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-05 12:29+0900\n"
+"POT-Creation-Date: 2026-12-05 12:58+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -9987,6 +9987,10 @@ msgid "구글 주소록과 명함이 같습니다 — 바꿀 것이 없습니다
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
+msgid "구글 클라우드 콘솔(console.cloud.google.com)의 'API 및 서비스 → 라이브러리' 에서 People API·Google Drive API 가 [사용] 인지 확인하세요 — 앱의 체크와 [구글 계정 연결] 만으로는 켜지지 않습니다."
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
 msgid "보류 — 구글이 거듭 받지 않음(체크하면 다시 해 봄)"
 msgstr ""
 
@@ -10494,7 +10498,7 @@ msgid "[적용] 하지 않은 중복 정리 {n}묶음을 되돌립니다 — 뺀
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
-msgid "권한이 없습니다 — 명함 환경설정 '구글 주소록' 에서 'Gmail 로 파일 보내기' 를 켜고 [구글 계정 연결] 을 다시 누르세요."
+msgid "권한이 없습니다 — 먼저 구글 클라우드 콘솔(console.cloud.google.com/apis/library/gmail.googleapis.com)에서 'Gmail API' 가 [사용] 인지 확인하고, 명함 환경설정 '구글 주소록' 에서 'Gmail 로 파일 보내기' 를 켠 뒤 [구글 계정 연결] 을 다시 누르세요([권한 받기] 도 같은 일)."
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
@@ -10510,7 +10514,7 @@ msgid "드라이브 권한이 없어 25MB 를 넘는 파일을 보낼 수 없습
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
-msgid "구글 콘솔에서 Gmail API 가 켜져 있지 않습니다 — 'API 및 서비스 → 라이브러리' 에서 'Gmail API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."
+msgid "구글 콘솔에서 Gmail API 가 켜져 있지 않습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/gmail.googleapis.com)에서 'Gmail API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
@@ -10998,19 +11002,32 @@ msgstr ""
 
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid ""
-"구글 주소록 연결 — 처음 한 번, 구글 클라우드 콘솔(console.cloud.google.com)에서:\n"
+"구글 주소록 연결 — 처음 한 번, 구글 클라우드 콘솔(console.cloud.google.com)에서 준비합니다. 주소를 누르면 브라우저에서 열립니다.\n"
 "\n"
-"1. 프로젝트 만들기: 위쪽 프로젝트 고르기 → [새 프로젝트].\n"
-"2. People API 켜기: 왼쪽 'API 및 서비스 → 라이브러리' 에서 'People API' 를 검색해 [사용](처음 보이는 '사용 설정된 API' 목록에는 켜기 전이라 없습니다). 명함 그림을 드라이브에 올리려면 'Google Drive API' 도, 본 화면 '이메일 보내기' 를 쓰려면 'Gmail API' 도 같은 방법으로.\n"
+"★ 쓰려는 기능의 API 는 콘솔에서 [사용] 으로 켜야 합니다 — 이 창의 체크와 [구글 계정 연결] 만으로는 권한이 생기지 않습니다.\n"
+"   · 주소록 싱크: People API — console.cloud.google.com/apis/library/people.googleapis.com\n"
+"   · 명함 그림 드라이브 올리기: Google Drive API — console.cloud.google.com/apis/library/drive.googleapis.com\n"
+"   · 본 화면 '이메일 보내기': Gmail API — console.cloud.google.com/apis/library/gmail.googleapis.com\n"
+"\n"
+"1. 프로젝트 만들기: 위쪽 프로젝트 고르기 → [새 프로젝트] → 이름(예: PolyCardex) → [만들기]. 만든 뒤 위쪽에서 그 프로젝트가 골라져 있는지 확인합니다.\n"
+"2. API 켜기: 왼쪽 'API 및 서비스 → 라이브러리' 에서 'People API' 를 검색해 [사용](처음 보이는 '사용 설정된 API' 목록에는 켜기 전이라 없습니다). 명함 그림을 드라이브에 올리려면 'Google Drive API' 도, 본 화면 '이메일 보내기' 를 쓰려면 'Gmail API' 도 같은 방법으로 [사용]. 위 바로가기 주소로 가도 됩니다. 켜졌으면 그 API 쪽에 [사용] 대신 [관리] 가 보이고 'API 및 서비스 → 사용 설정된 API 및 서비스' 목록에 나옵니다.\n"
 "3. 'Google 인증 플랫폼' 시작하기: 앱 이름(예: PolyCardex)·사용자 지원 이메일·연락처 이메일에 본인 Gmail. 대상은 '외부'(개인 Gmail 은 '내부' 를 고를 수 없습니다). 로고·홈페이지·개인정보처리방침·도메인은 비워 둡니다(로고를 올리면 구글 검증 제출이 필요해집니다).\n"
 "4. 테스트 사용자: 'Google 인증 플랫폼 → 대상 → 테스트 사용자 → [+ Add users]' 에 로그인할 본인 Gmail 을 넣습니다(빠뜨리면 로그인 때 '403 오류: access_denied — 앱은 현재 테스트 중' 이 뜹니다). 테스트 상태에서는 7일마다 다시 연결해야 합니다.\n"
 "5. 클라이언트 만들기: 'Google 인증 플랫폼 → 클라이언트 → [클라이언트 만들기]' → 애플리케이션 유형 '데스크톱 앱', 이름(예: PolyCardex), 'AI 기반 에이전트에 이 클라이언트 사용' 은 체크하지 않음 → [만들기] → 나온 클라이언트 ID·보안 비밀을 복사합니다.\n"
 "\n"
 "그다음 이 창에서:\n"
-"6. 클라이언트 ID·보안 비밀을 붙여 넣고 [구글 계정 연결] → 브라우저에서 4번에 넣은 계정을 고르고, 'Google 에서 확인하지 않은 앱' 이 뜨면 [계속] → 주소록(드라이브) 권한에 체크 → [계속]. 위쪽에 '연결됨 — (메일)' 이 보이면 [확인] 으로 닫습니다.\n"
+"6. 클라이언트 ID·보안 비밀을 붙여 넣고, 쓸 기능을 체크합니다(드라이브 올리기·'Gmail 로 파일 보내기'). [구글 계정 연결] → 브라우저에서 4번에 넣은 계정을 고르고, 'Google 에서 확인하지 않은 앱' 이 뜨면 [계속] → 권한 목록(주소록·드라이브·Gmail 보내기)에 모두 체크 → [계속]. 위쪽에 '연결됨 — (메일)' 이 보이면 [확인] 으로 닫습니다.\n"
 "7. 싱크: 명함찾기 ≡ 메뉴 → 동기화 관리 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용]. 처음에는 몇 줄만 골라 시험해 보세요. 첫 싱크 뒤에는 PolyCardex 를 켤 때 구글에서 받는 것을 저절로 적용합니다(구글로 올리는 것은 늘 미리보기 뒤 — 끄려면 위 체크).\n"
+"8. 이메일 보내기(본 화면 책갈피창·사진 목록 우클릭 '이메일 보내기'): 콘솔에서 Gmail API [사용] → 이 창에서 'Gmail 로 파일 보내기' 체크 → [구글 계정 연결] 다시 → 브라우저 권한 목록에서 'Gmail 보내기' 체크. 셋 가운데 하나라도 빠지면 보내지 않습니다.\n"
 "\n"
-"콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글 화면에서 하고, 이 앱은 구글 비밀번호를 보지 않습니다. 7일이 지나 '연결 안 됨' 이 되면 [구글 계정 연결] 만 다시 누르면 됩니다."
+"안 될 때:\n"
+"· '권한이 없습니다'·'Gmail API 가 켜져 있지 않습니다'(구글 reason accessNotConfigured·SERVICE_DISABLED) — 먼저 콘솔에서 그 API 가 [사용] 인지 확인합니다(위 바로가기). 켠 뒤 몇 분 기다렸다가 [구글 계정 연결] 을 다시 누르고 다시 해 보세요.\n"
+"· 범위 모자람(insufficientPermissions) — 연결할 때 브라우저 권한 목록의 체크를 뺀 것입니다. 체크를 켜고 [구글 계정 연결] 을 다시 누르세요(보내기 창의 [권한 받기] 도 같은 일).\n"
+"· '403 오류: access_denied' — 4번 테스트 사용자에 그 Gmail 이 없습니다.\n"
+"· 드라이브 올리기 실패(권한 없음) — Google Drive API [사용]·드라이브 체크·다시 연결을 확인합니다.\n"
+"· 7일이 지나 '연결 안 됨' — [구글 계정 연결] 만 다시 누르면 됩니다.\n"
+"\n"
+"콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글 화면에서 하고, 이 앱은 구글 비밀번호를 보지 않습니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_settings_dialog.py
@@ -11138,6 +11155,10 @@ msgid "명함 그림·인물 사진을 구글 드라이브에 올리고 연락�
 msgstr ""
 
 #: viewer/widgets/bizcard_settings_dialog.py
+msgid "드라이브 폴더:"
+msgstr ""
+
+#: viewer/widgets/bizcard_settings_dialog.py
 msgid "구글에 새로 보낼 때 카톡 친구추가 방지(이름 앞 #)"
 msgstr ""
 
@@ -11169,6 +11190,26 @@ msgstr ""
 msgid "켜면 명함의 글 칸(과 고른 사진)을 구글 People·Drive API 로만 주고받습니다. 적용 전에는 늘 미리보기를 거칩니다."
 msgstr ""
 
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "구글 주소록 — 도움말"
+msgstr ""
+
+#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/help_dialog.py
+msgid "PDF 로 저장"
+msgstr ""
+
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "이 도움말을 PDF 파일로 저장합니다"
+msgstr ""
+
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "PDF 리더로 열기"
+msgstr ""
+
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "이 도움말을 PDF 로 만들어 이 PC 의 기본 PDF 프로그램으로 엽니다"
+msgstr ""
+
 #: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/settings_dialog.py
 msgid "테마:"
 msgstr ""
@@ -11194,10 +11235,6 @@ msgid "일"
 msgstr ""
 
 #: viewer/widgets/bizcard_settings_dialog.py
-msgid "드라이브 폴더:"
-msgstr ""
-
-#: viewer/widgets/bizcard_settings_dialog.py
 msgid "구글 라벨로 올릴 해시태그:"
 msgstr ""
 
@@ -11213,9 +11250,30 @@ msgstr ""
 msgid "연결됨"
 msgstr ""
 
+#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/help_dialog.py
+#, python-brace-format
+msgid ""
+"저장했습니다.\n"
+"{path}"
+msgstr ""
+
 #: viewer/widgets/bizcard_settings_dialog.py
 #, python-brace-format
 msgid "연결됨 — {email}"
+msgstr ""
+
+#: viewer/widgets/bizcard_settings_dialog.py
+#, python-brace-format
+msgid ""
+"PDF 를 열 프로그램을 찾지 못했습니다.\n"
+"{path}"
+msgstr ""
+
+#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/help_dialog.py
+#, python-brace-format
+msgid ""
+"PDF 를 만들지 못했습니다.\n"
+"{e}"
 msgstr ""
 
 #: viewer/widgets/bizcard_todo_panel.py
@@ -12892,29 +12950,11 @@ msgid "이 사용법을 PDF 로 만들어 새 창에 엽니다(책갈피 포함)
 msgstr ""
 
 #: viewer/widgets/help_dialog.py
-msgid "PDF 로 저장"
-msgstr ""
-
-#: viewer/widgets/help_dialog.py
 msgid "이 사용법을 PDF 파일로 저장합니다(책갈피 포함)"
 msgstr ""
 
 #: viewer/widgets/help_dialog.py
 msgid "사용법 PDF"
-msgstr ""
-
-#: viewer/widgets/help_dialog.py
-#, python-brace-format
-msgid ""
-"저장했습니다.\n"
-"{path}"
-msgstr ""
-
-#: viewer/widgets/help_dialog.py
-#, python-brace-format
-msgid ""
-"PDF 를 만들지 못했습니다.\n"
-"{e}"
 msgstr ""
 
 #: viewer/widgets/hyperlink_dialog.py

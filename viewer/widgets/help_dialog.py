@@ -38,14 +38,27 @@ def pdf_name(code: str) -> str:
     return "PolyPinax_help_%s.pdf" % (code or "ko")
 
 
-def usage_pdf(path: str) -> int:
-    """지금 언어의 사용법을 A4 PDF 로 `path` 에 쓰고 `<h3>` 절을 책갈피로 단다. 쪽 수를 돌려준다.
-    Qt 의 HTML 그리기(`QTextDocument.print`)를 써서 사용법 창과 같은 모양 — 새 의존성 없음.
-    실측(261204-27): ko 15쪽·약 210KB, 앱 안(글꼴 읽은 뒤) 0.5~0.6초 → 메인 스레드(응답성 SOT 상한 1초 안)."""
+_URL_RE = re.compile(r"(?<![\w/\"'>])((?:https?://)?console\.cloud\.google\.com(?:/[\w./?=&%-]*[\w/])?)")
+
+
+def linkify(text: str) -> str:
+    """글 → HTML — 이스케이프하고 줄바꿈을 `<br>` 로, 구글 클라우드 콘솔 주소는 눌리는 링크로
+    (구글 싱크 SOT §5.29 '[도움말] 창'·명함 SOT §5.34 '권한', 261205-20)."""
+    import html as _h
+    s = _h.escape(str(text or ""), quote=False)
+
+    def _a(m):
+        u = m.group(1)
+        href = u if u.startswith("http") else "https://" + u
+        return '<a href="%s">%s</a>' % (href, u)
+    return _URL_RE.sub(_a, s).replace("\n", "<br>")
+
+
+def html_pdf(html: str, path: str, title: str = "") -> int:
+    """HTML → A4 PDF(`path`), `<h3>` 절은 책갈피. 쪽 수를 돌려준다 — 사용법·명함 구글 도움말이 함께 쓰는 한 길(261205-20)."""
     from PyQt6.QtCore import QMarginsF
     from PyQt6.QtGui import QTextDocument, QPdfWriter, QPageSize, QPageLayout
     import fitz
-    _code, html = _usage()
     doc = QTextDocument()
     doc.setHtml(html)
     tmp = path + ".part"
@@ -53,7 +66,7 @@ def usage_pdf(path: str) -> int:
     w.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
     w.setPageMargins(QMarginsF(15, 15, 15, 15), QPageLayout.Unit.Millimeter)
     w.setResolution(300)
-    w.setTitle(tr("PolyPinax — 사용법"))
+    w.setTitle(title)
     w.setCreator("PolyPinax")
     doc.print(w)
     del w                                   # 닫혀야 파일이 끝까지 써진다
@@ -79,6 +92,13 @@ def usage_pdf(path: str) -> int:
         except OSError:
             pass
     return n
+
+
+def usage_pdf(path: str) -> int:
+    """지금 언어의 사용법을 A4 PDF 로 `path` 에 쓰고 `<h3>` 절을 책갈피로 단다. 쪽 수를 돌려준다.
+    Qt 의 HTML 그리기(`QTextDocument.print`)를 써서 사용법 창과 같은 모양 — 새 의존성 없음.
+    실측(261204-27): ko 15쪽·약 210KB, 앱 안(글꼴 읽은 뒤) 0.5~0.6초 → 메인 스레드(응답성 SOT 상한 1초 안)."""
+    return html_pdf(_usage()[1], path, tr("PolyPinax — 사용법"))
 
 
 class HelpDialog(QDialog):

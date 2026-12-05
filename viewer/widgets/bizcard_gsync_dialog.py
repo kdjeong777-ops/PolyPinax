@@ -203,6 +203,9 @@ LAST_WHY = {"quota": tr_noop("저장 공간 부족"), "auth": tr_noop("권한 �
             "net": tr_noop("연결 안 됨"), "other": tr_noop("구글이 받지 않음"), "local": tr_noop("이 PC 에서 처리 못 함")}
 
 
+API_OFF_REASONS = ("accessNotConfigured", "SERVICE_DISABLED")   # 구글 reason — 콘솔에서 API 가 꺼짐(mailsend.API_OFF 와 같은 둘)
+
+
 def fail_text(res) -> str:
     """[적용] 뒤 못 한 것 — 까닭별(구글 싱크 SOT §5.29 '못 올렸을 때', 261120-70). 값은 싣지 않는다."""
     msg = tr("{ok}건 적용, {bad}건은 하지 못했습니다(다음 싱크에서 다시 보입니다).").format(ok=res.get("done", 0), bad=res.get("failed", 0))
@@ -213,6 +216,9 @@ def fail_text(res) -> str:
     det = res.get("details") or {}
     if det:                                                   # 구체 꼴(HTTP 코드·구글 reason, 261129-29 — '그 밖' 만으로는 알 수 없었다)
         msg += "\n" + tr("자세히: {list}").format(list=" · ".join("%s %d" % (k, v) for k, v in sorted(det.items())))
+        if any(r in k for k in det for r in API_OFF_REASONS):   # 콘솔에서 API 를 켜지 않음(명함 SOT §5.34 '권한', 261205-20)
+            msg += "\n" + tr("구글 클라우드 콘솔(console.cloud.google.com)의 'API 및 서비스 → 라이브러리' 에서 People API·Google Drive API 가 [사용] 인지 확인하세요 — "
+                             "앱의 체크와 [구글 계정 연결] 만으로는 켜지지 않습니다.")
     if res.get("held"):
         msg += "\n" + tr("같은 사진이 거듭 거절된 {n}명은 보류했습니다 — 다음 싱크 미리보기 아래 '보류' 에 체크 없이 보이고, 확인할 싱크 수에서 뺍니다.").format(n=res["held"])
     if why.get("quota"):                                      # 2단계가 멈춤 — 대기열 그대로, 다음에 열 때 이어서(261120-71)

@@ -22,11 +22,12 @@ ROLE = Qt.ItemDataRole.UserRole + 31          # (명함 id, 메일, 이름)
 _KEEP = []
 
 WHY_TEXT = {
-    "perm": tr_noop("권한이 없습니다 — 명함 환경설정 '구글 주소록' 에서 'Gmail 로 파일 보내기' 를 켜고 [구글 계정 연결] 을 다시 누르세요."),
+    "perm": tr_noop("권한이 없습니다 — 먼저 구글 클라우드 콘솔(console.cloud.google.com/apis/library/gmail.googleapis.com)에서 'Gmail API' 가 [사용] 인지 확인하고, "
+                    "명함 환경설정 '구글 주소록' 에서 'Gmail 로 파일 보내기' 를 켠 뒤 [구글 계정 연결] 을 다시 누르세요([권한 받기] 도 같은 일)."),
     "rate": tr_noop("구글 한도를 넘었습니다 — 잠시 뒤 다시 보내세요."),
     "net": tr_noop("구글에 연결하지 못했습니다 — 인터넷 연결을 확인하세요."),
     "drive": tr_noop("드라이브 권한이 없어 25MB 를 넘는 파일을 보낼 수 없습니다 — 명함 환경설정에서 드라이브를 켜고 다시 연결하세요."),
-    "api_off": tr_noop("구글 콘솔에서 Gmail API 가 켜져 있지 않습니다 — 'API 및 서비스 → 라이브러리' 에서 'Gmail API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."),
+    "api_off": tr_noop("구글 콘솔에서 Gmail API 가 켜져 있지 않습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/gmail.googleapis.com)에서 'Gmail API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."),
     "unknown": tr_noop("보냈는지 확인하지 못했습니다 — Gmail 보낸편지함을 확인한 뒤 필요하면 다시 보내세요."),
     "other": tr_noop("구글이 받지 않았습니다({detail})."),
 }
@@ -157,6 +158,8 @@ class MailDialog(QDialog):
         v.addWidget(self.bar)
         self.lbl_status = QLabel("")
         self.lbl_status.setWordWrap(True)
+        self.lbl_status.setTextFormat(Qt.TextFormat.RichText)      # 콘솔 주소는 눌러 브라우저로(§5.34 '권한', 261205-20)
+        self.lbl_status.setOpenExternalLinks(True)
         sv = QHBoxLayout()
         sv.addWidget(self.lbl_status, 1)
         self.btn_regrant = QPushButton(tr("권한 받기(다시 연결)"))   # '권한 없음' 일 때만(§5.34 '권한', 261205-15 덧)
@@ -329,7 +332,8 @@ class MailDialog(QDialog):
         self.bar.setVisible(False)
         self.result_info = dict(res)
         if res.get("error"):
-            self.lbl_status.setText(_why_text(res["error"], res.get("detail", "")))
+            from viewer.widgets.help_dialog import linkify
+            self.lbl_status.setText(linkify(_why_text(res["error"], res.get("detail", ""))))
             self.btn_regrant.setVisible(res["error"] == "perm")
         else:
             self._sent = True
@@ -371,7 +375,8 @@ class MailDialog(QDialog):
             self.btn_regrant.setVisible(False)
             self.lbl_status.setText(tr("권한을 받았습니다 — [보내기] 를 다시 누르세요."))
         else:
-            self.lbl_status.setText(_why_text("perm"))
+            from viewer.widgets.help_dialog import linkify
+            self.lbl_status.setText(linkify(_why_text("perm")))
         self._update()
 
     def closeEvent(self, ev):

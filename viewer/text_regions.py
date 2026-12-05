@@ -12,7 +12,11 @@ import re
 FIG_OMIT_TEXT = "[그림]"         # 화면 문구가 아니라 본문 줄(표의 `[표 n열 × m행]` 과 같은 결) — 번역하지 않는다
 
 # 261205-35(SOT §3.3.2): 부록 번호(`A-1`·`B.2`·`A3`)도 — 대문자 하나(+ `-`·`.`) 뒤에 숫자가 와야 한다(`Figure A shows` 는 아님)
-_NUM = r"\s*(?:[A-Z]\s*[.\-–]?\s*(?=\d))?[\dIVX]+(?:[.\-–]\d+)*"
+# 261205-38(SOT §3.3.2 '번호 꼴은 한 곳'): 제목 번호 정규식은 이것 하나 — 머리말 캡션·줄잇기 제목(text_extract2)·번역 길(pdf_assets·
+#   export_translation)이 끼워 쓴다. `(?-i:…)` 로 대소문자를 가린다(`re.I` 정규식에서도 `Figures 1` 의 `s` 를 부록 글자로 보지 않게).
+#   로마 숫자는 뒤에 영문자가 붙지 않아야(`TABLE INPUTS`·`Figure It` 는 제목 아님).
+CAP_NUM = r"(?-i:(?:[A-Z]\s*[.\-–]?\s*(?=\d))?(?:\d+|[IVX]+(?![A-Za-z]))(?:[.\-–]\d+)*)"
+_NUM = r"\s*(" + CAP_NUM + ")"
 _PARTICLE = re.compile(r"^(?:에서|에는|에|은|는|을|를|과|와|의|이|가|로|으로|처럼|보다|까지)(?:\s|$|[,.)])")
 _CAP_TABLE = re.compile(r"^\s*[<\[(]?\s*(?:TABLE|Table|표)" + _NUM)
 _CAP_FIG = re.compile(r"^\s*[<\[(]?\s*(?:FIGURE|Figure|FIG\.?|Fig\.?|그림|사진)" + _NUM)
@@ -49,6 +53,18 @@ def _caption(t: str, rx) -> bool:
         return False
     rest = t[m.end():].lstrip(" >])")
     return not _PARTICLE.match(rest)
+
+
+def caption_at(t: str):
+    """줄 첫머리 표·그림 제목 → (`"table"`|`"figure"`, 번호(빈칸 없앰), 번호 뒤 나머지) / 아니면 None.
+
+    텍스트 창과 번역 길(PDF 번역·요약 SOT §5 '캡션 번호 판정')이 함께 쓰는 판정 하나 — 조사 붙은 본문 문장은 None."""
+    t = str(t or "")
+    for kind, rx in (("table", _CAP_TABLE), ("figure", _CAP_FIG)):
+        if _caption(t, rx):
+            m = rx.match(t)
+            return kind, re.sub(r"\s+", "", m.group(1)).replace("–", "-"), t[m.end():]
+    return None
 
 
 def has_caption(rows, kind: str) -> bool:

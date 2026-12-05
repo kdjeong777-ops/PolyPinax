@@ -53,7 +53,10 @@ def _xml_clean(s: str) -> str:
                    if ch in "\t\n\r" or ord(ch) >= 0x20)
 
 
-_CAP_LABEL_RE = re.compile(r"^\s*(?:Tables?|Figures?|Figs?|표|그림)\s*\d+\s*[.:]?\s*", re.I)
+# 261205-38(SOT §5 '캡션 번호 판정'): 번호 꼴은 텍스트 창과 하나(`text_regions.CAP_NUM` — 부록 `A-1`·로마 `IV` 도)
+from viewer.text_regions import CAP_NUM as _CAP_NUM            # noqa: E402
+_CAP_LABEL_RE = re.compile(r"^\s*[<\[(]?\s*(?:Tables?|Figures?|Figs?\.?|표|그림)\s*" + _CAP_NUM
+                           + r"\s*[>\])]?\s*[.:]?\s*", re.I)
 
 
 def _compose_caption(num, kind, caption_ko, caption_en=""):
@@ -73,7 +76,7 @@ def _strip_grid_caption(rows, num):
         return rows
     first = " ".join(c for c in rows[0] if c).strip()
     nonempty = [c for c in rows[0] if (c or "").strip()]
-    if len(nonempty) <= 2 and re.search(r"(?:Tables?|표|Figures?|그림)\s*\d+", first, re.I):
+    if len(nonempty) <= 2 and re.search(r"(?:Tables?|표|Figures?|그림)\s*" + _CAP_NUM, first, re.I):
         return rows[1:]
     return rows
 
@@ -94,13 +97,16 @@ def _strip_md(s: str) -> str:
 def _anchor_index(paras, num, kind):
     """본문 단락 중 그림/표 N 을 처음 언급하는 단락 인덱스(없으면 None).
 
-    kind='fig' → 'Figure/Fig/그림 N', 'tab' → 'Table/표 N'(뒤에 숫자 경계)."""
-    if not num:
+    kind='fig' → 'Figure/Fig/그림 N', 'tab' → 'Table/표 N'(뒤에 숫자 경계).
+    261205-38: 번호는 글자(`"3"`·`"A-1"`) — 부록 `A-1` 은 `A 1`·`A.1`·`A–1` 로 써도 같은 번호, `A-12`·`A-1.2` 는 아님."""
+    if not num and num != 0:
         return None
-    if kind == "fig":
-        rx = re.compile(r"(?:Figures?|Figs?\.?|그림)\s*0*%d(?!\d)" % num, re.I)
-    else:
-        rx = re.compile(r"(?:Tables?|표)\s*0*%d(?!\d)" % num, re.I)
+    parts = re.findall(r"\d+|[A-Za-z]+", str(num))
+    if not parts:
+        return None
+    body = r"\s*[.\-–]?\s*".join(("0*" + p) if p.isdigit() else "(?-i:%s)" % p for p in parts)
+    label = r"(?:Figures?|Figs?\.?|그림)" if kind == "fig" else r"(?:Tables?|표)"
+    rx = re.compile(label + r"\s*" + body + r"(?![\d]|[.\-–]\d)", re.I)
     for i, p in enumerate(paras):
         if rx.search(p):
             return i

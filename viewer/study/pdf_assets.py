@@ -21,11 +21,10 @@ from __future__ import annotations
 import os
 import re
 
-# 캡션만 매칭(본문 내 'Table 1 shows…' 참조 제외): 번호 뒤 마침표/콜론 또는 대문자 제목.
-# 제목 대문자([A-Z])는 대소문자 구분(re.I 미사용)해야 소문자 동사 시작 참조를 배제한다.
-_FIG_RE = re.compile(r"^\s*[Ff]ig(?:ure)?\.?\s*\d+\s*(?:[.:]|\s+[A-Z])")
-_TAB_RE = re.compile(r"^\s*[Tt]able\s*\d+\s*(?:[.:]|\s+[A-Z])")
-_NUM_RE = re.compile(r"(?:Table|Figure|Fig)\.?\s*(\d+)", re.I)
+# 261205-38(SOT §5 '캡션 번호 판정'): 캡션 첫머리(라벨 + 번호)는 텍스트 창 판정 하나(`text_regions.caption_at`) —
+#   부록 번호(`Figure A-1`·`TABLE A-5`)·로마 숫자·대문자 라벨도. 여기 덧조건은 하나: 번호 뒤 마침표/콜론 또는 빈칸 + 대문자 제목
+#   (본문 'Table 1 shows…' 참조 제외 — 제목 대문자는 대소문자를 가려야 소문자 동사 시작 참조를 뺀다).
+_TITLE_AFTER = re.compile(r"\s*[.:]|\s+[A-Z]")
 _ZOOM = 2.0          # 영역 렌더 배율
 _HDR = 36            # 머리말/꼬리말 여백(px) — 영역 상/하한에서 제외
 
@@ -33,10 +32,26 @@ _HDR = 36            # 머리말/꼬리말 여백(px) — 영역 상/하한에�
 _CONT_RE = re.compile(r"\bcont(?:\.|inued)?\b|\(continued\)|계속", re.I)
 
 
+def _cap_head(line: str):
+    """캡션 줄 첫머리 → (`"tab"`|`"fig"`, 번호 글자 `"3"`·`"A-1"`) / 캡션이 아니면 None."""
+    from viewer import text_regions as _tr
+    c = _tr.caption_at(line)
+    if not c or not _TITLE_AFTER.match(c[2]):
+        return None
+    return ("tab" if c[0] == "table" else "fig"), c[1]
+
+
 def _cap_num(caption: str):
-    """캡션에서 실제 번호 파싱('Table 3.' → 3). 없으면 None."""
-    m = _NUM_RE.search(caption or "")
-    return int(m.group(1)) if m else None
+    """캡션에서 번호 글자('Table 3.' → "3", 'TABLE A-5 …' → "A-5"). 없으면 None."""
+    h = _cap_head((caption or "").strip())
+    return h[1] if h else None
+
+
+def _num_key(num):
+    """번호 차례 — 숫자 번호 먼저(3 < 10), 부록·로마 번호는 뒤에 글자·숫자 차례로(A-1 < A-2 < B.1)."""
+    parts = re.findall(r"\d+|[A-Za-z]+", str(num or ""))
+    return (not parts or not parts[0].isdigit(),
+            tuple((p.isdigit(), int(p) if p.isdigit() else 0, "" if p.isdigit() else p) for p in parts))
 
 
 def _is_cont(caption: str) -> bool:
@@ -51,15 +66,12 @@ def _caption_blocks(page):
         if len(b) < 5 or not isinstance(b[4], str) or not b[4].strip():
             continue
         first = (b[4].strip().splitlines() or [""])[0]
-        kind = None
-        if _TAB_RE.match(first):
-            kind = "tab"
-        elif _FIG_RE.match(first):
-            kind = "fig"
-        if not kind:
+        head = _cap_head(first)
+        if not head:
             continue
+        kind, num = head
         cap = " ".join(b[4].split()).strip()
-        out.append({"kind": kind, "num": _cap_num(first),
+        out.append({"kind": kind, "num": num,
                     "bbox": (b[0], b[1], b[2], b[3]), "text": cap})
     out.sort(key=lambda c: c["bbox"][1])
     return out
@@ -363,7 +375,7 @@ def _fill_missing(doc, out_dir, figures, tables, max_round=2):
     for _round in range(max_round):
         have = {("tab", t["num"]) for t in tables if t["num"]} | \
                {("fig", f["num"]) for f in figures if f["num"]}
-        missing = sorted(decl - have)
+        missing = sorted(decl - have, key=lambda kn: (kn[0], _num_key(kn[1])))
         if not missing:
             break
         recovered = 0
@@ -387,7 +399,7 @@ def _fill_missing(doc, out_dir, figures, tables, max_round=2):
             break
     have = {("tab", t["num"]) for t in tables if t["num"]} | \
            {("fig", f["num"]) for f in figures if f["num"]}
-    report["missing"] = [f"{k}{n}" for k, n in sorted(decl - have)]
+    report["missing"] = [f"{k}{n}" for k, n in sorted(decl - have, key=lambda kn: (kn[0], _num_key(kn[1])))]
     return figures, tables, report
 
 
@@ -441,8 +453,8 @@ def extract_assets(path, out_dir, max_items: int = 80):
     _review_assets(doc, figures + tables)
 
     # 번호 순 정렬(보기 좋게)
-    figures.sort(key=lambda a: (a["num"] is None, a["num"] or 0))
-    tables.sort(key=lambda a: (a["num"] is None, a["num"] or 0))
+    figures.sort(key=lambda a: (a["num"] is None, _num_key(a["num"])))
+    tables.sort(key=lambda a: (a["num"] is None, _num_key(a["num"])))
     doc.close()
     return figures, tables
 
@@ -564,7 +576,7 @@ def extract_assets_report(path, out_dir, max_items: int = 80):
         "declared": len(decl),
         "figures": len(figures),
         "tables": len(tables),
-        "missing": [f"{k}{n}" for k, n in sorted(decl - have)],
+        "missing": [f"{k}{n}" for k, n in sorted(decl - have, key=lambda kn: (kn[0], _num_key(kn[1])))],
         "issues": issues,
     }
     return figures, tables, report

@@ -26,6 +26,8 @@ TITLE_MIN_GAP_PT = 2.0      # 그리고 중앙값보다 이만큼(pt)은 커야 
 #   사람이 읽으라고 넣은 글자일 수 없다. 실측 잡음 1.4~3.4 / 진짜 글 5.3~27.9.
 # 260908-8: 판정 본문은 `viewer/text_noise.py` 가 소유한다(텍스트 창·OCR·단어장 공용).
 from viewer import text_noise as _noise          # noqa: E402
+# 261205-38(SOT §3.3.2 '번호 꼴은 한 곳'): 표·그림 제목 번호(부록 `A-1`·로마 `IV`)는 text_regions 의 정규식 하나를 끼워 쓴다
+from viewer.text_regions import CAP_NUM as _CAP_NUM   # noqa: E402
 NOISE_MIN_H_PT = _noise.MIN_H_PT
 # 260908-7(SOT §3.6): 같은 줄에 있는 조각을 하나로 잇는 기준.
 ROW_OVERLAP = 0.55      # 세로로 이만큼 겹치면 '같은 줄'
@@ -118,7 +120,7 @@ EDGE_REP_MIN = 2
 EDGE_REP_Y = 0.01
 EDGE_GAP_REP = 0.8
 # 261202-4(SOT §3.5.2): 그림·표 설명 줄 — 머리말·꼬리말 후보에서 뺀다
-_CAPTION_RE = re.compile(r"\s*(?:그림|표|사진|도표|Fig(?:ure)?\.?|Table|Photo)\s*[\dIVX]", re.I)
+_CAPTION_RE = re.compile(r"\s*(?:그림|표|사진|도표|Fig(?:ure)?\.?|Table|Photo)\s*" + _CAP_NUM, re.I)
 # 260913-4(SOT §3.5.2, 사용자 보고 "AASHTO 하단이 반복되는데 꼬리말로 인식 못한다"):
 #   종전에는 **같은 자리의 글자끼리** 견줬다(0.60). OCR 이 쪽마다 한 글자만 더 읽어도
 #   그 뒤가 전부 밀려 같은 꼬리말이 0.10~0.36 이 됐다. 순서 유사도로는 0.73~0.95.
@@ -2665,7 +2667,7 @@ JOIN_SIZE_TOL = 0.20     # 글자 크기가 이만큼 안에서 같아야 한다
 #   분철이 아니라 합성어다 — `-` 를 남긴다(`oval-shaped`). `satisfied`·`itself`·`otherwise` 는 모두 이 값보다 높다.
 HYPHEN_PART_ZIPF = 2.0   # 그때 앞뒤 조각이 각각 이만큼 흔한 낱말이어야 한다(`volumetric` 2.6 — 3.0 이면 `volumetriconly` 로 붙었다)
 HYPHEN_KEEP_ZIPF = 2.0  # 표본 조사: `twentysix` 1.19·`wellknown` 1.57 / 분철 `unconsciousness` 2.69 — 1.0 이면 앞의 둘이 붙었다
-_CAPTION_REF = re.compile(r"^\s*[\[<(]?\s*(?:표|그림|사진|도표|부표)\s*[\]>)]?\s*[-.]?\s*[\d.\-]+\s*[\]>)]?"
+_CAPTION_REF = re.compile(r"^\s*[\[<(]?\s*(?:표|그림|사진|도표|부표)\s*[\]>)]?\s*[-.]?\s*" + _CAP_NUM + r"\.?\s*[\]>)]?"
                           r"(?:은|는|이|가|을|를|에|에서|에는|과|와|의|로|으로|처럼|및|부터|까지)(?:\s|,|$)")
 # 끝까지 찬 한글 줄 뒤의 `다.` — 목록 셋째 표시가 아니라 문장 끝 `…있` + `다.` (`가.`·`나.` 는 목록 그대로, test_text_join)
 _KO_LIST_HEAD = re.compile(r"^\s*다[.,]")
@@ -3392,7 +3394,7 @@ def _is_caption(t) -> bool:
         import re
         _CAPTION_HEAD = re.compile(
             r'^\s*[\[<(]?\s*(?:표|그림|사진|도표|부표|Table|Figure|Fig|Photo)'
-            r'\s*[\]>)]?\s*[-.]?\s*\d', re.IGNORECASE)
+            r'\s*[\]>)]?\s*[-.]?\s*' + _CAP_NUM, re.IGNORECASE)     # 261205-38: 부록 번호(Figure A-1)도
     if not _CAPTION_HEAD.match(t or ''):
         return False
     # 261101-1: 번호 바로 뒤에 조사가 붙으면(`<표 1.3>은`·`그림 2에서`) 표를 **가리키는 본문 문장**이다 —

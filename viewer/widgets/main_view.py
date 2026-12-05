@@ -1940,6 +1940,110 @@ class _SignBand(QFrame):
         self.hide()
 
 
+class _SpacePanFilter(QObject):
+    """261205-7(입력 SOT §4.1 '스페이스바' 어디서, 사용자 결정 '마우스가 본문 위면'): 앱 이벤트 거르개 하나.
+
+    초점이 본문 밖(책갈피창·썸네일·도구 줄)이어도 **마우스가 본문 위**면 스페이스바가 그 본문의 손바닥 —
+    글을 쓰는 칸에 초점이 있으면 빈칸 글자 그대로. 본문에 초점이 있고 마우스가 다른 본문 위가 아니면
+    종전 길(`_PdfGraphicsView.keyPressEvent`)이 맡는다. 2단이면 마우스 아래 창."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._view = None                       # 이 거르개가 손바닥을 켠 본문(_PdfGraphicsView)
+
+    @staticmethod
+    def _typing(w) -> bool:
+        from PyQt6.QtWidgets import (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox, QComboBox,
+                                     QKeySequenceEdit)
+        if isinstance(w, (QLineEdit, QAbstractSpinBox, QKeySequenceEdit)):
+            return True
+        if isinstance(w, (QTextEdit, QPlainTextEdit)):
+            return not w.isReadOnly()
+        if isinstance(w, QComboBox):
+            return w.isEditable()
+        return False
+
+    @staticmethod
+    def _view_under_mouse():
+        """활성 창 안에서 마우스가 그 뷰포트 위에 있는 본문 — 다른 창(대화상자·메뉴)이 활성이면 없음.
+        `widgetAt` 은 화면 밖 좌표(오프스크린·여러 모니터 가장자리)에서 None 이라 창 안 기하로 본다."""
+        from PyQt6.QtGui import QCursor
+        from PyQt6.QtWidgets import QApplication
+        win = QApplication.activeWindow()
+        if win is None:
+            return None
+        gp = QCursor.pos()
+        for v in win.findChildren(_PdfGraphicsView):
+            vp = v.viewport()
+            if v._owner is not None and vp.isVisible() and vp.rect().contains(vp.mapFromGlobal(gp)):
+                return v
+        return None
+
+    def end(self):
+        v, self._view = self._view, None
+        if v is not None:
+            try:
+                v._space_end()
+            except RuntimeError:                # 본문이 이미 지워졌다
+                pass
+
+    def eventFilter(self, obj, ev):
+        t = ev.type()
+        if t in (QEvent.Type.ApplicationDeactivate, QEvent.Type.ApplicationStateChange):
+            if self._view is not None:
+                self.end()                      # 누른 채 다른 앱으로 — 뗌이 오지 않는다
+            return False
+        if t not in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease) or ev.key() != Qt.Key.Key_Space:
+            return False
+        from PyQt6.QtWidgets import QApplication
+        fw = QApplication.focusWidget()
+        if obj is not (fw if fw is not None else QApplication.activeWindow()):
+            return False                        # 부모로 올라가는 같은 이벤트·QWindow 는 한 번만
+        if t == QEvent.Type.KeyRelease:
+            if self._view is None:
+                return False
+            if ev.isAutoRepeat():
+                return True
+            v = self._view
+            dragged = bool(getattr(v, "_space_dragged", False))
+            self.end()
+            if not dragged:                     # 끌지 않고 뗌 — 종전 빈칸 키(마우스 아래 본문)
+                v._key_scroll(Qt.Key.Key_Space, bool(ev.modifiers() & Qt.KeyboardModifier.ShiftModifier))
+            return True
+        if self._view is not None:
+            return True                         # 누르는 중 자동 반복(또는 겹친 누름)은 먹는다
+        mods = ev.modifiers() & ~Qt.KeyboardModifier.ShiftModifier & ~Qt.KeyboardModifier.KeypadModifier
+        if mods != Qt.KeyboardModifier.NoModifier or ev.isAutoRepeat():
+            return False
+        if fw is not None and self._typing(fw):
+            return False                        # 글을 쓰는 칸 — 빈칸 글자 그대로
+        v = self._view_under_mouse()
+        if v is None or v is fw or getattr(v, "_space_held", False):
+            return False                        # 마우스가 본문 밖이거나 초점 본문 그대로 — 종전 길
+        if isinstance(fw, _PdfGraphicsView) and fw._space_held:
+            return False
+        self._view = v
+        v._space_held = True
+        v._space_dragged = False
+        v._owner._space_pan_set(True)
+        return True
+
+
+_SPACE_FILTER = None
+
+
+def install_space_pan_filter():
+    """앱에 한 번만 건다(MainView 가 만들어질 때)."""
+    global _SPACE_FILTER
+    from PyQt6.QtWidgets import QApplication
+    app = QApplication.instance()
+    if app is None or _SPACE_FILTER is not None:
+        return _SPACE_FILTER
+    _SPACE_FILTER = _SpacePanFilter(app)
+    app.installEventFilter(_SPACE_FILTER)
+    return _SPACE_FILTER
+
+
 class MainView(QWidget):
     """1:1 직접 렌더링 메인 뷰어 (v1.4.2)."""
     pageChanged = pyqtSignal(int)
@@ -2295,6 +2399,7 @@ class MainView(QWidget):
         # 260611-1: 그리기 입력은 뷰포트 eventFilter 로 가로채 오버레이 핸들러에 전달
         #   (QGraphicsView 뷰포트 위 자식 위젯 직접 캡처가 불안정 → 발표 모드와 동일 패턴)
         self.view.viewport().installEventFilter(self)
+        self.space_pan_filter = install_space_pan_filter()   # 261205-7: 마우스가 본문 위면 초점이 밖이어도 스페이스바 손바닥
 
         # v1.6.8 F1: 뷰 우측에 '문서 전체 진행률' 세로 스크롤바
         self.doc_scroll = QScrollBar(Qt.Orientation.Vertical)
@@ -4502,8 +4607,15 @@ class MainView(QWidget):
             self._pan_last = None
             vp.setCursor(Qt.CursorShape.OpenHandCursor)
         else:
-            self._pan_last = None
+            # 261205-7(입력 SOT §4.1 '끌기는 누른 동안만', 사용자 결정 '떼는 즉시 끌기 멈춤'): 끄는 도중 떼면 그 자리에서 끝 —
+            #   마우스를 뗄 때까지 남은 이동·뗌은 먹는다(종전에는 남은 끌기가 글 고르기로 바뀌었다)
+            if getattr(self, "_pan_last", None) is not None and self._draw_kind != "pan":
+                self._space_swallow = True
+            if self._draw_kind != "pan":         # 손바닥 단추를 켜 두었으면 끌기는 단추대로 이어진다
+                self._pan_last = None
             vp.setCursor(getattr(self, "_space_cursor", Qt.CursorShape.IBeamCursor))
+        self._space_on = bool(on)
+        self._update_draw_buttons()                  # 261205-7: 손바닥 단추가 누르는 동안 켜진 모양
         hl = getattr(self, "_hl_overlay", None)
         if hl is not None and not getattr(self, "_pan_on", False):
             hl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, bool(on))
@@ -4869,7 +4981,8 @@ class MainView(QWidget):
             sb.setIcon(_tix("select_box", dark=(_th.is_dark() and not on), size=_LPX, dpr=2.0))
         pb = getattr(self, "_draw_pan_btn", None)
         if pb is not None:
-            on = self._draw_kind == "pan"
+            # 261205-7(입력 SOT §4.1 '스페이스바' 단추): 스페이스바를 누르는 동안에도 켜진 모양 — 떼면 `_draw_kind` 대로
+            on = self._draw_kind == "pan" or bool(getattr(self, "_space_on", False))
             _mode(pb, on)
             from viewer.widgets.icons import themed_icon as _ti
             from viewer import theme as _theme       # 켜지면(살구색 바탕) 테마와 상관없이 어두운 그림 — 도형 단추와 같은 규칙
@@ -7524,6 +7637,17 @@ class MainView(QWidget):
                     and obj is self.view.viewport()
                     and ev.type() == QEvent.Type.MouseButtonPress):
                 self._cont_press_page(ev.position().toPoint())
+            # 261205-7(입력 SOT §4.1): 끄는 도중 스페이스바를 뗐다 — 마우스를 뗄 때까지 남은 마우스 일은 먹는다
+            if obj is self.view.viewport() and getattr(self, "_space_swallow", False):
+                t = ev.type()
+                if t in (QEvent.Type.MouseMove, QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease,
+                         QEvent.Type.MouseButtonDblClick):
+                    if t == QEvent.Type.MouseButtonRelease and ev.button() == Qt.MouseButton.LeftButton:
+                        self._space_swallow = False
+                    elif t == QEvent.Type.MouseMove and not (ev.buttons() & Qt.MouseButton.LeftButton):
+                        self._space_swallow = False          # 뗌을 놓쳤다(창 밖에서 뗌) — 보통으로
+                        return super().eventFilter(obj, ev)
+                    return True
             # 261204-9(입력 SOT §4.1 '스페이스바'): 빈칸 키를 누르고 있으면 마우스는 손바닥 끌기만
             if obj is self.view.viewport() and getattr(self.view, "_space_held", False):
                 t = ev.type()

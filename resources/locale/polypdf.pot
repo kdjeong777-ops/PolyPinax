@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-05 12:02+0900\n"
+"POT-Creation-Date: 2026-12-05 12:29+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -120,6 +120,18 @@ msgstr ""
 
 #: viewer/about.py
 msgid "헬싱키 대학교 언어기술연구팀 — CTranslate2 int8 로 바꿔 설치 폴더 mt 에(출처 NOTICE-OPUS-MT.txt)"
+msgstr ""
+
+#: viewer/about.py
+msgid "Microsoft — 수식 OCR 자식 프로세스(--math-server)에서만 싣는다"
+msgstr ""
+
+#: viewer/about.py
+msgid "Pix2Text MFD·MFR 수식 모델"
+msgstr ""
+
+#: viewer/about.py
+msgid "BreezeDeus — 고치지 않은 사본을 설치 폴더 mathocr 에(출처 NOTICE-PIX2TEXT.txt)"
 msgstr ""
 
 #: viewer/about.py

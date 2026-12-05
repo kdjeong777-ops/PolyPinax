@@ -69,6 +69,11 @@ OSS = (
     ("SentencePiece 0.2.3", "Apache 2.0", "Google", ("sentencepiece",)),
     (tr_noop("OPUS-MT tc-big 번역 모델 (영어↔한국어)"), "CC-BY 4.0",
      tr_noop("헬싱키 대학교 언어기술연구팀 — CTranslate2 int8 로 바꿔 설치 폴더 mt 에(출처 NOTICE-OPUS-MT.txt)"), ()),
+    # 261205-17(릴리스 SOT §14.2, 단어학습 SOT §14.26): 수식 OCR — 엔진은 앱에(자식 --math-server 만 싣는다, 위 1.28.2 와 다른 판),
+    #   모델은 설치 폴더 mathocr(출처 NOTICE-PIX2TEXT.txt, MIT 원문). 261202-3 에 넣고 고지가 빠져 test_about_notice B 가 실패했다
+    ("ONNX Runtime 1.32.0", "MIT", tr_noop("Microsoft — 수식 OCR 자식 프로세스(--math-server)에서만 싣는다"), ("onnxruntime",)),
+    (tr_noop("Pix2Text MFD·MFR 수식 모델"), "MIT",
+     tr_noop("BreezeDeus — 고치지 않은 사본을 설치 폴더 mathocr 에(출처 NOTICE-PIX2TEXT.txt)"), ()),
     # 261104-2(사진 보기 SOT 4.9): HEIC 읽기 — 동적 링크 DLL(libheif·libde265 LGPL v3, MinGW libstdc++ GCC 런타임 예외)
     ("pi-heif · libheif · libde265", "BSD-3-Clause / LGPL v3", "Pillow-Heif contributors · struktur AG", ("pi-heif",)),
     # 261017(가상 프린터 SOT §4.2): 가상 프린터 — 포트 모니터(원본을 고쳐 우리 이름으로 빌드)·PS→PDF 변환기

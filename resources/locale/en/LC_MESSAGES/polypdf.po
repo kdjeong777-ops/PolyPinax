@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-05 12:02+0900\n"
+"POT-Creation-Date: 2026-12-05 12:29+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -121,6 +121,18 @@ msgstr "OPUS-MT tc-big translation models (English↔Korean)"
 #: viewer/about.py
 msgid "헬싱키 대학교 언어기술연구팀 — CTranslate2 int8 로 바꿔 설치 폴더 mt 에(출처 NOTICE-OPUS-MT.txt)"
 msgstr "University of Helsinki, Language Technology Research Group — converted to CTranslate2 int8, in the install folder mt (attribution NOTICE-OPUS-MT.txt)"
+
+#: viewer/about.py
+msgid "Microsoft — 수식 OCR 자식 프로세스(--math-server)에서만 싣는다"
+msgstr "Microsoft — loaded only in the math OCR child process (--math-server)"
+
+#: viewer/about.py
+msgid "Pix2Text MFD·MFR 수식 모델"
+msgstr "Pix2Text MFD·MFR math formula models"
+
+#: viewer/about.py
+msgid "BreezeDeus — 고치지 않은 사본을 설치 폴더 mathocr 에(출처 NOTICE-PIX2TEXT.txt)"
+msgstr "BreezeDeus — unmodified copies in the install folder mathocr (attribution NOTICE-PIX2TEXT.txt)"
 
 #: viewer/about.py
 msgid "Lorenzo Monti — 고쳐 빌드한 포트 모니터(printer/monitor_src)"

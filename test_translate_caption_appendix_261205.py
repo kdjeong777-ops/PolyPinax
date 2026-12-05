@@ -10,7 +10,7 @@ A pdf_assets.extract_assets_report(실제 추출): 그림 '1'·'A-1', 표 'A-5'�
   참조 문장은 자산 아님, regions_by_page 가 부록 캡션 자리를 본문에서 뺌
 B export_translation.build_docx(실제 Word 만들기): '그림 A-1.'·'표 A-5.' 캡션이 본문에서 처음 언급한 단락 바로 뒤에 한 번만
   ('기타 그림·표' 아님, 'A-12' 언급에 붙지 않음), 영문 캡션만 있으면 라벨을 떼고 한 번만
-C 공용 판정: text_regions.caption_at · text_extract2._is_caption·_CAPTION_RE · offline_mt.caption_head 가 부록 번호를 제목으로,
+C 공용 판정: text_regions.caption_at · text_extract2._is_caption · offline_mt.caption_head 가 부록 번호를 제목으로,
   'Figure A shows'·'그림 A-1에서'·'Table Inputs' 는 아님
 """
 import os
@@ -164,8 +164,9 @@ def part_c():
     check("C _is_caption('TABLE A-5 …') 제목", te._is_caption("TABLE A-5  Factors and levels"))
     check("C _is_caption('그림 A-1에서 …') 본문 문장", not te._is_caption("그림 A-1에서 보듯 시편은"))
     check("C _is_caption('Figures 1 and 2 …') 제목 아님(부록 글자는 대문자)", not te._is_caption("Figures 1 and 2 show"))
-    check("C _CAPTION_RE 'TABLE A-5 …' 는 캡션(머리말·꼬리말에서 뺌)", bool(te._CAPTION_RE.match("TABLE A-5  Factors")))
-    check("C _CAPTION_RE 'Table Inputs …' 는 캡션 아님", not te._CAPTION_RE.match("Table Inputs and outputs"))
+    # 261205-41: 머리말·꼬리말 캡션 판정도 `_is_caption`(caption_at) 하나 — 사본 `_CAPTION_RE` 는 없앴다
+    check("C 'TABLE A-5 …' 는 캡션(머리말·꼬리말에서 뺌)", te._is_caption("TABLE A-5  Factors"))
+    check("C 'Table Inputs …' 는 캡션 아님", not te._is_caption("Table Inputs and outputs"))
     check("C offline_mt.caption_head('TABLE A-5 …') = 표·A-5",
           (om.caption_head("TABLE A-5 Factors and levels", "en-ko") or ())[:2] == ("표", "A-5"))
     check("C offline_mt.caption_head('Figure A-1. …') = 그림·A-1",

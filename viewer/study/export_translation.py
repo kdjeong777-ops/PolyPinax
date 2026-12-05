@@ -54,18 +54,33 @@ def _xml_clean(s: str) -> str:
 
 
 # 261205-38(SOT §5 '캡션 번호 판정'): 번호 꼴은 텍스트 창과 하나(`text_regions.CAP_NUM` — 부록 `A-1`·로마 `IV` 도)
-from viewer.text_regions import CAP_NUM as _CAP_NUM            # noqa: E402
-_CAP_LABEL_RE = re.compile(r"^\s*[<\[(]?\s*(?:Tables?|Figures?|Figs?\.?|표|그림)\s*" + _CAP_NUM
+# 261205-41(텍스트 창 SOT §3.3.2 '라벨·조사도 한 곳', 점검 261205-39 M6): 라벨 목록도 텍스트 창 상수 — 여기는 복수형(`Figures`·`Tables`)만 덧붙인다
+from viewer.text_regions import CAP_NUM as _CAP_NUM, CAP_LABEL_FIG, CAP_LABEL_TABLE   # noqa: E402
+_LBL_FIG = r"(?:" + CAP_LABEL_FIG + r")s?\.?"
+_LBL_TAB = r"(?:" + CAP_LABEL_TABLE + r")s?\.?"
+_CAP_LABEL_RE = re.compile(r"^\s*[<\[(]?\s*(?:" + _LBL_TAB + "|" + _LBL_FIG + r")\s*" + _CAP_NUM
                            + r"\s*[>\])]?\s*[.:]?\s*", re.I)
+_HEAD_LABEL = re.compile(r"^\s*[<\[(]?\s*(사진|photo|도표|chart)", re.I)
+
+
+def _head_label(kind, *caps):
+    """캡션 머리 라벨 — 원문 라벨을 따른다(Photo·사진 → 사진, Chart·도표 → 도표, 그 밖 그림 → 그림, 표 → 표)."""
+    if kind == "tab":
+        return "표"
+    for c in caps:
+        m = _HEAD_LABEL.match(c or "")
+        if m:
+            return "사진" if m.group(1).lower() in ("사진", "photo") else "도표"
+    return "그림"
 
 
 def _compose_caption(num, kind, caption_ko, caption_en=""):
-    """캡션 한글 단일화 — 영문 라벨/중복 제거 후 `표 N. 제목` / `그림 N. 제목`."""
+    """캡션 한글 단일화 — 영문 라벨/중복 제거 후 `표 N. 제목` / `그림 N. 제목`(`사진 N.`·`도표 N.`)."""
     title = (caption_ko or "").strip()
-    title = _CAP_LABEL_RE.sub("", title).strip()         # 'Table 1.'·'표 1.' 라벨 제거
+    title = _CAP_LABEL_RE.sub("", title).strip()         # 'Table 1.'·'표 1.'·'사진 3.' 라벨 제거
     if not title and caption_en:
         title = _CAP_LABEL_RE.sub("", caption_en.strip()).strip()
-    label = "표" if kind == "tab" else "그림"
+    label = _head_label(kind, caption_en, caption_ko)
     head = f"{label} {num}." if num else label
     return (head + " " + title).strip() if title else head
 
@@ -76,7 +91,7 @@ def _strip_grid_caption(rows, num):
         return rows
     first = " ".join(c for c in rows[0] if c).strip()
     nonempty = [c for c in rows[0] if (c or "").strip()]
-    if len(nonempty) <= 2 and re.search(r"(?:Tables?|표|Figures?|그림)\s*" + _CAP_NUM, first, re.I):
+    if len(nonempty) <= 2 and re.search(r"(?:" + _LBL_TAB + "|" + _LBL_FIG + r")\s*" + _CAP_NUM, first, re.I):
         return rows[1:]
     return rows
 
@@ -105,7 +120,7 @@ def _anchor_index(paras, num, kind):
     if not parts:
         return None
     body = r"\s*[.\-–]?\s*".join(("0*" + p) if p.isdigit() else "(?-i:%s)" % p for p in parts)
-    label = r"(?:Figures?|Figs?\.?|그림)" if kind == "fig" else r"(?:Tables?|표)"
+    label = r"(?<![가-힣A-Za-z])" + (_LBL_FIG if kind == "fig" else _LBL_TAB)   # `도표 3` 의 `표 3` 은 표 3 이 아니다
     rx = re.compile(label + r"\s*" + body + r"(?![\d]|[.\-–]\d)", re.I)
     for i, p in enumerate(paras):
         if rx.search(p):

@@ -437,7 +437,9 @@ def fill_decimal_gaps(rows: list[dict]) -> int:
 
 
 # ── 260904-8: 목차 쪽 순서 ──────────────────────────────────────────────
-_LIST_START = re.compile(r"^[\[<(【]?\s*(?P<kind>표|그림|사진|도표|table|figure|fig)\.?\s*[A-Z]?[\.\-]?\s*\d", re.I)
+# 261205-41(책갈피창·저장 SOT, 텍스트 창 SOT §3.3.2): 번호(부록 `A-1`·로마 `IV`)는 텍스트 창 제목 번호 하나 — 라벨은 목록 종류(kind)를 가르는 값이라 여기 둔다
+from viewer.text_regions import CAP_NUM as _CAP_NUM   # noqa: E402
+_LIST_START = re.compile(r"^[\[<(【]?\s*(?P<kind>표|그림|사진|도표|table|figure|fig)\.?\s*" + _CAP_NUM, re.I)
 _LIST_HEAD = re.compile(r"^(?P<kind>표|그림|사진|도표)\s*(차례|목차|목록)")
 
 

@@ -26,8 +26,8 @@ TITLE_MIN_GAP_PT = 2.0      # 그리고 중앙값보다 이만큼(pt)은 커야 
 #   사람이 읽으라고 넣은 글자일 수 없다. 실측 잡음 1.4~3.4 / 진짜 글 5.3~27.9.
 # 260908-8: 판정 본문은 `viewer/text_noise.py` 가 소유한다(텍스트 창·OCR·단어장 공용).
 from viewer import text_noise as _noise          # noqa: E402
-# 261205-38(SOT §3.3.2 '번호 꼴은 한 곳'): 표·그림 제목 번호(부록 `A-1`·로마 `IV`)는 text_regions 의 정규식 하나를 끼워 쓴다
-from viewer.text_regions import CAP_NUM as _CAP_NUM   # noqa: E402
+# 261205-38·-41(SOT §3.3.2 '번호 꼴은 한 곳'·'라벨·조사도 한 곳'): 표·그림 제목 판정은 text_regions.caption_at 하나
+from viewer.text_regions import caption_at as _caption_at   # noqa: E402
 NOISE_MIN_H_PT = _noise.MIN_H_PT
 # 260908-7(SOT §3.6): 같은 줄에 있는 조각을 하나로 잇는 기준.
 ROW_OVERLAP = 0.55      # 세로로 이만큼 겹치면 '같은 줄'
@@ -119,8 +119,7 @@ EDGE_GAP_NUM = 1.0      # 쪽 번호를 단 줄은 본문과 줄 높이 이만�
 EDGE_REP_MIN = 2
 EDGE_REP_Y = 0.01
 EDGE_GAP_REP = 0.8
-# 261202-4(SOT §3.5.2): 그림·표 설명 줄 — 머리말·꼬리말 후보에서 뺀다
-_CAPTION_RE = re.compile(r"\s*(?:그림|표|사진|도표|Fig(?:ure)?\.?|Table|Photo)\s*" + _CAP_NUM, re.I)
+# 261202-4(SOT §3.5.2): 그림·표 설명 줄 — 머리말·꼬리말 후보에서 뺀다(판정은 `_is_caption` — 261205-41 사본 정규식 없앰)
 # 260913-4(SOT §3.5.2, 사용자 보고 "AASHTO 하단이 반복되는데 꼬리말로 인식 못한다"):
 #   종전에는 **같은 자리의 글자끼리** 견줬다(0.60). OCR 이 쪽마다 한 글자만 더 읽어도
 #   그 뒤가 전부 밀려 같은 꼬리말이 0.10~0.36 이 됐다. 순서 유사도로는 0.73~0.95.
@@ -576,7 +575,7 @@ def drop_edge_frags(frags, page, *, side: bool = True, edge: bool = True,
     # 261202-4(§3.5.2): **그림·표 설명 줄**(`그림 2.2 …`·`Table 3 …`)은 머리말·꼬리말이 아니다 — 옆 쪽 설명과 글이 비슷해
     #   되풀이로 보였다(정답 쌍 D11 `그림 2.2 텍사스주 미끄럼저항 측정장비` ↔ `그림 2.3 인디애나주 … 측정장비`).
     if edge:
-        edge = {i for i in edge if not _CAPTION_RE.match(_row_text(i))}
+        edge = {i for i in edge if not _is_caption(_row_text(i))}
     # **되풀이되는가** — 머리말·꼬리말은 옆 쪽에도 거의 같은 글이 같은 자리에 있다.
     #   자리만으로 가르면 단의 마지막 줄까지 꼬리말로 본다(실측: `demanding conditions.`).
     if edge:
@@ -2667,8 +2666,6 @@ JOIN_SIZE_TOL = 0.20     # 글자 크기가 이만큼 안에서 같아야 한다
 #   분철이 아니라 합성어다 — `-` 를 남긴다(`oval-shaped`). `satisfied`·`itself`·`otherwise` 는 모두 이 값보다 높다.
 HYPHEN_PART_ZIPF = 2.0   # 그때 앞뒤 조각이 각각 이만큼 흔한 낱말이어야 한다(`volumetric` 2.6 — 3.0 이면 `volumetriconly` 로 붙었다)
 HYPHEN_KEEP_ZIPF = 2.0  # 표본 조사: `twentysix` 1.19·`wellknown` 1.57 / 분철 `unconsciousness` 2.69 — 1.0 이면 앞의 둘이 붙었다
-_CAPTION_REF = re.compile(r"^\s*[\[<(]?\s*(?:표|그림|사진|도표|부표)\s*[\]>)]?\s*[-.]?\s*" + _CAP_NUM + r"\.?\s*[\]>)]?"
-                          r"(?:은|는|이|가|을|를|에|에서|에는|과|와|의|로|으로|처럼|및|부터|까지)(?:\s|,|$)")
 # 끝까지 찬 한글 줄 뒤의 `다.` — 목록 셋째 표시가 아니라 문장 끝 `…있` + `다.` (`가.`·`나.` 는 목록 그대로, test_text_join)
 _KO_LIST_HEAD = re.compile(r"^\s*다[.,]")
 _CLOSERS ="”\"’')]」』"   # 문장 끝 부호 뒤에 올 수 있는 닫는 따옴표·괄호(SOT §3.7.2 ③)
@@ -2682,7 +2679,6 @@ JOIN_LEFT_MAX = 0.40
 RAGGED_GAP, RAGGED_SHARE, RAGGED_MIN_N = 1.0, 0.4, 4
 PARA_INDENT_LO, PARA_INDENT_HI, PARA_INDENT_MIN, PARA_FLUSH =0.015, 0.08, 2, 0.01
 _TOC_TAIL = re.compile(r"\s\d{1,4}$")     # 차례 항목의 끝(빈칸 + 쪽 번호) — SOT §3.7.11
-_CAPTION_HEAD = None
 _LIST_HEAD = None
 _NUM_ONLY = re.compile(r"^(?=.*\d)[\d\s.,%+\-–−/=()×·~]*$")   # 261108-31(§3.7.2 ⑩): 수만 있는 줄(표 칸)
 _MARK_ONLY = re.compile(r"^\s*[^\w\s]\s*$")     # 261108-31: 글자 하나뿐인 표시 조각(`•`·U+F0B7 …) — 줄 크기에서 뺀다
@@ -3388,18 +3384,12 @@ def _is_caption(t) -> bool:
     260910-4: 캡션은 부호로 끝나지 않고 길이도 본문과 비슷할 수 있어 ④ 만으로는
     본문과 갈리지 않는다. 그런데 **첫머리는 규칙적이다** — `표 1` `그림 2`
     `<표 3>` `Table 1` `Figure 2`. 그 표시를 직접 본다.
+
+    261101-1: 번호 바로 뒤에 조사가 붙으면(`<표 1.3>은`·`그림 2에서`) 표를 **가리키는 본문 문장**이다 —
+    글자층 보고서에서 `<표 1.3>은 … 총 58개 지역이 도출` + `되었으며` 가 갈렸다(4곳).
+    261205-41(SOT §3.3.2 '라벨·조사도 한 곳'): 판정은 `text_regions.caption_at` 하나(라벨·부록 번호·조사 모두 거기).
     """
-    global _CAPTION_HEAD
-    if _CAPTION_HEAD is None:
-        import re
-        _CAPTION_HEAD = re.compile(
-            r'^\s*[\[<(]?\s*(?:표|그림|사진|도표|부표|Table|Figure|Fig|Photo)'
-            r'\s*[\]>)]?\s*[-.]?\s*' + _CAP_NUM, re.IGNORECASE)     # 261205-38: 부록 번호(Figure A-1)도
-    if not _CAPTION_HEAD.match(t or ''):
-        return False
-    # 261101-1: 번호 바로 뒤에 조사가 붙으면(`<표 1.3>은`·`그림 2에서`) 표를 **가리키는 본문 문장**이다 —
-    #   글자층 보고서에서 `<표 1.3>은 … 총 58개 지역이 도출` + `되었으며` 가 갈렸다(4곳)
-    return not _CAPTION_REF.match(t)
+    return _caption_at(t) is not None
 
 
 def _unclosed_paren(t) -> bool:
@@ -4160,18 +4150,26 @@ def merge_layer_and_ocr(layer_rows, ocr_rows, *, frac: float = 0.5) -> list:
     if not extra:
         return keep
 
-    # 더할 줄마다 '어느 글자층 줄 뒤인가' 를 정한다 — 같은 단(가로로 겹침)에서
-    # 바로 위에 있는 줄. 없으면 맨 앞에 둔다.
+    # 더할 줄마다 '어느 글자층 줄 뒤인가' 를 정한다 — 같은 단(가로로 겹침)에서 바로 위에 있는 줄.
+    # 같은 단 줄이 모두 아래면 그 바로 아래 줄 앞, 어느 단과도 가로로 안 겹치면 단을 따지지 않고 바로 위 줄 뒤(SOT §3.1.3).
     after = {}
     for r in extra:
         rc = r['rect']
-        best, best_y = -1, None
+        best, best_y, below, below_y = -1, None, None, None
         for k, q in subs:
             if min(rc[2], q[2]) - max(rc[0], q[0]) <= 0:     # 가로로 안 겹치면 다른 단
                 continue
-            if q[1] <= rc[1] and (best_y is None or q[1] >= best_y):
-                best, best_y = k, q[1]
-        if best < 0:
+            if q[1] <= rc[1]:
+                if best_y is None or q[1] >= best_y:
+                    best, best_y = k, q[1]
+            elif below_y is None or q[1] < below_y:
+                below, below_y = k, q[1]
+        # 261205-41(SOT §3.1.3, 점검 261205-39 M5): 같은 단 위쪽에 줄이 없고 가로로 겹치는 줄이 아래에 있으면 그 바로 아래 줄 **앞** —
+        #   종전엔 다른 단의 바로 위 줄 뒤로 보내, 왼쪽 단 맨 위 그림 속 글이 오른쪽 단 줄 뒤(왼쪽 단 본문 다음)로 갔다.
+        #   (틈의 그림 속 글 아래 단을 가로지르는 그림 제목이 있으면 그 제목 앞 — 261205-35 의 자리와 같다)
+        if best < 0 and below is not None:
+            best = below - 1
+        elif best < 0:
             # 261205-35(SOT §3.1.3): 어느 단과도 가로로 안 겹치는 줄(두 단 사이 틈의 그림 속 글) — 단을 따지지 않고 바로 위 줄 뒤.
             #   종전엔 쪽 맨 앞으로 가 '표·그림 생략' 의 [그림] 이 쪽 첫 줄 앞에 나왔다
             for k, q in subs:

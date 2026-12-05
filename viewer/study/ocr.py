@@ -1052,7 +1052,9 @@ def _reread_one(img, box, kind, s, rd=None):
     return None                   # 영문 머리를 못 가르면 쌓아 읽은 `kor` 결과(종전 규칙)에 맡긴다
 
 
-_CAPTION_CLOSE = re.compile(r"\d+(?:[-.]\d+)*>")      # 표·그림 번호의 닫는 꺾쇠 `2-1>`·`4-74>`
+# 표·그림 번호의 닫는 꺾쇠 `2-1>`·`4-74>`·`A-1>` — 번호 꼴은 텍스트 창 제목 번호 하나(텍스트 창 SOT §3.3.2, 261205-41)
+from viewer.text_regions import CAP_NUM as _CAP_NUM   # noqa: E402
+_CAPTION_CLOSE = re.compile(_CAP_NUM + ">")
 _CAPTION_WORDS = ("표", "그림")                      # 문서 글에서 찾는 표·그림 제목 낱말(화면 문구 아님 — 다국어 SOT §7 문서 처리)
 
 

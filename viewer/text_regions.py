@@ -16,10 +16,15 @@ FIG_OMIT_TEXT = "[그림]"         # 화면 문구가 아니라 본문 줄(표�
 #   export_translation)이 끼워 쓴다. `(?-i:…)` 로 대소문자를 가린다(`re.I` 정규식에서도 `Figures 1` 의 `s` 를 부록 글자로 보지 않게).
 #   로마 숫자는 뒤에 영문자가 붙지 않아야(`TABLE INPUTS`·`Figure It` 는 제목 아님).
 CAP_NUM = r"(?-i:(?:[A-Z]\s*[.\-–]?\s*(?=\d))?(?:\d+|[IVX]+(?![A-Za-z]))(?:[.\-–]\d+)*)"
-_NUM = r"\s*(" + CAP_NUM + ")"
-_PARTICLE = re.compile(r"^(?:에서|에는|에|은|는|을|를|과|와|의|이|가|로|으로|처럼|보다|까지)(?:\s|$|[,.)])")
-_CAP_TABLE = re.compile(r"^\s*[<\[(]?\s*(?:TABLE|Table|표)" + _NUM)
-_CAP_FIG = re.compile(r"^\s*[<\[(]?\s*(?:FIGURE|Figure|FIG\.?|Fig\.?|그림|사진)" + _NUM)
+# 261205-41(SOT §3.3.2 '라벨·조사도 한 곳', 점검 261205-39 M6): 제목 라벨·번호 뒤 조사도 이 상수 하나 — text_extract2·번역 길·offline_mt 가 끼워 쓴다
+CAP_LABEL_TABLE = r"(?:TABLE|Table|표|부표)"
+CAP_LABEL_FIG = r"(?:FIGURE|Figure|FIG\.?|Fig\.?|그림|사진|도표|PHOTO|Photo|CHART|Chart)"
+CAP_PARTICLE = r"(?:에서|에는|으로|처럼|보다|까지|부터|에|은|는|을|를|과|와|의|이|가|로|및)"
+# 라벨과 번호 사이 닫는 괄호·`-`·`.` 하나(`<표> 1`·`표-1`)도 — 텍스트 창 줄잇기 제목 판정(종전 `_CAPTION_HEAD`)이 받던 꼴
+_NUM = r"\s*[\]>)]?\s*[-.]?\s*(" + CAP_NUM + ")"
+_PARTICLE = re.compile(r"^" + CAP_PARTICLE + r"(?:\s|$|[,.)])")
+_CAP_TABLE = re.compile(r"^\s*[<\[(]?\s*" + CAP_LABEL_TABLE + _NUM)
+_CAP_FIG = re.compile(r"^\s*[<\[(]?\s*" + CAP_LABEL_FIG + _NUM)
 
 TABLE_CAP_GAP = 30.0       # 표 제목 줄 아래끝 ~ 표 위끝(pt)
 FIG_CAP_GAP = 40.0         # 그림 제목 줄 ~ 그림 위·아래끝(pt)
@@ -51,7 +56,7 @@ def _caption(t: str, rx) -> bool:
     m = rx.match(t or "")
     if not m:
         return False
-    rest = t[m.end():].lstrip(" >])")
+    rest = t[m.end():].lstrip(" .>])")
     return not _PARTICLE.match(rest)
 
 

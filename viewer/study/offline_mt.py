@@ -228,7 +228,9 @@ _CAP_EN = re.compile(r"^\s*((?i:Figures?|Figs?\.|Table|Photo|Chart))\s*(" + NUM 
 _CAP_KO = re.compile(r"^\s*(그림|표|사진|도표)\s*(" + NUM + ")" + _CAP_SEP + r"(.*)$", re.S)
 _CAP_EN_KO = {"figure": "그림", "figures": "그림", "fig.": "그림", "figs.": "그림", "table": "표", "photo": "사진", "chart": "도표"}
 _CAP_KO_EN = {"그림": "Figure", "표": "Table", "사진": "Photo", "도표": "Chart"}
-_KO_PARTICLE = re.compile(r"^(?:에서|에는|에|은|는|이|가|을|를|과|와|의|으로|로|처럼|및)(?![가-힣])")
+# 261205-41(텍스트 창 SOT §3.3.2 '라벨·조사도 한 곳'): 번호 뒤 조사 목록은 텍스트 창 상수 하나
+from viewer.text_regions import CAP_PARTICLE as _CAP_PARTICLE   # noqa: E402
+_KO_PARTICLE = re.compile(r"^" + _CAP_PARTICLE + r"(?![가-힣])")
 
 
 def caption_head(text: str, pair: str):

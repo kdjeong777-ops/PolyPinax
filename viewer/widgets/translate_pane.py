@@ -77,6 +77,10 @@ def cur_line_color(w) -> QColor:
 GLOSSARY_TTL_S = 60.0          # 단어장 용어를 다시 읽는 간격(사용자가 단어장을 고친 뒤 늦어도 이만큼 뒤 반영)
 
 
+# 261205-18: 기다리지 않고 멈춘(shutdown(wait=False)) 번역 스레드·일꾼 참조 — 끝나면 스스로 빠진다
+_ORPHAN_KEEP: list = []
+
+
 class _MtWorker(QObject):
     """번역 일꾼 — 일 줄(queue)에서 가장 새 일만 한다. `run_in_thread` 로 띄운다(응답성 SOT §4.3 — QThread 직접 상속 금지)."""
     rowDone = pyqtSignal(int, int, str)        # 세대, 줄, 번역
@@ -327,17 +331,38 @@ class TranslatePane(QWidget):
             return                     # 보일 때 시작한다(showEvent)
         self._start.start()
 
-    def shutdown(self) -> None:
+    def shutdown(self, wait: bool = True) -> None:
+        """일꾼을 멈춘다. `wait=False`(261205-18, 발표 SOT §6.5 — 창을 닫을 때)면 메인이 기다리지 않고
+        스레드·일꾼 참조를 모듈 보관 `_ORPHAN_KEEP` 으로 넘긴다 — 이 창이 지워져도 도는 QThread 가 GC 되지 않게,
+        끝나면 스스로 빠진다. 앱 종료 때는 종전처럼 기다린다(응답성 SOT §4.4)."""
         w, self._thread = self._thread, None
         th, self._qthread = self._qthread, None
         if w is not None:
             w.set_gen(-1)
             w.stop()
-        if th is not None:
+        if th is None:
+            return
+        if not wait:
             try:
-                th.wait(3000)
+                running = th.isRunning()
             except RuntimeError:          # 이미 지워진 스레드
-                pass
+                return
+            if running:
+                held = list(self._keep)
+                _ORPHAN_KEEP.extend(held)
+
+                def _drop(_held=held):
+                    for o in _held:
+                        try:
+                            _ORPHAN_KEEP.remove(o)
+                        except ValueError:
+                            pass
+                th.finished.connect(_drop)
+            return
+        try:
+            th.wait(3000)
+        except RuntimeError:          # 이미 지워진 스레드
+            pass
 
     def thread_running(self) -> bool:
         try:

@@ -2734,6 +2734,12 @@ class PresentationWindow(QWidget):
         """공급자가 줄을 다 뽑았다(배경 → 메인) — 보관하고, 패널이 그 쪽을 보고 있으면 넣는다."""
         if getattr(self, "_side", None) is None:
             return
+        if rows is None:                  # 261205-18: 더 새 쪽에 밀려 뽑지 않았다 — 다음에 다시 받게 '받는 중' 을 푼다
+            if self._side_rows.get(key, 0) is None:
+                self._side_rows.pop(key, None)
+                if self._side.isVisible() and key == (str(self._path), self._side_target_page()):
+                    self._side_load(key[1])   # 그 사이 다시 이 쪽으로 왔다
+            return
         out = []
         for r in rows or []:
             t = str((r or {}).get("text") or "")
@@ -3509,11 +3515,17 @@ class PresentationWindow(QWidget):
         try:
             sp = getattr(self, "_side", None)
             if sp is not None:
-                sp.tr_pane.shutdown()         # 261205-9(§6.5): 패널 번역 일꾼 정리
+                sp.tr_pane.shutdown(wait=False)   # 261205-9(§6.5): 패널 번역 일꾼 정리 — 261205-18: 메인이 기다리지 않는다
         except Exception:
             pass
         try:
             self._doc.close()
         except Exception:
             pass
+        # 261205-18(§6.5·응답성 SOT §9.2): 닫힌 창은 지워진다(present_controller) — 쪽 그림·패널 줄 보관도 놓는다
+        for _n in ("_pm_cache", "_side_rows", "_side_vrows"):
+            try:
+                getattr(self, _n, {}).clear()
+            except Exception:
+                pass
         super().closeEvent(e)

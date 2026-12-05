@@ -65,7 +65,7 @@ class PresSidePanel(QWidget):
         self._hide_timer.setInterval(SIDE_HIDE_MS)
         self._hide_timer.timeout.connect(self._auto_hide)
 
-        from viewer.widgets.icons import themed_icon as _ti
+        from viewer.widgets.icons import themed_icon as _ti, color_icon as _ci
         v = QVBoxLayout(self)
         v.setContentsMargins(6, 6, 6, 6)
         v.setSpacing(4)
@@ -74,7 +74,11 @@ class PresSidePanel(QWidget):
         self._kind_btns = {}
         for k, label, icon in (("translate", tr("번역"), "translate"), ("text", tr("텍스트"), "text"),
                                ("vocab", tr("단어장"), "vocab")):
-            b = QPushButton(_ti(icon, True, 16, dpr=2.0), label)
+            # 261205-18(§6.5): `translate` 는 색 그림(_COLOR_DRAW)에만 있다 — 단색 표에 없으면 색 그림으로(빈 그림 금지)
+            ic = _ti(icon, True, 16, dpr=2.0)
+            if ic.isNull():
+                ic = _ci(icon, True, 16, dpr=2.0)
+            b = QPushButton(ic, label)
             b.setIconSize(QSize(16, 16))
             b.setCheckable(True)
             b.setObjectName(f"pres_side_{k}")

@@ -294,8 +294,10 @@ try:
             from viewer.text_fix_store import store
             return store()
 
-    for name in ("_pres_side_doc", "_pres_side_ocr_words", "_presentation_side_text", "_presentation_side_vocab"):
-        setattr(_Host, name, getattr(PresentMixin, name))
+    for name in ("_pres_side_doc", "_pres_side_ocr_words", "_presentation_side_text", "_presentation_side_vocab",
+                 "_pres_side_start", "_pres_side_next", "_pres_side_cancel"):     # 뒤 셋은 261205-18(일꾼 하나)
+        if hasattr(PresentMixin, name):
+            setattr(_Host, name, getattr(PresentMixin, name))
     h = _Host()
     w = open_pres(pa)
     h._present = w

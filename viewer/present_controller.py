@@ -414,8 +414,26 @@ class PresentMixin:
 
     def _presentation_side_text(self, path: str, page0: int, done):
         """261205-9(발표 SOT §6.5): 패널 줄 — 텍스트 창과 같은 `TextPageWorker` 인자로 **배경에서** 뽑고 고침을 얹어
-        `done(rows, remember)`(rows = `{'text','rect'}`, rect 는 회전 전 쪽 pt, remember = 번역 기억에 남겨도 되나 — 텍스트 창 SOT §11.8)."""
-        path, page = str(path), int(page0)
+        `done(rows, remember)`(rows = `{'text','rect'}`, rect 는 회전 전 쪽 pt, remember = 번역 기억에 남겨도 되나 — 텍스트 창 SOT §11.8).
+
+        261205-18(응답성 SOT §4.4): 도는 일꾼은 **하나** + 기다리는 **마지막 쪽 하나** — 쪽을 빨리 넘기면 기다리던 요청은
+        `done(None, False)`(뽑지 않음)로 밀려난다. 도는 것은 끝까지 두어 결과를 쪽 보관에 남긴다(일꾼은 쪽 중간에 멈추지 못한다).
+        창을 닫으면 `_pres_side_cancel` 이 세대를 올려 늦게 오는 결과를 버린다."""
+        req = (str(path), int(page0), done)
+        if getattr(self, "_pres_side_worker", None) is not None:
+            old, self._pres_side_pending = getattr(self, "_pres_side_pending", None), req
+            if old is not None:
+                try:
+                    old[2](None, False)
+                except Exception:
+                    pass
+            return
+        self._pres_side_start(req)
+
+    def _pres_side_start(self, req):
+        """261205-18: 패널 줄 일꾼 하나를 띄운다 — 끝나면 기다리던 마지막 쪽(`_pres_side_next`)."""
+        path, page, done = req
+        gen = getattr(self, "_pres_side_gen", 0)
         doc, locked = self._pres_side_doc(path)
         if doc is None:
             done([], False)
@@ -444,6 +462,8 @@ class PresentMixin:
                            join_lines=(tp.join_lines() if tp is not None else False))
 
         def _ok(_pg, rows, _t):
+            if gen != getattr(self, "_pres_side_gen", 0):
+                return                        # 닫힌 발표 창의 것
             try:
                 rows = self._text_store().apply_to_rows(path, page, list(rows or []))
             except Exception:
@@ -451,8 +471,28 @@ class PresentMixin:
             done(rows, not locked)
 
         w.done.connect(_ok)
-        w.error.connect(lambda _msg, _t: done([], False))
+        w.error.connect(lambda _msg, _t: done([], False) if gen == getattr(self, "_pres_side_gen", 0) else None)
+        w.finished.connect(self._pres_side_next)
+        self._pres_side_worker = w
         run_in_thread(w, self._thread_keep)
+
+    def _pres_side_next(self):
+        """261205-18: 일꾼이 끝났다 — 기다리던 마지막 쪽이 있으면 띄운다."""
+        self._pres_side_worker = None
+        req, self._pres_side_pending = getattr(self, "_pres_side_pending", None), None
+        if req is not None:
+            self._pres_side_start(req)
+
+    def _pres_side_cancel(self):
+        """261205-18: 발표 창을 닫았다 — 세대를 올려 늦게 오는 결과를 버리고, 기다리던 것은 지우고, 도는 것은 멈춰 달라고 한다."""
+        self._pres_side_gen = getattr(self, "_pres_side_gen", 0) + 1
+        self._pres_side_pending = None
+        w = getattr(self, "_pres_side_worker", None)
+        if w is not None:
+            try:
+                w.request_cancel()
+            except Exception:
+                pass
 
     def _presentation_side_vocab(self, path: str, page0: int):
         """261205-9(발표 SOT §6.5): 패널 '단어장' — 단어장 창과 같은 행·거름·뜻 글(단어장 SOT §11), 단어마다 첫 자리(표시 쪽 pt).
@@ -519,7 +559,17 @@ class PresentMixin:
             except Exception:
                 pass
         w = getattr(self, "_present", None)
-        if not w or not self.main_view:
+        self._pres_side_cancel()                # 261205-18(발표 SOT §6.5): 패널 줄 일꾼 — 늦게 오는 결과 버림
+        if w is None:
+            return
+        # 261205-18(응답성 SOT §9.2 '되풀이해 느는 것'): 닫힌 창은 지운다 — 종전에는 F5 마다 숨은 창(쪽 그림 캐시·
+        #   우측 패널)이 MainWindow 아래 쌓였다. deleteLater 라 이 closeEvent 가 끝난 뒤 지워진다.
+        self._present = None
+        try:
+            w.deleteLater()
+        except Exception:
+            pass
+        if not self.main_view:
             return
         try:
             path = str(w._path)

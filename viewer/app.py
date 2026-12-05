@@ -5487,7 +5487,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             from viewer.convert import untranslated          # 형식 변환 SOT §2.6.1(261205-50)
             note = untranslated.note_for([paths.get("tr")])
             self.status.showMessage(tr('Word 저장: {name} ({n}쪽)').format(
-                name=" · ".join(Path(p).name for p in made), n=len(pages)), 8000)
+                name=" · ".join(Path(p).name for p in made), n=len(pages)) + (" · " + note if note else ""), 8000)
         else:
             QMessageBox.warning(self, tr("Word 저장"), tr('실패: {msg}').format(msg=msg))
 

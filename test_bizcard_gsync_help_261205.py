@@ -9,7 +9,10 @@ A [도움말] = 글 창(정보 상자 아님) — 콘솔 주소가 눌리는 링
 B [PDF 로 저장] — PDF 가 생기고 그 안에 글 · [PDF 리더로 열기] — 임시 PDF 를 기본 프로그램으로(openUrl)
 C '드라이브 폴더:' 줄은 드라이브 체크보다 안쪽 · 체크를 끄면 칸도 꺼짐
 D Gmail '권한 없음'·'Gmail API 꺼짐' 글과 싱크 실패 글(accessNotConfigured)에 콘솔 [사용] 확인 안내·눌리는 링크
-수정 전 코드: 정보 상자·링크·PDF 단추·들여쓰기·안내가 없어 실패.
+E (261205-98) PDF 는 배경(`help_pdf.HtmlPdfWorker`) — 누르면 바로 돌아오고 만드는 동안 두 단추 꺼짐·다시 불러도 안 받음·끝나면 켜짐,
+  만드는 중 창을 지우고 파이썬 객체까지 거둬도 늦은 결과가 그 창을 건드리지 않는다·죽지 않는다,
+  도는 스레드 참조는 창이 아니라 `help_pdf.start` 의 모듈 목록(261207-5 — 창의 `_keep` 을 쓰던 판은 이 줄이 실패)
+수정 전 코드: 정보 상자·링크·PDF 단추·들여쓰기·안내가 없어 실패(E 는 261205-98 전 코드 — 메인에서 다 만든 뒤 돌아와 실패).
 """
 import os, sys, tempfile, time, faulthandler
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -94,7 +97,8 @@ QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (str(out), "PDF (*.pd
 INFO.clear()
 if "PDF 로 저장" in bt:
     bt["PDF 로 저장"].click()
-pump(lambda: out.exists(), 10)
+busy = lambda d: bool(getattr(d, "busy", lambda: False)())     # 261205-98: PDF 는 배경 — 파일이 생긴 뒤 끝 신호가 와야 단추가 켜진다
+pump(lambda: out.exists() and not busy(hd), 15)
 import fitz
 txt = ""
 if out.exists():
@@ -107,8 +111,48 @@ if "PDF 리더로 열기" in bt:
 pump(lambda: OPENED, 10)
 f = OPENED[0].toLocalFile() if OPENED else ""
 chk(f.lower().endswith(".pdf") and os.path.exists(f) and os.path.getsize(f) > 1000, "B 임시 PDF 를 기본 PDF 프로그램으로 엶", f)
+
+# ════════ E PDF 는 배경 (261205-98, 응답성 SOT §4 표) ════════
+print("=== E PDF 배경 ===")
+pump(lambda: not busy(hd), 15) if hd else None
+OPENED.clear()
+if "PDF 리더로 열기" in bt:
+    bt["PDF 리더로 열기"].click()
+chk(busy(hd) and not OPENED and not bt["PDF 리더로 열기"].isEnabled() and not bt["PDF 로 저장"].isEnabled(),
+    "E [PDF 리더로 열기] 는 메인을 세우지 않는다 — 돌아온 때 아직 만드는 중·두 단추 꺼짐", str(OPENED))
+chk(hd is not None and hd.open_pdf() == "", "E 만드는 중 다시 부르면 받지 않는다")
+pump(lambda: OPENED and not busy(hd), 15)
+chk(len(OPENED) == 1 and bt["PDF 리더로 열기"].isEnabled() and bt["PDF 로 저장"].isEnabled(), "E 다 만들면 한 번 열고 두 단추가 다시 켜진다", str(OPENED))
 if hd:
     hd.close()
+# 만드는 중 창을 닫고 지워도 늦은 결과가 지운 창을 건드리지 않는다(죽지 않음·알림 없음)
+from PyQt6.QtCore import QEvent
+from PyQt6 import sip
+from viewer.widgets.bizcard_settings_dialog import GsyncHelpDialog
+out2 = TMP / "도움말2.pdf"
+QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (str(out2), "PDF (*.pdf)"))
+INFO.clear()
+g2 = GsyncHelpDialog(None)
+g2.show()
+g2.save_pdf()
+started = busy(g2)
+from viewer import help_pdf as HP
+held = getattr(HP, "_KEEP", None)
+chk(held is not None and any(isinstance(o, HP.HtmlPdfWorker) for o in held) and not getattr(g2, "_keep", None),
+    "E 도는 스레드·일꾼 참조는 창이 아니라 help_pdf.start 의 모듈 목록(261207-5 — 창이 거둬져도 스레드가 함께 지워지지 않게)",
+    str((len(held or []), len(getattr(g2, "_keep", None) or []))))
+g2.close()
+g2.deleteLater()
+QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+chk(started and sip.isdeleted(g2), "E (준비) 만드는 중 창을 지움")
+# 261207-5 꼴: 창의 파이썬 객체까지 거둔다 — 스레드 참조가 창에 있으면 도는 QThread 가 함께 지워져 프로세스가 죽는다(rc 127, 추적 없음)
+import gc
+del g2
+gc.collect()
+print("E (준비) 창 객체를 거둠 — 여기서 죽으면 스레드 참조가 창에 있던 것", flush=True)
+pump(lambda: out2.exists(), 15)
+pump(timeout=1.0)
+chk(out2.exists() and not INFO, "E 지운 창에는 늦은 결과 알림이 가지 않는다(죽지 않음)", str(INFO[:1]))
 
 # ════════ C 드라이브 폴더 들여쓰기 ════════
 print("=== C 드라이브 폴더 ===")

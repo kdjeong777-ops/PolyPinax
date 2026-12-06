@@ -471,7 +471,7 @@ GSYNC_HELP = tr_noop("구글 주소록 연결 — 처음 한 번, 구글 클라�
 
 class GsyncHelpDialog(QDialog):
     """구글 주소록 [도움말] 글 창 — 콘솔 주소는 눌러 기본 브라우저로, 아래 [PDF 로 저장]·[PDF 리더로 열기]·[닫기]
-    (구글 싱크 SOT §5.29 '클라이언트 ID', 261205-20). PDF 는 누를 때 지금 언어의 글로 만든다(사용법 창과 같은 `help_dialog.html_pdf`)."""
+    (구글 싱크 SOT §5.29 '클라이언트 ID', 261205-20). PDF 는 누를 때 지금 언어의 글로 만든다(사용법 창과 같은 `help_pdf.HtmlPdfWorker` — 배경, 261205-98)."""
 
     PDF_NAME = "PolyCardex_google_help.pdf"
 
@@ -502,45 +502,66 @@ class GsyncHelpDialog(QDialog):
         from viewer.widgets.help_dialog import linkify
         return "<h3>%s</h3><p>%s</p>" % (tr("구글 주소록 — 도움말"), linkify(tr(GSYNC_HELP)))
 
-    def _make(self, path: str) -> bool:
-        from PyQt6.QtWidgets import QApplication
-        from viewer.widgets.help_dialog import html_pdf
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            html_pdf(self.html(), path, tr("구글 주소록 — 도움말"))
-            return True
-        except Exception as e:                       # noqa: BLE001
-            QApplication.restoreOverrideCursor()
-            QMessageBox.warning(self, tr("구글 주소록"), tr("PDF 를 만들지 못했습니다.\n{e}").format(e=e))
+    def busy(self) -> bool:
+        return bool(getattr(self, "_then", None))
+
+    def _make(self, path: str, then) -> bool:
+        """PDF 를 배경 스레드에서 만들고, 다 되면 메인에서 `then(path)` — 사용법 창과 같은 일꾼(`help_pdf.HtmlPdfWorker`,
+        응답성 SOT §4 표, 261205-98: 종전엔 메인에서 만들어 처음 한 번 글꼴 읽기로 2~3.8초 섰다). 만드는 동안 두 단추를 끈다.
+        끝은 창의 메서드(`_pdf_done`)로 받는다 — 그 사이 창이 지워지면 Qt 가 연결을 끊어 늦은 결과가 지운 창을 건드리지 않는다.
+        스레드 참조는 `help_pdf.start`(모듈 목록) — 창의 목록에 두면 창이 거둬질 때 도는 QThread 가 지워져 프로그램이 죽는다.
+        이미 만드는 중이면 False."""
+        if self.busy():
             return False
-        finally:
-            if QApplication.overrideCursor() is not None:
-                QApplication.restoreOverrideCursor()
+        from viewer.help_pdf import HtmlPdfWorker, start
+        self._then = then
+        for b in (self.btn_pdf_save, self.btn_pdf_open):
+            b.setEnabled(False)
+        self.setCursor(Qt.CursorShape.BusyCursor)
+        w = HtmlPdfWorker(self.html(), path, tr("구글 주소록 — 도움말"))     # 글·tr 은 메인에서
+        w.done.connect(self._pdf_done)
+        start(w)                    # 스레드 참조는 창이 아니라 help_pdf 모듈 — 창이 먼저 지워져도 도는 스레드가 함께 지워지지 않게(261207-5)
+        return True
+
+    def _pdf_done(self, path: str, err: str):
+        then, self._then = self._then, None
+        for b in (self.btn_pdf_save, self.btn_pdf_open):
+            b.setEnabled(True)
+        self.unsetCursor()
+        if err:
+            QMessageBox.warning(self, tr("구글 주소록"), tr("PDF 를 만들지 못했습니다.\n{e}").format(e=err))
+            return
+        if then:
+            then(path)
 
     def save_pdf(self) -> str:
         from PyQt6.QtWidgets import QFileDialog
+        if self.busy():
+            return ""
         start = os.path.join(os.path.expanduser("~"), "Documents", self.PDF_NAME)
         path, _ = QFileDialog.getSaveFileName(self, tr("PDF 로 저장"), start, "PDF (*.pdf)")
         if not path:
             return ""
         if not path.lower().endswith(".pdf"):
             path += ".pdf"
-        if not self._make(path):
+        if not self._make(path, lambda p: QMessageBox.information(
+                self, tr("구글 주소록"), tr("저장했습니다.\n{path}").format(path=p))):
             return ""
-        QMessageBox.information(self, tr("구글 주소록"), tr("저장했습니다.\n{path}").format(path=path))
-        return path
+        return path                                     # 만들기 시작한 경로 — 다 되면 알림(배경, 261205-98)
 
     def open_pdf(self) -> str:
-        """임시 폴더에 만들어 이 PC 의 기본 PDF 프로그램으로 연다."""
-        from PyQt6.QtCore import QUrl
-        from PyQt6.QtGui import QDesktopServices
+        """임시 폴더에 만들어 이 PC 의 기본 PDF 프로그램으로 연다(만들기는 배경, 다 되면 연다)."""
         from viewer.widgets.help_dialog import temp_pdf_path
-        path = temp_pdf_path(self.PDF_NAME)                 # 261205-43: 리더가 잡은 임시 파일에 다시 쓰지 않게(사용법과 한 길)
-        if not self._make(path):
+        if self.busy():
             return ""
-        if not QDesktopServices.openUrl(QUrl.fromLocalFile(path)):
-            QMessageBox.warning(self, tr("구글 주소록"), tr("PDF 를 열 프로그램을 찾지 못했습니다.\n{path}").format(path=path))
-        return path
+        path = temp_pdf_path(self.PDF_NAME)                 # 261205-43: 리더가 잡은 임시 파일에 다시 쓰지 않게(사용법과 한 길)
+
+        def _launch(p):
+            from PyQt6.QtCore import QUrl
+            from PyQt6.QtGui import QDesktopServices
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(p)):
+                QMessageBox.warning(self, tr("구글 주소록"), tr("PDF 를 열 프로그램을 찾지 못했습니다.\n{path}").format(path=p))
+        return path if self._make(path, _launch) else ""
 
 
 def LoginWorkerRef(*a):

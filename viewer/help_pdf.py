@@ -2,7 +2,8 @@
 
 261205-93: 종전 `help_dialog.html_pdf` 를 위젯 모듈 밖으로 옮기고, 사용법 창은 배경 스레드(`HtmlPdfWorker`)로 부른다 —
 처음 한 번 글꼴을 읽느라 2~3.8초 메인이 섰다(261204-27 실측). 여기 함수는 위젯을 쓰지 않아 배경 스레드에서 불러도 된다
-(`QTextDocument`·`QPdfWriter` 는 GUI 스레드가 아니어도 그린다). `help_dialog.html_pdf` 는 이 함수 이름 그대로(명함 구글 도움말 창이 씀)."""
+(`QTextDocument`·`QPdfWriter` 는 GUI 스레드가 아니어도 그린다). 명함 구글 [도움말] 창(`bizcard_settings_dialog.GsyncHelpDialog`)도
+같은 일꾼으로 부른다(261205-98) — 메인에서 `html_pdf` 를 부르는 창은 없다."""
 from __future__ import annotations
 
 import os

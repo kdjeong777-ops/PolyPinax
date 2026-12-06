@@ -437,10 +437,13 @@ def fill_decimal_gaps(rows: list[dict]) -> int:
 
 
 # ── 260904-8: 목차 쪽 순서 ──────────────────────────────────────────────
-# 261205-41(책갈피창·저장 SOT, 텍스트 창 SOT §3.3.2): 번호(부록 `A-1`·로마 `IV`)는 텍스트 창 제목 번호 하나 — 라벨은 목록 종류(kind)를 가르는 값이라 여기 둔다
-from viewer.text_regions import CAP_NUM as _CAP_NUM   # noqa: E402
-_LIST_START = re.compile(r"^[\[<(【]?\s*(?P<kind>표|그림|사진|도표|table|figure|fig)\.?\s*" + _CAP_NUM, re.I)
-_LIST_HEAD = re.compile(r"^(?P<kind>표|그림|사진|도표)\s*(차례|목차|목록)")
+# 261205-41(책갈피창·저장 SOT, 텍스트 창 SOT §3.3.2): 번호(부록 `A-1`·로마 `IV`)는 텍스트 창 제목 번호 하나.
+# 261205-62(결정 261205-61 J5): 라벨도 텍스트 창 제목 라벨 목록 하나(`CAP_LABELS_*` — 종전 사본에 `부표`·`photo`·`chart` 가 없었다).
+#   목록 종류(kind)는 그 라벨을 소문자로·끝 `.` 뗀 값(`Fig.`·`FIG` → `fig`) — 종류가 바뀌면 쪽 번호 구간을 나눈다
+from viewer.text_regions import (  # noqa: E402
+    CAP_NUM as _CAP_NUM, CAP_LABELS_TABLE as _LT, CAP_LABELS_FIG as _LF, CAP_LABELS_KO as _LKO, label_alt as _label_alt)
+_LIST_START = re.compile(r"^[\[<(【]?\s*(?P<kind>" + _label_alt(_LT + _LF) + r")\.?\s*" + _CAP_NUM, re.I)
+_LIST_HEAD = re.compile(r"^(?P<kind>" + _label_alt(_LKO) + r")\s*(차례|목차|목록)")
 
 
 def _page_segments(rows: list[dict]) -> list[list[int]]:
@@ -449,7 +452,7 @@ def _page_segments(rows: list[dict]) -> list[list[int]]:
     for i, r in enumerate(rows):
         t = str(r.get("title") or "").strip()
         m = _LIST_HEAD.match(t) or _LIST_START.match(t)
-        k = m.group("kind").lower() if m else None
+        k = m.group("kind").lower().rstrip(".") if m else None
         if k is not None and k != kind:
             if cur:
                 segs.append(cur)

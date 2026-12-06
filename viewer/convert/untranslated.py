@@ -44,7 +44,7 @@ _JOSA = re.compile(r"(?:에서|으로|에게|까지|부터|보다|처럼|은|는
 _CHUNK = 400
 
 _lock = threading.Lock()
-_LAST: dict = {}                       # 결과 경로(str) → (엑셀 경로, 개수) — 끝 알림이 읽는다
+_LAST: dict = {}                       # 결과 경로(str) → (엑셀 경로, 개수) — 끝 알림(`note_for`)이 한 번 읽고 지운다
 
 
 # ── 낱말 ──
@@ -196,7 +196,12 @@ def write_xlsx(words, pair: str, dst) -> None:
 
 
 def after_translate(per_page, tr_pages, pair: str, result, store=None):
-    """번역 파일을 쓴 뒤(배경 스레드) — 엑셀을 쓰고 (경로|None, 개수). 0개면 지난 목록을 지운다. 예외를 내지 않는다."""
+    """번역 파일을 쓴 뒤(배경 스레드) — 엑셀을 쓰고 (경로|None, 개수). 0개면 지난 목록을 지운다. 예외를 내지 않는다.
+    261205-64(§2.6.1, 결정 261205-61 J4 ④): 한국어 화면에서만 — 들이는 길(단어장 '용어집 가져오기')이 한국 전용(다국어 SOT §7)이라
+    영어 화면에서는 쓸 데 없는 파일이었다. 만들지도 지우지도 않고 끝 알림 줄도 없다."""
+    from viewer.i18n import korea_only_visible
+    if not korea_only_visible():
+        return (None, 0)
     dst = xlsx_path(result)
     try:
         words = collect(per_page, tr_pages, pair, store)
@@ -220,7 +225,8 @@ def after_translate(per_page, tr_pages, pair: str, result, store=None):
 def note_for(results) -> str:
     """끝 알림 한 줄 — 결과 경로들의 미번역 단어 엑셀(없으면 '')."""
     with _lock:
-        got = [_LAST.get(str(r)) for r in results if r]
+        # 261205-64(점검 261205-61 L13): 읽은 것은 지운다 — 결과 경로마다 쌓이고 지우지 않았다(끝 알림이 한 번 읽는다)
+        got = [_LAST.pop(str(r), None) for r in results if r]
     got = [g for g in got if g and g[0]]
     if not got:
         return ""

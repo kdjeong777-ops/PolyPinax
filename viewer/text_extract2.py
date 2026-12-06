@@ -1674,20 +1674,9 @@ def _neighbor_hint(doc, pdf_path, pno, peers=None):
     return None
 
 
-def _page_drawings(page) -> list:
-    """쪽의 그려진 개체(`get_drawings`) — 쪽마다 한 번만 읽는다(표 줄·괘선·구역 상자가 함께 쓴다, 261204-11)."""
-    hit = getattr(page, "_pp_drawings", None)
-    if hit is not None:
-        return hit
-    try:
-        ds = page.get_drawings()
-    except Exception:
-        ds = []
-    try:
-        setattr(page, "_pp_drawings", ds)
-    except Exception:
-        pass
-    return ds
+# 쪽의 그려진 개체 — 쪽마다 한 번만 읽는다(표 줄·괘선·구역 상자가 함께 쓴다, 261204-11). 261205-62(문서 인식 SOT §1 사본 모으기):
+#   캐시 함수는 `page_regions.page_drawings` 하나 — 이 이름은 옛 호출을 위해 남긴다
+from viewer.page_regions import page_drawings as _page_drawings  # noqa: E402
 
 
 def _zone_boxes(page, frags) -> list:
@@ -2320,9 +2309,12 @@ def _no_chart_tables(pdf_path, page_index: int, found) -> list:
         return (sum(1 for c in cells if c is None or not str(c).strip()) / len(cells)) if cells else 0.0
     cand = [(bb, rows) for bb, rows in (found or []) if empty_share(rows) >= _pr.CHART_EMPTY]
     if not cand:
-        _CHCACHE[key] = []
+        # 261205-62(문서 인식 SOT §4, 점검 261205-61 H1): 후보가 없으면 캐시에 넣지 않는다 — 색인 중 표 인식을 미룬 호출(`cached_only`)의
+        #   빈 결과가 `[]` 로 남아, 색인 뒤 진짜 후보가 생겨도 판정을 건너뛰었다(도표가 앱을 끌 때까지 [표], 변환 `chart_boxes` 도 빔)
         return found
-    hit = _CHCACHE.get(key)
+    ck = tuple(tuple(round(float(v), 1) for v in bb) for bb, _rows in cand)
+    ent = _CHCACHE.get(key)
+    hit = ent[1] if ent is not None and ent[0] == ck else None       # 후보가 바뀌면 다시 판정한다
     if hit is None:
         hit = []
         try:
@@ -2336,16 +2328,22 @@ def _no_chart_tables(pdf_path, page_index: int, found) -> list:
                 d.close()
         except Exception:
             hit = []
-        if len(_CHCACHE) > _TCACHE_MAX:
-            _CHCACHE.clear()
-        _CHCACHE[key] = hit
+        # L12: 오래된 것부터 덜어 낸다 — 통째로 비우면 방금 판정한 쪽의 `chart_boxes` 가 다른 스레드의 비우기에 자리를 잃을 수 있었다
+        _CHCACHE.pop(key, None)
+        while len(_CHCACHE) >= _TCACHE_MAX:
+            try:
+                _CHCACHE.pop(next(iter(_CHCACHE)))
+            except (StopIteration, KeyError, RuntimeError):
+                break
+        _CHCACHE[key] = (ck, hit)
     return [(bb, rows) for bb, rows in found if tuple(bb) not in hit] if hit else found
 
 
 def chart_boxes(pdf_path, page_index: int) -> list:
     """`_tables` 가 도표로 보고 뺀 자리(문서 인식 SOT §4) — 그림 판정(`page_regions.drawn_figures(charts=)`)이 그 자리를 도표 한 장으로 둔다."""
     size, mtime = _stat(pdf_path)
-    return list(_CHCACHE.get((str(pdf_path), size, mtime, int(page_index))) or ())
+    ent = _CHCACHE.get((str(pdf_path), size, mtime, int(page_index)))
+    return list(ent[1]) if ent else []        # (후보 사각형, 도표 자리) — 261205-62
 
 
 REGRID_MIN_LINES = 3    # 한 행의 글 든 칸이 모두 이 줄 수 이상으로 같으면 행 선 없는 표(SOT §3.0 규칙 12, 261204-50)

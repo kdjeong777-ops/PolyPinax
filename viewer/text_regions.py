@@ -48,22 +48,18 @@ CAP_SIDE = 40.0            # 제목 줄이 표·그림 좌우와 이만큼 벗�
 RULE_MIN_W = 80.0          # 가로줄만 있는 표 — 줄 길이 하한(pt)
 RULE_EDGE = 3.0            #   같은 표의 줄은 좌우 끝이 이만큼 안에서 같다
 RULE_MIN_N = 3             #   위·머리 아래·맨 아래
-FIG_BIG_SHARE = 0.6        # 쪽 넓이의 이 비율 이상인 개체는 쪽 바탕
 IMG_MIN = 40.0             # 이미지 폭·높이 하한(pt)
-PROSE_WORDS = 8            # 문장 줄 — 낱말 이만큼 이상, 또는 한글 20자 이상
-PROSE_HANGUL = 20
+# 261205-62(문서 인식 SOT §1 사본 모으기, 점검 261205-61 J3): 쪽 바탕 비율·본문 줄·가로지름·그려진 개체 캐시는 page_regions 한 곳
+from viewer.page_regions import (  # noqa: E402
+    BG_MIN_AREA as FIG_BIG_SHARE, PROSE_WORDS, PROSE_HANGUL, FIG_CROSS_LINES, prose_line, crossing, page_drawings)
+_is_prose = prose_line     # 옛 이름
 
 
 def _ov(a0, a1, b0, b1) -> float:
     return min(a1, b1) - max(a0, b0)
 
 
-def _is_prose(t: str) -> bool:
-    t = t or ""
-    return len(t.split()) >= PROSE_WORDS or (len(t) >= PROSE_HANGUL and any("가" <= c <= "힣" for c in t))
-
-
-def _caption(t: str, rx) -> bool:
+def caption_line(t: str, rx) -> bool:
     """제목 줄인가 — 번호 바로 뒤에 조사가 붙으면(`그림 2에서`·`표 1은`) 표·그림을 가리키는 본문 문장이다."""
     m = rx.match(t or "")
     if not m:
@@ -72,6 +68,11 @@ def _caption(t: str, rx) -> bool:
     if _PARTICLE.match(rest):
         return False
     return not _GLUED.match(t[m.end():].lstrip(">])"))     # 261205-56: `그림 2에서와`·`<표4-73>과같다`
+
+
+_caption = caption_line    # 옛 이름(이 모듈 안)
+CAP_FIG_RE = _CAP_FIG      # 261205-62(점검 261205-61 L14): page_regions 가 쓰는 공개 이름
+CAP_TABLE_RE = _CAP_TABLE
 
 
 def caption_at(t: str):
@@ -128,7 +129,8 @@ def _caption_above(rows, bb, rx, gap) -> bool:
     return False
 
 
-def _caption_near(rows, bb, rx, gap) -> bool:
+def caption_near(rows, bb, rx, gap) -> bool:
+    """표·그림 사각형 `bb` 위·아래 `gap` pt(좌우 `CAP_SIDE`) 안에 제목 줄이 있다."""
     for r in rows:
         rc = _rect(r)
         if not rc or not _caption(r.get("text", ""), rx):
@@ -140,20 +142,7 @@ def _caption_near(rows, bb, rx, gap) -> bool:
     return False
 
 
-def page_drawings(page) -> list:
-    """쪽의 그려진 개체 — 쪽 객체에 붙은 것을 함께 쓴다(`text_extract2._page_drawings` 와 같은 자리 `_pp_drawings`)."""
-    hit = getattr(page, "_pp_drawings", None)
-    if hit is not None:
-        return hit
-    try:
-        ds = page.get_drawings()
-    except Exception:
-        ds = []
-    try:
-        setattr(page, "_pp_drawings", ds)
-    except Exception:
-        pass
-    return ds
+_caption_near = caption_near    # 옛 이름
 
 
 def _hrules(page) -> list:
@@ -254,19 +243,18 @@ def figures(page, rows, tables, charts=()) -> list:
             continue
         if _overlaps_any(bb, tables) or any(_inside(bb, f, 2.0) for f in out):
             continue
-        over, cross, inner = 0, 0, 0
+        over, inner = 0, 0
         for r in rows:
             rc = _rect(r)
             if not rc or _ov(rc[1], rc[3], y0, y1) <= 0 or _ov(rc[0], rc[2], x0, x1) <= 0:
                 continue
             if _inside(rc, bb):
                 inner += 1
-            else:
-                cross += 1
-            if _ov(rc[0], rc[2], x0, x1) > 0.5 * (rc[2] - rc[0]) and _is_prose(r.get("text", "")):
+            if _ov(rc[0], rc[2], x0, x1) > 0.5 * (rc[2] - rc[0]) and prose_line(r.get("text", "")):
                 over += 1
-        if over >= 2 or cross >= 2:
-            continue                        # 본문이 위로 흐르거나 경계를 가로지른다 — 바탕·워터마크
+        # 본문이 위로 흐르거나(덮음 — 이미지만: 선 그림 안 글은 §5.2 ③ 이 본다) 경계를 가로지른다(`crossing` — 선 그림 ⓪ 과 같은 판정) — 바탕·워터마크
+        if over >= FIG_CROSS_LINES or crossing(rows, bb) >= FIG_CROSS_LINES:
+            continue
         if not inner and not _caption_near(rows, bb, _CAP_FIG, FIG_CAP_GAP):
             continue                        # 뺄 글도 제목도 없다 — `[그림]` 을 덧붙이지 않는다
         out.append(bb)

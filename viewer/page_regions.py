@@ -5,7 +5,9 @@
   그림. 글이 든 선 묶음은 그림 제목(안·곁)·축 눈금·틀 밖 그림 획 가운데 하나가 있어야 그림이다(해설 상자·장 표지 틀은 글).
 - `chart_table` — 표로 잡힌 영역이 도표인가(`text_extract2._tables` 가 표에서 뺀다).
 - `axis_ticks` — 축 눈금 판정.
-이 모듈은 PyMuPDF `Page` 와 줄(`{"rect", "text"}`)만 받는다 — pdfplumber·Qt 를 열지 않는다.
+- 세 길이 함께 쓰는 낮은 판정도 여기 한 곳(261205-62, 문서 인식 SOT §1 '사본 모으기'): `page_drawings`(쪽 그려진 개체 캐시)·
+  `prose_line`(본문 줄)·`crossing`(경계를 가로지르는 본문 줄 — 글 뒤 바탕·워터마크)·`BG_MIN_AREA`(쪽 바탕 그림).
+이 모듈은 PyMuPDF `Page` 와 줄(`{"rect", "text"}`)만 받는다 — pdfplumber·Qt 를 열지 않는다. 규칙 번호(§)는 문서 인식 SOT.
 """
 from __future__ import annotations
 
@@ -25,7 +27,9 @@ CHART_ALIGN = 2.5       # 세로축 눈금의 오른쪽 끝·가로축 눈금의
 CHART_TICK_GAP = 8.0    # 세로축 눈금 바로 오른쪽(이 pt 안)에 글이 있으면 번호 붙은 줄이다(눈금이 아니다)
 CHART_NEAR = 30.0       # 선 묶음 밖 이만큼(pt) 안의 눈금도 본다(축 숫자는 축선 밖에 놓인다)
 CHART_MARK_GAP = 15.0   # 눈금 숫자와 그 눈금 표시·격자선 끝 사이 허용(pt)
-CHART_PROSE_WORDS = 8   # 이어진 낱말 덩어리(`_runs`) 하나에 글자 든 낱말이 이만큼이면 본문 줄
+PROSE_WORDS = 8         # 본문 줄 — 글자 든 낱말이 이만큼 이상(`prose_line`, 그림 이름표는 몇 낱말뿐이다)
+PROSE_HANGUL = 20       #   또는 한글이 든 줄이 이 글자 수 이상(한글 문장은 낱말이 적다 — 텍스트 창 이미지 규칙의 값)
+CHART_PROSE_WORDS = PROSE_WORDS   # 옛 이름 — 이어진 낱말 덩어리(`_runs`) 하나가 본문 줄인지도 `prose_line` 으로 본다
 CHART_PROSE_LINES = 2   # 본문 줄이 이만큼 든 영역은 도표가 아니다(테두리 친 문단에 숫자 열이 있어도)
 CHART_RUN_GAP = 0.6     # 같은 줄 낱말 사이가 글자 높이의 이 배를 넘으면 다른 덩어리(도표 항목 이름은 틈이 벌어져 놓인다)
 CHART_LABEL_CHARS = 40  # 도표 곁 이름표(축 제목·범례·항목 이름) 덩어리 하나의 글자 수 상한(빈칸 뺌)
@@ -36,7 +40,7 @@ CHART_FILLS = 3        # 표로 잡힌 영역이 도표가 되려면 칠한 도�
 CHART_EMPTY = 0.6       # 표로 잡힌 영역이 도표가 되려면 빈 칸이 이 몫 이상
 GROUP_MAX_PATHS = 1500  # `_beside_tables` 가 이어진 선 무리를 고를 때 쌍 비교하는 선 수 상한(넘으면 남은 선 전체)
 FIG_GAP = 14.0          # 그려진 개체가 이만큼(pt) 안이면 한 무리(텍스트 창 261204-17 값 — 그림 조각·이름표 선을 한 그림으로)
-FIG_BG_SHARE = 0.6      # 쪽 넓이의 이만큼 넘는 개체는 쪽 틀·바탕 — 무리 짓기에서 뺀다
+FIG_BG_SHARE = 0.6      # 쪽 넓이의 이만큼 넘는 **개체 하나·무리**는 쪽 틀 — 무리 짓기에서 빼고 안을 다시 묶는다(그림이 바탕인지는 `BG_MIN_AREA`)
 FIG_MIN_SHAPES_CAP = 3  # 그림 제목이 곁에 있으면 선 조각 이만큼부터 그림(텍스트 창 261204-17 값)
 FIG_MERGE_RATIO = 2.0   # 반 넘게 겹치는 두 그림의 넓이가 이 배 안이면 합친다(`drawn_figures` 끝)
 FIG_CROSS_LINES = 2     # 경계를 가로지르는 본문 줄이 이만큼이면 글 뒤 바탕·워터마크 도형(`_crossing`)
@@ -45,7 +49,7 @@ FIG_CROSS_SHARE = 0.25  # 줄 너비의 이만큼 넘게 안에도 밖에도 있
 FRAME_LONG = 0.7        # 영역 가로·세로의 이만큼 넘게 뻗은 가는 선(또는 두 방향 다 뻗은 사각형)은 틀 — `_frame_like`
 FRAME_THIN = 3.0        # 틀 선으로 보는 굵기 상한(pt, 영역 크기의 5% 와 큰 쪽)
 FIG_MAX_SHAPES = 6000   # 그려진 개체가 이보다 많은 쪽은 선 묶음 그림을 찾지 않는다(응답성 — 그래프 점 수천 개, 텍스트 창 261204-17 상한을 공용으로)
-BG_MIN_AREA = 0.8      # 쪽의 이만큼을 덮는 그림은 바탕(스캔 쪽 그림·장식) — 넣지 않는다
+BG_MIN_AREA = 0.8      # 쪽의 이만큼을 덮는 그림(박힌 이미지·선 무리)은 바탕 — 세 길 모두 그림으로 보지 않는다(261205-62 텍스트 창 이미지 0.6 도 이 값)
 
 
 def _area(r) -> float:
@@ -61,12 +65,61 @@ def _inside(inner, outer, pad=2.0) -> bool:
             and inner[2] <= outer[2] + pad and inner[3] <= outer[3] + pad)
 
 
+def page_drawings(page) -> list:
+    """쪽의 그려진 개체(`get_drawings`) — 쪽 객체에 붙여(`_pp_drawings`) 한 번만 읽는다. 텍스트 창(표 줄·괘선·구역 상자·그림)·
+    형식 변환(표 칸 크기·단 나눔 선)·이 모듈이 함께 쓰는 하나(261205-62 — 종전 `text_regions`·`text_extract2` 에 같은 함수가 둘)."""
+    hit = getattr(page, "_pp_drawings", None)
+    if hit is not None:
+        return hit
+    try:
+        ds = page.get_drawings()
+    except Exception:
+        ds = []
+    try:
+        setattr(page, "_pp_drawings", ds)
+    except Exception:
+        pass
+    return ds
+
+
+def prose_line(t, words: int = PROSE_WORDS, hangul: bool = True) -> bool:
+    """본문 줄 — 글자 든 낱말이 `words` 개 이상이거나, (`hangul`) 한글이 든 줄이 `PROSE_HANGUL` 자 이상(261205-62, 문서 인식 SOT §5 —
+    텍스트 창 이미지 규칙·선 그림 ③-3·⑥ 본문 덩어리·⓪ 가로지름이 따로 두던 판정 넷을 하나로). 숫자·기호만인 낱말은 세지 않는다(눈금 줄).
+    선 그림 **안** 글(③-3·⑥)은 `hangul=False` — 흐름도 상자 글('2 단계 : 교통량을 첨두시간 승용차 교통량으로 환산')이 한글 20자를 넘어
+    본문 줄로 세어져 표본 편람 흐름도 셋이 그림에서 빠졌다(261205-62 실측). 이미지 위 글·경계를 가로지르는 줄은 한글 규칙을 쓴다."""
+    t = str(t or "").strip()
+    if sum(1 for w in t.split() if any(c.isalpha() for c in w)) >= words:
+        return True
+    return hangul and len(t) >= PROSE_HANGUL and any("가" <= c <= "힣" for c in t)
+
+
+def crossing(lines, r) -> int:
+    """영역 `r` 경계를 가로지르는 본문 줄 수 — `prose_line(…, FIG_CROSS_WORDS)` 인 줄(떨어진 조각을 ` | ` 로 이은 이름표 줄은 뺌)이
+    너비의 `FIG_CROSS_SHARE` 넘게 안에도, 밖에도 있다(이름표·눈금은 짧고, 본문 줄은 길다). 선 그림 ⓪ 과 텍스트 창 이미지(§5.3)가 함께 쓴다."""
+    n = 0
+    for ln in lines:
+        q = ln.get("rect")
+        t = str(ln.get("text", ""))
+        if not q or " | " in t or not prose_line(t, FIG_CROSS_WORDS):
+            continue
+        w = q[2] - q[0]
+        if w <= 0 or not (q[1] < r[3] and q[3] > r[1]):
+            continue
+        inside = max(0.0, min(q[2], r[2]) - max(q[0], r[0]))
+        if inside >= FIG_CROSS_SHARE * w and (w - inside) >= FIG_CROSS_SHARE * w:
+            n += 1
+    return n
+
+
+_crossing = crossing     # 옛 이름
+
+
 def drawn_figures(page, tables, lines, charts=()) -> list:
     """선으로 그린 그림 영역(§1 조건). `charts` — 표로 잡혔다가 도표로 판정되어 빠진 영역(`PageSource.chart_boxes`, 261205-51):
     선 묶음이 쪽 틀과 이어져 묶음으로는 못 잡아도 그 자리를 도표 한 장으로 둔다."""
     from viewer.text_regions import caption_at
     try:
-        drawings = _drawings(page)
+        drawings = page_drawings(page)
         paths = [p.get("rect") for p in drawings]
         prect = page.rect
     except Exception:
@@ -91,7 +144,7 @@ def drawn_figures(page, tables, lines, charts=()) -> list:
         if n < FIG_MIN_SHAPES_CAP:
             continue
         inside = [ln for ln in lines if ln.get("rect") and _inside(ln["rect"], r)]
-        if _crossing(lines, r) >= FIG_CROSS_LINES:
+        if crossing(lines, r) >= FIG_CROSS_LINES:
             continue          # 261205-52: 본문 줄이 경계를 가로지른다 — 글 뒤의 바탕·워터마크 도형(텍스트 창 이미지 규칙과 같게)
         caps = [tuple(ln["rect"]) for ln in inside if caption_at(str(ln.get("text", "")))]
         if len(caps) >= 2 or a >= FIG_BG_SHARE * parea:
@@ -171,18 +224,18 @@ def drawn_figures(page, tables, lines, charts=()) -> list:
 
 
 def _prose_line(t) -> bool:
-    """본문 줄 — 글자 든 낱말이 `CHART_PROSE_WORDS` 개 이상(그림 이름표는 몇 낱말뿐이다). 판 이름 줄('(a) …')·그림 제목 줄은 아니다."""
+    """그림 안 본문 줄(③-3) — `prose_line` 이되 판 이름 줄('(a) …')·그림 제목 줄은 아니다."""
     from viewer.text_regions import caption_at
     t = t.strip()
     if _SUB_LABEL.match(t) or caption_at(t):
         return False
-    return sum(1 for w in t.split() if any(c.isalpha() for c in w)) >= CHART_PROSE_WORDS
+    return prose_line(t, hangul=False)
 
 
 def _tr_caption(t) -> bool:
     """그림 제목 줄(텍스트 창 규칙의 그림 라벨)."""
     from viewer import text_regions as _tr
-    return bool(_tr._caption(t, _tr._CAP_FIG))
+    return _tr.caption_line(t, _tr.CAP_FIG_RE)
 
 
 import re as _re  # noqa: E402
@@ -231,24 +284,6 @@ def _clusters(paths, parea, tboxes) -> list:
     return [tuple(g) for g in groups]
 
 
-def _crossing(lines, r) -> int:
-    """영역 `r` 경계를 가로지르는 본문 줄 수 — 글자 든 낱말 `FIG_CROSS_WORDS` 개 이상인 줄(떨어진 조각을 ` | ` 로 이은 이름표 줄은 뺌)이
-    너비의 `FIG_CROSS_SHARE` 넘게 안에도, 밖에도 있다(이름표·눈금은 짧고, 본문 줄은 길다)."""
-    n = 0
-    for ln in lines:
-        q = ln.get("rect")
-        t = str(ln.get("text", ""))
-        if not q or " | " in t or sum(1 for w in t.split() if any(c.isalpha() for c in w)) < FIG_CROSS_WORDS:
-            continue
-        w = q[2] - q[0]
-        if w <= 0 or not (q[1] < r[3] and q[3] > r[1]):
-            continue
-        inside = max(0.0, min(q[2], r[2]) - max(q[0], r[0]))
-        if inside >= FIG_CROSS_SHARE * w and (w - inside) >= FIG_CROSS_SHARE * w:
-            n += 1
-    return n
-
-
 def _frame_like(p, r) -> bool:
     """선 `p` 가 영역 `r` 의 틀(바깥 사각형·변을 따라 길게 그은 가로·세로 선·띠)이다."""
     w, h = float(p.x1 - p.x0), float(p.y1 - p.y0)
@@ -284,23 +319,21 @@ def _has_drawing(paths, r, inside, tboxes=()) -> bool:
             and max(q[3] for q in rest) - min(q[1] for q in rest) >= FIG_MIN_PT)
 
 
-def _drawings(page) -> list:
-    """쪽의 그려진 개체 — 쪽 객체에 붙여 한 번만 읽는다(`text_regions.page_drawings` 와 같은 자리, 텍스트 창이 같은 쪽을 여러 번 본다)."""
-    from viewer.text_regions import page_drawings
-    return page_drawings(page)
+_drawings = page_drawings      # 옛 이름
 
 
 def _fig_caption(lines, r) -> bool:
     """영역 `r` 안이나 곁(`text_regions.FIG_CAP_GAP`, 좌우 `CAP_SIDE`)에 그림 제목 줄이 있다 — 텍스트 창 그림 판정과 같은 제목 규칙."""
     from viewer import text_regions as _tr
     rows = [ln for ln in lines if ln.get("rect")]
-    if any(_inside(tuple(ln["rect"]), r) and _tr._caption(str(ln.get("text", "")), _tr._CAP_FIG) for ln in rows):
+    if any(_inside(tuple(ln["rect"]), r) and _tr.caption_line(str(ln.get("text", "")), _tr.CAP_FIG_RE) for ln in rows):
         return True
-    return _tr._caption_near(rows, r, _tr._CAP_FIG, _tr.FIG_CAP_GAP)
+    return _tr.caption_near(rows, r, _tr.CAP_FIG_RE, _tr.FIG_CAP_GAP)
 
 
 def _beside_tables(paths, r, tboxes):
-    """선 묶음 `r` 안에서 표 영역에 닿지 않는 선들만의 영역(§1.8 261205-51 — 표 바로 아래 그래프가 표 틀과 한 묶음). 없거나 작으면 None."""
+    """선 묶음 `r` 안에서 `tboxes`(제목 줄 사각형 — ② 제목 하나) 에 닿지 않는 선들만의 영역(§5.2 ②, 261205-51 에 표 곁 다시 잡기로
+    생겨 261205-52 에 제목 줄 빼기로 쓰임이 바뀜). 없거나 작으면 None."""
     keep = [p for p in paths if p is not None and _inside((p.x0, p.y0, p.x1, p.y1), r)
             and not any(_inter((p.x0 - 1, p.y0 - 1, p.x1 + 1, p.y1 + 1), t) > 0 for t in tboxes)]
     if not keep:
@@ -499,9 +532,8 @@ def _runs(words, r) -> list:
 
 
 def _prose(runs) -> bool:
-    """본문이 들었다 — 글자 든 낱말이 `CHART_PROSE_WORDS` 개 이상인 덩어리가 `CHART_PROSE_LINES` 줄 이상(긴 축 제목 한 줄은 본문이 아니다)."""
-    return sum(1 for run in runs
-               if sum(1 for w in run if any(ch.isalpha() for ch in w[4])) >= CHART_PROSE_WORDS) >= CHART_PROSE_LINES
+    """본문이 들었다 — 본문 줄(`prose_line`)인 덩어리가 `CHART_PROSE_LINES` 줄 이상(긴 축 제목 한 줄은 본문이 아니다)."""
+    return sum(1 for run in runs if prose_line(" ".join(w[4] for w in run), hangul=False)) >= CHART_PROSE_LINES
 
 
 def chart_table(page, bbox, rows) -> bool:

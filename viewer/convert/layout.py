@@ -29,6 +29,7 @@ from viewer.page_regions import (  # noqa: E402,F401
     FIG_MIN_PT, FIG_MIN_PATHS, FIG_MAX_TEXT, FIG_TEXT_LINES, FIG_LINE_FRAC, FIG_MAX_CHARS, FIG_LABEL_CHARS, FIG_LABEL_GAP, CHART_TICKS, CHART_TICK_TOL, CHART_ALIGN, CHART_TICK_GAP, CHART_NEAR, CHART_MARK_GAP, CHART_PROSE_WORDS, CHART_PROSE_LINES, CHART_RUN_GAP, CHART_LABEL_CHARS, DIAG_BOXES, DIAG_BOX_MIN, DIAG_BOX_GAP, CHART_FILLS, CHART_EMPTY, GROUP_MAX_PATHS, BG_MIN_AREA,
     _area, _inter, _inside, drawn_figures, _beside_tables, _text_boxes, _words, _num, _even_run, _segments,
     axis_ticks, _runs, _prose, chart_table, _with_labels,
+    page_drawings,   # 261205-64(점검 261205-61 M6): 표 칸·단 구분선도 쪽 그려진 개체를 한 번만 읽는다(종전 표마다·구역마다 get_drawings)
 )
 _figures = drawn_figures
 
@@ -269,7 +270,7 @@ def _row_heights(page, rect, nrows: int) -> list | None:
         return None
     ys = []
     try:
-        for d in page.get_drawings():
+        for d in page_drawings(page):
             r = d["rect"]
             if r.height < 2 and r.width > 5 and y0 + COL_LINE_TOL < r.y0 < y1 - COL_LINE_TOL \
                     and r.x0 >= x0 - COL_LINE_TOL and r.x1 <= x1 + COL_LINE_TOL:
@@ -295,7 +296,7 @@ def _col_widths(page, rect, rows) -> list | None:
         return None
     xs = []
     try:
-        for d in page.get_drawings():
+        for d in page_drawings(page):
             r = d["rect"]
             if r.width < 2 and r.height > 5 and x0 + COL_LINE_TOL < r.x0 < x1 - COL_LINE_TOL \
                     and r.y0 >= y0 - COL_LINE_TOL and r.y1 <= y1 + COL_LINE_TOL:
@@ -849,7 +850,7 @@ def col_lines(page, region) -> list:
     cols = region.get("cols") or []
     out = []
     try:
-        draws = [d["rect"] for d in page.get_drawings()]
+        draws = [d["rect"] for d in page_drawings(page)]
     except Exception:
         draws = []
     need = COL_LINE_MIN * max(1.0, region["y1"] - region["y0"])
@@ -866,7 +867,7 @@ def col_line_rects(page, region) -> list:
     cols = region.get("cols") or []
     out = []
     try:
-        draws = [d["rect"] for d in page.get_drawings()]
+        draws = [d["rect"] for d in page_drawings(page)]
     except Exception:
         return out
     for a, b in zip(cols, cols[1:]):

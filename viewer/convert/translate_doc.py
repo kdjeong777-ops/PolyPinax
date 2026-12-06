@@ -369,24 +369,11 @@ def _word_table(out, rows, width: float, size: float, serif: bool, lang: str) ->
             pass
 
 
-_JFIF = b"\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
-
-
 def _docx_picture(run, data: bytes, width_pt: float) -> None:
-    """그림 넣기 — python-docx 는 JFIF·EXIF 머리 없는 JPEG(DQT 로 바로 시작 — PDF 에 흔하다)를 모른다(표본 지침 실측:
-    `UnrecognizedImageError` 로 문서 번역 전체가 실패). 원본 바이트 앞에 JFIF 머리만 붙이고(다시 압축 없음), 그래도 안 되면 PNG 로."""
-    from docx.image.exceptions import UnrecognizedImageError
+    """그림 넣기 — JFIF 머리 없는 JPEG 도(`docx_writer.word_image` — 종전 표본 지침 번역 전체가 `UnrecognizedImageError` 로 실패)."""
     from docx.shared import Pt
-    if data[:3] == b"\xff\xd8\xff" and data[3:4] not in (b"\xe0", b"\xe1"):
-        data = data[:2] + _JFIF + data[2:]
-    try:
-        run.add_picture(io.BytesIO(data), width=Pt(width_pt))
-    except UnrecognizedImageError:
-        import fitz
-        pix = fitz.Pixmap(data)
-        if pix.n - pix.alpha >= 4:
-            pix = fitz.Pixmap(fitz.csRGB, pix)
-        run.add_picture(io.BytesIO(pix.tobytes("png")), width=Pt(width_pt))
+    from viewer.convert.docx_writer import word_image
+    run.add_picture(io.BytesIO(word_image(data)), width=Pt(width_pt))
 
 
 def _set_cols(sec, n: int, gap_pt: float) -> None:

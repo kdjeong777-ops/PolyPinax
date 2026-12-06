@@ -430,7 +430,17 @@ class ImagesExtractor:
             return None
         if int(img.get("colorspace", 3) or 3) not in (1, 3):
             return None
-        return img["image"]
+        data = img["image"]
+        # PolyPDF 고침 13(형식 변환 SOT §1.8 덧붙임): JFIF·EXIF 머리 없는 JPEG 는 python-docx 가 몰라 그 그림이 문서에서 빠졌다
+        #   ('Unrecognized Image.') — JFIF 머리만 붙이고(다시 압축 없음), 그래도 못 읽으면 None(종전처럼 풀어 쓴 PNG)
+        if data[:3] == b"\xff\xd8\xff" and data[3:4] not in (b"\xe0", b"\xe1"):
+            data = data[:2] + b"\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00" + data[2:]
+        try:
+            from docx.image.image import Image
+            Image.from_blob(data)
+        except Exception:
+            return None
+        return data
 
     @staticmethod
     def _recover_pixmap(doc: fitz.Document, item: list):

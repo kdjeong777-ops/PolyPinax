@@ -263,6 +263,29 @@ def _header_footer(out, sec, plan) -> None:
         sec._sectPr.append(pg)
 
 
+# ---- 그림 바이트(형식 변환 SOT §1.8 덧붙임) ---------------------------------------------
+JFIF_APP0 = b"\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+
+
+def word_image(data: bytes) -> bytes:
+    """python-docx 가 읽을 수 있는 그림 바이트 — python-docx 는 JFIF·EXIF 머리 없는 JPEG(SOI 바로 뒤가 DQT — PDF 안 사진에 흔하다)를
+    모른다(`UnrecognizedImageError` — Word 변환은 그 사진을 조용히 빼고, 문서 번역은 전체가 실패했다). 원본 바이트 앞에 JFIF 머리만
+    붙이고(다시 압축 없음), 그래도 못 읽으면 PNG 로. 문서 번역·배경 그림이 쓴다(pdf2docx 는 같은 규칙을 고침 13 에 따로 — 가져온 모듈은 viewer 를 부르지 않는다)."""
+    data = bytes(data or b"")
+    if data[:3] == b"\xff\xd8\xff" and data[3:4] not in (b"\xe0", b"\xe1"):
+        data = data[:2] + JFIF_APP0 + data[2:]
+    try:
+        from docx.image.image import Image
+        Image.from_blob(data)
+        return data
+    except Exception:
+        import fitz
+        pix = fitz.Pixmap(data)
+        if pix.n - pix.alpha >= 4:
+            pix = fitz.Pixmap(fitz.csRGB, pix)
+        return pix.tobytes("png")
+
+
 # ---- 배경(형식 변환 SOT §1.6, 261203-2) ---------------------------------------------------
 _EMU_PER_PT = 12700
 
@@ -286,7 +309,7 @@ def put_background(part, bgs, image) -> int:
             continue
         try:
             run = p.add_run()
-            run.add_picture(io.BytesIO(img[0]), width=Pt(x1 - x0), height=Pt(y1 - y0))
+            run.add_picture(io.BytesIO(word_image(img[0])), width=Pt(x1 - x0), height=Pt(y1 - y0))   # JFIF 없는 JPEG(§1.8 덧붙임)
         except Exception:
             continue
         inline = run._r.find(".//" + qn("wp:inline"))

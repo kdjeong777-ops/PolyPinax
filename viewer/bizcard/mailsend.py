@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """이메일 보내기 — 고른 파일을 붙여 Gmail API 로 한 통 (명함 SOT §5.34, D34, 261205-13).
 
-받는 사람 = 나, 고른 사람은 모두 숨은 참조. 첨부 합이 `ATTACH_MAX` 를 넘으면 큰 파일부터 드라이브(`drive.file`)에 올려
+받는 사람 = 나, 고른 사람은 모두 숨은 참조. 첨부 합(메일에 실리는 크기 — base64 인코딩 뒤, `mail_size`)이 `ATTACH_MAX` 를 넘으면 큰 파일부터 드라이브(`drive.file`)에 올려
 '링크가 있는 누구나 보기' 링크를 본문 끝에. Qt 없음 · 배경 스레드에서 부른다(`widgets/bizcard_mail_dialog.MailSendWorker`).
 오류 글에 주소·파일 이름·토큰을 싣지 않는다(명함 SOT §2.1 의 3) — 갈래(`MailError.why`)와 HTTP 상태만.
 """
@@ -15,7 +15,9 @@ from email.policy import SMTP
 from viewer.i18n import tr
 
 GMAIL_BASE = "https://gmail.googleapis.com"      # 검사는 이 PC 안의 가짜 서버로 바꿔 끼운다
-ATTACH_MAX = 25_000_000                          # 첨부 합 상한(바이트) — 개인 Gmail 25MB, 넘으면 드라이브 링크
+ATTACH_MAX = 25_000_000                          # 메일 한 통 상한(바이트, 인코딩 뒤) — 개인 Gmail 25MB, 넘으면 드라이브 링크
+MSG_RESERVE = 100_000                            # 머리·본문·링크 몫으로 남겨 둠 — 첨부는 ATTACH_MAX - 이것까지(261205-59)
+PART_HEAD = 500                                  # 첨부 한 개의 MIME 머리(이름·종류) 몫
 MAX_RCPT = 100                                   # 한 통 받는 사람 상한(Gmail 500 보다 작게)
 DRIVE_FOLDER = "PolyCardex 보낸 파일"             # 드라이브 링크로 올릴 폴더(이 앱이 만든 폴더)
 
@@ -30,11 +32,27 @@ class MailError(Exception):
         self.detail = detail
 
 
+def mail_size(n: int) -> int:
+    """원본 n 바이트 첨부가 메일에 실리는 크기 — base64(3바이트 → 4글자)에 76글자마다 줄바꿈(CRLF), 머리 몫 더함.
+    Gmail 25MB 는 인코딩 뒤 메일 크기라 원본 크기로 재면 원본 24MB 가 약 33MB 가 되어 막혔다(점검 261205-47 J1 사용자 결정 ①, 261205-59).
+    실제로 인코딩하지 않고 같은 길이를 셈으로."""
+    b64 = (max(0, int(n)) + 2) // 3 * 4
+    return b64 + (b64 + 75) // 76 * 2 + PART_HEAD
+
+
+def limit_mb() -> tuple:
+    """화면 문구용 (메일 한도 MB, 원본으로 약 몇 MB 까지) — 문구의 숫자는 여기서만(점검 261205-47 L8)."""
+    room = ATTACH_MAX - MSG_RESERVE - PART_HEAD
+    raw = room * 3 // 4 * 76 // 78                     # mail_size 를 거꾸로(대략, 내림)
+    return ATTACH_MAX // 1_000_000, raw // 1_000_000
+
+
 def split_attach(files, limit: int = None, size=os.path.getsize) -> tuple:
-    """(첨부, 드라이브 링크) — 합이 limit 을 넘으면 큰 파일부터 링크로 돌린다. 둘 다 처음 차례 그대로."""
-    limit = ATTACH_MAX if limit is None else limit
+    """(첨부, 드라이브 링크) — 메일에 실리는 크기(`mail_size`) 합이 limit 을 넘으면 큰 파일부터 링크로 돌린다. 둘 다 처음 차례 그대로.
+    limit 기본 = ATTACH_MAX - MSG_RESERVE."""
+    limit = ATTACH_MAX - MSG_RESERVE if limit is None else limit
     files = [str(f) for f in files or []]
-    sz = {f: size(f) for f in files}
+    sz = {f: mail_size(size(f)) for f in files}
     total = sum(sz.values())
     link = set()
     for f in sorted(files, key=lambda x: -sz[x]):

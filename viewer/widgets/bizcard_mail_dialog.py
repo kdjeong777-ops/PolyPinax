@@ -26,8 +26,8 @@ WHY_TEXT = {
                     "명함 환경설정 '구글 주소록' 에서 'Gmail 로 파일 보내기' 를 켠 뒤 [구글 계정 연결] 을 다시 누르세요([권한 받기] 도 같은 일)."),
     "rate": tr_noop("구글 한도를 넘었습니다 — 잠시 뒤 다시 보내세요."),
     "net": tr_noop("구글에 연결하지 못했습니다 — 인터넷 연결을 확인하세요."),
-    "drive": tr_noop("드라이브 권한이 없어 25MB 를 넘는 파일을 보낼 수 없습니다 — 명함 환경설정에서 드라이브를 켜고 다시 연결하세요."),
-    "drive_off": tr_noop("구글 콘솔에서 Google Drive API 가 켜져 있지 않아 25MB 를 넘는 파일을 올리지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."),
+    "drive": tr_noop("드라이브 권한이 없어 {mb}MB 를 넘는 파일을 보낼 수 없습니다 — 명함 환경설정에서 드라이브를 켜고 다시 연결하세요."),
+    "drive_off": tr_noop("구글 콘솔에서 Google Drive API 가 켜져 있지 않아 {mb}MB 를 넘는 파일을 올리지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."),
     "api_off": tr_noop("구글 콘솔에서 Gmail API 가 켜져 있지 않습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/gmail.googleapis.com)에서 'Gmail API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."),
     "unknown": tr_noop("보냈는지 확인하지 못했습니다 — Gmail 보낸편지함을 확인한 뒤 필요하면 다시 보내세요."),
     "other": tr_noop("구글이 받지 않았습니다({detail})."),
@@ -39,6 +39,8 @@ def _why_text(why: str, detail: str = "") -> str:
     if why not in WHY_TEXT or why == "other":
         return tr(WHY_TEXT["other"]).format(detail=detail or why)
     t = tr(WHY_TEXT[why])
+    if why in ("drive", "drive_off"):                 # 한도 숫자는 ATTACH_MAX 에서(점검 261205-47 L8, 261205-59)
+        t = t.format(mb=MS.limit_mb()[0])
     return t + ("  [%s]" % detail if detail and why in ("perm", "api_off", "unknown", "drive", "drive_off") else "")
 
 
@@ -101,6 +103,7 @@ def recent_add(store, emails) -> list:
 def ask_drive(parent, head: str, big) -> bool:
     """드라이브 링크로 갈 파일 경고 — 받는 쪽 회사가 구글 드라이브를 막아 두면 링크를 못 연다(261205-22, 사용자 지시).
     [드라이브 링크로 보내기]·[취소](기본 취소 — 모르고 지나치지 않게). 그대로 보내면 True."""
+    mb, raw = MS.limit_mb()                         # 문구 숫자는 ATTACH_MAX 에서(점검 261205-47 L8, 261205-59)
     lines = []
     for f in big:
         try:
@@ -109,10 +112,11 @@ def ask_drive(parent, head: str, big) -> bool:
             n = 0
         lines.append("· %s  (%s)" % (os.path.basename(f), _size_text(n)))
     box = QMessageBox(QMessageBox.Icon.Warning, tr("이메일 보내기"),
-                      head + "\n\n" + tr("첨부 한도(25MB)를 넘어 아래 파일은 구글 드라이브 링크로 보냅니다:") + "\n" + "\n".join(lines),
+                      head + "\n\n" + tr("첨부 한도({mb}MB)를 넘어 아래 파일은 구글 드라이브 링크로 보냅니다:").format(mb=mb)
+                      + "\n" + "\n".join(lines),
                       QMessageBox.StandardButton.NoButton, parent)
     box.setInformativeText(tr("받는 쪽 회사가 구글 드라이브를 막아 두었으면 링크를 열 수 없습니다 — "
-                              "그럴 땐 [취소] 하고 파일을 나눠(한 통 첨부 25MB 까지) 여러 번 보내세요.")
+                              "그럴 땐 [취소] 하고 파일을 나눠(한 통에 원본 합 약 {raw}MB 까지) 여러 번 보내세요.").format(raw=raw)
                            + "\n" + tr("링크가 있는 누구나 이 파일을 볼 수 있습니다."))   # 공개 범위(§5.34 '개인정보', 261205-29)
     go = box.addButton(tr("드라이브 링크로 보내기"), QMessageBox.ButtonRole.AcceptRole)
     no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
@@ -342,7 +346,8 @@ class MailDialog(QDialog):
             if f in big:
                 if self._drive_ok:
                     it.setText(t + "  — " + tr("드라이브 링크"))
-                    it.setToolTip(tr("첨부 한도(25MB)를 넘어 구글 드라이브에 올리고 링크를 본문에 넣습니다 — 링크가 있는 누구나 볼 수 있습니다"))
+                    it.setToolTip(tr("첨부 한도({mb}MB)를 넘어 구글 드라이브에 올리고 링크를 본문에 넣습니다 — 링크가 있는 누구나 볼 수 있습니다")
+                                  .format(mb=MS.limit_mb()[0]))
                 else:
                     it.setText(t + "  — " + tr("보낼 수 없음(드라이브 권한 없음)"))
             self.lst_files.addItem(it)

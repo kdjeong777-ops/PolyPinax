@@ -10674,11 +10674,13 @@ msgid "구글에 연결하지 못했습니다 — 인터넷 연결을 확인하�
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
-msgid "드라이브 권한이 없어 25MB 를 넘는 파일을 보낼 수 없습니다 — 명함 환경설정에서 드라이브를 켜고 다시 연결하세요."
+#, python-brace-format
+msgid "드라이브 권한이 없어 {mb}MB 를 넘는 파일을 보낼 수 없습니다 — 명함 환경설정에서 드라이브를 켜고 다시 연결하세요."
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
-msgid "구글 콘솔에서 Google Drive API 가 켜져 있지 않아 25MB 를 넘는 파일을 올리지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."
+#, python-brace-format
+msgid "구글 콘솔에서 Google Drive API 가 켜져 있지 않아 {mb}MB 를 넘는 파일을 올리지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
@@ -10761,10 +10763,6 @@ msgid "브라우저에서 구글 로그인을 마치세요…"
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
-msgid "받는 쪽 회사가 구글 드라이브를 막아 두었으면 링크를 열 수 없습니다 — 그럴 땐 [취소] 하고 파일을 나눠(한 통 첨부 25MB 까지) 여러 번 보내세요."
-msgstr ""
-
-#: viewer/widgets/bizcard_mail_dialog.py
 msgid "왼쪽에서 고른 사람을 받는 사람에 넣습니다(두 번 눌러도)"
 msgstr ""
 
@@ -10779,10 +10777,6 @@ msgstr ""
 #: viewer/widgets/bizcard_mail_dialog.py
 #, python-brace-format
 msgid "받는 사람 {n}명(숨은 참조)·첨부 {m}개를 보냅니다."
-msgstr ""
-
-#: viewer/widgets/bizcard_mail_dialog.py
-msgid "첨부 한도(25MB)를 넘어 아래 파일은 구글 드라이브 링크로 보냅니다:"
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
@@ -10813,7 +10807,8 @@ msgid "보내는 중입니다 — 창을 닫아도 보내기는 끝까지 합니
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
-msgid "첨부 한도(25MB)를 넘어 구글 드라이브에 올리고 링크를 본문에 넣습니다 — 링크가 있는 누구나 볼 수 있습니다"
+#, python-brace-format
+msgid "받는 쪽 회사가 구글 드라이브를 막아 두었으면 링크를 열 수 없습니다 — 그럴 땐 [취소] 하고 파일을 나눠(한 통에 원본 합 약 {raw}MB 까지) 여러 번 보내세요."
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
@@ -10833,11 +10828,21 @@ msgid "구글 계정을 연결하지 못했습니다({err})."
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
+#, python-brace-format
+msgid "첨부 한도({mb}MB)를 넘어 아래 파일은 구글 드라이브 링크로 보냅니다:"
+msgstr ""
+
+#: viewer/widgets/bizcard_mail_dialog.py
 msgid "드라이브 링크"
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
 msgid "보낼 수 없음(드라이브 권한 없음)"
+msgstr ""
+
+#: viewer/widgets/bizcard_mail_dialog.py
+#, python-brace-format
+msgid "첨부 한도({mb}MB)를 넘어 구글 드라이브에 올리고 링크를 본문에 넣습니다 — 링크가 있는 누구나 볼 수 있습니다"
 msgstr ""
 
 #: viewer/widgets/bizcard_multi_dialog.py

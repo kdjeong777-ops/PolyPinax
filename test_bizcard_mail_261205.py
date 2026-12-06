@@ -227,17 +227,30 @@ except Exception as e:
 
 GA.DRIVE_BASE = BASE
 MS.GMAIL_BASE = BASE
+MS.MSG_RESERVE = 0                                         # (261205-59) 작은 가짜 파일로 한도를 시험 — 머리·본문 몫 0
+MS_SMALL_MAX = getattr(MS, "mail_size", lambda n: n)(BIG.stat().st_size) - 1   # 큰 도면(6KB)만 넘는 한도(인코딩 뒤 크기)
 A.TOKEN_URL = BASE + "/token"
 
 # ════════ C mailsend ════════
 print("=== C mailsend ===")
 sizes = {str(D_PDF): 500, str(SMALL): 300, str(BIG): 2000, str(P_JPG): 900}
-att, lnk = MS.split_attach(list(sizes), limit=1700, size=lambda p: sizes[p])
+_ms = getattr(MS, "mail_size", lambda n: n)                  # (261205-59) 한도는 메일에 실리는 크기로 — 수정 전엔 원본 크기
+att, lnk = MS.split_attach(list(sizes), limit=_ms(500) + _ms(300) + _ms(900), size=lambda p: sizes[p])
 chk(lnk == [str(BIG)] and att == [str(D_PDF), str(SMALL), str(P_JPG)], "C 넘으면 큰 파일부터 드라이브 링크로(차례 유지)", str((att, lnk)))
-att, lnk = MS.split_attach(list(sizes), limit=1000, size=lambda p: sizes[p])
+att, lnk = MS.split_attach(list(sizes), limit=_ms(500) + _ms(300), size=lambda p: sizes[p])
 chk(lnk == [str(BIG), str(P_JPG)] and att == [str(D_PDF), str(SMALL)], "C 그래도 넘으면 다음 큰 것도", str((att, lnk)))
 att, lnk = MS.split_attach(list(sizes), limit=10 ** 9, size=lambda p: sizes[p])
 chk(not lnk and len(att) == 4, "C 한도 안이면 모두 첨부")
+# (261205-59, 점검 261205-47 J1 사용자 결정 ①) 25MB 는 base64 인코딩 뒤 — 원본 19MB 는 메일로 약 25.9MB
+one = {"원본19MB.pdf": 19_000_000}
+att, lnk = MS.split_attach(list(one), size=lambda p: one[p])
+chk(lnk == ["원본19MB.pdf"], "C 원본 19MB 는 인코딩 뒤 25MB 를 넘어 드라이브 링크로(원본 크기로 재지 않음)", str((att, lnk)))
+one = {"원본18MB.pdf": 18_000_000}
+att, lnk = MS.split_attach(list(one), size=lambda p: one[p])
+chk(att == ["원본18MB.pdf"], "C 원본 18MB 는 인코딩 뒤에도 한도 안 — 첨부", str((att, lnk)))
+real = MS.build_message("me@example.com", ["a@example.com"], "제목", "본문", [str(BIG)], [])
+chk(len(real) <= _ms(BIG.stat().st_size) + 2000 and _ms(BIG.stat().st_size) >= BIG.stat().st_size * 4 // 3,
+    "C 잰 크기(mail_size)가 실제 메일의 첨부 부분과 맞음", str((len(real), _ms(BIG.stat().st_size))))
 raw = MS.build_message("me@example.com", ["a@example.com", "b@example.com"], "제목 시험", "본문입니다",
                        [str(D_PDF)], [("큰 도면.pdf", "https://drive.example.com/x")])
 msg = email.message_from_bytes(raw, policy=policy.default)
@@ -423,7 +436,7 @@ dlg.remove_selected()
 chk(sorted(dlg.recipients()) == ["a@example.com", "b@example.com"], "D 빼기", str(dlg.recipients()))
 chk(dlg.ed_subject.text() == "보고서.pdf 외 1개", "D 기본 제목", dlg.ed_subject.text())
 chk(not [r for r in REQ if "gmail" in r[1]], "D [보내기] 전엔 구글에 아무 요청 없음")
-MS.ATTACH_MAX = 3000                                        # 큰 도면(6KB) 은 드라이브 링크로
+MS.ATTACH_MAX = MS_SMALL_MAX                                        # 큰 도면(6KB) 은 드라이브 링크로
 dlg.refresh_files()
 link_rows = [dlg.lst_files.item(i).text() for i in range(dlg.lst_files.count())]
 chk(any("큰 도면.pdf" in t and "드라이브" in t for t in link_rows), "D 첨부 목록 — 넘는 파일은 드라이브 링크 표시", str(link_rows))
@@ -696,7 +709,7 @@ A._MEM.clear()
 A.token_path().write_text(json.dumps({"refresh": "dpapi:FAKE", "email": "me@example.com",
                                       "scopes": [A.SCOPE_CONTACTS, A.SCOPE_DRIVE, A.SCOPE_GMAIL]}), encoding="utf-8")
 A._MEM["access"] = ("ACCESS-FAKE", time.time() + 3600)
-MS.ATTACH_MAX = 3000                                        # 큰 도면은 드라이브로
+MS.ATTACH_MAX = MS_SMALL_MAX                                        # 큰 도면은 드라이브로
 ANSWER["q"] = QMessageBox.StandardButton.Yes
 
 
@@ -852,7 +865,7 @@ if fdi.isVisible():
     chk(not fdi.isVisible(), "I 실패를 본 뒤 [예] 면 닫힌다")
 fdi = new_fd()
 # M1 — 드라이브 단계의 403 은 Gmail 안내가 아니라 드라이브 갈래
-MS.ATTACH_MAX = 3000
+MS.ATTACH_MAX = MS_SMALL_MAX
 for mode, why, word in (("403cfg", "drive_off", "Drive API"), ("403scope", "drive", "드라이브")):
     MODE["drive"] = mode
     n0 = len(REQ)
@@ -875,4 +888,24 @@ chk(not (d.result_info or {}).get("error") and len(puts) == (len(whole) + 2047) 
     "I 큰 파일은 덩어리로 이어 올린다 — 파일 전체를 한 번에 읽지 않음(점검 261205-27 M4)",
     str((d.result_info, len(puts), rng[:3])))
 d.close()
+
+# ════════ J 261205-59 (점검 261205-47 L8) — 화면 문구의 한도는 ATTACH_MAX 에서 ════════
+print("=== J 한도 문구 ===")
+MS.ATTACH_MAX = 30_000_000
+n_box = len(BOXES)
+ANSWER["q"] = QMessageBox.StandardButton.No
+MD.ask_drive(None, "head", [str(BIG)])
+bt = BOXES[-1]["text"] if len(BOXES) > n_box else ""
+_split = MS.split_attach
+MS.split_attach = lambda files, *a, **k: ([], [str(f) for f in files])   # 모두 드라이브로(툴팁 보기 — 한도 값은 그대로)
+dw = fdi.mail_from_viewer([str(BIG)])
+tips = [dw.lst_files.item(i).toolTip() for i in range(dw.lst_files.count())]
+MS.split_attach = _split
+dw.close()
+texts = [MD._why_text("drive"), MD._why_text("drive_off"), bt] + [t for t in tips if t]
+chk(all("30MB" in t and "25MB" not in t and "{" not in t for t in texts) and len(texts) == 4,
+    "J 한도 문구(드라이브 권한·Drive API·경고 창·첨부 툴팁)는 ATTACH_MAX 에서(수정 전 25MB 고정, 점검 261205-47 L8)", str(texts))
+chk("25" not in bt.split("나눠")[-1][:30] and "21" in bt.split("나눠")[-1][:30],
+    "J 경고 창 '나눠 보내기' 안내는 원본 크기(인코딩 전 약 3/4)로", bt.split("나눠")[-1][:40])
+MS.ATTACH_MAX = 25_000_000
 finish()

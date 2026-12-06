@@ -51,10 +51,11 @@ def verify_file(name: str, path) -> bool:
 
 def repo_or_default(repo: str = "") -> str:
     """구성요소(`components` 릴리스)를 받는 저장소 = `branding.COMPONENTS_REPO`. 261202-1 부터 새 저장소(PolyPinax) — 옛 저장소가 보관(읽기 전용)이라
-    새 자산(번역 모델)을 올릴 수 없어 같은 바이트로 옮겼다(사용자 결정). 옮길 때는 그 값 한 줄을 바꾼다."""
+    새 자산(번역 모델)을 올릴 수 없어 같은 바이트로 옮겼다(사용자 결정). 옮길 때는 그 값 한 줄을 바꾼다.
+    261207-2(릴리스 SOT §14.5, 점검 261205-99 F3·U2): 인자(설정 `update_repo`)는 보지 않는다 — 옛 저장소 값이 남은 PC 도
+    구성요소는 늘 이 저장소에서(고정 SHA-256 은 이 저장소의 자산 것). 인자는 부르는 곳을 그대로 두려고 남긴다."""
     from viewer.branding import COMPONENTS_REPO
-    repo = (repo or "").strip()
-    return repo if valid_repo(repo) else COMPONENTS_REPO
+    return COMPONENTS_REPO
 
 
 def _assets(repo: str, timeout: float = 8.0) -> dict:

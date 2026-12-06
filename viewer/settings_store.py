@@ -8,7 +8,7 @@ from typing import Any, Optional
 from PyQt6.QtCore import QStandardPaths
 
 
-CURRENT_SCHEMA = 18
+CURRENT_SCHEMA = 19
 
 # 260611-91: 배포용 기본값 프로파일 — '설정/스타일'만 담고 개인·머신 항목은 제외.
 #   설정 키(이 항목들만 기본값에 포함/초기화 대상):
@@ -491,6 +491,19 @@ def _migrate_v17_to_v18(d: dict) -> dict:
     return d
 
 
+def _migrate_v18_to_v19(d: dict) -> dict:
+    """261207-2(릴리스 SOT §14.5 '옛 이름 읽기', 마스터 §8.2, 점검 261205-99 F3·U2): 옛 판에서 손으로 넣어 보관된 옛 저장소
+    (`branding.OLD_REPO`, 1.1.1 까지)가 남은 `update_repo` 는 비운다 — 그대로면 새 판을 못 본다. 다른 저장소는 그대로. idempotent."""
+    from viewer.branding import OLD_REPO
+    prefs = d.get("preferences")
+    if isinstance(prefs, dict):
+        v = prefs.get("update_repo")
+        if isinstance(v, str) and v.strip().lower() == OLD_REPO.lower():
+            prefs["update_repo"] = ""
+    d["schema_version"] = 19
+    return d
+
+
 def _migrate(d: dict) -> dict:
     try:                                  # 261205-89(점검 261205-86 U2): 손으로 고친 파일의 "17" 같은 글자도
         v = int(d.get("schema_version", 1))
@@ -530,6 +543,8 @@ def _migrate(d: dict) -> dict:
         d = _migrate_v16_to_v17(d)
     if v < 18:
         d = _migrate_v17_to_v18(d)
+    if v < 19:
+        d = _migrate_v18_to_v19(d)
     return d
 
 

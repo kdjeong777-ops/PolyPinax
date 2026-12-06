@@ -630,13 +630,14 @@ def drive_unlock(fpath, pw: str = "", rk: str = "") -> DriveDoc:
         raise
     if doc.opened_by == "rk" and pw:
         kdf_cache_forget(pw)                         # 암호는 틀렸고 복구 키로 풀렸다
-    kpw, krk, kat = keyring_get()
-    learn_rk = norm_recovery(rk) if rk else (doc.data.get("_rk") or krk)
-    if pw:
-        at = float((doc.head or {}).get("pw_at") or 0) if not kpw or kpw != pw else kat
-        keyring_set(pw, learn_rk, at)
-    elif rk:
-        keyring_set(kpw, learn_rk, kat)
+    # 실제로 파일을 푼 비밀만 기억한다(§5.2 '다른 컴퓨터', 점검 261205-75 H1·H2) — 읽고 고쳐 쓰기는 한 잠금 안(J4 ③)
+    with _KEYS_LOCK:
+        kpw, krk, kat = keyring_get()
+        if doc.opened_by == "pw":                    # 넣은 복구 키는 시험하지 않았다 — 내용 안 `_rk` 를 배운다
+            at = float((doc.head or {}).get("pw_at") or 0) if kpw != pw else kat
+            _keyring_set_locked(pw, norm_recovery(doc.data.get("_rk") or "") or krk, at)
+        elif doc.opened_by == "rk":                  # 넣은 암호는 틀렸거나 없다 — 이 컴퓨터 암호 그대로
+            _keyring_set_locked(kpw, norm_recovery(rk), kat)
     return doc
 
 

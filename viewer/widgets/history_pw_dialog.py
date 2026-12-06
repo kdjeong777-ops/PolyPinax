@@ -77,9 +77,8 @@ class PasswordDialog(_SecretDialogMixin, QDialog):
         super().__init__(parent)
         self.setObjectName("historyPwDialog")
         self.setWindowTitle(tr("이력 암호"))
-        kpw, krk, _at = rh.keyring_get()
+        kpw, _krk, _at = rh.keyring_get()
         self._has = bool(kpw)
-        self._known_rk = krk
         lay = QVBoxLayout(self)
         intro = QLabel(tr("외장 드라이브에 남기는 열람 이력을 이 암호로 암호화합니다. 다른 컴퓨터에서 그 드라이브 이력을 처음 읽을 때 한 번 묻습니다.")
                        if not self._has else
@@ -144,7 +143,7 @@ class PasswordDialog(_SecretDialogMixin, QDialog):
                     return
                 rk = ""
         else:
-            rk = self._known_rk
+            rk = rh.keyring_get()[1]                 # 닫을 때 다시 읽는다 — 창이 열린 사이 배경이 배운 복구 키(점검 261205-75 L9·J4 ③)
         new_rk = not rk
         if new_rk:
             rk = rh.new_recovery_key()

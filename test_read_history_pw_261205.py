@@ -17,6 +17,9 @@ K. 복구 키만 기억한 컴퓨터는 '이력 암호 없음' — 새 드라이
    있는 파일은 복구 키로 이어 씀, 환경설정 안내 줄·정하기 창(H1·J1)
 L. 풀리지 않은 비밀은 열쇠 캐시에서 버림(L9) · 외장 .phx 임시 이름 고유(L10) · 배경 복구 키 배우기가 새 암호를 덮지 않음(L11)
    · carry 복사에도 files 상한(L12)
+— 점검 261205-75 고침 (261205-78) —
+M. [풀기]는 실제로 푼 비밀만 기억 — 틀린 암호+맞는 복구 키·맞는 암호+틀린 복구 키 뒤 다음 쓰기에도 파일이 원래 암호·복구 키로 풀림(H1·H2),
+   암호 창은 닫을 때 기억한 복구 키를 다시 읽음(J4 ③)
 """
 import os, sys, tempfile, threading, time, json, base64, secrets
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -390,6 +393,47 @@ try:
     chk(n <= 3, "L 이동·복사 따라가기(carry 복사)에도 files 상한(L12)", n)
     st.close()
     rh.MAX_FILES = mf
+
+    # ── M. [풀기]는 실제로 푼 비밀만 기억(점검 261205-75 H1·H2·J4 ③) ────
+    rh.EXTRA_DRIVE_ROOTS[:] = [str(ext)]
+    rh.keyring_set("password-1", rk1, 100.0)
+    rh.save_job(str(pe), None, {"page": 2, "at": rh.now(), "user": "M사람"}, True, db_path=tmp / "c.db")
+    fm = rh.drive_file(str(ext), "M사람")
+    chk(fm.exists(), "M (준비) 외장 파일")
+    wrong_rk = rh.new_recovery_key()
+    for label, pw_in, rk_in in (("틀린 암호 + 맞는 복구 키", "wrong-password", rk1), ("맞는 암호 + 틀린 복구 키", "password-1", wrong_rk)):
+        rh.keyring_clear()                                # 경우마다 새 파일(앞 경우가 덮은 것에 기대지 않게)
+        fm.unlink()
+        rh.keyring_set("password-1", rk1, 100.0)
+        rh.save_job(str(pe), None, {"page": 2, "at": rh.now(), "user": "M사람"}, True, db_path=tmp / "c.db")
+        rh.keyring_clear()                                # 다른 컴퓨터
+        try:
+            rh.drive_unlock(str(fm), pw_in, rk_in)
+        except rh.DriveLocked:
+            chk(False, "M %s — 풀린다" % label)
+            continue
+        kpw, krk, _ = rh.keyring_get()
+        chk(kpw != pw_in or pw_in == "password-1", "M %s — 확인 못 한 암호는 기억하지 않는다" % label, kpw)
+        chk(krk == rk1, "M %s — 기억한 복구 키는 파일의 진짜 키" % label, krk == wrong_rk)
+        rh.save_job(str(pe), None, {"page": 3, "at": rh.now(), "user": "M사람"}, True, db_path=tmp / "c.db")
+        for what, a, b in (("원래 암호", "password-1", ""), ("원래 복구 키", "", rk1)):
+            try:
+                rh.drive_load(fm, a, b)
+                chk(True, "M %s — 다음 쓰기 뒤에도 %s로 풀린다" % (label, what))
+            except rh.DriveLocked:
+                chk(False, "M %s — 다음 쓰기 뒤에도 %s로 풀린다" % (label, what))
+    rh.keyring_clear()
+    rh.keyring_set("password-1", "", 100.0)               # 암호만 기억 — 창이 열린 사이 배경이 복구 키를 배움
+    d = hpd.PasswordDialog()
+    d.show(); pump()
+    rh.keyring_learn_rk(rk1) if hasattr(rh, "keyring_learn_rk") else rh.keyring_set("password-1", rk1, 100.0)
+    _rk_shown.clear()
+    d.ed_pw.setText("password-9"); d.ed_pw2.setText("password-9")
+    ok_button(d).click(); pump()
+    chk(rh.keyring_get()[1] == rk1 and not _rk_shown, "M 암호 창은 닫을 때 기억한 복구 키를 다시 읽는다(새 복구 키를 만들지 않음, J4 ③)",
+        (rh.keyring_get()[1] == rk1, len(_rk_shown)))
+    d.deleteLater(); flush_deletes()
+    rh.keyring_clear()
 finally:
     try:
         rh.keyring_clear()

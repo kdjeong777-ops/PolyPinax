@@ -83,7 +83,7 @@ TRANSLATE_KEYS = ("tr_docx", "tr_hwpx")
 #   MS Word 모듈 적용은 Word 가 다시 흘려 만들어 고르지 못한다(창에서 흐리게)
 TABLE_KEYS = ("docx_shape", "docx_edit", "hwpx_shape", "hwpx_edit", "pptx_shape", "tr_docx", "tr_hwpx")
 TABLE_FIXED_KEYS = ("docx_word",)
-TABLE_MODES = (("table", tr_noop("표")), ("image", tr_noop("그림")))
+TABLE_MODES = (("table", tr_noop("실제 표")), ("image", tr_noop("캡처")))     # 261205-51: '표 넣기 (실제 표 / 캡처)' — 종전 '표 (표/그림)' 이 어려웠다
 
 
 def table_opts(raw=None) -> dict:

@@ -715,6 +715,208 @@ def pictures_pdf() -> str:
     return str(p)
 
 
+CHART_LABELS = ("Lane 5 (AC-10)", "Lane 7 (Polymer-Modified)", "Lane 10 (AC-20)", "Lane 12 (AC-20)")
+
+
+def _bar_chart(pg, x0, y0, x1, y1, *, values_inside: bool) -> None:
+    """격자선·틀·세로축 눈금(0~12)·묶음 막대·범례·축 제목이 있는 막대 그래프(형식 변환 SOT §1.8 261205-51).
+    `values_inside` — 막대 위 값 글을 틀 안에 둔다(격자선 칸에 글이 들어가 pdfplumber 가 표로 잡는 꼴)."""
+    import fitz
+    pg.draw_rect(fitz.Rect(x0, y0, x1, y1), color=(0, 0, 0), width=0.8)
+    for k in range(1, 6):
+        yy = y1 - k * (y1 - y0) / 6
+        pg.draw_line(fitz.Point(x0, yy), fitz.Point(x1, yy), color=(0.6, 0.6, 0.6), width=0.5)
+    for k in range(7):
+        yy = y1 - k * (y1 - y0) / 6
+        pg.insert_text((x0 - 22, yy + 3), "%.1f" % (k * 2), fontsize=8)
+    cols = [(0.15, 0.15, 0.15), (0.55, 0.55, 0.55), (0.85, 0.85, 0.85)]
+    hs = [(0.35, 0.55, 0.25), (0.65, 0.45, 0.4), (0.3, 0.75, 0.6), (0.5, 0.3, 0.7)]
+    gw = (x1 - x0) / 4
+    for g, trio in enumerate(hs):
+        gx = x0 + 14 + g * gw
+        for b, h in enumerate(trio):
+            bx = gx + b * 17
+            top = y1 - h * (y1 - y0)
+            pg.draw_rect(fitz.Rect(bx, top, bx + 15, y1), color=(0, 0, 0), fill=cols[b], width=0.5)
+            if values_inside:
+                pg.insert_text((bx, top - 3), "%.1f" % (h * 12), fontsize=6)
+        pg.insert_text((gx - 6, y1 + 12), CHART_LABELS[g], fontsize=7)
+    # 범례 — 틀 안 위쪽 두 줄, 줄마다 셋이 가로로(틀 너비 절반을 넘는 '긴 줄' 둘 — 글 상자 판정 FIG_TEXT_LINES 에 걸리던 꼴)
+    names = ("7%, PG, Large, Cyl", "5%, PG, Large, Beam", "4%, PG, Large, Cyl",
+             "7%, PG+6, Std, Beam", "5%, PG+6, Large, Cyl", "4%, PG+6, Std, Cyl")
+    for b, name in enumerate(names):
+        lx = x0 + 10 + (b % 3) * (x1 - x0 - 20) / 3
+        ly = y0 + 12 + (b // 3) * 11
+        pg.draw_rect(fitz.Rect(lx, ly - 7, lx + 8, ly + 1), color=(0, 0, 0), fill=cols[b % 3], width=0.5)
+        pg.insert_text((lx + 12, ly), name, fontsize=7)
+    pg.insert_text((x0 - 30, (y0 + y1) / 2 + 45), "Laboratory Rut Depth, mm", fontsize=8, rotate=90)
+
+
+def _build_charts_pdf(dst) -> None:
+    import fitz
+    doc = fitz.open()
+    pg = doc.new_page(width=612, height=792)
+    pg.insert_text((60, 60), "Comparison of laboratory and field rutting", fontsize=13)
+    pg.insert_text((60, 84), "The chart below compares rut depth of neat and modified binders for each lane.", fontsize=10)
+    _bar_chart(pg, 130, 110, 540, 330, values_inside=False)
+    pg.insert_text((60, 372), "Figure 15. Comparison of neat and polymer-modified binders.", fontsize=10)
+    # 테두리 친 문단(번호 붙은 짧은 줄 넷) — 그림이 아니라 글로 남아야 한다(§1 글 상자, 261014-30)
+    pg.draw_rect(fitz.Rect(60, 400, 552, 488), color=(0, 0, 0), width=0.8)
+    for k, t in enumerate(("1 Prepare the specimens at the design air void content.",
+                           "2 Condition the specimens at the test temperature.",
+                           "3 Apply the wheel load for the required number of cycles.",
+                           "4 Record the rut depth at the end of the test.")):
+        pg.insert_text((72, 420 + k * 18), t, fontsize=10)
+    pg.insert_text((60, 520), "The modified binder showed lower rut depth in most lanes of the test.", fontsize=10)
+    # 등급 표 — 칸마다 같은 간격 숫자(-10 -16 …). 축 눈금처럼 보여도 칸 선이 숫자 사이를 지나 표다(§1.8 261205-51)
+    pg.insert_text((60, 556), "Table 4. Low temperature grades", fontsize=10)
+    gx = [60.0 + k * 80 for k in range(7)]
+    gy = [566.0, 590.0, 614.0]
+    for yy in gy:
+        pg.draw_line(fitz.Point(gx[0], yy), fitz.Point(gx[-1], yy))
+    for xx in gx:
+        pg.draw_line(fitz.Point(xx, gy[0]), fitz.Point(xx, gy[-1]))
+    for r, cells in enumerate([("Grade", "-10", "-16", "-22", "-28", "-34"), ("Stiffness", "300", "300", "300", "300", "300")]):
+        for c, tx in enumerate(cells):
+            pg.insert_text((gx[c] + 8, gy[r] + 16), tx, fontsize=10)
+    pg = doc.new_page(width=612, height=792)
+    pg.insert_text((60, 60), "Rut depth after loading", fontsize=13)
+    _bar_chart(pg, 130, 90, 540, 310, values_inside=True)
+    pg.insert_text((60, 352), "Figure 16. Rut depth with values on bars.", fontsize=10)
+    pg.insert_text((60, 390), "Table 5. Rut depth summary", fontsize=10)
+    xs = [60.0, 220.0, 380.0, 540.0]
+    ys = [400.0, 424.0, 448.0, 472.0]
+    for yy in ys:
+        pg.draw_line(fitz.Point(xs[0], yy), fitz.Point(xs[-1], yy))
+    for xx in xs:
+        pg.draw_line(fitz.Point(xx, ys[0]), fitz.Point(xx, ys[-1]))
+    for r, cells in enumerate([("Mix", "Rut Depth, mm", "Passes"), ("AC-10", "27.4", "4,000"), ("AC-20", "36.3", "10,000")]):
+        for c, tx in enumerate(cells):
+            pg.insert_text((xs[c] + 6, ys[r] + 16), tx, fontsize=10)
+    pg.insert_text((60, 510), "The table lists the field rut depth and the number of passes for two mixes.", fontsize=10)
+    # 3쪽: 흐름도 — 글 든 상자 다섯이 떨어져 화살표로 이어진다(상자 글 합이 150자를 넘어 글 상자로 빠지던 꼴, 261205-51)
+    pg = doc.new_page(width=612, height=792)
+    pg.insert_text((60, 60), "Testing plan overview", fontsize=13)
+    boxes = [((230, 90, 390, 120), "Begin Phase Two Testing"),
+             ((60, 160, 220, 210), "Sample type, hose diameter and test temperature"),
+             ((230, 160, 390, 210), "Conduct factorial experiment with field mixes"),
+             ((400, 160, 560, 210), "Ten mixes of known field performance in service"),
+             ((230, 250, 390, 300), "Analyze results, compare lanes and draw conclusions")]
+    for (x0, y0, x1, y1), t in boxes:
+        pg.draw_rect(fitz.Rect(x0, y0, x1, y1), color=(0, 0, 0), width=0.8)
+        pg.insert_textbox(fitz.Rect(x0 + 4, y0 + 4, x1 - 4, y1 - 2), t, fontsize=9, align=1)
+    for a, b in (((310, 120), (310, 160)), ((220, 185), (230, 185)), ((400, 185), (390, 185)), ((310, 210), (310, 250))):
+        pg.draw_line(fitz.Point(*a), fitz.Point(*b), color=(0, 0, 0), width=0.8)
+    pg.insert_text((60, 330), "Figure 2. Phase Two testing plan.", fontsize=10)
+    pg.insert_text((60, 360), "The plan was followed for all mixes in the second phase of the study.", fontsize=10)
+    # 4쪽: 그림 틀이 그래프와 그림 제목 줄까지 두른 꼴 — 제목이 묶음 안이라 '제목 든 묶음' 으로 빠지던 꼴(261205-51)
+    pg = doc.new_page(width=612, height=792)
+    pg.insert_text((60, 60), "Rut depth by lane", fontsize=13)
+    pg.draw_rect(fitz.Rect(70, 80, 560, 390), color=(0, 0, 0), width=0.8)
+    _bar_chart(pg, 130, 100, 540, 330, values_inside=False)
+    pg.insert_text((90, 378), "Figure 17. Rut depth by lane inside a figure frame.", fontsize=10)
+    pg.insert_text((60, 420), "The framed figure above keeps its caption inside the frame line.", fontsize=10)
+    # 5쪽: 쪽 틀(머리 줄·옆 탭까지 한 선 묶음) 안에 격자 칸 값 글 그래프(표로 잡히던 꼴)·본문·그림 제목 — 묶음으로는 못 잡는 꼴
+    pg = doc.new_page(width=612, height=792)
+    pg.draw_rect(fitz.Rect(30, 40, 575, 700), color=(0, 0, 0), width=0.8)
+    pg.draw_rect(fitz.Rect(575, 120, 600, 220), color=(0, 0, 0), fill=(0.7, 0.7, 0.7), width=0.8)
+    pg.insert_text((60, 70), "Rut depth with values in the grid", fontsize=13)
+    pg.insert_text((60, 94), "The values are printed above each bar in the grid cells of the chart below.", fontsize=10)
+    pg.insert_text((60, 110), "Each lane was tested with three binders at the same temperature and load.", fontsize=10)
+    _bar_chart(pg, 130, 140, 540, 360, values_inside=True)
+    pg.insert_text((60, 402), "Figure 18. Rut depth in a page frame.", fontsize=10)
+    pg.insert_text((60, 430), "The chart is part of the page frame drawing and must still be one picture.", fontsize=10)
+    doc.save(str(dst))
+    doc.close()
+
+
+REGIONS_HEADER = "Regions sample technical report"     # 쪽마다 되풀이되는 머리말(문서 인식 SOT §2)
+REGIONS_BOX_WORDS = ("Viscosity", "Coefficients")      # 해설 상자 글 — 어느 길에서도 그림이 아니다(글로 남는다)
+
+
+def _build_regions_pdf(dst) -> None:
+    """문서 인식 SOT §7(261205-52) — 세 길이 같은 판정을 내는지 보는 세 쪽."""
+    import fitz
+    doc = fitz.open()
+    for n in range(4):
+        pg = doc.new_page(width=612, height=792)
+        pg.insert_text((60, 40), REGIONS_HEADER, fontsize=9)
+        pg.insert_text((290, 770), "- %d -" % (n + 1), fontsize=9)
+        pg.insert_text((60, 80), "Section %d of the regions sample" % (n + 1), fontsize=13)
+        pg.insert_text((60, 104), "This paragraph is ordinary body text that runs across the column of the page.", fontsize=10)
+        if n == 0:
+            # 제목 없는 그래프(축 눈금) — 텍스트 창이 놓치던 것
+            _bar_chart(pg, 130, 130, 540, 330, values_inside=False)
+            pg.insert_text((60, 380), "The chart above has no caption but its axis ticks show it is a chart.", fontsize=10)
+            # 해설 상자 — 바탕을 칠하고 네 변을 그은 상자에 공식 풀이 짧은 줄 셋, 제목 없음(변환이 그림으로 넣던 것)
+            pg.draw_rect(fitz.Rect(60, 410, 552, 500), color=None, fill=(0.92, 0.92, 0.92))
+            for a, b in (((60, 410), (552, 410)), ((60, 500), (552, 500)), ((60, 410), (60, 500)), ((552, 410), (552, 500))):
+                pg.draw_line(fitz.Point(*a), fitz.Point(*b), color=(0.5, 0.5, 0.5), width=0.6)
+            for k, t in enumerate(("where,", "Z = Viscosity (cSt) + 0.7", "A, B = Coefficients from two temperatures")):
+                pg.insert_text((80, 432 + k * 22), t, fontsize=10)
+        elif n == 1:
+            _bar_chart(pg, 130, 130, 540, 350, values_inside=True)
+            pg.insert_text((60, 392), "Figure 5. Rut depth with values on bars.", fontsize=10)
+            pg.insert_text((60, 430), "Table 1. Mix summary", fontsize=10)
+            xs = [60.0, 220.0, 380.0, 540.0]
+            ys = [440.0, 464.0, 488.0, 512.0]
+            for yy in ys:
+                pg.draw_line(fitz.Point(xs[0], yy), fitz.Point(xs[-1], yy))
+            for xx in xs:
+                pg.draw_line(fitz.Point(xx, ys[0]), fitz.Point(xx, ys[-1]))
+            for r, cells in enumerate([("Mix", "Binder", "Passes"), ("AC-10", "PG 64-22", "4,000"), ("AC-20", "PG 70-22", "10,000")]):
+                for c, tx in enumerate(cells):
+                    pg.insert_text((xs[c] + 6, ys[r] + 16), tx, fontsize=10)
+        elif n == 3:
+            # 이름표 붙은 선 그림 — 제목이 '< … >' 꼴(그림 제목으로 못 읽음)·축 눈금 없음. 틀 밖 그림 획으로 그림(문서 인식 SOT §5.2 ③)
+            pg.draw_line(fitz.Point(150, 340), fitz.Point(150, 140), color=(0, 0, 0), width=0.8)
+            pg.draw_line(fitz.Point(150, 340), fitz.Point(470, 340), color=(0, 0, 0), width=0.8)
+            pg.draw_bezier(fitz.Point(150, 340), fitz.Point(200, 220), fitz.Point(300, 170), fitz.Point(450, 150), color=(0, 0, 0), width=0.8)
+            pg.draw_bezier(fitz.Point(380, 160), fitz.Point(390, 230), fitz.Point(360, 280), fitz.Point(320, 300), color=(0, 0, 0), width=1.4)
+            pg.draw_bezier(fitz.Point(320, 300), fitz.Point(330, 240), fitz.Point(350, 200), fitz.Point(380, 160), color=(0, 0, 0), width=1.4)
+            for a, b in (((300, 300), (420, 140)), ((210, 200), (235, 225)), ((375, 175), (380, 160)), ((325, 285), (320, 300))):
+                pg.draw_line(fitz.Point(*a), fitz.Point(*b), color=(0, 0, 0), width=0.6)
+            for (x, y), t in (((160, 195), "initial loading"), ((395, 240), "unloading"), ((262, 262), "reloading"), ((420, 365), "Axial Strain")):
+                pg.insert_text((x, y), t, fontsize=9)
+            pg.insert_text((210, 400), "< Loading and unloading cycle >", fontsize=10)
+        else:
+            boxes = [((230, 130, 390, 160), "Collect field cores"),
+                     ((60, 200, 220, 250), "Measure air voids and thickness of each core"),
+                     ((230, 200, 390, 250), "Run wheel tracking on the laboratory specimens"),
+                     ((400, 200, 560, 250), "Compare with the rut depth measured in the field"),
+                     ((230, 290, 390, 340), "Report the correlation for every lane")]
+            for (x0, y0, x1, y1), t in boxes:
+                pg.draw_rect(fitz.Rect(x0, y0, x1, y1), color=(0, 0, 0), width=0.8)
+                pg.insert_textbox(fitz.Rect(x0 + 4, y0 + 4, x1 - 4, y1 - 2), t, fontsize=9, align=1)
+            for a, b in (((310, 160), (310, 200)), ((220, 225), (230, 225)), ((400, 225), (390, 225)), ((310, 250), (310, 290))):
+                pg.draw_line(fitz.Point(*a), fitz.Point(*b), color=(0, 0, 0), width=0.8)
+            pg.insert_text((60, 370), "Figure 6. Field validation plan.", fontsize=10)
+        pg.insert_text((60, 600), "Closing body text for the page keeps the reading order simple and short.", fontsize=10)
+    doc.save(str(dst))
+    doc.close()
+
+
+def regions_pdf() -> str:
+    """네 쪽 — 되풀이 머리말·꼬리말, 1쪽 제목 없는 그래프·해설 상자, 2쪽 표로 잡히는 그래프·진짜 표, 3쪽 제목 붙은 흐름도,
+    4쪽 '< … >' 제목의 이름표 붙은 선 그림(문서 인식 SOT §7)."""
+    d = _ensure_dir()
+    p = d / "sample_regions4.pdf"
+    if not p.exists() or p.stat().st_size == 0:
+        _build_regions_pdf(p)
+    return str(p)
+
+
+def charts_pdf() -> str:
+    """막대 그래프 두 쪽 — 1쪽: 눈금·범례·축 제목·긴 이름표(글 상자 걸러내기에 걸리던 꼴)·테두리 친 문단,
+    2쪽: 막대 위 값 글이 격자 칸에 든 그래프(pdfplumber 가 표로 잡는 꼴)·진짜 표, 3쪽: 흐름도, 4쪽: 제목 줄까지 두른 그림 틀,
+    5쪽: 쪽 틀 안의 격자 칸 값 글 그래프(형식 변환 SOT §1.8 261205-51)."""
+    d = _ensure_dir()
+    p = d / "sample_charts.pdf"
+    if not p.exists() or p.stat().st_size == 0:
+        _build_charts_pdf(p)
+    return str(p)
+
+
 def toc_entries():
     """`text_pdf()` 에 심은 TOC(레벨, 제목, 1-based 페이지) 사본."""
     return list(_TOC)

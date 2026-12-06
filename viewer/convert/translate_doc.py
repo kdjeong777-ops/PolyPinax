@@ -2,7 +2,8 @@
 """변환 창 '문서 번역' (형식 변환 SOT §2.6, 261205-10 사용자 지시·결정).
 
 텍스트 창이 보이는 글(`text_word.collect_page_rows`, '표·그림 생략' 모드 — 이은 문장·고침·우리 OCR)을 문서 전체 한 방향으로 번역해
-Word(줄잇기)·한글 HWPX(줄잇기)로 쓴다. 표·그림 자리(§1.8, 261205-49): 그림은 원문 그림(사진 원본 바이트·도표 한 장, 텍스트 창이 그림으로
+Word(줄잇기)·한글 HWPX(줄잇기)로 쓴다 — 원문 모양(쪽·여백·단·글자·번역한 머리말)으로 흐르게, 장에서만 새 쪽(§2.6.2,
+`translate_layout`). 표·그림 자리(§1.8, 261205-49): 그림은 원문 그림(사진 원본 바이트·도표 한 장, 텍스트 창이 그림으로
 인식하지 않은 그림도), 표는 진짜 표(칸 글은 '표 안 글도 번역' 이면 번역) 또는 표 = 그림이면 잘라 그린 그림.
 엔진 — 내부 번역(`offline_mt`, 처음 값) · 외부 AI(Claude, `translate_api.translate_segments`). 이름 끝은 `_한글`·`_eng`.
 배경 스레드에서 `convert.run` 이 부른다(문서·연결은 그 스레드의 `PageSource`).
@@ -182,6 +183,16 @@ def _pic_for(pics, rect):
     return None
 
 
+def _chart_over(pics, rect) -> bool:
+    """텍스트 창의 표·그림 자리를 변환이 찾은 도표(선 그림 — `layout.page_pictures` 의 `drawn`)가 거의 다 덮고 더 크다(§1.8 261205-51).
+    텍스트 창은 격자선 칸에 글이 든 그래프를 표로, 축 글 없이 선 묶음만 그림으로 본다 — 그 자리만 잘라 넣으면 곁의 눈금·축 제목·
+    항목 이름이 글 줄로 나왔다. 이때는 도표 한 장(글자까지)을 쓴다."""
+    rect = tuple(rect)
+    a = _area(rect)
+    return any(b.get("drawn") and _inter(rect, tuple(b["rect"])) >= ORIG_COVER * a and _area(tuple(b["rect"])) > a
+               for b in pics)
+
+
 def _within(r, outer, pad: float = 1.0) -> bool:
     return bool(r) and r[0] >= outer[0] - pad and r[1] >= outer[1] - pad and r[2] <= outer[2] + pad and r[3] <= outer[3] + pad
 
@@ -197,7 +208,7 @@ def _place(items, rect) -> int:
 
 
 def _items(ps, per_page, src_pages=None, heads=None, grids=None):
-    """쓰기 차례 — 쪽마다 [("text", 줄) | ("fig", (바이트, w, h, 형식), 캡션) | ("table", 칸 행 목록, 캡션)].
+    """쓰기 차례 — 쪽마다 [("text", 줄) | ("fig", (바이트, w, h, 형식), 캡션, 원문 자리) | ("table", 칸 행 목록, 캡션, 원문 자리)].
     그림을 못 그린 표·그림 줄은 글(표지 글)로 둔다.
 
     형식 변환 SOT §1.7 — `src_pages`(원문 줄, 같은 차례)가 있으면 원문 줄로 판정해 글 줄에 `_level`(책갈피 제목 단계)을,
@@ -219,6 +230,8 @@ def _items(ps, per_page, src_pages=None, heads=None, grids=None):
         spots = []
         for ri, (r, o) in enumerate(zip(rows, src)):
             if r.get("kind") in FIG_KINDS and r.get("rect"):
+                if (k, ri) not in grids and _chart_over(pics, r["rect"]):
+                    continue                          # 261205-51: 도표가 덮는 자리 — 아래 그림 넣기가 도표 한 장(글자까지)으로
                 spots.append(tuple(r["rect"]))
                 if (k, ri) in grids:
                     items.append(["table", grids[(k, ri)], None, o])
@@ -262,16 +275,60 @@ def _items(ps, per_page, src_pages=None, heads=None, grids=None):
                 it[2]["value"], it[2]["note"] = num.take(it[2]["src"])
                 tcap = S.parse_caption(it[2]["row"].get("text", ""))
                 it[2]["cap"] = tcap if (tcap and tcap.get("n") == it[2]["src"].get("n")) else None
-        out.append((pg, [tuple(it[:3]) if it[0] in ("fig", "table") else (it[0], it[1]) for it in items]))
+        # 그림·표는 넷째 값에 원문 자리(§2.6.2 — 단 하나에 드는지 재는 데)
+        out.append((pg, [tuple(it[:3]) + (it[3].get("rect"),) if it[0] in ("fig", "table") else (it[0], it[1])
+                         for it in items]))
     return out
 
 
-def _word_caption(out, info, cnt) -> None:
+def _faces(lang: str):
+    """(바탕 갈래, 돋움 갈래) 글꼴 — 한국어 결과는 바탕/맑은 고딕, 영어 결과는 Times New Roman/Arial(§2.6.2)."""
+    from viewer.convert.layout import SANS_FACE, SERIF_FACE
+    return (SERIF_FACE, SANS_FACE) if lang == "ko" else ("Times New Roman", "Arial")
+
+
+def _run_font(run, size: float, bold: bool, serif: bool, lang: str) -> None:
+    from docx.oxml.ns import qn
+    from docx.shared import Pt, RGBColor
+    face = _faces(lang)[0 if serif else 1]
+    run.font.size = Pt(size)
+    run.font.bold = bool(bold)
+    run.font.name = face
+    run.font.color.rgb = RGBColor(0, 0, 0)              # 제목·캡션 스타일 색을 쓰지 않는다(원문은 검정)
+    run._element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:eastAsia"), face)
+
+
+def _word_text(out, row, fmt, width: float, lang: str, style=None):
+    """글 문단 하나 — 원문 글자 크기·굵기·바탕/돋움, 들여쓰기·줄 간격·양쪽 맞춤(§2.6.2)."""
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.shared import Pt
+    from viewer.convert import translate_layout as TL
+    from viewer.convert.docx_writer import set_pstyle
+    f = TL.para_fmt(row, fmt, width, lang)
+    p = out.add_paragraph()
+    if style:
+        set_pstyle(p._p, style)
+    _run_font(p.add_run(str(row.get("text", ""))), f["size"], f["bold"], f["serif"], lang)
+    pf = p.paragraph_format
+    pf.space_before = Pt(f["size"] * 0.8 if style and style.startswith("Heading") else 0)
+    pf.space_after = Pt(f["after"])
+    pf.line_spacing = f["line"]
+    if f["indent"]:
+        pf.first_line_indent = Pt(f["indent"])
+    if style and style.startswith("Heading"):
+        pf.keep_with_next = True
+    elif f["justify"]:
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    return p
+
+
+def _word_caption(out, info, cnt, put) -> None:
     """번역문 제목 문단 — Word 캡션 스타일 + SEQ(번역문에서 원문 번호를 찾았을 때), 위 캡션은 다음 문단과 함께."""
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
     from viewer.convert.docx_writer import _keep_next, set_pstyle, word_caption
-    from viewer.text_word import _write_rows
-    _write_rows(out, [dict(info["row"], style="body")], {})
-    p = out.paragraphs[-1]._p
+    para = put(info["row"])
+    para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p = para._p
     cap, value = info.get("cap"), info.get("value")
     if cap is None:
         set_pstyle(p, "Caption")
@@ -281,8 +338,9 @@ def _word_caption(out, info, cnt) -> None:
         _keep_next(p)
 
 
-def _word_table(out, rows) -> None:
-    """§1.8 표 = 표 — 칸 글 그대로의 Word 표('표 눈금'), 가로로 합친 칸(`layout.h_spans`)은 합친다."""
+def _word_table(out, rows, width: float, size: float, serif: bool, lang: str) -> None:
+    """§1.8 표 = 표 — 칸 글 그대로의 Word 표('표 눈금'), 가로로 합친 칸(`layout.h_spans`)은 합친다. 들어갈 폭·글꼴(§2.6.2)."""
+    from docx.shared import Pt
     from viewer.convert.layout import h_spans
     nc = max(len(r) for r in rows)
     t = out.add_table(rows=len(rows), cols=nc)
@@ -290,10 +348,20 @@ def _word_table(out, rows) -> None:
         t.style = "Table Grid"
     except Exception:
         pass
+    t.autofit = False
     for a, r in enumerate(rows):
         for b, c in enumerate(r):
             if c:
                 t.cell(a, b).text = str(c)
+    for col in t.columns:
+        for c in col.cells:
+            c.width = Pt(width / nc)
+    for row in t.rows:
+        for c in row.cells:
+            for p in c.paragraphs:
+                p.paragraph_format.space_after = Pt(0)
+                for run in p.runs:
+                    _run_font(run, size, False, serif, lang)
     for a, b0, b1 in h_spans(rows):
         try:
             t.cell(a, b0).merge(t.cell(a, b1))
@@ -301,40 +369,125 @@ def _word_table(out, rows) -> None:
             pass
 
 
-def write_docx(pages_items, dst) -> None:
-    """Word(줄잇기) — 텍스트 창 Word 저장과 같은 문단 모양(`_apply_run`, 처음 값 맑은 고딕 11 pt), 쪽 사이 쪽 나눔, 그림은 본문 폭 안."""
+_JFIF = b"\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+
+
+def _docx_picture(run, data: bytes, width_pt: float) -> None:
+    """그림 넣기 — python-docx 는 JFIF·EXIF 머리 없는 JPEG(DQT 로 바로 시작 — PDF 에 흔하다)를 모른다(표본 지침 실측:
+    `UnrecognizedImageError` 로 문서 번역 전체가 실패). 원본 바이트 앞에 JFIF 머리만 붙이고(다시 압축 없음), 그래도 안 되면 PNG 로."""
+    from docx.image.exceptions import UnrecognizedImageError
+    from docx.shared import Pt
+    if data[:3] == b"\xff\xd8\xff" and data[3:4] not in (b"\xe0", b"\xe1"):
+        data = data[:2] + _JFIF + data[2:]
+    try:
+        run.add_picture(io.BytesIO(data), width=Pt(width_pt))
+    except UnrecognizedImageError:
+        import fitz
+        pix = fitz.Pixmap(data)
+        if pix.n - pix.alpha >= 4:
+            pix = fitz.Pixmap(fitz.csRGB, pix)
+        run.add_picture(io.BytesIO(pix.tobytes("png")), width=Pt(width_pt))
+
+
+def _set_cols(sec, n: int, gap_pt: float) -> None:
+    """Word 구역의 단(`w:cols`) — 단 수·단 사이."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    sp = sec._sectPr
+    cols = sp.find(qn("w:cols"))
+    if cols is None:
+        cols = OxmlElement("w:cols")
+        grid = sp.find(qn("w:docGrid"))
+        if grid is not None:
+            grid.addprevious(cols)
+        else:
+            sp.append(cols)
+    cols.set(qn("w:num"), str(int(n)))
+    cols.set(qn("w:space"), str(int(round(max(0.0, gap_pt) * 20))))
+
+
+def _word_section(out, new_page: bool):
+    """구역 나누기 — 단이 바뀌면 '이어서', 장이면 '다음 쪽'(§2.6.2). 나누기를 든 빈 문단은 앞 문단에 합쳐 빈 줄을 남기지 않는다."""
+    from docx.enum.section import WD_SECTION
+    from docx.oxml.ns import qn
+    sec = out.add_section(WD_SECTION.NEW_PAGE if new_page else WD_SECTION.CONTINUOUS)
+    body = out.element.body
+    holder = body[-1].getprevious() if len(body) else None          # 앞 구역 설정을 든 새 빈 문단
+    if holder is not None and holder.tag == qn("w:p"):
+        prev = holder.getprevious()
+        sp = holder.find(qn("w:pPr") + "/" + qn("w:sectPr"))
+        if (prev is not None and prev.tag == qn("w:p") and sp is not None
+                and prev.find(qn("w:pPr") + "/" + qn("w:sectPr")) is None):
+            prev.set_sectPr(sp)
+            body.remove(holder)
+    return sec
+
+
+def write_docx(pages_items, dst, fmt=None, lang: str = "ko") -> None:
+    """Word(줄잇기) — 원문 모양으로 흐르게(§2.6.2): 원문 쪽 크기·여백·단·글자, 번역한 머리말·꼬리말, 장에서만 새 쪽."""
     from docx import Document
     from docx.shared import Pt
-    from viewer.text_word import _write_rows
-    from viewer.convert.docx_writer import set_pstyle
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from viewer.convert import translate_layout as TL
+    from viewer.convert.docx_writer import _header_footer, set_hf_distance
     from viewer.convert.structure import WORD_HEADING_MAX, Counter
+    fmt = fmt or {"w": 595.0, "h": 842.0, "left": 72.0, "right": 72.0, "top": 72.0, "bottom": 72.0, "gap": 18.0,
+                  "cols": {}, "size": 10.0, "edges": {}}
     out = Document()
+    normal = out.styles["Normal"]
+    normal.paragraph_format.widow_control = True                    # 외톨이 줄 방지(편집 관례)
+    _run_font_style(normal, fmt["size"], lang)
     sec = out.sections[0]
-    max_w = (sec.page_width - sec.left_margin - sec.right_margin) / 12700.0     # EMU → pt
-    shown = [(pg, it) for pg, it in pages_items if it]
+    sec.page_width, sec.page_height = Pt(fmt["w"]), Pt(fmt["h"])
+    sec.left_margin, sec.right_margin = Pt(fmt["left"]), Pt(fmt["right"])
+    sec.top_margin, sec.bottom_margin = Pt(fmt["top"]), Pt(fmt["bottom"])
+    edges = {pg: es for pg, es in (fmt.get("edges") or {}).items() if es}
+    if edges:
+        set_hf_distance(sec, edges)
     cnt = Counter()
-    for k, (_pg, items) in enumerate(shown):
-        for it in items:
+    shown = [(pg, it) for pg, it in pages_items if it]
+    for bi, blk in enumerate(TL.blocks(shown, fmt)):
+        sec = out.sections[0] if bi == 0 else _word_section(out, blk["new_page"])
+        _set_cols(sec, blk["cols"], fmt["gap"])
+        width = TL.col_w(fmt, blk["cols"])
+
+        def put(row, style=None, _w=width):
+            return _word_text(out, row, fmt, _w, lang, style)
+        for it in blk["items"]:
             kind, v = it[0], it[1]
             if kind in ("fig", "table"):
                 cap = it[2] if len(it) > 2 else None
                 if cap and cap["side"] == "TOP":
-                    _word_caption(out, cap, cnt)
+                    _word_caption(out, cap, cnt, put)
                 if kind == "table":
-                    _word_table(out, v)
+                    _word_table(out, v, width, max(7.0, fmt["size"] - 1), True, lang)
                 else:
                     data, w = v[0], v[1]
-                    out.add_picture(io.BytesIO(data), width=Pt(min(float(w), max_w)))
+                    p = out.add_paragraph()
+                    _docx_picture(p.add_run(), data, min(float(w), width))
+                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    p.paragraph_format.line_spacing = 1.0               # 정확 간격이 그림을 자르지 않게
+                    p.paragraph_format.space_after = Pt(fmt["size"] * TL.TR_AFTER)
                 if cap and cap["side"] != "TOP":
-                    _word_caption(out, cap, cnt)
+                    _word_caption(out, cap, cnt, put)
             else:
                 lv = v.get("_level")
-                _write_rows(out, [dict(v, style="body") if lv is not None else v], {})
-                if lv:                                    # 책갈피 제목 단계(§1.7) — 책갈피가 있으면 '제목' 줄 판정을 대신한다
-                    set_pstyle(out.paragraphs[-1]._p, "Heading%d" % min(int(lv), WORD_HEADING_MAX))
-        if k < len(shown) - 1:
-            out.add_page_break()
+                # 책갈피 제목 단계(§1.7) — 책갈피가 있으면 '제목' 줄 판정을 대신한다
+                put(v, ("Heading%d" % min(int(lv), WORD_HEADING_MAX)) if lv else None)
+    plan = fmt.get("plan")
+    if plan:
+        _header_footer(out, out.sections[0], plan)                  # 뒤 구역은 첫 구역 머리글을 물려받는다
     out.save(str(dst))
+
+
+def _run_font_style(style, size: float, lang: str) -> None:
+    """기본(Normal) 스타일 글꼴·크기 = 원문 본문(§2.6.2)."""
+    from docx.oxml.ns import qn
+    from docx.shared import Pt
+    face = _faces(lang)[0]
+    style.font.size = Pt(size)
+    style.font.name = face
+    style.element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:eastAsia"), face)
 
 
 def _inline(el) -> None:
@@ -345,45 +498,132 @@ def _inline(el) -> None:
             e.set("flowWithText", "1")
 
 
-def write_hwpx(pages_items, dst) -> None:
-    """한글 HWPX(줄잇기) — 문단 + 글자처럼 취급한 그림, 쪽 사이 쪽 나눔. 그림 바이트는 `_Spill`(형식 변환 SOT §4.2)."""
+def _block(el) -> None:
+    """표를 문단 안 덩어리로(글 위아래, 문단 따라 흐름) — 글자처럼 취급하면 쪽을 넘어 나뉘지 못해 큰 표 앞에 빈 쪽이 생겼다(한글 대조, §2.6.2)."""
+    for e in el:
+        if str(e.tag).endswith("}pos"):
+            e.set("treatAsChar", "0")
+            e.set("flowWithText", "1")
+            e.set("vertRelTo", "PARA")
+            e.set("horzRelTo", "COLUMN")
+            e.set("vertOffset", "0")
+            e.set("horzOffset", "0")
+
+
+def _hwpx_cols(doc, p, n: int, gap: int) -> None:
+    """단 정의(§2.6.2) — 문단 **맨 앞**에(python-hwpx 는 끝에 붙인다 — 글 뒤의 단 정의는 한글이 쓰지 않았다, 한글 대조)."""
+    doc.page.set_columns(n, paragraph=p, same_size=True, same_gap=gap)
+    el = p.element if hasattr(p, "element") else p
+    for r in list(el):
+        if str(r.tag).endswith("}run") and any(str(c.tag).endswith("}colPr") for c in r.iter()):
+            el.remove(r)
+            el.insert(0, r)
+            break
+
+
+def _hwpx_edges(doc, sec, plan, fmt) -> None:
+    """번역한 머리말·꼬리말(§2.6.2) — 첫 구역의 머리말·꼬리말, 쪽 번호뿐인 줄은 한글 '쪽 번호 매기기'.
+    글 섞인 줄의 쪽 번호 자리는 HWPX 에서 뺀다(머리말 글 안에 쪽 번호 필드를 넣을 길이 없다)."""
+    from viewer.convert import layout
+    from viewer.convert.hwpx_writer import _hf_content_at, _page_num_ctrl
+    left, right = fmt["left"], fmt["w"] - fmt["right"]
+    head_p = sec.paragraphs[0]
+    done_num = False
+    for where in ("head", "foot"):
+        for kind, lines in plan[where].items():
+            nums = [ln for ln in lines if len(ln["pieces"]) == 1 and layout.number_only(ln["pieces"][0][2], layout.NUM_TOKEN) is not None]
+            if nums and not done_num:
+                ln = nums[0]
+                _t, align, _i = layout.compose(dict(ln, pw=fmt["w"]), fmt["w"], left, right)
+                _page_num_ctrl(head_p, ("TOP_" if where == "head" else "BOTTOM_") + align,
+                               layout.number_only(ln["pieces"][0][2], layout.NUM_TOKEN))
+                done_num = True
+            rest = [dict(ln, pw=fmt["w"], pieces=[(a, b, t.replace(layout.NUM_TOKEN, "")) for a, b, t in ln["pieces"]])
+                    for ln in lines if ln not in nums]
+            content = _hf_content_at(rest, left, right)
+            if content:
+                (doc.page.set_header if where == "head" else doc.page.set_footer)(
+                    content=content, page_type=kind, section=sec)
+    start = plan.get("start")
+    if start and int(start) > 1:
+        try:
+            doc.page.restart_page_number(head_p, number=int(start))
+        except Exception:
+            pass
+
+
+def write_hwpx(pages_items, dst, fmt=None, lang: str = "ko") -> None:
+    """한글 HWPX(줄잇기) — 원문 모양으로 흐르게(§2.6.2): 원문 쪽 크기·여백·단(단이 바뀌는 문단에 단 정의)·글자, 번역한 머리말·꼬리말,
+    장에서만 쪽 나눔. 그림은 글자처럼 취급, 그림 바이트는 `_Spill`(형식 변환 SOT §4.2)."""
     from hwpx import HwpxDocument
-    from viewer.convert.hwpx_writer import _Spill, _fill_table, _sync_manifest, _u
+    from viewer.convert import translate_layout as TL
+    from viewer.convert.hwpx_writer import _Spill, _Styles, _fill_table, _shape_cells, _sync_manifest, _u, _u0
+    fmt = fmt or {"w": 595.0, "h": 842.0, "left": 85.0, "right": 85.0, "top": 56.0, "bottom": 56.0, "gap": 18.0,
+                  "cols": {}, "size": 10.0, "edges": {}}
     spill = _Spill()
     part = str(dst) + ".part.hwpx"
     try:
         from viewer.convert.hwpx_writer import cap_num_type, caption_el, heading_style
         from viewer.convert.structure import Counter
         doc = HwpxDocument.new()
-        max_w = 425.0                                   # 새 문서(A4, 왼·오른 여백 30 mm)의 본문 폭 pt
-        shown = [(pg, it) for pg, it in pages_items if it]
+        st = _Styles(doc)
+        sec = doc.sections[0]
+        doc.page.set_size(width=_u(fmt["w"]), height=_u(fmt["h"]), section=sec)
+        es = [e for v in (fmt.get("edges") or {}).values() for e in v]
+        heads = [e["rect"] for e in es if e["where"] == "head"]
+        foots = [e["rect"] for e in es if e["where"] == "foot"]
+        top = max(10.0, min(r[1] for r in heads) - 1) if heads else fmt["top"]
+        bottom = max(10.0, fmt["h"] - max(r[3] for r in foots) - 1) if foots else fmt["bottom"]
+        doc.page.set_margins(left=_u0(fmt["left"]), right=_u0(fmt["right"]), top=_u0(top), bottom=_u0(bottom),
+                             header=_u0(max(0.0, fmt["top"] - top)), footer=_u0(max(0.0, fmt["bottom"] - bottom)),
+                             gutter=0, section=sec)
+        plan = fmt.get("plan")
+        if plan:
+            _hwpx_edges(doc, sec, plan, fmt)
         cnt = Counter()
         cap_para = None
         for h in doc.parts.headers:                    # 캡션 스타일의 문단 모양(§1.7)
             for e in h.element.iter():
                 if e.tag.endswith("}style") and e.get("engName") == "Caption":
                     cap_para = e.get("paraPrIDRef")
-        for k, (_pg, items) in enumerate(shown):
-            for j, it in enumerate(items):
+        shown = [(pg, it) for pg, it in pages_items if it]
+        for bi, blk in enumerate(TL.blocks(shown, fmt)):
+            width = TL.col_w(fmt, blk["cols"])
+            for j, it in enumerate(blk["items"]):
                 kind, v = it[0], it[1]
-                extra = {"pageBreak": "1"} if (k > 0 and j == 0) else {}       # 원본 쪽 사이 쪽 나눔
+                extra = {"pageBreak": "1"} if (blk["new_page"] and j == 0) else {}     # 장(§2.6.2)
                 obj = kind in ("fig", "table")
-                p = doc.add_paragraph("" if obj else str(v.get("text", "")), **extra)
+                if obj:
+                    p = doc.add_paragraph("", para_pr_id_ref=st.para(0, 0, wrap=True, align="CENTER"), **extra)
+                else:
+                    f = TL.para_fmt(v, fmt, width, lang)
+                    lv = v.get("_level")
+                    pid = st.para(0, f["size"] * 0.8 if lv else (0 if j == 0 else f["after"]), wrap=True,
+                                  intent_pt=f["indent"], line_pct=int(round(f["line"] * 120)),
+                                  align="JUSTIFY" if (f["justify"] and not lv) else "LEFT")
+                    p = doc.add_paragraph(str(v.get("text", "")), para_pr_id_ref=pid,
+                                          char_pr_id_ref=st.run(f["size"], 0, f["bold"], f["serif"]), **extra)
+                if j == 0 and (bi > 0 or blk["cols"] > 1):              # 단이 바뀌는 문단에 단 정의
+                    _hwpx_cols(doc, p, blk["cols"], _u0(fmt["gap"]))
                 lv = v.get("_level") if not obj else None
                 sid = heading_style(doc, lv) if lv else None
                 p.element.set("styleIDRef", str(sid) if sid is not None else "0")   # add_paragraph 는 앞 문단 스타일을 물려받는다
                 if obj:
-                    if kind == "table":                  # §1.8 표 = 표 — 본문 폭 표, 칸 글 그대로
-                        w = max_w
+                    if kind == "table":                  # §1.8 표 = 표 — 들어갈 폭 표, 칸 글 그대로
+                        w = width
                         s = 1.0
-                        tb = p.add_table(len(v), max(len(r) for r in v), width=_u(max_w))
+                        tb = p.add_table(len(v), max(len(r) for r in v), width=_u(width))
                         _fill_table(tb, v)
-                        _inline(tb.element)
+                        try:
+                            _shape_cells(tb, st.run(max(7.0, fmt["size"] - 1), 0, False, True), st.cell_para())
+                        except Exception:
+                            pass
+                        _block(tb.element)
                         pic = tb
                     else:
-                        data, w, h, fmt = v
-                        s = min(1.0, max_w / max(1.0, float(w)))
-                        pic = p.add_picture(spill.add(doc, data, fmt), width=_u(w * s), height=_u(h * s), treat_as_char=True)
+                        data, w, h, fmt_ = v[0], v[1], v[2], v[3]
+                        s = min(1.0, width / max(1.0, float(w)))
+                        pic = p.add_picture(spill.add(doc, data, fmt_), width=_u(w * s), height=_u(h * s), treat_as_char=True)
                     cap = it[2] if len(it) > 2 else None
                     if cap:                              # 번역문 제목 → 그 그림의 한글 캡션(§1.7)
                         c = cap.get("cap") or {"kind": cap["src"]["kind"], "before": str(cap["row"].get("text", "")),
@@ -392,6 +632,7 @@ def write_hwpx(pages_items, dst) -> None:
                         nt = cap_num_type(pic.element, c)          # 개체 종류와 다르면 번호를 글로(§1.8)
                         caption_el(doc, pic.element, cap["side"], w * s, 3.0, c, value, cap.get("note", ""),
                                    value is not None and nt is not None and cnt.restart(nt, value), cap_para or "0", "0")
+        st.finish()
         _sync_manifest(doc)
         doc.save_to_path(part)
         spill.fill(part, str(dst))
@@ -432,9 +673,16 @@ def run(ps, pages, src, key: str, opts: dict | None, tick, out_dir=None) -> Path
     pair = detect(per_page)
     if not pair:
         raise RuntimeError(tr(NOTHING))
+    from viewer.convert import translate_layout as TL
+    TL.annotate(ps, per_page)                              # §2.6.2 원문 모양 — 줄마다 굵기·바탕/돋움
+    fmt = TL.measure(ps, per_page)                         # 쪽 크기·여백·단·글자 크기·머리말
+    plan = TL.edge_plan(fmt)
     grids = {}
     if getattr(ps, "table_mode", "table") == "table":      # §1.8 표 = 표 — 칸 글을 같은 번역에 함께 보낸다
         per_page, grids = add_cells(ps, per_page)
+    erows = TL.edge_rows(plan)                             # 머리말·꼬리말 글도 같은 번역에(§2.6.2)
+    if erows and per_page:
+        per_page[0] = (per_page[0][0], list(per_page[0][1]) + erows)
     skip = FIG_KINDS if opts.get("table_text", True) else FIG_KINDS + (CELL_KIND,)
     if opts.get("engine") == "external":
         tr_pages = translate_external(per_page, pair, opts.get("api") or {}, tick, n, total, doc_pages, skip=skip)
@@ -448,12 +696,15 @@ def run(ps, pages, src, key: str, opts: dict | None, tick, out_dir=None) -> Path
         raise Cancelled()
     tick(2 * n, total, step_text("save"))
     from viewer.convert.structure import Headings
+    per_page, _e = TL.split_edges(per_page)
+    tr_pages, tr_edges = TL.split_edges(tr_pages)
+    fmt["plan"] = TL.put_edges(plan, tr_edges)
     per_page, _orig = take_cells(per_page, grids)
     tr_pages, tr_grids = take_cells(tr_pages, grids)
     items = _items(ps, tr_pages, per_page, Headings(ps.doc, pages), tr_grids)   # 캡션·책갈피 제목(§1.7)은 원문 줄로 판정
     dst = out_path(src, key, target_lang(pair), out_dir)
     try:
-        (write_docx if key == "tr_docx" else write_hwpx)(items, dst)
+        (write_docx if key == "tr_docx" else write_hwpx)(items, dst, fmt, target_lang(pair))
     except BaseException:
         try:
             if dst.exists():

@@ -4,7 +4,7 @@
 
 - `caption_tables` — pdfplumber 가 1열로 찾아 `_real_tables` 가 뺀 표(바깥 테두리 + 가로줄)와, 세로줄이 하나도 없는 표(가로줄만)를
   바로 위 **표 제목 줄**(`TABLE n`·`표 n`)로 알아본다(§3.3.1). 제목 없이는 늘지 않는다.
-- `figures` — 선 그림(그려진 개체 무리 + 그림 제목 줄)과 이미지(제목이 가깝거나 안에 라벨 글)의 사각형(§3.3.2).
+- `figures` — 선 그림(`page_regions.drawn_figures` — 변환·번역과 같은 판정, 문서 인식 SOT §5)과 이미지(제목이 가깝거나 안에 라벨 글)의 사각형(§3.3.2).
 - `omit_figures` — 줄 가운데가 그림 안인 줄을 빼고 `[그림]` 한 줄을 둔다(그림 제목 줄은 남김).
 """
 import re
@@ -32,10 +32,6 @@ CAP_SIDE = 40.0            # 제목 줄이 표·그림 좌우와 이만큼 벗�
 RULE_MIN_W = 80.0          # 가로줄만 있는 표 — 줄 길이 하한(pt)
 RULE_EDGE = 3.0            #   같은 표의 줄은 좌우 끝이 이만큼 안에서 같다
 RULE_MIN_N = 3             #   위·머리 아래·맨 아래
-FIG_GAP = 14.0             # 선 그림 — 개체가 이만큼(pt) 안이면 한 무리
-FIG_MIN_SHAPES_CAP = 3
-FIG_MIN_W, FIG_MIN_H = 60.0, 40.0
-FIG_MAX_SHAPES = 6000      # 이보다 많은 쪽은 선 그림을 찾지 않는다(응답성 — 그래프 점 수천 개)
 FIG_BIG_SHARE = 0.6        # 쪽 넓이의 이 비율 이상인 개체는 쪽 바탕
 IMG_MIN = 40.0             # 이미지 폭·높이 하한(pt)
 PROSE_WORDS = 8            # 문장 줄 — 낱말 이만큼 이상, 또는 한글 20자 이상
@@ -78,14 +74,15 @@ def has_caption(rows, kind: str) -> bool:
     return any(_caption(str(r.get("text", "")), rx) for r in rows or [])
 
 
-def regions(page, rows, one_col, known, want_figs: bool):
-    """(제목 붙은 표 사각형, 그림 사각형) — `page_lines` 가 부르는 입구. 실패하면 빈 것(기능 저하, 오류 아님)."""
+def regions(page, rows, one_col, known, want_figs: bool, charts=()):
+    """(제목 붙은 표 사각형, 그림 사각형) — `page_lines` 가 부르는 입구. 실패하면 빈 것(기능 저하, 오류 아님).
+    `charts` — 표로 잡혔다가 도표로 빠진 자리(`text_extract2.chart_boxes`, 문서 인식 SOT §4)."""
     extra, figs = [], []
     try:
         if has_caption(rows, "table"):
             extra = caption_tables(page, rows, one_col, known)
         if want_figs:
-            figs = figures(page, rows, list(known) + extra)
+            figs = figures(page, rows, list(known) + extra, charts)
     except Exception:
         return [], []
     return extra, figs
@@ -211,41 +208,10 @@ def table_shape(rows, bb):
     return max((b[2] for b in bands), default=0), len(bands)
 
 
-def _cluster(boxes, gap):
-    """상자를 `gap` 안으로 이은 무리 — 무리 상자에 하나씩 붙이고, 붙은 뒤 겹치게 된 무리끼리 합친다(개체 × 무리 수)."""
-    groups = []          # [bbox, n]
-    for b in sorted(boxes, key=lambda b: (b[1], b[0])):
-        hit = None
-        for g in groups:
-            gb = g[0]
-            if _ov(b[0], b[2], gb[0], gb[2]) > -gap and _ov(b[1], b[3], gb[1], gb[3]) > -gap:
-                hit = g
-                break
-        if hit is None:
-            groups.append([list(b), 1])
-        else:
-            gb = hit[0]
-            gb[0], gb[1], gb[2], gb[3] = min(gb[0], b[0]), min(gb[1], b[1]), max(gb[2], b[2]), max(gb[3], b[3])
-            hit[1] += 1
-    merged = True
-    while merged:
-        merged = False
-        for i in range(len(groups)):
-            for j in range(i + 1, len(groups)):
-                a, c = groups[i][0], groups[j][0]
-                if _ov(a[0], a[2], c[0], c[2]) > -gap and _ov(a[1], a[3], c[1], c[3]) > -gap:
-                    a[0], a[1], a[2], a[3] = min(a[0], c[0]), min(a[1], c[1]), max(a[2], c[2]), max(a[3], c[3])
-                    groups[i][1] += groups[j][1]
-                    del groups[j]
-                    merged = True
-                    break
-            if merged:
-                break
-    return [(tuple(g[0]), g[1]) for g in groups]
-
-
-def figures(page, rows, tables) -> list:
-    """그림 사각형 목록(§3.3.2). `tables` — 표 사각형(표가 먼저: 표를 감싼 바탕·표 안 줄은 그림이 아니다)."""
+def figures(page, rows, tables, charts=()) -> list:
+    """그림 사각형 목록(§3.3.2). `tables` — 표 사각형(표가 먼저: 표를 감싼 바탕·표 안 줄은 그림이 아니다).
+    선 그림은 변환·번역과 같은 판정 `page_regions.drawn_figures`(문서 인식 SOT §5, 261205-52 — 축 눈금 도표·도식·표로 잡힌 도표 자리,
+    글 든 선 묶음은 그림 제목이나 눈금이 있어야). 이미지는 아래 텍스트 창 규칙(안에 라벨 글이나 제목이 있을 때 — 뺄 글이 있는 것만)."""
     try:
         pw, ph = float(page.rect.width), float(page.rect.height)
     except Exception:
@@ -253,32 +219,9 @@ def figures(page, rows, tables) -> list:
     big = FIG_BIG_SHARE * pw * ph
     tables = [tuple(float(v) for v in t) for t in (tables or [])]
     out = []
-    ds = page_drawings(page)
-    if len(ds) <= FIG_MAX_SHAPES:
-        shapes = []
-        for d in ds:
-            r = d.get("rect")
-            if r is None:
-                continue
-            bb = (float(r.x0), float(r.y0), float(r.x1), float(r.y1))
-            if bb[2] - bb[0] < 0.5 and bb[3] - bb[1] < 0.5:
-                continue
-            if (bb[2] - bb[0]) * (bb[3] - bb[1]) >= big:
-                continue
-            if any(bb[0] <= t[0] + 2 and bb[1] <= t[1] + 2 and bb[2] >= t[2] - 2 and bb[3] >= t[3] - 2 for t in tables):
-                continue                    # 표를 감싼 바탕
-            if any(_ov(bb[0], bb[2], t[0], t[2]) > -2 and _ov(bb[1], bb[3], t[1], t[3]) > -2 for t in tables):
-                continue                    # 표의 줄
-            shapes.append(bb)
-        for bb, n in _cluster(shapes, FIG_GAP):
-            if bb[2] - bb[0] < FIG_MIN_W or bb[3] - bb[1] < FIG_MIN_H or n < FIG_MIN_SHAPES_CAP:
-                continue
-            if not _caption_near(rows, bb, _CAP_FIG, FIG_CAP_GAP):
-                continue                    # ★ 선 그림은 제목이 있어야 한다(§3.3.2 — 제목 없는 무리는 표·글 상자와 갈리지 않는다)
-            ins = [r for r in rows if _rect(r) and _inside(_rect(r), bb)]
-            if ins and sum(1 for r in ins if _is_prose(r.get("text", ""))) * 2 > len(ins):
-                continue
-            out.append(bb)
+    from viewer import page_regions as _pr
+    lines = [r for r in rows if _rect(r) and r.get("kind") not in ("table", "figure")]
+    out = [tuple(float(v) for v in f) for f in _pr.drawn_figures(page, [(t, None) for t in tables], lines, charts)]
     try:
         infos = page.get_image_info()
     except Exception:

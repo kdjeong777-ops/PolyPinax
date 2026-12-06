@@ -10,7 +10,7 @@ A 변환 창 왼쪽에 '문서 번역'(셋째), 오른쪽 형식은 Word (줄잇
   · 외부 연결이 없으면 '외부 AI' 흐림 + 까닭 풍선 · 연결되면 고를 수 있다 · 고른 값이 format_key·translate_options 로 나온다
 B 썸네일·메뉴의 형식 하위 메뉴(ready_formats())에는 번역 형식이 없다
 C 영문 PDF → 내부 번역 → `<이름>_한글.docx`: 글 줄은 번역, 표·그림은 그림 2장(그 글은 넣지 않음), 캡션 줄은 번역 · 배경 스레드에서
-D 한글 PDF → `<이름>_eng.hwpx`(한→영), 2쪽이면 둘째 쪽 첫 문단에 쪽 나눔, 그림 BinData
+D 한글 PDF → `<이름>_eng.hwpx`(한→영), 2쪽이어도 쪽 나눔 없이 흐름(261205-53 §2.6.2 — 종전 둘째 쪽 첫 문단에 쪽 나눔), 그림 BinData
 E 외부 AI — 번호 표지로 보내고 받는다, 표지가 빠진 문단은 한 번 더 따로, 단어장 용어를 함께 보낸다(그 청크에 나오는 것만)
 F 진행 중 취소 → Cancelled, 결과 파일 없음
 G 앱: 키·로그인이 없으면 외부 AI 를 못 고르고, 키가 있으면 고를 수 있다 · 고른 외부 엔진은 설정의 키·인증·모델을 담아 넘긴다
@@ -211,7 +211,8 @@ try:
         bins = [n for n in z.namelist() if n.startswith("BinData/")]
     chk("[EN] " in sec and all(p == "ko-en" for p, _t in FakeEngine.calls), "D 한→영 번역 글이 들어갔다",
         str({p for p, _t in FakeEngine.calls}))
-    chk(sec.count('pageBreak="1"') == 1, "D 둘째 쪽 첫 문단에 쪽 나눔 하나", str(sec.count('pageBreak="1"')))
+    # 261205-53(형식 변환 SOT §2.6.2): 원문 쪽마다 나누지 않는다 — 책갈피 없는 문서는 쪽 나눔 없이 흐른다(종전 쪽마다 하나)
+    chk(sec.count('pageBreak="1"') == 0, "D 원문 쪽마다 쪽 나눔을 두지 않는다(§2.6.2)", str(sec.count('pageBreak="1"')))
     chk(len(bins) >= 1, "D 그림이 BinData 로 들어갔다", str(bins))
 
     # ── E 외부 AI ──

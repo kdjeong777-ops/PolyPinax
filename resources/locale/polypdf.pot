@@ -3948,13 +3948,12 @@ msgstr ""
 msgid "문서 번역"
 msgstr ""
 
-#: viewer/convert/__init__.py viewer/widgets/convert_dialog.py
-msgid "표"
+#: viewer/convert/__init__.py
+msgid "실제 표"
 msgstr ""
 
-#: viewer/convert/__init__.py viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/bizcard_new_dialog.py viewer/widgets/study_panel.py
-msgid "그림"
+#: viewer/convert/__init__.py viewer/split_kind_controller.py
+msgid "캡처"
 msgstr ""
 
 #: viewer/convert/hwpx_writer.py
@@ -7486,10 +7485,6 @@ msgid "PIX"
 msgstr ""
 
 #: viewer/split_kind_controller.py
-msgid "캡처"
-msgstr ""
-
-#: viewer/split_kind_controller.py
 msgid "캡처가 없습니다."
 msgstr ""
 
@@ -9514,6 +9509,11 @@ msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "탭에서 빼기"
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_new_dialog.py
+#: viewer/widgets/study_panel.py
+msgid "그림"
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
@@ -12616,6 +12616,10 @@ msgstr ""
 
 #: viewer/widgets/convert_dialog.py
 msgid "표 안 글도 번역"
+msgstr ""
+
+#: viewer/widgets/convert_dialog.py
+msgid "표 넣기"
 msgstr ""
 
 #: viewer/widgets/convert_dialog.py

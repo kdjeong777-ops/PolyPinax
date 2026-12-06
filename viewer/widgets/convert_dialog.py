@@ -201,12 +201,12 @@ class ConvertDialog(QDialog):
         start = "image" if (preset is not None and preset == self._image_key) else (self._groups[0] if self._groups else None)
         if preset in convert.TRANSLATE_KEYS and "translate" in self._groups:
             start = "translate"
-        # ── 표: ○표 ○그림(§1.8, 261205-49 사용자 결정 '공통 하나·마지막 값 기억') — 문서·문서 번역 공통, 뜻 없는 형식이면 숨김 ──
+        # ── 표 넣기: ○실제 표 ○캡처(§1.8 — 261205-51 문구, 261205-49 사용자 결정 '공통 하나·마지막 값 기억') — 문서·문서 번역 공통, 뜻 없는 형식이면 숨김 ──
         self.row_table = QWidget()
         self.row_table.setObjectName("convert_table_row")
         hl_t = QHBoxLayout(self.row_table)
         hl_t.setContentsMargins(0, 0, 0, 0)
-        self.lbl_table = QLabel(tr("표"))
+        self.lbl_table = QLabel(tr("표 넣기"))           # 261205-51(§1.8, 사용자 지시): '표 넣기 (실제 표 / 캡처)'
         hl_t.addWidget(self.lbl_table)
         self._tbl_grp = QButtonGroup(self.row_table)
         self.rb_table = {}

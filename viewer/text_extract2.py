@@ -2299,8 +2299,53 @@ def _text_cells(rows) -> int:
 
 
 def _tables(pdf_path, page_index: int, *, cached_only: bool = False, plumber=None):
-    return _regrid_tables(pdf_path, page_index,
-                          _real_tables(_tables_raw(pdf_path, page_index, cached_only=cached_only, plumber=plumber)))
+    found = _regrid_tables(pdf_path, page_index,
+                           _real_tables(_tables_raw(pdf_path, page_index, cached_only=cached_only, plumber=plumber)))
+    return _no_chart_tables(pdf_path, page_index, found)
+
+
+_CHCACHE: dict = {}
+
+
+def _no_chart_tables(pdf_path, page_index: int, found) -> list:
+    """표로 잡힌 도표(격자선·막대 테두리가 칸을 만든 그래프)를 뺀다 — 그림이다(문서 인식 SOT §4, 판정 `page_regions.chart_table`,
+    261205-51 에 변환에만 두었던 것을 261205-52 에 텍스트 창·번역도 같은 길로). 뺀 자리는 `chart_boxes` 가 돌려준다(그림 판정이 쓴다).
+    빈 칸 몫부터 본다 — 진짜 표는 여기서 끝나 문서를 열지 않는다. 캐시(`page_tables`)에 든 옛 결과에도 읽을 때 걸린다."""
+    from viewer import page_regions as _pr
+    size, mtime = _stat(pdf_path)
+    key = (str(pdf_path), size, mtime, int(page_index))
+
+    def empty_share(rows):
+        cells = [c for r in (rows or []) for c in (r or [])]
+        return (sum(1 for c in cells if c is None or not str(c).strip()) / len(cells)) if cells else 0.0
+    cand = [(bb, rows) for bb, rows in (found or []) if empty_share(rows) >= _pr.CHART_EMPTY]
+    if not cand:
+        _CHCACHE[key] = []
+        return found
+    hit = _CHCACHE.get(key)
+    if hit is None:
+        hit = []
+        try:
+            import fitz
+            d = fitz.open(str(pdf_path))
+            try:
+                pg = d.load_page(int(page_index)) if not d.needs_pass else None
+                if pg is not None:
+                    hit = [tuple(bb) for bb, rows in cand if _pr.chart_table(pg, bb, rows)]
+            finally:
+                d.close()
+        except Exception:
+            hit = []
+        if len(_CHCACHE) > _TCACHE_MAX:
+            _CHCACHE.clear()
+        _CHCACHE[key] = hit
+    return [(bb, rows) for bb, rows in found if tuple(bb) not in hit] if hit else found
+
+
+def chart_boxes(pdf_path, page_index: int) -> list:
+    """`_tables` 가 도표로 보고 뺀 자리(문서 인식 SOT §4) — 그림 판정(`page_regions.drawn_figures(charts=)`)이 그 자리를 도표 한 장으로 둔다."""
+    size, mtime = _stat(pdf_path)
+    return list(_CHCACHE.get((str(pdf_path), size, mtime, int(page_index))) or ())
 
 
 REGRID_MIN_LINES = 3    # 한 행의 글 든 칸이 모두 이 줄 수 이상으로 같으면 행 선 없는 표(SOT §3.0 규칙 12, 261204-50)
@@ -2437,7 +2482,8 @@ def _regions(page, pdf_path, page_index: int, rows, tbl, want_figs: bool, cached
     from viewer import text_regions as _tr
     raw = _tables_raw(pdf_path, page_index, cached_only=cached_only) if tbl is not None else []
     one = [bb for bb, rr in (raw or []) if max((len(r or []) for r in rr), default=0) < TABLE_MIN_COLS]
-    return _tr.regions(page, rows, one, [bb for bb, _r in (tbl or [])], want_figs)
+    return _tr.regions(page, rows, one, [bb for bb, _r in (tbl or [])], want_figs,
+                       chart_boxes(pdf_path, page_index) if tbl is not None else ())
 
 
 def _omit_regions(page, pdf_path, page_index: int, rows, cached_only: bool = False):

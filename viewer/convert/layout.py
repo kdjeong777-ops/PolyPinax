@@ -13,15 +13,6 @@
 from __future__ import annotations
 
 FIGURE_DPI = 200        # 선 그림·그대로 못 쓰는 그림을 그릴 때
-FIG_MIN_PT = 36         # 선 그림으로 보는 가장 작은 가로·세로
-FIG_MIN_PATHS = 4       # 선 조각이 이만큼은 있어야 그림(글 상자 테두리·밑줄은 그림이 아니다)
-FIG_MAX_TEXT = 0.5      # 영역 안 글 면적이 이 비율 이상이면 글 상자다
-FIG_TEXT_LINES = 2      # 영역 너비의 FIG_LINE_FRAC 넘는 긴 글 줄이 이만큼 있으면 글 상자다(테두리 친 문단 — 261014-30 표본 시험)
-FIG_LINE_FRAC = 0.5
-FIG_MAX_CHARS = 150     # 영역 안 글 줄의 글자(빈칸 뺌)가 이만큼이면 글 영역(261202-2 — 단을 둘러싼 선 묶음)
-FIG_LABEL_CHARS = 12    # 선 그림 곁의 이름표(눈금·축 글)로 보는 줄의 글자 수 상한(빈칸 뺌) — 261205-49 §1.8 '도표는 한 장'
-FIG_LABEL_GAP = 12.0    # 선 그림 영역에서 이만큼(pt) 안의 이름표는 그림에 넣는다
-BG_MIN_AREA = 0.8       # 쪽의 이만큼을 덮는 그림은 바탕(스캔 쪽 그림·장식) — 넣지 않는다
 IMG_MIN_PT = 4          # 이보다 작은 그림은 장식
 
 SERIF_FILE = "batang.ttc"     # Windows 에 늘 있는 글꼴 — 문서에 쓰는 이름과 짝
@@ -33,17 +24,13 @@ SANS_FACE = "맑은 고딕"
 from viewer.convert.math_eq import TOKEN_RE as _TOKEN_RE    # noqa: E402 — 수식 표지(§1.4)
 
 
-def _area(r) -> float:
-    return max(0.0, r[2] - r[0]) * max(0.0, r[3] - r[1])
-
-
-def _inter(a, b) -> float:
-    return _area((max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])))
-
-
-def _inside(inner, outer, pad=2.0) -> bool:
-    return (inner[0] >= outer[0] - pad and inner[1] >= outer[1] - pad
-            and inner[2] <= outer[2] + pad and inner[3] <= outer[3] + pad)
+# 261205-52(문서 인식 SOT): 표·그림 자리 판정은 viewer/page_regions 한 곳 — 아래 이름은 옛 호출·검사를 위해 다시 내보낸다
+from viewer.page_regions import (  # noqa: E402,F401
+    FIG_MIN_PT, FIG_MIN_PATHS, FIG_MAX_TEXT, FIG_TEXT_LINES, FIG_LINE_FRAC, FIG_MAX_CHARS, FIG_LABEL_CHARS, FIG_LABEL_GAP, CHART_TICKS, CHART_TICK_TOL, CHART_ALIGN, CHART_TICK_GAP, CHART_NEAR, CHART_MARK_GAP, CHART_PROSE_WORDS, CHART_PROSE_LINES, CHART_RUN_GAP, CHART_LABEL_CHARS, DIAG_BOXES, DIAG_BOX_MIN, DIAG_BOX_GAP, CHART_FILLS, CHART_EMPTY, GROUP_MAX_PATHS, BG_MIN_AREA,
+    _area, _inter, _inside, drawn_figures, _beside_tables, _text_boxes, _words, _num, _even_run, _segments,
+    axis_ticks, _runs, _prose, chart_table, _with_labels,
+)
+_figures = drawn_figures
 
 
 def _span_styles(page) -> list:
@@ -82,66 +69,6 @@ def _style_of(rects, spans, default_serif: bool):
     return nb * 2 >= n, ns * 2 >= n
 
 
-def _figures(page, tables, lines) -> list:
-    """선으로 그린 그림 영역(§1 조건)."""
-    try:
-        clusters = page.cluster_drawings()
-        paths = [p.get("rect") for p in page.get_drawings()]
-    except Exception:
-        return []
-    prect = page.rect
-    parea = _area(tuple(prect))
-    out = []
-    for c in clusters:
-        r = (c.x0, c.y0, c.x1, c.y1)
-        if (r[2] - r[0]) < FIG_MIN_PT or (r[3] - r[1]) < FIG_MIN_PT:
-            continue
-        a = _area(r)
-        if a >= BG_MIN_AREA * parea:                     # 쪽 테두리
-            continue
-        if any(_inter(r, tuple(t)) > 0.3 * a for t, _rows in tables):
-            continue
-        n = sum(1 for pr in paths if pr is not None and _inside((pr.x0, pr.y0, pr.x1, pr.y1), r))
-        if n < FIG_MIN_PATHS:
-            continue
-        inside = [ln for ln in lines if ln.get("rect") and _inside(ln["rect"], r)]
-        txt = sum(_area(ln["rect"]) for ln in inside)
-        if txt >= FIG_MAX_TEXT * a:
-            continue
-        # 테두리·바탕을 친 문단 — 글 줄은 가늘어 면적 비율로는 못 가린다(실제 지침 PDF 에서 본문이 그림으로 들어갔다)
-        long_lines = sum(1 for ln in inside if (ln["rect"][2] - ln["rect"][0]) >= FIG_LINE_FRAC * (r[2] - r[0]))
-        if long_lines >= FIG_TEXT_LINES:
-            continue
-        # 261202-2: 글자가 많으면 글 영역 — 2단 시험지는 머리 줄·가운데 세로줄이 본문 전체를 한 선 묶음으로 둘러, 단마다 짧은 줄뿐이면
-        #   본문이 그림 한 장이 되었다(그래프 이름표는 몇 글자뿐이다)
-        if sum(len(str(ln.get("text", "")).replace(" ", "")) for ln in inside) >= FIG_MAX_CHARS:
-            continue
-        out.append(_with_labels(r, lines))
-    return out
-
-
-def _with_labels(r, lines):
-    """선 그림 곁의 짧은 이름표(눈금·축 글 — 선 묶음 밖에 놓인다)까지 그림 영역을 넓힌다(§1.8 '도표는 한 장', 261205-49).
-    그림·표 제목 꼴(`caption_at`)은 글로 둔다(§1.7 캡션)."""
-    from viewer.text_regions import caption_at
-    r = tuple(r)
-    for _round in range(4):
-        grown = r
-        for ln in lines:
-            lr = ln.get("rect")
-            text = str(ln.get("text", ""))
-            if not lr or _inside(lr, grown) or len(text.replace(" ", "")) > FIG_LABEL_CHARS or caption_at(text):
-                continue
-            dx = max(grown[0] - lr[2], lr[0] - grown[2], 0.0)
-            dy = max(grown[1] - lr[3], lr[1] - grown[3], 0.0)
-            if dx <= FIG_LABEL_GAP and dy <= FIG_LABEL_GAP:
-                grown = (min(grown[0], lr[0]), min(grown[1], lr[1]), max(grown[2], lr[2]), max(grown[3], lr[3]))
-        if grown == r:
-            break
-        r = grown
-    return r
-
-
 def _no_col_seps(page, regs, figs) -> list:
     """단 구분선으로 쓸 세로선만으로 된 선 그림은 그림이 아니다(§1.5)."""
     if not regs:
@@ -169,12 +96,21 @@ def _text_lines(ps, pg) -> list:
             if r.get("rect") and r.get("kind", "text") == "text" and str(r.get("text", "")).strip()]
 
 
+def _chart_boxes(ps, pg) -> list:
+    """표에서 도표로 빠진 자리(`PageSource.chart_boxes`, 261205-51) — 없는 원본(사진 등)은 빈 목록."""
+    fn = getattr(ps, "chart_boxes", None)
+    try:
+        return fn(pg) if fn else []
+    except Exception:
+        return []
+
+
 def flat_regions(ps, pg) -> list:
     """Word(pdf2docx) 사본에서 그림 한 장으로 바꿀 자리(§1.8) — 선 그림(도표) + 표 = 그림이면 표. [(사각형, 종류)]."""
     page = ps.doc.load_page(int(pg))
     tables = ps.tables(pg)
     regs = cover(ps.columns(pg) if hasattr(ps, "columns") else [], page.rect.width, page.rect.height)
-    out = [(f, "figure") for f in _no_col_seps(page, regs, _figures(page, tables, _text_lines(ps, pg)))]
+    out = [(f, "figure") for f in _no_col_seps(page, regs, _figures(page, tables, _text_lines(ps, pg), _chart_boxes(ps, pg)))]
     if getattr(ps, "table_mode", "table") == "image":
         out += [(tuple(b), "table") for b, rows in tables if any(rows)]
     return out
@@ -185,11 +121,11 @@ def page_pictures(ps, pg) -> list:
     page = ps.doc.load_page(int(pg))
     tables = ps.tables(pg)
     regs = cover(ps.columns(pg) if hasattr(ps, "columns") else [], page.rect.width, page.rect.height)
-    figs = _no_col_seps(page, regs, _figures(page, tables, _text_lines(ps, pg)))
+    figs = _no_col_seps(page, regs, _figures(page, tables, _text_lines(ps, pg), _chart_boxes(ps, pg)))
     out = []
     for f in figs:
         try:
-            out.append({"kind": "image", "rect": f, "data": _render(page, f), "fmt": "png"})
+            out.append({"kind": "image", "rect": f, "data": _render(page, f), "fmt": "png", "drawn": True})
         except Exception:
             pass
     return out + _images(ps, page, figs)
@@ -436,7 +372,7 @@ def page_blocks(ps, pg, *, join: bool, edges=None, regions=None) -> list:
             bold, serif = _style_of(rects, spans, default_serif)
             lines.append({"kind": "line", "rect": prect, "rects": rects, "text": ptext, "style": r.get("style", "body"),
                           "size": max(4.0, size), "bold": bold, "serif": serif})
-    figs = _no_col_seps(page, regs, _figures(page, tables, lines))
+    figs = _no_col_seps(page, regs, _figures(page, tables, lines, _chart_boxes(ps, pg)))
     if figs:
         lines = [ln for ln in lines if not (ln["rect"] and any(_inside(ln["rect"], f) for f in figs))]
     objs = [{"kind": "table", "rect": tuple(b), "rows": [list(x) for x in rows_ if x], "size": _size_in(page, tuple(b)),

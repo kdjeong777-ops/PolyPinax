@@ -506,10 +506,18 @@ class PageSource:
             except Exception:
                 return []
         try:
-            return [(bb, [[xml_safe(self._math_text(c)) if isinstance(c, str) else c for c in (row or [])] for row in rows])
-                    for bb, rows in tx._tables(self.path, int(pg), plumber=self._plumb)]
+            found = tx._tables(self.path, int(pg), plumber=self._plumb)
         finally:
             self._plumb_forget()
+        if not hasattr(self, "_charts"):
+            self._charts = {}
+        self._charts[int(pg)] = tx.chart_boxes(self.path, int(pg))     # 261205-52: 도표 빼기는 `_tables` 한 길(문서 인식 SOT §4)
+        return [(bb, [[xml_safe(self._math_text(c)) if isinstance(c, str) else c for c in (row or [])] for row in rows])
+                for bb, rows in found]
+
+    def chart_boxes(self, pg) -> list:
+        """`tables(pg)` 가 도표로 보고 뺀 영역(`text_extract2.chart_boxes`) — 그림 판정(`page_regions.drawn_figures`)이 그 자리를 도표 한 장으로 둔다(261205-51·-52)."""
+        return list(getattr(self, "_charts", {}).get(int(pg), ()))
 
     def _plumb_forget(self) -> None:
         """pdfminer 문서가 읽은 개체 캐시를 비운다 — 쪽마다 읽은 그림 스트림(바이트째)을 파일 끝까지 쥐어, 그림 많은 문서에서

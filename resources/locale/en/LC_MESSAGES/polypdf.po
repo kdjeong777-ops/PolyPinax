@@ -4083,14 +4083,13 @@ msgstr "Documents"
 msgid "문서 번역"
 msgstr "Translate document"
 
-#: viewer/convert/__init__.py viewer/widgets/convert_dialog.py
-msgid "표"
-msgstr "Table"
+#: viewer/convert/__init__.py
+msgid "실제 표"
+msgstr "Real table"
 
-#: viewer/convert/__init__.py viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/bizcard_new_dialog.py viewer/widgets/study_panel.py
-msgid "그림"
-msgstr "Image"
+#: viewer/convert/__init__.py viewer/split_kind_controller.py
+msgid "캡처"
+msgstr "Capture"
 
 #: viewer/convert/hwpx_writer.py
 msgid "수식입니다."
@@ -7702,10 +7701,6 @@ msgid "PIX"
 msgstr "PIX"
 
 #: viewer/split_kind_controller.py
-msgid "캡처"
-msgstr "Capture"
-
-#: viewer/split_kind_controller.py
 msgid "캡처가 없습니다."
 msgstr "There are no captures."
 
@@ -9800,6 +9795,11 @@ msgstr "Remove from Recent"
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "탭에서 빼기"
 msgstr "Remove from tab"
+
+#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_new_dialog.py
+#: viewer/widgets/study_panel.py
+msgid "그림"
+msgstr "Image"
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "여기에 놓으면 인물 사진으로 넣습니다"
@@ -13051,6 +13051,10 @@ msgstr "External AI (Claude)"
 #: viewer/widgets/convert_dialog.py
 msgid "표 안 글도 번역"
 msgstr "Also translate text in tables"
+
+#: viewer/widgets/convert_dialog.py
+msgid "표 넣기"
+msgstr "Insert tables"
 
 #: viewer/widgets/convert_dialog.py
 msgid "범위"
@@ -22070,4 +22074,7 @@ msgstr "Getting Started"
 
 #~ msgid "쪽 색"
 #~ msgstr "Page color"
+
+#~ msgid "표"
+#~ msgstr "Table"
 

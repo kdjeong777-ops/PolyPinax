@@ -393,7 +393,7 @@ def _figure_rects(ps, pg, page) -> list:
     try:
         from viewer.convert import layout
         lines = [r for r in ps.lines(pg, tables="omit", join=False) if r.get("rect")]
-        return layout._figures(page, ps.tables(pg), lines)
+        return layout._figures(page, ps.tables(pg), lines, layout._chart_boxes(ps, pg))
     except Exception:
         return []
 

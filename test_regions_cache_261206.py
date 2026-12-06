@@ -5,6 +5,10 @@ A 색인 중(`cached_only`) 표 인식을 미룬 쪽 — 뒤의 보통 호출에
   (종전: 미룬 호출이 캐시에 `[]` 를 넣어 앱을 끌 때까지 도표가 [표] 로 남았다)
 B 후보 없는 쪽은 도표 캐시에 쌓이지 않는다(상한 없이 쌓이던 갈래)
 C 같은 판정은 한 곳 — 쪽 그려진 개체 캐시 함수 하나, 본문 줄 판정 하나, 제목 곁 판정은 공개 이름
+D 목차 표·그림 목록 구간 라벨은 텍스트 창 제목 라벨 목록 하나 — 부표·Photo·Chart 목록도 따로 구간(261205-62)
+E 목차 목록 종류는 라벨의 대표 이름(표·부표·그림·사진·도표) — `Fig.`·`Figure`·`그림` 이 섞여도 한 구간, `Table`·`표` 도 한 구간
+  (261205-69, 결정 261205-66 J5 — 종전 소문자 값이라 `fig`·`figure` 가 갈렸다)
+B 는 261205-69(점검 261205-66 L15)에 '넣기 전후 길이 같음'으로 — 종전 '상한 이하' 는 후보 없는 쪽을 넣어도 통과했다.
 수정 전 코드로 실패.
 """
 import os, sys
@@ -73,9 +77,11 @@ finally:
 
 # ── B 후보 없는 쪽은 쌓이지 않는다 ──
 reset()
-for k in range(tx._TCACHE_MAX * 3):
+before = len(tx._CHCACHE)
+for k in range(5):
     tx._no_chart_tables(path, 1000 + k, [])
-chk(len(tx._CHCACHE) <= tx._TCACHE_MAX, "B 후보 없는 쪽은 도표 캐시에 쌓이지 않는다", str(len(tx._CHCACHE)))
+chk(len(tx._CHCACHE) == before, "B 후보 없는 쪽은 도표 캐시에 넣지 않는다(넣기 전후 길이 같음)",
+    "%d -> %d" % (before, len(tx._CHCACHE)))
 
 # ── C 한 곳 ──
 from viewer import page_regions as pr, text_regions as trg
@@ -100,6 +106,15 @@ segs = tp._page_segments(rows)
 chk(segs == [[0, 1], [2, 3], [4, 5], [6, 7], [8]], "D 부표·Photo·Chart 목록도 따로 구간(라벨 사본 없음)", str(segs))
 tsrc = open(tp.__file__, encoding="utf-8").read()
 chk("표|그림|사진|도표" not in tsrc, "D toc_parse 에 라벨 사본이 없다")
+
+# ── E 목록 종류는 대표 이름(J5, 261205-69) ──
+rows = [{"title": t} for t in ("1. 서론", "Fig. 1 Map", "Figure 2 Plan", "그림 3 단면", "FIG 4 Detail",
+                                 "Table 1 Mix", "표 2 시험", "TABLE 3 Result", "사진 1 현장", "Photo 2 Core")]
+segs = tp._page_segments(rows)
+chk(segs == [[0], [1, 2, 3, 4], [5, 6, 7], [8, 9]], "E Fig.·Figure·그림·FIG 한 구간, Table·표·TABLE 한 구간, 사진·Photo 한 구간",
+    str(segs))
+chk([tp._list_kind(w) for w in ("Fig.", "Figure", "부표", "Table", "Chart", "사진")] == ["그림", "그림", "부표", "표", "도표", "사진"]
+    if hasattr(tp, "_list_kind") else False, "E 대표 이름 표·부표·그림·사진·도표")
 
 print()
 if fails:

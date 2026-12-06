@@ -34,6 +34,7 @@ POINTER_HIDE_MS = 2000          # 2초 무동작 시 포인터 숨김
 # 261025-3(발표 SOT §3.1): 왼쪽 '뒤로 가기 영역' 폭(창 폭 %)과 '❮ 뒤로' 표시 시간
 BACK_ZONE_DEFAULT = 20
 PRES_VIEW_MEM_MAX = 50     # 261205-31(§6.6): 파일별 보기 기억(메모리만) — 최근 이만큼 파일
+AVG_LH_KEEP = 64           # 줄 높이 캐시(_avg_lh_cache) 상한 — 키 (쪽, 배율)가 넘김·배율마다 늘어난다(점검 261205-99 F6 → 261207-7)
 OVERLAP_MAX = 0.4          # 상하 2분할 중앙 겹침 상한(40%) — 생성·set_overlap_pct 가 같이 쓴다(점검 261205-86 C8)
 READ_ROW_OVERLAP = 0.4     # 261205-76·-82(§6.8): 읽는 문장이 패널 줄에 '걸쳤다' = 겹친 높이 ≥ 낮은 쪽 높이 × 이 값(가장자리만 닿는 이웃 줄 빼기)
 BACK_ZONE_MIN = 5
@@ -2501,6 +2502,8 @@ class PresentationWindow(QWidget):
             else:
                 val = max(8.0, self.height() * 0.02)
             cache[key] = val
+            while len(cache) > AVG_LH_KEEP:          # 261207-7: 오래 넣은 것부터(dict 는 넣은 차례)
+                cache.pop(next(iter(cache)))
             self._avg_lh_cache = cache
             return val
         except Exception:

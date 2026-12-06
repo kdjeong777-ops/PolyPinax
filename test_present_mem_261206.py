@@ -7,7 +7,8 @@
   V 단어 표시 자료 `_vocab_data` 는 최근 `SIDE_KEEP_PAGES` 쪽만(보이는 쪽은 남김)
   K 창을 닫으면 읽기 번역 출처 `_side_raw` 도 비움
   O 겹침 상한은 상수 `OVERLAP_MAX` 하나 — 생성·`set_overlap_pct` 가 같이 씀
-수정 전 코드로 T·L·V·K·O 실패."""
+  C 한 파일 안에서 400쪽을 넘겨도 줄 높이 캐시는 `AVG_LH_KEEP` 개 이하·지금 쪽은 남음(261207-7, 점검 261205-99 F6)
+수정 전 코드로 T·L·V·K·O 실패(261205-87), C 실패(261207-7 — 400개)."""
 import os, sys, tempfile, time, shutil
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ.setdefault("POLYPDF_PROFILE", "ptest261206mem")
@@ -88,6 +89,16 @@ try:
     chk(len(w._vocab_data) <= SIDE_KEEP_PAGES and cur in w._vocab_data,
         "V 단어 표시 자료는 최근 %d 쪽만·보이는 쪽은 남김" % SIDE_KEEP_PAGES, (len(w._vocab_data), cur in w._vocab_data))
     w._vocab_on = False
+
+    # ---- C: 한 파일 안 줄 높이 캐시 상한 ----
+    keep = getattr(P, "AVG_LH_KEEP", 64)
+    w._avg_lh_cache = {}
+    for p in range(400):
+        w._page = p
+        w._avg_line_height_screen()
+    chk(len(w._avg_lh_cache) <= keep and any(k[0] == 399 for k in w._avg_lh_cache),
+        "C 400쪽을 넘겨도 줄 높이 캐시 ≤ %d·지금 쪽은 남음" % keep, len(w._avg_lh_cache))
+    w._page = 0
 
     # ---- L: 파일 바꾸면 줄 높이 캐시 비움 ----
     w._avg_lh_cache = {(0, 1.0): 123.0}

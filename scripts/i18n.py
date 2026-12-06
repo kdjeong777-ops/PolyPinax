@@ -150,25 +150,34 @@ def _read_po(path: Path, locale=None):
 def _fix_previous(cat) -> None:
     """261009-10: Babel(2.18) read_po 는 `#| msgid "…"`(fuzzy 의 이전 원문)를 previous_id 가 아니라 **일반 주석**
     `| msgid "…"` 으로 읽는다 — 다시 쓰면 `# | msgid` 로 쌓이고(저장소에 337줄), fuzzy 항목은 이전 원문을 잃는다.
-    읽은 직후 바로잡는다: fuzzy 면 previous_id 로 옮기고, 확정 항목이면 지운다(낡은 정보)."""
+    읽은 직후 바로잡는다: fuzzy 면 previous_id 로 옮기고, 확정 항목이면 지운다(낡은 정보).
+    261205-60(점검 261205-47 M9): Babel `write_po` 는 width=0 이어도 주석을 76자에서 **접는다** — 긴 이전 원문은
+    `#| msgid "앞…` + `#| …뒤"` 처럼 따옴표 중간에서 갈리고 접힌 자리의 빈칸 하나가 빠진다. 그래서 `| ` 로 시작하는
+    줄은 모두 이전 원문 몫으로 보고(접힌 뒤 줄은 빈칸 하나로 이어 붙인 뒤 따옴표 덩이를 모은다), 앞 머리 없이 남은
+    `| …` 줄(지난 도구가 남긴 '# | 꼬리' 찌꺼기)은 지운다 — 보통 주석으로 남기지 않는다."""
+    import re
     from babel.messages.pofile import unescape
+    quoted = re.compile(r'"(?:\\.|[^"\\])*"')
+
+    def text_of(raw):
+        return "".join(unescape(q) for q in quoted.findall(raw))
+
     for m in list(cat) + list(cat.obsolete.values()):
-        prev, cur, keep = [], None, []
+        blocks, keep = [], []                 # blocks: [종류, 날글]
         for c in m.user_comments:
             s = c.strip()
             if s.startswith("| msgid ") or s.startswith("| msgid_plural ") or s.startswith("| msgctxt "):
                 kind, _sp, q = s[2:].partition(" ")
-                cur = kind
-                if kind == "msgid":
-                    prev.append(unescape(q))
-            elif s.startswith('| "') and cur:
-                if cur == "msgid" and prev:
-                    prev[-1] += unescape(s[2:])
+                blocks.append([kind, q])
+            elif s.startswith("|"):
+                if blocks:                    # 접힌 뒤 줄 — 빠진 빈칸 하나를 되살려 잇는다
+                    blocks[-1][1] += " " + s[1:].lstrip(" ") if s.startswith("| ") else s[1:]
+                # 머리 없는 `| …` 는 지난 도구의 찌꺼기 — 버린다
             else:
-                cur = None
                 keep.append(c)
         if len(keep) != len(m.user_comments):
             m.user_comments = keep
+            prev = [text_of(raw) for kind, raw in blocks if kind == "msgid"]
             if m.fuzzy and prev and not m.previous_id:
                 m.previous_id = prev[:1]
 

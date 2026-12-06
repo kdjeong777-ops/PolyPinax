@@ -73,7 +73,6 @@ msgstr "kengdic Korean-English dictionary"
 msgid "행정동 경계 (admdongkor ver20261001)"
 msgstr "Korean administrative-dong boundaries (admdongkor ver20261001)"
 
-# | github.com/vuski/admdongkor, PolyPDF 가 단순화"
 #: viewer/about.py
 msgid "통계청 SGIS 행정동 경계(공공누리 제1유형)를 vuski/admdongkor 가 가공 — github.com/vuski/admdongkor, PolyPinax 가 단순화"
 msgstr "Statistics Korea SGIS boundaries (KOGL Type 1), processed by vuski/admdongkor — github.com/vuski/admdongkor, simplified by PolyPinax"
@@ -895,7 +894,6 @@ msgstr "Save Capture PDF"
 msgid "설정 저장됨"
 msgstr "Settings saved"
 
-# | applied after PolyPDF restarts."
 #: viewer/app.py
 msgid ""
 "화면 언어는 PolyPinax 를 다시 시작하면 적용됩니다.\n"
@@ -1242,7 +1240,6 @@ msgstr "Virtual Printer"
 msgid "가상 프린터(PolyPinax) 설치·제거"
 msgstr "Virtual Printer (PolyPinax) Install/Remove"
 
-# | 주세요."
 #: viewer/app.py
 msgid "저장하지 않은 편집이 있어 파일을 닫지 않습니다 — [저장] 하거나 취소한 뒤 닫으세요."
 msgstr "There are unsaved edits, so the file was not closed — save or cancel them, then close."
@@ -1423,7 +1420,6 @@ msgstr "Level"
 msgid "저장을 취소했습니다 — 원본은 그대로입니다."
 msgstr "Save canceled — the original is unchanged."
 
-# | 덮어쓰면, 그 창은 바뀐 파일을 옛 상태로 읽어 화면이 깨지거나 오류가 날 수 있습니다."
 #: viewer/app.py
 #, python-brace-format
 msgid ""
@@ -1966,9 +1962,6 @@ msgstr "This PDF is signed, so form checkboxes aren't changed — it would break
 msgid "그룹 표시"
 msgstr "Group labels"
 
-# | page_meta.json·hyperlinks.json 에 저장합니다 — PolyPDF 에서 보입니다(💾 와 같은 동작)."
-# | 함께 넣습니다 — PolyPDF 에서 계속 고칠 수 있습니다(💾 와 같은 동작)."
-# | 함께 넣습니다 — PolyPinax 에서 계속 고칠 수 있습니다(💾 와 같은 동작)."
 #: viewer/app.py viewer/widgets/bookmark_tree.py
 msgid "책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈(선·도형·글·사진)·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다 — PolyPinax 에서 계속 고칠 수 있습니다([저장] 단추와 같은 동작)."
 msgstr "Bookmarks, page edits, rotation and crop go into the original PDF; annotations (lines, shapes, text, photos), hyperlinks and tags are also put into the PDF so other viewers show them — you can keep editing in PolyPinax (same as the [Save] button)."
@@ -3002,7 +2995,6 @@ msgstr "Could not save: {err}"
 msgid "사진 {n}장을 저장했습니다: {path}"
 msgstr "Saved {n} images: {path}"
 
-# | 주세요."
 #: viewer/app.py
 msgid "저장하지 않은 편집이 있어 다른 파일을 열지 않았습니다 — 먼저 저장하세요."
 msgstr "Another file was not opened because there are unsaved edits — save first."
@@ -3089,7 +3081,6 @@ msgstr "Makes a new file with the chosen areas and personal data such as ID and 
 msgid "전달 묶음"
 msgstr "Transfer bundle"
 
-# | 로 열면 그대로 봅니다."
 #: viewer/app.py viewer/widgets/bookmark_tree.py
 msgid "PDF 와 OCR 결과·고친 글·꾸밈·하이퍼링크를 묶음 파일(.polypdf.zip) 하나로 — 받는 사람이 PolyPinax 로 열면 그대로 봅니다."
 msgstr "Puts the PDF with its OCR results, corrections, annotations and hyperlinks into one bundle file (.polypdf.zip) — the recipient sees them as is in PolyPinax."
@@ -3403,7 +3394,6 @@ msgstr "You cannot save as the original while another PolyPinax window has it op
 msgid "'{name}' 을(를) 처음 원본으로 되돌릴까요?"
 msgstr "Restore '{name}' to its first original?"
 
-# | 저장하거나 되돌린 뒤 다시 저장하거나, 새 이름으로 저장하세요."
 #: viewer/app.py
 msgid "다른 PolyPinax 창에 이 파일의 저장하지 않은 편집이 있습니다 — 그 창에서 저장하거나 되돌린 뒤 다시 해 주세요."
 msgstr "Another PolyPinax window has unsaved edits to this file — save or revert them in that window, then try again."
@@ -3704,7 +3694,6 @@ msgstr "Failed: {e}"
 msgid "'{name}' 을(를) 다시 열었습니다(저장됨)."
 msgstr "Reopened '{name}' (saved)."
 
-# | 다시 열까요?"
 #: viewer/app.py
 #, python-brace-format
 msgid ""
@@ -4433,7 +4422,6 @@ msgstr "There are unsaved changes — they go into the PDF when you press [Save]
 msgid "제목·작성자·주제·키워드는 두 번 눌러 고칠 수 있습니다."
 msgstr "Double-click title, author, subject or keywords to edit them."
 
-# | 들어갑니다."
 #: viewer/doc_info_controller.py
 msgid ""
 "PDF 의 문서 정보를 고치므로 편집모드로 바꾼 뒤 고칩니다.\n"
@@ -4907,15 +4895,10 @@ msgstr "Page turning is slow on this computer."
 msgid "🔋 가벼운 넘김"
 msgstr "🔋 Light page turning"
 
-# | 따라갑니다. 환경설정의 '패널 툴바' 묶음에서 바꿀 수 있습니다."
-# | 따라갑니다. 환경설정의 '세부 줄 (메뉴 탭 아래 한 줄)' 묶음에서 바꿀 수 있습니다."
-# | 따라갑니다. 환경설정 '고급 › 세부 조정' 에서 바꿀 수 있습니다."
 #: viewer/lite_controller.py
 msgid "쪽이 부드럽게 넘어가도록 넘김 애니메이션을 끄고, 잇달아 넘기면 가운데 쪽은 건너뛰며, 텍스트 창은 넘김이 멈춘 뒤 따라갑니다. 책갈피창에서 파일을 옮기면 멈춘 파일의 표지를 먼저 보여 줍니다. 환경설정 '고급 › 세부 조정' 에서 바꿀 수 있습니다."
 msgstr "To keep page turning smooth, the page-turn animation is off, pages in between are skipped when you turn several in a row, and the Text pane follows once you stop. When you move between files in the Bookmarks panel, the cover of the file you stop on is shown first. You can change this in Settings under 'Advanced › Fine-tuning'."
 
-# | 있습니다."
-# | 묶음에서 바꿀 수 있습니다."
 #: viewer/lite_controller.py
 #, python-brace-format
 msgid "{why} 쪽이 부드럽게 넘어가도록 '가벼운 넘김' 으로 바꿨습니다 — 환경설정 '고급 › 세부 조정' 에서 바꿀 수 있습니다."
@@ -4974,7 +4957,6 @@ msgstr "Text layer already matches the app OCR — check time recorded in the PD
 msgid "다른 이름으로 저장된 파일:"
 msgstr "Saved under a different name:"
 
-# | '저장 안 한 OCR' 에서 저장)."
 #: viewer/ocr_batch_controller.py
 #, python-brace-format
 msgid "중단했습니다 — {k}개 파일은 손대지 않았습니다(읽은 쪽은 이 실행 동안 남아 다시 읽지 않습니다 — 남기려면 상태 표시줄 '저장 안 한 OCR' 에서 저장)."
@@ -7080,7 +7062,6 @@ msgstr ""
 "\n"
 "Extract to: {here}"
 
-# | 자료까지 함께 봅니다 — 원본 PDF 는 바뀌지 않습니다."
 #: viewer/share_controller.py
 #, python-brace-format
 msgid ""
@@ -7164,7 +7145,6 @@ msgstr "Drag on the page to place the signature (a single click uses the default
 msgid "그림을 넣을 자리를 본문에서 끌어 정하세요(클릭만 하면 기본 크기)."
 msgstr "Drag on the page where the image goes (a single click uses the default size)."
 
-# | 그대로면 서명에 들어가지 않습니다."
 #: viewer/sign_controller.py
 msgid "저장하지 않은 편집이나 PDF 에 아직 들어가지 않은 꾸밈·사진·하이퍼링크가 있습니다. 서명은 디스크에 있는 판에 하므로 그대로 서명하면 쪽·크롭·회전·책갈피 편집은 서명에 들어가지 않습니다."
 msgstr "There are unsaved edits, or annotations, photos or hyperlinks not yet in the PDF. Signing applies to the version on disk, so if you sign as is, page, crop, rotation and bookmark edits will not be included."
@@ -7348,7 +7328,6 @@ msgstr "Could not verify the signature ({e})."
 msgid "Windows Hello 를 취소했습니다 — 비밀번호를 넣을 수 있습니다."
 msgstr "Windows Hello was cancelled — you can enter the password instead."
 
-# | 묻습니다."
 #: viewer/sign_controller.py
 msgid "Windows Hello 로 보관한 비밀번호를 꺼내지 못했습니다. 비밀번호를 넣으세요 — 맞으면 다시 보관할지 묻습니다."
 msgstr "Could not retrieve the password stored with Windows Hello. Enter the password — if it is correct you will be asked whether to store it again."
@@ -7373,7 +7352,6 @@ msgstr "The author locked this document against changes after signing — no sig
 msgid "암호 문서의 암호를 모릅니다. 권한 암호로 연 뒤 서명하세요."
 msgstr "The document password is unknown. Open it with the owner password, then sign."
 
-# | 그 파일에 서명하세요."
 #: viewer/sign_controller.py viewer/sign_draft_controller.py
 msgid "이 PDF 는 그대로 서명할 수 없습니다(파일 구조 손상). 먼저 PolyPinax 로 저장(다른 이름으로 저장)해 정리한 뒤 그 파일에 서명하세요."
 msgstr "This PDF cannot be signed as is (damaged file structure). Save it with PolyPinax first (Save As) and sign that file."
@@ -7502,7 +7480,6 @@ msgstr "{a} digital signature(s) · {b} image(s) only (p.{pages})"
 msgid "작성자가 인증한 문서라 꾸밈·사진·하이퍼링크는 서명 파일에 넣지 않습니다."
 msgstr "This document is certified by its author, so annotations, photos and hyperlinks are not added to the signed file."
 
-# | 확정하세요."
 #: viewer/sign_draft_controller.py
 msgid "서명 그림이 없는 그림만 자리가 있습니다 — 자리 우클릭 '디지털 ID ▸ 디지털 ID 관리' 에서 넣은 뒤 다시 확정하세요."
 msgstr "An image-only place has no signature image — add one via its right-click menu 'Digital ID ▸ Manage Digital IDs', then confirm again."
@@ -8471,9 +8448,6 @@ msgstr "Translation models (English↔Korean)"
 msgid "수식 OCR 모델"
 msgstr "Formula OCR model"
 
-# | 불필요)"
-# | 음성=Supertonic 3 약 123MB · 재시작 불필요)"
-# | 재시작 불필요)"
 #: viewer/update_controller.py
 msgid ""
 "설치본에는 다섯 구성요소가 모두 들어 있습니다. 빠졌거나 손상됐을 때, 휴대용 판을 업데이트해 없을 때 설치 폴더에 내려받습니다.\n"
@@ -8503,8 +8477,6 @@ msgstr ""
 msgid "다른 PolyPinax 창을 닫는 중... ({n}개)"
 msgstr "Closing other PolyPinax windows... ({n})"
 
-# | 파일이 교체되지 않아 업데이트가 실패합니다.\n" "\n" "[예] 남은 창을 강제로 닫고 계속\n" "[아니오] 업데이트 취소
-# | (저장하지 않은 작업이 있으면 이쪽을 선택하세요)"
 #: viewer/update_controller.py viewer/updater.py
 #, python-brace-format
 msgid ""
@@ -8675,7 +8647,6 @@ msgstr ""
 "An error occurred while applying the update.\n"
 "{msg}"
 
-# | 설치본(PolyPDF-Setup-*.exe)을 받아 '관리자 권한으로 실행'해 주세요."
 #: viewer/updater.py
 #, python-brace-format
 msgid ""
@@ -8685,7 +8656,6 @@ msgstr ""
 "Administrator rights are needed to apply the update. The request was canceled, so the update was not applied.\n"
 "Download the latest installer ({setup}) and 'Run as administrator'."
 
-# | 설치본(PolyPDF-Setup-*.exe)을 받아 '관리자 권한으로 실행'해 주세요."
 #: viewer/updater.py
 #, python-brace-format
 msgid ""
@@ -8695,7 +8665,6 @@ msgstr ""
 "The update could not be finished because some folders are not writable ({n}). The administrator request was canceled.\n"
 "Download the latest installer ({setup}) and 'Run as administrator'."
 
-# | 설치본(PolyPDF-Setup-*.exe)을 '관리자 권한으로 실행'해 주세요."
 #: viewer/updater.py
 #, python-brace-format
 msgid ""
@@ -9176,8 +9145,6 @@ msgstr "Merging gives {n} 010 numbers — make sure different people are not mix
 msgid "모두"
 msgstr "All"
 
-# | 원본 스캔은 남아 명함 관리에서 다시 읽을 수 있습니다."
-# | 원본 스캔은 남아 명함 읽기에서 다시 읽을 수 있습니다."
 #: viewer/widgets/bizcard_dupe_dialog.py
 #, python-brace-format
 msgid "'{n}' 에 붙은 명함 그림(정리본 앞·뒷면)을 휴지통으로 보내고 그림 없는 명함으로 둡니다 — 연락처·메모는 그대로, 원본 스캔은 남아 명함 OCR 관리에서 다시 읽을 수 있습니다."
@@ -10010,7 +9977,6 @@ msgstr "Google Contacts sync: {n} received"
 msgid "글 자료 {n}건을 적용했습니다 — 사진·명함 그림은 다음에 열 때 이어서 올립니다."
 msgstr "Applied {n} text items — photos and card images will continue uploading the next time this opens."
 
-# | 다른 PC 에서 ≡ 메뉴 '주소록 ▸ 명함 자료 불러오기(zip)' 로 엽니다(구글은 그 PC 에서 다시 연결)."
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
 msgid "명함 {n}장·그림 {m}개를 zip 으로 저장했습니다. 개인정보가 든 파일이니 옮긴 뒤 지우거나 안전한 곳에 두세요 — 다른 PC 에서 ≡ 메뉴 '동기화 관리 ▸ 명함 자료 불러오기(zip)' 로 엽니다(구글은 그 PC 에서 다시 연결)."
@@ -10129,7 +10095,6 @@ msgstr "Extra fields"
 msgid "명함 DB 에 저장하지 못했습니다 — 바꾼 파일 이름은 되돌렸습니다."
 msgstr "Could not save to the business card DB — the renamed files were changed back."
 
-# | 그대로입니다."
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
 msgid "'{tab}' 탭을 삭제합니다 — 탭과 그 {n}명 칸이 완전히 지워지고, 할 일로 메모에 적은 글도 지웁니다. 되돌릴 수 없습니다. 명함과 파일은 그대로입니다."
@@ -10413,7 +10378,6 @@ msgstr "Free up Google Drive space, then open Find Business Card again — the r
 msgid "명함 기준으로 올리기"
 msgstr "Upload with cards as the source"
 
-# | 않습니다"
 #: viewer/widgets/bizcard_gsync_dialog.py
 msgid "명함 값이 이깁니다 — 구글에서 지워진 사람은 새 연락처로 다시 만들고, 구글 → 명함으로 고치거나 가져오는 줄은 만들지 않습니다. 명함에서 지운 사람·구글에만 있는 연락처는 '구글에서 지울까요' 로 처음부터 체크됩니다"
 msgstr "Card values win — people deleted in Google are created again as new contacts, and no rows are made that fix or import from Google into cards. People deleted from cards and contacts that exist only in Google are checked from the start under 'delete from Google?'"
@@ -10971,7 +10935,6 @@ msgstr "Without Drive permission, files over 25MB cannot be sent — turn on Dri
 msgid "구글 콘솔에서 Google Drive API 가 켜져 있지 않아 25MB 를 넘는 파일을 올리지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."
 msgstr "Google Drive API is not enabled in the Google console, so files over 25MB could not be uploaded — enable 'Google Drive API' in the Google Cloud console (console.cloud.google.com/apis/library/drive.googleapis.com), then try again in a few minutes."
 
-# | [사용] 한 뒤 몇 분 뒤 다시 보내세요."
 #: viewer/widgets/bizcard_mail_dialog.py
 msgid "구글 콘솔에서 Gmail API 가 켜져 있지 않습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/gmail.googleapis.com)에서 'Gmail API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."
 msgstr "Gmail API is not enabled in the Google console — enable 'Gmail API' in the Google Cloud console (console.cloud.google.com/apis/library/gmail.googleapis.com), then try again in a few minutes."
@@ -11363,9 +11326,7 @@ msgstr "Reads the vcf again and compares from the start — the current work lis
 msgid "번호 없는 새 사람도 보기"
 msgstr "Also show new people without matching numbers"
 
-# | 나누기·vcf 번호로·vcf 이름으로 ② 변경 기록이 남은 합치기는 주소록 ▸ 변경 기록·되살리기에서 출처 '합치기' 로 되살릴 수도
 # ③
-# | 그 뒤 구글 주소록과 싱크 미리보기 [적용] 으로 구글·휴대폰에 올립니다."
 #: viewer/widgets/bizcard_roster_dialog.py
 msgid "바로잡는 차례: ① 잘못 합쳐지기 전에 구글 주소록에서 내보내 둔 vcf 를 [vcf 비교] 로 열어 그것을 바른 기준으로 나누기·vcf 번호로·vcf 이름으로 ② 변경 기록이 남은 합치기는 동기화 관리 ▸ 변경 기록·되살리기에서 출처 '합치기' 로 되살릴 수도 ③ 그 뒤 구글 주소록과 싱크 미리보기 [적용] 으로 구글·휴대폰에 올립니다."
 msgstr "How to fix: ① open the vcf you exported from Google Contacts before the wrong merges with [Compare vcf] and, taking it as correct, use Split·Use vcf numbers·Use vcf name ② merges with change history can also be restored in Sync management ▸ Change history·Restore with source 'Merge' ③ then press [Apply] in the Google Contacts sync preview to update Google and your phone."
@@ -11487,60 +11448,20 @@ msgstr "Delete the {n} selected photo(s) — until you close this window you can
 msgid "(지움)"
 msgstr "(deleted)"
 
-# | 서비스 → 라이브러리' 에서 'People API' 를 검색해 [사용](처음 보이는 '사용 설정된 API' 목록에는 켜기 전이라
-# | 없습니다). 명함 그림을 드라이브에 올리려면 'Google Drive API' 도 같은 방법으로.\n" "3. 'Google 인증
-# | 플랫폼' 시작하기: 앱 이름(예: PolyCardex)·사용자 지원 이메일·연락처 이메일에 본인 Gmail. 대상은 '외부'(개인
-# | Gmail 은 '내부' 를 고를 수 없습니다). 로고·홈페이지·개인정보처리방침·도메인은 비워 둡니다(로고를 올리면 구글 검증 제출이
-# | 필요해집니다).\n" "4. 테스트 사용자: 'Google 인증 플랫폼 → 대상 → 테스트 사용자 → [+ Add users]' 에
-# | 로그인할 본인 Gmail 을 넣습니다(빠뜨리면 로그인 때 '403 오류: access_denied — 앱은 현재 테스트 중' 이
-# | 뜹니다). 테스트 상태에서는 7일마다 다시 연결해야 합니다.\n" "5. 클라이언트 만들기: 'Google 인증 플랫폼 → 클라이언트
 # →
-# | [클라이언트 만들기]' → 애플리케이션 유형 '데스크톱 앱', 이름(예: PolyCardex), 'AI 기반 에이전트에 이 클라이언트
-# | 사용' 은 체크하지 않음 → [만들기] → 나온 클라이언트 ID·보안 비밀을 복사합니다.\n" "\n" "그다음 이 창에서:\n"
 # "6.
-# | 클라이언트 ID·보안 비밀을 붙여 넣고 [구글 계정 연결] → 브라우저에서 4번에 넣은 계정을 고르고, 'Google 에서 확인하지
 # 않은
-# | 앱' 이 뜨면 [계속] → 주소록(드라이브) 권한에 체크 → [계속]. 위쪽에 '연결됨 — (메일)' 이 보이면 [확인] 으로
-# | 닫습니다.\n" "7. 싱크: 명함찾기 [주소록] → [구글 주소록과 싱크] → 미리보기에서 바꿀 줄을 고르고 [반영]. 처음에는 몇
-# | 줄만 골라 시험해 보세요.\n" "\n" "콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글 화면에서 하고,
 # 이
-# | 앱은 구글 비밀번호를 보지 않습니다. 7일이 지나 '연결 안 됨' 이 되면 [구글 계정 연결] 만 다시 누르면 됩니다."
-# | 닫습니다.\n" "7. 싱크: 명함찾기 ≡ 메뉴 → 주소록 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용].
 # 처음에는
-# | 몇 줄만 골라 시험해 보세요.\n" "\n" "콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글 화면에서
 # 하고,
-# | 이 앱은 구글 비밀번호를 보지 않습니다. 7일이 지나 '연결 안 됨' 이 되면 [구글 계정 연결] 만 다시 누르면 됩니다."
-# | 몇 줄만 골라 시험해 보세요. 첫 싱크 뒤에는 PolyCardex 를 켤 때 구글에서 받는 것을 저절로 적용합니다(구글로 올리는 것은
 # 늘
-# | 미리보기 뒤 — 끄려면 위 체크).\n" "\n" "콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글
 # 화면에서
-# | 하고, 이 앱은 구글 비밀번호를 보지 않습니다. 7일이 지나 '연결 안 됨' 이 되면 [구글 계정 연결] 만 다시 누르면 됩니다."
-# | 닫습니다.\n" "7. 싱크: 명함찾기 ≡ 메뉴 → 동기화 관리 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용].
-# | 처음에는 몇 줄만 골라 시험해 보세요. 첫 싱크 뒤에는 PolyCardex 를 켤 때 구글에서 받는 것을 저절로 적용합니다(구글로
 # 올리는
-# | 것은 늘 미리보기 뒤 — 끄려면 위 체크).\n" "\n" "콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은
 # 구글
-# | 화면에서 하고, 이 앱은 구글 비밀번호를 보지 않습니다. 7일이 지나 '연결 안 됨' 이 되면 [구글 계정 연결] 만 다시 누르면
-# | 됩니다."
-# | 없습니다). 명함 그림을 드라이브에 올리려면 'Google Drive API' 도, 본 화면 '이메일 보내기' 를 쓰려면 'Gmail
-# | API' 도 같은 방법으로.\n" "3. 'Google 인증 플랫폼' 시작하기: 앱 이름(예: PolyCardex)·사용자 지원
-# | 이메일·연락처 이메일에 본인 Gmail. 대상은 '외부'(개인 Gmail 은 '내부' 를 고를 수 없습니다).
-# | 로고·홈페이지·개인정보처리방침·도메인은 비워 둡니다(로고를 올리면 구글 검증 제출이 필요해집니다).\n" "4. 테스트 사용자:
-# | 'Google 인증 플랫폼 → 대상 → 테스트 사용자 → [+ Add users]' 에 로그인할 본인 Gmail 을 넣습니다(빠뜨리면
-# | 로그인 때 '403 오류: access_denied — 앱은 현재 테스트 중' 이 뜹니다). 테스트 상태에서는 7일마다 다시 연결해야
-# | 합니다.\n" "5. 클라이언트 만들기: 'Google 인증 플랫폼 → 클라이언트 → [클라이언트 만들기]' → 애플리케이션 유형
-# | '데스크톱 앱', 이름(예: PolyCardex), 'AI 기반 에이전트에 이 클라이언트 사용' 은 체크하지 않음 → [만들기] →
 # 나온
-# | 클라이언트 ID·보안 비밀을 복사합니다.\n" "\n" "그다음 이 창에서:\n" "6. 클라이언트 ID·보안 비밀을 붙여 넣고
 # [구글
-# | 계정 연결] → 브라우저에서 4번에 넣은 계정을 고르고, 'Google 에서 확인하지 않은 앱' 이 뜨면 [계속] →
 # 주소록(드라이브)
-# | 권한에 체크 → [계속]. 위쪽에 '연결됨 — (메일)' 이 보이면 [확인] 으로 닫습니다.\n" "7. 싱크: 명함찾기 ≡ 메뉴 →
-# | 동기화 관리 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용]. 처음에는 몇 줄만 골라 시험해 보세요. 첫 싱크
 # 뒤에는
-# | PolyCardex 를 켤 때 구글에서 받는 것을 저절로 적용합니다(구글로 올리는 것은 늘 미리보기 뒤 — 끄려면 위 체크).\n"
-# | "\n" "콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글 화면에서 하고, 이 앱은 구글 비밀번호를 보지
-# | 않습니다. 7일이 지나 '연결 안 됨' 이 되면 [구글 계정 연결] 만 다시 누르면 됩니다."
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid ""
 "구글 주소록 연결 — 처음 한 번, 구글 클라우드 콘솔(console.cloud.google.com)에서 준비합니다. 주소를 누르면 브라우저에서 열립니다.\n"
@@ -11753,7 +11674,6 @@ msgstr "After turning this on, press [Connect Google account] again to grant Gma
 msgid "체크한 해시태그만 구글 연락처 라벨과 맞춥니다 — 명함에 붙이면 라벨에 넣고, 구글에서 라벨을 떼면 해시태그도 뗍니다"
 msgstr "Only checked hashtags are matched with Google contact labels — adding one to a card puts the contact in the label, and removing the label in Google removes the hashtag"
 
-# | 거칩니다."
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "켜면 명함의 글 칸(과 고른 사진)을 구글 People·Drive API 로만 주고받습니다. 적용 전에는 늘 미리보기를 거칩니다."
 msgstr "When on, card text fields (and the chosen photos) are exchanged only with the Google People and Drive APIs. Changes always go through a preview before [Apply]."
@@ -12307,7 +12227,6 @@ msgstr "The file name contains characters that can't be used."
 msgid "변경 실패"
 msgstr "Rename failed"
 
-# | 넣습니다. 굽거나 크롭 바깥을 지우려면 '평탄화해서 내보내기'."
 #: viewer/widgets/bookmark_tree.py
 msgid "저장 — 책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다. 굽거나 크롭 바깥을 지우려면 '평탄화 사본'."
 msgstr "Save — bookmarks, page edits, rotation and crop go into the original PDF; annotations, hyperlinks and tags are also put into the PDF so other viewers show them. To flatten them or remove content outside a crop, use 'Flattened copy'."
@@ -12877,10 +12796,7 @@ msgstr "Include large text as headings"
 msgid "정규식 'CHAPTER 1'·'제1장' 외에 본문보다 큰 줄도 헤딩으로 봅니다"
 msgstr "Also treats lines larger than body text as headings, beyond the 'CHAPTER 1' pattern"
 
-# | 페이지만 처리하며 페이지가 많으면 다소 시간이 걸립니다.</small>"
-# | 글자도 헤딩으로 포함' 을 켜면 이 정규식 외에 본문보다 큰 줄도 헤딩으로 봅니다. 스캔 페이지만 처리하며 페이지가 많으면 다소
 # 시간이
-# | 걸립니다.</small>"
 #: viewer/widgets/bookmarker_dialog.py
 msgid "<small>스캔된 책의 'CHAPTER 1'·'제1장' 등을 Tesseract OCR로 인식해 책갈피를 만듭니다. 스캔 페이지만 처리하며 페이지가 많으면 다소 시간이 걸립니다.</small>"
 msgstr "<small>Recognizes chapter headings such as 'CHAPTER 1' in scanned books with Tesseract OCR to create bookmarks. Only scanned pages are processed; many pages may take a while.</small>"
@@ -12913,8 +12829,6 @@ msgstr "Review in a table before adding to the Bookmarks panel"
 msgid "검토 표에서 실제 쪽과 대조해 고치거나 지우고 더할 수 있습니다"
 msgstr "In the review table you can check rows against the actual pages and edit, delete or add them"
 
-# | 추천받고, 행마다 실제 쪽을 미리보기로 확인해 고칠 수 있습니다.</small>"
-# | 지우고 더할 수 있고, 오프셋(목차 쪽→실제 쪽)을 추천받고, 행마다 실제 쪽을 미리보기로 확인할 수 있습니다.</small>"
 #: viewer/widgets/bookmarker_dialog.py
 msgid "<small>스캔본처럼 목차를 못 알아보는 책은 목차 쪽을 직접 적어 주세요. 검토 표에서는 오프셋(목차 쪽→실제 쪽)을 추천받고, 행마다 실제 쪽을 미리보기로 확인해 고칠 수 있습니다.</small>"
 msgstr "<small>If the TOC isn't detected (e.g. scans), enter its pages. The review table suggests an offset (TOC page → actual page) and lets you check each row's page in the preview.</small>"
@@ -14573,7 +14487,6 @@ msgstr ""
 msgid "쪽이 없습니다."
 msgstr "No pages."
 
-# | 외부 PDF는 창에 <b>끌어다 놓기</b>로 추가."
 #: viewer/widgets/merge_dialog.py
 msgid "왼쪽에서 파일을 골라 [추가 ›] 로(두 번 눌러도) 오른쪽에 넣으세요. 오른쪽 목록의 <b>위에서부터</b> 순서대로 병합됩니다. 외부 PDF는 창에 <b>끌어다 놓기</b>로 추가."
 msgstr "Pick files on the left and press [Add ›] (or double-click) to put them on the right. Files are merged <b>from the top</b> of the right list. Drag external PDFs onto the window to <b>add</b> them."
@@ -14790,7 +14703,6 @@ msgstr "Reads the pages of {name} that have no text layer with OCR and adds an i
 msgid "PDF {n}개의 글자층 없는 쪽을 OCR 로 읽어 보이지 않는 글자층을 넣습니다."
 msgstr "Reads the pages without a text layer in {n} PDFs with OCR and adds an invisible text layer."
 
-# | 읽지 않습니다. 서명된 PDF·암호 PDF 는 건너뜁니다."
 #: viewer/widgets/ocr_batch_dialog.py
 #, python-brace-format
 msgid "원본 PDF 에 덮어씁니다 — 처음 덮어쓸 때 손대지 않은 원본을 '{name}' 폴더(또는 환경설정의 원본 백업 폴더)에 남깁니다. 이미 읽은 쪽은 다시 읽지 않습니다. 서명된 PDF·암호 PDF 는 건너뜁니다."
@@ -14963,8 +14875,6 @@ msgstr "Use ❮ ❯ to move between photos — each crop you change is kept and 
 msgid "← → 키로도 넘깁니다(숫자 칸을 고치는 중이면 그 칸 안에서 움직입니다)."
 msgstr "You can also flip with the ← → keys (while editing a number box, they move within that box)."
 
-# | 저장합니다(원본은 그대로)."
-# | 그 변이 다시 곧아집니다. [확인] 이면 펼친 그림을 새 사진으로 저장합니다(원본은 그대로)."
 #: viewer/widgets/photo_crop_dialog.py
 msgid "꼭짓점(네모)을 끌어 테두리에 맞추고, 휜 변은 가운데 점(동그라미)을 끕니다. 가운데 점을 두 번 누르면 그 변이 다시 곧아집니다. [확인] 하면 저장 방법을 묻습니다 — [저장] 은 원본을 펼친 그림으로 바꾸고 원본은 백업 폴더로 옮기며, 다른 이름·다른 폴더는 새 파일로 저장합니다(원본은 그대로)."
 msgstr "drag the corners (squares) onto the edges, and drag the middle point (circle) of a curved edge. Double-click a middle point to make that edge straight again. [OK] asks how to save — [Save] replaces the original with the straightened picture and moves the original to the backup folder; another name or another folder saves a new file (the original is unchanged)."
@@ -15909,12 +15819,10 @@ msgstr "Drag to select a region (two clicks also work) · Esc/right-click = canc
 msgid "놓거나 한 번 더 클릭하면 영역이 정해집니다 · Esc·오른쪽 클릭 = 취소"
 msgstr "Release or click once more to set the region · Esc/right-click = cancel"
 
-# | 클릭 = 다시 고르기 · Esc = 취소"
 #: viewer/widgets/region_capture.py
 msgid "Enter·더블클릭 = 펴서 캡처 · 점 끌기 = 그 점만 · 안쪽 끌기·화살표 = 옮기기 · 오른쪽 클릭 = 다시 고르기 · Esc = 취소"
 msgstr "Enter/double-click = straighten and capture · drag a point = that point only · drag inside/arrows = move · right-click = pick again · Esc = cancel"
 
-# | 클릭 = 다시 고르기 · Esc = 취소"
 #: viewer/widgets/region_capture.py
 msgid "Enter·더블클릭 = 캡처 · 끌기 = 옮기기·크기 · 화살표 = 1px(Shift 10px, Ctrl 크기) · Esc·오른쪽 클릭 = 취소"
 msgstr "Enter/double-click = capture · drag = move/resize · arrows = 1px (Shift 10px, Ctrl resize) · Esc/right-click = cancel"
@@ -16745,7 +16653,6 @@ msgstr "Automatic hashtags"
 msgid "파일 해시태그·키워드 자동 부여"
 msgstr "Auto-assign file hashtags/keywords"
 
-# | 있습니다.</small>"
 #: viewer/widgets/settings_dialog.py
 msgid "인덱싱 뒤 백그라운드에서 붙입니다. 자동 태그는 ·# 로 구분되고, 도구 탭 '태그 ▾' 에서 되돌릴 수 있습니다."
 msgstr "Assigned in the background after indexing. Auto tags are marked ·# and can be undone from the Tools tab 'Tags ▾'."
@@ -16762,7 +16669,6 @@ msgstr "Also detect photo type (receipt, business card, document — OCR only on
 msgid "사람이 있으면 #인물 (얼굴 찾기 — 한 명이면 #인물1 도)"
 msgstr "Tag photos that have people (face detection; a single face also gets a one-person tag)"
 
-# | 않습니다(국내만). 읽은 글은 종류 판정에만 쓰고 저장하지 않습니다.</small>"
 #: viewer/widgets/settings_dialog.py
 msgid "사진 모드에서 폴더를 열면 백그라운드에서 붙입니다. 위치는 동봉한 행정동 자료로 찾아 밖으로 보내지 않습니다(국내만). 읽은 글은 종류 판정에만 쓰고 저장하지 않습니다."
 msgstr "Added in the background when you open a folder in Photo mode. Locations are looked up in the bundled boundary data and never sent anywhere (Korea only). Text read for type detection is not saved."
@@ -16791,7 +16697,6 @@ msgstr "Automatic (power saving or slow page turning)"
 msgid "항상"
 msgstr "Always"
 
-# | 그려 둡니다."
 #: viewer/widgets/settings_dialog.py
 msgid "켜지면 넘김 애니메이션을 끄고, 잇달아 넘기면 가운데 쪽은 건너뛰며, 텍스트 창은 넘김이 멈춘 뒤 따라가고, 다음 쪽을 미리 그려 둡니다. 책갈피창에서 파일을 옮길 때도 멈춘 파일만 열어 표지를 먼저 보여 주고, 썸네일 등 나머지는 멈춘 뒤 채웁니다."
 msgstr "When on, the page-turn animation is off, pages in between are skipped when you turn several in a row, the Text pane follows once you stop, and the next pages are drawn in advance. When moving between files in the Bookmarks panel, only the file you stop on is opened and its cover is shown first; thumbnails and the rest fill in once you stop."
@@ -16917,19 +16822,14 @@ msgstr "Original backup folder (photos · PDFs):"
 msgid "페이지 이동 방식:"
 msgstr "Page navigation:"
 
-# | 삼습니다(텍스트 창도 그 쪽을 따라갑니다). 2쪽 보기와 스크린샷 보기는 한 쪽씩입니다.</small>"
-# | 쪽을 따라갑니다). 2쪽 보기와 스크린샷 보기는 한 쪽씩입니다."
 #: viewer/widgets/settings_dialog.py
 msgid "이어 보기는 지금 쪽 위아래에 이전·다음 쪽을 붙여 보여 주고, 화면 가운데에 온 쪽을 지금 쪽으로 삼습니다(텍스트 창도 그 쪽을 따라갑니다). 2쪽 보기와 캡처 보기는 한 쪽씩입니다."
 msgstr "Continuous view shows the previous/next pages above and below the current one, and the page at the center of the screen becomes the current page (the text panel follows it). Two-page view and capture view are single-page."
 
-# | 페이지에서 '이전' 도 같습니다). 책갈피창에서 항목을 골라 옮길 때는 물지 않습니다. 끄면 경계에서 아예 옮기지
-# | 않습니다.</small>"
 #: viewer/widgets/settings_dialog.py
 msgid "켜면 마지막 페이지에서 '다음'을 누를 때 다음 파일의 이름과 첫 쪽을 보여 주고 물은 뒤에 옮깁니다(첫 페이지에서 '이전' 도 같습니다). 책갈피창에서 항목을 골라 옮길 때는 물지 않습니다. 끄면 경계에서 아예 옮기지 않습니다."
 msgstr "When on, pressing 'Next' on the last page shows the next file's name and first page and asks before moving (same for 'Previous' on the first page). No prompt when you pick an item in the Bookmarks panel. When off, it never moves past the boundary."
 
-# | 누르면 다시 숨습니다. 탭 줄을 우클릭해도 바꿀 수 있습니다.</small>"
 #: viewer/widgets/settings_dialog.py
 msgid "해제하면 메인 뷰어 세로 공간이 늘어납니다. 메뉴 탭을 누르면 리본이 잠깐 보이고, 명령을 고르거나 다른 곳을 누르면 다시 숨습니다. 탭 줄을 우클릭해도 바꿀 수 있습니다."
 msgstr "Turn off for more vertical space in the main viewer. Clicking a menu tab shows the ribbon briefly; it hides again when you pick a command or click elsewhere. You can also change this by right-clicking the tab bar."
@@ -16946,8 +16846,6 @@ msgstr "Business card folder:"
 msgid "그 밖의 명함 설정(전화번호 꼴·'최근' 제한)은 명함찾기 창 오른쪽 위 톱니(명함 환경설정)에서 바꿉니다."
 msgstr "Other business card settings (phone number format, 'Recent' limit) are in the gear (Business card settings) at the top right of Find Business Card."
 
-# | 수가 한도를 넘으면 자동으로 한도가 늘어납니다.</small>"
-# | 넘으면 자동으로 한도가 늘어납니다."
 #: viewer/widgets/settings_dialog.py
 msgid "한도 변경은 즉시 반영됩니다. 줄이면 가장 오래된 항목부터 자동 제거됩니다.<br>검색결과 일괄 캡처 시 결과 수가 한도를 넘으면 자동으로 한도가 늘어납니다."
 msgstr "Limit changes apply immediately. Lowering it removes the oldest items first.<br>When batch-capturing search results exceeds the limit, the limit is raised automatically."
@@ -16956,7 +16854,6 @@ msgstr "Limit changes apply immediately. Lowering it removes the oldest items fi
 msgid "캡처 목록은 항상 빈 상태로 시작합니다. 종료할 때 목록이 있으면 PDF 저장 여부를 묻습니다."
 msgstr "The capture list always starts empty. On exit, you will be asked whether to save the list as a PDF."
 
-# | 시작합니다."
 #: viewer/widgets/settings_dialog.py
 msgid "둘 다 지금 저장된 설정을 다룹니다 — 이 창에서 바꾼 것은 [적용] 뒤에 들어갑니다. 초기화하면 PolyPinax 를 다시 시작합니다."
 msgstr "Both work on the currently saved settings — changes made in this window take effect after [Apply]. Resetting restarts PolyPinax."
@@ -17054,7 +16951,6 @@ msgstr "Click a function's shortcut and press a new key combination (grouped by 
 msgid "화면 캡처를 전역 단축키로 사용"
 msgstr "Use screen capture as a global shortcut"
 
-# | 저장합니다."
 #: viewer/widgets/shortcuts_dialog.py
 msgid "켜면 활성창이 본 프로그램이 아니거나 시작점이 뷰어 밖일 때 캡처 단축키가 전역으로 작동해, 보이는 화면을 캡처 목록에 저장합니다."
 msgstr "When on, the capture shortcut works globally if the active window is not this program or the starting point is outside the viewer, saving the visible screen to the capture list."
@@ -17695,8 +17591,6 @@ msgstr "This page (p.{n})"
 msgid "모든 쪽 ({n}쪽)"
 msgstr "All pages ({n})"
 
-# | 파일로 저장하라고 묻습니다."
-# | 서명이 깨지므로 그때는 새 파일로 저장하라고 묻습니다."
 #: viewer/widgets/sign_dialogs.py
 #, python-brace-format
 msgid "서명한 결과는 새 파일 '{name}' 로 저장되고 원본은 그대로입니다. 서명한 파일을 PolyPinax 에서 다시 저장하면 서명이 깨지므로 그때는 새 파일로 저장하라고 묻습니다."
@@ -17972,7 +17866,6 @@ msgstr "Nothing is left — lower the background removal threshold."
 msgid "이미지를 등록합니다"
 msgstr "Registers the image"
 
-# | 본문의 영역을 등록합니다."
 #: viewer/widgets/stamp_dialog.py
 msgid "등록 이미지가 없습니다 — [추가] 로 파일·클립보드·캡처를 등록하거나, 이미지 ▾ 'PDF 에서 영역 등록' 으로 본문의 영역을 등록합니다."
 msgstr "No saved images — use [Add] to register a file, clipboard image or capture, or use image ▾ 'Register Area from PDF' to register an area of the page."
@@ -18378,7 +18271,6 @@ msgstr "On some files only — select it and click [Apply] to add it to the rest
 msgid "날짜는 고른 파일마다 그 파일 날짜로, 한글·영어와 스캔문서·텍스트문서는 짝 중 하나만 붙습니다"
 msgstr "Date uses each chosen file's own date; Korean/English and Scanned/Text document keep only one of each pair"
 
-# | 태그로 붙고, 이후 계산부터 기존 태그로 쓰입니다."
 #: viewer/widgets/tag_batch_dialog.py
 msgid ""
 "자동으로 붙이지 않고 모아 둔 새 태그 후보입니다.\n"
@@ -18566,7 +18458,6 @@ msgstr "Join sentences that were broken across lines by the page layout. Heading
 msgid "재OCR — 이 쪽을 OCR 로 다시 읽습니다. 빈 공간의 잡음 글자는 같은 규칙으로 걸러집니다."
 msgstr "Re-OCR — Read this page again with OCR. Noise characters in empty areas are filtered with the same rules."
 
-# | 버튼(없으면 선 1)."
 #: viewer/widgets/text_panel.py
 msgid "하이라이트 — 고른 글을 칠합니다(이미 전부 칠했으면 지웁니다). 본문·텍스트 창·번역창에 함께 노랑으로."
 msgstr "Highlight — colours the selected text (removes it if all of it is already highlighted). Shown in yellow in the page view, the text panel and the translation panel together."
@@ -19029,7 +18920,6 @@ msgstr "Edit Existing Bookmarks — "
 msgid "책갈피 검토 — "
 msgstr "Review Bookmarks — "
 
-# | 그 쪽이 보입니다. 실제 쪽 셀을 직접 고치면 그 행은 오프셋을 다시 적용해도 유지됩니다."
 #: viewer/widgets/toc_review_dialog.py
 #, python-brace-format
 msgid "<b>{v} 항목 {n}개</b> — 실제 쪽과 대조해 고친 뒤 [확인]하면 책갈피창에 넣습니다(PDF 에는 책갈피창 [저장] 때 씁니다). 행을 고르면 오른쪽에 그 쪽이 보입니다. 실제 쪽 셀을 직접 고치면 그 행은 오프셋을 다시 적용해도 유지됩니다."
@@ -19345,7 +19235,6 @@ msgstr "No PDFs to translate — pick on the left and press [Add ›]"
 msgid "여기에 PDF 를 끌어다 놓으세요 (번역 목록에 추가)"
 msgstr "Drag and drop PDFs here (adds to the translation list)"
 
-# | 번역합니다. 외부 PDF는 끌어다 놓기로 추가."
 #: viewer/widgets/translate_files_dialog.py
 msgid "왼쪽에서 파일을 골라 [추가 ›] 로(두 번 눌러도) 오른쪽(번역 대상)에 넣으세요. 오른쪽 <b>위에서부터</b> 순서대로 번역합니다. 외부 PDF는 끌어다 놓기로 추가."
 msgstr "Pick files on the left and press [Add ›] (or double-click) to put them on the right (translation queue). Files are translated <b>from the top</b> of the right list. Drag external PDFs in to add them."
@@ -20002,8 +19891,6 @@ msgstr "Natural voice (Supertonic 3)"
 msgid "Windows 기본 음성 (SAPI)"
 msgstr "Windows default voice (SAPI)"
 
-# | 쓰입니다."
-# | 자연 음성에만 쓰입니다."
 #: viewer/widgets/voice_settings.py
 msgid "자연 음성은 AI 로 만든 소리입니다(모델 라이선스 OpenRAIL-M — 정보 창의 고지). 목소리·음질과 위의 두 칸은 자연 음성에만 쓰입니다."
 msgstr "The natural voice is AI-generated sound (model license OpenRAIL-M — see the notice in About). Voice, quality and the two options above apply only to the natural voice."
@@ -20490,7 +20377,6 @@ msgstr "Getting Started"
 #~ msgid "이 쪽은 PDF 안에서 회전되어 있어 그대로 서명할 수 없습니다(서명이 누워 들어갑니다). '저장(일반뷰어용)' 으로 쪽을 바로 세운 뒤 서명하세요."
 #~ msgstr "This page is rotated inside the PDF and cannot be signed as is (the signature would lie on its side). Set the page upright with 'Save (for other viewers)', then sign."
 
-# | 세운 뒤 서명하세요."
 #~ msgid ""
 #~ "회전된 쪽이 있어 서명할 수 없습니다: p.{pages}\n"
 #~ "'저장(일반뷰어용)' 으로 쪽을 바로 세운 뒤 서명하세요."
@@ -21496,7 +21382,6 @@ msgstr "Getting Started"
 #~ msgid "기본 PDF 앱으로 설정"
 #~ msgstr "Set as Default PDF App"
 
-# | 고르세요"
 #~ msgid "Windows 기본 앱 화면을 엽니다 — 그 화면에서 사진 확장자(.jpg·.png·.heic 등)를 PolyPinax 로 고르세요"
 #~ msgstr "Opens the Windows Default apps page — choose PolyPinax there for photo extensions (.jpg, .png, .heic, etc.)"
 
@@ -21656,11 +21541,8 @@ msgstr "Getting Started"
 #~ msgid "끝 날짜가 시작 날짜보다 앞입니다."
 #~ msgstr "The end date is before the start date."
 
-# | 명함 그림을 올리려면 'Google Drive API' 도).\n" "3. OAuth 동의 화면에 앱 이름·연락 메일을
 # 적습니다.\n"
-# | "4. 사용자 인증 정보 → OAuth 클라이언트 ID 만들기 → '데스크톱 앱' 을 고릅니다.\n" "5. 나온 클라이언트
 # ID·보안
-# | 비밀을 여기 붙여 넣고 [구글 계정 연결] 을 누릅니다.\n" "로그인은 구글 화면에서 하고, 이 앱은 구글 비밀번호를 보지
 # 않습니다."
 #~ msgid ""
 #~ "구글 주소록을 연결하려면 처음 한 번 구글 클라우드 콘솔(console.cloud.google.com)에서:\n"
@@ -21835,8 +21717,6 @@ msgstr "Getting Started"
 #~ msgid "동그라미 ○"
 #~ msgstr ""
 
-# | page_meta.json·hyperlinks.json 에 저장합니다 — PolyPDF 에서 보입니다(💾 와 같은 동작)."
-# | 함께 넣습니다 — PolyPDF 에서 계속 고칠 수 있습니다(💾 와 같은 동작)."
 #~ msgid "책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸밈(선·도형·글·사진)·하이퍼링크·태그는 다른 뷰어에서도 보이게 PDF 에 함께 넣습니다 — PolyPinax 에서 계속 고칠 수 있습니다(💾 와 같은 동작)."
 #~ msgstr "Bookmarks, page edits, rotation and crop go into the original PDF; annotations (lines, shapes, text, photos), hyperlinks and tags are also put into the PDF so other viewers show them — you can keep editing in PolyPinax (same as 💾)."
 

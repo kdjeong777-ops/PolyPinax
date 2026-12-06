@@ -1464,6 +1464,7 @@ def _by_column_impl(blocks, page, word_level: bool = False, zones_first: bool = 
 
 ZONE_MIN_H = 4.0          # 261204-11(§3.6.4): 구역을 나누는 상자·그림은 이 높이(pt) 이상 — 가로 줄 한 가닥은 세지 않는다
 ZONE_MAX_SHARE = 0.7      # 쪽 높이의 이 비율 이상인 상자(쪽 배경·스캔 쪽 그림)는 세지 않는다
+ZONE_MIN_BANDS = 6        # 구역 하나에서 단을 찾는 최소 띠 수 — 쪽 띠가 이보다 적으면 상자도 읽지 않는다(261205-96)
 ZONE_FILL = 0.7           # 구역의 단은 좌·우 모두 줄 폭 중앙값이 그 단 폭의 이 비율 이상(본문 글) — 표 칸은 0.09~0.57, 본문 0.85~1.0
 
 
@@ -1730,6 +1731,10 @@ def _zoned(bands, frags, page, gx=None):
                 segs.append([key, [bd]])
         out = [(bs, gx if key[0] == "zone" or _prose_sides(bs, gx) else None) for key, bs in segs]
         return out if any(g is None for _bs, g in out) and any(g is not None for _bs, g in out) else None
+    if len(bands) < ZONE_MIN_BANDS:
+        # 261205-96(SOT §3.6.4·응답성 §6): 구역마다 단은 띠 ZONE_MIN_BANDS 줄부터 — 쪽 띠가 그보다 적으면 어느 구역도 못 찾는다(같은 답).
+        #   그려진 개체·그림 자리를 읽지 않는다 — 작은 그림 수만 개로 깐 쪽은 그것만 0.9초(배경 워커가 GIL 을 쥔다)
+        return None
     spans = _zone_boxes(page, frags)
     if not spans:
         return None
@@ -1744,7 +1749,7 @@ def _zoned(bands, frags, page, gx=None):
             segs.append([key, [bd]])
     out, found = [], False
     for key, bs in segs:  # noqa: B007
-        g = _gutter_x(bs, page) if key[0] == "zone" and len(bs) >= 6 else None
+        g = _gutter_x(bs, page) if key[0] == "zone" and len(bs) >= ZONE_MIN_BANDS else None
         if g is not None and not _prose_sides(bs, g):
             g = None
         found = found or g is not None

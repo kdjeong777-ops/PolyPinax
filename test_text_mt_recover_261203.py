@@ -201,4 +201,4 @@ else:
     chk(False, "G 환경설정 창을 만들 수 없음")
 
 print("=== FAILURE (%d) ===" % len(FAILS) if FAILS else "ALL PASS")
-sys.exit(1 if FAILS else 0)
+sys.stdout.flush(); os._exit(1 if FAILS else 0)

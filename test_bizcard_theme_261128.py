@@ -133,4 +133,4 @@ except Exception:
     fails.append("예외")
 
 print("\n" + ("ALL PASS" if not fails else "FAIL %d: %s" % (len(fails), fails)))
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

@@ -80,4 +80,4 @@ else:
 dlg.close()
 
 print("ALL PASS" if not FAIL else "FAILED %d" % len(FAIL))
-sys.exit(1 if FAIL else 0)
+sys.stdout.flush(); os._exit(1 if FAIL else 0)

@@ -35,4 +35,4 @@ for theme, dark in (("light", False), ("dark", True)):
 
 print("\nRESULT:", "ALL PASS" if not fails else f"{len(fails)} FAIL")
 sys.stdout.flush()
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

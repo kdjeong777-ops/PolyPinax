@@ -186,4 +186,4 @@ st = panel.lbl_status.text()
 chk("[단어장 생성]" in st and "사전" in st and "뜻" in st, "G2 빈 패널 상태 줄도 같은 뜻", st)
 
 print("\nALL PASS" if not fails else f"\nFAIL {len(fails)}: {fails}")
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

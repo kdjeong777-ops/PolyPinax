@@ -172,4 +172,4 @@ else:
     print("NOTE - ConvertDialog 인자가 달라 B9 를 건너뜀")
 
 print("ALL PASS" if not fails else f"{len(fails)} FAIL")
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

@@ -196,4 +196,4 @@ finally:
 
 print()
 print("FAILED:", len(fails)) if fails else print("ALL PASS")
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

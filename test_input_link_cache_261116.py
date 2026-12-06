@@ -72,4 +72,4 @@ finally:
     shutil.rmtree(root, ignore_errors=True)
 
 print("\n%s — 실패 %d" % ("ALL PASS" if not fails else "FAIL", len(fails)))
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

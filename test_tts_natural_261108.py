@@ -374,4 +374,4 @@ chk(flags == want, "(F) 줄(문단) 끝 표시 — 다음 줄로 이어지는 �
 
 print()
 print("ALL PASS" if not fails else "FAILED %d: %s" % (len(fails), fails))
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

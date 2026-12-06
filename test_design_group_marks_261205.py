@@ -78,4 +78,4 @@ chk(texts == ["보기", "최근"], "D 모음 줄에 글자 표시 '보기'·'최
 
 mw.close()
 print("ALL PASS" if not fails else "FAILS: %d" % len(fails))
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

@@ -57,4 +57,4 @@ chk(theme.PRES_PANEL_BG in css and theme.rgba(theme.LINK_BLUE, 0.85) in css, "B3
 
 print()
 print("실패 %d" % len(fails) if fails else "ALL PASS")
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

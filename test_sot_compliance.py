@@ -121,6 +121,33 @@ bad = [p.name for p in tests
        if "_samples" in read(p) and p.name not in SAMPLE_OK
        and re.search(r"_samples[" + re.escape(chr(92)) + r"/]", read(p))]
 chk(not bad, "§14.7 업무 문서 절대경로를 쓰는 검사가 없다(픽스처를 쓴다)", str(bad))
+
+
+def _qt_test_end(src):
+    """검사 작성 SOT #26 — 모듈 끝 문장(`if __name__` 안·끝에서 부르는 모듈 함수 끝까지)을 글로 돌려준다."""
+    import ast
+    tree = ast.parse(src)
+
+    def last(body):
+        s = body[-1]
+        while isinstance(s, ast.If) and "__name__" in ast.unparse(s.test) and s.body:
+            s = s.body[-1]
+        return s
+    s = last(tree.body)
+    seg = ast.unparse(s)
+    funcs = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    for c in ast.walk(s):
+        if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id in funcs:
+            seg += NL + ast.unparse(last(funcs[c.func.id].body))
+            break
+    return seg
+
+
+# #26(점검 261205-81 J3) — QApplication 을 띄우는 검사는 `sys.stdout.flush(); os._exit(…)` 로 끝낸다.
+# `sys.exit`·떨어져 끝남은 Qt 정리 중 0xC0000409 로 'ALL PASS' 뒤 실패가 될 수 있다(전체 검사는 check_boot 가 막지만 직접 돌리면 남음).
+bad = [p.name for p in tests if "QApplication" in read(p) and "os._exit" not in _qt_test_end(read(p))]
+chk(not bad, "§14.7.2-26 QApplication 을 띄우는 검사는 끝 문장이 os._exit 다(sys.exit·그냥 끝남 금지)",
+    "%d개 %s" % (len(bad), bad[:12]))
 import test_fixtures as _fx
 for name in ("text_pdf", "scanned_pdf", "ruled_table_pdf", "scanned_form_pdf"):
     chk(hasattr(_fx, name), "§14.7 픽스처 `%s()` 가 있다" % name)

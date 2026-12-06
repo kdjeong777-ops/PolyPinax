@@ -77,6 +77,26 @@ try:
         {"title": "A", "file": "A.pdf", "children": []}]}), encoding="utf-8")
 
     fx.autotag_off()
+    # 261205-84(점검 261205-81 J4 ⑥, 검사 작성 SOT #30): 번역기를 가짜로 — 모델이 없는 기계에서도 번역창에 줄이 있어 A·B 가 실제로 본다
+    from viewer.study import offline_mt
+
+    class FakeMt:
+        remember = False
+        memory = None
+
+        def loaded(self):
+            return {"en-ko", "ko-en"}
+
+        def unload(self):
+            pass
+
+        def translate_text(self, text, pair, terms=None):
+            return "번역 " + text
+
+    offline_mt.Engine = FakeMt
+    offline_mt.engine_importable = lambda: True
+    offline_mt.model_ready = lambda pair=None, d=None: True
+    from viewer.widgets import translate_pane as _tpm
     from viewer.app import MainWindow
     from viewer.widgets import main_view as mvm
     from viewer.widgets.text_panel import HL_COLOR
@@ -111,6 +131,10 @@ try:
     mw._vm_text(); pump(200)
     chk(wait_text(), "준비 — 텍스트 창이 p.1", str((tp._path, tp._page)))
     tp.set_translate_enabled(True); pump(100)
+    t0 = time.perf_counter()
+    while time.perf_counter() - t0 < 20 and not (pane._out and all(o != _tpm.PENDING for o in pane._out)):
+        pump(30)
+    chk(len(pane._out) == 6 and all(o.startswith("번역 ") for o in pane._out), "준비 — 번역창에 여섯 줄(가짜 번역기)", str(pane._out))
     row_of = {}
     for i, r in enumerate(tp.rows()):
         for k, t in enumerate(LINES):
@@ -161,18 +185,18 @@ try:
     chk(len(txt_strokes()) == n_before + 1, "A [하이라이트] 가 본문에 글줄 획 하나를 얹는다", str(len(txt_strokes())))
     chk(i0 in hlr() and i0 in pane_rows(), "A 원문 칸·번역창에 같은 줄", str((hlr(), pane_rows())))
     chk(painted(te, i0), "A 원문 칸에 노랑 바탕으로 칠해진다")
-    chk(painted(pane.view, i0) or pane.view.document().blockCount() <= i0, "A 번역창 같은 블록도 노랑", str(pane.view.document().blockCount()))
+    chk(painted(pane.view, i0), "A 번역창 같은 블록도 노랑", str(pane.view.document().blockCount()))
 
     # ── B 번역창에서 골라 ──
     i3 = row_of[3]
     pv = pane.view
-    if pv.document().blockCount() > i3:
-        b3 = pv.document().findBlockByNumber(i3)
-        c = pv.textCursor(); c.setPosition(b3.position()); c.setPosition(b3.position() + max(1, b3.length() - 1), c.MoveMode.KeepAnchor)
-        pv.setTextCursor(c); pv.setFocus(); pump(20)
-        te_c = te.textCursor(); te_c.clearSelection(); te.setTextCursor(te_c)
-        pv.setFocus(); pump(20)
-        QTest.mouseClick(tp.btn_hl, Qt.MouseButton.LeftButton); pump(120)
+    chk(pv.document().blockCount() > i3, "B 준비 — 번역창에 그 줄이 있다", str(pv.document().blockCount()))
+    b3 = pv.document().findBlockByNumber(i3)
+    c = pv.textCursor(); c.setPosition(b3.position()); c.setPosition(b3.position() + max(1, b3.length() - 1), c.MoveMode.KeepAnchor)
+    pv.setTextCursor(c); pv.setFocus(); pump(20)
+    te_c = te.textCursor(); te_c.clearSelection(); te.setTextCursor(te_c)
+    pv.setFocus(); pump(20)
+    QTest.mouseClick(tp.btn_hl, Qt.MouseButton.LeftButton); pump(120)
     chk(i3 in hlr() and i3 in pane_rows(), "B 번역창에서 고른 줄이 같은 번호 원문 줄로 칠해진다", str((hlr(), pane_rows())))
 
     # ── C 본문 형광펜(글줄 위 끌기) ──

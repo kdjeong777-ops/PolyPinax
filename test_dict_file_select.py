@@ -250,4 +250,4 @@ chk('"dict_file_off": dict(prefs.get("dict_file_off"' in src_app and '"dict_styl
 
 dic.close()
 print("\nFAILS:", fails if fails else "none")
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

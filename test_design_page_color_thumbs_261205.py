@@ -126,4 +126,4 @@ finally:
 
 print()
 print("실패 %d" % len(fails) if fails else "ALL PASS")
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

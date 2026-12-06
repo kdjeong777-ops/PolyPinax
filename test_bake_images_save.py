@@ -164,3 +164,4 @@ if fails:
         print(" -", f)
     sys.exit(1)
 print("=== ALL PASS ===")
+sys.stdout.flush(); os._exit(0)

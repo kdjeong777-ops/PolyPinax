@@ -224,3 +224,4 @@ w5.close()
 
 print()
 print("ALL PASS" if not fails else f"{len(fails)} FAIL: {fails}")
+sys.stdout.flush(); os._exit(1 if fails else 0)

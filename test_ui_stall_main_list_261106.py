@@ -239,4 +239,4 @@ if FAILS:
     print("FAILED %d" % len(FAILS))
     sys.exit(1)
 print("ALL PASS")
-sys.exit(0)
+sys.stdout.flush(); os._exit(0)

@@ -231,4 +231,5 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    _rc = main()
+    sys.stdout.flush(); os._exit(_rc)

@@ -196,4 +196,4 @@ finally:
     QMessageBox.question = real_q
 
 print("ALL PASS" if not fails else "FAILS: %d" % len(fails))
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

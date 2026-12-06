@@ -46,4 +46,4 @@ check("▲▼ 이동 버튼 존재(그림)", all(t in tips and not tips[t].icon(
 check("빼기 버튼 존재(261205-26 — 종전 오른쪽 '삭제' 를 가운데 공용 '‹ 빼기' 로, 디자인 SOT §4.9.1)", "빼기" in btns)
 
 print("\n=== " + ("ALL PASS" if ok else "FAILURE") + " ===")
-sys.exit(0 if ok else 1)
+sys.stdout.flush(); os._exit(0 if ok else 1)

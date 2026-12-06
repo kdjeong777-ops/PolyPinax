@@ -138,4 +138,4 @@ chk(pump(lambda: len(calls) == n1 + 1), "다른 법령의 조문 → 다시 불�
 
 p.close()
 print("\n" + ("ALL PASS" if not fails else f"FAIL {len(fails)}: {fails}"))
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

@@ -278,4 +278,4 @@ chk(btn is not None and called == [1] and "CC BY-SA" in btn.toolTip(), "J9 ì‚¬ì 
 ui.close()
 
 print("\nALL PASS" if not fails else f"\nFAIL {len(fails)}: {fails}")
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

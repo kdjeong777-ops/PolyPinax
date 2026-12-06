@@ -64,4 +64,4 @@ ck("리스트 높이 = CARD_H+38", ms.list.maximumHeight() == ms.CARD_H + 22 + 1
    f"h={ms.list.maximumHeight()} CARD_H={ms.CARD_H}")
 
 print("\n=== " + ("ALL PASS" if ok else "FAILURE") + " ===")
-sys.exit(0 if ok else 1)
+sys.stdout.flush(); os._exit(0 if ok else 1)

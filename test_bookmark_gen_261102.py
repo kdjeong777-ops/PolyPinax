@@ -141,4 +141,4 @@ chk(pn.refine_sub_pages(rows2, lambda p: None) == 0 and rows2[0]["page"] == 96,
 
 print()
 print("ALL PASS" if not fails else f"FAILED {len(fails)}: {fails}")
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

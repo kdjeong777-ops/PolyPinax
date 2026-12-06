@@ -45,4 +45,4 @@ dl.dropEvent(ee)
 ck("_DropList url 드롭 ignore(전파)", not ee.isAccepted())
 
 print("\n=== " + ("ALL PASS" if ok else "FAILURE") + " ===")
-sys.exit(0 if ok else 1)
+sys.stdout.flush(); os._exit(0 if ok else 1)

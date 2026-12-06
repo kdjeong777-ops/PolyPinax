@@ -139,3 +139,4 @@ if fails:
     print("실패", len(fails), "건:", *fails, sep=chr(10) + "  - ")
     sys.exit(1)
 print("전부 통과")
+sys.stdout.flush(); os._exit(0)

@@ -102,4 +102,4 @@ chk("#ffffff" in law.ed.styleSheet(), "C 법령 검색칸 바탕 흰색", law.ed
 for _n, p in PANELS:
     p.close()
 print("\n" + ("ALL PASS" if not fails else f"FAIL {len(fails)}: {fails}"))
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)

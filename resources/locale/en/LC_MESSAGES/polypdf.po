@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-06 14:18+0900\n"
+"POT-Creation-Date: 2026-12-06 18:54+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -15744,10 +15744,6 @@ msgid "읽기 완료"
 msgstr "Finished reading"
 
 #: viewer/widgets/read_aloud.py
-msgid "오른쪽 창 읽기는 번역문이 없어 원문으로 읽습니다."
-msgstr "The right pane has no translation, so it is read in the original."
-
-#: viewer/widgets/read_aloud.py
 msgid "음성 출력에 실패했습니다(SAPI 음성 확인). 다시 시도해 주세요."
 msgstr "Speech output failed (check the SAPI voice). Please try again."
 
@@ -15755,6 +15751,14 @@ msgstr "Speech output failed (check the SAPI voice). Please try again."
 #, python-brace-format
 msgid "읽는 중: {pages} 페이지"
 msgstr "Reading: page {pages}"
+
+#: viewer/widgets/read_aloud.py
+msgid "이 창에서는 번역문을 쓸 수 없어 원문으로 읽습니다."
+msgstr "No translation is available in this window, so the original text will be read."
+
+#: viewer/widgets/read_aloud.py
+msgid "오른쪽 창 읽기는 번역문이 없어 원문으로 읽습니다."
+msgstr "The right pane has no translation, so it is read in the original."
 
 #: viewer/widgets/read_aloud.py
 #, python-brace-format
@@ -19772,6 +19776,18 @@ msgid "우측:"
 msgstr "Right:"
 
 #: viewer/widgets/view_settings_dialog.py
+msgid "여백 분석해 최적 크롭"
+msgstr "Analyze margins for best crop"
+
+#: viewer/widgets/view_settings_dialog.py
+msgid ""
+"파일의 쪽을 고루 골라 흰 여백을 재고, 모든 쪽 본문이 들어가는 크롭으로 채웁니다.\n"
+"상하 2분할이면 중앙 겹침을 넣어 화면을 더 채우도록 맞춥니다. 저장은 [확인] 때."
+msgstr ""
+"Samples pages across the file, measures the white margins, and fills in a crop that keeps the body text of every page.\n"
+"In top/bottom split view it allows for the center overlap so the screen is filled more. Saved when you press [OK]."
+
+#: viewer/widgets/view_settings_dialog.py
 msgid "홀수/짝수 페이지 좌·우 크롭 달리하기"
 msgstr "Different left/right crop for odd/even pages"
 
@@ -19820,6 +19836,10 @@ msgid "크롭 초기화(이 파일 전체)"
 msgstr "Reset Crop (Entire File)"
 
 #: viewer/widgets/view_settings_dialog.py
+msgid "여백을 재는 중…"
+msgstr "Measuring margins…"
+
+#: viewer/widgets/view_settings_dialog.py
 msgid ""
 "페이지 가장자리를 잘라 본문을 크게 봅니다(%).\n"
 "자른 만큼 실제 발표 화면에서 확대됩니다."
@@ -19828,8 +19848,13 @@ msgstr ""
 "The presentation screen is magnified by the cropped amount."
 
 #: viewer/widgets/view_settings_dialog.py
-msgid "미리보기를 표시할 수 없습니다."
-msgstr "Cannot display preview."
+msgid "본문을 찾지 못했습니다(빈 쪽)."
+msgstr "No body text found (blank pages)."
+
+#: viewer/widgets/view_settings_dialog.py
+#, python-brace-format
+msgid "분석 {n}쪽"
+msgstr "Analyzed {n} pages"
 
 #: viewer/widgets/view_settings_dialog.py
 #, python-brace-format
@@ -19859,6 +19884,16 @@ msgstr "p.{join}"
 #: viewer/widgets/view_settings_dialog.py
 msgid "표시할 쪽 없음"
 msgstr "No page to display"
+
+#: viewer/widgets/view_settings_dialog.py
+#, python-brace-format
+msgid "화면 채움 {p}%"
+msgstr "Screen fill {p}%"
+
+#: viewer/widgets/view_settings_dialog.py
+#, python-brace-format
+msgid "중앙 겹침 {p}%"
+msgstr "Center overlap {p}%"
 
 #: viewer/widgets/voice_settings.py
 msgid "엔진"
@@ -21978,4 +22013,7 @@ msgstr "Getting Started"
 
 #~ msgid "표"
 #~ msgstr "Table"
+
+#~ msgid "미리보기를 표시할 수 없습니다."
+#~ msgstr "Cannot display preview."
 

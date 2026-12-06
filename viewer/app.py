@@ -261,7 +261,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._kipo_favorites: list = []       # 260618-43: 특허 즐겨찾기
         self._prefs: dict = {
             "restore_session": True, "restore_last_page": True,
-            "restore_screenshots": True, "screenshot_max": 30,
+            "restore_screenshots": False, "screenshot_max": 30,   # 폐지 키(읽지 않음) — 남는 값은 False 하나(261205-68)
             "open_edit_mode": True,       # 260822: 시작 시 편집 모드(기본) / 보기 모드
             # v1.6.23: 상단 토글 툴바만 prefs 로 관리 (기본 숨김).
             # 패널(검색결과/스크린샷) 가시성은 panels_visible 로 저장·복원, 기본 True.
@@ -295,7 +295,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "presentation_side_kind": _SIDE_KINDS[0],  # 261205-9(§6.5): 패널 내용 SIDE_KINDS 중 하나(기본 번역 — 261205-42 값은 한 곳)
             "presentation_side_font": _SIDE_FONT_DEFAULT,  # 261205-9(§6.5): 패널 글 크기 pt(261205-32: 값은 pres_side_panel 한 곳)
             "presentation_side_pin": False,         # 261205-9(§6.5): 패널 핀 고정
-            "presentation_page_color": None,        # 261205-33·-44(발표 SOT §6.7): 띠 '바탕색' — None = 열 때의 본화면 바탕색
+            "presentation_page_color": None,        # 261205-33·-44·-68(발표 SOT §6.7): 띠 '바탕색' — None = 흰색(본화면과 따로)
             "page_color": "default",                # 261205-44(디자인 SOT §2.26): 보기 탭 '바탕색' — auto·default(흰색, 기본·테마 무관)·sepia·dark
             # 260609-16(F3): 발표 펜(빈 값이면 모듈 기본)·활성·단축키
             "presentation_pens": [],
@@ -10476,7 +10476,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                                            side_vocab_resolver=(None if photo else self._presentation_side_vocab),
                                            side_tr_dir=(self.text_panel.translate_direction()
                                                         if getattr(self, "text_panel", None) is not None else "auto"),
-                                           # 261205-33(발표 SOT §6.7): 띠 '쪽 색' — 따로 고른 값, 없으면 지금 본화면 쪽 색
+                                           # 261205-33(발표 SOT §6.7): 띠 '바탕색' — 본화면과 따로 고른 값, 없으면 흰색(261205-68)
                                            page_color=self._prefs.get("presentation_page_color"))
         self._present.otherScreenChanged.connect(self._on_present_other_screen)
         self._present.backZoneChanged.connect(self._on_present_back_zone)
@@ -10503,6 +10503,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._present.recordStopRequested.connect(self._on_record_stop)
         self._present.hyperlinkActivated.connect(self._launch_hyperlink)  # 260609-8
         self._present.linkPlayRequested.connect(self._on_present_link_play)  # 260611-85
+        # 261205-73(발표 SOT §6.8): 띠 '본문 읽기' — 본화면과 같은 읽기(ReadAloud 하나)를 발표 창에(닫으면 멈춤)
+        from viewer.widgets import pres_read
+        pres_read.attach(self, self._present)
         # 닫힐 때: 발표 중 이동한 파일·페이지를 메인 뷰에 반영
         self._present.closed.connect(lambda _pg: self._on_presentation_closed())
         # 260609-5: 포인터 선택/설정 영속
@@ -10590,6 +10593,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             page_crop_of=(lambda p: st.get_crop(path, p)
                           if st.has_page_crop(path, p) else None),
             parent=w,
+            # 261205-72(발표 SOT §4.2.3.3): 여백 분석 — 쪽 수·발표 화면(핀 패널 자리 뺌, 좌우 2쪽이면 반 폭)·2분할·겹침
+            page_count=getattr(getattr(w, "_doc", None), "page_count", None),
+            fit={"w": max(1, (w.width() - w._side_reserve()) // (2 if w._dual_mode else 1)), "h": max(1, w.height()),
+                 "split": bool(w._split_mode and not w._dual_mode), "overlap": float(w._overlap_frac)},
         )
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
@@ -12125,7 +12132,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # 261205-54(열람 이력 SOT §8): {on(기본 끔), drive, name} — 허용목록에 빠지면 조용히 사라진다
             "read_history": (lambda v: dict(v) if isinstance(v, dict) else {"on": False, "drive": True, "name": ""})(
                 prefs.get("read_history", old.get("read_history"))),
-            "restore_screenshots": prefs.get("restore_screenshots", True),
+            "restore_screenshots": prefs.get("restore_screenshots", False),
             "screenshot_max": int(prefs.get("screenshot_max", 30)),
             "pdf_save_show_query": _pdf("pdf_save_show_query"),
             "pdf_save_show_filename": _pdf("pdf_save_show_filename"),
@@ -12204,7 +12211,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 "presentation_side_font", old.get("presentation_side_font", _SIDE_FONT_DEFAULT)),
             "presentation_side_pin": bool(prefs.get(
                 "presentation_side_pin", old.get("presentation_side_pin", False))),
-            # 261205-33(디자인 SOT §2.26·발표 SOT §6.7): 쪽 색 — 설정창이 모르는 키라 old 로 보존
+            # 261205-33(디자인 SOT §2.26·발표 SOT §6.7): 바탕색 — 설정창이 모르는 키라 old 로 보존
             "page_color": prefs.get("page_color", old.get("page_color")),
             "presentation_page_color": prefs.get("presentation_page_color", old.get("presentation_page_color")),
             # 260609-16(F3): 발표 펜

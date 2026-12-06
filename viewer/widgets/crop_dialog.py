@@ -66,6 +66,13 @@ class CropCanvas(QWidget):
         self._drag = None
         self._note = ""
         self._split = ("none", 50.0, 50.0)
+        # 261205-72(발표 SOT §4.2.3): 한 변 최대 % — None 이면 page_crop.CROP_MAX(95). 발표 '보기 설정' 은 45
+        self.max_pct = None
+
+    def _cap(self, m) -> list:
+        if self.max_pct is None:
+            return m
+        return [round(min(float(self.max_pct), v), 1) for v in m]
 
     def set_split(self, mode, x, y):
         self._split = (str(mode or "none"), float(x), float(y))
@@ -177,7 +184,7 @@ class CropCanvas(QWidget):
             return
         if self._drag == "move":
             x0, y0, m0 = self._move_from
-            self._m = move_margins(m0, (pos.x() - x0) / r.width() * 100.0, (pos.y() - y0) / r.height() * 100.0)
+            self._m = self._cap(move_margins(m0, (pos.x() - x0) / r.width() * 100.0, (pos.y() - y0) / r.height() * 100.0))
             self.update()
             self.marginsDragged.emit(list(self._m))
             return
@@ -203,7 +210,7 @@ class CropCanvas(QWidget):
             m[2] = (pos.x() - r.left()) / r.width() * 100
         else:
             m[3] = (r.right() - pos.x()) / r.width() * 100
-        m = [round(v, 1) for v in pc.clamp_margins(m, keep=self._drag)]   # 261012-2: 한 변 95%·마주 보는 두 변 합 95%
+        m = self._cap([round(v, 1) for v in pc.clamp_margins(m, keep=self._drag)])   # 261012-2: 한 변 95%·마주 보는 두 변 합 95%
         self._m = m
         self.update()
         self.marginsDragged.emit(m)

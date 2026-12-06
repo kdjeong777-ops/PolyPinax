@@ -246,7 +246,7 @@ class PdfDocument:
         except Exception:
             pass
         self.apply_form_pending()
-        # 261205-33(디자인 SOT §2.26): 쪽 색 — None 이면 본화면 쪽 색(page_color.screen()), 발표 창은 자기 값을 둔다
+        # 261205-33(디자인 SOT §2.26): 바탕색 — None 이면 본화면 바탕색(page_color.screen()), 발표 창은 자기 값을 둔다
         self.page_color = None
 
     def _pc_mode(self) -> str:
@@ -366,7 +366,7 @@ class PdfDocument:
         effective_dpi = max(72, min(600, effective_dpi))   # 안전 범위
 
         mode = self._pc_mode()
-        key = RenderKey(self._pc_key(), page_index, effective_dpi, rgba)   # 260829: mtime 포함 태그 · 261205-33 쪽 색
+        key = RenderKey(self._pc_key(), page_index, effective_dpi, rgba)   # 260829: mtime 포함 태그 · 261205-33 바탕색
         cached = self.cache.get(key) if cache else None
         if cached is not None:
             return cached

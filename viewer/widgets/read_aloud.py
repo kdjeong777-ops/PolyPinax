@@ -732,9 +732,24 @@ class ReadAloud(QObject):
             return False
         return os.path.normcase(os.path.abspath(str(cur))) == os.path.normcase(os.path.abspath(str(path)))
 
-    def _tr_show(self, tp) -> None:
+    def _tr_src(self):
+        """번역문 출처 — 읽기 대상이 내주면 그것(발표 우측 패널, 발표 SOT §6.8 · 261205-73), 본화면 왼쪽 창이면 텍스트 창.
+        출처는 `page()`·`_path`·`_rows`·`tr_pane` 를 가진다. 없으면 None(원문으로 읽는다)."""
+        f = getattr(self._v, "read_tr_source", None)
+        if callable(f):
+            return f()
+        if self._v is getattr(self.mw, "main_view", None):
+            return getattr(self.mw, "text_panel", None)
+        return None
+
+    def _tr_show(self, tp, page: int = 0) -> None:
         """오른쪽 창을 텍스트 탭으로 켜고 번역을 켠다 — 번역창은 보일 때만 번역한다(텍스트 창 SOT §11.2).
-        `_vm_text` 는 2단 보기를 끄므로 쓰지 않는다(읽기가 보기 배치를 바꾸지 않게) — 서랍이면 연다."""
+        `_vm_text` 는 2단 보기를 끄므로 쓰지 않는다(읽기가 보기 배치를 바꾸지 않게) — 서랍이면 연다.
+        261205-73: 출처가 스스로 준비하면(`prepare_reading` — 발표 우측 패널) 그것만 — 본화면은 건드리지 않는다."""
+        prep = getattr(tp, "prepare_reading", None)
+        if callable(prep):
+            prep(int(page))
+            return
         mw = self.mw
         try:
             if not mw.act_toggle_search.isChecked():
@@ -754,10 +769,13 @@ class ReadAloud(QObject):
 
     def _tr_begin(self, page: int) -> bool:
         """그 쪽을 번역문으로 읽기 시작 — 못 하면 False(부르는 쪽이 원문으로 읽는다)."""
-        tp = getattr(self.mw, "text_panel", None)
-        if tp is None or self._v is not getattr(self.mw, "main_view", None):
+        tp = self._tr_src()                    # 261205-73: 읽기 대상이 내주는 출처(발표 우측 패널) 또는 텍스트 창
+        if tp is None:
             try:
-                self.mw.status.showMessage(tr("오른쪽 창 읽기는 번역문이 없어 원문으로 읽습니다."), 5000)
+                if callable(getattr(self._v, "read_tr_source", None)):
+                    self.mw.status.showMessage(tr("이 창에서는 번역문을 쓸 수 없어 원문으로 읽습니다."), 5000)
+                else:
+                    self.mw.status.showMessage(tr("오른쪽 창 읽기는 번역문이 없어 원문으로 읽습니다."), 5000)
             except Exception:
                 pass
             return False
@@ -770,7 +788,7 @@ class ReadAloud(QObject):
         self._spans, self._wsent = [], []
         self._tr_wait = {"page": int(page), "key": None, "t": time.time()}
         self._tr_starved = True
-        self._tr_show(tp)
+        self._tr_show(tp, page)
         try:
             self.mw.status.showMessage(tr("번역을 기다리는 중: {page}쪽").format(page=page + 1), 5000)
         except Exception:
@@ -785,7 +803,7 @@ class ReadAloud(QObject):
         if w is None:
             return
         page = w["page"]
-        tp = getattr(self.mw, "text_panel", None)
+        tp = self._tr_src()
         rows, texts, pane = None, None, None
         if tp is not None and tp.page() == page and self._same_file(getattr(tp, "_path", "")):
             rows = list(getattr(tp, "_rows", []) or [])
@@ -1171,4 +1189,17 @@ def make_read_button(controller: ReadAloud, parent=None):
     def on_state(active):
         set_play_state(btn, active)
     controller.stateChanged.connect(on_state)
+    # 261205-73(발표 SOT §6.8): 창과 함께 지워지는 단추(발표 띠)는 닫을 때 `detach_read_button` 으로 끊는다
+    btn._ra_links = [(controller.modeChanged, on_mode_text), (controller.sourceChanged, on_mode_text),
+                     (controller.stateChanged, on_state)]
     return btn
+
+
+def detach_read_button(btn) -> None:
+    """261205-73: `make_read_button` 이 컨트롤러 신호에 건 것을 끊는다 — 지운 단추에 신호가 남지 않게."""
+    for sig, fn in getattr(btn, "_ra_links", None) or []:
+        try:
+            sig.disconnect(fn)
+        except (TypeError, RuntimeError):
+            pass
+    btn._ra_links = []

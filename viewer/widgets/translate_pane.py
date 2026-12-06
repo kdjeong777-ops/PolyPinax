@@ -209,6 +209,7 @@ class TranslatePane(QWidget):
         self._thread: _MtWorker | None = None     # 일꾼(QObject) — 스레드는 `_qthread`
         self._qthread: QThread | None = None
         self._keep: list = []                     # run_in_thread 참조 보존
+        self._keep_working = False                # 261205-73(SOT §11.2 예외): 읽기가 쓰는 동안은 숨어도 번역
 
         # 261203-5(텍스트 창 SOT §11.1 방향·§11.5): 번역창 위 고르개·설명 줄을 없앴다 — 방향은 [번역 ▾] 메뉴가 고르고,
         #   알림(모델 싣는 중·없음·실패)은 `statusChanged` 로 텍스트 창 정보 줄에. 그래서 원문 칸과 같은 높이에서 시작한다.
@@ -324,6 +325,27 @@ class TranslatePane(QWidget):
         self._cur = int(i)
         self._paint_current(reveal=reveal)
 
+    def set_keep_working(self, on: bool) -> None:
+        """261205-73(SOT §11.2 예외, 발표 SOT §6.8): 읽기가 이 번역을 쓰는 동안은 숨어 있어도 번역을 시작·이어 한다.
+        끄면 종전 규칙 — 숨어 있으면 하던 쪽 번역을 멈춘다."""
+        on = bool(on)
+        if on == self._keep_working:
+            return
+        self._keep_working = on
+        if on:
+            if any(o == PENDING for o in self._out):
+                self._start.start()
+        elif not self.isVisible():
+            self._start.stop()
+            if any(o == PENDING for o in self._out):
+                self._gen += 1
+                if self._thread is not None:
+                    self._thread.set_gen(self._gen)
+
+    def _live(self) -> bool:
+        """번역을 돌려도 되나 — 보이거나, 읽기가 쓰는 중(261205-73)."""
+        return self.isVisible() or self._keep_working
+
     def text_of(self, i: int) -> str:
         return self._out[i] if 0 <= i < len(self._out) else ""
 
@@ -334,7 +356,7 @@ class TranslatePane(QWidget):
         self._dirty_rows.clear()
         self._out = [PENDING if t.strip() else "" for t in self._rows]
         self._render()
-        if not self.isVisible():
+        if not self._live():
             return                     # 보일 때 시작한다(showEvent)
         self._start.start()
 
@@ -416,8 +438,8 @@ class TranslatePane(QWidget):
         일꾼이 다음 줄 경계에서 그만둔다. 끝난 줄은 그대로, 남은 줄은 `…` 로 두었다가 다시 보이면 이어 한다.
         창 최소화(저절로 오는 hide)는 멈추지 않는다."""
         super().hideEvent(e)
-        if e.spontaneous():
-            return
+        if e.spontaneous() or self._keep_working:
+            return                              # 261205-73: 읽기가 쓰는 동안은 숨어도 이어 한다
         self._start.stop()
         if not any(o == PENDING for o in self._out):
             return
@@ -461,7 +483,7 @@ class TranslatePane(QWidget):
         return True
 
     def _kick(self):
-        if not self.isVisible() or not self._rows:
+        if not self._live() or not self._rows:
             if not self._rows:
                 self._set_status("")
             return
@@ -490,13 +512,13 @@ class TranslatePane(QWidget):
         rows, self._dirty_rows = sorted(self._dirty_rows), set()
         if not rows:
             return
-        if not self.isVisible() or not self._pair:
+        if not self._live() or not self._pair:
             # 261204-1: 숨은 동안 고친 줄은 `…` 로 두었다가 보일 때 이어 한다(종전에는 고친 것이 버려졌다)
             for i in rows:
                 if 0 <= i < len(self._out) and self._rows[i].strip():
                     self._out[i] = PENDING
             self._render()
-            if self.isVisible():
+            if self._live():
                 self._start.start()
             return
         from viewer.study.offline_mt import needs_translation

@@ -21,7 +21,7 @@ PAGE_SCAN_FRAC = 0.6          # 그림 하나가 쪽 넓이의 이만큼 이상�
 
 _TINT = {"sepia": (PAGE_SEPIA_INK, PAGE_SEPIA_PAPER), "dark": (PAGE_DARK_INK, PAGE_DARK_PAPER)}
 
-_screen = "default"           # 본화면 쪽 색(앱이 정한다 — 설정 `page_color`·테마)
+_screen = "default"           # 본화면 바탕색(앱이 정한다 — 설정 `page_color`·테마)
 _version = 0                  # 바뀔 때마다 늘림 — 그림을 들고 있는 쪽이 다시 그릴지 안다
 
 
@@ -38,7 +38,7 @@ def version() -> int:
 
 
 def set_screen(mode) -> bool:
-    """본화면 쪽 색을 정한다. 바뀌었으면 True."""
+    """본화면 바탕색을 정한다. 바뀌었으면 True."""
     global _screen, _version
     m = norm(mode)
     if m == _screen:

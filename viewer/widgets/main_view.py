@@ -3674,7 +3674,7 @@ class MainView(QWidget):
                 raise ValueError("staged page not available")
             q = max(0.1, min(20.0, float(physical_scale)))
             pix = page.get_pixmap(matrix=fitz.Matrix(q, q), alpha=False, colorspace=fitz.csRGB)
-            from viewer import page_color as _pcm         # 261205-33(디자인 SOT §2.26): 끼운 쪽도 같은 쪽 색
+            from viewer import page_color as _pcm         # 261205-33(디자인 SOT §2.26): 끼운 쪽도 같은 바탕색
             _pcm.apply(pix, page, fitz.Matrix(q, q), self._doc._pc_mode() if self._doc is not None else _pcm.screen())
             from viewer.pdf_doc import RenderedPage
             return RenderedPage(width=pix.width, height=pix.height, samples=pix.samples, page_rect=tuple(page.rect))

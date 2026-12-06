@@ -202,11 +202,13 @@ dlg.chk_page.setChecked(True)
 dlg.sp_pt.setValue(30)
 chk(dlg.effective_crop(0)[0] == 30, "페이지 개별 크롭이 우선", str(dlg.effective_crop(0)))
 dlg.resize(800, 600); dlg.show(); app.processEvents()
-pv = dlg.preview.pixmap()
-chk(pv is not None and not pv.isNull(), "미리보기 픽스맵 생성",
-    f"{pv.width()}x{pv.height()}" if pv else "None")
-chk(pv.width() <= dlg.preview.width() and pv.height() <= dlg.preview.height(),
-    "미리보기가 영역 안에 비율 유지로 들어감")
+# 261205-72(§4.2.3): 미리보기 = CropCanvas 칸 — 홀짝이 켜져 있으면 책 펼침 쌍(1쪽은 오른쪽 홀, 왼쪽 빔)
+cv = dlg.canvases[1]
+chk(dlg._canvas_pages == [None, 0] and cv._img is not None and not cv._img.isNull(), "미리보기 칸에 쪽 그림(홀짝 쌍 오른쪽 = 1쪽)",
+    str(dlg._canvas_pages))
+chk([int(round(v)) for v in cv._m] == list(dlg.effective_crop(0)), "미리보기 틀 = 그 쪽 유효 크롭", str(cv._m))
+ir = cv._img_rect()
+chk(ir.width() <= cv.width() and ir.height() <= cv.height(), "미리보기가 칸 안에 비율 유지로 들어감")
 r = dlg.result_values()
 chk(r["oddeven_enabled"] and r["odd"] == (11, 12) and r["even"] == (13, 14)
     and r["page_enabled"], "result_values 왕복", str(r))

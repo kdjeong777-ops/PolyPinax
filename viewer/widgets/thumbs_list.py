@@ -1408,12 +1408,12 @@ class PageThumbs(QWidget):
         self._drop_far_icons(deadline)
 
     def _on_bg_thumb(self, gen: int, page: int, dpi: int, img, mode=None) -> None:
-        """261115-16: 배경이 그린 쪽 그림 — 낡은 문서·해상도·쪽 색이면 버리고, 아직 빈 칸이면 카드를 합성한다."""
+        """261115-16: 배경이 그린 쪽 그림 — 낡은 문서·해상도·바탕색이면 버리고, 아직 빈 칸이면 카드를 합성한다."""
         if gen != self._bg.gen() or not self._doc or dpi != self._thumb_dpi():
             return
         if mode is not None:
             from viewer import page_color as _pcm
-            if mode != _pcm.screen():          # 261205-42(디자인 SOT §2.26): 바꾸는 사이 그린 옛 쪽 색 — 새 요청이 다시 그린다
+            if mode != _pcm.screen():          # 261205-42(디자인 SOT §2.26): 바꾸는 사이 그린 옛 바탕색 — 새 요청이 다시 그린다
                 return
         row = self.row_of_page(int(page))
         if row < 0:
@@ -1659,7 +1659,7 @@ class PageThumbs(QWidget):
         self._render_timer.start()
 
     def restyle(self) -> None:
-        """261205-42(디자인 SOT §2.26): 쪽 색이 바뀌었다 — 본문이 넘긴 표지 그림(옛 색)을 버리고 그린 칸을 모두 다시 그린다."""
+        """261205-42(디자인 SOT §2.26): 바탕색이 바뀌었다 — 본문이 넘긴 표지 그림(옛 색)을 버리고 그린 칸을 모두 다시 그린다."""
         self._seed_pix = {}
         self._rerender_all()
 

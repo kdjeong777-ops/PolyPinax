@@ -167,7 +167,7 @@ class _PresThumbPanel(QWidget):
         self._render_visible()
 
     def recolor(self) -> None:
-        """261205-33(§6.7): 쪽 색이 바뀌었다 — 그린 썸네일을 비우고 보이는 것만 다시."""
+        """261205-33(§6.7): 바탕색이 바뀌었다 — 그린 썸네일을 비우고 보이는 것만 다시."""
         from PyQt6.QtGui import QIcon as _QIcon
         for i in range(self.list.count()):
             it = self.list.item(i)
@@ -458,7 +458,7 @@ class PresentationWindow(QWidget):
     vocabChanged = pyqtSignal(bool)             # 261107-37(발표 SOT §6.2): 띠 '단어장' — 영속
     sidePanelChanged = pyqtSignal(bool)         # 261205-9(발표 SOT §6.5): 띠 '우측 패널' — 영속
     sideOptionsChanged = pyqtSignal(object)     # 261205-9(§6.5): {"kind", "font", "pin"} — 영속
-    pageColorChanged = pyqtSignal(str)          # 261205-33(발표 SOT §6.7): 띠 '쪽 색' — 영속(본화면과 따로)
+    pageColorChanged = pyqtSignal(str)          # 261205-33(발표 SOT §6.7): 띠 '바탕색' — 영속(본화면과 따로)
 
     def __init__(self, file_path, page0: int = 0, parent=None,
                  pointers=None, pointer_active: int = 0,
@@ -477,10 +477,10 @@ class PresentationWindow(QWidget):
                  side_pin: bool = False, side_text_resolver=None, side_vocab_resolver=None,
                  side_tr_dir: str = "auto", split_mode=None, page_color=None):
         super().__init__(parent)
-        # 261205-33·-44(발표 SOT §6.7·디자인 SOT §2.26): 바탕색 — 따로 고른 값(_pchoice, 맨 위 자동), 없으면 지금 본화면 바탕색.
-        #   `_pcolor` 는 그리는 값(자동을 앱 테마로 푼 것)
+        # 261205-33·-44·-68(발표 SOT §6.7·디자인 SOT §2.26): 바탕색 — 본화면과 따로 고른 값(_pchoice, 맨 위 자동),
+        #   없으면(설정 null) 흰색 — 본화면 값을 이어받지 않는다(점검 261205-66 J3). `_pcolor` 는 그리는 값(자동을 앱 테마로 푼 것)
         from viewer import page_color as _pcm
-        self._pchoice = page_color if page_color in _pcm.CHOICES else _pcm.screen()
+        self._pchoice = _pcm.norm_choice(page_color)
         self._pcolor = _pcm.resolve(self._pchoice, self._app_dark())
         # 261104-7(사진 보기 SOT 4.12 슬라이드쇼, 발표 SOT §6.4): 사진이면 사진 문서로 열고(Pillow 줄여 읽기 — 화면 크기만큼),
         #   세로 사진에서 상하 2분할을 저절로 켜지 않고, 파일 경계는 무장 없이 바로 넘기고, DPI 하한(72)을 걸지 않는다
@@ -527,6 +527,14 @@ class PresentationWindow(QWidget):
         self._side_browse = None              # 패널만 ‹ › 로 넘긴 쪽(발표 화면은 그대로) — 발표 쪽이 바뀌면 None
         self._side_seen_page = None
         self._side_mouse = None               # 패널이 따라가는 마우스 자리(발표 창 px)
+        self._side_raw = {}                   # 261205-73(§6.8): {(path, page0): 받은 줄 그대로(빈 글 뺌)} — 읽기 번역 출처
+        # 261205-73(§6.8): 띠 '본문 읽기' — 읽는 쪽·읽는 자리(표시 쪽 pt)·읽는 패널 줄. 읽기 대상 pres_read.PresReadTarget 이 넣는다
+        self._read_page = None
+        self._read_side = False               # 번역문으로 읽는 중 — 패널이 접혀 있어도 읽는 쪽 줄을 받아 패널 번역에 넣는다
+        self._read_mark = None                # (page0, [QRectF 표시 쪽 pt])
+        self._read_row = None                 # ((path, page0), 패널 줄 i)
+        self._read_shown_cb = None            # 렌더 뒤 — 보이는 쪽이 바뀌었는지 읽기에 알린다
+        self._tb_read = None
         # 261205-9(발표 SOT §3 휠): 보통 화면 쪽 맞춤과 같은 판정 — 한 칸 한 걸음·한 손짓 한 걸음
         from viewer.wheel_step import FitPageWheel
         self._wheel = FitPageWheel(lambda d: self._next() if d > 0 else self._prev())
@@ -719,6 +727,7 @@ class PresentationWindow(QWidget):
                    "font-weight:bold;}QPushButton:hover{background:rgba(255,255,255,0.25);}")
         # 1행: [좌측 약간 띄움][❮ 콤보 ❯ (좌측정렬, 최대 1/3폭)]  …  [✕ 닫기(전체모드 종료)]
         row1 = QHBoxLayout(); row1.setSpacing(8)
+        self._tb_row1 = row1                  # 261205-73(§6.8): 읽기 단추를 나중에 끼운다(set_read_button)
         self._tb_navwrap = QWidget()
         nh = QHBoxLayout(self._tb_navwrap)
         nh.setContentsMargins(0, 0, 0, 0); nh.setSpacing(6)
@@ -832,7 +841,7 @@ class PresentationWindow(QWidget):
         self._tb_side.toggled.connect(self.set_side_panel)
         self._tb_side.setVisible(self._side_available())
         row1.addWidget(self._tb_side)
-        # 261205-33(§6.7, 사용자 지시·결정 '발표 띠에서 따로 고름'): '쪽 색' — 기본·세피아·어둡게 메뉴(기본 동작 없음, 디자인 SOT §2.25 R1)
+        # 261205-33(§6.7, 사용자 지시·결정 '발표 띠에서 따로 고름'): '바탕색' — 자동·흰색·세피아·검은색 메뉴(기본 동작 없음, 디자인 SOT §2.25 R1)
         from viewer import page_color_ui as _pcui
         self._tb_pcolor = QPushButton(tr("바탕색"))
         self._tb_pcolor.setObjectName("pres_page_color")
@@ -1462,7 +1471,7 @@ class PresentationWindow(QWidget):
             from viewer.photo_doc import open_document
             return open_document(rp)
         d = PdfDocument(rp)
-        d.page_color = getattr(self, "_pcolor", None)    # 261205-33(§6.7): 발표 쪽 색 — 화면·썸네일·넘김 미리보기 같은 색
+        d.page_color = getattr(self, "_pcolor", None)    # 261205-33(§6.7): 발표 바탕색 — 화면·썸네일·넘김 미리보기 같은 색
         return d
 
     def page_color(self) -> str:
@@ -1575,7 +1584,7 @@ class PresentationWindow(QWidget):
             rot = 0
         key = (str(self._path), int(p), int(dpi), rot,
                round(float(ct), 3), round(float(cb), 3),
-               round(float(cl), 3), round(float(cr), 3), getattr(self, "_pcolor", "default"))   # 261205-33 쪽 색(§11)
+               round(float(cl), 3), round(float(cr), 3), getattr(self, "_pcolor", "default"))   # 261205-33 바탕색(§11)
         cache = getattr(self, "_pm_cache", None)
         if cache is None:
             cache = self._pm_cache = {}
@@ -1621,6 +1630,16 @@ class PresentationWindow(QWidget):
     #   두 값을 같게 만들지 말 것(사용자가 명시적으로 구분을 요구했다).
     OVERLAP_ALPHA_LOWER = 51
     OVERLAP_ALPHA_UPPER = 30
+    # 261205-70(§4, 디자인 SOT §2.26 '발표 겹침 띠'): 바탕색이 검은색이면 옅은 회색 띠 — 검은 띠는 보이지 않았다
+    OVERLAP_RGB_DARK = (200, 200, 200)
+    OVERLAP_ALPHA_LOWER_DARK = 64
+    OVERLAP_ALPHA_UPPER_DARK = 40
+
+    def _overlap_style(self):
+        """(rgb, 상부 알파, 하부 알파) — 그리는 바탕색(`_pcolor`)이 검은색이면 옅은 회색, 아니면 검은 띠."""
+        if getattr(self, "_pcolor", "default") == "dark":
+            return self.OVERLAP_RGB_DARK, self.OVERLAP_ALPHA_UPPER_DARK, self.OVERLAP_ALPHA_LOWER_DARK
+        return (0, 0, 0), self.OVERLAP_ALPHA_UPPER, self.OVERLAP_ALPHA_LOWER
 
     def _current_pixmap_fit(self, sw, sh):
         """현재 페이지(분할 반쪽 / 좌우 펼침)를 화면맞춤 픽스맵으로 반환(크롭 반영).
@@ -1643,28 +1662,30 @@ class PresentationWindow(QWidget):
                 mid = H // 2
                 top_h = min(H, mid + ov // 2)
                 y0 = max(0, mid - ov // 2)
-                if self._side_reserve() > 0:
+                if self._side_reserve() > 0 and not self._fill_screen:
                     # 261205-24(§6.5): 핀 고정 — 줄어든 폭에 폭 맞춤이라 반쪽이 화면보다 낮으면 화면 높이까지
                     #   (위 반쪽은 맨 위부터, 아래 반쪽은 끝에서). 픽스맵이 화면보다 넓으면 줄일 배율만큼 더 높게.
+                    #   261205-70(§4): 화면 채움이면 늘리지 않는다 — 설정 겹침 비율 그대로(사용자 결정)
                     want = min(H, int(sh * max(1.0, pm.width() / max(1, sw))))
                     top_h = max(top_h, want)
                     y0 = min(y0, max(0, H - want))
+                # 261205-70(§4): 띠 = 실제로 겹친 곳(위 반쪽 끝 − 아래 반쪽 시작) — 핀 고정으로 늘면 띠도 그만큼
+                band = max(0, top_h - y0) if ov > 0 else 0
+                rgb, a_up, a_lo = self._overlap_style()
                 if self._split_half == 0:
                     pm = pm.copy(0, 0, pm.width(), top_h)
                     # 260905: 상부를 볼 때 '다음에 다시 볼' 아래쪽 겹침부를 연한 띠로
-                    if ov > 0:
+                    if band > 0:
                         _p = QPainter(pm)
-                        _p.fillRect(0, max(0, pm.height() - ov), pm.width(), ov,
-                                    QColor(0, 0, 0, self.OVERLAP_ALPHA_UPPER))
+                        _p.fillRect(0, max(0, pm.height() - band), pm.width(), band, QColor(*rgb, a_up))
                         _p.end()
                 else:
                     split_y = y0
                     pm = pm.copy(0, y0, pm.width(), H - y0)
                     # 260609-16(F2): 하단 볼 때, 상단에서 이미 본 겹침부를 반투명 띠로
-                    if ov > 0:
+                    if band > 0:
                         _p = QPainter(pm)
-                        _p.fillRect(0, 0, pm.width(), ov,
-                                    QColor(0, 0, 0, self.OVERLAP_ALPHA_LOWER))
+                        _p.fillRect(0, 0, pm.width(), band, QColor(*rgb, a_lo))
                         _p.end()
             else:
                 dpi = min(sw * 72.0 / vw, sh * 72.0 / vh)
@@ -1863,6 +1884,9 @@ class PresentationWindow(QWidget):
         # 260609-15(D3): 하이퍼링크 페이지는 2초 자동 표시
         self._maybe_autoshow_topbar()
         self._side_after_render()             # 261205-9(§6.5): 패널이 새 쪽·새 자리를 따라간다
+        cb = getattr(self, "_read_shown_cb", None)
+        if cb is not None:
+            cb()                              # 261205-73(§6.8): 읽는 쪽이 화면에서 사라졌으면 그 화면 첫 쪽부터 다시
 
     def _render_overlay(self, sw, sh):
         """260609-7: 다음/이전 파일 첫/마지막 페이지를 50%로 중앙 오버레이.
@@ -2766,6 +2790,8 @@ class PresentationWindow(QWidget):
     def _side_target_page(self) -> int:
         if self._side_browse is not None:
             return int(self._side_browse)
+        if getattr(self, "_read_page", None) is not None:
+            return int(self._read_page)       # 261205-73(§6.8): 읽는 중 — 패널도 읽는 쪽
         shown = self._shown_pages()
         if self._dual_mode and self._side_mouse is not None:
             pg = self._stroke_page_at(self._side_mouse)       # 좌우 2쪽 — 마우스가 있는 쪽
@@ -2776,8 +2802,8 @@ class PresentationWindow(QWidget):
     def _side_sync(self, force: bool = False) -> None:
         """패널이 보여야 할 쪽의 내용을 넣고(받아 둔 것이 없으면 받기), 마우스 구역의 줄을 현재 줄로."""
         sp = getattr(self, "_side", None)
-        if sp is None or not sp.isVisible() or self._armed:
-            return
+        if sp is None or self._armed or not (sp.isVisible() or getattr(self, "_read_side", False)):
+            return                            # 261205-73(§6.8): 번역문으로 읽는 중이면 접혀 있어도
         pg = self._side_target_page()
         key = (str(self._path), pg)
         if force or sp.page() != pg or getattr(self, "_side_filled", None) != key:
@@ -2851,6 +2877,7 @@ class PresentationWindow(QWidget):
             cache.pop(k, None)
             if cache is self._side_rows:
                 self._side_lines.pop(k, None)
+                self._side_raw.pop(k, None)
 
     def _side_got(self, key, rows, remember) -> None:
         """공급자가 줄을 다 뽑았다(배경 → 메인) — 보관하고, 패널이 그 쪽을 보고 있으면 넣는다."""
@@ -2876,12 +2903,14 @@ class PresentationWindow(QWidget):
         self._side_rows.pop(key, None)        # 새로 받은 쪽은 맨 뒤(최근)로
         self._side_rows[key] = out
         self._side_lines[key] = lines
+        self._side_raw[key] = [r for r in (rows or []) if str((r or {}).get("text") or "").strip()]   # 261205-73(§6.8)
         self._side_trim(self._side_rows)
         try:
             self._side.tr_pane.set_remember(bool(remember))
         except Exception:
             pass
-        if self._side.isVisible() and key == (str(self._path), self._side_target_page()):
+        if (self._side.isVisible() or self._read_side) \
+                and key == (str(self._path), self._side_target_page()):
             self._side_fill(key)
             self._side_follow()
 
@@ -2905,6 +2934,7 @@ class PresentationWindow(QWidget):
                 continue
             self._side_rows.pop(k, None)
             self._side_lines.pop(k, None)
+            self._side_raw.pop(k, None)
 
     def _side_fill(self, key) -> None:
         rows = self._side_rows.get(key) or []
@@ -2925,6 +2955,10 @@ class PresentationWindow(QWidget):
             its = self._side_vrows.get(key) if sp.kind() == "vocab" else self._side_rows.get(key)
             if its:
                 self._side_hold = (key, 0 if land[1] == "first" else len(its) - 1)
+        rrow = getattr(self, "_read_row", None)
+        if rrow is not None and rrow[0] == key:
+            sp.set_current(rrow[1])           # 261205-73(§6.8): 읽는 줄 — 마우스 구역보다 먼저
+            return
         hold = getattr(self, "_side_hold", None)
         if hold is not None and hold[0] == key:
             sp.set_current(hold[1])           # 방금 누른 줄 — 마우스가 발표 화면으로 돌아올 때까지
@@ -2969,8 +3003,9 @@ class PresentationWindow(QWidget):
         from viewer.widgets.pres_side_panel import SIDE_MARK_PX
         pad = SIDE_MARK_PX + 3
         now = [sr.toAlignedRect().adjusted(-pad, -pad, pad, pad) for sr, _clip in self._side_mark_rects()]
-        old = getattr(self, "_side_mark_last", [])
-        self._side_mark_last = now
+        # 261205-71(§6.5): 옛 밑줄 = 실제로 그린 자리(_paint_side_mark 가 적음) — 여기서 계산한 자리를 적으면
+        #   반쪽·쪽이 바뀌는 순간 옛 변환으로 계산돼, 다음 이동에서 엉뚱한 자리만 지우고 실제 밑줄이 남았다
+        old = list(getattr(self, "_side_mark_last", []))
         reg = QRegion()
         for r in old + now:
             reg = reg.united(QRegion(QRect(r)))
@@ -2978,7 +3013,15 @@ class PresentationWindow(QWidget):
             ov.update(reg)
 
     def _side_mark_rects(self) -> list:
-        """링크 밑줄을 그을 화면 사각형들 — 패널이 보이고, 패널이 보는 쪽이 지금 화면에 있을 때만."""
+        """링크 밑줄을 그을 화면 사각형들 — 패널이 보이고, 패널이 보는 쪽이 지금 화면에 있을 때만.
+        261205-73(§6.8): 읽는 중이면 읽는 문장 자리(패널이 접혀 있어도) — 파란 줄이 읽는 자리를 따라간다."""
+        rd = getattr(self, "_read_mark", None)
+        if rd is not None:
+            xf = None if self._armed else self._page_xf.get(int(rd[0]))
+            if xf is None:
+                return []
+            t, clip = xf
+            return [(t.mapRect(r), clip) for r in rd[1] if clip.intersects(t.mapRect(r))]
         sp = getattr(self, "_side", None)
         if sp is None or not self._side_on or not sp.isVisible() or self._armed:
             return []
@@ -3008,9 +3051,12 @@ class PresentationWindow(QWidget):
     def _paint_side_mark(self, p) -> None:
         """261205-24(§6.5, 사용자 지시 '하이퍼링크로 표시'): 패널 현재 줄의 글줄마다 바로 아래 파랑 밑줄 — 칠·상자 없음."""
         boxes = self._side_mark_rects()
+        from viewer.widgets.pres_side_panel import SIDE_MARK_COLOR, SIDE_MARK_PX
+        pad = SIDE_MARK_PX + 3
+        # 261205-71(§6.5): 실제로 그린 자리를 적어 둔다 — 다음 옮김이 이 자리를 지운다(_side_mark_update)
+        self._side_mark_last = [sr.toAlignedRect().adjusted(-pad, -pad, pad, pad) for sr, _clip in boxes]
         if not boxes:
             return
-        from viewer.widgets.pres_side_panel import SIDE_MARK_COLOR, SIDE_MARK_PX
         from viewer.theme import LINK_BLUE_ON_DARK
         p.save()
         # 261205-33(§6.7·디자인 SOT §2.5): 어두운 쪽 위에서는 다크 짝 파랑
@@ -3022,6 +3068,67 @@ class PresentationWindow(QWidget):
             y = sr.bottom() + SIDE_MARK_PX
             p.drawLine(QPointF(sr.left(), y), QPointF(sr.right(), y))
         p.restore()
+
+    # ---------- 261205-73(§6.8): 띠 '본문 읽기' — 읽기 대상(pres_read.PresReadTarget)이 부른다 ----------
+    def set_read_button(self, btn) -> None:
+        """띠 첫 줄 '우측 패널' 다음에 읽기 분할 단추를 끼운다(사진 슬라이드쇼에는 없다)."""
+        self._tb_read = btn
+        btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        btn.setStyleSheet("QToolButton{background:rgba(255,255,255,0.12);color:#fff;border:none;border-radius:6px;"
+                          "padding:4px 10px;font-size:15px;font-weight:bold;}"
+                          "QToolButton:hover{background:rgba(255,255,255,0.25);}")
+        row = self._tb_row1
+        row.insertWidget(row.indexOf(self._tb_side) + 1, btn)
+
+    def read_set_page(self, page0) -> None:
+        """읽는 쪽 — 화면에 없으면 그 쪽으로(좌우 2쪽 펼침에 들면 그대로). 패널도 이 쪽을 본다."""
+        self._read_page = None if page0 is None else int(page0)
+        if page0 is None:
+            return
+        if int(page0) not in self._shown_pages():
+            self._go(int(page0))
+        self._side_browse = None
+        self._side_sync(force=False)
+
+    def read_mark(self, page0, rects) -> None:
+        """읽는 문장 자리(회전 전 쪽 pt 상자들) — 파란 줄을 옮기고, 상하 2분할이면 보이는 반쪽으로, 패널 현재 줄도."""
+        if page0 is None or not rects:
+            if self._read_mark is not None or self._read_row is not None:
+                self._read_mark = None
+                self._read_row = None
+                self._side_mark_update()
+            return
+        pg = int(page0)
+        rot = self._side_rot(pg)
+        qs = [q for q in (self._side_qrect(r, rot) for r in rects) if q is not None]
+        self._read_mark = (pg, qs) if qs else None
+        if qs and pg == self._page and self._page_is_split():
+            xf = self._page_xf.get(pg)
+            if xf is not None and not xf[1].contains(xf[0].mapRect(qs[0]).center()):
+                self._split_half = 1 - self._split_half
+                self._render()
+        key = (str(self._path), pg)
+        row = None
+        if qs:
+            for i, ls in enumerate(self._side_lines.get(key) or []):
+                if any(l is not None and l.intersects(qs[0]) for l in ls):
+                    row = i
+                    break
+        self._read_row = (key, row) if row is not None else None
+        sp = getattr(self, "_side", None)
+        if sp is not None and row is not None and getattr(self, "_side_filled", None) == key:
+            sp.set_current(row)
+        self._side_mark_update()
+
+    def read_end(self) -> None:
+        """읽기가 멈췄다 — 읽는 쪽·자리·패널 줄을 지운다(패널은 다시 마우스 구역을 따른다)."""
+        had = self._read_mark is not None
+        self._read_page = None
+        self._read_side = False
+        self._read_mark = None
+        self._read_row = None
+        if had:
+            self._side_mark_update()
 
     def _side_key_step(self, d: int) -> bool:
         """261205-25(§6.5 '키 ↑↓'): 패널이 펼쳐져 있으면 현재 줄을 한 줄 옮기고 True(쪽 넘김 없음).

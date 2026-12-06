@@ -285,7 +285,7 @@ def _migrate_v5_to_v6(d: dict) -> dict:
     """v1.5.2: 히스토리·스크린샷 시작 시 복원 토글."""
     prefs = d.setdefault("preferences", {})
     prefs.setdefault("restore_history", True)        # 책갈피·검색 히스토리 복원
-    prefs.setdefault("restore_screenshots", True)    # 스크린샷 리스트 복원
+    prefs.setdefault("restore_screenshots", False)   # 폐지 키(260906-3 — 읽지 않음), 남는 값은 False 하나(261205-68)
     d["schema_version"] = 6
     return d
 

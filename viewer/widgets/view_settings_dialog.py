@@ -26,6 +26,105 @@ _RAW_TARGET_PX = 700        # 원본 픽스맵 캐시 목표 폭(스핀 조작 �
 RAW_CACHE_MAX = 8           # 쪽 이동으로 캐시가 무한정 쌓이지 않게(§4.2.3)
 AUTOFIT_MIN_GAIN_PX = 20    # 이만큼 못 넓히면 넓히지 않는다(되먹임 방지)
 AUTOFIT_MAX_SCREEN = 0.92   # 화면 폭의 이 비율까지만 넓힌다
+# 261205-72(발표 SOT §4.2.3.3): 여백 분석 — 최적 크롭
+AUTO_SAMPLE_PAGES = 30      # 고루 고르는 쪽 수 상한
+AUTO_WHITE = 245            # 이보다 어두우면 본문(page_crop.WHITE 와 같은 값)
+AUTO_PAD_PCT = 1            # 본문 상자 바깥 여유 %
+AUTO_RENDER_DPI = 30        # 재는 렌더 해상도(낮게 — 한 틱에 한 쪽)
+_DARK = bytes(1 if v < AUTO_WHITE else 0 for v in range(256))
+
+
+def content_margins(img):
+    """한 쪽 그림(QImage)의 본문 바깥 여백 (위, 아래, 왼, 오른) % — 빈 쪽이면 None."""
+    from PyQt6.QtGui import QImage
+    if img is None or img.isNull():
+        return None
+    g = img.convertToFormat(QImage.Format.Format_Grayscale8)
+    w, h, bpl = g.width(), g.height(), g.bytesPerLine()
+    if w <= 0 or h <= 0:
+        return None
+    ptr = g.constBits()
+    ptr.setsize(g.sizeInBytes())
+    raw = bytes(ptr)
+    top = bot = None
+    left, right = w, -1
+    for y in range(h):
+        row = raw[y * bpl:y * bpl + w].translate(_DARK)
+        x0 = row.find(1)
+        if x0 < 0:
+            continue
+        if top is None:
+            top = y
+        bot = y
+        left = min(left, x0)
+        right = max(right, row.rfind(1))
+    if top is None:
+        return None
+    return (100.0 * top / h, 100.0 * (h - 1 - bot) / h, 100.0 * left / w, 100.0 * (w - 1 - right) / w)
+
+
+def _relax(a, b, give):
+    """두 여백 a·b 를 합해 give % 만큼 줄인다(반씩, 한쪽이 0 이면 나머지를 다른 쪽에서)."""
+    give = max(0.0, min(give, a + b))
+    da = min(a, give / 2.0)
+    db = min(b, give - da)
+    da = min(a, give - db)
+    return a - da, b - db
+
+
+def best_crop(boxes, oddeven=False, fit=None, aspect=None):
+    """261205-72(§4.2.3.3): 쪽마다 잰 본문 여백 [(page0, (t,b,l,r)), …] → 최적 크롭.
+
+    본문 상자(변마다 가장 작은 여백) − AUTO_PAD_PCT. 홀짝이면 좌·우는 홀수(1-based)·짝수 따로.
+    fit = {"w", "h", "split", "overlap"} 와 쪽 비율 aspect(폭/높이)가 있으면 2분할 맞춤 — 반쪽(겹침 포함)과 화면 비율을
+    견주어, 남는 축은 크롭을 되돌려(쪽 끝까지) 같은 배율로 화면을 더 채운다(본문은 자르지 않는다).
+    반환 {t, b, l, r, odd:(l,r), even:(l,r), fill(0~1 또는 None), n}"""
+    boxes = [(int(p), tuple(v)) for p, v in boxes if v is not None]
+    if not boxes:
+        return None
+
+    def lo(vals):
+        return max(0.0, min(vals) - AUTO_PAD_PCT)
+
+    t = lo([v[0] for _p, v in boxes])
+    b = lo([v[1] for _p, v in boxes])
+    lr_all = (lo([v[2] for _p, v in boxes]), lo([v[3] for _p, v in boxes]))
+    odd = [v for p, v in boxes if (p + 1) % 2]
+    even = [v for p, v in boxes if not (p + 1) % 2]
+    lr_odd = (lo([v[2] for v in odd]), lo([v[3] for v in odd])) if odd else lr_all
+    lr_even = (lo([v[2] for v in even]), lo([v[3] for v in even])) if even else lr_all
+    pairs = [lr_odd, lr_even] if oddeven else [lr_all]
+    fill = None
+    if fit and aspect and fit.get("w") and fit.get("h"):
+        a = float(aspect)
+        R = float(fit["w"]) / float(fit["h"])
+        split = bool(fit.get("split")) and a < 1.0           # 세로 쪽만 2분할(§4 _page_is_split)
+        k = (0.5 + float(fit.get("overlap") or 0.0) / 2.0) if split else 1.0
+        cws = [a * (1 - (l + r) / 100.0) for l, r in pairs]
+        ch = 1 - (t + b) / 100.0
+        # 위·아래 남음 — 가장 좁은 본문 폭에서도 배율이 줄지 않는 높이까지 되돌림
+        vh_max = min(cws) / R
+        if ch * k < vh_max:
+            t, b = _relax(t, b, (vh_max / k - ch) * 100.0)
+            ch = 1 - (t + b) / 100.0
+        vh = ch * k
+        # 좌·우 남음 — 쪽마다(홀짝) 그 높이에서 배율이 줄지 않는 폭까지 되돌림
+        out = []
+        for (l, r), cw in zip(pairs, cws):
+            if cw < vh * R:
+                l, r = _relax(l, r, (vh * R - cw) / a * 100.0)
+            out.append((l, r))
+        pairs = out
+        cw = a * (1 - (pairs[0][0] + pairs[0][1]) / 100.0)
+        s = min(R / cw, 1.0 / vh) if cw > 0 and vh > 0 else 0
+        fill = min(1.0, (cw * s) * (vh * s) / R) if s else None
+
+    def cap(v):
+        return int(max(0, min(CROP_MAX, int(round(v)))))
+    lr_odd, lr_even = (pairs[0], pairs[1]) if oddeven else (pairs[0], pairs[0])
+    return {"t": cap(t), "b": cap(b), "l": cap(pairs[0][0]), "r": cap(pairs[0][1]),
+            "odd": (cap(lr_odd[0]), cap(lr_odd[1])), "even": (cap(lr_even[0]), cap(lr_even[1])),
+            "fill": fill, "n": len(boxes)}
 
 
 def _crop4(v):
@@ -53,11 +152,12 @@ def _lr2(v):
 class ViewSettingsDialog(QDialog):
     def __init__(self, *, page_no, global_crop, page_crop, has_page_crop,
                  oddeven, preview_pages, renderer, parent=None,
-                 pages_for=None, step=None, page_crop_of=None):
+                 pages_for=None, step=None, page_crop_of=None, page_count=None, fit=None):
         """pages_for(page0)->[쪽…] / step(page0, ±1)->page0|None 은 발표창이 준다.
 
         둘 다 없으면 쪽 이동 버튼은 비활성이고 `preview_pages` 만 보여 준다.
-        page_crop_of(page0)->(t,b,l,r)|None 은 **저장된** 개별 크롭을 알려 준다(§4.2.3.1)."""
+        page_crop_of(page0)->(t,b,l,r)|None 은 **저장된** 개별 크롭을 알려 준다(§4.2.3.1).
+        261205-72(§4.2.3.3): page_count = 파일 쪽 수(여백 분석·홀짝 쌍), fit = {"w","h","split","overlap"} 발표 화면(2분할 맞춤)."""
         super().__init__(parent)
         self.setWindowTitle(tr("보기 설정"))
         self._renderer = renderer
@@ -74,6 +174,11 @@ class ViewSettingsDialog(QDialog):
         self._reset = False
         self._autofit_busy = False
         self._autofit_left = 3          # 되먹임 방지 — 다이얼로그당 최대 3회만 넓힌다
+        self._page_count = int(page_count) if page_count else None
+        self._fit = dict(fit) if fit else None
+        self._img = {}                  # {page0: QImage} — 미리보기 캔버스용(원본 캐시와 같이 버림)
+        self._canvas_pages = []         # 칸마다 보이는 쪽(없으면 None)
+        self._auto = None               # 여백 분석 진행 {"todo": [...], "boxes": [...], "aspect": float}
 
         root = QHBoxLayout(self)
         left = QVBoxLayout()
@@ -95,6 +200,15 @@ class ViewSettingsDialog(QDialog):
         gf.addRow(tr("하단:"), self.sp_gb)
         gf.addRow(tr("좌측:"), self.sp_gl)
         gf.addRow(tr("우측:"), self.sp_gr)
+        # 261205-72(§4.2.3.3): 여백 분석 — 값만 채우고 저장은 [확인] 때
+        self.btn_auto = QPushButton(tr("여백 분석해 최적 크롭"))
+        self.btn_auto.setToolTip(tr("파일의 쪽을 고루 골라 흰 여백을 재고, 모든 쪽 본문이 들어가는 크롭으로 채웁니다.\n"
+                                    "상하 2분할이면 중앙 겹침을 넣어 화면을 더 채우도록 맞춥니다. 저장은 [확인] 때."))
+        self.btn_auto.clicked.connect(self._auto_start)
+        gf.addRow(self.btn_auto)
+        self.lbl_auto = QLabel("")
+        self.lbl_auto.setWordWrap(True)
+        gf.addRow(self.lbl_auto)
         left.addWidget(grp_g)
 
         grp_oe = QGroupBox(tr("홀수/짝수 페이지 좌·우 크롭 달리하기"))
@@ -151,15 +265,26 @@ class ViewSettingsDialog(QDialog):
         right = QVBoxLayout()
         self.lbl_preview_title = QLabel(tr("미리보기"))
         right.addWidget(self.lbl_preview_title)
-        self.preview = QLabel()
-        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        # 261205-72(§4.2.3): 미리보기 = 쪽 크롭 창의 CropCanvas(쪽 전체·잘릴 곳 어둡게·네 변 끌기) — 칸 둘(펼침·홀짝 쌍)
+        from viewer.widgets.crop_dialog import CropCanvas
+        self.preview = QFrame()
         self.preview.setMinimumSize(320, 420)
         self.preview.setFrameShape(QFrame.Shape.StyledPanel)
-        self.preview.setStyleSheet("background:#111;")
-        # ★ 픽스맵이 레이아웃을 밀지 않게 한다 — QLabel 의 sizeHint 는 픽스맵 크기라
-        #   그대로 두면 '커진 그림 → 커진 라벨 → 더 큰 그림' 되먹임이 생긴다.
+        # ★ 그림이 레이아웃을 밀지 않게 한다(되먹임 방지 — 칸 크기는 창이 정한다)
         self.preview.setSizePolicy(QSizePolicy.Policy.Ignored,
                                    QSizePolicy.Policy.Ignored)
+        pv_lay = QHBoxLayout(self.preview)
+        pv_lay.setContentsMargins(2, 2, 2, 2)
+        pv_lay.setSpacing(PREVIEW_GAP_PX)
+        self.canvases = []
+        for i in range(2):
+            cv = CropCanvas(self.preview)
+            cv.setMinimumSize(140, 200)
+            cv.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+            cv.max_pct = CROP_MAX
+            cv.marginsDragged.connect(lambda m, i=i: self._on_canvas_drag(i, m))
+            pv_lay.addWidget(cv, 1)
+            self.canvases.append(cv)
         self.preview.installEventFilter(self)
         right.addWidget(self.preview, 1)
         # 쪽 이동(§4.2.3) — 이동 단위는 발표 화면과 같다(좌우 2쪽이면 펼침 단위, 숨김은 건너뜀)
@@ -214,6 +339,9 @@ class ViewSettingsDialog(QDialog):
         # 홀짝을 켜면 전역 좌·우는 쓰이지 않는다 — 값이 무시되는 것을 눈으로 알린다.
         for sp in (self.sp_gl, self.sp_gr):
             sp.setEnabled(not on)
+        self._autofit_left = max(self._autofit_left, 1)   # 261205-72: 칸 수가 바뀌면 폭을 다시 맞춘다
+        if hasattr(self, "nav"):
+            self._sync_nav()
         self._update_preview()
 
     # --- 개별 쪽 크롭(§4.2.3.1) ---
@@ -309,9 +437,20 @@ class ViewSettingsDialog(QDialog):
         except Exception:
             return [int(page0)]
 
+    def _shown_pages(self):
+        """261205-72(§4.2.3): 미리보기 칸에 보일 쪽 — 홀짝이 켜져 있으면 지금 쪽이 든 책 펼침 쌍
+        [짝수(왼쪽), 홀수(오른쪽)](1-based 짝 2k · 홀 2k+1, 1쪽은 왼쪽 빔), 아니면 발표창 펼침 그대로."""
+        if self.chk_oe.isChecked():
+            n = int(self._cur) + 1
+            ev = n if n % 2 == 0 else n - 1
+            left = ev - 1 if ev >= 1 else None
+            right = ev if (self._page_count is None or ev < self._page_count) else None
+            return [left, right]
+        return list(self._preview_pages or [self._page0])
+
     def _sync_nav(self):
         has = self._step_fn is not None
-        nums = [str(int(p) + 1) for p in self._preview_pages if p is not None]
+        nums = [str(int(p) + 1) for p in self._shown_pages() if p is not None]
         self.nav.set_text(tr('{join}쪽').format(join='·'.join(nums)) if nums else "",
                           has and self._step_fn(self._cur, -1) is not None,
                           has and self._step_fn(self._cur, +1) is not None)
@@ -357,59 +496,131 @@ class ViewSettingsDialog(QDialog):
         self._raw[key] = pm
         return pm
 
-    def _cropped(self, page0):
+    def _image(self, page0):
+        """미리보기 캔버스용 QImage(원본 캐시에서 한 번 바꿔 둔다)."""
         pm = self._raw_pixmap(page0)
         if pm is None or pm.isNull():
             return None
-        t, b, l, r = self.effective_crop(page0)
-        W, H = pm.width(), pm.height()
-        x = int(W * l / 100.0)
-        y = int(H * t / 100.0)
-        w = max(1, W - x - int(W * r / 100.0))
-        h = max(1, H - y - int(H * b / 100.0))
-        return pm.copy(min(x, W - 1), min(y, H - 1), w, h)
+        key = int(page0)
+        img = self._img.get(key)
+        if img is None or img.cacheKey() == 0:
+            img = pm.toImage()
+            while len(self._img) >= RAW_CACHE_MAX:
+                self._img.pop(next(iter(self._img)), None)
+            self._img[key] = img
+        return img
 
     def _update_preview(self, *_):
+        """261205-72(§4.2.3): 칸마다 쪽 전체 + 그 쪽 유효 크롭(잘릴 곳 어둡게·끌 수 있는 빨간 틀)."""
+        pages = self._shown_pages()
+        self._canvas_pages = []
+        sizes = []
+        for i, cv in enumerate(self.canvases):
+            pg = pages[i] if i < len(pages) else None
+            img = self._image(pg) if pg is not None else None
+            cv.setVisible(i < len(pages))
+            if img is None:
+                cv.set_image(None)
+                cv.set_margins(None, editable=False)
+                self._canvas_pages.append(None)
+                continue
+            cv.set_image(img)
+            cv.set_margins(list(self.effective_crop(pg)), editable=True)
+            self._canvas_pages.append(int(pg))
+            sizes.append((img.width(), img.height()))
+        if not sizes:
+            return
         area = self.preview.size()
         aw, ah = max(40, area.width() - 8), max(40, area.height() - 8)
-        pages = self._preview_pages or [self._page0]
-        pms = {}
-        for pg in pages:
-            if pg is not None:
-                pms[int(pg)] = self._cropped(pg)
-        real = [pm for pm in pms.values() if pm is not None and not pm.isNull()]
-        if not real:
-            self.preview.setText(tr("미리보기를 표시할 수 없습니다."))
+        n = max(1, len(pages))
+        w0, h0 = sizes[0]
+        tot_w = w0 * n + PREVIEW_GAP_PX * (n - 1)
+        self._autofit_width(tot_w / max(1, h0), aw, ah)
+
+    def _on_canvas_drag(self, i, m):
+        """261205-72(§4.2.3): 미리보기 칸에서 끈 값 → 그 쪽 유효 크롭을 정하는 칸(§4.2.1 우선순위)에 정수 %."""
+        pg = self._canvas_pages[i] if i < len(self._canvas_pages) else None
+        if pg is None:
             return
-        ref = real[0]
-        gap = PREVIEW_GAP_PX if len(pages) > 1 else 0
-        widths = []
-        heights = []
-        for pg in pages:
-            pm = pms.get(int(pg)) if pg is not None else None
-            pm = pm if (pm is not None and not pm.isNull()) else ref   # 빈 칸도 자리를 잡는다
-            widths.append(pm.width())
-            heights.append(pm.height())
-        tot_w = sum(widths) + gap * (len(pages) - 1)
-        tot_h = max(heights)
-        scale = min(aw / max(1, tot_w), ah / max(1, tot_h))
-        cw, ch = max(1, int(tot_w * scale)), max(1, int(tot_h * scale))
-        canvas = QPixmap(cw, ch)
-        canvas.fill(QColor("#111111"))
-        p = QPainter(canvas)
-        x = 0
-        for i, pg in enumerate(pages):
-            w = max(1, int(widths[i] * scale))
-            h = max(1, int(heights[i] * scale))
-            pm = pms.get(int(pg)) if pg is not None else None
-            if pm is not None and not pm.isNull():
-                p.drawPixmap(x, (ch - h) // 2,
-                             pm.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio,
-                                       Qt.TransformationMode.SmoothTransformation))
-            x += w + gap
-        p.end()
-        self.preview.setPixmap(canvas)
-        self._autofit_width(tot_w / max(1, tot_h), aw, ah)
+        t, b, l, r = (int(max(0, min(CROP_MAX, round(float(v))))) for v in (list(m) + [0, 0, 0, 0])[:4])
+        if self.chk_page.isChecked() and pg == int(self._cur):
+            targets = ((self.sp_pt, t), (self.sp_pb, b), (self.sp_pl, l), (self.sp_pr, r))
+        else:
+            if self.chk_oe.isChecked():
+                lr = (self.sp_ol, self.sp_or) if (pg + 1) % 2 else (self.sp_el, self.sp_er)
+            else:
+                lr = (self.sp_gl, self.sp_gr)
+            targets = ((self.sp_gt, t), (self.sp_gb, b), (lr[0], l), (lr[1], r))
+        changed = False
+        for sp, v in targets:
+            if sp.value() != v:
+                sp.blockSignals(True)
+                sp.setValue(v)
+                sp.blockSignals(False)
+                changed = True
+        if changed:
+            self._on_apply_page()
+            self._update_preview()
+
+    # --- 여백 분석 — 최적 크롭(§4.2.3.3) ---
+    def _auto_pages(self):
+        n = self._page_count
+        if not n:
+            return [int(p) for p in (self._preview_pages or [self._page0]) if p is not None]
+        k = min(n, AUTO_SAMPLE_PAGES)
+        return sorted({int(round(i * (n - 1) / max(1, k - 1))) for i in range(k)}) if k > 1 else [0]
+
+    def _auto_start(self):
+        if self._auto is not None or self._renderer is None:
+            return
+        self._auto = {"todo": self._auto_pages(), "boxes": [], "aspect": None}
+        self.btn_auto.setEnabled(False)
+        self.lbl_auto.setText(tr("여백을 재는 중…"))
+        from PyQt6.QtCore import QTimer
+        QTimer.singleShot(0, self._auto_tick)
+
+    def _auto_tick(self):
+        """한 틱에 한 쪽씩 잰다(창이 멈추지 않게 — 응답성 SOT §4)."""
+        st = self._auto
+        if st is None:
+            return
+        if st["todo"]:
+            pg = st["todo"].pop(0)
+            try:
+                pm = self._renderer(pg, AUTO_RENDER_DPI)
+                img = pm.toImage() if pm is not None and not pm.isNull() else None
+            except Exception:
+                img = None
+            if img is not None:
+                if st["aspect"] is None and img.height() > 0:
+                    st["aspect"] = img.width() / float(img.height())
+                st["boxes"].append((pg, content_margins(img)))
+            from PyQt6.QtCore import QTimer
+            QTimer.singleShot(0, self._auto_tick)
+            return
+        self._auto = None
+        self.btn_auto.setEnabled(True)
+        res = best_crop(st["boxes"], self.chk_oe.isChecked(), self._fit, st["aspect"])
+        if res is None:
+            self.lbl_auto.setText(tr("본문을 찾지 못했습니다(빈 쪽)."))
+            return
+        vals = [(self.sp_gt, res["t"]), (self.sp_gb, res["b"])]
+        if self.chk_oe.isChecked():
+            vals += [(self.sp_ol, res["odd"][0]), (self.sp_or, res["odd"][1]),
+                     (self.sp_el, res["even"][0]), (self.sp_er, res["even"][1])]
+        else:
+            vals += [(self.sp_gl, res["l"]), (self.sp_gr, res["r"])]
+        for sp, v in vals:
+            sp.blockSignals(True)
+            sp.setValue(int(v))
+            sp.blockSignals(False)
+        msg = tr("분석 {n}쪽").format(n=res["n"])
+        if res.get("fill") is not None:
+            msg += " · " + tr("화면 채움 {p}%").format(p=int(round(res["fill"] * 100)))
+            if self._fit and self._fit.get("split") and (st["aspect"] or 1) < 1:
+                msg += " · " + tr("중앙 겹침 {p}%").format(p=int(round(float(self._fit.get("overlap") or 0) * 100)))
+        self.lbl_auto.setText(msg)
+        self._update_preview()
 
     def _autofit_width(self, content_aspect, aw, ah):
         """260905(§4.2.3): 좌우 2쪽처럼 가로로 긴 내용이면 **다이얼로그를 넓혀** 위아래 여백을 줄인다.

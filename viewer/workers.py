@@ -341,8 +341,8 @@ class ThumbRenderer(QObject):
     스레드는 **자기** `PdfDocument` 를 연다(저장된 암호까지) — 메인의 문서를 넘기지 않는다. `request` 는 기다리는 줄을
     **바꾼다**(지나간 칸은 그리지 않는다). `set_document` 는 세대를 올린다 — 늦게 온 앞 문서의 그림은 받는 쪽이 `gen()` 과 견줘 버린다.
     일이 없으면 `IDLE_EXIT_S` 뒤 문서를 닫고 스레드가 끝난다(다음 `request` 가 새로 띄운다).
-    받는 쪽은 `ready(gen, page, dpi, QImage, 쪽 색)` — QImage 는 스레드에서 만들어도 되고, QPixmap 은 메인에서 만든다.
-    쪽 색은 그리기 **전에** 정해 그 값으로 그린다 — 받는 쪽이 지금 쪽 색과 견줘 바꾸는 사이 그린 옛 색 그림을 버린다(디자인 SOT §2.26, 261205-42)."""
+    받는 쪽은 `ready(gen, page, dpi, QImage, 바탕색)` — QImage 는 스레드에서 만들어도 되고, QPixmap 은 메인에서 만든다.
+    바탕색은 그리기 **전에** 정해 그 값으로 그린다 — 받는 쪽이 지금 바탕색과 견줘 바꾸는 사이 그린 옛 색 그림을 버린다(디자인 SOT §2.26, 261205-42)."""
     ready = pyqtSignal(int, int, int, object, str)
     IDLE_EXIT_S = 5.0
     YIELD_S = _pacing.MIN_SLEEP_S   # 쪽마다 `pacing.pace` — 점유율 `BG_DUTY`(§4 ⑦)

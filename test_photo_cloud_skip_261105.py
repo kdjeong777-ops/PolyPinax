@@ -84,7 +84,8 @@ try:
     # C — 정적: 사진 모듈의 워커 분류. 폴더·여러 장을 스스로 여는 워커는 cloud_only 를 거친다(§4.37)
     BULK = {"PhotoIndexWorker", "PhotoKindWorker", "PhotoDateWorker", "PhotoMapWorker", "PhotoMetaRetagWorker",
             "PhotoPeopleWorker",                       # 261122-15: 인물(얼굴) — people_todo·stat 로 건너뜀
-            "PhotoThumbWorker"}                        # 261201-10: 보이는 칸도 고른 것이 아니다 — 셸 썸네일 캐시만(§4.37)
+            "PhotoThumbWorker",                        # 261201-10: 보이는 칸도 고른 것이 아니다 — 셸 썸네일 캐시만(§4.37)
+            "PhotoAutoTagPathsWorker"}                 # 261205-97: [태그 자동 부여] — 고른 것이라도 목록 전체일 수 있다 → cloud_only 로 건너뜀(261205-5)
     CHOSEN = {                                         # 사용자가 고른·보는 사진 한 장(또는 고른 것)만 — 내려받는 것이 맞다
         "PhotoOrientSaveWorker", "PhotoCopyWorker", "PhotoShareWorker", "PhotoFlattenWorker", "PhotoInfoWorker",
         "PhotoOcrWorker", "PhotoPreloadWorker", "PhotoZipWorker",

@@ -905,6 +905,9 @@ dw.close()
 texts = [MD._why_text("drive"), MD._why_text("drive_off"), bt] + [t for t in tips if t]
 chk(all("30MB" in t and "25MB" not in t and "{" not in t for t in texts) and len(texts) == 4,
     "J 한도 문구(드라이브 권한·Drive API·경고 창·첨부 툴팁)는 ATTACH_MAX 에서(수정 전 25MB 고정, 점검 261205-47 L8)", str(texts))
+chk(all("원본 합 약 21MB" in MD._why_text(w) for w in ("drive", "drive_off")),
+    "J '드라이브 권한 없음'·'Drive API 꺼짐' 은 원본 기준 숫자도 — 원본 약 18MB 부터 드라이브로 가는데 25MB 만 보였다(점검 261205-61 M9)",
+    str([MD._why_text(w)[:60] for w in ("drive", "drive_off")]))
 chk("25" not in bt.split("나눠")[-1][:30] and "21" in bt.split("나눠")[-1][:30],
     "J 경고 창 '나눠 보내기' 안내는 원본 크기(인코딩 전 약 3/4)로", bt.split("나눠")[-1][:40])
 MS.ATTACH_MAX = 25_000_000

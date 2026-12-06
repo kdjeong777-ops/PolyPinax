@@ -10929,13 +10929,13 @@ msgstr "Could not connect to Google — check your internet connection."
 
 #: viewer/widgets/bizcard_mail_dialog.py
 #, python-brace-format
-msgid "드라이브 권한이 없어 {mb}MB 를 넘는 파일을 보낼 수 없습니다 — 명함 환경설정에서 드라이브를 켜고 다시 연결하세요."
-msgstr "Without Drive permission, files over {mb}MB cannot be sent — turn on Drive in Business Card Preferences and reconnect."
+msgid "드라이브 권한이 없어 메일 한도({mb}MB, 원본 합 약 {raw}MB)를 넘는 파일을 보낼 수 없습니다 — 명함 환경설정에서 드라이브를 켜고 다시 연결하세요."
+msgstr "Without Drive permission, files over the email limit ({mb}MB, about {raw}MB of original files in total) cannot be sent — turn on Drive in Business Card Preferences and reconnect."
 
 #: viewer/widgets/bizcard_mail_dialog.py
 #, python-brace-format
-msgid "구글 콘솔에서 Google Drive API 가 켜져 있지 않아 {mb}MB 를 넘는 파일을 올리지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."
-msgstr "Google Drive API is not enabled in the Google console, so files over {mb}MB could not be uploaded — enable 'Google Drive API' in the Google Cloud console (console.cloud.google.com/apis/library/drive.googleapis.com), then try again in a few minutes."
+msgid "구글 콘솔에서 Google Drive API 가 켜져 있지 않아 메일 한도({mb}MB, 원본 합 약 {raw}MB)를 넘는 파일을 올리지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."
+msgstr "Google Drive API is not enabled in the Google console, so files over the email limit ({mb}MB, about {raw}MB of original files in total) could not be uploaded — enable 'Google Drive API' in the Google Cloud console (console.cloud.google.com/apis/library/drive.googleapis.com), then try again in a few minutes."
 
 #: viewer/widgets/bizcard_mail_dialog.py
 msgid "구글 콘솔에서 Gmail API 가 켜져 있지 않습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/gmail.googleapis.com)에서 'Gmail API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."

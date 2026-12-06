@@ -10675,12 +10675,12 @@ msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
 #, python-brace-format
-msgid "드라이브 권한이 없어 {mb}MB 를 넘는 파일을 보낼 수 없습니다 — 명함 환경설정에서 드라이브를 켜고 다시 연결하세요."
+msgid "드라이브 권한이 없어 메일 한도({mb}MB, 원본 합 약 {raw}MB)를 넘는 파일을 보낼 수 없습니다 — 명함 환경설정에서 드라이브를 켜고 다시 연결하세요."
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
 #, python-brace-format
-msgid "구글 콘솔에서 Google Drive API 가 켜져 있지 않아 {mb}MB 를 넘는 파일을 올리지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."
+msgid "구글 콘솔에서 Google Drive API 가 켜져 있지 않아 메일 한도({mb}MB, 원본 합 약 {raw}MB)를 넘는 파일을 올리지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py

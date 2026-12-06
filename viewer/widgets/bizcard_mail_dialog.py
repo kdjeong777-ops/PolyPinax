@@ -26,8 +26,8 @@ WHY_TEXT = {
                     "명함 환경설정 '구글 주소록' 에서 'Gmail 로 파일 보내기' 를 켠 뒤 [구글 계정 연결] 을 다시 누르세요([권한 받기] 도 같은 일)."),
     "rate": tr_noop("구글 한도를 넘었습니다 — 잠시 뒤 다시 보내세요."),
     "net": tr_noop("구글에 연결하지 못했습니다 — 인터넷 연결을 확인하세요."),
-    "drive": tr_noop("드라이브 권한이 없어 {mb}MB 를 넘는 파일을 보낼 수 없습니다 — 명함 환경설정에서 드라이브를 켜고 다시 연결하세요."),
-    "drive_off": tr_noop("구글 콘솔에서 Google Drive API 가 켜져 있지 않아 {mb}MB 를 넘는 파일을 올리지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."),
+    "drive": tr_noop("드라이브 권한이 없어 메일 한도({mb}MB, 원본 합 약 {raw}MB)를 넘는 파일을 보낼 수 없습니다 — 명함 환경설정에서 드라이브를 켜고 다시 연결하세요."),
+    "drive_off": tr_noop("구글 콘솔에서 Google Drive API 가 켜져 있지 않아 메일 한도({mb}MB, 원본 합 약 {raw}MB)를 넘는 파일을 올리지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."),
     "api_off": tr_noop("구글 콘솔에서 Gmail API 가 켜져 있지 않습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/gmail.googleapis.com)에서 'Gmail API' 를 [사용] 한 뒤 몇 분 뒤 다시 보내세요."),
     "unknown": tr_noop("보냈는지 확인하지 못했습니다 — Gmail 보낸편지함을 확인한 뒤 필요하면 다시 보내세요."),
     "other": tr_noop("구글이 받지 않았습니다({detail})."),
@@ -40,7 +40,8 @@ def _why_text(why: str, detail: str = "") -> str:
         return tr(WHY_TEXT["other"]).format(detail=detail or why)
     t = tr(WHY_TEXT[why])
     if why in ("drive", "drive_off"):                 # 한도 숫자는 ATTACH_MAX 에서(점검 261205-47 L8, 261205-59)
-        t = t.format(mb=MS.limit_mb()[0])
+        mb, raw = MS.limit_mb()                       # 원본 기준도 — 원본 약 18MB 부터 드라이브로 간다(점검 261205-61 M9, 261205-65)
+        t = t.format(mb=mb, raw=raw)
     return t + ("  [%s]" % detail if detail and why in ("perm", "api_off", "unknown", "drive", "drive_off") else "")
 
 

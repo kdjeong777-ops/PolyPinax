@@ -8,6 +8,8 @@ E. (261205-43) 열기 임시 PDF 는 `%TEMP%\PolyPinax_help` 한 곳 — 리더�
    (수정 전 코드는 잡힌 같은 파일에 다시 써서 '만들지 못했습니다' — E 가 실패한다)
 F. (261205-93, 응답성 SOT §4 ⑥) 단추를 누르면 바로 돌아오고 PDF 는 배경 스레드에서(`help_pdf.HtmlPdfWorker`) — 만드는 동안 두 단추 꺼짐, 끝나면 켜짐
    (수정 전 코드는 메인에서 다 만든 뒤 돌아와 F 가 실패한다 — 처음 한 번 글꼴 읽기로 2~3.8초 섰다)
+G. (261207-5, 점검 261205-99 F1) 만드는 중에 창을 닫아 지워도(run_modal 의 deleteLater·gc) 늦은 결과가 지운 단추를 건드리지 않고 새 창도 열지 않는다
+   (수정 전 코드는 클로저가 지운 단추를 건드려 RuntimeError, 끝만 메서드로 바꾸면 창의 _keep 과 함께 도는 QThread 가 지워져 죽는다)
 글꼴: 오프스크린 Qt 는 글꼴이 없어 글자가 네모가 된다 — `QT_QPA_FONTDIR` 로 Windows 글꼴을 준다(test_i18n_settings_layout 과 같음).
 수정 전 코드(261204-27 전 help_dialog)에는 `usage_pdf`·단추가 없어 A~D 가 실패한다.
 """
@@ -143,6 +145,48 @@ try:
     left = sorted(os.listdir(os.path.dirname(want)))
     chk(left == [hd.pdf_name("ko")], "E 놓인 지난 임시 PDF 는 다음 열기 때 정리 — 하나만 남음", str(left))
     dlg.close()
+
+    # ── G (261207-5, 점검 261205-99 F1) — 만드는 중에 창을 닫아 지우면(run_modal 의 deleteLater 와 같은 길) 늦은 결과가 지운 창을 건드리지 않는다 ──
+    import gc, threading
+    from PyQt6.QtCore import QCoreApplication, QEvent
+    built = threading.Event()
+    real_worker = hd.HtmlPdfWorker
+
+    class _Spy(real_worker):                               # 참조를 잡지 않고 '다 만들었다' 만 알린다
+        def run(self):
+            try:
+                super().run()
+            finally:
+                built.set()
+    errs, seen3 = [], []
+    real_hook = sys.excepthook
+    sys.excepthook = lambda t, v, tb: errs.append("%s: %s" % (t.__name__, v))
+    hd.HtmlPdfWorker = _Spy
+    new_window.launch = lambda args: (seen3.append(list(args)), True)[1]
+    try:
+        dlg3 = hd.HelpDialog()
+        dlg3.show()
+        dlg3._open_pdf()
+        dlg3.close()
+        dlg3.deleteLater()                                 # run_modal 이 하는 것
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+        del dlg3
+        gc.collect()
+        t0 = time.monotonic()
+        while not built.is_set() and time.monotonic() - t0 < 60:
+            app.processEvents()
+            time.sleep(0.02)
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 1.5:                 # 늦은 done 이 메인에 닿을 시간
+            app.processEvents()
+            time.sleep(0.02)
+    finally:
+        hd.HtmlPdfWorker = real_worker
+        new_window.launch = real_launch
+        sys.excepthook = real_hook
+    chk(built.is_set(), "G 준비 — 창을 지운 뒤에도 PDF 를 끝까지 만들었다")
+    chk(not errs, "G 만드는 중에 창을 지워도 늦은 결과가 지운 창(단추)을 건드리지 않는다", str(errs))
+    chk(not seen3, "G 지운 창의 늦은 결과로 새 창을 열지 않는다", str(seen3))
 except Exception:
     import traceback
     traceback.print_exc()

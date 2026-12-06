@@ -52,6 +52,16 @@ def html_pdf(html: str, path: str, title: str = "") -> int:
     return n
 
 
+_KEEP: list = []      # 도는 스레드·일꾼 — 창이 아니라 여기서 잡는다(261207-5: 창의 `_keep` 에 두면 창이 지워져 파이썬 객체가 거둬질 때 도는 QThread 도 함께 지워져 프로그램이 죽었다)
+
+
+def start(worker: "HtmlPdfWorker"):
+    """일꾼을 배경 스레드로 띄운다(`workers.run_in_thread`) — 참조는 이 모듈이 끝날 때까지 잡고 끝나면 놓는다.
+    창은 끝을 자기 메서드로 받는다 — 창이 먼저 지워지면 Qt 가 그 연결을 끊는다."""
+    from viewer.workers import run_in_thread
+    return run_in_thread(worker, _KEEP)
+
+
 class HtmlPdfWorker(QObject):
     """`html_pdf` 를 배경 스레드에서 — `workers.run_in_thread` 로 띄운다. done(경로, 오류 글 — 성공이면 "")."""
     done = pyqtSignal(str, str)

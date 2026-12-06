@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QTextBrowser, QDialogButtonBox, QPushButton, QFileDialog, QMessageBox,
 )
 from viewer.i18n import tr
-from viewer.help_pdf import html_pdf, HtmlPdfWorker     # 261205-93: 위젯 밖·배경 스레드 — 이 이름은 명함 구글 도움말 창도 씀
+from viewer.help_pdf import html_pdf, HtmlPdfWorker     # 261205-93: 위젯 밖·배경 스레드(html_pdf 는 usage_pdf 가 씀)
 
 
 def usage_html() -> str:
@@ -112,30 +112,34 @@ class HelpDialog(QDialog):
 
     def _make(self, path: str, then) -> bool:
         """PDF 를 배경 스레드에서 만들고, 다 되면 메인에서 `then(path)` (261205-93 — 처음 한 번 글꼴 읽기로 2~3.8초 서던 것).
-        만드는 동안 두 단추를 끈다(겹쳐 누르지 않게). 이미 만드는 중이면 False."""
+        만드는 동안 두 단추를 끈다(겹쳐 누르지 않게). 이미 만드는 중이면 False.
+        끝은 창의 메서드(`_pdf_done`)로 받는다 — 그 사이 창을 닫아 지우면(`run_modal` 의 deleteLater) Qt 가 연결을 끊어
+        늦은 결과가 지운 단추를 건드리지 않는다(261207-5, 점검 261205-99 F1 — 종전 클로저는 RuntimeError, 명함 도움말 창 261205-98 과 같은 꼴).
+        스레드·일꾼 참조는 `help_pdf.start` 가 모듈에서 잡는다 — 창에 두면 창과 함께 거둬져 도는 QThread 가 지워져 죽는다."""
         if getattr(self, "_busy", False):
             return False
-        from viewer.workers import run_in_thread
+        from viewer import help_pdf
         self._busy = True
+        self._then = then
         for b in (self.btn_pdf_open, self.btn_pdf_save):
             b.setEnabled(False)
         self.setCursor(Qt.CursorShape.BusyCursor)
         w = HtmlPdfWorker(_usage()[1], path, tr("PolyPinax — 사용법"))   # 글 읽기·tr 은 메인에서
-
-        def _done(p, err):
-            self._busy = False
-            for b in (self.btn_pdf_open, self.btn_pdf_save):
-                b.setEnabled(True)
-            self.unsetCursor()
-            if err:
-                QMessageBox.warning(self, tr("사용법 PDF"), tr("PDF 를 만들지 못했습니다.\n{e}").format(e=err))
-                return
-            then(p)
-        w.done.connect(_done)
-        if not hasattr(self, "_keep"):
-            self._keep = []
-        run_in_thread(w, self._keep)
+        w.done.connect(self._pdf_done)
+        help_pdf.start(w)          # 스레드 참조는 창 밖에서 — 창이 먼저 지워져도 도는 QThread 를 지우지 않게(261207-5)
         return True
+
+    def _pdf_done(self, p: str, err: str):
+        then, self._then = getattr(self, "_then", None), None
+        self._busy = False
+        for b in (self.btn_pdf_open, self.btn_pdf_save):
+            b.setEnabled(True)
+        self.unsetCursor()
+        if err:
+            QMessageBox.warning(self, tr("사용법 PDF"), tr("PDF 를 만들지 못했습니다.\n{e}").format(e=err))
+            return
+        if then:
+            then(p)
 
     def _open_pdf(self):
         """임시 폴더에 만들어 새 PolyPinax 창으로 연다 — 지금 창의 폴더·편집은 그대로(new_window 한 길)."""

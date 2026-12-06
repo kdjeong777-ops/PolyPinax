@@ -424,6 +424,8 @@ def drive_save(fpath, doc: DriveDoc, pw: str, pw_at: float, rk: str) -> None:
             raise DriveLocked("nokey")
         doc.dk = secrets.token_bytes(32)
     old_rk = norm_recovery(doc.data.get("_rk") or "")   # 머리의 ② 는 늘 내용의 `_rk` 로 감싼 것
+    if old and not old_rk and doc.opened_by != "rk":
+        rk = ""                                      # `_rk` 없는 옛 파일 — 기억 키는 이 파일로 시험하지 않았다: ②·`_rk` 를 바꾸지 않는다(§5.2 '다른 컴퓨터', 점검 261205-81 J4 ④)
     if rk:
         doc.data["_rk"] = norm_recovery(rk)
     head = {"v": 1, "kdf": "scrypt"}               # n 은 감싼 열쇠마다(n_pw·n_rk, §5.2 '머리의 n' — 261205-63)
@@ -551,6 +553,19 @@ def _keyring_set_locked(pw: str, rk: str, pw_at: float) -> bool:
     return True
 
 
+def keyring_set_password(pw: str, rk=None):
+    """정하기 창의 [확인] — 기억한 복구 키 다시 읽기·없으면 새 키·쓰기를 한 잠금 안에서(점검 261205-81 J4 ⑤).
+    `rk` = 확인한 복구 키, "" = 새로 만들기, None = 지금 기억한 것(없으면 새로). 반환 (기억함, 복구 키, 새로 만듦)."""
+    with _KEYS_LOCK:
+        if rk is None:
+            rk = keyring_get()[1]
+        new = not rk
+        if new:
+            rk = new_recovery_key()
+        stored = _keyring_set_locked(pw, rk, now())
+    return stored, rk, new
+
+
 def keyring_learn_rk(rk: str) -> None:
     """배경 줄이 이력 파일에서 복구 키를 배운다 — 잠금 안에서 지금 기억을 다시 읽어 복구 키만 채운다
     (그 사이 메인이 정한 새 암호를 옛 값으로 덮지 않게, 점검 261205-66 L11)."""
@@ -620,7 +635,9 @@ def verify_recovery(rk: str):
 
 
 def drive_unlock(fpath, pw: str = "", rk: str = "") -> DriveDoc:
-    """묻는 창의 [풀기] — 맞으면 이 컴퓨터에 기억(복구 키는 내용 안 `_rk` 에서 배운다). 틀리거나 파일이 없으면 DriveLocked."""
+    """묻는 창의 [풀기] — 실제로 파일을 푼 비밀만 이 컴퓨터에 기억한다(§5.2 '다른 컴퓨터'): 암호로 풀렸으면 그 암호와 내용 안 `_rk`
+    (없으면 기억 값 그대로 — 새로 배우지 않음), 복구 키로 풀렸으면 그 복구 키(암호는 이 컴퓨터 것 그대로). 틀리거나 파일이 없으면 DriveLocked.
+    반환한 `doc.opened_by` 로 창이 '복구 키로 풀었다' 를 알린다."""
     if not Path(fpath).exists():
         raise DriveLocked("nofile")                  # 없는 파일을 '풀어' 확인 없이 기억하지 않는다(§5.1 '복구 키만 기억한 때', 점검 261205-66 H1)
     try:

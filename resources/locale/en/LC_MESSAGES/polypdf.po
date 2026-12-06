@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-06 18:54+0900\n"
+"POT-Creation-Date: 2026-12-06 20:48+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -13629,6 +13629,10 @@ msgstr "Enter the history password or the recovery key."
 #: viewer/widgets/history_pw_dialog.py
 msgid "맞지 않습니다."
 msgstr "Incorrect."
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "이력 암호가 맞지 않아 복구 키로 풀었습니다."
+msgstr "The history password was wrong, so the history was unlocked with the recovery key."
 
 #: viewer/widgets/history_pw_dialog.py
 msgid "복구 키가 맞지 않습니다."

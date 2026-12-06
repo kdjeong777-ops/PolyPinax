@@ -143,11 +143,8 @@ class PasswordDialog(_SecretDialogMixin, QDialog):
                     return
                 rk = ""
         else:
-            rk = rh.keyring_get()[1]                 # 닫을 때 다시 읽는다 — 창이 열린 사이 배경이 배운 복구 키(점검 261205-75 L9·J4 ③)
-        new_rk = not rk
-        if new_rk:
-            rk = rh.new_recovery_key()
-        stored = rh.keyring_set(pw, rk, rh.now())
+            rk = None                                # 닫을 때 다시 읽는다 — 창이 열린 사이 배경이 배운 복구 키(점검 261205-75 L9)
+        stored, rk, new_rk = rh.keyring_set_password(pw, rk)   # 다시 읽기·새 키·쓰기를 한 잠금 안(점검 261205-81 J4 ⑤)
         if new_rk:
             d = RecoveryKeyDialog(rk, self)
             d.exec()
@@ -251,6 +248,8 @@ class UnlockDialog(_SecretDialogMixin, QDialog):
             self.note.setText(str(err))
             return
         self.result_kind = "unlocked"
+        if pw and getattr(_r, "opened_by", "") == "rk":   # 암호는 틀렸고 복구 키로 풀렸다 — 말없이 닫지 않는다(점검 261205-81 J2)
+            QMessageBox.information(self, tr("이력 암호"), tr("이력 암호가 맞지 않아 복구 키로 풀었습니다."))
         self.accept()
 
     def _reset(self):

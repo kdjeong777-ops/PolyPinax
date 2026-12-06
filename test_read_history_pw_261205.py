@@ -20,6 +20,9 @@ L. 풀리지 않은 비밀은 열쇠 캐시에서 버림(L9) · 외장 .phx 임�
 — 점검 261205-75 고침 (261205-78) —
 M. [풀기]는 실제로 푼 비밀만 기억 — 틀린 암호+맞는 복구 키·맞는 암호+틀린 복구 키 뒤 다음 쓰기에도 파일이 원래 암호·복구 키로 풀림(H1·H2),
    암호 창은 닫을 때 기억한 복구 키를 다시 읽음(J4 ③)
+— 점검 261205-81 고침 (261205-83) —
+N. 틀린 암호 + 맞는 복구 키로 풀면 '복구 키로 풀었습니다' 알림(J2) · `_rk` 없는 옛 파일은 시험 안 한 기억 키로 ②·`_rk` 를 바꾸지 않음(J4 ④)
+   · 정하기 창은 다시 읽기·새 키·쓰기를 잠금 안 도우미 하나로(J4 ⑤)
 """
 import os, sys, tempfile, threading, time, json, base64, secrets
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -432,6 +435,52 @@ try:
     ok_button(d).click(); pump()
     chk(rh.keyring_get()[1] == rk1 and not _rk_shown, "M 암호 창은 닫을 때 기억한 복구 키를 다시 읽는다(새 복구 키를 만들지 않음, J4 ③)",
         (rh.keyring_get()[1] == rk1, len(_rk_shown)))
+    d.deleteLater(); flush_deletes()
+    rh.keyring_clear()
+
+    # ── N. 점검 261205-81 J2·J4 ④⑤ ─────────────────────────────────────
+    _info = []
+    _orig_info = QMessageBox.information
+    QMessageBox.information = staticmethod(lambda *a, **k: _info.append(a[2] if len(a) > 2 else "") or QMessageBox.StandardButton.Ok)
+    u = hpd.UnlockDialog(str(fm))
+    u.show(); pump()
+    u.ed_pw.setText("wrong-password"); u.ed_rk.setText(rk1)
+    next(b for b in u.findChildren(QPushButton) if b.text() == "풀기").click(); pump()
+    chk(u.result_kind == "unlocked" and any("복구 키로 풀었습니다" in t for t in _info),
+        "N 틀린 암호 + 맞는 복구 키로 풀면 '복구 키로 풀었습니다' 를 알린다(J2)", _info)
+    u.deleteLater(); flush_deletes()
+    QMessageBox.information = _orig_info
+    rh.keyring_clear()
+    # `_rk` 없는 옛 파일(2^14 머리) — 이 컴퓨터는 그 파일 암호와 다른 복구 키를 기억
+    o2 = rh.drive_file(str(ext), "옛사람2")
+    rk_file = rh.new_recovery_key()
+    dk2 = secrets.token_bytes(32)
+    t1, t2 = secrets.token_bytes(16), secrets.token_bytes(16)
+    oh2 = {"v": 1, "kdf": "scrypt", "n": 2 ** 14,
+           "salt_pw": base64.b64encode(t1).decode(), "wrap_pw": rh._wrap(kdf14("old-pass", t1), dk2), "pw_at": 50.0,
+           "salt_rk": base64.b64encode(t2).decode(), "wrap_rk": rh._wrap(kdf14(rk_file, t2), dk2)}
+    o2.write_bytes(rh._MAGIC + json.dumps(oh2).encode() + b"\n" + rh._wrap(dk2, json.dumps({"files": {}, "sessions": []}).encode("utf-8")).encode())
+    rk_other = rh.new_recovery_key()
+    rh.keyring_set("old-pass", rk_other, 50.0)
+    rh.save_job(str(pe), None, {"page": 1, "at": rh.now(), "user": "옛사람2"}, True, db_path=tmp / "c.db")
+    try:
+        d2 = rh.drive_load(o2, "", rk_file)
+        chk(not d2.data.get("_rk"), "N `_rk` 없는 옛 파일은 시험 안 한 기억 키를 `_rk` 로 적지 않는다(J4 ④)", d2.data.get("_rk", "")[:4])
+        chk(True, "N `_rk` 없는 옛 파일 — 쓴 뒤에도 원래 복구 키로 풀린다(J4 ④)")
+    except rh.DriveLocked:
+        chk(False, "N `_rk` 없는 옛 파일 — 쓴 뒤에도 원래 복구 키로 풀린다(J4 ④)")
+    rh.keyring_clear()
+    calls_h = []
+    helper = getattr(rh, "keyring_set_password", None)
+    if helper is not None:
+        rh.keyring_set_password = lambda *a, **k: (calls_h.append(a), helper(*a, **k))[1]
+    d = hpd.PasswordDialog()
+    d.show(); pump()
+    d.ed_pw.setText("password-7"); d.ed_pw2.setText("password-7")
+    ok_button(d).click(); pump()
+    chk(len(calls_h) == 1 and rh.keyring_get()[0] == "password-7", "N 정하기 창은 잠금 안 도우미 하나로 기억한다(J4 ⑤)", len(calls_h))
+    if helper is not None:
+        rh.keyring_set_password = helper
     d.deleteLater(); flush_deletes()
     rh.keyring_clear()
 finally:

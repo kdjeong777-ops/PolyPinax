@@ -168,8 +168,12 @@ try:
         mw._nw_open(o, [p for p in rest if p.lower().endswith(".pdf")], [])
         pump(lambda: Path(mv.current_file() or "") == Path(pa), 10); fx.wait_main_open(mw); pump()
         chk(mv.current_page() == 6, "B Shift+열기 새 창(%s, --page 없음)도 지난 쪽(261205-77)" % label, mv.current_page())
+    mw.open_pdf(Path(pb), page=1); fx.wait_main_open(mw); pump()
     o, _r = new_window.parse(new_window.build_args(file=pa, page=0))
-    chk(o["page"] == 0 and "--page" in new_window.build_args(file=pa, page=0), "B '이 문서를 새 창으로' 는 0 쪽도 넘긴다", o["page"])
+    mw._nw_open(o, [p for p in _r if p.lower().endswith(".pdf")], [])
+    pump(lambda: Path(mv.current_file() or "") == Path(pa), 10); fx.wait_main_open(mw); pump()
+    chk(o["page"] == 0 and mv.current_page() == 0, "B [새 창](0 쪽)은 실제로 연 창도 0 쪽 — 본 위치(7쪽)가 아님(261205-83)",
+        (o["page"], mv.current_page()))
     mw.open_folder(folder); pump(lambda: file_row(pa) is not None, 10)
 
     # ── C. 세션 행 ────────────────────────────────────────────────

@@ -487,6 +487,14 @@ if HAVE_SOT:
     listed = set(re.findall(r"`((?:viewer|widgets|study)/[A-Za-z0-9_]+\.py)`", sec6))
     gone = sorted(listed - set(want))
     chk(not gone, "§6 에 없어진 모듈이 남아 있지 않다", str(gone[:6]))
+    # 261207-4(점검 261205-99 D8): 묶음 폴더(bizcard·convert)는 §6 에 폴더 한 행 `viewer/<폴더>/` 로 적는다 — 그 행 안에
+    #   파일마다 `이름` 또는 `이름.py`(뒤에 `.함수` 도 됨)가 있어야 한다. 종전에는 이 두 폴더를 보지 않아 새 파일이 빠져도 못 잡았다.
+    for sub in ("bizcard", "convert"):
+        row = next((ln for ln in sec6.splitlines() if ln.startswith("| `viewer/%s/`" % sub)), "")
+        chk(bool(row), "§6 에 `viewer/%s/` 행이 있다" % sub)
+        miss = sorted(p.name for p in (ROOT / "viewer" / sub).glob("*.py") if p.name != "__init__.py"
+                      and not re.search(r"`%s(?:\.py)?[`.]" % re.escape(p.stem), row))
+        chk(not miss, "§6 `viewer/%s/` 행에 모든 파일이 있다(새 파일은 이름 하나 추가)" % sub, str(miss[:6]))
 
 print(NL + "=== CLAUDE.md — 문서·저장소 규약 ===")
 ver = read(ROOT / "viewer" / "__init__.py")

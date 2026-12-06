@@ -9,6 +9,9 @@ E3. 넘긴 흐름의 남은 휠은 새 쪽을 스크롤하지 않는다(맨 위 
 E4. 다시 굴리면 스크롤된다 · 맨 위에서 쉰 뒤 위로 → 앞 쪽, 글 칸 맨 끝·패널 현재 줄은 끝 줄
 E5. 파일 첫 쪽 맨 위에서 쉰 뒤 위로는 머문다
 수정 전 코드: 끝에 닿은 다음 칸에 넘기고(FitPageWheel) 남은 휠이 새 쪽을 스크롤해 실패.
+261205-74: 번역기는 가짜(검사 작성 SOT §14.7.2 함정 표 '개발 폴더 실제 모델') — 개발 폴더에 실제 번역 모델(public/mt)이
+있으면 번역 글이 늦게 들어와 결과가 갈렸다. 가짜는 줄마다 조금 늦게 더 긴 글을 주어, 앞 쪽으로 넘긴 뒤 번역이 채워져
+길어져도 글 칸이 끝에 붙어 있는지(E4) 늘 본다 — 같은 쪽을 다시 채울 때 자리 잡기를 놓던 결함(수정 전 코드로 E4 실패).
 """
 import os, sys, tempfile, shutil, time
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -64,6 +67,26 @@ def wheel(view, dy, gap_ms=30):
 root = Path(tempfile.mkdtemp(prefix="presedgewheel261205_"))
 try:
     from viewer.widgets.presentation import PresentationWindow
+    # 261205-74: 번역기를 가짜로 — 모델 유무와 상관없이 같은 결과(줄마다 조금 늦게, 원문보다 긴 고정 글)
+    from viewer.study import offline_mt
+
+    class FakeMt:
+        remember = False
+        memory = None
+
+        def loaded(self):
+            return {"en-ko", "ko-en"}
+
+        def unload(self):
+            pass
+
+        def translate_text(self, text, pair, terms=None):
+            time.sleep(0.02)
+            return "번역 " + text + " 번역 글로 조금 더 길다"
+
+    offline_mt.Engine = FakeMt
+    offline_mt.engine_importable = lambda: True
+    offline_mt.model_ready = lambda pair=None, d=None: True
     from viewer.widgets.main_view import _PdfGraphicsView as _V
     IDLE = int(_V.EDGE_IDLE_MS) + 150
 
@@ -97,9 +120,17 @@ try:
         chk(sp.isVisible() and sp.kind() == kind and sb.maximum() > 0, "[%s] 준비 — 글 칸에 스크롤이 있음" % kind,
             str((sp.isVisible(), sp.kind(), sb.maximum())))
 
+        if kind == "translate":               # 261205-74: 첫 쪽 번역이 다 채워진 뒤 시작(굴리는 동안 길어지지 않게)
+            from viewer.widgets.translate_pane import PENDING
+            t_end = time.time() + 6.0
+            while time.time() < t_end and any(o == PENDING for o in sp.tr_pane._out):
+                spin(0.1)
+            spin(0.3)
+            sb = view.verticalScrollBar()
+
         # E1 — 한 흐름으로 끝까지 굴리고 더 굴려도 머묾
         clock["t"] += IDLE
-        for _ in range(80):
+        for _ in range(300):
             wheel(view, -120)
             if sb.value() >= sb.maximum():
                 break
@@ -129,7 +160,7 @@ try:
         spin(0.1)
         chk(sb.value() > 0 and w._page == 1, "[%s] E4 쉰 뒤 다시 굴리면 새 쪽 안을 스크롤" % kind, str((sb.value(), w._page)))
         clock["t"] += IDLE
-        for _ in range(80):
+        for _ in range(300):
             wheel(view, 120)
             if sb.value() <= 0:
                 break
@@ -139,6 +170,12 @@ try:
         clock["t"] += IDLE
         wheel(view, 120)
         spin(0.5)
+        if kind == "translate":               # 261205-74: 번역이 다 채워져 길어진 뒤에도 끝에 붙어 있는가
+            from viewer.widgets.translate_pane import PENDING
+            t_end = time.time() + 6.0
+            while time.time() < t_end and (sp.page() != 0 or any(o == PENDING for o in sp.tr_pane._out)):
+                spin(0.1)
+            spin(0.3)
         sb = view.verticalScrollBar()
         n = 30
         chk(w._page == 0 and sp.page() == 0 and sb.value() >= sb.maximum() > 0 and sp.current() == n - 1,
@@ -147,7 +184,7 @@ try:
 
         # E5 — 파일 첫 쪽 맨 위에서는 머묾
         clock["t"] += IDLE
-        for _ in range(80):
+        for _ in range(300):
             wheel(view, 120)
             if sb.value() <= 0:
                 break
@@ -161,4 +198,4 @@ finally:
 
 print()
 print("FAIL %d" % len(fails) if fails else "ALL PASS")
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)   # 검사 작성 SOT §14.7

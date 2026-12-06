@@ -219,9 +219,11 @@ class PresSidePanel(QWidget):
     def _land(self, kind) -> None:
         """다음 쪽은 맨 위, 앞 쪽은 맨 끝 — 텍스트 창과 같은 공용 자리 잡기(`wheel_pager.ScrollLander`, 텍스트 창 SOT §4.1).
         끝은 글 배치·번역이 늦게 채워져 막대 범위가 뒤에 늘어도 붙어 있다 — 다음 휠·다른 쪽·상한(번역 칸은 상한 없음)까지."""
-        self._release_land()
         if kind not in ("top", "end"):
+            # 261205-74: 같은 쪽을 다시 채울 때(arrived() 가 이미 쓰여 None)는 앞 자리 잡기를 그대로 둔다 — 종전에는 여기서 놓아,
+            #   앞 쪽으로 넘긴 뒤 번역이 채워져 길어지면 글 칸이 끝에 붙어 있지 않았다(다른 쪽이면 set_content 가 이미 놓는다)
             return
+        self._release_land()
         if self._kind == SIDE_KINDS[0]:
             self.tr_pane.land(kind)
         else:

@@ -102,6 +102,10 @@ def ps(text):
     return (int(m.group(1)) - 1, int(m.group(2))) if m else (None, None)
 
 
+class _Stop(Exception):
+    pass
+
+
 PAGES = 4
 root = tempfile.mkdtemp(prefix="polypdf_presread_")
 try:
@@ -145,8 +149,7 @@ try:
     btn = w.findChild(QToolButton, "pres_read")
     chk(btn is not None, "R1 띠에 읽기 단추(pres_read)")
     if btn is None:
-        print("\nFAIL %d: %s" % (len(fails), fails))
-        sys.exit(1)
+        raise _Stop()                         # 수정 전 코드 — 더 볼 것이 없다
     row = w._tb_row1
     chk(row.indexOf(btn) == row.indexOf(w._tb_side) + 1, "R1 단추 자리 = '우측 패널' 다음",
         str((row.indexOf(btn), row.indexOf(w._tb_side))))
@@ -261,6 +264,8 @@ try:
     mw.btn_read.click(); QTest.qWait(300)
     chk(ra.is_active() and ra._view is mw.main_view, "R7 닫은 뒤 본화면 ▶ 는 본화면을 읽음")
     ra.stop()
+except _Stop:
+    pass
 finally:
     try:
         guard.uninstall()
@@ -269,4 +274,4 @@ finally:
     shutil.rmtree(root, ignore_errors=True)
 
 print("\n" + ("ALL PASS" if not fails else "FAIL %d: %s" % (len(fails), fails)))
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)   # 검사 작성 SOT §14.7 — Qt 소멸 단계 충돌을 피한다

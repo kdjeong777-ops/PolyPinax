@@ -4,6 +4,7 @@
 실제 MainWindow·실제 책갈피창 누름·실제 문서 정보 창으로(오프스크린, 시험 설정 폴더 — 검사 작성 SOT §14.7.2 의 3).
 A. 기본 끔 — 쪽을 넘긴 뒤 다른 파일 → 다시 파일 줄 누름이 첫 쪽, history.db 를 만들지 않는다
 B. 켜면 — 파일 줄 누름이 지난 쪽에서, 목차 줄은 그 목차 쪽 그대로, `open_pdf`(쪽 없음)도 지난 쪽, 쪽을 준 열기는 그 쪽
+   · 여러 파일 열기(`open_pdfs`)의 첫 파일·Shift+열기 새 창(`--page` 없음)도 지난 쪽, '이 문서를 새 창으로' 는 0 쪽도 넘김(261205-77)
 C. 세션 행 — 시작·끝·본 쪽 수·꾸민 쪽(`_hist_record`)·짧고 꾸밈 없는 세션은 행을 남기지 않음(본 위치는 남김)
 D. 앱 안 이동·복사(`file_carry.carry_records`) 따라감 · 탐색기 이동(지문)·복사 따라감
 E. 외장 드라이브(시험 루트) — 파일에 이름·경로 평문 없음, 다른 컴퓨터 흉내(기억 지움)면 풀리지 않음 → 암호로 풀면 기억,
@@ -156,6 +157,19 @@ try:
     chk(mv.current_page() == 6, "B open_pdf(쪽 없음)도 지난 쪽", mv.current_page())
     mw.open_pdf(Path(pb), page=1); fx.wait_main_open(mw); pump()
     chk(mv.current_page() == 1, "B 쪽을 준 열기는 그 쪽", mv.current_page())
+    # 261205-77 — 여러 파일 열기(open_pdfs)의 첫 파일·Shift+열기 새 창(--page 없음)도 지난 쪽, '이 문서를 새 창으로' 는 넘긴 쪽(0 도)
+    mw.open_pdfs([pa, pb]); fx.wait_main_open(mw); pump()
+    chk(Path(mv.current_file() or "") == Path(pa) and mv.current_page() == 6, "B 여러 파일 열기의 첫 파일도 지난 쪽(261205-77)",
+        mv.current_page())
+    from viewer import new_window
+    for label, args in (("파일만", new_window.build_args(file=pa)), ("폴더와 함께", new_window.build_args(file=pa, folder=str(folder)))):
+        mw.open_pdf(Path(pb), page=1); fx.wait_main_open(mw); pump()
+        o, rest = new_window.parse(args)
+        mw._nw_open(o, [p for p in rest if p.lower().endswith(".pdf")], [])
+        pump(lambda: Path(mv.current_file() or "") == Path(pa), 10); fx.wait_main_open(mw); pump()
+        chk(mv.current_page() == 6, "B Shift+열기 새 창(%s, --page 없음)도 지난 쪽(261205-77)" % label, mv.current_page())
+    o, _r = new_window.parse(new_window.build_args(file=pa, page=0))
+    chk(o["page"] == 0 and "--page" in new_window.build_args(file=pa, page=0), "B '이 문서를 새 창으로' 는 0 쪽도 넘긴다", o["page"])
     mw.open_folder(folder); pump(lambda: file_row(pa) is not None, 10)
 
     # ── C. 세션 행 ────────────────────────────────────────────────

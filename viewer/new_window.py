@@ -12,7 +12,7 @@ FLAG = "--new-window"
 _VALUED = ("--folder", "--page", "--fit", "--scale")
 
 
-def build_args(file=None, folder=None, page=0, fit=None, scale=None, photo=False, files=None) -> list:
+def build_args(file=None, folder=None, page=None, fit=None, scale=None, photo=False, files=None) -> list:
     """새 창 명령줄(실행 파일 뒤에 붙일 인자). 파일·폴더가 다 없으면 빈 목록 — 종전 새 창(인자 없이).
     `files` = 여러 파일(261201-33 — 복사·이동 뒤 새 창, 새 창은 그 파일들만의 파일 모드 목록 `open_pdfs`)."""
     files = [str(f) for f in (files or []) if f] or ([str(file)] if file else [])
@@ -21,7 +21,7 @@ def build_args(file=None, folder=None, page=0, fit=None, scale=None, photo=False
     out = [FLAG]
     if folder:
         out += ["--folder", str(folder)]
-    if page:
+    if page is not None:                             # 0 쪽도 넘긴다 — 넘기지 않으면 새 창이 지난번 본 쪽에서 연다(열람 이력 SOT §3, 261205-77)
         out += ["--page", str(int(page))]
     if fit:
         out += ["--fit", str(fit)]
@@ -38,7 +38,7 @@ def parse(args):
     args = list(args or [])
     if FLAG not in args:
         return None, args
-    opts = {"folder": None, "page": 0, "fit": None, "scale": None, "photo": False}
+    opts = {"folder": None, "page": None, "fit": None, "scale": None, "photo": False}
     rest = []
     i = 0
     while i < len(args):

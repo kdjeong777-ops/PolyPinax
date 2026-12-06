@@ -2763,11 +2763,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 self.open_folder(folder)
             return
         f = Path(pdfs[0]) if pdfs else None
-        page = int(opts.get("page") or 0)
+        page = opts.get("page")                      # None = 쪽을 넘기지 않음(Shift+열기) → 지난번 본 쪽(열람 이력 SOT §3, 261205-77)
+        page = None if page is None else int(page)
         then = lambda: self._nw_apply_view(opts)
         if f is not None and folder is not None:
             self.open_folder(folder)
-            self._load_main(HistoryItem(str(f), page, "", "bookmark"), then=then)
+            self._load_main(HistoryItem(str(f), int(page or 0), "", "bookmark", resume=page is None), then=then)
         elif f is not None and len(pdfs) > 1:
             self.open_pdfs(pdfs)                     # 261201-33(§4.7.14): 복사·이동한 파일들만의 파일 모드 목록, 첫 파일이 본문
             then()
@@ -3464,7 +3465,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self.status.showMessage(tr('파일 {n}개 로드').format(n=len(shown)), 4000)
         finally:
             QApplication.restoreOverrideCursor()
-        self._load_main(HistoryItem(shown[0], 0, "", "bookmark"))
+        self._load_main(HistoryItem(shown[0], 0, "", "bookmark", resume=True))   # 쪽을 정하지 않은 열기 — 지난번 본 쪽(열람 이력 SOT §3, 261205-77)
         try:
             bt.tree.blockSignals(True)
             bt._select_top_file(shown[0])

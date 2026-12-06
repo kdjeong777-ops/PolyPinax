@@ -4,6 +4,7 @@
   A 핀 풀기 — 실제 겹침 = 설정 ov, 띠 = ov
   B 핀 고정(반쪽을 화면 높이까지 늘림) — 띠 두께 = 실제 겹침(위 반쪽 끝 − 아래 반쪽 시작), 두 반쪽 같음
   E 겹침 설정 0% + 핀 고정 — 실제로 겹치면 띠(261205-79, 점검 261205-75 J2), 핀 풀면 띠 없음
+  F 핀 고정으로 늘린 높이가 쪽 전체면 나누지 않음 — 띠 없음·다음은 다음 쪽(261205-82, 점검 261205-81 J1)
   C 핀 고정 + 화면 채움 — 늘리지 않음: 실제 겹침 = 설정 ov
   D 바탕색 검은색 — 띠가 옅은 회색(밝음), 하부가 상부보다 진함 · 흰색 바탕은 검은 띠
 수정 전 코드로 실패(B 띠 189 ≠ 실제 265 · C 실제 겹침이 늘어남 · D 검은 띠)."""
@@ -124,6 +125,33 @@ try:
     w.set_overlap_pct(0); spin(0.3)
     H, top_h, y0, b0, b1, c0, c1 = measure(w)
     chk(top_h - y0 == 0 and b0 == b1 == 0, "E 핀 풀고 겹침 0% — 겹침도 띠도 없음", (top_h - y0, b0, b1))
+    w.close(); spin(0.2)
+
+    # F — 261205-82(점검 261205-81 J1 '나누지 않고 한 번에'): 핀 고정으로 늘린 높이가 쪽 전체면 나누지 않음
+    w = PresentationWindow(pdf, 0, None, side_panel=True, side_pin=True,
+                           side_text_resolver=lambda pg, g, done: done([], False))
+    w.resize(900, 1600); w.show(); spin(0.4)          # 세로 모니터 — 줄어든 폭에 맞춘 쪽 높이 < 화면 높이
+    w._side_show(); spin(0.4)
+    sw = max(1, w.width() - w._side_reserve())
+    vw, vh = w._crop_points()
+    chk(w._side_reserve() > 0 and vh * sw / vw < w.height(), "F 준비 — 핀 고정·쪽 전체가 화면 높이 안", (w._side_reserve(), vh * sw / vw, w.height()))
+    chk(not w._page_is_split(), "F 쪽 전체가 들어가면 나누지 않음")
+    bands = []
+
+    def fr(self, *a):
+        if len(a) == 5:
+            bands.append(a)
+        return _fill(self, *a)
+    QPixmap.copy, QPainter.fillRect = (lambda self, *a: _copy(self, *a)), fr   # measure 와 같게(되돌린 copy 를 그대로 부르면 깨진다)
+    try:
+        pm_f = w._current_pixmap_fit(sw, w.height())
+    finally:
+        QPixmap.copy, QPainter.fillRect = _copy, _fill
+    chk(pm_f is not None and not bands, "F 띠 없음", (pm_f is not None, len(bands)))
+    from PyQt6.QtCore import Qt as _Qt
+    from PyQt6.QtTest import QTest as _QT
+    w.setFocus(); _QT.keyClick(w, _Qt.Key.Key_PageDown); spin(0.3)   # 다음(↓ 는 패널이 펼쳐져 있으면 패널 줄 — §6.5)
+    chk(w._page == 1, "F 다음은 다음 쪽(아래 반쪽으로 가지 않음)", (w._page, w._split_half))
     w.close(); spin(0.2)
 
     # C

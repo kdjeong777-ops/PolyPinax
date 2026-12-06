@@ -877,9 +877,7 @@ class ReadAloud(QObject):
         if texts is None:
             if not why:
                 return
-            units = self._page_units(page)              # 줄조차 오지 않았다 — 그 쪽 원문 전부
-            if not units:
-                units = [(s, [], False) for s in sentences_of(self._page_text(page))]
+            units = []                                  # 줄조차 오지 않았다 — 원문(아래 `_tr_orig_rest`, 261205-82)
             self._page_src = "원문"
         else:
             n = len(texts) if why else ready
@@ -898,7 +896,7 @@ class ReadAloud(QObject):
         if why or (texts is not None and ready >= len(texts)):
             self._tr_wait = None                         # 이 쪽은 다 모았다
         if texts is None:
-            units = units[len(self._sents):]             # 쪽 원문 전부 — 앞에서 읽을 것으로 만든 만큼은 뺀다
+            units = self._tr_orig_rest(page, tp, w)      # 261205-82: 앞에서 읽을 것으로 만든 줄 다음부터 원문
         else:
             w["done"] = max(w.get("done", 0), n)
         if units:
@@ -921,6 +919,28 @@ class ReadAloud(QObject):
             elif self._tr_wait is None:
                 self._tr_starved = False                 # 더 올 것이 없다 — `_tick` 이 다음 쪽으로
 
+    def _tr_orig_rest(self, page: int, tp, w) -> list:
+        """261205-82(점검 261205-81 L1): 번역문 쪽을 원문으로 물러설 때 남은 단위 — **읽을 것으로 만든 줄(`w['done']`) 다음부터**.
+        종전에는 쪽 원문 문장 목록을 지금 문장 수(번역 문장 수)로 잘라, 번역·원문 문장 수가 다르면 빠지거나 되풀이됐다.
+        줄을 모르면 — 아직 아무 줄도 읽지 않았으면 쪽 원문 전부, 읽었으면 종전처럼 문장 수로 자른다(드묾)."""
+        done = int(w.get("done", 0)) if w else 0
+        rows_of = getattr(tp, "rows_of", None) if tp is not None else None
+        rows = rows_of(page) if (done > 0 and callable(rows_of)) else None
+        if rows:
+            units = []
+            for r in rows[done:]:
+                t = str(r.get("text", "")).strip()
+                if not t:
+                    continue
+                rcs = r.get("rects") or ([r["rect"]] if r.get("rect") else [])
+                ss = sentences_of(t) or [t]
+                units += [(x, [tuple(c) for c in rcs if c], k == len(ss) - 1) for k, x in enumerate(ss)]
+            if w is not None:
+                w["done"] = len(rows)
+            return units
+        units = self._page_units(page) or [(x, [], False) for x in sentences_of(self._page_text(page))]
+        return units if done == 0 else units[len(self._sents):]
+
     def _tr_poll_away(self, page: int, tp) -> None:
         """261205-79(발표 SOT §6.8 '번역문' J1): 출처가 다른 쪽을 보는 중 — 읽을 문장이 떨어졌을 때만 다음 한 줄을 원문으로."""
         import time
@@ -937,8 +957,7 @@ class ReadAloud(QObject):
         rows_of = getattr(tp, "rows_of", None)
         rows = rows_of(page) if callable(rows_of) else None
         if not rows:                                     # 그 쪽 줄을 모른다 — 남은 글 전부 원문(종전 물러서기와 같다)
-            units = self._page_units(page) or [(x, [], False) for x in sentences_of(self._page_text(page))]
-            units = units[len(self._sents):]
+            units = self._tr_orig_rest(page, tp, w)
             self._tr_wait = None
         else:
             units = []

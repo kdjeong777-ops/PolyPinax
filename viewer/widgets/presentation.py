@@ -33,6 +33,7 @@ POINTER_HIDE_MS = 2000          # 2초 무동작 시 포인터 숨김
 # 261025-3(발표 SOT §3.1): 왼쪽 '뒤로 가기 영역' 폭(창 폭 %)과 '❮ 뒤로' 표시 시간
 BACK_ZONE_DEFAULT = 20
 PRES_VIEW_MEM_MAX = 50     # 261205-31(§6.6): 파일별 보기 기억(메모리만) — 최근 이만큼 파일
+READ_ROW_OVERLAP = 0.4     # 261205-76·-82(§6.8): 읽는 문장이 패널 줄에 '걸쳤다' = 겹친 높이 ≥ 낮은 쪽 높이 × 이 값(가장자리만 닿는 이웃 줄 빼기)
 BACK_ZONE_MIN = 5
 BACK_ZONE_MAX = 50
 BACK_HINT_MS = 800
@@ -1542,7 +1543,22 @@ class PresentationWindow(QWidget):
         if self._dual_mode or not self._split_mode:
             return False
         pw, ph = self._page_points()
-        return ph >= pw
+        if ph < pw:
+            return False
+        return not self._pin_fits_whole()
+
+    def _pin_fits_whole(self) -> bool:
+        """261205-82(§4, 점검 261205-81 J1 사용자 결정 '나누지 않고 한 번에'): 핀 고정으로 반쪽을 화면 높이까지 늘리면
+        쪽 전체가 되는가 — 줄어든 폭에 맞춘 크롭 뒤 쪽 높이 ≤ 화면 높이. 그러면 그 쪽은 나누지 않는다(띠 없음·↓ 는 다음 쪽).
+        종전에는 두 반쪽이 같은 쪽 전체가 되어 띠가 쪽 전체를 덮었다. 화면 채움이면 늘리지 않으니 해당 없음(§4)."""
+        if self._fill_screen or self._side_reserve() <= 0:
+            return False
+        sw = self.width() - self._side_reserve()
+        sh = self.height()
+        if sw <= 0 or sh <= 0:
+            return False
+        vw, vh = self._crop_points()
+        return vh * sw / max(1.0, vw) <= sh
 
     def _orient_split_default(self):
         """260611-27: 페이지 세로길이>가로길이(세로 페이지)일 때만 분할 기본 ON. 사진은 늘 끔(261104-7)."""
@@ -2887,7 +2903,8 @@ class PresentationWindow(QWidget):
         if rows is None:                  # 261205-18: 더 새 쪽에 밀려 뽑지 않았다 — 다음에 다시 받게 '받는 중' 을 푼다
             if self._side_rows.get(key, 0) is None:
                 self._side_rows.pop(key, None)
-                if self._side.isVisible() and key == (str(self._path), self._side_target_page()):
+                # 261205-82(점검 261205-81 J4 ①): 접힌 채 읽는 중(_read_side)도 — 읽는 쪽이면 다시 받는다
+                if (self._side.isVisible() or self._read_side) and key == (str(self._path), self._side_target_page()):
                     self._side_load(key[1])   # 그 사이 다시 이 쪽으로 왔다
             return
         out, lines = [], []
@@ -2921,7 +2938,9 @@ class PresentationWindow(QWidget):
         sp = getattr(self, "_side", None)
         if sp is None:
             return
-        cur = (str(self._path), self._side_target_page()) if sp.isVisible() else None
+        # 261205-82(§6.8, 점검 261205-81 J4 ①): 접힌 채 번역문으로 읽는 중이면 읽는 쪽도 '보는 쪽' — 버리지 않고 다시 받는다
+        #   (버리면 번역 출처 page() 가 −1 이 되어 30초 무음 뒤 원문으로 물러섰다)
+        cur = (str(self._path), self._side_target_page()) if (sp.isVisible() or self._read_side) else None
         for k in keys or ():
             k = (str(k[0]), int(k[1]))
             if self._side_rows.get(k, 0) is None:
@@ -3110,24 +3129,36 @@ class PresentationWindow(QWidget):
         qs = self._read_qrects(pg, rects or ())
         if xf is None or not qs:
             return True
-        return xf[1].contains(xf[0].mapRect(qs[0]).center())   # read_mark 가 반쪽을 바꾸는 판정과 같은 점
+        return self._read_line_shown(xf, qs[0])     # 261205-85: 반쪽 경계 판정은 한 곳 — 그 반쪽에 온전히 든 줄
+
+    @staticmethod
+    def _read_line_shown(xf, q) -> bool:
+        """261205-85(§6.8 '따라 이동'): 줄(표시 쪽 pt 상자)이 지금 반쪽에 **온전히** 보이나 — 글자가 경계에 걸려 일부만
+        보이면 거짓(그 줄은 다른 반쪽 몫). 위·아래만 본다(좌우는 크롭과 무관하게 반쪽이 같다). 1px 여유."""
+        t, clip = xf
+        sr = t.mapRect(q)
+        return sr.top() >= clip.top() - 1.0 and sr.bottom() <= clip.bottom() + 1.0
 
     def _read_rows_of(self, key, qs) -> tuple:
         """261205-76(§6.8, 사용자 결정 '패널도 걸친 줄 전부 칠함'): 읽는 문장이 걸친 패널 줄 (첫 줄, 줄 수) — 없으면 (None, 1).
         종전에는 첫 자리와 겹치는 첫 줄 하나라, 원문 밑줄(문장의 모든 줄)과 패널 범위가 달랐다.
-        이웃 줄과 가장자리만 닿는 것은 빼고(겹친 높이가 낮은 쪽 높이의 40% 이상일 때만) 센다."""
+        이웃 줄과 가장자리만 닿는 것은 빼고(겹친 높이가 낮은 쪽 높이의 READ_ROW_OVERLAP 이상일 때만) 센다."""
         hit = []
         for i, ls in enumerate(self._side_lines.get(key) or []):
             for l in ls:
                 if l is None:
                     continue
-                if any(l.intersected(q).height() >= 0.4 * max(1e-6, min(l.height(), q.height())) for q in qs):
+                if any(l.intersected(q).height() >= READ_ROW_OVERLAP * max(1e-6, min(l.height(), q.height())) for q in qs):
                     hit.append(i)
                     break
         return (hit[0], hit[-1] - hit[0] + 1) if hit else (None, 1)
 
-    def read_mark(self, page0, rects) -> None:
-        """읽는 문장 자리(회전 전 쪽 pt 상자들) — 파란 줄을 옮기고, 상하 2분할이면 보이는 반쪽으로, 패널 현재 줄도."""
+    def read_mark(self, page0, rects, dur=None) -> None:
+        """읽는 문장 자리(회전 전 쪽 pt 상자들) — 파란 줄을 옮기고, 상하 2분할이면 보이는 반쪽으로, 패널 현재 줄도.
+        dur — 이 문장의 예상 읽기 시간(초). 위 반쪽에서 뒤 줄이 경계에 잘렸으면 그 줄에 닿을 때쯤 아래 반쪽으로(261205-85)."""
+        t_ = getattr(self, "_read_half_timer", None)
+        if t_ is not None:
+            t_.stop()
         if page0 is None or not rects:
             if self._read_mark is not None or self._read_row is not None:
                 self._read_mark = None
@@ -3139,8 +3170,19 @@ class PresentationWindow(QWidget):
         self._read_mark = (pg, qs) if qs else None
         if qs and pg == self._page and self._page_is_split():
             xf = self._page_xf.get(pg)
-            if xf is not None and not xf[1].contains(xf[0].mapRect(qs[0]).center()):
-                self._split_half = 1 - self._split_half
+            if xf is not None and self._split_half == 0:
+                # 261205-85(§6.8, 사용자 결정 '위에서 시작, 잘린 줄에서 넘김'): 위 반쪽 몫은 **온전히** 보이는 줄만
+                shown = [self._read_line_shown(xf, q) for q in qs]
+                if not shown[0]:
+                    self._split_half = 1                  # 첫 줄이 잘렸거나 경계 밑 — 읽기 전에 아래 반쪽으로
+                    self._render()
+                elif not all(shown) and dur:
+                    k = shown.index(False)
+                    tot = sum(q.width() for q in qs)
+                    frac = (sum(q.width() for q in qs[:k]) / tot) if tot > 0 else 1.0
+                    self._read_half_later(float(dur) * frac)
+            elif xf is not None and not xf[1].contains(xf[0].mapRect(qs[0]).center()):
+                self._split_half = 1 - self._split_half   # 아래 반쪽인데 읽는 줄이 위 반쪽에만 있다
                 self._render()
         key = (str(self._path), pg)
         row, n = self._read_rows_of(key, qs)
@@ -3150,8 +3192,31 @@ class PresentationWindow(QWidget):
             sp.set_current(row, n)
         self._side_mark_update()
 
+    def _read_half_later(self, sec: float) -> None:
+        """261205-85: 읽는 자리가 잘린 줄에 닿을 때쯤(sec 뒤) 아래 반쪽으로 — 그때도 같은 문장·같은 쪽·위 반쪽일 때만."""
+        from PyQt6.QtCore import QTimer
+        t_ = getattr(self, "_read_half_timer", None)
+        if t_ is None:
+            t_ = self._read_half_timer = QTimer(self)
+            t_.setSingleShot(True)
+            t_.timeout.connect(self._read_half_due)
+        self._read_half_for = self._read_mark
+        t_.start(max(0, int(sec * 1000)))
+
+    def _read_half_due(self) -> None:
+        rd = self._read_mark
+        if rd is None or rd is not getattr(self, "_read_half_for", None):
+            return
+        if int(rd[0]) == self._page and self._page_is_split() and self._split_half == 0:
+            self._split_half = 1
+            self._render()
+            self._side_mark_update()
+
     def read_end(self) -> None:
         """읽기가 멈췄다 — 읽는 쪽·자리·패널 줄을 지운다(패널은 다시 마우스 구역을 따른다)."""
+        t_ = getattr(self, "_read_half_timer", None)
+        if t_ is not None:
+            t_.stop()
         had = self._read_mark is not None
         self._read_page = None
         self._read_side = False

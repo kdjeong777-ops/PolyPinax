@@ -15,6 +15,8 @@ S5. 우측 패널(번역) — 번역 칸도 두 줄 모두
 261205-79(점검 261205-75 J1·J4 ④):
 S6. 번역문 읽는 중 패널 ‹ 로 다른 쪽을 보면 기다리지 않고 읽는 쪽 다음 줄을 원문으로, › 로 돌아오면 다시 번역문
 S7. 발표 읽기를 멈추면 본화면 단어장 창은 본화면 쪽으로 고친다(발표 쪽 번호가 아니라)
+S8. 패널을 접은 채 번역문으로 읽는 중 색인이 끝나도 읽는 쪽 줄을 다시 받아 이어 읽음(261205-82, 점검 261205-81 J4 ①)
+S9. 원문으로 물러설 때 읽을 것으로 만든 줄 다음부터(번역 문장 수로 자르면 빠짐 — J4 ②, 함수 단위)
 수정 전 코드: S6 은 30초 기다림(원문이 오지 않음), S7 은 발표 쪽 번호로 고침.
 """
 import os, sys, tempfile, shutil, time, re
@@ -282,6 +284,43 @@ try:
     finally:
         mw._refresh_study_panel = real_refresh
         del mw._vocab_marks_on
+
+    # ---- S8: 패널을 접은 채 번역문으로 읽는 중 색인이 끝나도 읽는 쪽 줄을 다시 받아 이어 읽음 ----
+    if ra.is_active():
+        ra.stop(); QTest.qWait(150)
+    w._show_topbar(); QTest.qWait(80)
+    QTest.mouseClick(w._tb_side, Qt.MouseButton.LeftButton); QTest.qWait(300)   # 띠 '우측 패널' 끔 — 접힘
+    w._hide_topbar(); QTest.qWait(80)
+    chk(not w._side.isVisible(), "S8 준비 — 우측 패널 접힘")
+    pick_source("번역문")
+    MT_DELAY[0] = 0.5
+    w._go(2); QTest.qWait(250)
+    sapi.said.clear()
+    press()
+    ok = wait_until(lambda: sapi.said and "[번역]" in sapi.said[0][1], 8.0)
+    chk(ok and w._read_side and ra._tr_wait is not None, "S8 준비 — 접힌 채 3쪽 번역문 읽는 중·번역 아직",
+        (ok, w._read_side, ra._tr_wait))
+    mw._pres_side_deferred = {(str(w._path), 2)}        # 색인 중 받은 쪽 — 색인이 끝나면 다시 받는다(발표 SOT §6.5)
+    mw._pres_side_after_index()
+    t_idx = time.time()
+    ok = wait_until(lambda: sum(1 for t, x in sapi.said if t >= t_idx and "[번역]" in x) >= 2, 6.0)
+    chk(ok, "S8 색인이 끝나도 읽는 쪽 줄을 다시 받아 번역문을 이어 읽음(30초 무음 없음)",
+        str([x for t, x in sapi.said if t >= t_idx][:3]))
+    ra.stop(); QTest.qWait(200)
+    MT_DELAY[0] = 0.03
+    pick_source("원문")
+
+    # ---- S9: 원문으로 물러설 때 남은 단위 = 읽을 것으로 만든 줄 다음부터(문장 수로 자르지 않음) ----
+    src_ = w._read_target.read_tr_source() if getattr(w, "_read_target", None) else None
+    fn = getattr(ra, "_tr_orig_rest", None)
+    if src_ is None or fn is None:
+        chk(False, "S9 원문 물러서기 함수(_tr_orig_rest)", (src_ is not None, fn is not None))
+    else:
+        ra._sents = ["[번역] a.", "덧붙임 b.", "[번역] c.", "덧붙임 d."]     # 번역 두 줄 = 문장 넷(원문은 줄마다 하나)
+        got = [u[0] for u in fn(2, src_, {"done": 2})]
+        chk(got == ["Page 3 sentence %d is here." % k for k in range(3, 7)],
+            "S9 원문 물러서기 = 3번째 줄부터(번역 문장 수로 자르지 않음)", got)
+        ra._sents = []
 except _Stop:
     pass
 finally:

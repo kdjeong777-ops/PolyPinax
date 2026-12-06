@@ -93,7 +93,17 @@ class PresReadTarget:
 
     def highlight_word_groups(self, groups, scroll: bool = True, src=None) -> None:
         rects = [r for rs, _style in (groups or []) for r in (rs or []) if r]
-        self.p.read_mark(getattr(self.ra, "_reading_page", None), rects)
+        # 261205-85(§6.8): 문장 예상 시간 — 위 반쪽에서 뒤 줄이 잘렸으면 그 줄에 닿을 때쯤 아래 반쪽으로 넘기는 데 쓴다
+        dur = None
+        ra = self.ra
+        try:
+            si = int(getattr(ra, "_si", -1))
+            sents = getattr(ra, "_sents", None) or []
+            if 0 <= si < len(sents):
+                dur = ra._estimate_dur(sents[si])
+        except Exception:
+            dur = None
+        self.p.read_mark(getattr(ra, "_reading_page", None), rects, dur=dur)
 
     def clear_word_highlights(self) -> None:
         self.p.read_mark(None, None)

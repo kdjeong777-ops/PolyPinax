@@ -2152,11 +2152,9 @@ class BookmarkTree(QWidget):
             st = p.stat(); key = (str(p), int(st.st_size), int(st.st_mtime))
         except Exception:
             return (False, False, None, False)       # 부르는 쪽이 넷으로 푼다(종전 셋이라 ValueError)
-        cache = getattr(self, "_probe_cache", None)
-        if cache is None:
-            cache = self._probe_cache = {}
-        if key in cache:
-            return cache[key]
+        got = self._probe_cache_get(key)
+        if got is not None:
+            return got
         enc = False; has_toc = False; auth = None; signed = False
         try:
             doc = fitz.open(str(p))
@@ -2184,8 +2182,36 @@ class BookmarkTree(QWidget):
                 doc.close()
         except Exception:
             enc = False; has_toc = False; auth = None; signed = False
-        cache[key] = (enc, has_toc, auth, signed)
+        return self._probe_cache_put(key, (enc, has_toc, auth, signed))
+
+    # ── 261207-6(점검 261205-99 F4, 응답성 SOT §9.2): 조사 결과 메모리 캐시는 상한이 있다 ──
+    PROBE_CACHE_KEEP = 5000     # (경로·크기·수정 시각) 키 몇 개까지 — 넘으면 가장 오래 쓰지 않은 것부터 버린다
+
+    def _probe_cache_od(self):
+        """`_probe_cache` 를 `OrderedDict` 로 돌려준다 — 검사가 `{}` 를 넣어 두었어도 바꿔 담는다."""
+        from collections import OrderedDict
+        cache = self.__dict__.get("_probe_cache")
+        if not isinstance(cache, OrderedDict):
+            cache = self._probe_cache = OrderedDict(cache or {})
+        return cache
+
+    def _probe_cache_get(self, key):
+        """아는 결과(읽으면 맨 뒤로 — 최근에 쓴 것) 또는 None."""
+        cache = self.__dict__.get("_probe_cache")
+        if not cache or key not in cache:
+            return None
+        cache = self._probe_cache_od()
+        cache.move_to_end(key)
         return cache[key]
+
+    def _probe_cache_put(self, key, res):
+        """결과를 넣고 상한을 넘은 만큼 오래된 것부터 버린다 — 넣은 값을 돌려준다."""
+        cache = self._probe_cache_od()
+        cache[key] = res
+        cache.move_to_end(key)
+        while len(cache) > self.PROBE_CACHE_KEEP:
+            cache.popitem(last=False)
+        return res
 
     def _decorate_file_node(self, item: QTreeWidgetItem, pdf_path: Path):
         """260611-57/59: 암호화·책갈피 표식(붉은 삼각형/원·펼침 placeholder)은 `_probe_tick`
@@ -2463,9 +2489,9 @@ class BookmarkTree(QWidget):
             key = (path, int(st.st_size), int(st.st_mtime))
         except Exception:
             return None
-        cache = getattr(self, "_probe_cache", None)
-        if cache and key in cache:
-            return cache[key]
+        known = self._probe_cache_get(key)
+        if known is not None:
+            return known
         fn = getattr(self, "probe_provider", None)
         if callable(fn):
             try:
@@ -2473,10 +2499,7 @@ class BookmarkTree(QWidget):
             except Exception:
                 got = None
             if got is not None:
-                if cache is None:
-                    cache = self._probe_cache = {}
-                cache[key] = tuple(got)
-                return tuple(got)
+                return self._probe_cache_put(key, tuple(got))
         return None
 
     def _apply_probe(self, item, path: str, res: tuple) -> None:
@@ -2573,10 +2596,7 @@ class BookmarkTree(QWidget):
             path = k[1]
             if r.get("ok"):
                 key = (path, int(r["size"]), int(r["mtime"]))
-                cache = self.__dict__.setdefault("_probe_cache", None)
-                if cache is None:
-                    cache = self._probe_cache = {}
-                cache[key] = (r["enc"], r["has_toc"], r["auth"], bool(r.get("signed", False)))
+                self._probe_cache_put(key, (r["enc"], r["has_toc"], r["auth"], bool(r.get("signed", False))))
                 tocs = self.__dict__.setdefault("_peek_tocs", {})
                 tocs.pop(key, None)
                 tocs[key] = list(r.get("toc") or [])
@@ -2668,11 +2688,8 @@ class BookmarkTree(QWidget):
         if token != self._probe_token:
             return                  # 취소된 이전 세대(다른 폴더) — 버린다
         try:
-            cache = getattr(self, "_probe_cache", None)
-            if cache is None:
-                cache = self._probe_cache = {}
             res = (r["enc"], r["has_toc"], r["auth"], bool(r.get("signed", False)))
-            cache[(r["path"], r["size"], r["mtime"])] = res
+            self._probe_cache_put((r["path"], r["size"], r["mtime"]), res)
             for item in self._probe_pending.pop(r["path"], []):
                 self._apply_probe(item, r["path"], res)
             self._probe_done += 1

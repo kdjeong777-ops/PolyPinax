@@ -294,14 +294,15 @@ try:
         if _o == PENDING:
             pane._on_row(pane._gen, _i, "translated row %d text" % _i)
     pump(50)
-    if pv.document().blockCount() > i4:
-        blk = pv.document().findBlockByNumber(i4)
-        c = pv.textCursor(); c.setPosition(blk.position() + 1)
-        c.setPosition(blk.position() + max(1, min(3, blk.length() - 1)), c.MoveMode.KeepAnchor)
-        pv.setTextCursor(c)
-        tc = te.textCursor(); tc.clearSelection(); te.setTextCursor(tc)
-        pv.setFocus(); pump(30)
-        press_hl()
+    # 점검 261205-86(검사 작성 SOT #30): 건너뛰는 `if` 대신 chk — 번역창에 그 줄이 없으면 실패로 센다
+    chk(pv.document().blockCount() > i4, "G 준비 — 번역창에 그 줄이 있다", str(pv.document().blockCount()))
+    blk = pv.document().findBlockByNumber(i4)
+    c = pv.textCursor(); c.setPosition(blk.position() + 1)
+    c.setPosition(blk.position() + max(1, min(3, blk.length() - 1)), c.MoveMode.KeepAnchor)
+    pv.setTextCursor(c)
+    tc = te.textCursor(); tc.clearSelection(); te.setTextCursor(tc)
+    pv.setFocus(); pump(30)
+    press_hl()
     t4 = tp.rows()[i4]["text"]
     chk(spans(i4) and spans(i4)[0][0] == 0 and spans(i4)[-1][1] >= len(t4.rstrip(". ")) - 1,
         "G 번역창에서 고르면 그 줄 전체를 칠한다", str((spans(i4), len(t4))))

@@ -16,6 +16,7 @@ v1.6.2 변경 (v1.6.1 → v1.6.2):
 from __future__ import annotations
 
 import datetime as _dt
+from viewer.modal_util import run_modal
 import json
 import os
 from pathlib import Path
@@ -812,7 +813,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
     def _edit_capture_sizes(self):
         from viewer.widgets.capture_settings import CaptureSizesDialog
         d = CaptureSizesDialog(self._cap_sizes, self)
-        if d.exec():
+        if run_modal(d):
             self._cap_sizes = d.result_sizes()
             self._refresh_capture_labels()
             try:
@@ -3619,7 +3620,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._bookmarker_bt = bt
         self._lite_heavy_notice(tr("책갈피 자동 생성"))     # 261021-1(응답성 SOT §4.7)
         dlg = BookmarkerDialog(default_pdf=default_pdf, prefs=self._prefs, parent=self)
-        if dlg.exec() != dlg.DialogCode.Accepted:
+        if run_modal(dlg) != dlg.DialogCode.Accepted:
             return
         opts = dlg.result_options()
         in_pdf = Path(opts["input_pdf"])
@@ -3688,7 +3689,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             except Exception:
                 pass
         dlg.previewPageRequested.connect(_pv)
-        if dlg.exec() != dlg.DialogCode.Accepted:
+        if run_modal(dlg) != dlg.DialogCode.Accepted:
             self.status.showMessage(tr("책갈피 생성 취소(검토 표에서 취소) — PDF 는 그대로입니다"), 5000)
             return
         self._bookmarks_into_tree(in_pdf, dlg.result_bookmarks(), result)
@@ -3763,7 +3764,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         b_drop_ocr = box.addButton(tr("OCR 결과도 버리기"), QMessageBox.ButtonRole.DestructiveRole) if ran else None
         b_close = box.addButton(tr("닫기"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(b_review or b_close)
-        box.exec()
+        run_modal(box)
         c = box.clickedButton()
         if b_review is not None and c is b_review:
             r = dict(result)
@@ -4981,7 +4982,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.widgets.ocr_math_check import PREF_KEY as _MK, pref_on as _math_on
         last = dict(getattr(self, '_ocr_opts', None) or {}, math=_math_on(self._prefs))
         dlg = OcrOptionsDialog(self, page=page, page_count=n_pages, last=last, preset=preset)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
             return
         opts = dlg.values()
         self._ocr_opts = {'lang': opts['lang'], 'watermark': opts['watermark'],
@@ -5019,7 +5020,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         b_skip = box.addButton(tr('있는 언어로 진행'), QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(tr('취소'), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(b_get)
-        box.exec()
+        run_modal(box)
         clicked = box.clickedButton()
         if clicked is b_skip:
             return True
@@ -5040,7 +5041,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         w.finished.connect(dlg.close)
         dlg.canceled.connect(w.request_cancel)
         run_in_thread(w, self._thread_keep)
-        dlg.exec()      # 261201-18: 뒤의 processEvents 바쁜 루프는 지움 — 창이 닫힌 뒤라 돌지 않던 죽은 코드(응답성 SOT §4.4·§6)
+        run_modal(dlg)      # 261201-18: 뒤의 processEvents 바쁜 루프는 지움 — 창이 닫힌 뒤라 돌지 않던 죽은 코드(응답성 SOT §4.4·§6)
         self._lang_repair_worker = None
         if out.get('ok'):
             QMessageBox.information(self, tr('OCR 언어 자료'), out.get('msg') or tr('준비했습니다.'))
@@ -5296,7 +5297,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         b_all = box.addButton(tr("스캔 쪽 전체"), QMessageBox.ButtonRole.ActionRole)
         b_no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
         box.setEscapeButton(b_no)
-        box.exec()
+        run_modal(box)
         c = box.clickedButton()
         if b_fix is not None and c is b_fix:
             return "fixed"
@@ -5546,7 +5547,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         bb.accepted.connect(dlg.accept); bb.rejected.connect(dlg.reject)
         v.addWidget(bb)
         ed.setFocus()
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
             return "", None, False
         return ed.text(), (cmb.currentData() if cmb is not None else None), True   # 261116-2: 단계(없으면 None — 기본 자리)
 
@@ -5593,7 +5594,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         fprefs = self._prefs.setdefault("ocr_folder", {})
         dlg = BatchOcrTargetDialog(self, file=p, folder=str(p.parent) if p is not None else "",
                                    sub=bool(fprefs.get("sub", True)))
-        if dlg.exec() != dlg.DialogCode.Accepted:
+        if run_modal(dlg) != dlg.DialogCode.Accepted:
             return
         v = dlg.values()
         if v.get("mode") == "folder":
@@ -5773,7 +5774,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         b_no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(b_rel or b_new)
         box.setEscapeButton(b_no)
-        box.exec()
+        run_modal(box)
         c = box.clickedButton()
         if b_rel is not None and c is b_rel:
             return "release"
@@ -6086,7 +6087,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         b_ok = box.addButton(tr("되돌리기"), QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(b_ok)
-        box.exec()
+        run_modal(box)
         if box.clickedButton() is b_ok:
             self._pdf_restore_original(str(path), bk)
 
@@ -6398,7 +6399,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         dlg = CropDialog(path, current_page=(pages[0] if pages else cur), selected_pages=pages,
                          styles=self._prefs.get("crop_styles"), auto=self._prefs.get("crop_auto"),
                          chosen_id=self._prefs.get("crop_style_last") or "portrait", parent=self)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
             return
         plan = dlg.result_plan()
         shift = bool(QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier)
@@ -6782,7 +6783,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                               prefs=self._prefs.setdefault("image_tune", {}))
         self._image_tune_dlg = dlg
         try:
-            dlg.exec()
+            run_modal(dlg)
         finally:
             self._image_tune_dlg = None
         if dlg.saved:
@@ -6945,7 +6946,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.widgets.merge_dialog import MergeFilesDialog
         dlg = MergeFilesDialog(all_files, pre, shots, self,
                                preset_api=self._merge_preset_api())
-        if dlg.exec() != dlg.DialogCode.Accepted:
+        if run_modal(dlg) != dlg.DialogCode.Accepted:
             return
         items = dlg.result_items()
         if not items:
@@ -7047,7 +7048,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.twoup import build_twoup, single_file_settings
         dlg = TwoUpSettingsDialog({"make_cover": False, "make_toc": False}, self,
                                   preset_api=self._merge_preset_api(), sample=str(src), single=True)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
             return
         settings = single_file_settings(dlg.get_settings())
         out, _ = QFileDialog.getSaveFileName(
@@ -9217,7 +9218,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                              state=(self._prefs or {}).get("tag_apply_window"),
                              source="photo" if getattr(self, "_photo_mode", False) else "pdf")   # 261205-5: 같은 출처의 '기존 태그'(§8.7)
         self._tag_apply_dialog = dlg                # 검사용(마지막에 연 창)
-        dlg.exec()
+        run_modal(dlg)
         if isinstance(self._prefs, dict) and dlg.state_out != (self._prefs.get("tag_apply_window") or {}):
             self._prefs["tag_apply_window"] = dict(dlg.state_out)   # 261111-17: 크기·최대화·정렬 기억(태그 SOT §8.7)
             try:
@@ -9240,7 +9241,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         paths, _sel = self._tag_list_paths()
         dlg = TagExportDialog(store, paths, self, start_dir=str(self.__dict__.get("_tag_export_last") or ""))
         self._tag_export_dialog = dlg
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
             return dlg
         self._tag_export_last = dlg.dest()           # 이 실행 동안 다음에 열 때 그 폴더로
         self._tag_export_run(store, paths, dlg.tags(), dlg.dest())
@@ -10409,7 +10410,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         try:
             from viewer.widgets.file_cross_dialog import FileCrossDialog
             dlg = FileCrossDialog(self, path=target, forward=bool(forward))
-            return bool(dlg.exec())
+            return bool(run_modal(dlg))
         except Exception:
             return True
 
@@ -10599,7 +10600,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             fit={"w": max(1, (w.width() - w._side_reserve()) // (2 if w._dual_mode else 1)), "h": max(1, w.height()),
                  "split": bool(w._split_mode and not w._dual_mode), "overlap": float(w._overlap_frac)},
         )
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
             return
         r = dlg.result_values()
         if r["reset"]:
@@ -10695,7 +10696,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.widgets.hyperlink_dialog import HyperlinkDialog
         _before = self._hist_links_get(file_path)
         dlg = HyperlinkDialog(st, file_path, page0, self._folder, self)
-        dlg.exec()
+        run_modal(dlg)
         self._persist_meta(st)           # 260609-23(J2): 편집모드면 보류
         self._hist_note("links", str(file_path), _before, self._hist_links_get(file_path))   # 261012-10(§4.6.8)
         self._refresh_page_hyperlinks(self._active_pane)
@@ -11278,9 +11279,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 dlg.prefill(open_pw=saved_pw, is_128=is_128, perm=perm, locked=locked)
         except Exception:
             pass
-        if dlg.exec() != dlg.DialogCode.Accepted:
+        if run_modal(dlg) != dlg.DialogCode.Accepted:
             return
         args = dlg.result_args()
+        for _ed in (getattr(dlg, "ed_open", None), getattr(dlg, "ed_owner", None)):
+            if _ed is not None:
+                _ed.clear()             # 261205-89(문서 보안 SOT §6): 닫힌 창 칸에 암호를 남기지 않는다
         from PyQt6.QtWidgets import QFileDialog
         default = str(Path(cur).with_name(tr('{stem}_암호화.pdf').format(stem=Path(cur).stem)))
         out, _ = QFileDialog.getSaveFileName(self, tr("암호화 PDF 저장"), default, tr("PDF 파일 (*.pdf)"))
@@ -11296,21 +11300,23 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # 열려있는(인증된) 문서를 변형하지 않도록 새 문서로 복사 후 암호화 저장
             # (live.save(encryption=...) 는 메모리 문서를 바꿔 메인 썸네일이 하얗게 되는 문제)
             out_doc = fitz.open()
-            out_doc.insert_pdf(live)
-            try:
-                out_doc.set_toc(live.get_toc() or [])
-            except Exception:
-                pass
-            try:
-                if live.metadata:
-                    out_doc.set_metadata(live.metadata)
-            except Exception:
-                pass
-            out_doc.save(
-                out, encryption=args["encryption"], owner_pw=args["owner_pw"],
-                user_pw=args["user_pw"], permissions=args["permissions"],
-                garbage=4, deflate=True)
-            out_doc.close()
+            try:                        # 261205-89(C10): 실패해도 새 문서를 닫는다
+                out_doc.insert_pdf(live)
+                try:
+                    out_doc.set_toc(live.get_toc() or [])
+                except Exception:
+                    pass
+                try:
+                    if live.metadata:
+                        out_doc.set_metadata(live.metadata)
+                except Exception:
+                    pass
+                out_doc.save(
+                    out, encryption=args["encryption"], owner_pw=args["owner_pw"],
+                    user_pw=args["user_pw"], permissions=args["permissions"],
+                    garbage=4, deflate=True)
+            finally:
+                out_doc.close()
         except Exception as e:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, tr("암호화"), tr('저장 실패: {e}').format(e=e))
@@ -11471,7 +11477,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # v1.6.4 C1: 저장 옵션 대화상자 (검색어 형광펜 / 상단 파일명 / 하단 페이지번호)
         from viewer.widgets.screenshot_pdf_dialog import ScreenshotPdfDialog  # 260825: 지연 임포트
         dlg = ScreenshotPdfDialog(self._prefs, self)
-        if dlg.exec() != dlg.DialogCode.Accepted:
+        if run_modal(dlg) != dlg.DialogCode.Accepted:
             return False
         opts = dlg.result_options()
         # 선택값을 prefs 에 기억 → 다음 저장의 기본값
@@ -11978,7 +11984,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                         bool(self._prefs.get("external_language_packs", False)))
         dlg = SettingsDialog(self._prefs, parent or self, host=self, page=page)
         self._settings_dialog = dlg                 # 검사용(마지막에 연 창)
-        dlg.exec()
+        run_modal(dlg)
         try:
             self._save_settings_now()               # 창 크기·마지막 항목(settings_window)
         except Exception:
@@ -12036,7 +12042,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         b_now = box.addButton(tr("지금 다시 시작 / Restart now"), QMessageBox.ButtonRole.AcceptRole)
         box.addButton(tr("나중에 / Later"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(b_now)
-        box.exec()
+        run_modal(box)
         if box.clickedButton() is b_now:
             self._restart_app()            # 설정 초기화가 쓰는 재시작 — 닫기는 종료 길(저장 확인)
 
@@ -12133,7 +12139,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # 261205-54(열람 이력 SOT §8): {on(기본 끔), drive, name} — 허용목록에 빠지면 조용히 사라진다
             "read_history": (lambda v: dict(v) if isinstance(v, dict) else {"on": False, "drive": True, "name": ""})(
                 prefs.get("read_history", old.get("read_history"))),
-            "restore_screenshots": prefs.get("restore_screenshots", False),
+            "restore_screenshots": False,   # 폐지 키(읽지 않음) — 옛 파일의 true 도 False 로(261205-89, 점검 261205-86 U1)
             "screenshot_max": int(prefs.get("screenshot_max", 30)),
             "pdf_save_show_query": _pdf("pdf_save_show_query"),
             "pdf_save_show_filename": _pdf("pdf_save_show_filename"),
@@ -13027,7 +13033,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         b_close = box.addButton(tr("닫기"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(b_open)
         box.setEscapeButton(b_close)
-        box.exec()
+        run_modal(box)
         if box.clickedButton() is not b_open:
             return True
         args = new_window.build_args(file=files[0], photo=True) if photo else new_window.build_args(files=files)
@@ -13123,7 +13129,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.widgets.favorites_dialog import AddFavoriteDialog, make_unique_name
         suggested = make_unique_name(folder.name, self._favorites)
         dlg = AddFavoriteDialog(suggested, "folder", self)
-        if dlg.exec() == dlg.DialogCode.Accepted and dlg.name():
+        if run_modal(dlg) == dlg.DialogCode.Accepted and dlg.name():
             fav = {
                 "name": dlg.name(),
                 "kind": "folder",
@@ -13165,7 +13171,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         suggested = make_unique_name(p.stem, self._favorites)
         dlg = AddFavoriteDialog(suggested, "file", self)     # 261008-12: 종류 표시 '📄 파일'(종전 '📁 폴더')
         dlg.setWindowTitle(tr("현재 파일 즐겨찾기 추가"))
-        if dlg.exec() == dlg.DialogCode.Accepted and dlg.name():
+        if run_modal(dlg) == dlg.DialogCode.Accepted and dlg.name():
             fav = {
                 "name": dlg.name(),
                 "kind": "file",
@@ -13189,7 +13195,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.widgets.favorites_dialog import AddFavoriteDialog, make_unique_name
         suggested = make_unique_name(q, self._favorites)
         dlg = AddFavoriteDialog(suggested, "search", self)
-        if dlg.exec() == dlg.DialogCode.Accepted and dlg.name():
+        if run_modal(dlg) == dlg.DialogCode.Accepted and dlg.name():
             self._favorites.append({
                 "name": dlg.name(),
                 "kind": "search",
@@ -13213,7 +13219,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if self._fav_other_on(k):
                 lists[k] = self._fav_other_list(k)
         dlg = FavoritesManagerDialog(lists, kind, self)
-        if dlg.exec() == dlg.DialogCode.Accepted:
+        if run_modal(dlg) == dlg.DialogCode.Accepted:
             self._favorites = group_by_kind([f for k in KIND_ORDER for f in dlg.result(k)])
             for k in OTHER_KINDS:
                 if k in dlg.kinds():
@@ -13290,7 +13296,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         box.addButton(tr("저장 안 함"), QMessageBox.ButtonRole.DestructiveRole)
         b_cancel = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(b_save)
-        box.exec()
+        run_modal(box)
         clicked = box.clickedButton()
         if clicked is b_cancel:
             return False
@@ -13333,7 +13339,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 from viewer import updater as _u
                 from viewer.widgets.update_dialog import UpdateDialog
                 dlg = UpdateDialog(info, _u.current_version(), "close", self)
-                dlg.exec()
+                run_modal(dlg)
                 choice = dlg.choice
                 if choice == "cancel":
                     event.ignore()
@@ -13482,7 +13488,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         b_disc = box.addButton(tr("저장 안 하고 종료"), QMessageBox.ButtonRole.DestructiveRole)
         b_cancel = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(b_save)
-        box.exec()
+        run_modal(box)
         c = box.clickedButton()
         if c is b_cancel:
             return False                      # 종료 취소 — 편집모드 유지
@@ -13557,4 +13563,4 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """v1.6.2: 사용법 다이얼로그 표시 (v1.6.1 G2 에서 누락되었던 메서드 보강)."""
         from viewer.widgets.help_dialog import HelpDialog
         dlg = HelpDialog(self)
-        dlg.exec()
+        run_modal(dlg)

@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 import os
+from viewer.modal_util import run_modal
 import math
 import time
 import wave
@@ -319,7 +320,7 @@ def open_settings_dialog(parent, cfg):
     """모달 실행. 확인 시 새 cfg(dict) 반환, 취소 시 None."""
     dlg = PresTimerDialog(parent, cfg)
     from PyQt6.QtWidgets import QDialog
-    if dlg.exec() == QDialog.DialogCode.Accepted:
+    if run_modal(dlg) == QDialog.DialogCode.Accepted:
         return dlg.get_config()
     return None
 

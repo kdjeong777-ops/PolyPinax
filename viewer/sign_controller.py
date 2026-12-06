@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import os
+from viewer.modal_util import run_modal
 import tempfile
 from pathlib import Path
 
@@ -224,7 +225,7 @@ class SignMixin(SignDraftMixin):
             b_make = box.addButton(tr("디지털 ID 관리"), QMessageBox.ButtonRole.ActionRole)
             box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
             box.setDefaultButton(b_again)
-            box.exec()
+            run_modal(box)
             c = box.clickedButton()
             if c is b_make:
                 self.action_digital_ids()
@@ -272,7 +273,7 @@ class SignMixin(SignDraftMixin):
                 b_make = box.addButton(tr("디지털 ID 관리"), QMessageBox.ButtonRole.AcceptRole)
                 b_skip = box.addButton(tr("그림 없이"), QMessageBox.ButtonRole.ActionRole)
                 box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
-                box.exec()
+                run_modal(box)
                 c = box.clickedButton()
                 if c is b_make:
                     fp = self._sign_manage_ids(fp)
@@ -335,7 +336,7 @@ class SignMixin(SignDraftMixin):
             b_go = box.addButton(tr("그대로 서명"), QMessageBox.ButtonRole.ActionRole)
             box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
             box.setDefaultButton(b_save)
-            box.exec()
+            run_modal(box)
             c = box.clickedButton()
             if c is b_save:
                 try:
@@ -410,7 +411,7 @@ class SignMixin(SignDraftMixin):
         b_new = None if certified else box.addButton(tr("새 자리 끌기"), QMessageBox.ButtonRole.ActionRole)
         box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(b_fill)
-        box.exec()
+        run_modal(box)
         c = box.clickedButton()
         if b_new is not None and c is b_new:
             return "new"
@@ -488,7 +489,7 @@ class SignMixin(SignDraftMixin):
         while f"Signature{k}" in used:
             k += 1
         fdlg = sign_dialogs.SigFieldDialog(self, default_name=f"Signature{k}", used=used)
-        if fdlg.exec() != fdlg.DialogCode.Accepted:
+        if run_modal(fdlg) != fdlg.DialogCode.Accepted:
             return
         name, lock, certs = fdlg.name(), fdlg.chk_lock.isChecked(), ([fdlg.cert_der] if fdlg.cert_der else [])
         box = sign_core.page_box_to_pdf(doc[pidx], r)
@@ -671,7 +672,7 @@ class SignMixin(SignDraftMixin):
             b_over = box.addButton(tr("서명을 무효로 하고 덮어쓰기"), QMessageBox.ButtonRole.DestructiveRole)
             box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
             box.setDefaultButton(b_new)
-            box.exec()
+            run_modal(box)
             c = box.clickedButton()
         finally:
             QApplication.restoreOverrideCursor()
@@ -719,7 +720,7 @@ class SignMixin(SignDraftMixin):
             b_go = box.addButton(tr("계속"), QMessageBox.ButtonRole.AcceptRole)
             b_no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
             box.setDefaultButton(b_no)
-            box.exec()
+            run_modal(box)
             if box.clickedButton() is not b_go:
                 return None
         # 키 열기 — ID 마다 한 번(SOT §4.1)
@@ -932,7 +933,7 @@ class SignMixin(SignDraftMixin):
                 pass
             self._open_saved_file(path)
         dlg = SignPanelDialog(self, rep, path=cur, open_cb=_open_rev)
-        dlg.exec()
+        run_modal(dlg)
         if dlg.trust_changed:
             mv._sign_report_key = None
             self._sign_on_doc_loaded()

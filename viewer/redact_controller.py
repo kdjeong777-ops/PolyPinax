@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from viewer.modal_util import run_modal
 
 from PyQt6.QtWidgets import QMessageBox
 
@@ -31,7 +32,7 @@ class RedactMixin:
             QMessageBox.information(self, tr("가림(개인정보 지우기)"), tr(redact.REFUSE_ENCRYPTED))
             return None
         dlg = RedactDialog(self, path=path, runner=lambda job, title: self._run_merge_job(job, title, counts=False))
-        if dlg.exec() != dlg.DialogCode.Accepted or not dlg.marks():
+        if run_modal(dlg) != dlg.DialogCode.Accepted or not dlg.marks():
             return None
         marks, scrub = dlg.marks(), dlg.scrub()
         box = {}

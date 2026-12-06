@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import datetime
+from viewer.modal_util import run_modal
 import os
 
 from PyQt6.QtCore import Qt, QObject, pyqtSignal
@@ -123,7 +124,7 @@ def ask_drive(parent, head: str, big) -> bool:
     no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(no)
     box.setEscapeButton(no)
-    box.exec()
+    run_modal(box)
     return box.clickedButton() is go
 
 

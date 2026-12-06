@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import os
+from viewer.modal_util import run_modal
 
 from PyQt6.QtCore import QObject, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QMessageBox, QToolButton
@@ -899,7 +900,7 @@ class PhotoMixin:
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dlg)
         bb.accepted.connect(dlg.accept); bb.rejected.connect(dlg.reject)
         lay.addWidget(bb)
-        if not dlg.exec():
+        if not run_modal(dlg):
             return
         if r_ren.isChecked():
             self._photo_batch_rename(paths, ed_name.text().strip(), sp_start.value())
@@ -1296,7 +1297,7 @@ class PhotoMixin:
         go = box.addButton(tr("사진 계속"), QMessageBox.ButtonRole.AcceptRole)
         box.addButton(tr("닫기"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(go)
-        box.exec()
+        run_modal(box)
         return box.clickedButton() is go
 
     def _root_folder_differs(self, folder) -> bool:
@@ -1555,7 +1556,7 @@ class PhotoMixin:
             if s is not None:
                 s.set_label_style(self._photo_strip_style())
         dlg = PhotoLabelDialog(self, self._photo_prefs(), which, sample, on_apply=apply)
-        dlg.exec()
+        run_modal(dlg)
 
     def _photo_strip_style(self):
         from viewer import photo_label as PL
@@ -2474,7 +2475,7 @@ class PhotoMixin:
         b_dir = box.addButton(tr("다른 폴더에 저장"), QMessageBox.ButtonRole.ActionRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(b_here)
-        box.exec()
+        run_modal(box)
         got = box.clickedButton()
         if got is b_here:
             return ("replace", None)
@@ -2523,7 +2524,7 @@ class PhotoMixin:
         b_drop = box.addButton(tr("설정 취소하고 닫기"), QMessageBox.ButtonRole.DestructiveRole)
         box.setDefaultButton(b_back)
         box.setEscapeButton(b_back)
-        box.exec()
+        run_modal(box)
         return "cancel" if box.clickedButton() is b_drop else "back"
 
     def _photo_warp(self, warps: dict, dest=None):
@@ -2837,7 +2838,7 @@ class PhotoMixin:
         self._photo_info_dlg = dlg
         self._photo_info_dlg_fill()
         try:
-            dlg.exec()
+            run_modal(dlg)
         finally:
             self._photo_info_dlg = None
 
@@ -3439,7 +3440,7 @@ class PhotoMixin:
         b_ok = box.addButton(tr("되돌리기"), QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(b_ok)
-        box.exec()
+        run_modal(box)
         if box.clickedButton() is not b_ok:
             return
         if not self._photo_orig_lock():
@@ -3868,7 +3869,7 @@ class PhotoMixin:
         bb.accepted.connect(dlg.accept)
         bb.rejected.connect(dlg.reject)
         lay.addWidget(bb)
-        ok = dlg.exec() == QDialog.DialogCode.Accepted
+        ok = run_modal(dlg) == QDialog.DialogCode.Accepted
         return ed.text(), ok, cb.isChecked()
 
     def _photo_shared(self, pairs: list, failed: list):

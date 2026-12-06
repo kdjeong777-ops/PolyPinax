@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import io
+from viewer.modal_util import run_modal
 
 from PyQt6.QtCore import Qt, QRectF, QTimer, QSize, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPixmap, QPen, QIcon
@@ -335,12 +336,12 @@ def edit_from_pdf_region(parent, doc, pno: int, clip, name: str = "") -> dict | 
     import fitz
     w_mm = fitz.Rect(clip).width / stamp_core.PT_PER_MM          # 끈 영역의 실제 폭(쪽 pt 기준)
     dlg = StampEditDialog(parent, name=name, pdf=pdf, img=img, width_mm=w_mm, kind="pdf" if has_text else "png")
-    return dlg.result_value() if dlg.exec() == QDialog.DialogCode.Accepted else None
+    return dlg.result_value() if run_modal(dlg) == QDialog.DialogCode.Accepted else None
 
 
 def edit_from_image(parent, img, name: str = "", width_mm=None) -> dict | None:
     dlg = StampEditDialog(parent, name=name, img=img, width_mm=width_mm)
-    return dlg.result_value() if dlg.exec() == QDialog.DialogCode.Accepted else None
+    return dlg.result_value() if run_modal(dlg) == QDialog.DialogCode.Accepted else None
 
 
 def register(res: dict | None):
@@ -560,7 +561,7 @@ class StampManagerDialog(QDialog):
         else:
             dlg = StampEditDialog(self, name=e["name"], img=Image.open(io.BytesIO(data)), width_mm=e.get("width_mm"),
                                   date=e.get("date"))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
             return
         r = dlg.result_value()
         stamp_store.update(e["id"], name=r["name"], width_mm=r["width_mm"], date=r["date"],

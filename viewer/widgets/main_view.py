@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import time
+from viewer.modal_util import run_modal
 from pathlib import Path
 from typing import Optional
 
@@ -2486,9 +2487,10 @@ class MainView(QWidget):
             v.addLayout(row)
             ok_b.clicked.connect(dlg.accept); ca_b.clicked.connect(dlg.reject)
             ed.returnPressed.connect(dlg.accept)
-            if dlg.exec() != QDialog.DialogCode.Accepted:
+            if run_modal(dlg) != QDialog.DialogCode.Accepted:
                 return False
             pw = ed.text()
+            ed.clear()                  # 261205-89(문서 보안 SOT §6): 닫힌 창 칸에 암호를 남기지 않는다
             if doc.authenticate(pw):
                 secure_store.set_session(file_path, pw)     # 세션 공유(썸네일 등)
                 if chk.isChecked():

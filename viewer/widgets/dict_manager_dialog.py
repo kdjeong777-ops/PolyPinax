@@ -13,6 +13,7 @@ SOT: `단어장 작업 계획서.md` §11.1 (261103-2, 261107-13·-17, 사용자
 from __future__ import annotations
 
 import os
+from viewer.modal_util import run_modal
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from viewer.i18n import tr                   # 261205-3 후속: 모듈 머리에서(함수 안 import 는 UnboundLocalError 위험 — test_i18n_keys F)
@@ -483,7 +484,7 @@ class DictManagerPanel(QWidget):
         bb.accepted.connect(dlg.accept); bb.rejected.connect(dlg.reject)
         lv.addWidget(bb)
         self._restore_dialog = dlg            # 검사가 잡을 수 있게
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
             return
         ids = [lst.item(i).data(Qt.ItemDataRole.UserRole) for i in range(lst.count())
                if lst.item(i).checkState() == Qt.CheckState.Checked]

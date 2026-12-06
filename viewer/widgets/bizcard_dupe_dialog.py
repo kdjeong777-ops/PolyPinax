@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+from viewer.modal_util import run_modal
 import os
 from viewer import dbutil
 from pathlib import Path
@@ -767,7 +768,7 @@ class BizcardDupeDialog(QDialog):
             return False
         if dlg is None:
             dlg = CardEditDialog(c, self)
-            if dlg.exec() != QDialog.DialogCode.Accepted:
+            if run_modal(dlg) != QDialog.DialogCode.Accepted:
                 return False
         fields = self.fd.store_card_edit(c, dlg.values())
         if fields is None:
@@ -808,7 +809,7 @@ class BizcardDupeDialog(QDialog):
             return False
         pf = self.fd._photo_front(c)
         dlg = PicturePickDialog(c, P.person_photos(pf) if pf else [], self)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
             return False
         picks = dlg.picks()
         if not picks:

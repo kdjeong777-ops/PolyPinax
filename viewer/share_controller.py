@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from viewer.modal_util import run_modal
 
 from PyQt6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QLabel, QMessageBox,
                              QVBoxLayout)
@@ -76,7 +77,7 @@ class ShareMixin:
             QMessageBox.information(self, tr("전달"), tr("전달할 PDF 가 없습니다."))
             return ""
         dlg = ShareDialog(self, len(files), getattr(self, "_share_opts", None))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
             return ""
         opts = dlg.values()
         self._share_opts = opts
@@ -213,7 +214,7 @@ class ShareMixin:
         b_here = box.addButton(tr("여기에 풀기"), QMessageBox.ButtonRole.AcceptRole)
         b_pick = box.addButton(tr("다른 폴더"), QMessageBox.ButtonRole.ActionRole)
         box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
-        box.exec()
+        run_modal(box)
         c = box.clickedButton()
         if c is b_here:
             return here

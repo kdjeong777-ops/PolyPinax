@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import os
+from viewer.modal_util import run_modal
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
@@ -508,7 +509,7 @@ class MergeFilesDialog(QDialog):
         from viewer.widgets.twoup_dialog import TwoUpSettingsDialog
         dlg = TwoUpSettingsDialog(self._twoup_settings, self,
                                   preset_api=self._preset_api, sample=self.result_items())
-        if dlg.exec() == QDialog.DialogCode.Accepted:
+        if run_modal(dlg) == QDialog.DialogCode.Accepted:
             self._twoup_settings = dlg.get_settings()
 
     def twoup_enabled(self) -> bool:

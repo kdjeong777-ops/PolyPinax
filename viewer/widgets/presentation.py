@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from viewer.modal_util import run_modal
 
 from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QEvent, QSize, QRectF, QPointF
 from PyQt6.QtGui import (QImage, QPixmap, QPainter, QColor, QCursor, QPen,
@@ -3777,7 +3778,7 @@ class PresentationWindow(QWidget):
                 box.addButton(tr("끄기"), QMessageBox.ButtonRole.AcceptRole)
                 b_no = box.addButton(tr("계속"), QMessageBox.ButtonRole.RejectRole)
                 box.setDefaultButton(b_no)
-                box.exec()
+                run_modal(box)
                 if box.clickedButton() is b_no:
                     self._tb_timer.blockSignals(True)
                     self._tb_timer.setChecked(True)     # 유지
@@ -4002,7 +4003,7 @@ class PresentationWindow(QWidget):
                 box.addButton(tr("나가기"), QMessageBox.ButtonRole.AcceptRole)
                 b_no = box.addButton(tr("계속"), QMessageBox.ButtonRole.RejectRole)
                 box.setDefaultButton(b_no)
-                box.exec()
+                run_modal(box)
                 if box.clickedButton() is b_no:
                     e.ignore()
                     return

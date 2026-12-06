@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import logging
+from viewer.modal_util import run_modal
 import math
 import os
 from pathlib import Path
@@ -1685,7 +1686,7 @@ class BizcardFindDialog(QDialog):
             dlg.finished.connect(lambda _r: self.after_new_card(dlg))
             dlg.show()
             return dlg
-        dlg.exec()
+        run_modal(dlg)
         self.after_new_card(dlg)
         return dlg
 
@@ -2026,7 +2027,7 @@ class BizcardFindDialog(QDialog):
             b_rep = box.addButton(tr("바꾸기"), QMessageBox.ButtonRole.AcceptRole)
             b_mer = box.addButton(tr("합치기"), QMessageBox.ButtonRole.AcceptRole)
             box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
-            box.exec()
+            run_modal(box)
             mode = "replace" if box.clickedButton() is b_rep else "merge" if box.clickedButton() is b_mer else None
             if mode is None:
                 return None
@@ -2095,7 +2096,7 @@ class BizcardFindDialog(QDialog):
         if not exec_:
             dlg.show()
             return dlg
-        dlg.exec()
+        run_modal(dlg)
         return dlg
 
     def open_settings(self, exec_: bool = True):
@@ -2106,7 +2107,7 @@ class BizcardFindDialog(QDialog):
         if not exec_:
             dlg.show()
             return dlg
-        if dlg.exec():
+        if run_modal(dlg):
             self._bz_folder = None                           # 명함 폴더를 바꿨을 수 있다(인물 사진 자리)
             if self._fav_gid() == RECENT:
                 self._fav_fill()
@@ -2140,7 +2141,7 @@ class BizcardFindDialog(QDialog):
             dlg.finished.connect(lambda _r: self.after_dupes())
             dlg.show()
             return dlg
-        dlg.exec()
+        run_modal(dlg)
         self.after_dupes()
         return dlg
 
@@ -2158,7 +2159,7 @@ class BizcardFindDialog(QDialog):
         if not exec_:
             dlg.show()
             return dlg
-        dlg.exec()
+        run_modal(dlg)
         return dlg
 
     def after_dupes(self):
@@ -3624,7 +3625,7 @@ class BizcardFindDialog(QDialog):
         b = QMessageBox(QMessageBox.Icon.Information, title, tr("내보냈습니다.") + "\n" + str(path), parent=self)
         b_open = b.addButton(tr("폴더 열기"), QMessageBox.ButtonRole.ActionRole)
         b.addButton(tr("닫기"), QMessageBox.ButtonRole.RejectRole)
-        b.exec()
+        run_modal(b)
         if b.clickedButton() is b_open:
             from PyQt6.QtGui import QDesktopServices
             from PyQt6.QtCore import QUrl
@@ -3642,7 +3643,7 @@ class BizcardFindDialog(QDialog):
             cards = self.selected_cards() or ([self._card] if self._card else [])
         if info is None:
             dlg = TodoDialog(self, title=tr("할 일 — {n}명").format(n=len(cards)))
-            if dlg.exec() != QDialog.DialogCode.Accepted:
+            if run_modal(dlg) != QDialog.DialogCode.Accepted:
                 return 0
             info = dlg.info()
         if not (info.get("title") or "").strip():
@@ -3664,7 +3665,7 @@ class BizcardFindDialog(QDialog):
             return False
         if info is None:
             dlg = TodoDialog(self, cur, title=tr("할 일 고치기"))
-            if dlg.exec() != QDialog.DialogCode.Accepted:
+            if run_modal(dlg) != QDialog.DialogCode.Accepted:
                 return False
             info = dlg.info()
         if not (info.get("title") or "").strip():
@@ -4130,7 +4131,7 @@ class BizcardFindDialog(QDialog):
         bf = mb.addButton(tr("앞면 바꾸기"), QMessageBox.ButtonRole.AcceptRole)
         bb = mb.addButton(tr("뒷면 바꾸기"), QMessageBox.ButtonRole.AcceptRole)
         mb.addButton(QMessageBox.StandardButton.Cancel)
-        mb.exec()
+        run_modal(mb)
         return "front" if mb.clickedButton() is bf else "back" if mb.clickedButton() is bb else None
 
     def add_card_images(self, srcs) -> bool:
@@ -4334,7 +4335,7 @@ class BizcardFindDialog(QDialog):
                      if self._copy_target_ok(c)]
             dlg = _CardPickDialog(self, cands, tr("다른 명함으로 복사"))
             self.pick_dlg = dlg                            # 검사가 찾는다
-            if not dlg.exec() or dlg.picked() is None:
+            if not run_modal(dlg) or dlg.picked() is None:
                 return False
             card_id = dlg.picked()
         card = P.card_by_id(self._store(), card_id)
@@ -4480,7 +4481,7 @@ class BizcardFindDialog(QDialog):
             return
         dlg = AddSortDialog(self, items, skipped)
         self.add_dlg = dlg                                   # 검사가 찾는다
-        if not dlg.exec():
+        if not run_modal(dlg):
             return
         got = dlg.items()
         cards = [p for p, k, _n in got if k == AF.CARD]
@@ -4504,7 +4505,7 @@ class BizcardFindDialog(QDialog):
         for p, n in docs:
             pd = AddPagesDialog(self, p, n)
             self.pages_dlg = pd                              # 검사가 찾는다
-            if pd.exec():
+            if run_modal(pd):
                 put(p, pd.pages())
         if not srcs:
             return False
@@ -4512,7 +4513,7 @@ class BizcardFindDialog(QDialog):
         cands = [c for c in (st._row(r) for r in st.con.execute("SELECT * FROM cards ORDER BY name")) if c and self._photo_front(c)]
         pick = _CardPickDialog(self, cands, tr("명함에 추가 — 사진을 넣을 사람"), note=tr("사진 {n}장을 넣습니다.").format(n=len(srcs)))
         self.pick_dlg = pick
-        if not pick.exec() or pick.picked() is None:
+        if not run_modal(pick) or pick.picked() is None:
             return False
         card = P.card_by_id(self._store(), pick.picked())
         if not card or not self._photo_front(card):
@@ -4942,7 +4943,7 @@ class BizcardFindDialog(QDialog):
             if it.data(Qt.ItemDataRole.UserRole) in virt:
                 it.setToolTip(tr("그림 없는 주소록 명함 — 명함 DB 태그 칸에만"))
         self._tag_apply_dialog = dlg                   # 검사용
-        dlg.exec()
+        run_modal(dlg)
         after = {f: list(store.get_manual(f) or []) for f in fronts}
         if isinstance(prefs, dict) and dlg.state_out != (prefs.get("tag_apply_window") or {}):
             prefs["tag_apply_window"] = dict(dlg.state_out)   # 크기·최대화·정렬 기억 — 책갈피창과 같은 설정

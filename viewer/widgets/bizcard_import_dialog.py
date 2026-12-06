@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+from viewer.modal_util import run_modal
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QTimer, QRect, QPoint, QSize, pyqtSignal, QObject
@@ -1994,7 +1995,7 @@ class BizcardImportDialog(QDialog):
             dlg.finished.connect(lambda _r: self._after_manual(dlg))
             dlg.show()
             return dlg
-        dlg.exec()
+        run_modal(dlg)
         self._after_manual(dlg)
         return dlg
 

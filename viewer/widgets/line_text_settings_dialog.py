@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
     QGroupBox, QSpinBox, QDoubleSpinBox, QComboBox, QCheckBox, QLineEdit,
     QListWidget, QTabWidget, QWidget, QFormLayout, QDialogButtonBox, QMessageBox,
 )
+from viewer.modal_util import run_modal
 from PyQt6.QtGui import QColor
 from PyQt6.QtCore import Qt
 
@@ -69,7 +70,7 @@ class LineTextSettingsDialog(QDialog):
             b_drop = box.addButton(tr("저장하지 않고 닫기"), QMessageBox.ButtonRole.DestructiveRole)
             box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
             box.setDefaultButton(b_save)
-            box.exec()
+            run_modal(box)
             c = box.clickedButton()
             if c is b_save:
                 if not self._style_save():

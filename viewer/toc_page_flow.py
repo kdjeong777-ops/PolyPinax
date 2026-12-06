@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import os
+from viewer.modal_util import run_modal
 import shutil
 import tempfile
 from pathlib import Path
@@ -55,12 +56,12 @@ def run(mw, path) -> str | None:
         b_ok = box.addButton(tr("바꾸기"), QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(b_ok)
-        box.exec()
+        run_modal(box)
         if box.clickedButton() is not b_ok:
             return None
     from viewer.widgets.toc_page_dialog import TocPageDialog
     dlg = TocPageDialog(str(src), got, mw)
-    if dlg.exec() != QDialog.DialogCode.Accepted:
+    if run_modal(dlg) != QDialog.DialogCode.Accepted:
         return None
     vals = dlg.values()
     out = src.with_name(src.stem + "_toc_tmp.pdf")

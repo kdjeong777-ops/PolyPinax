@@ -10,6 +10,7 @@ v1.6.2: 각 PDF 파일 리프에 PDF 자체의 내부 책갈피(TOC)가 있으�
 from __future__ import annotations
 
 import json
+from viewer.modal_util import run_modal
 import os
 from viewer.i18n import tr, tr_noop, korea_only_visible  # 261008: 화면 문구(다국어 SOT §6·§7)
 from viewer.pathutil import path_in as _path_in      # 261120-29(§4.9.4): 보기 기준 폴더 안인가
@@ -1174,7 +1175,7 @@ class BookmarkTree(QWidget):
             b_drop = box.addButton(tr("버리고 새로고침"), QMessageBox.ButtonRole.DestructiveRole)
             box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
             box.setDefaultButton(b_save)
-            box.exec()
+            run_modal(box)
             c = box.clickedButton()
             if c is b_save:
                 self._op_save()
@@ -2342,7 +2343,7 @@ class BookmarkTree(QWidget):
                             self._tags.all_tags(), self,
                             auto_tags=auto, auto_conf=conf, suggestions=sugg,
                             locked_tags=self._tags.get_auto_part(path, "meta"))   # 261111-16: 사진 기본 정보는 잠금(태그 SOT §8.1)
-        if dlg.exec():
+        if run_modal(dlg):
             # ★ 순서 고정: set(수동 교체) → promote(auto→manual 추가) → reject.
             #   promote 를 set 앞에 두면 입력줄이 manual 을 덮어써 승격이 사라진다.
             self._tags.set(path, dlg.tags())
@@ -5268,7 +5269,7 @@ class BookmarkTree(QWidget):
         bb.accepted.connect(dlg.accept)
         bb.rejected.connect(dlg.reject)
         f.addRow(bb)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
             return
         new_title = ed_title.text().strip() or tr("(제목 없음)")
         new_page = int(sp_page.value())
@@ -5343,7 +5344,7 @@ class BookmarkTree(QWidget):
         bb.accepted.connect(dlg.accept)
         bb.rejected.connect(dlg.reject)
         f.addRow(bb)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
             return
 
         new_stem = ed_name.text().strip()

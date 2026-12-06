@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+from viewer.modal_util import run_modal
 import os
 from pathlib import Path
 
@@ -794,7 +795,7 @@ class SignDraftMixin:
                 b_as = box.addButton(tr("다른 이름으로"), QMessageBox.ButtonRole.ActionRole)
                 box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
                 box.setDefaultButton(b_rep)
-                box.exec()
+                run_modal(box)
                 c = box.clickedButton()
                 if c is b_as:
                     out = _ask_name(out)

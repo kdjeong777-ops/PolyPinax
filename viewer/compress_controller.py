@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from viewer.modal_util import run_modal
 
 from PyQt6.QtWidgets import (QButtonGroup, QDialog, QDialogButtonBox, QLabel, QMessageBox, QRadioButton,
                              QVBoxLayout)
@@ -60,7 +61,7 @@ class CompressMixin:
             QMessageBox.information(self, tr("PDF 압축"), tr("압축할 PDF 가 없습니다."))
             return False
         dlg = CompressDialog(self, files=files, level=getattr(self, "_compress_level", "mid"))
-        if dlg.exec() != dlg.DialogCode.Accepted:
+        if run_modal(dlg) != dlg.DialogCode.Accepted:
             return False
         level = self._compress_level = dlg.level()
         results = []                                      # (원본, ("ok", 결과, 전, 후) | ("skip", 까닭) | ("fail", 까닭))

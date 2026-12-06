@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import os
+from viewer.modal_util import run_modal
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QThread, QTimer, QUrl, pyqtSignal
@@ -230,7 +231,7 @@ class SignImageDialog(QDialog):
 
     def _draw(self):
         dlg = _DrawDialog(self)
-        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.pad.strokes:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted or not dlg.pad.strokes:
             return
         self.set_source(dlg.pil_image())
 
@@ -470,7 +471,7 @@ def _ask_password(parent, title: str, text: str) -> str | None:
     bb.accepted.connect(dlg.accept)
     bb.rejected.connect(dlg.reject)
     v.addWidget(bb)
-    if dlg.exec() != QDialog.DialogCode.Accepted:
+    if run_modal(dlg) != QDialog.DialogCode.Accepted:
         return None
     return ed.text()
 
@@ -691,7 +692,7 @@ class DigitalIdDialog(QDialog):
 
     def _create(self):
         dlg = _CreateIdDialog(self, hello_ok=self._hello_ok)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
             return
         from viewer import sign_core, sign_store
         pw = dlg.ed_pw.text()
@@ -843,7 +844,7 @@ class DigitalIdDialog(QDialog):
                 e=getattr(e, "detail", "") or type(e).__name__))
             return
         dlg = StoreCertDialog(self, certs)
-        if dlg.exec() != QDialog.DialogCode.Accepted or dlg.chosen is None:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted or dlg.chosen is None:
             return
         sign_store.add_win_id(dlg.chosen)
         self.refresh(dlg.chosen.fp)
@@ -862,7 +863,7 @@ class DigitalIdDialog(QDialog):
             b_new = box.addButton(tr("바꾸기"), QMessageBox.ButtonRole.AcceptRole)
             b_rm = box.addButton(tr("빼기"), QMessageBox.ButtonRole.DestructiveRole)
             box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
-            box.exec()
+            run_modal(box)
             c = box.clickedButton()
             if c is b_rm:
                 sign_store.clear_id_image(fp)
@@ -915,7 +916,7 @@ class DigitalIdDialog(QDialog):
             b_bak = box.addButton(tr("백업 후 고치기"), QMessageBox.ButtonRole.AcceptRole)
             b_go = box.addButton(tr("고치기"), QMessageBox.ButtonRole.DestructiveRole)
             box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
-            box.exec()
+            run_modal(box)
             c = box.clickedButton()
             if c is b_bak:
                 self._backup()
@@ -978,7 +979,7 @@ class DigitalIdDialog(QDialog):
         b_bak = box.addButton(tr("백업 후 지우기"), QMessageBox.ButtonRole.AcceptRole)
         b_del = box.addButton(tr("지우기"), QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
-        box.exec()
+        run_modal(box)
         c = box.clickedButton()
         if c is b_bak:
             self._backup()

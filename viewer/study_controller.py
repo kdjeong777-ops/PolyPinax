@@ -15,6 +15,7 @@ SOT: `단어장 작업 계획서.md`(총괄) / `단어학습(OCR·어휘) 기능
 from __future__ import annotations
 
 import re
+from viewer.modal_util import run_modal
 from pathlib import Path
 
 from PyQt6.QtWidgets import QMessageBox
@@ -150,7 +151,7 @@ class StudyMixin:
                                   allow_delete=(eid is not None),
                                   title=("사용자 뜻 — " + (entry.get("term_ko") or entry.get("term_en") or ""))
                                   if eid else "사용자 뜻 추가", parent=self)
-            if not dlg.exec():
+            if not run_modal(dlg):
                 return None
             if dlg.is_deleted() and eid is not None:
                 dic.delete_entry(int(eid))
@@ -189,7 +190,7 @@ class StudyMixin:
         from viewer.widgets.dict_manager_dialog import DictFileDialog
         dlg = DictFileDialog(self._study_get_dict(), self._prefs, host=self, parent=self)
         self._dict_file_dialog = dlg                # 검사용
-        dlg.exec()
+        run_modal(dlg)
         self._after_dict_list_changed()
 
     def _apply_dict_default(self, use_ids, order_ids) -> None:
@@ -1113,7 +1114,7 @@ class StudyMixin:
         b_c = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(b_n)            # 디자인 SOT §2.7 예외 — 입력칸 없는 확인 창은 긍정 단추가 기본, Esc 는 취소
         box.setEscapeButton(b_c)
-        box.exec()
+        run_modal(box)
         c = box.clickedButton()
         return "neural" if c is b_n else ("sapi" if c is b_s else "cancel")
 
@@ -1318,7 +1319,7 @@ class StudyMixin:
                               allow_delete=(eid is not None),
                               title=("용어 편집 — " + lemma) if lemma else "용어 추가",
                               parent=self)
-        if not dlg.exec():
+        if not run_modal(dlg):
             return
         if dlg.is_deleted() and eid is not None:
             dic.delete_entry(eid)
@@ -1612,7 +1613,7 @@ class StudyMixin:
         from viewer.widgets.glossary_import_dialog import GlossaryImportDialog
         dlg = GlossaryImportDialog(fn, cats, parent=self)
         self._glossary_import_dialog = dlg          # 검사가 잡을 수 있게
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
             return
         val = dlg.values()
         name, ref, kind, kind_label = val["name"], val["reference"], val["kind"], val["kind_label"]
@@ -2035,7 +2036,7 @@ class StudyMixin:
             b_new = box.addButton(tr("처음부터"), QMessageBox.ButtonRole.DestructiveRole)
             box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
             box.setDefaultButton(b_resume)
-            box.exec()
+            run_modal(box)
             c = box.clickedButton()
             if c is b_new:
                 self._study_clear_file(fkey)
@@ -2191,7 +2192,7 @@ class StudyMixin:
         b_later = box.addButton(tr("나중에"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(b_save)                    # 입력칸 없는 확인 창 — 긍정 기본(디자인 SOT §2.7 예외)
         box.setEscapeButton(b_later)
-        box.exec()
+        run_modal(box)
         if box.clickedButton() is b_save:
             if n:
                 tree._op_save(str(path))                # 책갈피 저장이 OCR·단어장도 확정한다(마스터 §4.7.13)

@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import os
+from viewer.modal_util import run_modal
 
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QApplication, QMessageBox
@@ -138,7 +139,7 @@ class UpdateMixin:
             else:
                 from viewer.widgets.update_dialog import UpdateDialog
                 dlg = UpdateDialog(info, cur, "manual", self, options=self._update_options())
-                dlg.exec()
+                run_modal(dlg)
                 if dlg.choice == "update":
                     self._upgrade_now()
         else:

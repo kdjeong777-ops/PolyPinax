@@ -490,7 +490,10 @@ def _migrate_v17_to_v18(d: dict) -> dict:
 
 
 def _migrate(d: dict) -> dict:
-    v = d.get("schema_version", 1)
+    try:                                  # 261205-89(점검 261205-86 U2): 손으로 고친 파일의 "17" 같은 글자도
+        v = int(d.get("schema_version", 1))
+    except (TypeError, ValueError):
+        v = 1
     if v < 2:
         d = _migrate_v1_to_v2(d)
     if v < 3:

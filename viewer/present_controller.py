@@ -16,6 +16,7 @@ SOT: `영상 및 음성 작업 계획서.md`.
 from __future__ import annotations
 
 from pathlib import Path
+from viewer.modal_util import run_modal
 
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QMessageBox
@@ -230,7 +231,7 @@ class PresentMixin:
         b_no = box.addButton(tr("녹화 없이 진행"), QMessageBox.ButtonRole.AcceptRole)
         b_set = box.addButton(tr("녹화 설정"), QMessageBox.ButtonRole.ActionRole)
         box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
-        box.exec()
+        run_modal(box)
         c = box.clickedButton()
         if c is b_set:
             return "settings"
@@ -627,7 +628,7 @@ class PresentMixin:
         from viewer.widgets.presentation import DEFAULT_POINTERS
         cur = self._prefs.get("presentation_pointers") or DEFAULT_POINTERS
         dlg = PointerSettingsDialog(cur, self._present or self)
-        if dlg.exec():
+        if run_modal(dlg):
             pts = dlg.result_pointers()
             self._prefs["presentation_pointers"] = pts
             self._save_settings_now()

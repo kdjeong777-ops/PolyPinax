@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 from PyQt6.QtWidgets import QDialog
+from viewer.modal_util import run_modal
 from viewer.i18n import tr
 
 __all__ = ["NupPresetMixin"]
@@ -60,7 +61,7 @@ class NupPresetMixin:
         from viewer.widgets.twoup_dialog import TwoUpSettingsDialog
         dlg = TwoUpSettingsDialog(self._nup_settings, self,
                                   preset_api=self._preset_api, sample=self._sample)
-        if dlg.exec() == QDialog.DialogCode.Accepted:
+        if run_modal(dlg) == QDialog.DialogCode.Accepted:
             self._nup_settings = dlg.get_settings()
         cur = dlg.current_preset_name() if hasattr(dlg, "current_preset_name") else ""
         self._reload_presets()

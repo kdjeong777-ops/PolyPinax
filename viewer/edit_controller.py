@@ -16,6 +16,7 @@ app.py 분할 4단계(§11.11, 마지막). 담당:
 from __future__ import annotations
 
 from pathlib import Path
+from viewer.modal_util import run_modal
 
 from PyQt6.QtWidgets import QMessageBox
 from viewer.i18n import tr
@@ -63,7 +64,7 @@ class EditMixin:
         b_pdf = box.addButton(tr("PDF로 저장"), QMessageBox.ButtonRole.ActionRole)
         b_both = box.addButton(tr("둘 다"), QMessageBox.ButtonRole.ActionRole)
         box.addButton(tr("적용 안 함"), QMessageBox.ButtonRole.RejectRole)
-        box.exec()
+        run_modal(box)
         c = box.clickedButton()
         if c not in (b_main, b_pdf, b_both):
             return
@@ -1433,7 +1434,7 @@ class EditMixin:
         dlg = MainDrawSettingsDialog(self._draw_pens(), self,
                                      eraser_widths=self._draw_eraser_widths(),
                                      highlight_alpha=self._draw_highlight_alpha())
-        if dlg.exec():
+        if run_modal(dlg):
             self._prefs["draw_pens"] = dlg.result_pens()
             self._prefs["draw_eraser_widths"] = dlg.result_eraser_widths()
             self._prefs["draw_highlight_alpha"] = dlg.result_highlight_alpha()
@@ -1460,7 +1461,7 @@ class EditMixin:
             dlg._tabs.setCurrentIndex(dlg._text_tab_index)
         elif tab == "line":
             dlg._tabs.setCurrentIndex(0)
-        if dlg.exec():
+        if run_modal(dlg):
             self._prefs["draw_pens"] = dlg.result_pens()
             self._prefs["draw_eraser_widths"] = dlg.result_eraser_widths()
             self._prefs["draw_highlight_alpha"] = dlg.result_highlight_alpha()
@@ -1630,7 +1631,7 @@ class EditMixin:
         b_save = box.addButton(tr("저장"), QMessageBox.ButtonRole.AcceptRole)
         b_disc = box.addButton(tr("되돌리기(저장 안 함)"), QMessageBox.ButtonRole.DestructiveRole)
         b_keep = box.addButton(tr("계속 편집"), QMessageBox.ButtonRole.RejectRole)
-        box.exec()
+        run_modal(box)
         c = box.clickedButton()
         if c is b_save:
             return "save"

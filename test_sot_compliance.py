@@ -99,6 +99,49 @@ bad = [p for p, s in CODE.items()
        if re.search(r"\.rglob\(", s) and p.name not in ("pathutil.py",)]
 chk(not bad, "§6 목록 수집은 `pathutil.iter_pdfs`(취소 가능) 로만", str([str(x) for x in bad]))
 
+
+def _modal_leaks():
+    """응답성 SOT §9.2(점검 261205-86 D3, 261205-89): 부모를 준 대화상자를 함수 안에서 `X.exec()` 하고 지우지 않는 곳.
+    `modal_util.run_modal(X)`(exec 뒤 deleteLater)·`X.deleteLater()`·`WA_DeleteOnClose`(함수 또는 그 클래스) 면 됨."""
+    import ast
+    trees = {}
+    for p in py_files():
+        if "_vendor" in p.parts:
+            continue
+        try:
+            trees[p] = ast.parse(read(p))
+        except SyntaxError:
+            continue
+    selfdel = {c.name for t in trees.values() for c in ast.walk(t)
+               if isinstance(c, ast.ClassDef) and "WA_DeleteOnClose" in ast.unparse(c)}
+    out = []
+    for p, t in trees.items():
+        for f in ast.walk(t):
+            if not isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            src = ast.unparse(f)
+            for n in ast.walk(f):
+                if not (isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.value, ast.Call)):
+                    continue
+                name = ast.unparse(n.targets[0])
+                fn = n.value.func
+                cn = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", "")
+                if not (cn.endswith("Dialog") or cn in ("QMessageBox", "QDialog")) or cn in selfdel:
+                    continue
+                a = n.value.args
+                if not (a or any(k.arg == "parent" for k in n.value.keywords)):
+                    continue
+                if a and isinstance(a[0], ast.Constant) and a[0].value is None:
+                    continue
+                if (name + ".exec(") in src and (name + ".deleteLater(") not in src and "WA_DeleteOnClose" not in src:
+                    out.append("%s:%d %s" % (p.relative_to(ROOT).as_posix(), n.lineno, cn))
+    return out
+
+
+bad = _modal_leaks()
+chk(not bad, "§9.2 부모를 준 모달 창은 exec 뒤 지운다(modal_util.run_modal) — 열 때마다 메인창 아래 쌓이지 않게",
+    "%d곳 %s" % (len(bad), bad[:10]))
+
 print(NL + "=== 응답성 SOT §4.4 — 워커는 감사표에 등재 ===")
 worker_names = sorted(set(re.findall(r"^class\s+([A-Za-z_]*Worker)\(",
                                      read(ROOT / "viewer" / "workers.py"), re.M)))

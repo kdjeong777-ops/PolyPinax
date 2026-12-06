@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import os
+from viewer.modal_util import run_modal
 from pathlib import Path
 
 from PyQt6.QtWidgets import QMenu, QMessageBox
@@ -92,7 +93,7 @@ class ConvertMixin:
                             folder_prefs=self._prefs.setdefault("convert_folder", {}),
                             table_prefs=self._prefs.setdefault("convert_table", {}),     # 261205-49(§1.8) 표/그림 기억
                             math=_math_on(self._prefs), ext_ai=self._convert_ext_ai())
-        if dlg.exec() != dlg.DialogCode.Accepted:
+        if run_modal(dlg) != dlg.DialogCode.Accepted:
             return False
         key = dlg.format_key()
         self._prefs[_MK] = dlg.math_ocr()                   # 261202-4(단어학습 SOT §14.26): OCR 창과 한 값
@@ -117,7 +118,7 @@ class ConvertMixin:
                             folder_prefs=self._prefs.setdefault("convert_folder", {}),
                             table_prefs=self._prefs.setdefault("convert_table", {}),     # 261205-49(§1.8) 표/그림 기억
                             math=_math_on(self._prefs), ext_ai=self._convert_ext_ai())
-        if dlg.exec() != dlg.DialogCode.Accepted:
+        if run_modal(dlg) != dlg.DialogCode.Accepted:
             return False
         self._prefs[_MK] = dlg.math_ocr()
         from viewer import convert
@@ -218,7 +219,7 @@ class ConvertMixin:
                               prefs=self._prefs.setdefault("image_tune", {}))
         self._image_tune_dlg = dlg
         try:
-            dlg.exec()
+            run_modal(dlg)
         finally:
             self._image_tune_dlg = None
         if dlg.saved:
@@ -244,7 +245,7 @@ class ConvertMixin:
             return False
         dlg = ConvertDialog(self, files=files, page_count=1, preset=fmt if fmt in convert.PHOTO_KEYS else None,
                             keys=convert.PHOTO_KEYS)
-        if dlg.exec() != dlg.DialogCode.Accepted:
+        if run_modal(dlg) != dlg.DialogCode.Accepted:
             return False
         return self._run_convert(files, dlg.format_key(), None, rots={f: self._photo_rot_for(f) for f in files},
                                  crops={f: self._photo_crop_for(f) for f in files})     # 보기 크롭(사진 보기 SOT §4.40)

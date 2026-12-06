@@ -190,6 +190,11 @@ class PhotoStrip(QListWidget):
     menuRequested = pyqtSignal(str, object)       # 261104-3(사진 보기 SOT 4.20): 우클릭 — (사진 경로, 전역 위치)
     deleteRequested = pyqtSignal(list)            # 261104-4(사진 보기 SOT 4.25): Del — 고른 사진(없으면 지금 칸)
     nearEnd = pyqtSignal()                        # 261104-9(4.33): 끝에 닿았다(스크롤 맨 아래·마지막 칸·끝에서 더 내림) — 휴대 장치는 다음 폴더를 잇는다
+    # 261205-89·90(사진 보기 SOT §6.5, 점검 261205-86 D2 사용자 결정): 그린 아이콘이 이만큼을 넘으면 보이는 곳 ± 한 화면 밖
+    #   아이콘은 비운다(칸 글·크기 값은 그대로) — 다시 보이면 디스크 캐시에서 다시 만든다. 종전에는 폴더 전체 아이콘을 들고 있었다.
+    #   본문 썸네일 `PageThumbs.ICON_KEEP_MAX` 와 같은 꼴.
+    ICON_KEEP_MAX = 150
+    ICON_KEEP_SCREENS = 1
 
     def __init__(self, icon_w: int = 130, parent=None):
         super().__init__(parent)
@@ -219,6 +224,8 @@ class PhotoStrip(QListWidget):
         self._label_style = None                  # 보기설정(4.38) — None 이면 기본
         self._items: dict = {}
         self._done: set = set()
+        self._iconed: dict = {}                    # 경로 → 칸 — 실제 그림 아이콘을 단 칸(ICON_KEEP_MAX 로 묶는다)
+        self._dropped: set = set()                 # 칸 글은 다 됐지만 아이콘을 비운 경로 — 다시 보이면 다시 만든다
         self._gen = 0
         self._worker = None
         self._keep: list = []
@@ -260,6 +267,8 @@ class PhotoStrip(QListWidget):
         self._paths = paths
         self._items = {}
         self._done = set()
+        self._iconed = {}
+        self._dropped = set()
         self.setUpdatesEnabled(False)
         self.blockSignals(True)                  # 다시 채우는 동안 '지금 칸 바뀜' 을 내지 않는다
         try:
@@ -336,6 +345,8 @@ class PhotoStrip(QListWidget):
         if it is None:
             return
         self._done.discard(p)
+        self._dropped.discard(p)
+        self._iconed.pop(p, None)
         it.setIcon(self._placeholder)
         it.setText(label_text(p, style=self._label_style))
         self._restart_from_visible()
@@ -366,7 +377,9 @@ class PhotoStrip(QListWidget):
             return
         start = self._first_visible_row()
         order = self._paths[start:] + self._paths[:start][::-1]
-        todo = [p for p in order if p not in self._done]
+        self._drop_far_icons()
+        near = self._near_paths() if self._dropped else set()
+        todo = [p for p in order if p not in self._done or (p in self._dropped and p in near)]
         self._stop()
         if not todo:
             return
@@ -411,6 +424,39 @@ class PhotoStrip(QListWidget):
         pm = QPixmap.fromImage(img).scaled(self.iconSize(), Qt.AspectRatioMode.KeepAspectRatio,
                                            Qt.TransformationMode.SmoothTransformation)
         it.setIcon(QIcon(boxed(pm, self.iconSize())))
+        self._iconed[path] = it
+        self._dropped.discard(path)
+        if len(self._iconed) > self.ICON_KEEP_MAX:
+            self._drop_far_icons()
+
+    def _keep_rect(self):
+        vr = self.viewport().rect()
+        h = vr.height() * self.ICON_KEEP_SCREENS
+        return vr.adjusted(0, -h, 0, h)
+
+    def _near_paths(self) -> set:
+        """보이는 곳 ± `ICON_KEEP_SCREENS` 화면 안의 칸 경로."""
+        kr = self._keep_rect()
+        return {p for p, it in self._items.items() if self.visualItemRect(it).intersects(kr)}
+
+    def _drop_far_icons(self) -> int:
+        """그린 아이콘이 `ICON_KEEP_MAX` 를 넘으면 보이는 곳 ± `ICON_KEEP_SCREENS` 화면 밖 아이콘을 자리표로 바꾼다
+        (사진 보기 SOT §6.5 — 칸 글·크기 값은 그대로, 다시 보이면 `_restart_from_visible` 이 디스크 캐시에서 다시)."""
+        if len(self._iconed) <= self.ICON_KEEP_MAX:
+            return 0
+        kr = self._keep_rect()
+        n = 0
+        for p, it in list(self._iconed.items()):
+            try:
+                if self.visualItemRect(it).intersects(kr):
+                    continue
+                it.setIcon(self._placeholder)
+            except RuntimeError:                  # 지워진 칸
+                pass
+            del self._iconed[p]
+            self._dropped.add(p)
+            n += 1
+        return n
 
     def _on_clicked(self, it):
         self._key_pick.stop()                    # 클릭은 바로(타이머와 겹쳐 두 번 열지 않는다)

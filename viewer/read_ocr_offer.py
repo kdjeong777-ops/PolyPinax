@@ -10,6 +10,7 @@ OCR 실행 여부를 물어보도록 해."
 from __future__ import annotations
 
 from viewer.i18n import tr
+from viewer.modal_util import run_modal
 
 PREF_KEY = "read_ocr_offer"     # 설정 — {파일키: "ocr" | "read"} ('이 파일은 다시 묻지 않음')
 OURS_FONT = "krfix"             # 우리가 쓴 보이지 않는 층의 글꼴 자원 이름(텍스트 창 SOT §5.4.2 '기록 없는 층')
@@ -116,7 +117,7 @@ def ask(parent, kind: str, n_pages: int):
     box.setDefaultButton(b_ocr)
     cb = QCheckBox(tr("이 파일은 다시 묻지 않음"))
     box.setCheckBox(cb)
-    box.exec()
+    run_modal(box)
     c = box.clickedButton()
     choice = "ocr" if c is b_ocr else ("read" if c is b_read else "cancel")
     return choice, bool(cb.isChecked()) and choice != "cancel"

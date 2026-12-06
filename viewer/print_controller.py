@@ -13,6 +13,7 @@ app.py 분할 2단계(§11.11). 담당: 인쇄 대화상자·범위 처리(`acti
 from __future__ import annotations
 
 import os
+from viewer.modal_util import run_modal
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
@@ -95,7 +96,7 @@ class PrintMixin:
                                bake_src=self._baked_src,   # 261009-1(§4.7.13)
                                preset_scope=preset_scope,
                                preset_range=self._tree_print_range(page_range, pc))
-        if not dlg.exec():
+        if not run_modal(dlg):
             return
         spec = dlg.result_spec()
         to_pdf = dlg.to_pdf()
@@ -388,7 +389,7 @@ class PrintMixin:
         ui = self._prefs.setdefault("img2pdf", {})
         dlg = ImageToPdfDialog(self, initial_paths=initial_paths,
                                preset_api=self._merge_preset_api(), view=ui.get("list_view") or "thumb")
-        accepted = dlg.exec()
+        accepted = run_modal(dlg)
         if dlg.view_mode() != ui.get("list_view"):
             ui["list_view"] = dlg.view_mode()
         if not accepted:
@@ -591,6 +592,13 @@ class PrintMixin:
                 doc.close()
             except Exception:
                 pass
+        # 261205-89(인쇄·다단 SOT, 점검 261205-86 C9): 같은 원본·같은 링크 굽기의 옛 사본은 지운다 — 꾸밈을 바꿀 때마다
+        #   새 임시 폴더가 앱을 끌 때까지 쌓였다. 아직 열려 있어(발표 창 등) 못 지우면 그대로 두고 끌 때 치운다.
+        for k in [k for k in cache if k[0] == src and k[2] == bool(include_links) and k != key]:
+            old = cache.pop(k, None)
+            if old and old != out:
+                import shutil
+                shutil.rmtree(str(Path(old).parent), ignore_errors=True)
         cache[key] = out
         return out
 
@@ -733,7 +741,7 @@ class PrintMixin:
             b_dir = box.addButton(tr("폴더 열기"), QMessageBox.ButtonRole.ActionRole)
             box.addButton(tr("닫기"), QMessageBox.ButtonRole.RejectRole)
             box.setDefaultButton(b_file)
-            box.exec()
+            run_modal(box)
             clicked = box.clickedButton()
             if clicked is b_file:
                 self._open_pdf_new_window(path)

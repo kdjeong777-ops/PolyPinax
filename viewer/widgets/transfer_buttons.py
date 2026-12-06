@@ -199,7 +199,10 @@ def remember_window(dlg, prefs, name: str):
     prefs 가 dict 가 아니면 아무것도 안 한다(검사·호스트 없는 창). 반환 = 지금 크기를 prefs 에 적는 함수(닫을 때 창이 부른다)."""
     if not isinstance(prefs, dict):
         return lambda *_a: None
-    st = (prefs.get("two_list_windows") or {}).get(name) or {}
+    allw = prefs.get("two_list_windows")
+    st = allw.get(name) if isinstance(allw, dict) else None
+    if not isinstance(st, dict):            # 261205-89(점검 261205-86 U3): 손으로 고친 꼴(목록·숫자)이면 기본
+        st = {}
     dlg.setWindowFlags(dlg.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint)
     try:
         w, h = int(st.get("w", 0)), int(st.get("h", 0))

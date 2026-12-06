@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from viewer.modal_util import run_modal
 
 from PyQt6.QtWidgets import QMessageBox, QInputDialog
 
@@ -77,7 +78,7 @@ class StampMixin:
             if pdf:
                 dlg = stamp_dialog.StampEditDialog(self, name=(o.get("extra") or {}).get("stamp", ""),
                                                    pdf=base64.b64decode(pdf), width_mm=w_mm, kind="pdf")
-                res = dlg.result_value() if dlg.exec() else None
+                res = dlg.result_value() if run_modal(dlg) else None
             else:
                 data = o.get("data") or mv._pix_to_b64(o["pix"])
                 res = stamp_dialog.edit_from_image(self, Image.open(io.BytesIO(base64.b64decode(data))), width_mm=w_mm)

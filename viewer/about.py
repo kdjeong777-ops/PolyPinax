@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from html import escape
+from viewer.modal_util import run_modal
 from viewer.i18n import tr, tr_noop, language
 from viewer.branding import APP_NAME          # 261114-6(마스터 §1.1): 보이는 이름
 
@@ -147,7 +148,7 @@ def show_about(parent, version: str):
     bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok, dlg)
     bb.accepted.connect(dlg.accept)
     lay.addWidget(bb)
-    dlg.exec()
+    run_modal(dlg)
     return dlg
 
 

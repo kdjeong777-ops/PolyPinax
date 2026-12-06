@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+from viewer.modal_util import run_modal
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QSize, QObject, pyqtSignal
@@ -225,7 +226,7 @@ def run_split(parent, fd, cid, preset=None, dlg=None) -> int:
     photos = P.person_photos(old_pf) if old_pf else []
     if dlg is None:
         dlg = SplitDialog(c, photos, parent, preset)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
             return 0
     v = dlg.values()
     f = v["fields"]
@@ -831,7 +832,7 @@ class RosterDialog(QDialog):
             return False
         if dlg is None:
             dlg = CardEditDialog(c, self)
-            if dlg.exec() != QDialog.DialogCode.Accepted:
+            if run_modal(dlg) != QDialog.DialogCode.Accepted:
                 return False
         vals = dlg.values()
         if not self._record([c["id"]], lambda: self.fd.store_card_edit(c, vals) is not None):
@@ -879,7 +880,7 @@ class RosterDialog(QDialog):
             return False
         pf = self.fd._photo_front(c)
         dlg = PicturePickDialog(c, P.person_photos(pf) if pf else [], self)
-        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.picks():
+        if run_modal(dlg) != QDialog.DialogCode.Accepted or not dlg.picks():
             return False
         return self.delete_picks(c, dlg.picks())
 

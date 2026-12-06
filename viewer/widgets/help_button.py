@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import Qt
+from viewer.modal_util import run_modal
 from PyQt6.QtWidgets import QMessageBox, QToolButton
 
 from viewer.i18n import tr
@@ -38,4 +39,4 @@ class HelpButton(QToolButton):
     def show_window(self) -> None:
         box = QMessageBox(QMessageBox.Icon.NoIcon, self._title, self._html, QMessageBox.StandardButton.Ok, self.window())
         box.setTextFormat(Qt.TextFormat.RichText)
-        box.exec()
+        run_modal(box)

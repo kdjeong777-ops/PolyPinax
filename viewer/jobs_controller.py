@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from viewer.modal_util import run_modal
 
 from PyQt6.QtCore import QEvent, QObject, Qt, pyqtSignal
 from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton,
@@ -390,7 +391,7 @@ class JobsMixin:
         b_disc = box.addButton(tr("버리기"), QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(tr("닫기"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(b_save)
-        box.exec()
+        run_modal(box)
         c = box.clickedButton()
         if c is b_save:
             self._pending_apply(keys, True)
@@ -421,7 +422,7 @@ class JobsMixin:
         b_disc = box.addButton(tr("저장 안 하고 종료"), QMessageBox.ButtonRole.DestructiveRole)
         b_cancel = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(b_save)
-        box.exec()
+        run_modal(box)
         c = box.clickedButton()
         if c is b_cancel or c is None:
             return False

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from viewer.modal_util import run_modal
 
 from PyQt6.QtWidgets import QMessageBox
 
@@ -26,7 +27,7 @@ class OcrBatchMixin:
         fprefs = self._prefs.setdefault("ocr_folder", {})
         dlg = OcrBatchDialog(self, files=files, folder=folder, folder_prefs=fprefs,
                              last=dict(getattr(self, "_ocr_opts", None) or {}, math=_math_on(self._prefs)))
-        if dlg.exec() != dlg.DialogCode.Accepted:
+        if run_modal(dlg) != dlg.DialogCode.Accepted:
             return None
         opts = dlg.values()
         self._ocr_opts = dict(getattr(self, "_ocr_opts", None) or {}, lang=opts["lang"], watermark=opts["watermark"])

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from typing import Callable, Optional
+from viewer.modal_util import run_modal
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QPixmap
@@ -183,7 +184,7 @@ class StudyEditDialog(QDialog):
         from viewer.widgets.image_search_dialog import ImageSearchDialog
         from viewer.study.image_fetch import save_image_for_term
         dlg = ImageSearchDialog(self._term_for_img(), self)
-        if dlg.exec() and dlg.chosen():
+        if run_modal(dlg) and dlg.chosen():
             r = dlg.chosen()
             try:
                 fn, ref = save_image_for_term(self._term_for_img(), r.get("url", ""),

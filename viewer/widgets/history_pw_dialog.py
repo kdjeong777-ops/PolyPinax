@@ -2,9 +2,10 @@
 """열람 이력 — 이력 암호 정하기·바꾸기·복구 키, 외장 드라이브 이력 풀기 (열람 이력 SOT §5.3, 261205-54)."""
 from __future__ import annotations
 
-from PyQt6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
+from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
                              QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout)
 
+from viewer import clipboard_util
 from viewer import read_history as rh
 from viewer.i18n import tr
 
@@ -172,7 +173,7 @@ class RecoveryKeyDialog(_SecretDialogMixin, QDialog):
         lay.addWidget(ed)
         row = QHBoxLayout()
         b1 = QPushButton(tr("복사"), self)
-        b1.clicked.connect(lambda: QApplication.clipboard().setText(rk))
+        b1.clicked.connect(lambda: clipboard_util.set_text(rk))     # 클립보드는 한 길(스크린샷 SOT §8.4, 261205-95)
         b2 = QPushButton(tr("파일로 저장"), self)
         b2.clicked.connect(lambda: self._save(rk))
         row.addWidget(b1)

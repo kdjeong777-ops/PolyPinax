@@ -30,9 +30,12 @@ MIN_SESSION_S = 10           # 본 시간이 이보다 짧고 꾸민 쪽이 없�
 MIN_RATE_S = 60              # 본 시간이 이보다 짧으면 시간당 쪽은 '—'
 SAVE_EVERY_S = 60            # 열린 동안 본 위치·진행 중 행을 갈아 쓰는 간격
 MAX_SESSIONS_PER_FILE = 500  # 파일마다 행 상한(넘으면 오래된 것부터)
+MAX_FILES = 20000            # 중앙 DB files(본 위치·지문) 행 상한 — 넘으면 가장 오래 안 본 파일 행부터(세션 행은 남김), 261205-63
 FP_CHUNK = 65536             # 지문 — 앞·뒤에서 읽는 바이트
-SCRYPT_N = 2 ** 14           # 이력 암호 → 열쇠(scrypt, r 8, p 1)
-MIN_PW_LEN = 4               # 이력 암호 최소 길이
+SCRYPT_N = 2 ** 17           # 이력 암호 → 열쇠(scrypt, r 8, p 1) — 261205-63(J1), 종전 2^14. 머리에 감쌀 때의 n 을 적는다
+SCRYPT_N_OLD = 2 ** 14       # 머리에 n 이 없는 옛 파일
+SCRYPT_N_MAX = 2 ** 18       # 머리의 n 상한(만든 파일로 메모리를 크게 쓰게 하지 못하게)
+MIN_PW_LEN = 8               # 이력 암호 최소 길이 — 261205-63(J1), 종전 4
 EXIT_FLUSH_S = 2.0           # 끝낼 때 배경 줄을 비우는 시간 상한
 
 DRIVE_DIR = ".PolyPinax"
@@ -153,6 +156,11 @@ class CentralStore:
             "ON CONFLICT(key) DO UPDATE SET path=excluded.path, fp=excluded.fp, pages=excluded.pages, "
             "last_page=excluded.last_page, last_at=excluded.last_at, last_user=excluded.last_user",
             (key, str(path), fp or "", int(pages or 0), int(page or 0), float(at), user))
+        if cur is None:                              # 새 파일 행 — 상한(§8 'files 상한', 261205-63)
+            n = self.conn.execute("SELECT COUNT(*) FROM files").fetchone()[0]
+            if n > MAX_FILES:
+                self.conn.execute("DELETE FROM files WHERE key IN (SELECT key FROM files WHERE key<>? "
+                                  "ORDER BY last_at ASC LIMIT ?)", (key, n - MAX_FILES))
         self.conn.commit()
 
     # 세션
@@ -290,9 +298,42 @@ class DriveLocked(Exception):
     """이 컴퓨터가 아는 암호·복구 키로 그 드라이브 이력을 풀지 못했다."""
 
 
-def _kdf(secret: str, salt: bytes) -> bytes:
-    return hashlib.scrypt(secret.encode("utf-8"), salt=salt, n=SCRYPT_N, r=8, p=1, dklen=32,
-                          maxmem=64 * 1024 * 1024)
+def _kdf(secret: str, salt: bytes, n: int = SCRYPT_N) -> bytes:
+    n = int(n)
+    if n < 2 or n > SCRYPT_N_MAX or n & (n - 1):
+        raise DriveLocked("n")
+    return hashlib.scrypt(secret.encode("utf-8"), salt=salt, n=n, r=8, p=1, dklen=32,
+                          maxmem=160 * 8 * n + (1 << 20))       # scrypt 는 128·r·n 바이트를 쓴다
+
+
+_KDF_CACHE: dict = {}          # (sha256(비밀), 소금, n) → 열쇠 — 메모리에만, 기억한 암호가 바뀌면 비운다(§5.2 '열쇠 재사용', 261205-63)
+_KDF_LOCK = threading.Lock()
+KDF_CACHE_MAX = 16
+
+
+def _kdf_cached(secret: str, salt: bytes, n: int = SCRYPT_N) -> bytes:
+    """같은 머리(소금·n)·같은 비밀이면 scrypt 를 다시 돌리지 않는다 — 열린 동안 SAVE_EVERY_S 마다 쓰는 외장 기록이 매번 0.6초씩 쓰지 않게."""
+    k = (hashlib.sha256(secret.encode("utf-8")).digest(), bytes(salt), int(n))
+    with _KDF_LOCK:
+        v = _KDF_CACHE.get(k)
+    if v is not None:
+        return v
+    v = _kdf(secret, salt, n)
+    with _KDF_LOCK:
+        if len(_KDF_CACHE) >= KDF_CACHE_MAX:
+            _KDF_CACHE.clear()
+        _KDF_CACHE[k] = v
+    return v
+
+
+def kdf_cache_clear() -> None:
+    with _KDF_LOCK:
+        _KDF_CACHE.clear()
+
+
+def _head_n(head: dict, which: str) -> int:
+    """감싼 열쇠 하나(`pw`·`rk`)의 n — `n_pw`·`n_rk`, 없으면 옛 머리 `n`, 그것도 없으면 2^14."""
+    return int(head.get("n_" + which) or head.get("n") or SCRYPT_N_OLD)
 
 
 def _wrap(key: bytes, data: bytes) -> str:
@@ -323,6 +364,7 @@ class DriveDoc:
 
     def __init__(self, data, dk=None, head=None):
         self.data, self.dk, self.head = data, dk, head
+        self.opened_by = ""                          # 무엇으로 풀었나 — "pw" | "rk" | ""(새 파일)
 
 
 def drive_load(fpath, pw: str, rk: str) -> DriveDoc:
@@ -335,12 +377,13 @@ def drive_load(fpath, pw: str, rk: str) -> DriveDoc:
         raise DriveLocked("format")
     head_line, _, body = raw[len(_MAGIC):].partition(b"\n")
     head = json.loads(head_line.decode("utf-8"))
-    dk = None
-    for secret, salt, wrap in ((pw, "salt_pw", "wrap_pw"), (norm_recovery(rk) if rk else "", "salt_rk", "wrap_rk")):
+    dk, opened = None, ""
+    for secret, which in ((pw, "pw"), (norm_recovery(rk) if rk else "", "rk")):
         if not secret or dk is not None:
             continue
         try:
-            dk = _unwrap(_kdf(secret, base64.b64decode(head[salt])), head[wrap])
+            dk = _unwrap(_kdf_cached(secret, base64.b64decode(head["salt_" + which]), _head_n(head, which)), head["wrap_" + which])
+            opened = which
         except Exception:
             dk = None
     if dk is None:
@@ -348,7 +391,9 @@ def drive_load(fpath, pw: str, rk: str) -> DriveDoc:
     data = json.loads(_unwrap(dk, body.decode("ascii")).decode("utf-8"))
     data.setdefault("files", {})
     data.setdefault("sessions", [])
-    return DriveDoc(data, dk, head)
+    doc = DriveDoc(data, dk, head)
+    doc.opened_by = opened
+    return doc
 
 
 def drive_save(fpath, doc: DriveDoc, pw: str, pw_at: float, rk: str) -> None:
@@ -362,20 +407,25 @@ def drive_save(fpath, doc: DriveDoc, pw: str, pw_at: float, rk: str) -> None:
         if not pw or not rk:
             raise DriveLocked("nokey")
         doc.dk = secrets.token_bytes(32)
+    old_rk = norm_recovery(doc.data.get("_rk") or "")   # 머리의 ② 는 늘 내용의 `_rk` 로 감싼 것
     if rk:
         doc.data["_rk"] = norm_recovery(rk)
-    head = {"v": 1, "kdf": "scrypt", "n": SCRYPT_N}
-    if pw and (not old or float(pw_at or 0) >= float(old.get("pw_at") or 0)):
+    head = {"v": 1, "kdf": "scrypt"}               # n 은 감싼 열쇠마다(n_pw·n_rk, §5.2 '머리의 n' — 261205-63)
+    at_new, at_old = float(pw_at or 0), float(old.get("pw_at") or 0)
+    same_pw = doc.opened_by == "pw" and at_new == at_old and _head_n(old, "pw") == SCRYPT_N
+    if pw and (not old or at_new > at_old or (at_new == at_old and not same_pw)):   # 같은 암호·같은 n 이면 다시 감싸지 않는다(scrypt 한 번 아낌)
         s1 = secrets.token_bytes(16)
-        head.update(salt_pw=base64.b64encode(s1).decode("ascii"), wrap_pw=_wrap(_kdf(pw, s1), doc.dk), pw_at=float(pw_at or 0))
+        head.update(salt_pw=base64.b64encode(s1).decode("ascii"), wrap_pw=_wrap(_kdf_cached(pw, s1), doc.dk), pw_at=float(pw_at or 0),
+                    n_pw=SCRYPT_N)
     else:
-        head.update(salt_pw=old["salt_pw"], wrap_pw=old["wrap_pw"], pw_at=float(old.get("pw_at") or 0))
+        head.update(salt_pw=old["salt_pw"], wrap_pw=old["wrap_pw"], pw_at=float(old.get("pw_at") or 0),
+                    n_pw=_head_n(old, "pw"))
     rkn = norm_recovery(rk or doc.data.get("_rk") or "")
-    if rkn and (not old or rk):
+    if rkn and (not old or (rk and norm_recovery(rk) != old_rk) or _head_n(old, "rk") != SCRYPT_N):
         s2 = secrets.token_bytes(16)
-        head.update(salt_rk=base64.b64encode(s2).decode("ascii"), wrap_rk=_wrap(_kdf(rkn, s2), doc.dk))
+        head.update(salt_rk=base64.b64encode(s2).decode("ascii"), wrap_rk=_wrap(_kdf_cached(rkn, s2), doc.dk), n_rk=SCRYPT_N)
     else:
-        head.update(salt_rk=old["salt_rk"], wrap_rk=old["wrap_rk"])
+        head.update(salt_rk=old["salt_rk"], wrap_rk=old["wrap_rk"], n_rk=_head_n(old, "rk"))
     p = Path(fpath)
     p.parent.mkdir(parents=True, exist_ok=True)
     if os.name == "nt":
@@ -426,6 +476,7 @@ def _keys_path() -> Path:
 
 
 _MEM_KEYS: dict = {}     # DPAPI 를 못 쓸 때 — 이번 실행 동안만(디스크에 쓰지 않는다)
+_KEYS_LOCK = threading.Lock()
 
 
 def keyring_get():
@@ -448,25 +499,84 @@ def keyring_get():
 def keyring_set(pw: str, rk: str, pw_at: float) -> bool:
     """DPAPI 로 보호해 저장. DPAPI 를 못 쓰면 디스크에 쓰지 않고 이번 실행 동안만 기억하고 False(평문 저장 금지, §5.2)."""
     from viewer import secure_store
+    if keyring_get()[:2] != (pw or "", rk or ""):
+        kdf_cache_clear()                              # 암호·복구 키가 바뀌면 옛 열쇠를 버린다(§5.2 '열쇠 재사용')
     a, b = secure_store.protect_text(pw or ""), secure_store.protect_text(rk or "")
     for v, src in ((a, pw), (b, rk)):
         if src and not str(v).startswith(secure_store.DPAPI_PREFIX):
             _MEM_KEYS.update(pw=pw or "", rk=rk or "", pw_at=float(pw_at or 0))
             return False
-    _MEM_KEYS.clear()
-    p = _keys_path()
-    tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text(json.dumps({"pw": a, "rk": b, "pw_at": float(pw_at or 0)}), encoding="utf-8")
-    os.replace(tmp, p)
+    with _KEYS_LOCK:                                   # 배경 줄(save_job)과 메인(암호 창)이 함께 쓴다 — §5.2 '기억 파일 쓰기'(261205-63)
+        _MEM_KEYS.clear()
+        p = _keys_path()
+        tmp = p.with_name("%s.%d-%d-%s.tmp" % (p.name, os.getpid(), threading.get_ident(), secrets.token_hex(4)))
+        try:
+            tmp.write_text(json.dumps({"pw": a, "rk": b, "pw_at": float(pw_at or 0)}), encoding="utf-8")
+            os.replace(tmp, p)
+        finally:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
     return True
 
 
 def keyring_clear() -> None:
-    _MEM_KEYS.clear()
-    try:
-        _keys_path().unlink()
-    except Exception:
-        pass
+    kdf_cache_clear()
+    with _KEYS_LOCK:
+        _MEM_KEYS.clear()
+        try:
+            _keys_path().unlink()
+        except Exception:
+            pass
+
+
+def drive_roots() -> list:
+    """지금 붙어 있는 외장 대상 드라이브 루트(§5.1) + 검사용 루트."""
+    out = [str(r) for r in EXTRA_DRIVE_ROOTS]
+    if os.name == "nt":
+        try:
+            import ctypes
+            mask = ctypes.windll.kernel32.GetLogicalDrives()
+        except Exception:
+            mask = 0
+        for i in range(26):
+            if mask & (1 << i):
+                d = "%s:\\" % chr(65 + i)
+                if drive_root(d + "x") == d:
+                    out.append(d)
+    return out
+
+
+def verify_recovery(rk: str):
+    """복구 키 확인(§5.3 '복구 키 확인') — 붙어 있는 드라이브의 이력 파일 중 그 키로 ② 가 풀리는 것이 있으면 True,
+    파일은 있는데 하나도 안 풀리면 False, 파일이 없으면 None. scrypt 를 파일마다 한 번 — 배경에서 부른다."""
+    rkn = norm_recovery(rk)
+    seen = False
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetThreadErrorMode(1, None)   # SEM_FAILCRITICALERRORS — 빈 카드 슬롯이 '디스크 넣기' 창을 띄우지 않게
+        except Exception:
+            pass
+    for root in drive_roots():
+        d = Path(root) / DRIVE_DIR
+        try:
+            files = sorted(d.glob("history-*" + DRIVE_EXT))
+        except OSError:
+            continue
+        for f in files:
+            try:
+                raw = f.read_bytes()
+                if not raw.startswith(_MAGIC):
+                    continue
+                head = json.loads(raw[len(_MAGIC):].partition(b"\n")[0].decode("utf-8"))
+                seen = True
+                _unwrap(_kdf(rkn, base64.b64decode(head["salt_rk"]), _head_n(head, "rk")), head["wrap_rk"])
+                return True
+            except Exception:
+                continue
+    return False if seen else None
 
 
 def drive_unlock(fpath, pw: str = "", rk: str = "") -> DriveDoc:

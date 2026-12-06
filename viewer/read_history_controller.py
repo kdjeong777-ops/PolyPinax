@@ -334,7 +334,9 @@ class ReadHistoryMixin:
             from viewer.widgets.history_pw_dialog import UnlockDialog
             dlg = UnlockDialog(str(rh.drive_file(root, self._rh_user())), self)
             dlg.exec()
-            if dlg.result_kind == "skip":
+            kind = dlg.result_kind
+            dlg.deleteLater()                            # 열람 이력 SOT §5.2 '암호 창 메모리'(261205-63)
+            if kind == "skip":
                 self._rh_skip_roots.add(root)
             elif then is not None:
                 then()

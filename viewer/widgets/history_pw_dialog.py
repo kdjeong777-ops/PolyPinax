@@ -9,7 +9,68 @@ from viewer import read_history as rh
 from viewer.i18n import tr
 
 
-class PasswordDialog(QDialog):
+class _SecretDialogMixin:
+    """이력 암호 창 공통 — 배경 확인(`_run_bg`, §10)·끝나면 칸 비우기(문서 보안 SOT §6.4, 열람 이력 SOT §5.2 '암호 창 메모리').
+    부르는 쪽은 `exec()` 뒤 `deleteLater()`."""
+
+    _busy = False
+
+    def _secret_edits(self):
+        return [w for w in self.findChildren(QLineEdit)]
+
+    def _run_bg(self, fn):
+        """fn 을 배경 스레드에서 돌리고 끝날 때까지 창의 이벤트 루프를 돌린다 — 반환 (결과, 예외). scrypt 2^17 이 메인을 막지 않게."""
+        import threading
+        from PyQt6.QtCore import QEventLoop, QTimer
+        box = {}
+
+        def work():
+            try:
+                box["r"] = fn()
+            except Exception as e:                       # 창에 보여 준다
+                box["e"] = e
+
+        th = threading.Thread(target=work, name="read-history-dlg", daemon=True)
+        loop = QEventLoop(self)
+        tm = QTimer(self)
+        tm.setInterval(30)
+        tm.timeout.connect(lambda: None if th.is_alive() else loop.quit())
+        ws = [w for w in self.findChildren((QPushButton, QLineEdit)) if w.isEnabled()]
+        for w in ws:
+            w.setEnabled(False)
+        note = getattr(self, "note", None)
+        if note is not None:
+            note.setText(tr("확인하는 중…"))
+        self._busy = True
+        try:
+            th.start()
+            tm.start()
+            loop.exec()
+            th.join()
+        finally:
+            tm.stop()
+            tm.deleteLater()
+            self._busy = False
+            for w in ws:
+                w.setEnabled(True)
+            if note is not None:
+                note.setText("")
+        return box.get("r"), box.get("e")
+
+    def reject(self):
+        if self._busy:                                   # 확인하는 동안 Esc·닫기는 기다린다
+            return
+        super().reject()
+
+    def done(self, r):
+        if self._busy:
+            return
+        for w in self._secret_edits():
+            w.clear()
+        super().done(r)
+
+
+class PasswordDialog(_SecretDialogMixin, QDialog):
     """[이력 암호…] — 이 컴퓨터가 암호를 기억하면 옛 암호 없이 바꾸기, 아니면 정하기. [복구 키로 다시 정하기] 로 복구 키를 넣을 수 있다."""
 
     def __init__(self, parent=None):
@@ -51,7 +112,6 @@ class PasswordDialog(QDialog):
         bb.accepted.connect(self._accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
-        self.recovery_shown = ""
 
     def _show_rk(self):
         self._rk_label.setVisible(True)
@@ -66,21 +126,40 @@ class PasswordDialog(QDialog):
         if pw != pw2:
             self.note.setText(tr("두 암호가 다릅니다."))
             return
-        rk = rh.norm_recovery(self.ed_rk.text()) if self.ed_rk.isVisible() and self.ed_rk.text().strip() else self._known_rk
+        if self.ed_rk.isVisible() and self.ed_rk.text().strip():
+            # §5.3 '복구 키 확인'(261205-63, 점검 261205-61 H3) — 확인 못 한 키는 기억하지 않는다
+            rk = rh.norm_recovery(self.ed_rk.text())
+            ok, err = self._run_bg(lambda: rh.verify_recovery(rk))
+            if err is not None:
+                self.note.setText(str(err))
+                return
+            if ok is False:
+                self.note.setText(tr("복구 키가 맞지 않습니다."))
+                return
+            if ok is None:
+                ret = QMessageBox.question(self, tr("이력 암호"),
+                                           tr("이 복구 키는 확인할 수 없습니다(이력 파일이 있는 드라이브가 연결되어 있지 않음). 새 복구 키를 만들까요?"),
+                                           QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+                if ret != QMessageBox.StandardButton.Yes:
+                    return
+                rk = ""
+        else:
+            rk = self._known_rk
         new_rk = not rk
         if new_rk:
             rk = rh.new_recovery_key()
         stored = rh.keyring_set(pw, rk, rh.now())
         if new_rk:
-            RecoveryKeyDialog(rk, self).exec()
-            self.recovery_shown = rk
+            d = RecoveryKeyDialog(rk, self)
+            d.exec()
+            d.deleteLater()
         if not stored:
             QMessageBox.warning(self, tr("이력 암호"),
                                 tr("이 컴퓨터에 암호를 안전하게 기억하지 못했습니다(Windows 보호를 쓸 수 없음). 이번 실행 동안만 씁니다."))
         self.accept()
 
 
-class RecoveryKeyDialog(QDialog):
+class RecoveryKeyDialog(_SecretDialogMixin, QDialog):
     """복구 키를 한 번 보여 준다 — [복사]·[파일로 저장]."""
 
     def __init__(self, rk: str, parent=None):
@@ -111,14 +190,15 @@ class RecoveryKeyDialog(QDialog):
     def _save(self, rk):
         f, _ = QFileDialog.getSaveFileName(self, tr("복구 키 저장"), tr("PolyPinax 이력 복구 키.txt"), "Text (*.txt)")
         if f:
-            try:
+            def write():
                 with open(f, "w", encoding="utf-8") as fh:
                     fh.write(rk + "\n")
-            except OSError as e:
-                QMessageBox.warning(self, tr("복구 키"), str(e))
+            _r, err = self._run_bg(write)                # USB 에 저장할 수도 있다 — 메인에서 쓰지 않는다(§10)
+            if err is not None:
+                QMessageBox.warning(self, tr("복구 키"), str(err))
 
 
-class UnlockDialog(QDialog):
+class UnlockDialog(_SecretDialogMixin, QDialog):
     """다른 컴퓨터에서 그 드라이브 이력을 처음 읽을 때 — 암호(또는 복구 키)로 풀기·건너뛰기·새로 시작(§5.2·§5.3)."""
 
     def __init__(self, fpath, parent=None):
@@ -163,13 +243,13 @@ class UnlockDialog(QDialog):
         if not pw and not rk:
             self.note.setText(tr("이력 암호나 복구 키를 넣으세요."))
             return
-        try:
-            rh.drive_unlock(self._fpath, pw, rk)       # 사용자가 누른 한 번 — scrypt 한 번과 작은 파일 하나(§10)
-        except rh.DriveLocked:
+        fpath = self._fpath
+        _r, err = self._run_bg(lambda: rh.drive_unlock(fpath, pw, rk))   # scrypt 2^17 한두 번 — 배경(§10, 261205-63)
+        if isinstance(err, rh.DriveLocked):
             self.note.setText(tr("맞지 않습니다."))
             return
-        except Exception as e:
-            self.note.setText(str(e))
+        if err is not None:
+            self.note.setText(str(err))
             return
         self.result_kind = "unlocked"
         self.accept()
@@ -180,14 +260,16 @@ class UnlockDialog(QDialog):
                                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if ret != QMessageBox.StandardButton.Yes:
             return
-        try:
-            import os
-            os.remove(self._fpath)
-        except OSError as e:
-            self.note.setText(str(e))
+        import os
+        fpath = self._fpath
+        _r, err = self._run_bg(lambda: os.remove(fpath))   # USB 드라이브 — 메인에서 지우지 않는다(§10, 261205-63)
+        if err is not None:
+            self.note.setText(str(err))
             return
         kpw, _krk, _at = rh.keyring_get()
         if not kpw:
-            PasswordDialog(self).exec()
+            d = PasswordDialog(self)
+            d.exec()
+            d.deleteLater()
         self.result_kind = "reset"
         self.accept()

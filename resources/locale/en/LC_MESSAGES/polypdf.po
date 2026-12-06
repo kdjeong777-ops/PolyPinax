@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-06 11:17+0900\n"
+"POT-Creation-Date: 2026-12-06 14:18+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -13603,6 +13603,10 @@ msgstr ""
 "The reading history on each computer stays as it is."
 
 #: viewer/widgets/history_pw_dialog.py
+msgid "확인하는 중…"
+msgstr "Checking…"
+
+#: viewer/widgets/history_pw_dialog.py
 msgid "외장 드라이브에 남기는 열람 이력을 이 암호로 암호화합니다. 다른 컴퓨터에서 그 드라이브 이력을 처음 읽을 때 한 번 묻습니다."
 msgstr "Reading history kept on external drives is encrypted with this password. Another computer asks for it once when it first reads that drive's history."
 
@@ -13623,13 +13627,21 @@ msgid "이력 암호나 복구 키를 넣으세요."
 msgstr "Enter the history password or the recovery key."
 
 #: viewer/widgets/history_pw_dialog.py
+msgid "맞지 않습니다."
+msgstr "Incorrect."
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "복구 키가 맞지 않습니다."
+msgstr "The recovery key is incorrect."
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "이 복구 키는 확인할 수 없습니다(이력 파일이 있는 드라이브가 연결되어 있지 않음). 새 복구 키를 만들까요?"
+msgstr "This recovery key cannot be checked (the drive with the history file is not connected). Create a new recovery key?"
+
+#: viewer/widgets/history_pw_dialog.py
 #, python-brace-format
 msgid "{root} 드라이브에 이 사람의 열람 이력이 암호화되어 있습니다. 이력 암호를 넣으면 이 컴퓨터에서도 이어서 기록합니다."
 msgstr "Reading history for this person is encrypted on drive {root}. Enter the history password to keep recording on this computer too."
-
-#: viewer/widgets/history_pw_dialog.py
-msgid "맞지 않습니다."
-msgstr "Incorrect."
 
 #: viewer/widgets/history_pw_dialog.py
 #, python-brace-format
@@ -16527,8 +16539,8 @@ msgid "열람 이력 사용 (본 위치에서 열기·연 일시·본 쪽·본 �
 msgstr "Use reading history (resume where you left off, record viewing)"
 
 #: viewer/widgets/settings_dialog.py
-msgid "켜면 PDF 를 열 때 지난번 본 쪽에서 열고, 문서 정보 창 '이력' 에 본 기록을 남깁니다. 기록은 이 컴퓨터의 설정 폴더에만 둡니다."
-msgstr "When on, PDFs open at the page you last viewed, and the 'History' page of the Document info window keeps a record of your reading. Records stay only in this computer's settings folder."
+msgid "켜면 PDF 를 열 때 지난번 본 쪽에서 열고, 문서 정보 창 '이력' 에 본 기록을 남깁니다. 기록은 이 컴퓨터의 설정 폴더에 두고, 외장 드라이브의 PDF 는 그 드라이브에도 암호화해 남깁니다(아래 칸)."
+msgstr "When on, PDFs open at the page you last viewed, and the 'History' page of the Document info window keeps a record of your reading. Records are kept in this computer's settings folder, and for PDFs on an external drive they are also stored encrypted on that drive (field below)."
 
 #: viewer/widgets/settings_dialog.py
 msgid "외장 드라이브에도 기록 (이력 암호로 암호화)"
@@ -16549,6 +16561,10 @@ msgstr "Set or change the password for external drive history. If you forgot it,
 #: viewer/widgets/settings_dialog.py
 msgid "이 컴퓨터의 열람 이력 모두 지우기"
 msgstr "Delete all history on this PC"
+
+#: viewer/widgets/settings_dialog.py
+msgid "이력 암호를 정하지 않아 외장 드라이브에는 기록하지 않습니다."
+msgstr "No history password is set, so nothing is recorded on external drives."
 
 #: viewer/widgets/settings_dialog.py
 msgid "PDF 주석"

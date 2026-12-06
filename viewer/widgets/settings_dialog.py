@@ -842,7 +842,7 @@ class SettingsDialog(QDialog):
         rl = QVBoxLayout(grp_rh)
         self.chk_rh_on = QCheckBox(tr("열람 이력 사용 (본 위치에서 열기·연 일시·본 쪽·본 시간 기록)"))
         self.chk_rh_on.setChecked(bool(_rhc.get("on", False)))
-        self.chk_rh_on.setToolTip(tr("켜면 PDF 를 열 때 지난번 본 쪽에서 열고, 문서 정보 창 '이력' 에 본 기록을 남깁니다. 기록은 이 컴퓨터의 설정 폴더에만 둡니다."))
+        self.chk_rh_on.setToolTip(tr("켜면 PDF 를 열 때 지난번 본 쪽에서 열고, 문서 정보 창 '이력' 에 본 기록을 남깁니다. 기록은 이 컴퓨터의 설정 폴더에 두고, 외장 드라이브의 PDF 는 그 드라이브에도 암호화해 남깁니다(아래 칸)."))
         rl.addWidget(self.chk_rh_on)
         self.chk_rh_drive = QCheckBox(tr("외장 드라이브에도 기록 (이력 암호로 암호화)"))
         self.chk_rh_drive.setChecked(bool(_rhc.get("drive", True)))
@@ -865,7 +865,11 @@ class SettingsDialog(QDialog):
         brow.addWidget(self.btn_rh_clear)
         brow.addStretch(1)
         rl.addLayout(brow)
-        self.chk_rh_on.toggled.connect(self._rh_sync_enabled)
+        self.lbl_rh_nopw = QLabel(tr("이력 암호를 정하지 않아 외장 드라이브에는 기록하지 않습니다."))
+        self.lbl_rh_nopw.setObjectName("lbl_rh_nopw")
+        self.lbl_rh_nopw.setWordWrap(True)
+        rl.addWidget(self.lbl_rh_nopw)
+        self.chk_rh_on.toggled.connect(self._rh_on_toggled)
         self.chk_rh_drive.toggled.connect(self._rh_drive_toggled)
         self._rh_sync_enabled(self.chk_rh_on.isChecked())
         layout.addWidget(grp_rh)
@@ -1476,23 +1480,39 @@ class SettingsDialog(QDialog):
     def _rh_sync_enabled(self, on: bool):
         for w in (self.chk_rh_drive, self.ed_rh_name, self.btn_rh_pw):
             w.setEnabled(bool(on))
+        self._rh_sync_note()
 
-    def _rh_drive_toggled(self, on: bool):
-        """외장 기록을 켜는데 이 컴퓨터에 이력 암호가 없으면 정하기 창 — 취소하면 끈다(열람 이력 SOT §5.1)."""
-        if not on or not self.chk_rh_on.isChecked():
-            return
+    def _rh_sync_note(self):
+        """사용·외장이 켜져 있는데 이력 암호가 없으면 안내 한 줄(열람 이력 SOT §5.1 '정하기 창을 취소하면', 261205-63)."""
         from viewer import read_history as _rh
         pw, rk, _at = _rh.keyring_get()
-        if pw or rk:
-            return
-        if not self._rh_password():
-            self.chk_rh_drive.blockSignals(True)
-            self.chk_rh_drive.setChecked(False)
-            self.chk_rh_drive.blockSignals(False)
+        self.lbl_rh_nopw.setVisible(self.chk_rh_on.isChecked() and self.chk_rh_drive.isChecked() and not (pw or rk))
+
+    def _rh_on_toggled(self, on: bool):
+        """'열람 이력 사용' 을 켤 때도 외장이 켜져 있고 암호가 없으면 정하기 창(점검 261205-61 H2, 결정 J2 ①)."""
+        self._rh_sync_enabled(on)
+        if on and self.chk_rh_drive.isChecked():
+            self._rh_drive_toggled(True)
+
+    def _rh_drive_toggled(self, on: bool):
+        """외장 기록을 켜는데 이 컴퓨터에 이력 암호가 없으면 정하기 창 — 취소하면 이 칸만 끈다(열람 이력 SOT §5.1)."""
+        if on and self.chk_rh_on.isChecked():
+            from viewer import read_history as _rh
+            pw, rk, _at = _rh.keyring_get()
+            if not (pw or rk) and not self._rh_password():
+                self.chk_rh_drive.blockSignals(True)
+                self.chk_rh_drive.setChecked(False)
+                self.chk_rh_drive.blockSignals(False)
+        self._rh_sync_note()
 
     def _rh_password(self) -> bool:
         from viewer.widgets.history_pw_dialog import PasswordDialog
-        return bool(PasswordDialog(self).exec())
+        dlg = PasswordDialog(self)
+        try:
+            return bool(dlg.exec())
+        finally:
+            dlg.deleteLater()                            # 열람 이력 SOT §5.2 '암호 창 메모리'(261205-63)
+            self._rh_sync_note()
 
     def _rh_clear(self):
         fn = getattr(self._host, "_rh_clear_all", None)

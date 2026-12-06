@@ -23,6 +23,9 @@ M. [풀기]는 실제로 푼 비밀만 기억 — 틀린 암호+맞는 복구 �
 — 점검 261205-81 고침 (261205-83) —
 N. 틀린 암호 + 맞는 복구 키로 풀면 '복구 키로 풀었습니다' 알림(J2) · `_rk` 없는 옛 파일은 시험 안 한 기억 키로 ②·`_rk` 를 바꾸지 않음(J4 ④)
    · 정하기 창은 다시 읽기·새 키·쓰기를 잠금 안 도우미 하나로(J4 ⑤)
+— 점검 261205-86 고침 (261205-88) —
+O. 새 판 기록은 건드리지 않음 — 외장 머리 `v` 가 아는 것보다 크면 읽거나 다시 쓰지 않고 묻지도 않음,
+   history.db `user_version` 이 크면 표를 만들지 않음, 새 DB 는 `user_version` 을 적음(U4)
 """
 import os, sys, tempfile, threading, time, json, base64, secrets
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -483,6 +486,39 @@ try:
         rh.keyring_set_password = helper
     d.deleteLater(); flush_deletes()
     rh.keyring_clear()
+
+    # ── O. 새 판 기록은 건드리지 않음(점검 261205-86 U4) ──────────────────
+    import sqlite3
+    rh.EXTRA_DRIVE_ROOTS[:] = [str(ext)]
+    rh.keyring_set("password-1", rk1, 100.0)
+    rh.save_job(str(pe), None, {"page": 2, "at": rh.now(), "user": "새판사람"}, True, db_path=tmp / "c.db")
+    fv = rh.drive_file(str(ext), "새판사람")
+    raw = fv.read_bytes()
+    hv = json.loads(raw[len(rh._MAGIC):].partition(b"\n")[0].decode("utf-8"))
+    hv["v"] = 99
+    fv.write_bytes(rh._MAGIC + json.dumps(hv).encode() + b"\n" + raw[len(rh._MAGIC):].partition(b"\n")[2])
+    before = fv.read_bytes()
+    r_v = rh.save_job(str(pe), None, {"page": 5, "at": rh.now(), "user": "새판사람"}, True, db_path=tmp / "c.db")
+    chk(r_v is None and fv.read_bytes() == before, "O 외장 머리 v 가 아는 것보다 크면 묻지 않고 다시 쓰지 않는다(U4)",
+        (r_v, fv.read_bytes() == before))
+    lk = rh.lookup_job(str(pe), "새판사람", True, db_path=tmp / "c.db")
+    chk(lk.get("locked") is None, "O 새 판 외장 파일은 '암호화되어 있습니다' 를 묻지 않는다", lk.get("locked"))
+    rh.keyring_clear()
+    newdb = tmp / "newer.db"
+    cx = sqlite3.connect(str(newdb)); cx.execute("PRAGMA user_version=99"); cx.execute("CREATE TABLE future(x)"); cx.commit(); cx.close()
+    try:
+        rh.CentralStore(newdb).close()
+    except Exception:
+        pass
+    cx = sqlite3.connect(str(newdb))
+    tabs = {r[0] for r in cx.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    uv = cx.execute("PRAGMA user_version").fetchone()[0]
+    cx.close()
+    chk("files" not in tabs and uv == 99, "O history.db user_version 이 크면 표를 만들거나 고치지 않는다(U4)", (sorted(tabs), uv))
+    fresh_db = tmp / "fresh.db"
+    rh.CentralStore(fresh_db).close()
+    cx = sqlite3.connect(str(fresh_db)); uv2 = cx.execute("PRAGMA user_version").fetchone()[0]; cx.close()
+    chk(uv2 == getattr(rh, "DB_VERSION", -1) == 1, "O 새 history.db 는 user_version 을 적는다", uv2)
 finally:
     try:
         rh.keyring_clear()

@@ -41,6 +41,8 @@ EXIT_FLUSH_S = 2.0           # 끝낼 때 배경 줄을 비우는 시간 상한
 DRIVE_DIR = ".PolyPinax"
 DRIVE_EXT = ".phx"
 _MAGIC = b"PPXH1\n"
+DRIVE_V = 1                  # 외장 이력 파일 머리의 판 — 이보다 큰 파일은 새 판 것: 읽거나 쓰지 않는다(§5.2 '방식', 점검 261205-86 U4)
+DB_VERSION = 1               # history.db `PRAGMA user_version` — 이보다 크면 새 판 DB: 열지 않는다(같은 규칙)
 EXTRA_DRIVE_ROOTS: list = []  # 검사용 — 이 폴더 아래 파일은 그 폴더를 루트로 한 외장 드라이브로 본다
 
 
@@ -119,11 +121,22 @@ _SESS_COLS = ("uid", "key", "user", "host", "opened", "closed", "start_page", "e
               "pages_seen", "active_s", "deco_pages")
 
 
+class HistoryNewer(Exception):
+    """새 판 PolyPinax 가 만든 열람 이력(외장 파일 머리 `v` > `DRIVE_V`, history.db `user_version` > `DB_VERSION`) — 건드리지 않는다.
+    `DriveLocked` 가 아니므로 묻는 창을 띄우지 않고([새로 시작]으로 지우지 않게) 그 기록만 건너뛴다."""
+
+
 class CentralStore:
     def __init__(self, db_path=None):
         from viewer import dbutil
         self.conn = dbutil.connect(db_path or central_path(), busy_ms=dbutil.BUSY_MS_BG)
+        uv = int(self.conn.execute("PRAGMA user_version").fetchone()[0] or 0)
+        if uv > DB_VERSION:                          # 새 판이 만든 DB — 표를 만들거나 고치지 않는다(§5.2 '방식', 점검 261205-86 U4)
+            self.close()
+            raise HistoryNewer("db %d" % uv)
         self.conn.executescript(_SCHEMA)
+        if uv < DB_VERSION:
+            self.conn.execute("PRAGMA user_version=%d" % DB_VERSION)
         self.conn.commit()
 
     def close(self):
@@ -393,6 +406,8 @@ def drive_load(fpath, pw: str, rk: str) -> DriveDoc:
         raise DriveLocked("format")
     head_line, _, body = raw[len(_MAGIC):].partition(b"\n")
     head = json.loads(head_line.decode("utf-8"))
+    if int(head.get("v") or 0) > DRIVE_V:
+        raise HistoryNewer("drive v %s" % head.get("v"))   # 새 판 파일 — 읽거나 다시 쓰지 않는다(점검 261205-86 U4)
     dk, opened = None, ""
     for secret, which in ((pw, "pw"), (norm_recovery(rk) if rk else "", "rk")):
         if not secret or dk is not None:
@@ -428,7 +443,7 @@ def drive_save(fpath, doc: DriveDoc, pw: str, pw_at: float, rk: str) -> None:
         rk = ""                                      # `_rk` 없는 옛 파일 — 기억 키는 이 파일로 시험하지 않았다: ②·`_rk` 를 바꾸지 않는다(§5.2 '다른 컴퓨터', 점검 261205-81 J4 ④)
     if rk:
         doc.data["_rk"] = norm_recovery(rk)
-    head = {"v": 1, "kdf": "scrypt"}               # n 은 감싼 열쇠마다(n_pw·n_rk, §5.2 '머리의 n' — 261205-63)
+    head = {"v": DRIVE_V, "kdf": "scrypt"}               # n 은 감싼 열쇠마다(n_pw·n_rk, §5.2 '머리의 n' — 261205-63)
     at_new, at_old = float(pw_at or 0), float(old.get("pw_at") or 0)
     same_pw = doc.opened_by == "pw" and at_new == at_old and _head_n(old, "pw") == SCRYPT_N
     if pw and (not old or at_new > at_old or (at_new == at_old and not same_pw)):   # 같은 암호·같은 n 이면 다시 감싸지 않는다(scrypt 한 번 아낌)
@@ -626,6 +641,8 @@ def verify_recovery(rk: str):
                 if not raw.startswith(_MAGIC):
                     continue
                 head = json.loads(raw[len(_MAGIC):].partition(b"\n")[0].decode("utf-8"))
+                if int(head.get("v") or 0) > DRIVE_V:
+                    continue                         # 새 판 파일은 확인에 쓰지 않는다(U4)
                 seen = True
                 _unwrap(_kdf(rkn, base64.b64decode(head["salt_rk"]), _head_n(head, "rk")), head["wrap_rk"])
                 return True

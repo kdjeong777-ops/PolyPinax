@@ -6,6 +6,8 @@ C. 실제 사용법 창에 [PDF 로 열기]·[PDF 로 저장] 단추 — 열기�
 D. 저장은 고른 자리에 쓰고 `.part` 를 남기지 않는다
 E. (261205-43) 열기 임시 PDF 는 `%TEMP%\PolyPinax_help` 한 곳 — 리더가 잡고 있으면 새 이름으로 만들고, 놓은 것은 다음 열기 때 지운다
    (수정 전 코드는 잡힌 같은 파일에 다시 써서 '만들지 못했습니다' — E 가 실패한다)
+F. (261205-93, 응답성 SOT §4 ⑥) 단추를 누르면 바로 돌아오고 PDF 는 배경 스레드에서(`help_pdf.HtmlPdfWorker`) — 만드는 동안 두 단추 꺼짐, 끝나면 켜짐
+   (수정 전 코드는 메인에서 다 만든 뒤 돌아와 F 가 실패한다 — 처음 한 번 글꼴 읽기로 2~3.8초 섰다)
 글꼴: 오프스크린 Qt 는 글꼴이 없어 글자가 네모가 된다 — `QT_QPA_FONTDIR` 로 Windows 글꼴을 준다(test_i18n_settings_layout 과 같음).
 수정 전 코드(261204-27 전 help_dialog)에는 `usage_pdf`·단추가 없어 A~D 가 실패한다.
 """
@@ -62,6 +64,16 @@ try:
             d.close()
 
     # ── C ──
+    import time
+
+    def wait_pdf(d, limit=60.0):
+        """261205-93: PDF 는 배경 스레드에서 — 다 될 때까지 이벤트를 돌린다(단추가 다시 켜질 때까지)."""
+        t = time.monotonic()
+        while getattr(d, "_busy", False) and time.monotonic() - t < limit:
+            app.processEvents()
+            time.sleep(0.02)
+        app.processEvents()
+
     i18n.install(None, "ko")
     dlg = hd.HelpDialog()
     names = [b.text() for b in dlg.findChildren(QPushButton)]
@@ -71,6 +83,11 @@ try:
     new_window.launch = lambda args: (seen.append(list(args)), True)[1]
     try:
         dlg._open_pdf()
+        # ── F (261205-93, 응답성 SOT §4 ⑥) — 단추를 누르면 바로 돌아오고 PDF 는 배경에서: 돌아온 때는 아직 만드는 중, 단추는 꺼짐 ──
+        chk(getattr(dlg, "_busy", False) and not seen and not dlg.btn_pdf_open.isEnabled() and not dlg.btn_pdf_save.isEnabled(),
+            "F [PDF 로 열기] 는 메인을 세우지 않는다 — 돌아온 때 아직 만드는 중·두 단추 꺼짐", str(seen))
+        wait_pdf(dlg)
+        chk(dlg.btn_pdf_open.isEnabled() and dlg.btn_pdf_save.isEnabled(), "F 다 만들면 두 단추가 다시 켜진다")
     finally:
         new_window.launch = real_launch
     want = os.path.join(tempfile.gettempdir(), hd.TEMP_SUBDIR, hd.pdf_name("ko"))   # 261205-43: 임시 PDF 는 한 폴더에
@@ -86,6 +103,7 @@ try:
     QMessageBox.information = staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok)
     try:
         dlg._save_pdf()
+        wait_pdf(dlg)
     finally:
         QFileDialog.getSaveFileName, QMessageBox.information = real_get, real_info
     chk(target.is_file() and fitz.open(str(target)).get_toc(), "D [PDF 로 저장] 은 고른 자리에(.pdf 붙임) 책갈피 있는 PDF")
@@ -107,6 +125,7 @@ try:
     new_window.launch = lambda args: (seen2.append(list(args)), True)[1]
     try:
         dlg._open_pdf()
+        wait_pdf(dlg)
     finally:
         new_window.launch = real_launch
         QMessageBox.warning = real_warn
@@ -118,6 +137,7 @@ try:
     new_window.launch = lambda args: True
     try:
         dlg._open_pdf()                                    # 놓인 뒤 다시 열기 — 지난 임시 PDF 들은 지운다
+        wait_pdf(dlg)
     finally:
         new_window.launch = real_launch
     left = sorted(os.listdir(os.path.dirname(want)))

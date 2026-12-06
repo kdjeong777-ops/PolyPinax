@@ -3133,25 +3133,31 @@ class BookmarkTree(QWidget):
                 quick = perf_mode.is_lite()
             except Exception:
                 quick = False
+        # 261205-54(열람 이력 SOT §3): 파일 줄(목차 줄이 아님)은 쪽을 정하지 않은 열기 — 앱이 지난번 본 쪽에서 연다
+        resume = self._is_file_row(item)
         # 260606-4: 편집 모드에서도 선택 시 해당 책갈피 위치로 메인 이동
         if self._edit_mode:
             if path:
-                self._emit_nav(path, item.data(0, self.DATA_PAGE) or 0, quick=quick)
+                self._emit_nav(path, item.data(0, self.DATA_PAGE) or 0, quick=quick, resume=resume)
             return
         if not path:
             # 가지 노드면 펼치기/접기
             item.setExpanded(not item.isExpanded())
             return
-        self._emit_nav(path, item.data(0, self.DATA_PAGE) or 0, quick=quick)
+        self._emit_nav(path, item.data(0, self.DATA_PAGE) or 0, quick=quick, resume=resume)
 
-    def _emit_nav(self, path, page, quick: bool = False):
+    def last_nav_resume(self) -> bool:
+        """261205-54: 지금 내보내는 이동이 파일 줄 누름인가(열람 이력 SOT §3) — `bookmarkActivated` 를 받는 동안만 참."""
+        return bool(self.__dict__.get("_last_nav_resume", False))
+
+    def _emit_nav(self, path, page, quick: bool = False, resume: bool = False):
         """260611-61: 클릭의 이중 발화를 1회로 합치고, 선택 하이라이트가 먼저
         그려진 뒤 이동(+암호창)이 뜨도록 지연 발행.
         261114-5(응답성 SOT §4.7 ⑤): `quick` = 파일 옮김 '표지 먼저' — 앱이 `last_nav_quick()` 으로 읽는다.
         보통 이동(클릭·Enter)은 모아 둔 표지 먼저 옮김을 버린다."""
         if not quick:
             self._quick_cancel()
-        self.__dict__["_pending_nav_v"] = (path, int(page or 0), bool(quick))
+        self.__dict__["_pending_nav_v"] = (path, int(page or 0), bool(quick), bool(resume))
         if not self._nav_scheduled:
             self._nav_scheduled = True
             QTimer.singleShot(0, self._flush_nav)
@@ -3174,10 +3180,12 @@ class BookmarkTree(QWidget):
         if nav:
             self._last_nav_quick = bool(nav[2]) if len(nav) > 2 else False
             self._last_nav_path = str(nav[0])
+            self.__dict__["_last_nav_resume"] = bool(nav[3]) if len(nav) > 3 else False
             try:
                 self.bookmarkActivated.emit(nav[0], int(nav[1]))
             finally:
                 self._last_nav_quick = False
+                self.__dict__["_last_nav_resume"] = False
 
     # ---- 261114-5(응답성 SOT §4.7 ⑤, 사용자 지시·결정): 파일 옮김 — 잇단 옮김 모으기 + 표지 먼저 ----
     QUICK_HOLD_MS = 250       # 앞 옮김 뒤 이 안에 온 옮김은 모은다(마지막 것만)
@@ -3206,7 +3214,7 @@ class BookmarkTree(QWidget):
         last = self.__dict__.get("_last_nav_path")
         return not last or norm_key(str(last)) != norm_key(str(path))
 
-    def _quick_nav(self, path, page) -> None:
+    def _quick_nav(self, path, page, resume: bool = False) -> None:
         """잇단 옮김은 마지막 것만 — 앞 옮김 뒤 `QUICK_HOLD_MS` 가 지났으면 곧바로, 아니면 키가 `QUICK_SETTLE_MS` 멈출 때(사용자 결정 '멈춘 파일만 열기')."""
         import time as _t
         now = _t.monotonic()
@@ -3217,9 +3225,9 @@ class BookmarkTree(QWidget):
             tmr.timeout.connect(self._quick_fire)
         if not tmr.isActive() and (now - self.__dict__.get("_quick_last_t", -1e9)) * 1000.0 >= self.QUICK_HOLD_MS:
             self._quick_last_t = now
-            self._emit_nav(path, page, quick=True)
+            self._emit_nav(path, page, quick=True, resume=resume)
             return
-        self._quick_pend = (path, int(page or 0))
+        self._quick_pend = (path, int(page or 0), bool(resume))
         tmr.start(self.QUICK_SETTLE_MS)
 
     def _quick_fire(self) -> None:
@@ -3227,7 +3235,7 @@ class BookmarkTree(QWidget):
         if pend is not None:
             import time as _t
             self._quick_last_t = _t.monotonic()
-            self._emit_nav(pend[0], pend[1], quick=True)
+            self._emit_nav(pend[0], pend[1], quick=True, resume=bool(pend[2]) if len(pend) > 2 else False)
 
     def _quick_cancel(self) -> None:
         tmr = self.__dict__.get("_quick_timer")
@@ -3251,10 +3259,18 @@ class BookmarkTree(QWidget):
         if self._is_zip_path(path) and not self._photo_on():
             return                                       # 261106-5(§4.24.1): PDF 모드 zip 줄은 본문에 열지 않는다
         if path and not cur.data(0, self.DATA_IS_TOC_PLACEHOLDER):
+            resume = self._is_file_row(cur)              # 261205-54(열람 이력 SOT §3)
             if self._quick_eligible(cur, path):          # 261114-5(응답성 SOT §4.7 ⑤)
-                self._quick_nav(path, cur.data(0, self.DATA_PAGE) or 0)
+                self._quick_nav(path, cur.data(0, self.DATA_PAGE) or 0, resume=resume)
                 return
-            self._emit_nav(path, cur.data(0, self.DATA_PAGE) or 0)
+            self._emit_nav(path, cur.data(0, self.DATA_PAGE) or 0, resume=resume)
+
+    def _is_file_row(self, item) -> bool:
+        """261205-54(열람 이력 SOT §3): 파일 줄(목차 줄이 아님) — 맨 위 줄이거나 폴더 묶음 줄의 자식."""
+        if item is None or not item.data(0, self.DATA_FILE):
+            return False
+        par = item.parent()
+        return par is None or bool(par.data(0, self.DATA_IS_FOLDER))
 
     # ---- 260606-4: 더블클릭 편집 / 우클릭 메뉴 / 변경 추적 ----------------
     DRAG_HOVER_MS = 600

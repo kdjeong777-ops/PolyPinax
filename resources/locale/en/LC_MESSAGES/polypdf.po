@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-05 19:22+0900\n"
+"POT-Creation-Date: 2026-12-06 11:17+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -278,6 +278,7 @@ msgid "PDF 저장"
 msgstr "Save as PDF"
 
 #: viewer/app.py viewer/doc_info.py viewer/widgets/bookmark_tree.py
+#: viewer/widgets/history_pw_dialog.py
 msgid "복사"
 msgstr "Copy"
 
@@ -2890,11 +2891,6 @@ msgstr ""
 "These existing files will be overwritten:\n"
 "{names}"
 
-#: viewer/app.py
-#, python-brace-format
-msgid "Word 저장: {name} ({n}쪽)"
-msgstr "Word saved: {name} ({n} pages)"
-
 #: viewer/app.py viewer/study_controller.py
 #, python-brace-format
 msgid "실패: {msg}"
@@ -3387,6 +3383,11 @@ msgstr "Page range to export (1–{n}), e.g. 3-12"
 #: viewer/app.py
 msgid "3-12 처럼 적어 주세요."
 msgstr "Enter a range like 3-12."
+
+#: viewer/app.py
+#, python-brace-format
+msgid "Word 저장: {name} ({n}쪽)"
+msgstr "Word saved: {name} ({n} pages)"
 
 #: viewer/app.py
 #, python-brace-format
@@ -4082,6 +4083,15 @@ msgstr "Documents"
 msgid "문서 번역"
 msgstr "Translate document"
 
+#: viewer/convert/__init__.py viewer/widgets/convert_dialog.py
+msgid "표"
+msgstr "Table"
+
+#: viewer/convert/__init__.py viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/bizcard_new_dialog.py viewer/widgets/study_panel.py
+msgid "그림"
+msgstr "Image"
+
 #: viewer/convert/hwpx_writer.py
 msgid "수식입니다."
 msgstr "This is an equation."
@@ -4127,6 +4137,14 @@ msgstr "English word"
 #: viewer/convert/untranslated.py
 msgid "한글단어"
 msgstr "Korean word"
+
+#: viewer/convert/untranslated.py viewer/widgets/study_panel.py
+msgid "한글뜻"
+msgstr "Korean meaning"
+
+#: viewer/convert/untranslated.py viewer/widgets/study_panel.py
+msgid "영어뜻"
+msgstr "English meaning"
 
 #: viewer/convert/writers.py
 msgid "Word 가 이 PDF 의 글을 그림으로만 바꿨습니다 — 'Word (줄잇기)' 나 'Word (원본 모양)' 을 쓰세요"
@@ -4242,7 +4260,8 @@ msgstr "Adding page"
 msgid "결과가 이미 있습니다: {name}"
 msgstr "Result already exists: {name}"
 
-#: viewer/doc_info.py viewer/widgets/bizcard_roster_dialog.py
+#: viewer/doc_info.py viewer/read_history_controller.py
+#: viewer/widgets/bizcard_roster_dialog.py
 msgid "읽는 중…"
 msgstr "Reading…"
 
@@ -4390,6 +4409,14 @@ msgstr "Click to see the document details."
 msgid "열린 PDF 가 없습니다."
 msgstr "There is no open PDF."
 
+#: viewer/doc_info_controller.py
+msgid "문서 정보"
+msgstr "Document Info"
+
+#: viewer/doc_info_controller.py viewer/read_history_controller.py
+msgid "이력"
+msgstr "History"
+
 #: viewer/doc_info_controller.py viewer/photo_controller.py viewer/twoup.py
 msgid "항목"
 msgstr "Item"
@@ -4406,10 +4433,6 @@ msgstr "There are unsaved changes — they go into the PDF when you press [Save]
 #: viewer/doc_info_controller.py
 msgid "제목·작성자·주제·키워드는 두 번 눌러 고칠 수 있습니다."
 msgstr "Double-click title, author, subject or keywords to edit them."
-
-#: viewer/doc_info_controller.py
-msgid "문서 정보"
-msgstr "Document Info"
 
 # | 들어갑니다."
 #: viewer/doc_info_controller.py
@@ -6656,6 +6679,100 @@ msgstr "source p.{page}"
 msgid "'-' 낱말만으로는 찾지 않습니다 — 찾을 낱말을 함께 쓰세요."
 msgstr "Words with '-' alone don't search — add a word to find."
 
+#: viewer/read_history_controller.py
+msgid "연 일시"
+msgstr "Opened"
+
+#: viewer/read_history_controller.py
+msgid "사용자"
+msgstr "User"
+
+#: viewer/read_history_controller.py
+msgid "시작 쪽"
+msgstr "Start page"
+
+#: viewer/read_history_controller.py
+msgid "끝 쪽"
+msgstr "End page"
+
+#: viewer/read_history_controller.py
+msgid "본 쪽"
+msgstr "Pages viewed"
+
+#: viewer/read_history_controller.py
+msgid "본 시간"
+msgstr "Time viewed"
+
+#: viewer/read_history_controller.py
+msgid "시간당 쪽"
+msgstr "Pages/hour"
+
+#: viewer/read_history_controller.py
+msgid "꾸민 쪽"
+msgstr "Pages decorated"
+
+#: viewer/read_history_controller.py
+#, python-brace-format
+msgid "{s}초"
+msgstr "{s}s"
+
+#: viewer/read_history_controller.py
+msgid "선택 삭제"
+msgstr "Delete selected"
+
+#: viewer/read_history_controller.py
+msgid "고른 이력 행을 지웁니다 (Delete)."
+msgstr "Delete the selected history rows (Delete)."
+
+#: viewer/read_history_controller.py viewer/widgets/strip.py
+msgid "전체 삭제"
+msgstr "Delete All"
+
+#: viewer/read_history_controller.py
+msgid "이 파일의 이력을 모두 지웁니다."
+msgstr "Delete all history of this file."
+
+#: viewer/read_history_controller.py viewer/study_controller.py
+#, python-brace-format
+msgid "{h}시간 {m}분"
+msgstr "{h} h {m} min"
+
+#: viewer/read_history_controller.py viewer/study_controller.py
+#: viewer/widgets/pres_timer.py
+#, python-brace-format
+msgid "{m}분"
+msgstr "{m} min"
+
+#: viewer/read_history_controller.py
+msgid "열람 이력이 꺼져 있습니다 — 환경설정에서 켜면 기록합니다."
+msgstr "Reading history is off — turn it on in Preferences to record."
+
+#: viewer/read_history_controller.py viewer/widgets/settings_dialog.py
+msgid "열람 이력"
+msgstr "Reading history"
+
+#: viewer/read_history_controller.py
+msgid "이 컴퓨터의 열람 이력을 모두 지울까요? 되돌릴 수 없습니다."
+msgstr "Delete all reading history on this computer? This cannot be undone."
+
+#: viewer/read_history_controller.py
+msgid "행을 누르면 그 행의 끝 쪽으로, 시작 쪽 칸을 누르면 시작 쪽으로 갑니다."
+msgstr "Click a row to go to its end page, or click the Start page cell to go to the start page."
+
+#: viewer/read_history_controller.py
+msgid "(지금)"
+msgstr "(now)"
+
+#: viewer/read_history_controller.py
+#, python-brace-format
+msgid "{n}개 이력을 지울까요?"
+msgstr "Delete {n} history rows?"
+
+#: viewer/read_history_controller.py
+#, python-brace-format
+msgid "이 파일의 이력 {n}개를 모두 지울까요? 되돌릴 수 없습니다."
+msgstr "Delete all {n} history rows of this file? This cannot be undone."
+
 #: viewer/read_ocr_offer.py
 msgid "본문 읽기"
 msgstr "Read Aloud"
@@ -7849,16 +7966,6 @@ msgstr "The OCR results are not saved yet either."
 #, python-brace-format
 msgid "mp3 저장 — {name}"
 msgstr "Save mp3 — {name}"
-
-#: viewer/study_controller.py viewer/widgets/pres_timer.py
-#, python-brace-format
-msgid "{m}분"
-msgstr "{m} min"
-
-#: viewer/study_controller.py
-#, python-brace-format
-msgid "{h}시간 {m}분"
-msgstr "{h} h {m} min"
 
 #: viewer/study_controller.py
 #, python-brace-format
@@ -9693,11 +9800,6 @@ msgstr "Remove from Recent"
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "탭에서 빼기"
 msgstr "Remove from tab"
-
-#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_new_dialog.py
-#: viewer/widgets/study_panel.py
-msgid "그림"
-msgstr "Image"
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "여기에 놓으면 인물 사진으로 넣습니다"
@@ -12930,14 +13032,6 @@ msgstr "Body"
 msgid "{lbl} 내용 검색"
 msgstr "Search {lbl} content"
 
-#: viewer/convert/__init__.py viewer/widgets/convert_dialog.py
-msgid "표"
-msgstr "Table"
-
-#: viewer/widgets/convert_dialog.py
-msgid "표 안 글도 번역"
-msgstr "Also translate text in tables"
-
 #: viewer/widgets/convert_dialog.py
 msgid "폴더 안 PDF 를 한 번에 변환합니다 — 하위 폴더까지."
 msgstr "Converts all PDFs in a folder at once — including subfolders."
@@ -12953,6 +13047,10 @@ msgstr "Built-in translation"
 #: viewer/widgets/convert_dialog.py
 msgid "외부 AI (Claude)"
 msgstr "External AI (Claude)"
+
+#: viewer/widgets/convert_dialog.py
+msgid "표 안 글도 번역"
+msgstr "Also translate text in tables"
 
 #: viewer/widgets/convert_dialog.py
 msgid "범위"
@@ -13501,6 +13599,120 @@ msgstr "Saves this guide as a PDF file (with bookmarks)"
 msgid "사용법 PDF"
 msgstr "User Guide PDF"
 
+#: viewer/widgets/history_pw_dialog.py viewer/widgets/settings_dialog.py
+msgid "이력 암호"
+msgstr "History password"
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "복구 키:"
+msgstr "Recovery key:"
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "새 암호:"
+msgstr "New password:"
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "새 암호 확인:"
+msgstr "Confirm new password:"
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "복구 키로 다시 정하기"
+msgstr "Reset with recovery key"
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "암호를 잊었으면 처음 정할 때 받은 복구 키와 새 암호를 넣습니다."
+msgstr "If you forgot the password, enter the recovery key you received when you first set it and a new password."
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "복구 키"
+msgstr "Recovery key"
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "이력 암호를 잊었을 때 이 복구 키로 다시 정할 수 있습니다. 안전한 곳에 적어 두세요. 다시 보여 주지 않습니다."
+msgstr "If you forget the history password, you can reset it with this recovery key. Write it down somewhere safe. It will not be shown again."
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "파일로 저장"
+msgstr "Save to file"
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "복구 키 저장"
+msgstr "Save recovery key"
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "PolyPinax 이력 복구 키.txt"
+msgstr "PolyPinax history recovery key.txt"
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "열람 이력 — 외장 드라이브"
+msgstr "Reading history — external drive"
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "이력 암호:"
+msgstr "History password:"
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "또는 복구 키:"
+msgstr "Or recovery key:"
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "새로 시작"
+msgstr "Start over"
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "암호와 복구 키를 모두 잊었으면 이 드라이브의 이력을 지우고 새로 기록합니다."
+msgstr "If you forgot both the password and the recovery key, delete this drive's history and start recording again."
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "풀기"
+msgstr "Unlock"
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "건너뛰기"
+msgstr "Skip"
+
+#: viewer/widgets/history_pw_dialog.py
+msgid ""
+"이 드라이브의 열람 이력을 지우고 새로 시작할까요? 되돌릴 수 없습니다.\n"
+"각 컴퓨터의 열람 이력은 그대로입니다."
+msgstr ""
+"Delete the reading history on this drive and start over? This cannot be undone.\n"
+"The reading history on each computer stays as it is."
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "외장 드라이브에 남기는 열람 이력을 이 암호로 암호화합니다. 다른 컴퓨터에서 그 드라이브 이력을 처음 읽을 때 한 번 묻습니다."
+msgstr "Reading history kept on external drives is encrypted with this password. Another computer asks for it once when it first reads that drive's history."
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "이 컴퓨터가 지금 암호를 기억하고 있어 옛 암호 없이 바꿀 수 있습니다."
+msgstr "This computer remembers the current password, so you can change it without the old one."
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "두 암호가 다릅니다."
+msgstr "The two passwords do not match."
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "이 컴퓨터에 암호를 안전하게 기억하지 못했습니다(Windows 보호를 쓸 수 없음). 이번 실행 동안만 씁니다."
+msgstr "Could not store the password securely on this computer (Windows protection unavailable). It is used for this session only."
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "이력 암호나 복구 키를 넣으세요."
+msgstr "Enter the history password or the recovery key."
+
+#: viewer/widgets/history_pw_dialog.py
+#, python-brace-format
+msgid "{root} 드라이브에 이 사람의 열람 이력이 암호화되어 있습니다. 이력 암호를 넣으면 이 컴퓨터에서도 이어서 기록합니다."
+msgstr "Reading history for this person is encrypted on drive {root}. Enter the history password to keep recording on this computer too."
+
+#: viewer/widgets/history_pw_dialog.py
+msgid "맞지 않습니다."
+msgstr "Incorrect."
+
+#: viewer/widgets/history_pw_dialog.py
+#, python-brace-format
+msgid "암호는 {n}자 이상이어야 합니다."
+msgstr "The password must be at least {n} characters."
+
 #: viewer/widgets/hyperlink_dialog.py
 msgid "⬇  파일을 여기에 놓으세요  ⬇"
 msgstr "⬇  Drop file here  ⬇"
@@ -13907,7 +14119,7 @@ msgstr "<b>Indexing</b>{v}"
 msgid "{done} / {total} 파일"
 msgstr "{done} / {total} files"
 
-#: viewer/widgets/kipo_search_dialog.py
+#: viewer/widgets/kipo_search_dialog.py viewer/widgets/read_aloud.py
 msgid "원문"
 msgstr "Original"
 
@@ -15604,6 +15816,10 @@ msgstr "Finished reading"
 msgid "오른쪽 창 읽기는 번역문이 없어 원문으로 읽습니다."
 msgstr "The right pane has no translation, so it is read in the original."
 
+#: viewer/widgets/read_aloud.py viewer/widgets/translate_pane.py
+msgid "번역 모델을 싣는 중…"
+msgstr "Loading translation model…"
+
 #: viewer/widgets/read_aloud.py
 msgid "음성 출력에 실패했습니다(SAPI 음성 확인). 다시 시도해 주세요."
 msgstr "Speech output failed (check the SAPI voice). Please try again."
@@ -16394,6 +16610,34 @@ msgid "보기 모드 (읽기 전용)"
 msgstr "View mode (read-only)"
 
 #: viewer/widgets/settings_dialog.py
+msgid "열람 이력 사용 (본 위치에서 열기·연 일시·본 쪽·본 시간 기록)"
+msgstr "Use reading history (resume where you left off, record viewing)"
+
+#: viewer/widgets/settings_dialog.py
+msgid "켜면 PDF 를 열 때 지난번 본 쪽에서 열고, 문서 정보 창 '이력' 에 본 기록을 남깁니다. 기록은 이 컴퓨터의 설정 폴더에만 둡니다."
+msgstr "When on, PDFs open at the page you last viewed, and the 'History' page of the Document info window keeps a record of your reading. Records stay only in this computer's settings folder."
+
+#: viewer/widgets/settings_dialog.py
+msgid "외장 드라이브에도 기록 (이력 암호로 암호화)"
+msgstr "Also record on external drives (encrypted)"
+
+#: viewer/widgets/settings_dialog.py
+msgid "외장 하드·USB 의 PDF 는 그 드라이브에도 암호화해 남겨, 다른 컴퓨터에서도 이어서 봅니다. 이력 암호가 필요합니다."
+msgstr "For PDFs on external hard drives or USB drives, history is also saved encrypted on that drive so you can continue on other computers. Requires a history password."
+
+#: viewer/widgets/settings_dialog.py
+msgid "비우면 Windows 로그인 ID. 컴퓨터마다 로그인 ID 가 달라도 같은 이름을 넣으면 같은 사람으로 봅니다."
+msgstr "If empty, your Windows login ID is used. Enter the same name on each computer to be recognized as the same person even if login IDs differ."
+
+#: viewer/widgets/settings_dialog.py
+msgid "외장 드라이브 이력의 암호를 정하거나 바꿉니다. 잊었으면 복구 키로 다시 정합니다."
+msgstr "Set or change the password for external drive history. If you forgot it, reset it with the recovery key."
+
+#: viewer/widgets/settings_dialog.py
+msgid "이 컴퓨터의 열람 이력 모두 지우기"
+msgstr "Delete all history on this PC"
+
+#: viewer/widgets/settings_dialog.py
 msgid "PDF 주석"
 msgstr "PDF annotations"
 
@@ -16656,6 +16900,10 @@ msgstr "Recording Test"
 #: viewer/widgets/settings_dialog.py
 msgid "PolyPinax 시작 모드:"
 msgstr "PolyPinax startup mode:"
+
+#: viewer/widgets/settings_dialog.py
+msgid "이력에 쓸 이름:"
+msgstr "Name for history:"
 
 #: viewer/widgets/settings_dialog.py
 msgid "원본 백업 폴더 (사진·PDF):"
@@ -17755,10 +18003,6 @@ msgid "등록할 쪽 (1~{n})"
 msgstr "Page to register (1–{n})"
 
 #: viewer/widgets/strip.py
-msgid "전체 삭제"
-msgstr "Delete All"
-
-#: viewer/widgets/strip.py
 #, python-brace-format
 msgid "{title} 의 {count}개 항목을 모두 지울까요?"
 msgstr "Delete all {count} items in {title}?"
@@ -17811,14 +18055,6 @@ msgstr "Save the playback content as mp3 per page (folder)"
 #: viewer/widgets/study_panel.py
 msgid "표시"
 msgstr "Show"
-
-#: viewer/widgets/study_panel.py
-msgid "한글뜻"
-msgstr "Korean meaning"
-
-#: viewer/widgets/study_panel.py
-msgid "영어뜻"
-msgstr "English meaning"
 
 #: viewer/widgets/study_panel.py
 msgid "참고문헌"
@@ -19199,10 +19435,6 @@ msgstr "English → Korean"
 #: viewer/widgets/translate_pane.py
 msgid "한국어 → 영어"
 msgstr "Korean → English"
-
-#: viewer/widgets/translate_pane.py
-msgid "번역 모델을 싣는 중…"
-msgstr "Loading translation model…"
 
 #: viewer/widgets/translate_pane.py
 msgid "번역 엔진이 없습니다 — 다시 설치해 주세요"

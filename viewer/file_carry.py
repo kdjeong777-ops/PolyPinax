@@ -9,6 +9,7 @@
 | OCR 쪽·낱말·어휘(`study.db` 저장본 + 보류 저장소) | `file_key_for`(경로 해시) | `StudyStore.carry_file` |
 | 고른·지운 낱말(`user_study.db` `sel_event`) | 같은 해시 | `UserStore.carry_file` |
 | 텍스트 창 고침·하이라이트·반영 표시(`text_fix.json`) | `norm_key` | `TextFixStore.carry_file` |
+| 열람 이력·본 위치(`history.db`, 261205-54) | `norm_key` | `read_history.carry_central` |
 
 폴더 사이드카(꾸밈 `page_meta.json`·`hyperlinks.json`)·메모리 상태는 앱이 메인에서 맞춘다(`_on_files_relocated`·`_on_files_copied`).
 태그는 이 길이 아니다 — 이동은 `TagStore.rehome`, 복사는 `TagStore.copy_tags`(`MainWindow._on_files_copied`, 태그 SOT §6.1-⑥).
@@ -63,6 +64,12 @@ def carry_records(pairs, copy: bool = False, study_db=None, user_db=None, fix_st
                     hit.add(pr)
             except Exception:
                 pass
+    except Exception:
+        pass
+    try:                                    # 261205-54(열람 이력 SOT §4.2): 본 위치·이력도 새 경로로(복사면 한 벌 더)
+        from viewer import read_history
+        if read_history.carry_central(pairs, copy=copy):
+            hit.update(pairs)
     except Exception:
         pass
     return len(hit)

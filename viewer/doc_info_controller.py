@@ -104,6 +104,10 @@ class DocInfoMixin:
                 QTimer.singleShot(self.DOC_INFO_DELAY_MS, lambda k=i, g=st["gen"]: self._doc_info_start(k, g))
             else:
                 self._doc_info_start(i, st["gen"])
+            _dlg = getattr(self, "_doc_info_dlg", None)       # 261205-54: '이력' 쪽도 바뀐 파일로
+            if _dlg is not None and getattr(_dlg, "_pane", None) == i and _dlg.isVisible() and _dlg._nav.currentRow() == 1:
+                from PyQt6.QtCore import QTimer
+                QTimer.singleShot(0, lambda k=i: self._rh_page_refresh(k))   # 세션이 새 파일로 바뀐 뒤
         st["facts"] = facts
         host.info_line(i).set_info(doc_info.doc_info_line(facts, st.get("info")), _hint())
         self._doc_info_dialog_refresh(i)
@@ -146,14 +150,30 @@ class DocInfoMixin:
             return
         if not self._doc_info_state[i].get("facts"):
             self._doc_info_refresh(i)
-        from PyQt6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QHeaderView, QTableWidget,
-                                     QVBoxLayout)
+        from PyQt6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QListWidget,
+                                     QSizePolicy, QStackedWidget, QTableWidget, QVBoxLayout, QWidget)
         dlg = getattr(self, "_doc_info_dlg", None)
         if dlg is None:
             dlg = QDialog(self)
             dlg.setObjectName("docInfoDialog")
-            lay = QVBoxLayout(dlg)
-            t = QTableWidget(0, 2, dlg)
+            outer = QVBoxLayout(dlg)
+            # 261205-54(디자인 SOT §2.27): 왼쪽 목록 '문서 정보'·'이력' + 오른쪽 쪽(변환 창·환경설정과 같은 틀)
+            body = QHBoxLayout()
+            nav = QListWidget(dlg)
+            nav.setObjectName("doc_info_groups")
+            for name in (tr("문서 정보"), tr("이력")):
+                nav.addItem(name)
+            nav.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+            nav.setFixedWidth(max(nav.sizeHintForColumn(0), 40) + 2 * nav.frameWidth() + 24)
+            body.addWidget(nav)
+            stack = QStackedWidget(dlg)
+            body.addWidget(stack, 1)
+            outer.addLayout(body, 1)
+            info_page = QWidget(stack)
+            lay = QVBoxLayout(info_page)
+            lay.setContentsMargins(0, 0, 0, 0)
+            stack.addWidget(info_page)
+            t = QTableWidget(0, 2, info_page)
             t.setHorizontalHeaderLabels([tr("항목"), tr("값")])
             t.verticalHeader().setVisible(False)
             # 261107-31(§4.12 '고치기'): 제목·작성자·주제·키워드 칸만 고칠 수 있다(칸마다 깃발) — 두 번 누르기·F2
@@ -163,19 +183,33 @@ class DocInfoMixin:
             t.itemChanged.connect(self._doc_info_item_changed)
             lay.addWidget(t)
             from PyQt6.QtWidgets import QLabel
-            note = QLabel(dlg)
+            note = QLabel(info_page)
             note.setObjectName("docInfoNote")
             note.setWordWrap(True)
             lay.addWidget(note)
-            bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, dlg)
-            bb.rejected.connect(dlg.close)
-            lay.addWidget(bb)
-            dlg.resize(560, 600)
             dlg._table = t
             dlg._note = note
             self._doc_info_dlg = dlg
+            stack.addWidget(self._rh_build_page(dlg))        # 261205-54(열람 이력 SOT §7): '이력' 쪽
+            bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, dlg)
+            bb.rejected.connect(dlg.close)
+            outer.addWidget(bb)
+            dlg.resize(760, 600)
+            dlg._nav, dlg._stack = nav, stack
+
+            def _go(row, d=dlg):
+                d._stack.setCurrentIndex(max(0, row))
+                self._doc_info_group = max(0, row)            # 이번 실행 동안 마지막에 고른 항목
+                if row == 1:
+                    self._rh_page_refresh(getattr(d, "_pane", 0))
+            nav.currentRowChanged.connect(_go)
         dlg._pane = i
         self._doc_info_dialog_refresh(i)
+        grp = int(getattr(self, "_doc_info_group", 0) or 0)
+        if dlg._nav.currentRow() != grp:
+            dlg._nav.setCurrentRow(grp)                      # → _go 가 '이력' 이면 읽는다
+        elif grp == 1:
+            self._rh_page_refresh(i)
         dlg.show()
         dlg.raise_()
         dlg.activateWindow()

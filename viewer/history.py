@@ -21,6 +21,8 @@ class HistoryItem:
     label: str = ""
     # 261114-5(응답성 SOT §4.7 ⑤): 책갈피창 파일 옮김 '표지 먼저' — 여는 그 한 번에만 쓰고 저장하지 않는다(to_dict 에 없음)
     quick: bool = False
+    # 261205-54(열람 이력 SOT §3): 쪽을 정하지 않은 열기 — 열람 이력이 켜져 있으면 지난번 본 쪽에서. 저장하지 않는다
+    resume: bool = False
 
     def __post_init__(self):
         if not self.label:

@@ -1156,6 +1156,10 @@ class EditMixin:
 
     def _hist_record(self, path, kind, page0, before, after) -> None:
         self._hist_note(kind, (str(path), int(page0)), list(before or []), list(after or []))
+        try:
+            self._rh_deco(path, page0)       # 261205-54(열람 이력 SOT §2): 꾸민 쪽 수
+        except Exception:
+            pass
 
     def _hist_close(self) -> None:
         self._hist_close_pending = False

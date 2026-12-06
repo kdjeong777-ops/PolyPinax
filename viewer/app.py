@@ -67,6 +67,7 @@ from viewer.stamp_controller import StampMixin          # 261101-3(마스터 §4
 from viewer.photo_controller import PhotoMixin          # 261104-2(사진 보기 SOT): 사진 모드(PolyPix)
 from viewer.share_controller import ShareMixin          # 261105-9(마스터 §4.7.23): 전달 묶음
 from viewer.doc_info_controller import DocInfoMixin     # 261107-3(마스터 §4.12): 정보 한 줄·문서 정보 창
+from viewer.read_history_controller import ReadHistoryMixin   # 261205-54(열람 이력 SOT): 본 위치·열람 이력
 from viewer.split_kind_controller import SplitKindMixin  # 261116-13(사진 보기 SOT §4.47): 2단 ▾ PDF·PIX·스크린샷
 from viewer import key_actions as _key_actions           # 261107-26: F5 의 대상(입력 SOT §3.2.3)
 from viewer import settings_store, __version__
@@ -183,7 +184,7 @@ class _UpdateSignals(QObject):
     dl_progress = pyqtSignal(int, int)  # 261008-17(U13): 받는 중 (받은 바이트, 전체)
 
 
-class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, SignMixin, ConvertMixin, OcrBatchMixin, StudyFolderMixin, CompressMixin, RedactMixin, CompareMixin, VPrinterMixin, JobsMixin, LiteMixin, StampMixin, PhotoMixin, ShareMixin, DocInfoMixin, SplitKindMixin, QMainWindow):
+class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, SignMixin, ConvertMixin, OcrBatchMixin, StudyFolderMixin, CompressMixin, RedactMixin, CompareMixin, VPrinterMixin, JobsMixin, LiteMixin, StampMixin, PhotoMixin, ShareMixin, DocInfoMixin, ReadHistoryMixin, SplitKindMixin, QMainWindow):
     SETTINGS_FILE = "settings.json"
     bgWriteFailed = pyqtSignal(str, str)     # 261108-15: 배경 쓰기 줄(`bg_write`)의 실패 — 배경 스레드에서 보내 메인에서 알림
     MAX_RECENT_FOLDERS = 10
@@ -308,6 +309,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "draw_eraser_widths": [12, 30],
             "draw_highlight_alpha": 35,          # 하이라이트 불투명도(%)
             "annot_author": "",                  # 261204-13(책갈피창·저장 SOT §4.7.16): 하이라이트 주석 작성자 — 비면 Windows 사용자 이름
+            "read_history": {"on": False, "drive": True, "name": ""},   # 261205-54(열람 이력 SOT §8): 기본 끔
             "capture_global": False,             # 260611-3(6): 화면 캡처 전역 단축키 사용
             # 260609-17(F4): 녹화
             "recording_dir": "",
@@ -495,6 +497,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.widgets.page_nav_bar import PageNavHost   # 261105-26(디자인 SOT §2.9.2): 쪽 이동 = 본문 창 가운데 아래
         self.page_nav_host = PageNavHost(self.status, self._mv, self._panes)
         self._doc_info_init()                # 261107-3(디자인 SOT §2.8.6.1): 본문 창 왼쪽 끝 정보 한 줄
+        self._rh_init()                      # 261205-54(열람 이력 SOT): 켜져 있을 때만 기록·본 위치
 
         self.setCentralWidget(central)
         self._central = central
@@ -3375,8 +3378,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         elif fn:
             self.open_pdf(Path(fn))
 
-    def open_pdf(self, pdf_path: Path, page: int = 0, then=None):
+    def open_pdf(self, pdf_path: Path, page=None, then=None):
         """v1.6.11 I1/I2: 단일 PDF 를 열고 그 파일만 인덱싱.
+        261205-54(열람 이력 SOT §3): `page` 를 주지 않으면(파일 열기·최근·끌어 놓기·명령줄) 열람 이력이 켜져 있을 때 지난번 본 쪽에서.
         260618-20: 2단 보기에서는 워크스페이스(다른 창·상단 책갈피·폴더)를 비우지 않고
         **활성 창에만** 로드 → 옆 창 내용 유지, 상단 책갈피 유지, 다른 폴더면 하단에 표시(#7)."""
         pdf_path = Path(pdf_path)
@@ -3392,7 +3396,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # 2단: 활성 창에만 로드(다른 창·폴더·반대편 책갈피 보존).
             #   260618-23: 단독 파일을 '열기'(드롭/즐겨찾기/파일열기)한 것이므로 그 창의 폴더를
             #   이 파일의 폴더로 설정(상=좌/하=우 트리에 반영). 책갈피 클릭은 _load_main 만 호출해 폴더 불변.
-            self._load_main(HistoryItem(str(pdf_path), int(page or 0), "", "bookmark"), then=then)   # 261108-22: page·then
+            self._load_main(HistoryItem(str(pdf_path), int(page or 0), "", "bookmark", resume=page is None),
+                            then=then)   # 261108-22: page·then
             self._set_pane_folder(self._active_pane, pdf_path.parent)
             try:
                 self._cancel_active_indexing()
@@ -3415,7 +3420,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self.status.showMessage(tr('파일 로드: {pdf_path}').format(pdf_path=pdf_path))
         finally:
             QApplication.restoreOverrideCursor()
-        self._load_main(HistoryItem(str(pdf_path), int(page or 0), "", "bookmark"), then=then)   # 261108-22(§4.9): 처음 보는 파일은 데운 뒤
+        self._load_main(HistoryItem(str(pdf_path), int(page or 0), "", "bookmark", resume=page is None),
+                        then=then)   # 261108-22(§4.9): 처음 보는 파일은 데운 뒤
         # 해당 파일만 인덱싱 (폴더 전체 인덱싱 회피) — 짧아 작업 창·진행 막대 없이 글만(261106-19)
         self.status.showMessage(tr("인덱싱 준비..."))
         worker = IndexWorker(self._db_path, self._folder, single_file=pdf_path)
@@ -4068,6 +4074,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         있었다면 새 경로로 다시 연다(핸들은 트리가 이미 풀어 둔 상태)."""
         self._cold_follow([(o, n) for o, n in pairs if o])   # 261201-26: 데우는 중인 열기도 새 경로로(응답성 SOT §4.9)
         self._pres_view_rehome(pairs)          # 261205-31(발표 SOT §6.6): 파일별 발표 보기 기억도 새 경로로
+        self._rh_relocated(pairs)              # 261205-54(열람 이력 SOT §4.2): 열린 세션·본 위치 캐시도 새 경로로
         # 261008-1(§4.7.14): 이동·이름 변경은 본문이 그대로다 → 색인은 **경로만** 고친다.
         #   종전에는 옛 행을 지우고 새로 색인했다 — 그 사이 검색에서 빠지고, 새 색인 작업이 진행 중인
         #   다른 색인(방금 더한 파일들)을 취소했다(한 번에 하나). 색인에 없던 파일만 새로 색인한다.
@@ -4225,6 +4232,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._rehome_sidecars(pairs, copy=True)
         self._carry_records(pairs, copy=True)
         self._carry_tags(pairs)
+        self._rh_copied(pairs)                 # 261205-54(열람 이력 SOT §4.2): 사본도 본 위치 캐시에
 
     def _carry_tags(self, pairs, drop_meta: bool = False) -> int:
         """앱 안에서 만든 새 파일에 원본의 해시태그를 따라붙인다(태그 SOT §6.1-⑥) — 복사(`_on_files_copied`)와 새 파일을 만드는
@@ -10070,9 +10078,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             else:
                 self._quick_end()
             if path.suffix.lower() == ".pdf":
+                _rp = self._rh_resume_page(item)         # 261205-54(열람 이력 SOT §3): 쪽을 정하지 않은 열기 — 지난번 본 쪽
                 try:
                     ok = self.main_view.load_document(
-                        path, page_index=item.page_index or 0, query=item.query
+                        path, page_index=(_rp if _rp is not None else (item.page_index or 0)), query=item.query
                     )
                 except Exception:                # 261130-6(응답성 SOT §4.9): 손상·PDF 아닌 파일 — 데운 뒤 슬롯에서 열므로 예외를 내보내지 않고 앞 문서 유지
                     self.status.showMessage(tr("PDF 를 열 수 없습니다: {name}").format(name=path.name), 6000)
@@ -10106,6 +10115,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 except Exception:
                     pass
                 self._study_pdf = path           # 단어장 컨텍스트
+                self._rh_opened(self._active_pane, path, item)   # 261205-54(열람 이력 SOT §2): 세션 시작·이어 가기
                 # 261103-12(응답성 SOT §4.4): 단어장 창이 보일 때만 — 숨은 창 때문에 메인이 사전·NLTK 를
                 #   읽지 않는다(빌드 측정 9.35초 정지). 보이게 되면 shownChanged 가 그 쪽으로 다시 그린다.
                 if self.study_panel.isVisible() and not quick:   # 261114-5: 표지 먼저면 멈춘 뒤(`_lite_follow` → 단어장)
@@ -10176,7 +10186,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if getattr(self, "_split_on", False):
             self._set_active_pane(0)
         self._load_main(HistoryItem(file_path, page_index, "", "bookmark",
-                                    quick=self._quick_wanted(self.bookmark_tree, file_path)))
+                                    quick=self._quick_wanted(self.bookmark_tree, file_path),
+                                    resume=self.bookmark_tree.last_nav_resume()))   # 261205-54: 파일 줄 누름
 
     def _on_bookmark_activated_right(self, file_path: str, page_index: int):
         """260618-22: 하단 책갈피 → 우측 창에 열기."""
@@ -10187,7 +10198,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 return
         self._set_active_pane(1)
         self._load_main(HistoryItem(file_path, page_index, "", "bookmark",
-                                    quick=self._quick_wanted(self.bookmark_tree_right, file_path)))
+                                    quick=self._quick_wanted(self.bookmark_tree_right, file_path),
+                                    resume=self.bookmark_tree_right.last_nav_resume()))   # 261205-54
 
     # ===== 261114-5(응답성 SOT §4.7 ⑤, 사용자 지시·결정): 책갈피창 파일 옮김 — 표지 먼저, 나머지는 멈춘 뒤 =====
     QUICK_THUMBS_MS = 150     # 옮김이 이만큼 멈추면 보이는 썸네일
@@ -12110,6 +12122,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "bookmark_tree_view": bool(prefs.get("bookmark_tree_view",
                                                  old.get("bookmark_tree_view", True))),
             "restore_last_page": prefs.get("restore_last_page", True),
+            # 261205-54(열람 이력 SOT §8): {on(기본 끔), drive, name} — 허용목록에 빠지면 조용히 사라진다
+            "read_history": (lambda v: dict(v) if isinstance(v, dict) else {"on": False, "drive": True, "name": ""})(
+                prefs.get("read_history", old.get("read_history"))),
             "restore_screenshots": prefs.get("restore_screenshots", True),
             "screenshot_max": int(prefs.get("screenshot_max", 30)),
             "pdf_save_show_query": _pdf("pdf_save_show_query"),
@@ -12298,6 +12313,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self._photo_autotag_gate()            # 261122-19(태그 SOT §5.7 '끄면'): 끈 사진 자동 태그(종류·인물) 워커는 곧바로 멈춘다
         except Exception:
             pass
+        if _chg("read_history"):
+            self._rh_prefs_changed()              # 261205-54(열람 이력 SOT §1): 켜면 시작, 끄면 마무리
         # 260621-P3: API 키 미입력 기능 게이팅 — 키·번역 인증·명함 폴더가 바뀌었을 때만(즐겨찾기 메뉴를 다시 만든다)
         def _bz(d):
             pic = d.get("picture") if isinstance(d.get("picture"), dict) else {}
@@ -13366,6 +13383,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         qs.setValue("splitter", self.splitter.saveState())
         qs.setValue("right_splitter", self.right_splitter.saveState())  # v1.6.2
 
+        try:
+            self._rh_shutdown()                  # 261205-54(열람 이력 SOT §10): 열린 세션 마무리·배경 줄 비우기(상한)
+        except Exception:
+            pass
         # 260611-91: 설정 초기화 재시작 중이면 옛 메모리 상태로 settings.json 을 덮어쓰지 않음
         if not getattr(self, "_skip_save_on_close", False):
             self._save_settings_now()

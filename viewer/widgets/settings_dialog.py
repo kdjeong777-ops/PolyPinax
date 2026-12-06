@@ -834,6 +834,42 @@ class SettingsDialog(QDialog):
         gl.addLayout(mrow)
         layout.addWidget(grp_start)
 
+        # 261205-54(열람 이력 SOT §1·§5·§6, 사용자 결정): 열람 이력 — 기본 끔, 켰을 때만 기록·본 위치에서 열기
+        from viewer import read_history as _rh
+        _rhc = dict(self._prefs.get("read_history") or {})
+        grp_rh = QGroupBox(tr("열람 이력"))
+        grp_rh.setObjectName("grp_read_history")
+        rl = QVBoxLayout(grp_rh)
+        self.chk_rh_on = QCheckBox(tr("열람 이력 사용 (본 위치에서 열기·연 일시·본 쪽·본 시간 기록)"))
+        self.chk_rh_on.setChecked(bool(_rhc.get("on", False)))
+        self.chk_rh_on.setToolTip(tr("켜면 PDF 를 열 때 지난번 본 쪽에서 열고, 문서 정보 창 '이력' 에 본 기록을 남깁니다. 기록은 이 컴퓨터의 설정 폴더에만 둡니다."))
+        rl.addWidget(self.chk_rh_on)
+        self.chk_rh_drive = QCheckBox(tr("외장 드라이브에도 기록 (이력 암호로 암호화)"))
+        self.chk_rh_drive.setChecked(bool(_rhc.get("drive", True)))
+        self.chk_rh_drive.setToolTip(tr("외장 하드·USB 의 PDF 는 그 드라이브에도 암호화해 남겨, 다른 컴퓨터에서도 이어서 봅니다. 이력 암호가 필요합니다."))
+        rl.addWidget(self.chk_rh_drive)
+        nrow = QHBoxLayout()
+        nrow.addWidget(QLabel(tr("이력에 쓸 이름:")))
+        self.ed_rh_name = QLineEdit(str(_rhc.get("name", "") or ""))
+        self.ed_rh_name.setPlaceholderText(_rh.login_id())
+        self.ed_rh_name.setToolTip(tr("비우면 Windows 로그인 ID. 컴퓨터마다 로그인 ID 가 달라도 같은 이름을 넣으면 같은 사람으로 봅니다."))
+        nrow.addWidget(self.ed_rh_name, 1)
+        rl.addLayout(nrow)
+        brow = QHBoxLayout()
+        self.btn_rh_pw = QPushButton(tr("이력 암호"))
+        self.btn_rh_pw.setToolTip(tr("외장 드라이브 이력의 암호를 정하거나 바꿉니다. 잊었으면 복구 키로 다시 정합니다."))
+        self.btn_rh_pw.clicked.connect(self._rh_password)
+        self.btn_rh_clear = QPushButton(tr("이 컴퓨터의 열람 이력 모두 지우기"))
+        self.btn_rh_clear.clicked.connect(self._rh_clear)
+        brow.addWidget(self.btn_rh_pw)
+        brow.addWidget(self.btn_rh_clear)
+        brow.addStretch(1)
+        rl.addLayout(brow)
+        self.chk_rh_on.toggled.connect(self._rh_sync_enabled)
+        self.chk_rh_drive.toggled.connect(self._rh_drive_toggled)
+        self._rh_sync_enabled(self.chk_rh_on.isChecked())
+        layout.addWidget(grp_rh)
+
         # 261204-13(책갈피창·저장 SOT §4.7.16 '하이라이트', 사용자 결정): [저장] 이 넣는 하이라이트 주석의 작성자(/T) — 비면 Windows 사용자 이름
         grp_annot = QGroupBox(tr("PDF 주석"))
         al = QFormLayout(grp_annot)
@@ -1437,6 +1473,32 @@ class SettingsDialog(QDialog):
         if self.width() < need:
             self.resize(need, self.height())
 
+    def _rh_sync_enabled(self, on: bool):
+        for w in (self.chk_rh_drive, self.ed_rh_name, self.btn_rh_pw):
+            w.setEnabled(bool(on))
+
+    def _rh_drive_toggled(self, on: bool):
+        """외장 기록을 켜는데 이 컴퓨터에 이력 암호가 없으면 정하기 창 — 취소하면 끈다(열람 이력 SOT §5.1)."""
+        if not on or not self.chk_rh_on.isChecked():
+            return
+        from viewer import read_history as _rh
+        pw, rk, _at = _rh.keyring_get()
+        if pw or rk:
+            return
+        if not self._rh_password():
+            self.chk_rh_drive.blockSignals(True)
+            self.chk_rh_drive.setChecked(False)
+            self.chk_rh_drive.blockSignals(False)
+
+    def _rh_password(self) -> bool:
+        from viewer.widgets.history_pw_dialog import PasswordDialog
+        return bool(PasswordDialog(self).exec())
+
+    def _rh_clear(self):
+        fn = getattr(self._host, "_rh_clear_all", None)
+        if fn is not None:
+            fn(self)
+
     def _on_restore_toggled(self, on: bool):
         """'마지막에 열었던 …' 일 때만 '마지막 페이지' 항목이 뜻을 가진다."""
         self.chk_last_page.setEnabled(bool(on))
@@ -1488,6 +1550,8 @@ class SettingsDialog(QDialog):
             "restore_session": not self.rb_start_none.isChecked(),
             "restore_last_page": self.chk_last_page.isChecked(),
             "annot_author": self.ed_annot_author.text().strip(),   # 261204-13
+            "read_history": dict(on=self.chk_rh_on.isChecked(), drive=self.chk_rh_drive.isChecked(),   # 261205-54
+                                 name=self.ed_rh_name.text().strip()),   # dict(키=) — 허용목록 검사가 안쪽 키를 겉 키로 읽지 않게
             "restore_screenshots": False,          # 260906-3: 시작은 항상 빈 목록
             "auto_tag_enabled": self.chk_auto_tag.isChecked(),      # 태그 SOT §3.5 — 기본 켬(261113-10 덧붙임)
             "photo_auto_tag": self.chk_photo_tag.isChecked(),       # 261105-6(태그 SOT §5.7): 기본 켬

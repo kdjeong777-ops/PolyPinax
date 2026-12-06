@@ -38,7 +38,9 @@ PERSONAL_PREF_KEYS = {"recording_dir", "recording_mic", "recording_system",
                       # 261205-43(점검 261205-14 M1·261205-39): 사람 이름·이 PC 의 폴더·파일별 답 — 배포 기본값에 섞이면
                       #   받는 PC 의 하이라이트 작성자(`/T`)가 배포자 이름이 되고 경로가 샌다, 초기화로 지워져도 안 된다
                       "annot_author", "startup_path", "shot_save_dir", "patent_save_dir",
-                      "folder_batch", "ocr_layer_save", "read_ocr_offer"}
+                      "folder_batch", "ocr_layer_save", "read_ocr_offer",
+                      # 261205-54(열람 이력 SOT §6): 이력 이름(사람 이름)·켬 — 배포 기본값에 섞이지 않고 초기화로 지워지지 않는다
+                      "read_history"}
 # 261205-43: 묶음 설정 안의 개인 값 — 묶음의 나머지(하위 폴더·건너뛰기 등)는 배포 기본값에 남기고 이 칸만 뺀다/지킨다
 PERSONAL_PREF_SUBKEYS = {"convert_folder": ("dest_dir",)}
 

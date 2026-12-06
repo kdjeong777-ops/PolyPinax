@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-06 20:48+0900\n"
+"POT-Creation-Date: 2026-12-07 04:46+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1147,7 +1147,7 @@ msgid "발표 전체화면 보기"
 msgstr ""
 
 #: viewer/app.py
-msgid "화면에 보이는 PDF 쪽의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 인쇄·저장·스크린샷은 그대로"
+msgid "화면에 보이는 PDF 쪽의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 인쇄·저장·캡처는 그대로"
 msgstr ""
 
 #: viewer/app.py

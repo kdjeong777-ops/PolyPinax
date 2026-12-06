@@ -806,9 +806,9 @@ class ReadAloud(QObject):
             w["key"], w["t"] = key, now
         why = ""
         if texts is not None and ready < len(texts):
-            st = pane.status_text()
-            if st and st != tr("번역 모델을 싣는 중…"):
-                why = st                                 # 모델·엔진 없음·번역 실패 — 번역창 알림 그대로
+            kind = pane.status_kind() if hasattr(pane, "status_kind") else ""
+            if kind and kind != "loading":               # 261205-57: 글이 아니라 상태 값으로(다국어 SOT §5)
+                why = pane.status_text()                 # 모델·엔진 없음·번역 실패 — 번역창 알림 그대로
         if not why and now - w["t"] > self.TR_WAIT_STALL_S:
             why = tr("번역이 오지 않습니다")
         if why:
@@ -844,7 +844,11 @@ class ReadAloud(QObject):
             self._sents += [u[0] for u in new]
             self._srects += [u[1] for u in new]
             self._para_end += [bool(u[2]) for u in new]
-            self._build_spans()
+            if self._page_src == "번역문":               # 261205-57(SOT §1.12): 번역 글은 원문 낱말과 맞추지 않는다
+                self._wsent = [None] * len(self._owords)
+                self._spans = [(None, None)] * len(self._sents)
+            else:
+                self._build_spans()
         if self._tr_starved:
             if self._si < len(self._sents):
                 self._tr_starved = False

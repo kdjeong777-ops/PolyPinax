@@ -254,7 +254,16 @@ try:
                 break
         return t0
 
+    _bs = {"n": 0}
+    _orig_bs = ra._build_spans
+
+    def _count_bs():
+        _bs["n"] += 1
+        return _orig_bs()
+    ra._build_spans = _count_bs                     # 261205-57(M7): 번역문이면 원문 낱말 맞춤을 하지 않는다
     t0 = read_tr("번역문", 2)
+    ra._build_spans = _orig_bs
+    chk(_bs["n"] == 0, "번역문 — 줄이 늘 때마다 원문 낱말 맞춤(_build_spans)을 하지 않는다(261205-57 M7)", str(_bs))
     said = [s for t, s in sapi.said]
     on_page = [s for s in said if page_of(s) == 2]
     chk(mw.search_tabs.currentWidget() is tp and tp.translate_enabled() and tp.tr_pane.isVisible(),
@@ -282,6 +291,18 @@ try:
     after = [s for t, s in sapi.said if t > tf + 0.4]
     chk(after and all(s.startswith("[번역]") and page_of(s) == 6 for s in after[:2]),
         "번역문 — 읽는 중 넘긴 쪽의 번역문부터", str(after[:3]))
+    ra.stop(); QTest.qWait(200)
+
+    # 261205-57(M8): 싣는 중 알림 글이 달라도(다른 화면 언어) 종류 값 loading 이면 기다린다 — 원문으로 빠지지 않는다
+    pane = tp.tr_pane
+    pane.status_text = lambda: "Loading translation model…"
+    pane.status_kind = lambda: "loading"
+    read_tr("싣는 중", 5)
+    said = [s for t, s in sapi.said if page_of(s) == 5]
+    del pane.status_text
+    del pane.status_kind
+    chk(len(said) >= 3 and all(s.startswith("[번역]") for s in said),
+        "번역문 — 싣는 중 알림은 글이 아니라 상태 값으로 판정(원문으로 빠지지 않는다, 261205-57 M8)", str(said[:4]))
     ra.stop(); QTest.qWait(200)
 
     # 번역할 수 없으면(모델 없음) 원문으로 읽고 상태 줄에 까닭
@@ -316,6 +337,26 @@ try:
     run("자연 음성 쪽 넘김 키", said_nr, SEQ_KEY)
     run("자연 음성 갔다가 돌아옴", said_nr, SEQ_BACK)
     nr.shutdown()
+    # 261205-57(L7): 만들던 지난 세대 조각이 늦게 와도 새 세대가 다시 청한 같은 글을 또 합성하지 않는다
+    gen_calls = []
+
+    class CountSynth(SlowSynth):
+        def generate(self, text, *a, **k):
+            gen_calls.append(text)
+            return SlowSynth.generate(self, text, *a, **k)
+    nr2 = neural_tts.NeuralReader(mw, synth_factory=CountSynth, player_factory=TimedPlayer)
+    k1 = nr2._request("같은 글은 한 번만 합성한다.", "ko")
+    QTest.qWait(int(SYNTH_S * 1000 * 0.4))
+    nr2.stop()
+    nr2._request("같은 글은 한 번만 합성한다.", "ko")
+    t_end = time.time() + 5
+    while time.time() < t_end and (k1 in nr2._pending or k1 not in nr2._cache):
+        QTest.qWait(30)
+    QTest.qWait(int(SYNTH_S * 1000 * 2))
+    chk(len(gen_calls) == 1 and nr2._order.count(k1) == 1 and k1 not in nr2._pending,
+        "자연 음성 — 지난 세대 조각 뒤 같은 글을 다시 합성하지 않고 차례에 한 번만(261205-57 L7)",
+        "합성 %d번 · 차례 %d번 · 대기 %s" % (len(gen_calls), nr2._order.count(k1), k1 in nr2._pending))
+    nr2.shutdown()
     # 설정 기억 — 번역문으로 두고 창을 닫으면(설정 저장) 다시 띄운 창도 번역문
     ra.source = "번역문"
     mw.close(); app.processEvents(); QTest.qWait(200)

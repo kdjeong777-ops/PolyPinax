@@ -43,6 +43,7 @@ SAMPLE_RATE = 44100
 FIRST_PIECE_MAX_CHARS = 30           # 첫 문장이 이보다 길면 쉼표에서 잘라 앞 조각을 먼저(첫 소리 < 1.5초, 실측 §3)
 PREFETCH = 2                         # 다음 문장 몇 개를 미리 합성하나
 CACHE_MAX = 8                        # 만든 소리를 몇 문장까지 들고 있나
+RECENT_MAX = 4                       # 일꾼이 방금 만든 조각을 몇 개 들고 있나 — 같은 글을 새 세대로 다시 청하면 다시 합성하지 않는다(261205-57)
 IDLE_UNLOAD_S = 300                  # 이만큼 안 쓰면 모델을 놓는다(상주 약 +190MB, 실측 §5-6)
 # 앞단: Supertonic 에 정규화한 글을 줄지 — 단위 약어(kN·MPa·㎡)·셈 단위 고유어는 규칙이 확실하다(SOT §1.10 표 '앞단')
 NEURAL_NORMALIZE = True
@@ -204,8 +205,8 @@ def _make_worker_classes():
     from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot, QTimer
 
     class _SynthWorker(QObject):
-        """전용 QThread 안에서만 산다. request → ready(key, pcm) / failed(key, 글)."""
-        ready = pyqtSignal(object, bytes)
+        """전용 QThread 안에서만 산다. request → ready(key, pcm, 세대) / failed(key, 글)."""
+        ready = pyqtSignal(object, bytes, int)
         failed = pyqtSignal(object, str)
         loaded = pyqtSignal(bool, str)
         dropped = pyqtSignal(object, int)
@@ -216,6 +217,7 @@ def _make_worker_classes():
             self._synth = None
             self._idle = None
             self._gen = gen_box if gen_box is not None else [0]   # 읽는 쪽이 멈출 때 올리는 세대(목록 하나 — 스레드 사이 읽기만)
+            self._recent = []                 # [(key, pcm)] 방금 만든 것 — RECENT_MAX 개
 
         def _get(self):
             if self._synth is None:
@@ -246,15 +248,21 @@ def _make_worker_classes():
                 #   종전엔 차례대로 다 합성해, 쪽을 여러 번 넘기면 새 쪽 첫 문장이 버린 쪽 문장들 뒤에서 기다렸다.
                 self.dropped.emit(key, gen)
                 return
+            hit = next((p for k, p in self._recent if k == key), None)
+            if hit is not None:               # 261205-57: 지난 세대에 만든 같은 글 — 다시 합성하지 않는다
+                self.ready.emit(key, hit, gen)
+                return
             try:
                 pcm = self._get().generate(text, lang, sid, steps, speed)
-                self.ready.emit(key, pcm)
+                self._recent = ([(key, pcm)] + [x for x in self._recent if x[0] != key])[:RECENT_MAX]
+                self.ready.emit(key, pcm, gen)
             except Exception as e:
                 self.failed.emit(key, str(e))
             self._touch()
 
         @pyqtSlot()
         def _unload(self):
+            self._recent = []
             if self._synth is not None:
                 self._synth.unload()
 
@@ -445,9 +453,14 @@ class NeuralReader(_QObject):
         if self._pending.get(key) == gen:
             self._pending.pop(key, None)
 
-    def _on_ready(self, key, pcm):
-        self._pending.pop(key, None)
+    def _on_ready(self, key, pcm, gen=None):
+        # 261205-57(영상·음성 SOT §1.3 표, 점검 261205-47 L7): 지난 세대 조각이 늦게 와도 새 세대가 다시 청한 표는 그대로,
+        #   같은 글은 차례(_order)에 한 번만 — 종전엔 표를 지워 같은 글을 또 청했고 키가 두 번 들어가 상한이 어긋났다.
+        if gen is None or self._pending.get(key) == gen:
+            self._pending.pop(key, None)
         self._cache[key] = pcm
+        if key in self._order:
+            self._order.remove(key)
         self._order.append(key)
         while len(self._order) > CACHE_MAX:
             old = self._order.pop(0)

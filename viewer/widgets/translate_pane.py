@@ -260,12 +260,18 @@ class TranslatePane(QWidget):
             if self._rows:
                 self.retranslate()
 
-    def _set_status(self, text: str) -> None:
+    def _set_status(self, text: str, kind: str = "") -> None:
+        """알림 글과 그 종류(261205-57): '' 없음 · loading 모델 싣는 중 · engine·model 없음 · error 번역 실패.
+        읽기(영상·음성 SOT §1.12)는 글이 아니라 종류로 가른다(다국어 SOT §5 글자로 분기 금지)."""
         self._status = str(text or "")
+        self._status_kind = kind if self._status else ""
         self.statusChanged.emit(self._status)
 
     def status_text(self) -> str:
         return getattr(self, "_status", "")
+
+    def status_kind(self) -> str:
+        return getattr(self, "_status_kind", "")
 
     def set_row_formats(self, fmts) -> None:
         """261203-5(§11.1 글꼴): 줄마다 (QFont, 줄간격 배수) — 원문 칸과 같은 스타일을 번역창 블록에도."""
@@ -435,7 +441,7 @@ class TranslatePane(QWidget):
 
     def _on_loading(self, gen: int):
         if gen == self._gen:
-            self._set_status(tr("번역 모델을 싣는 중…"))
+            self._set_status(tr("번역 모델을 싣는 중…"), "loading")
 
     def _pick_pair(self) -> str:
         d = self.direction()
@@ -447,10 +453,10 @@ class TranslatePane(QWidget):
     def _check_ready(self, pair: str) -> bool:
         from viewer.study import offline_mt as mt
         if not mt.engine_importable():
-            self._set_status(tr("번역 엔진이 없습니다 — 다시 설치해 주세요"))
+            self._set_status(tr("번역 엔진이 없습니다 — 다시 설치해 주세요"), "engine")
             return False
         if not mt.model_ready(pair):
-            self._set_status(tr("번역 모델이 없습니다 — 도구 › 구성요소 설치에서 번역 모델을 받을 수 있습니다"))
+            self._set_status(tr("번역 모델이 없습니다 — 도구 › 구성요소 설치에서 번역 모델을 받을 수 있습니다"), "model")
             return False
         return True
 
@@ -513,11 +519,11 @@ class TranslatePane(QWidget):
         if gen != self._gen:
             return
         if err == "model":
-            self._set_status(tr("번역 모델이 없습니다 — 도구 › 구성요소 설치에서 번역 모델을 받을 수 있습니다"))
+            self._set_status(tr("번역 모델이 없습니다 — 도구 › 구성요소 설치에서 번역 모델을 받을 수 있습니다"), "model")
         elif err == "engine":
-            self._set_status(tr("번역 엔진이 없습니다 — 다시 설치해 주세요"))
+            self._set_status(tr("번역 엔진이 없습니다 — 다시 설치해 주세요"), "engine")
         elif err:
-            self._set_status(tr("번역하지 못했습니다 ({kind})").format(kind=err))
+            self._set_status(tr("번역하지 못했습니다 ({kind})").format(kind=err), "error")
         else:
             self._set_status("")              # 261203-5(사용자 지시): '내부 번역 · 방향' 설명 줄은 없앤다
 

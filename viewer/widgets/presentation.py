@@ -33,6 +33,7 @@ POINTER_HIDE_MS = 2000          # 2초 무동작 시 포인터 숨김
 # 261025-3(발표 SOT §3.1): 왼쪽 '뒤로 가기 영역' 폭(창 폭 %)과 '❮ 뒤로' 표시 시간
 BACK_ZONE_DEFAULT = 20
 PRES_VIEW_MEM_MAX = 50     # 261205-31(§6.6): 파일별 보기 기억(메모리만) — 최근 이만큼 파일
+OVERLAP_MAX = 0.4          # 상하 2분할 중앙 겹침 상한(40%) — 생성·set_overlap_pct 가 같이 쓴다(점검 261205-86 C8)
 READ_ROW_OVERLAP = 0.4     # 261205-76·-82(§6.8): 읽는 문장이 패널 줄에 '걸쳤다' = 겹친 높이 ≥ 낮은 쪽 높이 × 이 값(가장자리만 닿는 이웃 줄 빼기)
 BACK_ZONE_MIN = 5
 BACK_ZONE_MAX = 50
@@ -198,6 +199,21 @@ class _PresThumbPanel(QWidget):
                 it.setIcon(QIcon(pm))
             except Exception:
                 pass
+        self._drop_far_icons(vp)
+
+    def _drop_far_icons(self, vp) -> None:
+        """점검 261205-86 C2(발표 SOT §10 '메모리'): 그린 아이콘이 본문 썸네일과 같은 상한(`PageThumbs.ICON_KEEP_MAX`)을
+        넘으면 보이는 곳 ± `ICON_KEEP_SCREENS` 화면 밖을 비운다(돌아오면 `_render_visible` 이 다시 그린다)."""
+        from viewer.widgets.thumbs_list import PageThumbs
+        drawn = [self.list.item(i) for i in range(self.list.count())
+                 if not self.list.item(i).icon().isNull()]
+        if len(drawn) <= PageThumbs.ICON_KEEP_MAX:
+            return
+        h = vp.height() * PageThumbs.ICON_KEEP_SCREENS
+        keep = vp.adjusted(0, -h, 0, h)
+        for it in drawn:
+            if not self.list.visualItemRect(it).intersects(keep):
+                it.setIcon(QIcon())
 
     def _on_click(self, it):
         p = it.data(Qt.ItemDataRole.UserRole)
@@ -507,7 +523,7 @@ class PresentationWindow(QWidget):
         #   261205-31(§6.6): 생성 인자 `split_mode` 는 '이 파일 기억'(앱이 켜져 있는 동안) 값 — 있으면 자동 판정 위에 덮는다(아래 `_orient_split_default` 바로 뒤).
         self._split_mode = False
         self._split_half = 0                  # 0=상부, 1=하부
-        self._overlap_frac = max(0.0, min(0.4, float(overlap_pct) / 100.0))
+        self._overlap_frac = max(0.0, min(OVERLAP_MAX, float(overlap_pct) / 100.0))
         # 261025-3(발표 SOT §3.1): 왼쪽 뒤로 가기 영역(창 폭 비율)
         self._back_zone_frac = self._clamp_back_zone(back_zone_pct) / 100.0
         # 261107-37(발표 SOT §6.2): 단어장 밑줄·뜻 풍선 — 쪽 pt → 화면 px 변환 하나로 그리고 맞힌다
@@ -1670,6 +1686,7 @@ class PresentationWindow(QWidget):
             return None
         try:
             split_y = 0                      # 261107-37(§6.2): 하부 반쪽이면 잘린 위쪽 px
+            self._split_px = None            # 261205-87: (쪽, 위 반쪽 끝 px) — 아래 반쪽 몫 판정(_read_in_bottom)
             if self._page_is_split():
                 dpi = max(self._dpi_min, min(400, int(sw * 72.0 / vw)))      # 크롭 후 폭맞춤
                 pm = self._render_cropped(dpi)
@@ -1688,6 +1705,7 @@ class PresentationWindow(QWidget):
                 # 261205-70(§4): 띠 = 실제로 겹친 곳(위 반쪽 끝 − 아래 반쪽 시작) — 핀 고정으로 늘면 띠도 그만큼
                 #   261205-79(점검 261205-75 J2, 사용자 결정 '실제로 겹치면 늘 띠'): 겹침 설정 0% 여도 핀 고정으로 겹치면 칠한다
                 band = max(0, top_h - y0)
+                self._split_px = (int(self._page), top_h)
                 rgb, a_up, a_lo = self._overlap_style()
                 if self._split_half == 0:
                     pm = pm.copy(0, 0, pm.width(), top_h)
@@ -2064,6 +2082,7 @@ class PresentationWindow(QWidget):
         self._armed = 0
         self._armed_path = None
         self._vis_cache = None            # 260905: 파일이 바뀌면 보이는 페이지 목록 재계산
+        self._avg_lh_cache = {}           # 점검 261205-86 C7: 키 (쪽, 배율)에 파일이 없다 — 앞 파일 값을 쓰지 않게
         self._dual_rects = {}
         self._page = (self._doc.page_count - 1) if to_end else 0
         # 260609-14(D5): 진입 페이지가 숨김이면 보이는 페이지로
@@ -2599,6 +2618,14 @@ class PresentationWindow(QWidget):
                 self._vocab_data[key] = self._vocab_resolver(str(self._path), int(pg))
             except Exception:
                 self._vocab_data[key] = None
+        # 점검 261205-86 C7(§6.5 '메인 계산·보관'): 최근 SIDE_KEEP_PAGES 쪽만 — 보이는 쪽은 남긴다(넣은 차례 = 오래된 것부터)
+        from viewer.widgets.pres_side_panel import SIDE_KEEP_PAGES
+        shown = {(str(self._path), int(pg)) for pg in self._shown_pages()}
+        for k in list(self._vocab_data):
+            if len(self._vocab_data) <= SIDE_KEEP_PAGES:
+                break
+            if k not in shown:
+                self._vocab_data.pop(k, None)
 
     def _vocab_boxes(self):
         """보이는 쪽의 단어 상자를 화면으로 — [(page0, lemma, level, 화면 QRectF)], 보이는 영역 밖은 뺀다."""
@@ -3129,7 +3156,7 @@ class PresentationWindow(QWidget):
         qs = self._read_qrects(pg, rects or ())
         if xf is None or not qs:
             return True
-        return self._read_line_shown(xf, qs[0])     # 261205-85: 반쪽 경계 판정은 한 곳 — 그 반쪽에 온전히 든 줄
+        return self._read_in_bottom(pg, xf, qs[0])   # 261205-85·-87: 반쪽 경계 판정은 한 곳
 
     @staticmethod
     def _read_line_shown(xf, q) -> bool:
@@ -3138,6 +3165,18 @@ class PresentationWindow(QWidget):
         t, clip = xf
         sr = t.mapRect(q)
         return sr.top() >= clip.top() - 1.0 and sr.bottom() <= clip.bottom() + 1.0
+
+    def _read_in_bottom(self, pg: int, xf, q) -> bool:
+        """261205-87(점검 261205-86 D1 사용자 결정 '판정 고치기', §6.8 '시작 자리'): 아래 반쪽이 보일 때 그 줄이 아래 반쪽 몫인가 —
+        아래 반쪽에 온전히 보이거나, **위 반쪽에 온전히 들지 않는** 줄. 겹침이 줄 높이보다 작으면(0% 등) 경계 줄은 두 반쪽
+        모두에서 잘리는데, 위 반쪽 몫이 아니므로 아래 반쪽 몫이다(종전에는 두 반쪽 모두 '잘림' 이라 건너뜀)."""
+        if self._read_line_shown(xf, q):
+            return True
+        sp = getattr(self, "_split_px", None)
+        cm = self._crop_meta.get(int(pg))
+        if sp is None or cm is None or sp[0] != int(pg):
+            return False
+        return cm.mapRect(q).bottom() > sp[1] + 1.0      # 위 반쪽 끝(크롭 렌더 px) 밑으로 나감 — 위 반쪽 몫 아님
 
     def _read_rows_of(self, key, qs) -> tuple:
         """261205-76(§6.8, 사용자 결정 '패널도 걸친 줄 전부 칠함'): 읽는 문장이 걸친 패널 줄 (첫 줄, 줄 수) — 없으면 (None, 1).
@@ -3181,8 +3220,8 @@ class PresentationWindow(QWidget):
                     tot = sum(q.width() for q in qs)
                     frac = (sum(q.width() for q in qs[:k]) / tot) if tot > 0 else 1.0
                     self._read_half_later(float(dur) * frac)
-            elif xf is not None and not xf[1].contains(xf[0].mapRect(qs[0]).center()):
-                self._split_half = 1 - self._split_half   # 아래 반쪽인데 읽는 줄이 위 반쪽에만 있다
+            elif xf is not None and not self._read_in_bottom(pg, xf, qs[0]):
+                self._split_half = 1 - self._split_half   # 아래 반쪽인데 읽는 줄이 위 반쪽 몫이다(-87 같은 판정)
                 self._render()
         key = (str(self._path), pg)
         row, n = self._read_rows_of(key, qs)
@@ -3819,7 +3858,7 @@ class PresentationWindow(QWidget):
 
     def set_overlap_pct(self, pct):
         """260611-25: 상하 분할 중앙 겹침(%) 즉시 반영."""
-        self._overlap_frac = max(0.0, min(0.4, float(pct) / 100.0))
+        self._overlap_frac = max(0.0, min(OVERLAP_MAX, float(pct) / 100.0))
         self._render()
 
     def _on_overlap_spin(self, val):
@@ -4007,7 +4046,7 @@ class PresentationWindow(QWidget):
         except Exception:
             pass
         # 261205-18(§6.5·응답성 SOT §9.2): 닫힌 창은 지워진다(present_controller) — 쪽 그림·패널 줄 보관도 놓는다
-        for _n in ("_pm_cache", "_side_rows", "_side_vrows", "_side_lines"):
+        for _n in ("_pm_cache", "_side_rows", "_side_vrows", "_side_lines", "_side_raw"):   # _side_raw: 점검 261205-86 C8
             try:
                 getattr(self, _n, {}).clear()
             except Exception:

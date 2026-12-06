@@ -10,6 +10,11 @@ C1. 첫 줄이 경계에 잘린 문장 — 그 문장을 읽을 때 이미 아�
 C2. 첫 줄은 위 반쪽에 온전, 둘째 줄이 잘린 문장 — 읽기 시작은 위 반쪽, 그 문장을 다 읽기 전에 아래 반쪽으로
 C3. 아래 반쪽에서 ▶ — 경계에 잘린 줄로 시작하는 문장부터(위 반쪽에 온전히 든 줄은 건너뜀)
 수정 전 코드: C1·C2 는 줄 가운데가 위 반쪽 안이라 위 반쪽에 머묾.
+
+261205-87(점검 261205-86 D1 '판정 고치기', C6):
+C4. 겹침 0% — 경계 줄이 두 반쪽 모두에서 잘려도 아래 반쪽에서 ▶ 면 그 줄의 문장부터(건너뛰지 않음)
+C6. 읽기 ▾ 메뉴를 여러 번 열어도 성우 고르기 묶음(QActionGroup)은 하나
+수정 전 코드: C4 는 다음 문장부터, C6 은 연 횟수만큼 묶음이 쌓임.
 """
 import os, sys, tempfile, shutil, time, re
 
@@ -63,6 +68,9 @@ class TimedTts:
 
     def stop(self):
         self._until = 0.0
+
+    def voice_names(self):
+        return ["Voice A", "Voice B"]
 
     def __getattr__(self, name):
         return lambda *a, **k: None
@@ -121,6 +129,14 @@ try:
     y_b = inv.mapRect(xf[1]).bottom()                     # 위 반쪽에 보이는 마지막 pt(쪽 좌표)
     print("위 반쪽 경계 y =", round(y_b, 1))
     chk(300 < y_b < 800, "준비 — 위 반쪽 경계가 쪽 안", y_b)
+    ov0 = w._overlap_frac
+    w.set_overlap_pct(0); QTest.qWait(200)                # C4 — 겹침 0% 의 경계(= 가운데)
+    xf0 = w._page_xf.get(0)
+    inv0, _ok0 = xf0[0].inverted()
+    y_b0 = inv0.mapRect(xf0[1]).bottom()
+    print("겹침 0% 경계 y =", round(y_b0, 1))
+    chk(300 < y_b0 < y_b, "준비 — 겹침 0% 경계가 기본 겹침 경계보다 위", (y_b0, y_b))
+    w.set_overlap_pct(int(round(ov0 * 100))); QTest.qWait(100)
     w.close(); QTest.qWait(300)
 
     # ---- 검사 PDF — 경계에 걸치는 줄(기준선 y_b+4, 글자 위쪽은 경계 위 · 아래쪽은 경계 밑) ----
@@ -135,6 +151,10 @@ try:
     pg.insert_text((72, y_b - 40), "Page 2 sentence 2 starts on this long line and goes", fontsize=14)
     pg.insert_text((72, y_b + 4), "on to the end.", fontsize=14)
     pg.insert_text((72, y_b + 60), "Page 2 sentence 3 is below.", fontsize=14)
+    pg = d.new_page(width=595, height=842)                # 3쪽 — 겹침 0% 경계(가운데)에 걸친 줄(C4)
+    pg.insert_text((72, 110), "Page 3 sentence 1 is here.", fontsize=14)
+    pg.insert_text((72, y_b0 + 4), "Page 3 sentence 2 straddles.", fontsize=14)
+    pg.insert_text((72, y_b0 + 80), "Page 3 sentence 3 is below.", fontsize=14)
     d.save(src); d.close()
 
     w = open_pres(src)
@@ -187,6 +207,33 @@ try:
     chk(ok and ps(sapi.said[0][1]) == (0, 2) and w._split_half == 1,
         "C3 아래 반쪽에서 ▶ — 잘린 줄의 문장부터·반쪽 그대로", ([s for _t, s in sapi.said][:2], w._split_half))
     ra.stop(); QTest.qWait(200)
+
+    # ---- C4: 겹침 0% — 아래 반쪽에서 ▶ 면 두 반쪽 모두에서 잘린 경계 줄의 문장부터 ----
+    ov_keep = int(round(w._overlap_frac * 100))
+    w.set_overlap_pct(0)
+    w._go(2); QTest.qWait(150)
+    w._split_half = 1; w._render(); QTest.qWait(200)
+    sapi.said.clear()
+    press()
+    ok = wait_until(lambda: sapi.said, 6.0)
+    chk(ok and ps(sapi.said[0][1]) == (2, 2) and w._split_half == 1,
+        "C4 겹침 0% 아래 반쪽 ▶ — 경계에 걸친 줄의 문장부터(건너뛰지 않음)", ([s for _t, s in sapi.said][:2], w._split_half))
+    ra.stop(); QTest.qWait(200)
+    w.set_overlap_pct(ov_keep)
+
+    # ---- C6: 읽기 ▾ 메뉴를 여러 번 열어도 성우 묶음은 하나 ----
+    from PyQt6.QtWidgets import QMenu
+    from PyQt6.QtGui import QActionGroup
+    m = btn.menu()
+    for _k in range(3):
+        m.aboutToShow.emit(); app.processEvents()
+    vm = m.findChild(QMenu, "menuReadVoices")
+    if vm is None:
+        chk(False, "C6 준비 — 성우 메뉴")
+    else:
+        QTest.qWait(50)
+        n_g = len([g for g in vm.findChildren(QActionGroup)])
+        chk(n_g == 1, "C6 메뉴를 세 번 열어도 성우 묶음은 하나", n_g)
 except _Stop:
     pass
 finally:

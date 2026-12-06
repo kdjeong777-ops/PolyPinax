@@ -1255,7 +1255,15 @@ def make_read_button(controller: ReadAloud, parent=None):
             holder["m"] = vm
         vm.menuAction().setVisible(True)
         vm.clear()
-        g_v = QActionGroup(vm); g_v.setExclusive(True)
+        # 점검 261205-86 C6: clear() 는 묶음을 지우지 않는다 — 옛 묶음을 지우고 하나만
+        old = holder.get("g")
+        if old is not None:
+            try:
+                old.setParent(None)
+                old.deleteLater()
+            except RuntimeError:
+                pass
+        g_v = holder["g"] = QActionGroup(vm); g_v.setExclusive(True)
         if neural:
             for sid in range(tts_engine.SPEAKERS):
                 a = QAction(tts_engine.voice_label(cfg, sid), vm, checkable=True)

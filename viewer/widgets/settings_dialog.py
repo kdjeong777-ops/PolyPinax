@@ -1486,7 +1486,7 @@ class SettingsDialog(QDialog):
         """사용·외장이 켜져 있는데 이력 암호가 없으면 안내 한 줄(열람 이력 SOT §5.1 '정하기 창을 취소하면', 261205-63)."""
         from viewer import read_history as _rh
         pw, rk, _at = _rh.keyring_get()
-        self.lbl_rh_nopw.setVisible(self.chk_rh_on.isChecked() and self.chk_rh_drive.isChecked() and not (pw or rk))
+        self.lbl_rh_nopw.setVisible(self.chk_rh_on.isChecked() and self.chk_rh_drive.isChecked() and not pw)   # 복구 키만 기억해도 '암호 없음'(점검 261205-66 H1·J1)
 
     def _rh_on_toggled(self, on: bool):
         """'열람 이력 사용' 을 켤 때도 외장이 켜져 있고 암호가 없으면 정하기 창(점검 261205-61 H2, 결정 J2 ①)."""
@@ -1499,7 +1499,7 @@ class SettingsDialog(QDialog):
         if on and self.chk_rh_on.isChecked():
             from viewer import read_history as _rh
             pw, rk, _at = _rh.keyring_get()
-            if not (pw or rk) and not self._rh_password():
+            if not pw and not self._rh_password():       # 복구 키만 기억해도 '암호 없음'(H1·J1)
                 self.chk_rh_drive.blockSignals(True)
                 self.chk_rh_drive.setChecked(False)
                 self.chk_rh_drive.blockSignals(False)

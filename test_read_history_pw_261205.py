@@ -9,6 +9,14 @@ D. 머리 n_pw·n_rk = 2^17, 옛 2^14 파일 읽기·쓰면 2^17 로 다시 감�
 E. 암호 창이 끝나면 칸이 비고 창이 지워짐(M7)
 F. 두 스레드가 history_keys.json 을 함께 써도 깨지지 않음(L16)
 G. [풀기]가 메인을 막지 않음(scrypt 2^17 은 배경 — §10)
+H. 중앙 DB files 상한 MAX_FILES — 오래 안 본 행부터, 세션 행은 남김(J4 ②)
+I. 같은 암호·같은 머리면 scrypt 열쇠 재사용, 기억한 암호가 바뀌면 캐시 비움(J4 ③)
+J. [새로 시작]의 외장 파일 지우기는 배경 스레드(J4 ①)
+— 점검 261205-66 고침 (261205-67) —
+K. 복구 키만 기억한 컴퓨터는 '이력 암호 없음' — 새 드라이브에 묻지 않고 쓰지 않음, 없는 파일은 [풀기] 거절,
+   있는 파일은 복구 키로 이어 씀, 환경설정 안내 줄·정하기 창(H1·J1)
+L. 풀리지 않은 비밀은 열쇠 캐시에서 버림(L9) · 외장 .phx 임시 이름 고유(L10) · 배경 복구 키 배우기가 새 암호를 덮지 않음(L11)
+   · carry 복사에도 files 상한(L12)
 """
 import os, sys, tempfile, threading, time, json, base64, secrets
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -298,6 +306,90 @@ try:
     hpd.PasswordDialog.exec = _orig_pw_exec
     chk(not f.exists() and thr == [False], "J [새로 시작]은 외장 파일을 배경 스레드에서 지운다", thr)
     u.deleteLater(); flush_deletes()
+
+    # ── K. 복구 키만 기억한 컴퓨터(점검 261205-66 H1·J1) ─────────────────
+    fresh = tmp / "새드라이브"
+    (fresh / "자료").mkdir(parents=True)
+    rh.EXTRA_DRIVE_ROOTS[:] = [str(ext), str(fresh)]
+    rh.keyring_set("password-1", rk1, 100.0)
+    rh.save_job(str(pe), None, {"page": 6, "at": rh.now(), "user": "시험사람"}, True, db_path=tmp / "c.db")
+    chk(f.exists(), "K (준비) 외장 파일을 다시 만든다")
+    rh.keyring_clear()
+    rh.keyring_set("", rk1, 0.0)                         # 묻는 창에 복구 키만 넣어 푼 컴퓨터
+    pf = fresh / "자료" / "b.pdf"
+    pf.write_bytes(b"%PDF-1.4\n% fresh\n")
+    ff = rh.drive_file(str(fresh), "시험사람")
+    r1 = rh.save_job(str(pf), None, {"page": 1, "at": rh.now(), "user": "시험사람"}, True, db_path=tmp / "c.db")
+    chk(r1 is None and not ff.exists(), "K 복구 키만 기억하면 이력 파일이 없는 드라이브는 묻지 않고 쓰지 않는다", (r1, ff.exists()))
+    try:
+        rh.drive_unlock(str(ff), "anything", "")
+        chk(False, "K 파일이 없으면 [풀기]를 거절한다", rh.keyring_get()[0])
+    except rh.DriveLocked:
+        chk(rh.keyring_get()[0] == "", "K 파일이 없으면 [풀기]를 거절한다", rh.keyring_get()[0])
+    rh.keyring_set("", rk1, 0.0)
+    m0 = f.stat().st_mtime_ns
+    time.sleep(0.02)
+    r2 = rh.save_job(str(pe), None, {"page": 7, "at": rh.now(), "user": "시험사람"}, True, db_path=tmp / "c.db")
+    chk(r2 is None and f.stat().st_mtime_ns != m0 and rh.drive_load(f, "password-1", "").data["files"],
+        "K 이미 있는 파일은 복구 키로 풀어 이어 쓴다", r2)
+    sd3 = SettingsDialog({"read_history": {"on": True, "drive": True, "name": ""}})
+    sd3.show(); pump()
+    chk(nopw(sd3) is True, "K 복구 키만 기억해도 환경설정 안내 줄을 보인다")
+    pw_calls.clear()
+    hpd.PasswordDialog.exec = lambda self: (pw_calls.append(self), 0)[1]
+    sd3.chk_rh_drive.click(); pump()
+    sd3.chk_rh_drive.click(); pump()
+    chk(len(pw_calls) == 1 and not sd3.chk_rh_drive.isChecked(), "K 복구 키만 기억해도 외장을 켜면 정하기 창(취소 → 외장 끔)",
+        (len(pw_calls), sd3.chk_rh_drive.isChecked()))
+    hpd.PasswordDialog.exec = _orig_pw_exec
+    sd3.close(); sd3.deleteLater(); flush_deletes()
+    rh.keyring_clear()
+    rh.EXTRA_DRIVE_ROOTS[:] = [str(ext)]
+
+    # ── L. 작은 고침 묶음(점검 261205-66 L9·L10·L11·L12) ─────────────────
+    import hashlib
+    rh.kdf_cache_clear() if hasattr(rh, "kdf_cache_clear") else None
+    try:
+        rh.drive_unlock(str(f), "wrong-password", "")
+    except rh.DriveLocked:
+        pass
+    hw = hashlib.sha256("wrong-password".encode("utf-8")).digest()
+    chk(not any(k[0] == hw for k in getattr(rh, "_KDF_CACHE", {})), "L 풀리지 않은 비밀은 열쇠 캐시에 남지 않는다(L9)")
+    rh.keyring_clear()
+    names = []
+    _orig_replace = os.replace
+    os.replace = lambda a, b, *x, **k: (names.append(Path(a).name), _orig_replace(a, b, *x, **k))[1]
+    try:
+        rh.drive_save(f, rh.drive_load(f, "password-1", ""), "password-1", 100.0, rk1)
+    finally:
+        os.replace = _orig_replace
+    left = [q.name for q in f.parent.glob("*.tmp")]
+    chk(names and names[0] != f.name + ".tmp" and not left, "L 외장 .phx 임시 이름은 쓸 때마다 고유하다(L10)", (names[:1], left))
+    rh.keyring_set("password-1", "", 100.0)              # 암호만 기억한 컴퓨터 — 쓰는 동안 복구 키를 배운다
+    _orig_load = rh.drive_load
+
+    def _load_and_change(*a, **k):
+        rh.drive_load = _orig_load
+        rh.keyring_set("newer-password", rk1, 500.0)     # 그 사이 메인이 새 암호를 정함
+        return _orig_load(*a, **k)
+    rh.drive_load = _load_and_change
+    try:
+        rh.save_job(str(pe), None, {"page": 8, "at": rh.now(), "user": "시험사람"}, True, db_path=tmp / "c.db")
+    finally:
+        rh.drive_load = _orig_load
+    chk(rh.keyring_get()[:2] == ("newer-password", rk1), "L 배경의 복구 키 배우기가 메인의 새 암호를 덮지 않는다(L11)",
+        rh.keyring_get()[0])
+    rh.keyring_clear()
+    mf = rh.MAX_FILES
+    rh.MAX_FILES = 3
+    st = rh.CentralStore(tmp / "cap2.db")
+    for i in range(3):
+        st.touch("k%d" % i, "p%d" % i, 0, 100.0 + i, "u")
+    st.carry("k2", "n2", "q2", copy=True)
+    n = st.conn.execute("SELECT COUNT(*) FROM files").fetchone()[0]
+    chk(n <= 3, "L 이동·복사 따라가기(carry 복사)에도 files 상한(L12)", n)
+    st.close()
+    rh.MAX_FILES = mf
 finally:
     try:
         rh.keyring_clear()

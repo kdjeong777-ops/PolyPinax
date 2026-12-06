@@ -157,11 +157,15 @@ class CentralStore:
             "last_page=excluded.last_page, last_at=excluded.last_at, last_user=excluded.last_user",
             (key, str(path), fp or "", int(pages or 0), int(page or 0), float(at), user))
         if cur is None:                              # 새 파일 행 — 상한(§8 'files 상한', 261205-63)
-            n = self.conn.execute("SELECT COUNT(*) FROM files").fetchone()[0]
-            if n > MAX_FILES:
-                self.conn.execute("DELETE FROM files WHERE key IN (SELECT key FROM files WHERE key<>? "
-                                  "ORDER BY last_at ASC LIMIT ?)", (key, n - MAX_FILES))
+            self._trim_files(key)
         self.conn.commit()
+
+    def _trim_files(self, keep_key) -> None:
+        """files 행이 MAX_FILES 를 넘으면 가장 오래 안 본 행부터 지운다(세션 행은 남김) — touch·carry 공용(§8, 점검 261205-66 L12)."""
+        n = self.conn.execute("SELECT COUNT(*) FROM files").fetchone()[0]
+        if n > MAX_FILES:
+            self.conn.execute("DELETE FROM files WHERE key IN (SELECT key FROM files WHERE key<>? "
+                              "ORDER BY last_at ASC LIMIT ?)", (keep_key, n - MAX_FILES))
 
     # 세션
     def put_session(self, rec: dict):
@@ -205,6 +209,8 @@ class CentralStore:
                 (new_key, str(new_path), r["fp"], r["pages"], r["last_page"], r["last_at"], r["last_user"]))
             if not copy:
                 self.conn.execute("DELETE FROM files WHERE key=?", (old_key,))
+            else:
+                self._trim_files(new_key)            # 복사는 행이 늘어난다 — adopt_by_fp 도 이 길(§8 'files 상한')
         if copy:
             for s in rows:
                 s = dict(s, uid=new_uid(), key=new_key)
@@ -331,6 +337,16 @@ def kdf_cache_clear() -> None:
         _KDF_CACHE.clear()
 
 
+def kdf_cache_forget(*secrets_) -> None:
+    """풀리지 않은 비밀(틀린 암호·복구 키)의 열쇠를 캐시에서 버린다(§5.2 '열쇠 재사용', 점검 261205-66 L9)."""
+    hs = {hashlib.sha256(s.encode("utf-8")).digest() for s in secrets_ if s}
+    if not hs:
+        return
+    with _KDF_LOCK:
+        for k in [k for k in _KDF_CACHE if k[0] in hs]:
+            del _KDF_CACHE[k]
+
+
 def _head_n(head: dict, which: str) -> int:
     """감싼 열쇠 하나(`pw`·`rk`)의 n — `n_pw`·`n_rk`, 없으면 옛 머리 `n`, 그것도 없으면 2^14."""
     return int(head.get("n_" + which) or head.get("n") or SCRYPT_N_OLD)
@@ -435,10 +451,20 @@ def drive_save(fpath, doc: DriveDoc, pw: str, pw_at: float, rk: str) -> None:
         except Exception:
             pass
     body = _wrap(doc.dk, json.dumps(doc.data, ensure_ascii=False).encode("utf-8"))
-    tmp = p.with_name(p.name + ".tmp")
-    tmp.write_bytes(_MAGIC + json.dumps(head).encode("utf-8") + b"\n" + body.encode("ascii"))
-    os.replace(tmp, p)
+    tmp = p.with_name(_tmp_name(p.name))           # 고유 임시 이름 — 앱 둘이 같은 드라이브에 써도 겹치지 않게(점검 261205-66 L10)
+    try:
+        tmp.write_bytes(_MAGIC + json.dumps(head).encode("utf-8") + b"\n" + body.encode("ascii"))
+        os.replace(tmp, p)
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
     doc.head = head
+
+
+def _tmp_name(name: str) -> str:
+    return "%s.%d-%d-%s.tmp" % (name, os.getpid(), threading.get_ident(), secrets.token_hex(4))
 
 
 def drive_merge_session(data: dict, rel: str, fp: str, rec: dict, pos: dict) -> None:
@@ -498,6 +524,11 @@ def keyring_get():
 
 def keyring_set(pw: str, rk: str, pw_at: float) -> bool:
     """DPAPI 로 보호해 저장. DPAPI 를 못 쓰면 디스크에 쓰지 않고 이번 실행 동안만 기억하고 False(평문 저장 금지, §5.2)."""
+    with _KEYS_LOCK:                                   # 배경 줄(save_job)과 메인(암호 창)이 함께 쓴다 — 읽고 고쳐 쓰기 전체(§5.2 '기억 파일 쓰기', 261205-63·점검 261205-66 L11)
+        return _keyring_set_locked(pw, rk, pw_at)
+
+
+def _keyring_set_locked(pw: str, rk: str, pw_at: float) -> bool:
     from viewer import secure_store
     if keyring_get()[:2] != (pw or "", rk or ""):
         kdf_cache_clear()                              # 암호·복구 키가 바뀌면 옛 열쇠를 버린다(§5.2 '열쇠 재사용')
@@ -506,19 +537,28 @@ def keyring_set(pw: str, rk: str, pw_at: float) -> bool:
         if src and not str(v).startswith(secure_store.DPAPI_PREFIX):
             _MEM_KEYS.update(pw=pw or "", rk=rk or "", pw_at=float(pw_at or 0))
             return False
-    with _KEYS_LOCK:                                   # 배경 줄(save_job)과 메인(암호 창)이 함께 쓴다 — §5.2 '기억 파일 쓰기'(261205-63)
-        _MEM_KEYS.clear()
-        p = _keys_path()
-        tmp = p.with_name("%s.%d-%d-%s.tmp" % (p.name, os.getpid(), threading.get_ident(), secrets.token_hex(4)))
+    _MEM_KEYS.clear()
+    p = _keys_path()
+    tmp = p.with_name(_tmp_name(p.name))
+    try:
+        tmp.write_text(json.dumps({"pw": a, "rk": b, "pw_at": float(pw_at or 0)}), encoding="utf-8")
+        os.replace(tmp, p)
+    finally:
         try:
-            tmp.write_text(json.dumps({"pw": a, "rk": b, "pw_at": float(pw_at or 0)}), encoding="utf-8")
-            os.replace(tmp, p)
-        finally:
-            try:
-                tmp.unlink()
-            except OSError:
-                pass
+            tmp.unlink()
+        except OSError:
+            pass
     return True
+
+
+def keyring_learn_rk(rk: str) -> None:
+    """배경 줄이 이력 파일에서 복구 키를 배운다 — 잠금 안에서 지금 기억을 다시 읽어 복구 키만 채운다
+    (그 사이 메인이 정한 새 암호를 옛 값으로 덮지 않게, 점검 261205-66 L11)."""
+    with _KEYS_LOCK:
+        pw, krk, at = keyring_get()
+        if krk or not rk:
+            return
+        _keyring_set_locked(pw, rk, at)
 
 
 def keyring_clear() -> None:
@@ -580,8 +620,16 @@ def verify_recovery(rk: str):
 
 
 def drive_unlock(fpath, pw: str = "", rk: str = "") -> DriveDoc:
-    """묻는 창의 [풀기] — 맞으면 이 컴퓨터에 기억(복구 키는 내용 안 `_rk` 에서 배운다). 틀리면 DriveLocked."""
-    doc = drive_load(fpath, pw, rk)
+    """묻는 창의 [풀기] — 맞으면 이 컴퓨터에 기억(복구 키는 내용 안 `_rk` 에서 배운다). 틀리거나 파일이 없으면 DriveLocked."""
+    if not Path(fpath).exists():
+        raise DriveLocked("nofile")                  # 없는 파일을 '풀어' 확인 없이 기억하지 않는다(§5.1 '복구 키만 기억한 때', 점검 261205-66 H1)
+    try:
+        doc = drive_load(fpath, pw, rk)
+    except DriveLocked:
+        kdf_cache_forget(pw, norm_recovery(rk) if rk else "")   # 풀리지 않은 비밀은 캐시에 두지 않는다(L9)
+        raise
+    if doc.opened_by == "rk" and pw:
+        kdf_cache_forget(pw)                         # 암호는 틀렸고 복구 키로 풀렸다
     kpw, krk, kat = keyring_get()
     learn_rk = norm_recovery(rk) if rk else (doc.data.get("_rk") or krk)
     if pw:
@@ -614,13 +662,17 @@ def save_job(path, rec, pos: dict, drive_on: bool, db_path=None):
     if not pw and not rk:
         return None                                  # 이력 암호를 정하지 않았다 — 외장은 쓰지 않는다
     f = drive_file(root, pos.get("user", ""))
+    if not pw and not f.exists():
+        return None                                  # 복구 키만 기억 = 이력 암호 없음 — 새 파일은 묻지 않고 쓰지 않는다(§5.1, 점검 261205-66 H1)
     try:
         doc = drive_load(f, pw, rk)
         if not rk and doc.data.get("_rk"):
-            keyring_set(pw, doc.data["_rk"], at)     # 암호로 푼 컴퓨터가 복구 키를 배운다
+            keyring_learn_rk(doc.data["_rk"])        # 암호로 푼 컴퓨터가 복구 키를 배운다(잠금 안에서 다시 읽고 — L11)
         drive_merge_session(doc.data, drive_rel(root, path), fp, (dict(rec) if rec else None), pos)
         drive_save(f, doc, pw, at, rk)
-    except DriveLocked:
+    except DriveLocked as e:
+        if e.args and e.args[0] == "nokey":
+            return None                              # 새 파일을 감쌀 열쇠가 없다 — 물어도 풀 파일이 없다(H1)
         return root
     except Exception:
         return None

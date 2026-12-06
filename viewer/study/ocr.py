@@ -1055,7 +1055,10 @@ def _reread_one(img, box, kind, s, rd=None):
 # 표·그림 번호의 닫는 꺾쇠 `2-1>`·`4-74>`·`A-1>` — 번호 꼴은 텍스트 창 제목 번호 하나(텍스트 창 SOT §3.3.2, 261205-41)
 from viewer.text_regions import CAP_NUM as _CAP_NUM   # noqa: E402
 _CAPTION_CLOSE = re.compile(_CAP_NUM + ">")
-_CAPTION_WORDS = ("표", "그림")                      # 문서 글에서 찾는 표·그림 제목 낱말(화면 문구 아님 — 다국어 SOT §7 문서 처리)
+# 261205-56(텍스트 창 SOT §3.3.2 '라벨 목록은 낱말 목록 하나에서', 점검 261205-47 M2): 문서 글에서 찾는 한글 제목 라벨 —
+#   텍스트 창 상수(`표`·`부표`·`그림`·`사진`·`도표`, 긴 것 먼저). 종전 사본은 `표`·`그림` 둘뿐이었다.
+from viewer.text_regions import CAP_LABELS_KO as _LKO   # noqa: E402
+_CAPTION_WORDS = tuple(sorted(_LKO, key=len, reverse=True))
 
 
 def _caption_open(texts, idx, key, conf):

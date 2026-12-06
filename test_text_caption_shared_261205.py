@@ -9,6 +9,11 @@ M6 라벨·조사 한 곳: caption_at·_is_caption 이 사진·도표·Photo·�
    Word 캡션 머리가 '그림 3. 사진 3. …' 으로 겹치지 않고 '사진 3.', '도표 3' 언급이 표 3 자리로 잡히지 않음
 L7 번역 길 한글 꺾쇠 캡션(실제 pdf_assets._caption_blocks): '<표 1> 시험 결과'·'표 2 재료 특성' 이 표 캡션, 'Table 3 shows' 는 아님
 L8 번호 꼴 하나: ocr._caption_open 이 '그림A-1>' 에 '<' 를 되살림, toc_parse._LIST_START 가 '표 IV …'·'Figure A-1 …' 을 목록 줄로
+-56 (SOT 점검 261205-47 M1·M2, 텍스트 창 SOT §3.3.2 '번호에 붙은 조사도 문장'·'라벨 목록은 낱말 목록 하나에서'):
+   M1 '그림 2에서와 같이 …'·'표 1에서는 …'·'<표4-73>과같다' 는 본문 문장(caption_at·_is_caption·번역 자산 _cap_head 모두 아님),
+      '그림 1과정 개요' 는 제목 그대로
+   M2 내장 번역 캡션 머리가 '부표 3.' 도 캡션으로(Table), 'Tables 3.' 도, OCR '<' 되살리기가 '사진2-1>' 에도,
+      Word 머리 라벨이 CAP_LABEL_KIND 로
 """
 import os
 import sys
@@ -110,12 +115,36 @@ def l8():
     check("L8 목차 '표시 방법' 은 목록 줄 아님", not tp._LIST_START.match("표시 방법 5"))
 
 
+def m56():
+    from viewer import text_regions as tr
+    from viewer import text_extract2 as te
+    from viewer.study import pdf_assets as pa, offline_mt as mt, ocr, export_translation as ex
+    for t in ("그림 2에서와 같이 균열이 생겼다", "표 1에서는 값이 크다", "<표4-73>과같다"):
+        check(f"-56 M1 '{t}' 는 본문 문장(caption_at)", tr.caption_at(t) is None, tr.caption_at(t))
+        check(f"-56 M1 '{t}' 는 본문 문장(_is_caption)", not te._is_caption(t))
+        check(f"-56 M1 '{t}' 는 번역 자산 캡션 아님(_cap_head)", pa._cap_head(t) is None, pa._cap_head(t))
+    check("-56 M1 '그림 1과정 개요' 는 제목 그대로", (tr.caption_at("그림 1과정 개요") or (None,))[0] == "figure",
+          tr.caption_at("그림 1과정 개요"))
+    check("-56 M2 내장 번역 캡션 머리 '부표 3. 기준' → Table", mt.caption_head("부표 3. 기준", "ko-en") == ("Table", "3", "기준"),
+          mt.caption_head("부표 3. 기준", "ko-en"))
+    check("-56 M2 'Tables 3. Results' → 표", mt.caption_head("Tables 3. Results", "en-ko") == ("표", "3", "Results"),
+          mt.caption_head("Tables 3. Results", "en-ko"))
+    check("-56 M2 '사진 2. 현장' → Photo", mt.caption_head("사진 2. 현장", "ko-en") == ("Photo", "2", "현장"))
+    texts = ["사진2-1>", "현장"]
+    ocr._caption_open(texts, [0, 1], lambda i: 0, {})
+    check("-56 M2 OCR '사진2-1>' 에도 '<' 를 되살림", texts[0] == "<사진2-1>", texts)
+    check("-56 M2 한글 라벨·이름 지키는 라벨은 텍스트 창 상수에서",
+          set(tr.CAP_LABELS_KO) == {"표", "부표", "그림", "사진", "도표"} and ex._head_label("fig", "Chart 1") == "도표",
+          (getattr(tr, "CAP_LABELS_KO", None), ex._head_label("fig", "Chart 1")))
+
+
 def main():
     run("M5", m5)
     run("M6", m6)
     with tempfile.TemporaryDirectory() as td:
         run("L7", lambda: l7(td))
     run("L8", l8)
+    run("-56", m56)
     print("실패 %d" % len(fails) if fails else "모두 통과")
     return 1 if fails else 0
 

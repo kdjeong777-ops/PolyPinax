@@ -17,12 +17,28 @@ FIG_OMIT_TEXT = "[그림]"         # 화면 문구가 아니라 본문 줄(표�
 #   로마 숫자는 뒤에 영문자가 붙지 않아야(`TABLE INPUTS`·`Figure It` 는 제목 아님).
 CAP_NUM = r"(?-i:(?:[A-Z]\s*[.\-–]?\s*(?=\d))?(?:\d+|[IVX]+(?![A-Za-z]))(?:[.\-–]\d+)*)"
 # 261205-41(SOT §3.3.2 '라벨·조사도 한 곳', 점검 261205-39 M6): 제목 라벨·번호 뒤 조사도 이 상수 하나 — text_extract2·번역 길·offline_mt 가 끼워 쓴다
-CAP_LABEL_TABLE = r"(?:TABLE|Table|표|부표)"
-CAP_LABEL_FIG = r"(?:FIGURE|Figure|FIG\.?|Fig\.?|그림|사진|도표|PHOTO|Photo|CHART|Chart)"
+# 261205-56(SOT §3.3.2 '라벨 목록은 낱말 목록 하나에서', 점검 261205-47 M2): 라벨은 낱말 튜플 하나 — 정규식·한글 라벨·이름 지키는 그림 라벨은 여기서 만든다
+CAP_LABELS_TABLE = ("TABLE", "Table", "표", "부표")
+CAP_LABELS_FIG = ("FIGURE", "Figure", "FIG.", "FIG", "Fig.", "Fig", "그림", "사진", "도표", "PHOTO", "Photo", "CHART", "Chart")
+CAP_LABELS_KO = tuple(w for w in CAP_LABELS_TABLE + CAP_LABELS_FIG if re.match(r"[가-힣]", w))
+CAP_LABEL_KIND = {"photo": "사진", "사진": "사진", "chart": "도표", "도표": "도표"}   # 그림 라벨 가운데 번역 머리에서 이름을 지키는 것(소문자 키)
+
+
+def label_alt(words) -> str:
+    """낱말 목록 → 정규식 갈래 `(?:…)`(긴 것 먼저)."""
+    return "(?:" + "|".join(re.escape(w) for w in sorted(set(words), key=len, reverse=True)) + ")"
+
+
+CAP_LABEL_TABLE = label_alt(CAP_LABELS_TABLE)
+CAP_LABEL_FIG = label_alt(CAP_LABELS_FIG)
 CAP_PARTICLE = r"(?:에서|에는|으로|처럼|보다|까지|부터|에|은|는|을|를|과|와|의|이|가|로|및)"
+# 261205-56(SOT §3.3.2 '번호에 붙은 조사도 문장', 점검 261205-47 M1): 번호 바로 뒤 빈칸 없이 붙은 조사 —
+#   두 글자 이상은 무엇이 뒤따라도, 한 글자는 `같`·`와`·`는`·`도`·`서` 가 뒤따를 때만(`과같다`·`와같이`, `그림 1과정` 은 제목)
+CAP_PARTICLE_GLUED = r"(?:에서|에는|으로|처럼|보다|까지|부터|(?:에|은|는|을|를|과|와|의|이|가|로)(?=[같와는도서]))"
 # 라벨과 번호 사이 닫는 괄호·`-`·`.` 하나(`<표> 1`·`표-1`)도 — 텍스트 창 줄잇기 제목 판정(종전 `_CAPTION_HEAD`)이 받던 꼴
 _NUM = r"\s*[\]>)]?\s*[-.]?\s*(" + CAP_NUM + ")"
 _PARTICLE = re.compile(r"^" + CAP_PARTICLE + r"(?:\s|$|[,.)])")
+_GLUED = re.compile(r"^" + CAP_PARTICLE_GLUED)
 _CAP_TABLE = re.compile(r"^\s*[<\[(]?\s*" + CAP_LABEL_TABLE + _NUM)
 _CAP_FIG = re.compile(r"^\s*[<\[(]?\s*" + CAP_LABEL_FIG + _NUM)
 
@@ -53,7 +69,9 @@ def _caption(t: str, rx) -> bool:
     if not m:
         return False
     rest = t[m.end():].lstrip(" .>])")
-    return not _PARTICLE.match(rest)
+    if _PARTICLE.match(rest):
+        return False
+    return not _GLUED.match(t[m.end():].lstrip(">])"))     # 261205-56: `그림 2에서와`·`<표4-73>과같다`
 
 
 def caption_at(t: str):

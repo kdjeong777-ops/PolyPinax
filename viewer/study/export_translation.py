@@ -60,7 +60,9 @@ _LBL_FIG = r"(?:" + CAP_LABEL_FIG + r")s?\.?"
 _LBL_TAB = r"(?:" + CAP_LABEL_TABLE + r")s?\.?"
 _CAP_LABEL_RE = re.compile(r"^\s*[<\[(]?\s*(?:" + _LBL_TAB + "|" + _LBL_FIG + r")\s*" + _CAP_NUM
                            + r"\s*[>\])]?\s*[.:]?\s*", re.I)
-_HEAD_LABEL = re.compile(r"^\s*[<\[(]?\s*(사진|photo|도표|chart)", re.I)
+# 261205-56(텍스트 창 SOT §3.3.2, 점검 261205-47 M2): 이름을 지키는 그림 라벨도 텍스트 창 상수(`CAP_LABEL_KIND`)
+from viewer.text_regions import CAP_LABEL_KIND as _LKIND, label_alt as _label_alt   # noqa: E402
+_HEAD_LABEL = re.compile(r"^\s*[<\[(]?\s*(" + _label_alt(_LKIND)[3:-1] + ")", re.I)
 
 
 def _head_label(kind, *caps):
@@ -70,7 +72,7 @@ def _head_label(kind, *caps):
     for c in caps:
         m = _HEAD_LABEL.match(c or "")
         if m:
-            return "사진" if m.group(1).lower() in ("사진", "photo") else "도표"
+            return _LKIND[m.group(1).lower()]
     return "그림"
 
 

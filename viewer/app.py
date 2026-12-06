@@ -12076,6 +12076,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "dict_file_off": dict(prefs.get("dict_file_off",
                                             old.get("dict_file_off", {})) or {}),
             "dict_styles": list(prefs.get("dict_styles", old.get("dict_styles", [])) or []),   # 사전 스타일
+            # 261207-1(단어장 SOT §13, 점검 261205-99 F2): 단어장 폴더 위치(`study/glossary_folder.py`) — 화면 칸 없이
+            #   settings.json 에 손으로 넣는 키. 허용목록에 없어 시작할 때 사라졌다. 빈 값 = 기본 폴더
+            "glossary_dir": str(prefs.get("glossary_dir", old.get("glossary_dir", "")) or ""),
             # 261107-30(텍스트 창 SOT §5.4.1): [저장] 때 OCR 글자층 — 파일별 '다시 묻지 않음' 답
             "ocr_layer_save": dict(prefs.get("ocr_layer_save", old.get("ocr_layer_save", {})) or {}),
             # 261108-30(영상·음성 SOT §1.11): 읽기 ▶ 의 OCR 권하기 — 파일별 '다시 묻지 않음' 답

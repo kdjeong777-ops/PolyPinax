@@ -124,6 +124,19 @@ try:
     mw._apply_prefs({})                                 # 창이 이 키들을 모르는 경우
     lost4 = sorted(k for k in own if mw._prefs.get(k) != probe4[k])
     chk(not lost4, "④ 기능이 넣은 설정 키가 _apply_prefs 를 지나도 남는다", f"{len(own)}개 중 유실 {lost4}")
+
+    # ── ⑤ 화면 칸 없이 settings.json 에 손으로 넣는 키도 남는다(261207-1, 점검 261205-99 F2) ──
+    #   ①(창이 내보내는 키)·④(기능이 써 넣는 키) 어디에도 안 걸린다 — 읽기만 하는 키라 이름으로 못 박는다.
+    #   `glossary_dir`(단어장 폴더 위치, `study/glossary_folder.py`)는 시작할 때 허용목록이 `_prefs` 를 다시 지어 사라졌다
+    HAND_KEYS = ("glossary_dir",)
+    for k in HAND_KEYS:
+        mw._prefs[k] = "C:/_probe_" + k
+    mw._apply_prefs({})                                 # 시작(_load_settings)·[적용] 과 같은 길
+    lost5 = [k for k in HAND_KEYS if mw._prefs.get(k) != "C:/_probe_" + k]
+    chk(not lost5, "⑤ 손으로 넣는 설정 키(glossary_dir)가 _apply_prefs 를 지나도 남는다", f"유실 {lost5}")
+    saved5 = (mw._build_settings_payload().get("preferences") or {})
+    chk(all(saved5.get(k) == "C:/_probe_" + k for k in HAND_KEYS), "⑤ 그 키가 settings.json 페이로드까지 간다",
+        str({k: saved5.get(k) for k in HAND_KEYS}))
 finally:
     if ORIG is None:
         if SPATH.exists():

@@ -4,7 +4,7 @@
 사람 이름·이 PC 의 폴더·파일별 답이 '배포용 기본값 만들기'(`extract_distributable_defaults`)에 섞이지 않고,
 '기본값으로 초기화'(`merge_reset`)에서 지워지지 않는지 본다.
 
-A. 최상위 개인 키 — annot_author·startup_path·shot_save_dir·patent_save_dir·folder_batch·ocr_layer_save·read_ocr_offer
+A. 최상위 개인 키 — annot_author·startup_path·shot_save_dir·patent_save_dir·folder_batch·ocr_layer_save·read_ocr_offer·glossary_dir(261207-1)
 B. 묶음 안의 개인 칸 — convert_folder.dest_dir 만 빼고 지키며, 같은 묶음의 sub·skip 은 설정으로 남는다
 C. 비밀 키·종전 개인 키는 그대로(회귀 없음)
 """
@@ -24,7 +24,8 @@ def chk(c, m, extra=""):
 
 KEYS = {"annot_author": "작성자A", "startup_path": r"C:\x\start.pdf", "shot_save_dir": r"C:\x\shots",
         "patent_save_dir": r"C:\x\pat", "folder_batch": {"ocr": {"root": r"C:\x", "files": ["a.pdf"]}},
-        "ocr_layer_save": {"c:/x/a.pdf": {"put": True}}, "read_ocr_offer": {"c:/x/a.pdf": "read"}}
+        "ocr_layer_save": {"c:/x/a.pdf": {"put": True}}, "read_ocr_offer": {"c:/x/a.pdf": "read"},
+        "glossary_dir": r"C:\x\gl"}          # 261207-1(단어장 SOT §13): 단어장 폴더 위치 — 이 PC 의 경로
 cur = {"schema_version": S.CURRENT_SCHEMA,
        "preferences": dict(KEYS, convert_folder={"sub": False, "skip": True, "dest_dir": r"C:\x\out"},
                            language="ko", anthropic_api_key="sk-test", text_size=11)}

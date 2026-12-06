@@ -11,8 +11,9 @@ from viewer.i18n import tr
 
 
 def labels() -> dict:
-    """메뉴 차례 그대로(`PC.CHOICES`)."""
-    return {"auto": tr("자동"), "default": tr("흰색"), "sepia": tr("세피아"), "dark": tr("검은색")}
+    """값 → 화면 이름. 차례의 원본은 `PC.CHOICES` 하나(261205-58, 점검 261205-47 L6) — 여기는 이름만 갖는다."""
+    names = {"auto": tr("자동"), "default": tr("흰색"), "sepia": tr("세피아"), "dark": tr("검은색")}
+    return {c: names[c] for c in PC.CHOICES}
 
 
 def build_menu(parent, current, on_pick, name: str) -> QMenu:

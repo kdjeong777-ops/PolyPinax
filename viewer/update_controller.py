@@ -84,7 +84,7 @@ class UpdateMixin:
         threading.Thread(target=work, daemon=True).start()
         if dlg is not None:
             try:
-                dlg.exec()
+                run_modal(dlg)                       # 닫으면 지움(점검 261205-91 N1 — 응답성 SOT §9.2)
             finally:
                 self._update_check_dlg = None
                 self._update_check_closed = True     # 결과가 늦게 오면 창을 다시 띄우지 않는다

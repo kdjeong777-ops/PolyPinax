@@ -1776,7 +1776,7 @@ class BizcardFindDialog(QDialog):
             dlg.finished.connect(lambda _r: self._after_gsync(dlg))
             dlg.show()
             return dlg
-        dlg.exec()
+        run_modal(dlg)                                       # 닫으면 지움(점검 261205-91 N1 — 응답성 SOT §9.2)
         self._after_gsync(dlg)
         return dlg
 
@@ -3696,7 +3696,7 @@ class BizcardFindDialog(QDialog):
         cur = P.todo_info(st, gid)
         if info is None:
             dlg = self._item_dialog(gid)
-            if dlg is None or dlg.exec() != QDialog.DialogCode.Accepted:
+            if dlg is None or run_modal(dlg) != QDialog.DialogCode.Accepted:   # 닫으면 지움(점검 261205-91 N1)
                 return False
             info = dlg.info()
         title = (info.get("title") or "").strip()

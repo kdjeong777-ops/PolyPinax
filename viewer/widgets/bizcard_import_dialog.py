@@ -1381,7 +1381,7 @@ class BizcardImportDialog(QDialog):
     def _confirm_region(self, crop, text, fld):
         """고른 자리 그림과 읽은 글을 보여 주고 고치게 한다(261117-13 사용자 지시) — 넣을 글 또는 None(취소)."""
         dlg, ed = self.region_dialog(crop, text)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:   # 닫으면 지움(점검 261205-91 N1 — 응답성 SOT §9.2)
             return None
         return ed.text().strip()
 

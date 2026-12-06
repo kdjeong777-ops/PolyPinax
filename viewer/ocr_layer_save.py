@@ -200,7 +200,8 @@ def ask_for_save(parent, path, *, prefs: dict, save_prefs=None, run_bg, fix_stor
         put, replace = bool(memo.get("put")), bool(memo.get("replace", True))
     else:
         dlg = _dialog_cls()(parent, Path(str(path)).name, len(missing), len(differs))
-        dlg.exec()
+        from viewer.modal_util import run_modal
+        run_modal(dlg)                               # 닫으면 지움(점검 261205-91 N1 — 응답성 SOT §9.2)
         if dlg.choice == "cancel":
             return "cancel"
         put, replace = dlg.choice == "put", dlg.cb_replace.isChecked()

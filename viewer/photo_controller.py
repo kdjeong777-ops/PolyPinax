@@ -2432,7 +2432,7 @@ class PhotoMixin:
         pic = self._photo_prefs()                        # 지난 크롭 창 자리·크기·최대화(261106-8 — 전체 화면은 기억하지 않는다)
         dlg.restore_state(str(pic.get("crop_geom") or ""), bool(pic.get("crop_max")))
         try:
-            ok = dlg.exec() == QDialog.DialogCode.Accepted
+            ok = run_modal(dlg) == QDialog.DialogCode.Accepted   # 닫으면 지움(점검 261205-91 N1 — 응답성 SOT §9.2)
         finally:
             self._photo_crop_dlg = None
             if dlg.geometry_state:

@@ -187,6 +187,9 @@ try:
         "C ≡ 메뉴 '중복 검토' 는 '명함 OCR 관리'·'동기화 관리' 사이(아래 단추 줄은 261120-66 에 없앰)", str(mn))
     from viewer.widgets import bizcard_dupe_dialog as DD
     DD.BizcardDupeDialog.exec = lambda self: self.show()           # 모달 대신 보이기만(검사)
+    # 261205-91: 열기 길이 `run_modal`(exec 뒤 지우기, 응답성 SOT §9.2)이라 가짜 exec 가 바로 돌아오면 검사가 쓰는 창이 지워진다
+    #   (실제 exec 는 닫을 때까지 막는다) — 보이기만 하는 동안은 지우지 않는다
+    DD.BizcardDupeDialog.deleteLater = lambda self: None
     bd.trigger()
     dd = getattr(fd, "dupe_dlg", None)
     chk(dd is not None and dd.isVisible() and dd.before.topLevelItemCount() == 5 and dd.after.topLevelItemCount() == 5,

@@ -102,7 +102,11 @@ chk(not bad, "§6 목록 수집은 `pathutil.iter_pdfs`(취소 가능) 로만", 
 
 def _modal_leaks():
     """응답성 SOT §9.2(점검 261205-86 D3, 261205-89): 부모를 준 대화상자를 함수 안에서 `X.exec()` 하고 지우지 않는 곳.
-    `modal_util.run_modal(X)`(exec 뒤 deleteLater)·`X.deleteLater()`·`WA_DeleteOnClose`(함수 또는 그 클래스) 면 됨."""
+    `modal_util.run_modal(X)`(exec 뒤 deleteLater)·`X.deleteLater()`·`X.setAttribute(…WA_DeleteOnClose…)`·그 클래스가
+    `self.setAttribute(…WA_DeleteOnClose…)` 면 됨.
+    261205-91(점검 261205-91 N1): 종전 검사가 못 본 꼴 셋 — ① 첫 인자 None 에 부모를 뒤(`parent=self`·위치 인자 `self`)로 줌
+    ② 클래스 안 다른 상자에만 건 `WA_DeleteOnClose` 를 클래스 전체로 봄 ③ 창을 만들어 돌려주는 함수(`self.region_dialog(…)`·
+    `_dialog_cls()(…)` — 이름에 dialog) — 셋 다 잡는다."""
     import ast
     trees = {}
     for p in py_files():
@@ -113,7 +117,12 @@ def _modal_leaks():
         except SyntaxError:
             continue
     selfdel = {c.name for t in trees.values() for c in ast.walk(t)
-               if isinstance(c, ast.ClassDef) and "WA_DeleteOnClose" in ast.unparse(c)}
+               if isinstance(c, ast.ClassDef)
+               and re.search(r"self\.setAttribute\([^\n]*WA_DeleteOnClose", ast.unparse(c))}
+
+    def _none(x):
+        return isinstance(x, ast.Constant) and x.value is None
+
     out = []
     for p, t in trees.items():
         for f in ast.walk(t):
@@ -123,18 +132,28 @@ def _modal_leaks():
             for n in ast.walk(f):
                 if not (isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.value, ast.Call)):
                     continue
-                name = ast.unparse(n.targets[0])
+                tg = n.targets[0]
+                if isinstance(tg, ast.Tuple) and tg.elts:
+                    tg = tg.elts[0]                   # dlg, ed = self.region_dialog(…)
+                name = ast.unparse(tg)
                 fn = n.value.func
                 cn = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", "")
-                if not (cn.endswith("Dialog") or cn in ("QMessageBox", "QDialog")) or cn in selfdel:
+                is_cls = cn.endswith("Dialog") or cn in ("QMessageBox", "QDialog")
+                is_fac = not is_cls and "dialog" in ast.unparse(fn).lower()   # 창을 만들어 돌려주는 함수 — 부모는 그 안에서
+                if not (is_cls or is_fac) or cn in selfdel:
                     continue
-                a = n.value.args
-                if not (a or any(k.arg == "parent" for k in n.value.keywords)):
+                if is_cls:
+                    a, kw = n.value.args, n.value.keywords
+                    parented = ((a and not _none(a[0]))
+                                or any(k.arg == "parent" and not _none(k.value) for k in kw)
+                                or any(isinstance(x, ast.Name) and x.id == "self" for x in a))
+                    if not parented:
+                        continue
+                if (name + ".exec(") not in src or (name + ".deleteLater(") in src:
                     continue
-                if a and isinstance(a[0], ast.Constant) and a[0].value is None:
+                if re.search(re.escape(name) + r"\.setAttribute\([^\n]*WA_DeleteOnClose", src):
                     continue
-                if (name + ".exec(") in src and (name + ".deleteLater(") not in src and "WA_DeleteOnClose" not in src:
-                    out.append("%s:%d %s" % (p.relative_to(ROOT).as_posix(), n.lineno, cn))
+                out.append("%s:%d %s" % (p.relative_to(ROOT).as_posix(), n.lineno, cn or ast.unparse(fn)))
     return out
 
 

@@ -604,15 +604,16 @@ class PrintMixin:
 
     def _mk_print_tmpdir(self, prefix):
         """260825-6: 인쇄용 임시 폴더 생성 + 앱 종료 시 자동 정리(atexit) 등록."""
-        import tempfile, atexit, shutil
+        import tempfile, atexit
         d = tempfile.mkdtemp(prefix=prefix)
-        atexit.register(shutil.rmtree, d, ignore_errors=True)
         # 260628-15: 앱은 종료 시 `os._exit` 로 끝내므로(§14.x 종료 크래시 회피) atexit 가
         #   돌지 않는다. 목록을 들고 있다가 closeEvent 에서 **직접** 지운다.
-        try:
-            self._print_tmpdirs.append(d)
-        except AttributeError:
-            self._print_tmpdirs = [d]
+        # 261205-91(점검 261205-91 N4): 인쇄마다 atexit 등록·목록이 늘기만 했다 — atexit 은 정리 함수 하나만 한 번,
+        #   목록은 이미 지운 폴더(구운 사본 바꿈 `_baked_src` 등)를 뺀다(응답성 SOT §9.2 되풀이 누적)
+        if not self.__dict__.get("_print_tmp_atexit"):
+            atexit.register(self.cleanup_print_tmpdirs)
+            self._print_tmp_atexit = True
+        self._print_tmpdirs = [x for x in self.__dict__.get("_print_tmpdirs", []) if os.path.isdir(x)] + [d]
         return Path(d)
 
     def cleanup_print_tmpdirs(self):

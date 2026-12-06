@@ -72,9 +72,13 @@ try:
             probe[k] = str(cur) + "_x"
     before = dict(mw._prefs)
     mw._apply_prefs({**before, **probe})
-    lost = [k for k in KEYS if mw._prefs.get(k) != probe[k]]
+    # 261205-89(점검 261205-86 U1): 폐지 키는 값을 받지 않고 늘 고정값으로 남는다(마스터 §8.2)
+    DEPRECATED = {"restore_screenshots": False}
+    lost = [k for k in KEYS if k not in DEPRECATED and mw._prefs.get(k) != probe[k]]
     chk(not lost, "① 환경설정 창이 내보내는 키가 모두 _apply_prefs 를 통과한다",
         f"{len(KEYS)}개 중 유실 {len(lost)}: {lost}")
+    bad_dep = {k: mw._prefs.get(k) for k, v in DEPRECATED.items() if k in KEYS and mw._prefs.get(k) is not v}
+    chk(not bad_dep, "① 폐지 키는 옛 값(true)을 받아도 고정값(False)으로 남는다", str(bad_dep))
 
     # ── ② 저장 페이로드까지 간다 ─────────────────────────────────────────
     payload = mw._build_settings_payload()

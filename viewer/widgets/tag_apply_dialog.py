@@ -1174,4 +1174,7 @@ class TagApplyDialog(QDialog):
             w = self.__dict__.get(name)
             if w is not None:
                 w.request_cancel()
+        # 짝 단어 추천(`PairSuggestWorker`)은 취소할 수 없다 — 요청 번호를 올려 늦게 온 결과는 `_on_pair_words` 가 칸을 건드리기 전에
+        # 버리게 한다(닫힌 창은 run_modal 로 지워진다 — 점검 261205-91 N2, 응답성 SOT §9.2)
+        self._pair_req = self.__dict__.get("_pair_req", 0) + 1
         super().done(r)

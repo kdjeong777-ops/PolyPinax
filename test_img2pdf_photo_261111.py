@@ -84,6 +84,7 @@ script = {"do": None}
 def fake_dlg_exec(dlg):
     pump(lambda: all(not dlg.lst.item(i).icon().isNull() for i in range(dlg.lst.count())), timeout=5)
     opened.append({"paths": dlg.result_paths(), "view": getattr(dlg, "view_mode", lambda: None)(), "dlg": dlg,
+                   "lst_mode": dlg.lst.viewMode(),          # 261205-89: 닫힌 창은 지워지므로 열린 동안 적어 둔다
                    "icons": sum(1 for i in range(dlg.lst.count()) if not dlg.lst.item(i).icon().isNull())})
     if script["do"]:
         script["do"](dlg)
@@ -139,14 +140,10 @@ try:
     # ── A. 고른 세 장이 창 목록에 ────────────────────────────────────
     # 이름(E)과 따로 보려고 옛 이름 줄도 받는다 — 수정 전 코드로 돌리면 A 는 HEIC 가 빠져 실패한다
     seen["pick"] = next((t for t in allm if t in ("고른 사진 3장으로 PDF 저장", "고른 사진 3장으로 PDF 만들기")), None)
-    strip.menuRequested.emit(c, QPoint(10, 10)); pump(lambda: bool(opened), timeout=5)
-    got = opened[-1]["paths"] if opened else []
-    chk(sorted(got) == sorted([a, b, c]), "A 고른 세 장이 이미지 → PDF 창 목록에 모두(HEIC 포함)", str(got))
-    chk(opened and opened[-1]["icons"] == 3, "A 목록 그림(배경 줄여 읽기)이 세 장 모두 붙는다", str(opened[-1]["icons"] if opened else None))
 
-    # ── C. 목록 보기 ─────────────────────────────────────────────────
-    dlg = opened[-1]["dlg"] if opened else None
-    if dlg is not None:
+    # ── C. 목록 보기 — 창이 열려 있는 동안 본다(261205-89: 닫힌 모달 창은 run_modal 이 지운다) ──
+    def c_checks(dlg):
+        got = dlg.result_paths()
         lst = dlg.lst
         chk(opened[-1]["view"] == "thumb" and lst.viewMode() == QListView.ViewMode.IconMode
             and dlg.btn_view["thumb"].isChecked(), "C 기본은 썸네일 보기(칸 격자)", f"{opened[-1]['view']} {lst.viewMode()}")
@@ -157,6 +154,16 @@ try:
             and lst.movement() == QListView.Movement.Static and lst.dragDropMode() == QAbstractItemView.DragDropMode.InternalMove,
             "C [이름] — 한 줄씩, 끌기 그대로", f"{dlg.view_mode()} {lst.viewMode()}")
         chk(dlg.result_paths() == got, "C 보기를 바꿔도 목록 차례 그대로", str(dlg.result_paths()))
+        c_done.append(True)
+
+    c_done = []
+    script["do"] = c_checks
+    strip.menuRequested.emit(c, QPoint(10, 10)); pump(lambda: bool(opened), timeout=5)
+    script["do"] = None
+    got = opened[-1]["paths"] if opened else []
+    chk(sorted(got) == sorted([a, b, c]), "A 고른 세 장이 이미지 → PDF 창 목록에 모두(HEIC 포함)", str(got))
+    chk(opened and opened[-1]["icons"] == 3, "A 목록 그림(배경 줄여 읽기)이 세 장 모두 붙는다", str(opened[-1]["icons"] if opened else None))
+    chk(bool(c_done), "C 목록 보기 확인이 돌았다")
 
     # ── D. 고른 보기 기억 ────────────────────────────────────────────
     script["do"] = lambda d: QTest.mouseClick(d.btn_view["name"], Qt.MouseButton.LeftButton)
@@ -164,7 +171,7 @@ try:
     script["do"] = None
     chk((mw._prefs.get("img2pdf") or {}).get("list_view") == "name", "D 취소해도 고른 보기를 기억", str(mw._prefs.get("img2pdf")))
     mw.action_image_to_pdf(initial_paths=[a]); pump(timeout=0.2)
-    chk(opened[-1]["view"] == "name" and opened[-1]["dlg"].lst.viewMode() == QListView.ViewMode.ListMode,
+    chk(opened[-1]["view"] == "name" and opened[-1]["lst_mode"] == QListView.ViewMode.ListMode,
         "D 다음에 연 창은 그 보기(이름)", opened[-1]["view"])
     chk("img2pdf" in mw._prefs and isinstance(mw._prefs["img2pdf"], dict), "D 설정 허용 목록에 img2pdf 묶음")
     mw._apply_prefs(dict(mw._prefs))

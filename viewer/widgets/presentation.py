@@ -3401,7 +3401,7 @@ class PresentationWindow(QWidget):
         cb_split.toggled.connect(self.set_split)
         _shb.addWidget(cb_split)
         _shb.addWidget(QLabel(tr("중앙겹침")))
-        sp_ov = QSpinBox(); sp_ov.setRange(0, 40); sp_ov.setSuffix(" %"); sp_ov.setFixedWidth(72)
+        sp_ov = QSpinBox(); sp_ov.setRange(0, round(OVERLAP_MAX * 100)); sp_ov.setSuffix(" %"); sp_ov.setFixedWidth(72)   # 상한 한 곳(점검 261205-91 N3)
         sp_ov.setValue(int(round(self._overlap_frac * 100)))
         sp_ov.valueChanged.connect(self._on_overlap_spin)
         _shb.addWidget(sp_ov); _shb.addStretch(1)

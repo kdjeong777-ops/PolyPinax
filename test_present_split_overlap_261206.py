@@ -3,6 +3,7 @@
 실제 발표 창(1920×1080, 세로 쪽)으로 두 반쪽이 쪽의 어디를 보이는지(잘라 낸 자리)와 칠한 띠를 재어:
   A 핀 풀기 — 실제 겹침 = 설정 ov, 띠 = ov
   B 핀 고정(반쪽을 화면 높이까지 늘림) — 띠 두께 = 실제 겹침(위 반쪽 끝 − 아래 반쪽 시작), 두 반쪽 같음
+  E 겹침 설정 0% + 핀 고정 — 실제로 겹치면 띠(261205-79, 점검 261205-75 J2), 핀 풀면 띠 없음
   C 핀 고정 + 화면 채움 — 늘리지 않음: 실제 겹침 = 설정 ov
   D 바탕색 검은색 — 띠가 옅은 회색(밝음), 하부가 상부보다 진함 · 흰색 바탕은 검은 띠
 수정 전 코드로 실패(B 띠 189 ≠ 실제 265 · C 실제 겹침이 늘어남 · D 검은 띠)."""
@@ -112,6 +113,19 @@ try:
     chk(b0 == b1 == top_h - y0, "B 핀 고정 — 띠 두께 = 실제 겹침(두 반쪽)", (b0, b1, top_h - y0))
     w.close(); spin(0.2)
 
+    # E — 261205-79(점검 261205-75 J2 '실제로 겹치면 늘 띠'): 겹침 설정 0% 여도 핀 고정으로 실제 겹치면 띠
+    w = open_win(True)
+    w.set_overlap_pct(0); spin(0.3)
+    H, top_h, y0, b0, b1, c0, c1 = measure(w)
+    chk(w._overlap_frac == 0 and top_h - y0 > 0, "E 준비 — 겹침 0% · 핀 고정으로 실제 겹침", (w._overlap_frac, top_h - y0))
+    chk(b0 == b1 == top_h - y0, "E 겹침 0% 여도 띠 = 실제 겹침(두 반쪽)", (b0, b1, top_h - y0))
+    w.close(); spin(0.2)
+    w = open_win(False)
+    w.set_overlap_pct(0); spin(0.3)
+    H, top_h, y0, b0, b1, c0, c1 = measure(w)
+    chk(top_h - y0 == 0 and b0 == b1 == 0, "E 핀 풀고 겹침 0% — 겹침도 띠도 없음", (top_h - y0, b0, b1))
+    w.close(); spin(0.2)
+
     # C
     w = open_win(True, fill=True)
     H, top_h, y0, b0, b1, c0, c1 = measure(w)
@@ -138,4 +152,4 @@ finally:
     shutil.rmtree(root, ignore_errors=True)
 
 print("ALL PASS" if not fails else "FAIL %d" % len(fails))
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)   # 검사 작성 SOT §14.7.2 #26 — Qt 소멸 단계 충돌을 피한다

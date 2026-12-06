@@ -204,6 +204,7 @@ class TranslatePane(QWidget):
         self._remember = True     # 261203-15(SOT §11.8): 지금 문서의 번역을 번역 기억 DB 에 남기나(열기 암호 PDF 면 False)
         self._pair = ""
         self._cur = -1
+        self._cur_n = 1                           # 261205-76(발표 SOT §6.8): 함께 칠할 줄 수
         self._dirty_rows: set = set()
         self._hl_rows: set = set()                # 261204-6(텍스트 창 SOT §6.1): 하이라이트 줄
         self._thread: _MtWorker | None = None     # 일꾼(QObject) — 스레드는 `_qthread`
@@ -320,9 +321,11 @@ class TranslatePane(QWidget):
         self._dirty_rows.add(int(i))
         self._edit.start()
 
-    def set_current(self, i: int, reveal: bool = True) -> None:
-        """원문에서 고른 줄 — 번역 쪽 같은 블록을 칠하고(reveal 이면) 보이게. 나란히 보기는 서로 따라 스크롤(§11.7)이 맞추므로 reveal=False."""
+    def set_current(self, i: int, reveal: bool = True, n: int = 1) -> None:
+        """원문에서 고른 줄 — 번역 쪽 같은 블록을 칠하고(reveal 이면) 보이게. 나란히 보기는 서로 따라 스크롤(§11.7)이 맞추므로 reveal=False.
+        261205-76(발표 SOT §6.8): n — 함께 칠할 줄 수(발표 읽기가 걸친 줄 전부). 텍스트 창은 늘 1."""
         self._cur = int(i)
+        self._cur_n = max(1, int(n))
         self._paint_current(reveal=reveal)
 
     def set_keep_working(self, on: bool) -> None:
@@ -606,8 +609,11 @@ class TranslatePane(QWidget):
     def _paint_current(self, reveal: bool = True):
         blk = self.view.document().findBlockByNumber(self._cur) if self._cur >= 0 else None
         # 261204-35(SOT §6.1, 사용자 결정 '노랑을 현재 줄 위에'): 현재 줄을 먼저, 하이라이트를 그 위에 — 지금 보는 줄에서도 칠이 보인다
-        sels = block_selections(self.view, blk, cur_line_color(self)) \
-            + hl_selections(self.view, getattr(self, "_hl_rows", ()))   # 261203-5: 블록의 모든 화면 줄
+        sels = []
+        if blk is not None:
+            for k in range(getattr(self, "_cur_n", 1)):              # 261205-76: 걸친 줄 전부(보통 1)
+                sels += block_selections(self.view, self.view.document().findBlockByNumber(self._cur + k), cur_line_color(self))
+        sels += hl_selections(self.view, getattr(self, "_hl_rows", ()))   # 261203-5: 블록의 모든 화면 줄
         if blk is not None and blk.isValid():
             # 보이게 — 커서를 옮기지 않고 그 블록 자리로 스크롤(현재 줄이 바뀔 때만 — 261203-4)
             r = self.view.document().documentLayout().blockBoundingRect(blk)

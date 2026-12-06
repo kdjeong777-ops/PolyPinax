@@ -502,8 +502,8 @@ class PresentationWindow(QWidget):
         self._ptr_timer.setInterval(POINTER_HIDE_MS)
         self._ptr_timer.timeout.connect(self._hide_pointer)
         # 260609-6: 상하 2분할(세로 긴 페이지 가독성) — 상/하 + 중앙 겹침
-        # 260628(발표 SOT B5): 분할은 **항상 페이지 방향으로 자동 판정**한다(아래 _orient_split_default). 종전 `split_mode=` 인자는 여기서 넣어도 __init__ 뒷부분에서
-        #   덮어써 **사용자 설정이 한 번도 반영되지 않았다** → 인자·설정을 제거하고 자동 판정으로 확정.
+        # 260628(발표 SOT B5): 분할 기본은 **페이지 방향으로 자동 판정**한다(아래 _orient_split_default — 종전 설정은 반영되지 않아 없앰).
+        #   261205-31(§6.6): 생성 인자 `split_mode` 는 '이 파일 기억'(앱이 켜져 있는 동안) 값 — 있으면 자동 판정 위에 덮는다(아래 `_orient_split_default` 바로 뒤).
         self._split_mode = False
         self._split_half = 0                  # 0=상부, 1=하부
         self._overlap_frac = max(0.0, min(0.4, float(overlap_pct) / 100.0))
@@ -1670,7 +1670,8 @@ class PresentationWindow(QWidget):
                     top_h = max(top_h, want)
                     y0 = min(y0, max(0, H - want))
                 # 261205-70(§4): 띠 = 실제로 겹친 곳(위 반쪽 끝 − 아래 반쪽 시작) — 핀 고정으로 늘면 띠도 그만큼
-                band = max(0, top_h - y0) if ov > 0 else 0
+                #   261205-79(점검 261205-75 J2, 사용자 결정 '실제로 겹치면 늘 띠'): 겹침 설정 0% 여도 핀 고정으로 겹치면 칠한다
+                band = max(0, top_h - y0)
                 rgb, a_up, a_lo = self._overlap_style()
                 if self._split_half == 0:
                     pm = pm.copy(0, 0, pm.width(), top_h)
@@ -2956,8 +2957,13 @@ class PresentationWindow(QWidget):
             if its:
                 self._side_hold = (key, 0 if land[1] == "first" else len(its) - 1)
         rrow = getattr(self, "_read_row", None)
+        rd = getattr(self, "_read_mark", None)
+        if rd is not None and int(rd[0]) == pg and (rrow is None or rrow[0] != key):
+            # 261205-76: 읽는 문장이 패널이 채워지기 전에 왔다(쪽을 넘긴 직후) — 채워진 지금 걸친 줄을 다시 찾는다
+            row, n = self._read_rows_of(key, rd[1])
+            rrow = self._read_row = (key, row, n) if row is not None else None
         if rrow is not None and rrow[0] == key:
-            sp.set_current(rrow[1])           # 261205-73(§6.8): 읽는 줄 — 마우스 구역보다 먼저
+            sp.set_current(rrow[1], rrow[2])  # 261205-73(§6.8): 읽는 줄 — 마우스 구역보다 먼저(261205-76: 걸친 줄 전부)
             return
         hold = getattr(self, "_side_hold", None)
         if hold is not None and hold[0] == key:
@@ -3090,6 +3096,36 @@ class PresentationWindow(QWidget):
         self._side_browse = None
         self._side_sync(force=False)
 
+    def _read_qrects(self, pg: int, rects) -> list:
+        rot = self._side_rot(pg)
+        return [q for q in (self._side_qrect(r, rot) for r in rects) if q is not None]
+
+    def read_start_ok(self, page0, rects) -> bool:
+        """261205-76(§6.8 '시작 자리', 사용자 결정 '보이는 반쪽 첫 문장부터'): 상하 2분할 **아래 반쪽**이 보이면
+        그 반쪽에 든 문장만 참 — 읽기가 그 첫 문장부터 시작해 화면이 위로 돌아가지 않는다. 그 밖은 늘 참(쪽 처음부터)."""
+        pg = int(page0)
+        if pg != self._page or not self._page_is_split() or self._split_half != 1:
+            return True
+        xf = self._page_xf.get(pg)
+        qs = self._read_qrects(pg, rects or ())
+        if xf is None or not qs:
+            return True
+        return xf[1].contains(xf[0].mapRect(qs[0]).center())   # read_mark 가 반쪽을 바꾸는 판정과 같은 점
+
+    def _read_rows_of(self, key, qs) -> tuple:
+        """261205-76(§6.8, 사용자 결정 '패널도 걸친 줄 전부 칠함'): 읽는 문장이 걸친 패널 줄 (첫 줄, 줄 수) — 없으면 (None, 1).
+        종전에는 첫 자리와 겹치는 첫 줄 하나라, 원문 밑줄(문장의 모든 줄)과 패널 범위가 달랐다.
+        이웃 줄과 가장자리만 닿는 것은 빼고(겹친 높이가 낮은 쪽 높이의 40% 이상일 때만) 센다."""
+        hit = []
+        for i, ls in enumerate(self._side_lines.get(key) or []):
+            for l in ls:
+                if l is None:
+                    continue
+                if any(l.intersected(q).height() >= 0.4 * max(1e-6, min(l.height(), q.height())) for q in qs):
+                    hit.append(i)
+                    break
+        return (hit[0], hit[-1] - hit[0] + 1) if hit else (None, 1)
+
     def read_mark(self, page0, rects) -> None:
         """읽는 문장 자리(회전 전 쪽 pt 상자들) — 파란 줄을 옮기고, 상하 2분할이면 보이는 반쪽으로, 패널 현재 줄도."""
         if page0 is None or not rects:
@@ -3099,8 +3135,7 @@ class PresentationWindow(QWidget):
                 self._side_mark_update()
             return
         pg = int(page0)
-        rot = self._side_rot(pg)
-        qs = [q for q in (self._side_qrect(r, rot) for r in rects) if q is not None]
+        qs = self._read_qrects(pg, rects)
         self._read_mark = (pg, qs) if qs else None
         if qs and pg == self._page and self._page_is_split():
             xf = self._page_xf.get(pg)
@@ -3108,16 +3143,11 @@ class PresentationWindow(QWidget):
                 self._split_half = 1 - self._split_half
                 self._render()
         key = (str(self._path), pg)
-        row = None
-        if qs:
-            for i, ls in enumerate(self._side_lines.get(key) or []):
-                if any(l is not None and l.intersects(qs[0]) for l in ls):
-                    row = i
-                    break
-        self._read_row = (key, row) if row is not None else None
+        row, n = self._read_rows_of(key, qs)
+        self._read_row = (key, row, n) if row is not None else None
         sp = getattr(self, "_side", None)
         if sp is not None and row is not None and getattr(self, "_side_filled", None) == key:
-            sp.set_current(row)
+            sp.set_current(row, n)
         self._side_mark_update()
 
     def read_end(self) -> None:

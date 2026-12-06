@@ -41,11 +41,18 @@ def _qimage(pix) -> QImage:
     return QImage(pix.samples, pix.width, pix.height, pix.stride, fmt).copy()
 
 
-def move_margins(m, dx: float, dy: float) -> list:
-    """여백 [위, 아래, 왼, 오른] % 의 박스를 크기 그대로 (dx, dy) % 옮긴다 — 쪽(사진) 밖으로 나가지 않게(각 여백 ≥ 0)."""
+def move_margins(m, dx: float, dy: float, cap=None) -> list:
+    """여백 [위, 아래, 왼, 오른] % 의 박스를 크기 그대로 (dx, dy) % 옮긴다 — 쪽(사진) 밖으로 나가지 않게(각 여백 ≥ 0).
+    261205-79(발표 SOT §4.2.3, 점검 261205-75 M1): cap 이 있으면 어느 여백도 cap 을 넘지 않게 **이동량을** 줄인다 —
+    옮긴 뒤 변마다 cap 으로 자르면 틀이 커졌다(위 10·아래 40 을 위로 끝까지 → 아래 45 로 잘려 크기 50 → 55)."""
     t, b, l, r = (float(v) for v in m)
-    dx = max(-l, min(r, dx))
-    dy = max(-t, min(b, dy))
+    lo_x, hi_x, lo_y, hi_y = -l, r, -t, b
+    if cap is not None:
+        c = float(cap)
+        lo_x, hi_x = max(lo_x, r - c), min(hi_x, c - l)
+        lo_y, hi_y = max(lo_y, b - c), min(hi_y, c - t)
+    dx = max(lo_x, min(hi_x, dx)) if lo_x <= hi_x else 0.0
+    dy = max(lo_y, min(hi_y, dy)) if lo_y <= hi_y else 0.0
     return [round(t + dy, 1), round(b - dy, 1), round(l + dx, 1), round(r - dx, 1)]
 
 
@@ -184,7 +191,8 @@ class CropCanvas(QWidget):
             return
         if self._drag == "move":
             x0, y0, m0 = self._move_from
-            self._m = self._cap(move_margins(m0, (pos.x() - x0) / r.width() * 100.0, (pos.y() - y0) / r.height() * 100.0))
+            # 261205-79: 이동량을 max_pct 안으로 먼저 줄인다(크기 그대로) — 옮긴 뒤 _cap 으로 자르면 틀이 커졌다
+            self._m = move_margins(m0, (pos.x() - x0) / r.width() * 100.0, (pos.y() - y0) / r.height() * 100.0, self.max_pct)
             self.update()
             self.marginsDragged.emit(list(self._m))
             return

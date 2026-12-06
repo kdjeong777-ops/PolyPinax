@@ -79,6 +79,8 @@ class ReadAloud(QObject):
         self._ocr_waiting = None
         self._sents: list[str] = []
         self._si = 0
+        # 261205-76(발표 SOT §6.8 '시작 자리'): 누른 뒤·넘긴 뒤 첫 쪽은 읽기 대상이 고른 문장부터(`read_start_ok`)
+        self._start_pick = False
         self._owords: list = []      # 현재 페이지 ocr_word (읽기순서, bbox)
         self._owptr = 0              # 카라오케 매칭 포인터
         self._oscale = 1.0
@@ -178,6 +180,33 @@ class ReadAloud(QObject):
 
     def is_active(self) -> bool:
         return self._active
+
+    def _pick_start(self, page: int, final: bool) -> None:
+        """261205-76(발표 SOT §6.8 '시작 자리'): 누른 뒤·넘긴 뒤 첫 쪽 — 읽기 대상이 `read_start_ok(쪽, 자리들)` 을
+        내주면 그것이 참인 첫 문장부터(발표 상하 2분할 아래 반쪽). 본화면처럼 없으면 쪽 처음 그대로.
+        번역문은 줄이 차례로 오므로 찾을 때까지 기다린다 — 다 모았는데(`final`) 없으면 쪽 처음부터."""
+        if not self._start_pick:
+            return
+        ok = getattr(self._v, "read_start_ok", None)
+        if not callable(ok):
+            self._start_pick = False
+            return
+        i = self._si
+        while i < len(self._sents):
+            rcs = self._srects[i] if i < len(self._srects) else None
+            try:
+                hit = (not rcs) or bool(ok(page, rcs))
+            except Exception:
+                hit = True
+            if hit:
+                self._si = i
+                self._start_pick = False
+                return
+            i += 1
+        self._si = i
+        if final:
+            self._si = 0
+            self._start_pick = False
 
     def _jump_by_rects(self, px: float, py: float) -> bool:
         """261205-45(SOT §1.12 '찍은 곳부터'): 번역문은 낱말 글자로 맞출 수 없다 — 찍은 점이 든(없으면 가장 가까운) 줄 자리의 첫 문장."""
@@ -287,6 +316,7 @@ class ReadAloud(QObject):
             self.mw._clear_vocab_marks()
         except Exception:
             pass
+        self._start_pick = True
         self._load_page()
         self._timer.start()
 
@@ -296,6 +326,7 @@ class ReadAloud(QObject):
         self._restart_timer.stop()        # 260618-29
         self._pending_restart_page = None
         self._reading_page = -1
+        self._start_pick = False
         self._ocr_wait = set()               # 261109-6: ■ 면 OCR 기다림도 버린다
         self._ocr_waiting = None
         self._tr_wait = None                 # 261205-45: 번역 기다림도
@@ -310,7 +341,8 @@ class ReadAloud(QObject):
         try:
             self._v.clear_word_highlights()
             if self.mw._vocab_marks_on():        # 261103-4: 단어장 창이 보일 때만 밑줄 복원
-                self.mw._refresh_study_panel(self._v.current_page())
+                # 261205-79(점검 261205-75 L27): 단어장 창·밑줄은 본화면 것 — 읽기 대상(발표 창)의 쪽이 아니라 본화면 쪽으로
+                self.mw._refresh_study_panel(self.mw.main_view.current_page())
         except Exception:
             pass
 
@@ -389,6 +421,7 @@ class ReadAloud(QObject):
         self._si = 0
         self._load_owords(page)
         self._build_spans()
+        self._pick_start(page, final=True)
         self._speak_cur()
 
     def on_page_changed(self, page: int):
@@ -418,6 +451,7 @@ class ReadAloud(QObject):
         except Exception:
             pass
         self._pages, self._pi = self._page_plan(page)
+        self._start_pick = True
         self._load_page()
 
     def _load_owords(self, page: int):
@@ -805,6 +839,12 @@ class ReadAloud(QObject):
         page = w["page"]
         tp = self._tr_src()
         rows, texts, pane = None, None, None
+        # 261205-79(발표 SOT §6.8 '번역문', 점검 261205-75 J1 사용자 결정 '바로 원문으로'): 출처(발표 우측 패널)가
+        #   다른 쪽을 보는 동안은 번역을 기다리지 않고 읽는 쪽의 다음 줄을 원문으로 — 돌아오면 그다음 줄부터 다시 번역문
+        away = getattr(tp, "away", None) if tp is not None else None
+        if callable(away) and away(page):
+            self._tr_poll_away(page, tp)
+            return
         if tp is not None and tp.page() == page and self._same_file(getattr(tp, "_path", "")):
             rows = list(getattr(tp, "_rows", []) or [])
             texts = [str(r.get("text", "")) for r in rows]
@@ -844,7 +884,7 @@ class ReadAloud(QObject):
         else:
             n = len(texts) if why else ready
             units = []
-            for i in range(n):
+            for i in range(w.get("done", 0), n):            # 261205-79: 이미 읽을 문장으로 만든 줄은 건너뛴다
                 t = texts[i].strip()
                 if not t:
                     continue
@@ -857,8 +897,12 @@ class ReadAloud(QObject):
                     units.append((s, [tuple(x) for x in rcs if x], k == len(ss) - 1))
         if why or (texts is not None and ready >= len(texts)):
             self._tr_wait = None                         # 이 쪽은 다 모았다
-        if len(units) > len(self._sents):
-            new = units[len(self._sents):]
+        if texts is None:
+            units = units[len(self._sents):]             # 쪽 원문 전부 — 앞에서 읽을 것으로 만든 만큼은 뺀다
+        else:
+            w["done"] = max(w.get("done", 0), n)
+        if units:
+            new = units
             self._sents += [u[0] for u in new]
             self._srects += [u[1] for u in new]
             self._para_end += [bool(u[2]) for u in new]
@@ -868,11 +912,62 @@ class ReadAloud(QObject):
             else:
                 self._build_spans()
         if self._tr_starved:
+            self._pick_start(page, final=self._tr_wait is None)
+            if self._start_pick:
+                return                                   # 보이는 자리 줄이 아직 번역되지 않았다
             if self._si < len(self._sents):
                 self._tr_starved = False
                 self._speak_cur()
             elif self._tr_wait is None:
                 self._tr_starved = False                 # 더 올 것이 없다 — `_tick` 이 다음 쪽으로
+
+    def _tr_poll_away(self, page: int, tp) -> None:
+        """261205-79(발표 SOT §6.8 '번역문' J1): 출처가 다른 쪽을 보는 중 — 읽을 문장이 떨어졌을 때만 다음 한 줄을 원문으로."""
+        import time
+        w = self._tr_wait
+        w["t"], w["key"] = time.time(), None             # 돌아온 뒤 기다림 시간을 새로 잰다
+        if not w.get("away_said"):
+            w["away_said"] = True
+            try:
+                self.mw.status.showMessage(tr("우측 패널이 다른 쪽을 보는 동안은 원문으로 읽습니다."), 5000)
+            except Exception:
+                pass
+        if self._si < len(self._sents):
+            return                                       # 아직 읽을 문장이 있다 — 줄을 미리 원문으로 바꾸지 않는다
+        rows_of = getattr(tp, "rows_of", None)
+        rows = rows_of(page) if callable(rows_of) else None
+        if not rows:                                     # 그 쪽 줄을 모른다 — 남은 글 전부 원문(종전 물러서기와 같다)
+            units = self._page_units(page) or [(x, [], False) for x in sentences_of(self._page_text(page))]
+            units = units[len(self._sents):]
+            self._tr_wait = None
+        else:
+            units = []
+            i = w.get("done", 0)
+            while i < len(rows) and not units:
+                t = str(rows[i].get("text", "")).strip()
+                r = rows[i]
+                rcs = r.get("rects") or ([r["rect"]] if r.get("rect") else [])
+                ss = sentences_of(t) or ([t] if t else [])
+                units = [(x, [tuple(c) for c in rcs if c], k == len(ss) - 1) for k, x in enumerate(ss)]
+                i += 1
+            w["done"] = i
+            if i >= len(rows):
+                self._tr_wait = None
+        if units:
+            self._sents += [u[0] for u in units]
+            self._srects += [u[1] for u in units]
+            self._para_end += [bool(u[2]) for u in units]
+            self._wsent = [None] * len(self._owords)
+            self._spans = [(None, None)] * len(self._sents)
+        if self._tr_starved:
+            self._pick_start(page, final=self._tr_wait is None)
+            if self._start_pick:
+                return
+            if self._si < len(self._sents):
+                self._tr_starved = False
+                self._speak_cur()
+            elif self._tr_wait is None:
+                self._tr_starved = False
 
     def _page_units(self, page: int) -> list:
         """읽을 단위 [(글, 자리들)] — 자리는 **텍스트 창이 칠하는 그 범위** (SOT §1.3).

@@ -107,4 +107,4 @@ finally:
     shutil.rmtree(root, ignore_errors=True)
 
 print("ALL PASS" if not fails else "FAIL %d" % len(fails))
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)   # 검사 작성 SOT §14.7.2 #26 — Qt 소멸 단계 충돌을 피한다

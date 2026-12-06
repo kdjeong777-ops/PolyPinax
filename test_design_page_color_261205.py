@@ -272,7 +272,7 @@ try:
             tb.text() if tb is not None else "")
         pm0 = w._render_cropped(96, 0).toImage()
         chk(lum((pm0.pixelColor(5, 5).red(), pm0.pixelColor(5, 5).green(), pm0.pixelColor(5, 5).blue())) > 240,
-            "S1 준비 — 처음은 본화면 바탕색(흰색)")
+            "S1 준비 — 처음은 발표 기본 흰색(설정 null)")
         if tb is not None:
             for a_ in tb.menu().actions():
                 if a_.objectName().endswith("_dark"):

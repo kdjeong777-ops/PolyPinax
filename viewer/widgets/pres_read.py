@@ -44,6 +44,18 @@ class _PresTrSource:
     def tr_pane(self):
         return self._p._side.tr_pane
 
+    def away(self, page: int) -> bool:
+        """261205-79(발표 SOT §6.8 '번역문' J1): 사용자가 패널 ‹ › 로 읽는 쪽이 아닌 쪽을 보는 중인가 — 그동안은 원문으로."""
+        b = getattr(self._p, "_side_browse", None)
+        return b is not None and int(b) != int(page)
+
+    def rows_of(self, page: int):
+        """그 쪽 패널 줄(받아 둔 것, 없으면 None) — 패널이 다른 쪽을 볼 때 읽는 쪽 원문 줄."""
+        raw = self._p._side_raw.get((str(self._p._path), int(page)))
+        if raw is None:
+            return None
+        return [dict(r, text=str(r.get("text") or "").replace("\n", " ")) for r in raw]
+
     def prepare_reading(self, page: int) -> None:
         """그 쪽을 번역문으로 읽기 시작 — 패널이 접혀 있어도 줄을 받아 번역한다(텍스트 창 SOT §11.2 예외)."""
         p = self._p
@@ -85,6 +97,10 @@ class PresReadTarget:
 
     def clear_word_highlights(self) -> None:
         self.p.read_mark(None, None)
+
+    def read_start_ok(self, page: int, rects) -> bool:
+        """261205-76(발표 SOT §6.8 '시작 자리'): 누른 뒤 첫 쪽 — 이 문장부터 읽어도 되나(보이는 반쪽에 드나)."""
+        return self.p.read_start_ok(page, rects)
 
     def read_tr_source(self):
         p = self.p

@@ -31,6 +31,7 @@ AUTO_SAMPLE_PAGES = 30      # 고루 고르는 쪽 수 상한
 AUTO_WHITE = 245            # 이보다 어두우면 본문(page_crop.WHITE 와 같은 값)
 AUTO_PAD_PCT = 1            # 본문 상자 바깥 여유 %
 AUTO_RENDER_DPI = 30        # 재는 렌더 해상도(낮게 — 한 틱에 한 쪽)
+AUTO_ASPECT_PAGES = 5       # 261205-79(§4.2.3.3 J3): 쪽 비율을 재는 쪽 수 — 첫 쪽(표지)을 뺀 잰 쪽 앞에서
 _DARK = bytes(1 if v < AUTO_WHITE else 0 for v in range(256))
 
 
@@ -72,6 +73,19 @@ def _relax(a, b, give):
     return a - da, b - db
 
 
+def page_aspect(aspects):
+    """261205-79(§4.2.3.3, 점검 261205-75 J3 사용자 결정 '첫장은 표지 — 다른 페이지 몇 장'): 잰 쪽 [(page0, 폭/높이), …] →
+    첫 쪽(page0 == 0)을 뺀 잰 순서 앞 AUTO_ASPECT_PAGES 쪽의 가운데 값. 잰 쪽이 첫 쪽뿐이면 그 쪽, 없으면 None."""
+    vals = [float(a) for p, a in aspects if a and int(p) != 0][:AUTO_ASPECT_PAGES]
+    if not vals:
+        vals = [float(a) for _p, a in aspects if a][:1]
+    if not vals:
+        return None
+    vals.sort()
+    n = len(vals)
+    return vals[n // 2] if n % 2 else (vals[n // 2 - 1] + vals[n // 2]) / 2.0
+
+
 def best_crop(boxes, oddeven=False, fit=None, aspect=None):
     """261205-72(§4.2.3.3): 쪽마다 잰 본문 여백 [(page0, (t,b,l,r)), …] → 최적 크롭.
 
@@ -98,7 +112,7 @@ def best_crop(boxes, oddeven=False, fit=None, aspect=None):
     if fit and aspect and fit.get("w") and fit.get("h"):
         a = float(aspect)
         R = float(fit["w"]) / float(fit["h"])
-        split = bool(fit.get("split")) and a < 1.0           # 세로 쪽만 2분할(§4 _page_is_split)
+        split = bool(fit.get("split")) and a <= 1.0          # 세로 쪽만 2분할 — 높이 ≥ 폭(§4 _page_is_split 과 같게, 261205-79)
         k = (0.5 + float(fit.get("overlap") or 0.0) / 2.0) if split else 1.0
         cws = [a * (1 - (l + r) / 100.0) for l, r in pairs]
         ch = 1 - (t + b) / 100.0
@@ -258,6 +272,7 @@ class ViewSettingsDialog(QDialog):
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                               | QDialogButtonBox.StandardButton.Cancel)
         bb.accepted.connect(self.accept)
+        self._ok_btn = bb.button(QDialogButtonBox.StandardButton.Ok)   # 261205-79: 재는 동안 끔
         bb.rejected.connect(self.reject)
         left.addWidget(bb)
 
@@ -563,6 +578,11 @@ class ViewSettingsDialog(QDialog):
             self._update_preview()
 
     # --- 여백 분석 — 최적 크롭(§4.2.3.3) ---
+    def done(self, r):
+        """261205-79(§4.2.3.3 '재는 동안', 점검 261205-75 L3): 창을 닫으면(확인·취소·Esc·×) 남은 쪽을 재지 않는다."""
+        self._auto = None
+        super().done(r)
+
     def _auto_pages(self):
         n = self._page_count
         if not n:
@@ -573,8 +593,9 @@ class ViewSettingsDialog(QDialog):
     def _auto_start(self):
         if self._auto is not None or self._renderer is None:
             return
-        self._auto = {"todo": self._auto_pages(), "boxes": [], "aspect": None}
+        self._auto = {"todo": self._auto_pages(), "boxes": [], "aspects": []}
         self.btn_auto.setEnabled(False)
+        self._ok_btn.setEnabled(False)            # 261205-79(§4.2.3.3 '재는 동안'): 반쯤 잰 값이 저장되지 않게
         self.lbl_auto.setText(tr("여백을 재는 중…"))
         from PyQt6.QtCore import QTimer
         QTimer.singleShot(0, self._auto_tick)
@@ -592,15 +613,17 @@ class ViewSettingsDialog(QDialog):
             except Exception:
                 img = None
             if img is not None:
-                if st["aspect"] is None and img.height() > 0:
-                    st["aspect"] = img.width() / float(img.height())
+                if img.height() > 0:
+                    st["aspects"].append((pg, img.width() / float(img.height())))
                 st["boxes"].append((pg, content_margins(img)))
             from PyQt6.QtCore import QTimer
             QTimer.singleShot(0, self._auto_tick)
             return
         self._auto = None
         self.btn_auto.setEnabled(True)
-        res = best_crop(st["boxes"], self.chk_oe.isChecked(), self._fit, st["aspect"])
+        self._ok_btn.setEnabled(True)
+        aspect = page_aspect(st["aspects"])
+        res = best_crop(st["boxes"], self.chk_oe.isChecked(), self._fit, aspect)
         if res is None:
             self.lbl_auto.setText(tr("본문을 찾지 못했습니다(빈 쪽)."))
             return
@@ -617,7 +640,7 @@ class ViewSettingsDialog(QDialog):
         msg = tr("분석 {n}쪽").format(n=res["n"])
         if res.get("fill") is not None:
             msg += " · " + tr("화면 채움 {p}%").format(p=int(round(res["fill"] * 100)))
-            if self._fit and self._fit.get("split") and (st["aspect"] or 1) < 1:
+            if self._fit and self._fit.get("split") and (aspect or 1) <= 1:
                 msg += " · " + tr("중앙 겹침 {p}%").format(p=int(round(float(self._fit.get("overlap") or 0) * 100)))
         self.lbl_auto.setText(msg)
         self._update_preview()

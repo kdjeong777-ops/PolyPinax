@@ -65,6 +65,7 @@ class PresSidePanel(QWidget):
         self._texts: list = []       # 줄 글(번역·텍스트)
         self._vwords: list = []      # 단어장 줄 글
         self._cur = -1
+        self._cur_n = 1                    # 261205-76: 함께 칠할 줄 수(발표 읽기)
         self._press = None
         self._hide_timer = QTimer(self)
         self._hide_timer.setSingleShot(True)
@@ -203,6 +204,7 @@ class PresSidePanel(QWidget):
         self._texts = [str(t or "").replace("\n", " ") for t in (texts or [])]
         self._vwords = None if vwords is None else [str(t or "") for t in vwords]
         self._cur = -1
+        self._cur_n = 1
         self.text_view.setPlainText("\n".join(self._texts))
         self.tr_pane.set_rows(self._texts)
         self.vocab_view.setPlainText("\n".join(self._vwords or []))
@@ -234,12 +236,14 @@ class PresSidePanel(QWidget):
             ld.release()
         self.tr_pane.release_land()
 
-    def set_current(self, i: int) -> None:
-        """마우스 구역의 줄(단어장이면 단어) — 패널 안에서만 칠하고 보이게."""
-        i = int(i)
-        if i == self._cur:
+    def set_current(self, i: int, n: int = 1) -> None:
+        """마우스 구역의 줄(단어장이면 단어) — 패널 안에서만 칠하고 보이게.
+        261205-76(발표 SOT §6.8): n — 읽는 문장이 걸친 줄 수(i ~ i+n-1 을 함께 칠한다, 번역·텍스트만). 첫 줄이 보이게."""
+        i, n = int(i), max(1, int(n))
+        if i == self._cur and n == getattr(self, "_cur_n", 1):
             return
         self._cur = i
+        self._cur_n = n
         self._paint_current()
 
     # ---------- 안 ----------
@@ -302,13 +306,18 @@ class PresSidePanel(QWidget):
 
     def _paint_current(self) -> None:
         from viewer.widgets.translate_pane import block_selections, cur_line_color
+        n = getattr(self, "_cur_n", 1)
         for w in (self.text_view, self.vocab_view):
             blk = w.document().findBlockByNumber(self._cur) if (w is self._view() and self._cur >= 0) else None
-            w.setExtraSelections(block_selections(w, blk, cur_line_color(w)) if blk is not None else [])
+            sels = []
+            if blk is not None:
+                for k in range(n if w is self.text_view else 1):    # 261205-76: 걸친 줄 전부(단어장은 낱말 하나)
+                    sels += block_selections(w, w.document().findBlockByNumber(self._cur + k), cur_line_color(w))
+            w.setExtraSelections(sels)
             if blk is not None and blk.isValid():
                 self._reveal(w, blk)
         if self._kind == "translate" and self._cur >= 0:
-            self.tr_pane.set_current(self._cur, reveal=True)
+            self.tr_pane.set_current(self._cur, reveal=True, n=n)
         # 261205-34: 앞 쪽 끝으로 넘어온 직후 — 현재 줄 보이기가 끝 자리를 옮기지 않게
         (self.tr_pane._hold_land if self._kind == SIDE_KINDS[0] else self._landers[self._kind].hold)()
         self._emit_current()
@@ -332,6 +341,7 @@ class PresSidePanel(QWidget):
     def _activate(self, i: int) -> None:
         if self._page >= 0 and i >= 0:
             self._cur = int(i)
+            self._cur_n = 1
             self._paint_current()
             self.lineActivated.emit(self._page, int(i))
 

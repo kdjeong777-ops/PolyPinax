@@ -7,7 +7,10 @@
   A1 [여백 분석해 최적 크롭] — 본문 상자 − 여유 1%, 홀짝이면 좌·우를 홀/짝 따로(제본 여백이 거꾸로)
   A2 2분할 맞춤(fit: 화면 1920×1080·2분할·겹침 10%) — 남는 축(세로 쪽 반쪽이 화면보다 좁으면 좌·우)을 되돌려 화면 채움이 늘고 위·아래는 그대로
   P  순수 함수 best_crop·content_margins 숫자
-수정 전 코드로 실패(미리보기 칸·단추·함수가 없다)."""
+  D3 틀을 통째로 옮기면 크기 그대로 — 한 변이 45% 에 닿으면 거기서 멈춤(261205-79, 점검 261205-75 M1)
+  A3 쪽 비율은 첫 쪽(표지) 뺀 쪽들의 가운데 값 — 첫 쪽만 가로여도 세로 쪽으로 2분할 맞춤(261205-79 J3)
+  A4 재는 동안 [확인] 꺼짐 · 창을 닫으면 남은 쪽을 재지 않음(261205-79 J4 ②)
+수정 전 코드로 실패(미리보기 칸·단추·함수가 없다 · D3 틀이 커짐 · A3 표지 비율 · A4 닫아도 계속 잼)."""
 import os, sys, tempfile, time
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ.setdefault("POLYPDF_PROFILE", "ptest261206vcrop")
@@ -88,9 +91,9 @@ from viewer.widgets import view_settings_dialog as VS
 from viewer.widgets.view_settings_dialog import ViewSettingsDialog
 
 
-def make(page_no, oe=False, fit=None):
+def make(page_no, oe=False, fit=None, rend=None):
     kw = dict(page_no=page_no, global_crop=(0, 0, 0, 0), page_crop=(0, 0, 0, 0), has_page_crop=False,
-              oddeven=(oe, (0, 0), (0, 0)), preview_pages=[page_no - 1], renderer=renderer,
+              oddeven=(oe, (0, 0), (0, 0)), preview_pages=[page_no - 1], renderer=rend or renderer,
               pages_for=lambda p: [p], step=lambda cur, dd: (cur + dd) if 0 <= cur + dd < 4 else None)
     try:
         dlg = ViewSettingsDialog(page_count=4, fit=fit, **kw)
@@ -113,6 +116,21 @@ try:
         a, b = edge_pts(cvs[0], "r", 60)
         drag(cvs[0], a, b)
         chk(dlg.sp_gr.value() == VS.CROP_MAX, "D1 한 변 최대 45%", dlg.sp_gr.value())
+    dlg.close(); spin(0.1)
+
+    # ---- D3: 틀 통째로 옮기기 — 크기 그대로(45%) ----
+    dlg = make(1)
+    cvs = getattr(dlg, "canvases", None)
+    if cvs:
+        dlg.sp_gt.setValue(10); dlg.sp_gb.setValue(40); spin(0.2)
+        cv = cvs[0]
+        r = cv._img_rect()
+        c = cv._crop_rect(r)
+        mid = QPoint(int(c.center().x()), int(c.center().y()))
+        drag(cv, mid, QPoint(mid.x(), int(r.top() - r.height() * 0.3)))      # 위로 끝까지
+        t, b = dlg.sp_gt.value(), dlg.sp_gb.value()
+        chk(t + b == 50 and b <= VS.CROP_MAX, "D3 위로 끝까지 옮겨도 틀 크기 그대로(위+아래 50)·아래 ≤ 45", (t, b))
+        chk((t, b) == (5, 45), "D3 아래 변이 45% 에 닿은 자리에서 멈춤", (t, b))
     dlg.close(); spin(0.1)
 
     # ---- D2 ----
@@ -177,6 +195,52 @@ try:
         chk(False, "A2 여백 분석")
     dlg.close(); spin(0.1)
 
+    # ---- A3: 첫 쪽(표지)만 가로 — 쪽 비율은 나머지 쪽의 가운데 값 ----
+    def rend_cover(p, dpi):
+        pm = renderer(p, dpi)
+        if int(p) == 0:                                   # 표지 — 가로로 긴 그림
+            return pm.scaled(pm.height(), pm.width())
+        return pm
+
+    dlg = make(2, fit=fit, rend=rend_cover)
+    ok = run_auto(dlg)
+    chk(ok and "겹침" in dlg.lbl_auto.text(), "A3 첫 쪽만 가로여도 세로 쪽으로 2분할 맞춤(알림에 겹침)", dlg.lbl_auto.text())
+    dlg.close(); spin(0.1)
+    asp = getattr(VS, "page_aspect", None)
+    chk(asp is not None and abs(asp([(0, 1.6), (1, 0.7), (2, 0.71), (3, 0.69)]) - 0.7) < 1e-9
+        and asp([(0, 1.6)]) == 1.6 and asp([]) is None
+        and abs(asp([(0, 1.6)] + [(k, 0.7 if k < 6 else 2.0) for k in range(1, 9)]) - 0.7) < 1e-9,
+        "A3 page_aspect — 첫 쪽 뺀 앞 AUTO_ASPECT_PAGES 쪽 가운데 값 · 첫 쪽뿐이면 그 쪽")
+    if asp is not None:
+        chk(getattr(VS, "AUTO_ASPECT_PAGES", None) == 5, "A3 AUTO_ASPECT_PAGES = 5")
+        r1 = VS.best_crop([(1, (10.0, 10.0, 10.0, 10.0))], False, fit, 1.0)
+        r2 = VS.best_crop([(1, (10.0, 10.0, 10.0, 10.0))], False, dict(fit, split=False), 1.0)
+        chk(r1["fill"] != r2["fill"], "A3 정사각 쪽(높이 = 폭)도 세로 — 2분할 맞춤(발표 _page_is_split 과 같게)",
+            (r1["fill"], r2["fill"]))
+
+    # ---- A4: 재는 동안 [확인] 꺼짐 · 닫으면 멈춤 ----
+    calls = []
+
+    def rend_slow(p, dpi):
+        calls.append(int(p))
+        return renderer(p, dpi)
+
+    dlg = make(1, rend=rend_slow)
+    from PyQt6.QtWidgets import QDialogButtonBox
+    okb = dlg.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok)
+    QTest.mouseClick(dlg.btn_auto, Qt.MouseButton.LeftButton)
+    app.processEvents()
+    chk(dlg._auto is not None and not okb.isEnabled(), "A4 재는 동안 [확인] 꺼짐", (dlg._auto is not None, okb.isEnabled()))
+    n0 = len(calls)
+    QTest.keyClick(dlg, Qt.Key.Key_Escape); spin(0.3)
+    chk(not dlg.isVisible() and dlg._auto is None and len(calls) == n0, "A4 Esc 로 닫으면 남은 쪽을 재지 않음",
+        (dlg.isVisible(), dlg._auto is not None, n0, len(calls)))
+    dlg2 = make(1)
+    ok = run_auto(dlg2)
+    okb2 = dlg2.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok)
+    chk(ok and okb2.isEnabled(), "A4 다 재면 [확인] 다시 켜짐")
+    dlg2.close(); spin(0.1)
+
     # ---- P ----
     bc = getattr(VS, "best_crop", None)
     if bc is None:
@@ -198,4 +262,4 @@ finally:
     shutil.rmtree(root, ignore_errors=True)
 
 print("ALL PASS" if not fails else "FAIL %d" % len(fails))
-sys.exit(1 if fails else 0)
+sys.stdout.flush(); os._exit(1 if fails else 0)   # 검사 작성 SOT §14.7.2 #26

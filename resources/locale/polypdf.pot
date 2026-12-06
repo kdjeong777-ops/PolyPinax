@@ -15369,6 +15369,10 @@ msgid "읽기 완료"
 msgstr ""
 
 #: viewer/widgets/read_aloud.py
+msgid "우측 패널이 다른 쪽을 보는 동안은 원문으로 읽습니다."
+msgstr ""
+
+#: viewer/widgets/read_aloud.py
 msgid "음성 출력에 실패했습니다(SAPI 음성 확인). 다시 시도해 주세요."
 msgstr ""
 

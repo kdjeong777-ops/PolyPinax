@@ -1160,8 +1160,8 @@ msgid "발표 전체화면 보기"
 msgstr "Full-screen presentation"
 
 #: viewer/app.py
-msgid "화면에 보이는 PDF 쪽의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 인쇄·저장·스크린샷은 그대로"
-msgstr "Background color of PDF pages on screen — Auto (black when the app is dark) · White · Sepia · Black. Photos and images keep their colors; printing, saving and screenshots are unchanged"
+msgid "화면에 보이는 PDF 쪽의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 인쇄·저장·캡처는 그대로"
+msgstr "Background color of PDF pages on screen — Auto (black when the app is dark) · White · Sepia · Black. Photos and images keep their colors; printing, saving and captures are unchanged"
 
 #: viewer/app.py
 msgid "일괄 OCR (OCR·단어장·책갈피)"

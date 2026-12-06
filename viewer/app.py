@@ -2151,7 +2151,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         m_view.addSeparator()
         _pc_act = _pcui.install_view(self, m_view)       # 키 없는 메뉴 단추 — _view_acts(키 있는 보기 항목)에 넣지 않는다
         self._reg_cmd("view.page_color", _pc_act,
-                      tip=tr("화면에 보이는 PDF 쪽의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 인쇄·저장·스크린샷은 그대로"))
+                      tip=tr("화면에 보이는 PDF 쪽의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 인쇄·저장·캡처는 그대로"))
 
         # 260825: 뷰어 옵션(우클릭) 메뉴를 단축키로 — 보기 메뉴에 노출(단축키 표시) + 설정 등록
         m_view.addSeparator()

@@ -352,9 +352,13 @@ if HAVE_SOT:
         "사진 보기": "사진 보기(PolyPix) 작업 계획서.md",
         "명함": "명함 작업 계획서.md",
         "검사 작성": TEST_SOT,
+        # 261205-80(점검 261205-75 M8): 단어장·단어학습 소유 검사도 — 둘 중 하나에 이름이 있으면 된다(빠져서 test_study_words_gil 이 어느 쪽에도 없었다)
+        "단어장/단어학습": ("단어장 작업 계획서.md", "단어학습(OCR·어휘) 기능 작업계획서.md"),
     }
     for owner, sot_name in NAMED.items():
-        txt = SOTS.get(sot_name, "")
+        names = sot_name if isinstance(sot_name, tuple) else (sot_name,)
+        chk(all(n in SOTS for n in names), "%s 소유 SOT 파일이 있다" % owner, str([n for n in names if n not in SOTS]))
+        txt = NL.join(SOTS.get(n, "") for n in names)
         miss = [n for n in buckets.get(owner, []) if n not in txt and n[:-3] not in txt]
         chk(not miss, "%s 소유 검사가 그 SOT §검증 표에 있다" % owner, str(miss))
     # 마스터 소유(접두에 안 걸린 것)는 마스터 본문(§0 밖) 어딘가에 이름이 있어야 한다 — 261012-13 점검에서 37개가 아무 데도 없었다

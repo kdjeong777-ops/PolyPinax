@@ -587,11 +587,11 @@ class UpdateMixin:
         self._comp_start(key)
 
     def _comp_start(self, key: str):
-        from viewer import components
         from viewer.workers import run_in_thread
         title, _inst, fn = self._comp_specs()[key]
-        repo = (self._prefs.get("update_repo") or "").strip() or components.DEFAULT_REPO
-        w = ComponentInstallWorker(key, title, fn, repo)
+        # 261207-9(점검 F6): 구성요소는 설정 update_repo 와 상관없이 늘 branding.COMPONENTS_REPO(components.repo_or_default,
+        #   261207-2) — 저장소 이름을 넘기지 않는다(넘겨도 무시되어 읽는 사람만 헷갈렸다).
+        w = ComponentInstallWorker(key, title, fn, "")
         self._comp_worker = w
         self._comp_last = (0, "")
         jid = "components:" + key

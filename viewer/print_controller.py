@@ -328,8 +328,8 @@ class PrintMixin:
                        max_px=2600) -> bool:
         """이미지들을 PDF 로 저장(각 1페이지).
 
-        downscale=True: QImage 로 재인코딩·축소(150dpi 페이지) — 다단 배치·저장 속도/
-        안정성↑, 이형(CMYK 등)·손상 포맷 정규화. False: 원본 그대로 삽입(무손실).
+        downscale=True: Pillow 로 세워(`exif_transpose`) 줄여(`thumbnail`) 다시 저장(150dpi 페이지, 이미지 PDF SOT §3) — 다단 배치·저장 속도/
+        안정성↑, 이형(CMYK 등)·손상 포맷 정규화. False: 원본 그대로 삽입(무손실). (261207-9 점검 F11: 종전 주석 'QImage' 는 옛 구현)
         progress(done,total,label)->bool: False 면 MergeCancelled 로 취소.
         """
         import fitz
@@ -416,7 +416,7 @@ class PrintMixin:
 
         def _job(progress, _paths=paths, _base=base, _out=out_final,
                  _nup=nup, _s=settings, _name=name, _gen=gen, _split=photo_bake):
-            # 다단은 QImage 로 정규화·축소(이형/손상 포맷·초대용량으로 build_twoup 가
+            # 다단은 Pillow 로 세워 줄여 정규화(이형/손상 포맷·초대용량으로 build_twoup 가
             # 멈추던 문제 방지). 다단을 끄면 원본 그대로 삽입(무손실).
             # 261021-4(이미지→PDF SOT §3, 사용자 결정): 다단 1장(1-up)도 '다단' 이라 축소한다.
             if not self._images_to_pdf(_paths, _base, progress, downscale=_nup):

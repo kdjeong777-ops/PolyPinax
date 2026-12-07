@@ -11279,12 +11279,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 dlg.prefill(open_pw=saved_pw, is_128=is_128, perm=perm, locked=locked)
         except Exception:
             pass
-        if run_modal(dlg) != dlg.DialogCode.Accepted:
-            return
-        args = dlg.result_args()
-        for _ed in (getattr(dlg, "ed_open", None), getattr(dlg, "ed_owner", None)):
-            if _ed is not None:
-                _ed.clear()             # 261205-89(문서 보안 SOT §6): 닫힌 창 칸에 암호를 남기지 않는다
+        try:
+            if run_modal(dlg) != dlg.DialogCode.Accepted:
+                return
+            args = dlg.result_args()
+        finally:
+            for _ed in (getattr(dlg, "ed_open", None), getattr(dlg, "ed_owner", None)):
+                if _ed is not None:
+                    _ed.clear()         # 261205-89·261207-11(문서 보안 SOT §6.4, 점검 261207-9 F8): 취소 길도(미리 채운 기억 암호까지) 칸을 비운다
         from PyQt6.QtWidgets import QFileDialog
         default = str(Path(cur).with_name(tr('{stem}_암호화.pdf').format(stem=Path(cur).stem)))
         out, _ = QFileDialog.getSaveFileName(self, tr("암호화 PDF 저장"), default, tr("PDF 파일 (*.pdf)"))

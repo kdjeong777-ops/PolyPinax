@@ -310,6 +310,11 @@ def _checker_preview(pil_img, height: int) -> QPixmap:
 class _CreateIdDialog(QDialog):
     """새 디지털 ID — `edit`(ID 항목)을 주면 **내용 고치기**(지금 값으로 채움 — 확인하면 새 인증서로 발급, 보안 SOT §3.2, 261031-6)."""
 
+    def wipe(self):
+        """261207-11(문서 보안 SOT §6.4, 점검 261207-9 F8): 두 암호 칸을 비운다 — 부르는 쪽이 값을 읽은 뒤 `finally` 에서."""
+        for e in (self.ed_pw, self.ed_pw2):
+            e.clear()
+
     def __init__(self, parent=None, hello_ok: bool = False, edit: dict | None = None):
         super().__init__(parent)
         self._edit = edit
@@ -471,9 +476,12 @@ def _ask_password(parent, title: str, text: str) -> str | None:
     bb.accepted.connect(dlg.accept)
     bb.rejected.connect(dlg.reject)
     v.addWidget(bb)
-    if run_modal(dlg) != QDialog.DialogCode.Accepted:
-        return None
-    return ed.text()
+    try:
+        if run_modal(dlg) != QDialog.DialogCode.Accepted:
+            return None
+        return ed.text()
+    finally:
+        ed.clear()                   # 261207-11(문서 보안 SOT §6.4, 점검 261207-9 F8): 확인·취소 어느 길로 끝나도 칸을 비운다
 
 
 class DigitalIdDialog(QDialog):
@@ -692,10 +700,13 @@ class DigitalIdDialog(QDialog):
 
     def _create(self):
         dlg = _CreateIdDialog(self, hello_ok=self._hello_ok)
-        if run_modal(dlg) != QDialog.DialogCode.Accepted:
-            return
+        try:
+            if run_modal(dlg) != QDialog.DialogCode.Accepted:
+                return
+            pw = dlg.ed_pw.text()
+        finally:
+            dlg.wipe()               # 261207-11(문서 보안 SOT §6.4, 점검 261207-9 F8): 취소해도 칸을 비운다
         from viewer import sign_core, sign_store
-        pw = dlg.ed_pw.text()
         try:
             pfx, info = self._run(lambda: sign_core.create_id(
                 dlg.ed_name.text(), pw, email=dlg.ed_email.text(), org=dlg.ed_org.text(),
@@ -812,6 +823,7 @@ class DigitalIdDialog(QDialog):
                 return
             c, pw = dlg.chosen, dlg.password()
         finally:
+            dlg.wipe()               # 261207-11(문서 보안 SOT §6.4, 점검 261207-9 F8): 취소 길도
             dlg.deleteLater()        # 비밀번호 칸을 남겨 두지 않는다(SOT §6.4, 261011-1)
         try:
             pfx, info = self._run(lambda: sign_npki.to_pfx(c.cert_path, c.key_path, pw), tr("공동인증서 확인 중"))
@@ -937,6 +949,7 @@ class DigitalIdDialog(QDialog):
                 self._store_hello(info.fp, new_pw)
             new_pw = None
         finally:
+            dlg.wipe()               # 261207-11(문서 보안 SOT §6.4, 점검 261207-9 F8): 취소 길도
             dlg.deleteLater()        # 비밀번호 칸을 남겨 두지 않는다(SOT §6.4)
         self.refresh(info.fp)
         QMessageBox.information(self, title, tr("새 디지털 ID 로 바꿨습니다. '백업 내보내기' 로 새 .pfx 를 백업해 두세요."))
@@ -1083,6 +1096,10 @@ class NpkiDialog(QDialog):
 
     def password(self) -> str:
         return self.ed_pw.text()
+
+    def wipe(self):
+        """261207-11(문서 보안 SOT §6.4, 점검 261207-9 F8): 암호 칸을 비운다 — 부르는 쪽이 `finally` 에서."""
+        self.ed_pw.clear()
 
     def _ok(self):
         it = self.lst.currentItem()

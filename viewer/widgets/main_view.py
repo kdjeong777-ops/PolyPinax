@@ -2487,10 +2487,12 @@ class MainView(QWidget):
             v.addLayout(row)
             ok_b.clicked.connect(dlg.accept); ca_b.clicked.connect(dlg.reject)
             ed.returnPressed.connect(dlg.accept)
-            if run_modal(dlg) != QDialog.DialogCode.Accepted:
-                return False
-            pw = ed.text()
-            ed.clear()                  # 261205-89(문서 보안 SOT §6): 닫힌 창 칸에 암호를 남기지 않는다
+            try:
+                if run_modal(dlg) != QDialog.DialogCode.Accepted:
+                    return False
+                pw = ed.text()
+            finally:
+                ed.clear()              # 261205-89·261207-11(문서 보안 SOT §6.4, 점검 261207-9 F8): 확인·취소 어느 길로 끝나도 칸에 암호를 남기지 않는다
             if doc.authenticate(pw):
                 secure_store.set_session(file_path, pw)     # 세션 공유(썸네일 등)
                 if chk.isChecked():

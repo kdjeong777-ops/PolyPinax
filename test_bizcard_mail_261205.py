@@ -334,7 +334,7 @@ fnodes = {Path(n.data(0, bt.DATA_FILE)).name: n for n in bt._iter_file_nodes()}
 it = fnodes.get("보고서.pdf")
 bt.tree.scrollToItem(it); app.processEvents()
 tx = texts(tree_menu(it))
-chk("명함에 추가" in tx and "이메일 보내기" not in tx, "A 구글 연결 없으면 '이메일 보내기' 없음", str(tx))
+chk("명함에 사진·문서 추가" in tx and "이메일 보내기" not in tx, "A 구글 연결 없으면 '이메일 보내기' 없음", str(tx))
 A.token_path().parent.mkdir(parents=True, exist_ok=True)
 A.token_path().write_text(json.dumps({"refresh": "dpapi:FAKE", "email": "me@example.com",
                                       "scopes": [A.SCOPE_CONTACTS, A.SCOPE_DRIVE, A.SCOPE_GMAIL]}), encoding="utf-8")
@@ -342,7 +342,7 @@ m = tree_menu(it)
 tx = texts(m)
 chk("이메일 보내기" in tx, "A 명함 모드·구글 연결이면 PDF 파일 줄에 '이메일 보내기'", str(tx))
 if "이메일 보내기" in tx:
-    chk(tx.index("이메일 보내기") == tx.index("명함에 추가") + 1, "A 명함에 추가 바로 아래", str(tx))
+    chk(tx.index("이메일 보내기") == tx.index("명함에 사진·문서 추가") + 1, "A 명함에 사진·문서 추가 바로 아래(261207-32)", str(tx))
     find(m, "이메일 보내기").trigger(); pump(timeout=0.3)
     chk(SENT and SENT[-1] == [str(D_PDF)], "A 누르면 그 파일을 넘김", str(SENT))
 try:
@@ -604,7 +604,7 @@ CHILD.write_text(
 
 
 def second(kind, paths):
-    """실제 둘째 프로세스 — PDF 창의 '이메일 보내기'·'명함에 추가' 가 띄우는 것과 같이 단일 실행 통로로 말을 보낸다."""
+    """실제 둘째 프로세스 — PDF 창의 '이메일 보내기'·'명함에 사진·문서 추가' 가 띄우는 것과 같이 단일 실행 통로로 말을 보낸다."""
     lf = SA.write_add(paths)
     p = subprocess.Popen([sys.executable, str(CHILD), SRV_NAME, kind, lf])
     pump(lambda: p.poll() is not None, 30)

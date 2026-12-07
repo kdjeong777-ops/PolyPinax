@@ -1,4 +1,4 @@
-"""명함에 추가 (명함 SOT §5.33, D33, 261205-12) — 본 화면에서 넘어온 파일·폴더를 펼치고 갈래(명함·사진·문서)를 가른다.
+"""새 명함 추가·명함에 사진·문서 추가 (명함 SOT §5.33, D33·D37, 261205-12·261207-32) — 본 화면에서 넘어온 파일·폴더를 펼치고 갈래(명함·사진·문서)를 가른다.
 
 Qt 없음 · 배경 스레드에서 부른다(`widgets/bizcard_add_dialog.AddSortWorker`). 판정은 모두 이 PC 안(명함 SOT §2.1 의 1) —
 그림은 사진 모드 종류 자동 태그와 같은 판정(`photo_tags.text_stats_ok`·`classify_text`, 태그 SOT §5.7), 읽은 글은 버린다.
@@ -21,15 +21,17 @@ CLASSIFY_DPI = 110       # 글자층 없는 PDF 첫 쪽을 그림으로 그려 �
 TEXT_WORDS_MIN = 4       # 글자층 글이 이만큼은 있어야 글로 판정(적으면 그림으로 그려 판정)
 
 
-def expand(paths, stop=lambda: False) -> tuple:
-    """파일·폴더 → (받는 파일들(차례 그대로·겹침 없음), 받지 않는 파일 수). 폴더는 하위까지, `SKIP_DIRS` 이름의 하위는 뺀다."""
+def expand(paths, stop=lambda: False, any_ext: bool = False) -> tuple:
+    """파일·폴더 → (받는 파일들(차례 그대로·겹침 없음), 받지 않는 파일 수). 폴더는 하위까지, `SKIP_DIRS` 이름의 하위는 뺀다.
+    any_ext = '명함에 사진·문서 추가'(261207-32) — `EXTS` 밖 파일도 받는다(문서로 — `is_other`). 숨은 파일(`.` 머리)은 늘 뺀다."""
     out, seen, skipped = [], set(), 0
 
     def add(f):
         nonlocal skipped
-        if os.path.splitext(f)[1].lower() not in EXTS:
-            if not os.path.basename(f).startswith("."):
-                skipped += 1
+        if os.path.basename(f).startswith("."):
+            return
+        if not any_ext and is_other(f):
+            skipped += 1
             return
         k = os.path.normcase(os.path.abspath(f))
         if k not in seen:
@@ -49,6 +51,11 @@ def expand(paths, stop=lambda: False) -> tuple:
         elif os.path.isfile(p):
             add(p)
     return out, skipped
+
+
+def is_other(path) -> bool:
+    """그림·PDF 가 아닌 파일(워드·한글·엑셀 등) — '명함에 사진·문서 추가' 는 판정 없이 문서로(261207-32)."""
+    return os.path.splitext(str(path))[1].lower() not in EXTS
 
 
 def _ocr_im(im) -> str:

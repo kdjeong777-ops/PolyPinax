@@ -3079,10 +3079,12 @@ class PhotoMixin:
                 None if fav_ok else tr("한 장을 고르면 즐겨찾기에 추가합니다."))
             tags = extra.get("tags") or ((lambda p=photos[0]: self.bookmark_tree._edit_file_tags(p)) if one and not cached else None)
             act(tr("해시태그 편집"), tags, tags is not None)
-            # 261205-12(명함 SOT §5.33, 사용자 지시): 명함 모드면 도구 묶음 맨 끝 — 고른 사진 모두 PolyCardex 로(본문 제외)
+            # 261205-12·261207-32(명함 SOT §5.33, D37): 명함 모드면 도구 묶음 맨 끝 두 줄 — 고른 사진 모두 PolyCardex 로(본문 제외)
             if where in ("tree", "strip") and not cached and self._bizcard_mode_on():
-                act(tr("명함에 추가"), lambda ps=list(photos): self._bizcard_add_files(ps), True,
-                    tr("고른 파일·폴더를 명함 프로그램으로 — 명함은 새 명함으로 읽고, 사진·문서는 고른 사람의 인물 사진으로 넣습니다."))
+                act(tr("새 명함 추가"), lambda ps=list(photos): self._bizcard_add_files(ps, True), True,
+                    tr("고른 파일·폴더를 명함 프로그램의 새 명함 추가 창으로 — 명함을 새로 읽어 넣습니다."))
+                act(tr("명함에 사진·문서 추가"), lambda ps=list(photos): self._bizcard_add_files(ps), True,
+                    tr("고른 파일·폴더를 기존 사람에게 — 사진은 인물 사진으로, 문서는 구글 드라이브에 올려 링크를 웹 주소 칸에 넣습니다."))
                 if self._bizcard_mail_on():              # 261205-13(명함 SOT §5.34): 그 아래 — 구글 연결일 때
                     act(tr("이메일 보내기"), lambda ps=list(photos): self._bizcard_mail_files(ps), True,
                         tr("고른 파일을 붙여 메일로 — 명함 프로그램에서 받는 사람을 골라 Gmail 로 보냅니다."))

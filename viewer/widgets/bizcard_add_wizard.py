@@ -565,7 +565,7 @@ class CardAddWizard(QDialog):
         self._fill_input()
 
     def add_files(self, files) -> bool:
-        """밖(본 화면 '명함에 추가')에서 온 파일 — 1단계일 때만 목록에 더한다(§5.36 '여는 곳')."""
+        """밖(본 화면 '새 명함 추가', 261207-32)에서 온 파일 — 1단계일 때만 목록에 더한다(§5.36 '여는 곳')."""
         if self.page != P_INPUT or self.busy:
             QMessageBox.information(self, tr("새 명함 추가"), tr("지금 단계를 마친 뒤 다시 넣으세요 — 새 파일은 '입력' 단계에서만 더합니다."))
             return False

@@ -1,17 +1,18 @@
 # -*- coding: utf-8 -*-
-"""명함에 추가 — 본 화면 책갈피창·사진 목록 우클릭 → PolyCardex 에서 새 명함·인물 사진 (명함 SOT §5.33, D33, 261205-12).
-가짜 그림·가짜 PDF·임시 명함 폴더·임시 명함 DB 만(명함 SOT §2.1 — 실제 명함 값 없음).
+"""명함에 사진·문서 추가(종전 한 줄 '명함에 사진·문서 추가' 의 사진·문서 갈래) — 본 화면 책갈피창·사진 목록 우클릭 → PolyCardex 에서 인물 사진
+(명함 SOT §5.33, D33·D37, 261205-12·261207-32). 가짜 그림·가짜 PDF·임시 명함 폴더·임시 명함 DB 만(명함 SOT §2.1 — 실제 명함 값 없음).
+'새 명함 추가'·문서 드라이브·'최근'·사람 고르기 정렬은 test_bizcard_add2_261207.py.
 
-사용자 원문: "명함모드가 활성화되어 있을 때 pdf/그림모드에서 책갈피창에서 폴더나, 파일 들을 선택 후 옵션항목으로 '명함에 추가' 항목 추가 …"
-결정(D33): 자동 판정 + 확인 표 · 갈래별로 한 번에 · 기존 명함 고르기 창 · 전체/쪽 범위 입력.
+사용자 원문(261205-12, 종전 이름): "명함모드가 활성화되어 있을 때 pdf/그림모드에서 책갈피창에서 폴더나, 파일 들을 선택 후 옵션항목으로 '명함에 사진·문서 추가' 항목 추가 …"
+결정(D33): 자동 판정 + 확인 표 · 갈래별로 한 번에 · 기존 명함 고르기 창. (D37, 261207-32) 메뉴를 둘로 — 이 검사는 '명함에 사진·문서 추가'.
 
-A 메뉴 — 명함 폴더가 정해지면 PDF 책갈피창 파일·폴더 줄(실제 우클릭)·사진 메뉴 tree·strip 에 '명함에 추가'(도구 묶음 맨 끝),
+A 메뉴 — 명함 폴더가 정해지면 PDF 책갈피창 파일·폴더 줄(실제 우클릭)·사진 메뉴 tree·strip 에 '명함에 사진·문서 추가'(도구 묶음 맨 끝 둘째),
   본문·책갈피 줄·명함 폴더 없음엔 없음. 누르면 고른 파일·폴더 모두를 `--bizcard --add <목록 파일>` 로 넘김
 B 넘기기 — 목록 파일 읽고 지움 · `--add` 인자 · 단일 실행 통로로 `add <목록 파일>` 이 첫째에 닿음
 C 펼치기·판정 — 하위 폴더·받지 않는 파일 수·명함 폴더 하위(정리·다중 원본·pdf) 뺌 · 명함 크기 PDF = 명함 · 글 많은 PDF = 문서 ·
   글 없는 그림 = 사진 · OCR 판정(바꿔 끼움) 명함/서류 · 쪽 범위 읽기
-D PolyCardex — 확인 표(판정 갈래·바꾸기) → 명함 갈래는 새 명함 추가 단계 창 1단계(명함 폴더로 복사, 261207-30) · 문서 쪽 범위 → 사람 고르기(장 수) →
-  인물 사진 JPG(PDF 쪽 그려서) · 10장 이상이면 정말 묻기(아니요 = 안 넣음)
+D PolyCardex — 확인 표(갈래 사진·문서 — 명함 판정도 사진, 그림·PDF 밖 파일은 문서·바꾸기) → 사람 고르기(장 수) →
+  인물 사진 JPG(PDF 쪽 그려서) · 구글 연결이 없으면 문서는 알리고 넣지 않음 · 10장 이상이면 정말 묻기(아니요 = 사진 안 넣음)
 수정 전 코드: 메뉴 줄·`addfiles`·`send_add`·`add_from_viewer` 가 없어 모두 실패.
 """
 import os, sys, tempfile, time, json, subprocess, faulthandler
@@ -36,14 +37,21 @@ from viewer import settings_store
 settings_store._LOCAL_DIR_OVERRIDE = str(TMP / "local")      # 명함 DB — 설정 파일은 시험 모드 폴더(qttest, autotag_off 가 확인)
 (TMP / "local").mkdir()
 import modal_guard
-modal_guard.install(label=lambda: "명함에 추가", echo=False)
-ASKED = []
+modal_guard.install(label=lambda: "명함에 사진·문서 추가", echo=False)
+ADD = "명함에 사진·문서 추가"                              # 메뉴 이름(261207-32 D37 — 종전 한 줄 이름은 둘로 나뉨)
+ASKED, INFO = [], []
 ANSWER = {"q": QMessageBox.StandardButton.Yes}
 
 
 def _question(*a, **k):
     ASKED.append(a[2] if len(a) > 2 else "")
     return ANSWER["q"]
+
+
+def _info(*a, **k):
+    INFO.append(a[2] if len(a) > 2 else "")
+    return QMessageBox.StandardButton.Ok
+QMessageBox.information = staticmethod(_info)
 QMessageBox.question = staticmethod(_question)
 fails = []
 
@@ -251,11 +259,11 @@ it = fnodes.get("보고서.pdf")
 bt.tree.scrollToItem(it); app.processEvents()
 m = tree_menu(it)
 tx = texts(m)
-chk("명함에 추가" in tx, "A PDF 책갈피창 파일 줄에 '명함에 추가'", str(tx))
-if "명함에 추가" in tx:
-    ia = tx.index("명함에 추가")
+chk(ADD in tx, "A PDF 책갈피창 파일 줄에 '명함에 사진·문서 추가'", str(tx))
+if ADD in tx:
+    ia = tx.index(ADD)
     chk(ia > tx.index("즐겨찾기에 추가") if "즐겨찾기에 추가" in tx else True, "A 도구 묶음 — 즐겨찾기에 추가 뒤", str(tx))
-    find(m, "명함에 추가").trigger(); pump(timeout=0.3)
+    find(m, ADD).trigger(); pump(timeout=0.3)
     chk(SENT and SENT[-1] == [str(D_PDF)], "A 누르면 그 파일을 넘김", str(SENT))
 # 여러 파일 고르기 — Ctrl+클릭(실제 마우스)
 from PyQt6.QtCore import Qt
@@ -265,7 +273,7 @@ QTest.mouseClick(bt.tree.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModif
                  bt.tree.visualItemRect(i2).center())
 pump(timeout=0.3)
 m = tree_menu(i2)
-a = find(m, "명함에 추가")
+a = find(m, ADD)
 if a is not None:
     a.trigger(); pump(timeout=0.3)
 chk(a is not None and SENT and sorted(SENT[-1]) == sorted([str(D_PDF), str(C_PDF)]), "A 고른 두 파일 모두 넘김", str(SENT[-1:]))
@@ -285,7 +293,7 @@ while stack:
 if fold_it is not None:
     bt.tree.scrollToItem(fold_it); app.processEvents()
     m = tree_menu(fold_it)
-    a = find(m, "명함에 추가")
+    a = find(m, ADD)
     if a is not None:
         a.trigger(); pump(timeout=0.3)
     chk(a is not None and SENT and SENT[-1] == [str(SRC / "하위")], "A 폴더 줄 — 그 폴더를 넘김", str(SENT[-1:]))
@@ -295,17 +303,17 @@ else:
 for where, want in (("strip", True), ("tree", True), ("body", False)):
     mm = CtxMenu(mw)
     mw._photo_menu_fill(mm, [str(P_JPG)], where)
-    chk(("명함에 추가" in texts(mm)) == want, "A 사진 메뉴 %s — '명함에 추가' %s" % (where, "있음" if want else "없음"), str(texts(mm)))
-    if want and find(mm, "명함에 추가") is not None:
-        find(mm, "명함에 추가").trigger(); pump(timeout=0.3)
+    chk((ADD in texts(mm)) == want, "A 사진 메뉴 %s — '명함에 사진·문서 추가' %s" % (where, "있음" if want else "없음"), str(texts(mm)))
+    if want and find(mm, ADD) is not None:
+        find(mm, ADD).trigger(); pump(timeout=0.3)
         chk(SENT and SENT[-1] == [str(P_JPG)], "A 사진 메뉴 %s — 그 사진을 넘김" % where, str(SENT[-1:]))
 # 명함 폴더가 비면 없음
 mw._prefs["picture"]["bizcard_folder"] = ""
 m = tree_menu(fnodes.get("보고서.pdf")) if fold_it is None else tree_menu(fold_it)
-chk("명함에 추가" not in texts(m), "A 명함 폴더가 비면 책갈피창에 없음", str(texts(m)))
+chk(ADD not in texts(m), "A 명함 폴더가 비면 책갈피창에 없음", str(texts(m)))
 mm = CtxMenu(mw)
 mw._photo_menu_fill(mm, [str(P_JPG)], "strip")
-chk("명함에 추가" not in texts(mm), "A 명함 폴더가 비면 사진 메뉴에 없음")
+chk(ADD not in texts(mm), "A 명함 폴더가 비면 사진 메뉴에 없음")
 SA.send_add = mw_send
 mw._prefs["picture"]["bizcard_folder"] = str(FOLD)
 
@@ -343,14 +351,10 @@ SEEN = {}
 def sort_exec(self):
     SEEN["kinds"] = {os.path.basename(p): k for p, k, _n in self.items()}
     SEEN["head"] = self.lbl_head.text()
-    self.set_kind(str(card_img2), AF.DOC)               # 사람이 갈래를 바꿈(명함 → 문서)
-    return 1
-
-
-def pages_exec(self):
-    SEEN.setdefault("pages", []).append(self.windowTitle())
-    self.rb_range.setChecked(True)
-    self.ed_range.setText("1, 3")
+    SEEN["memo_opts"] = [self._combos[r].itemData(i) for r, (p, _k, _n) in enumerate(self._items) if p.endswith(".txt")
+                         for i in range(self._combos[r].count())]
+    self.set_kind(str(card_img2), AF.DOC)               # 사람이 갈래를 바꿈(사진 → 문서)
+    self.set_kind(str(D_PDF), AF.PHOTO)                 # 문서 → 사진(쪽마다 그림으로)
     return 1
 
 
@@ -361,7 +365,6 @@ def pick_exec(self):
             self.lst.setCurrentRow(r)
     return 1
 BA.AddSortDialog.exec = sort_exec
-BA.AddPagesDialog.exec = pages_exec
 FD._CardPickDialog.exec = pick_exec
 card_img2 = SRC / "명함사진2.jpg"
 photo_jpg(card_img2)
@@ -376,15 +379,17 @@ AF.classify = stub_classify
 ok = fd.add_from_viewer([str(C_PDF), str(D_PDF), str(P_JPG), str(card_img2), str(SRC / "메모.txt")])
 chk(ok, "D add_from_viewer 시작")
 chk(pump(lambda: "kinds" in SEEN, 30), "D 판정 뒤 확인 표")
-chk(SEEN.get("kinds") == {"명함스캔.pdf": AF.CARD, "보고서.pdf": AF.DOC, "얼굴.jpg": AF.PHOTO, "명함사진2.jpg": AF.CARD},
-    "D 확인 표 판정 갈래", str(SEEN.get("kinds")))
-chk("1" in SEEN.get("head", ""), "D 머리 글에 받지 않는 파일 수", SEEN.get("head", ""))
+# (261207-32 D37) 표 갈래는 사진·문서 둘 — 명함 판정도 사진, 그림·PDF 밖 파일(메모.txt)은 판정 없이 문서
+chk(SEEN.get("kinds") == {"명함스캔.pdf": AF.PHOTO, "보고서.pdf": AF.DOC, "얼굴.jpg": AF.PHOTO, "명함사진2.jpg": AF.PHOTO,
+                          "메모.txt": AF.DOC}, "D 확인 표 갈래(명함 판정 → 사진·txt → 문서)", str(SEEN.get("kinds")))
+chk(AF.PHOTO not in (SEEN.get("memo_opts") or [AF.PHOTO]), "D 그림·PDF 가 아닌 파일엔 '사진' 갈래가 없음", str(SEEN.get("memo_opts")))
+chk("사진 3" in SEEN.get("head", "") and "문서 2" in SEEN.get("head", ""), "D 머리 글 '사진 n · 문서 k'", SEEN.get("head", ""))
 chk(pump(lambda: bool(getattr(fd, "last_photos", None)), 30), "D 인물 사진이 들어감")
 pump(timeout=0.3)
-chk(len(SEEN.get("pages") or []) == 2, "D 문서마다 쪽 고르기 창(보고서·바꾼 그림)", str(SEEN.get("pages")))
-chk(SEEN.get("pick") and "4" in SEEN["pick"][0], "D 사람 고르기 창 — 사진 4장(사진 1 + 문서 2쪽 + 그림 문서 1)", str(SEEN.get("pick")))
+chk(SEEN.get("pick") and "5" in SEEN["pick"][0] and "2" in SEEN["pick"][0],
+    "D 사람 고르기 창 — 사진 5장(명함스캔 1 + 보고서 3쪽 + 얼굴 1)·문서 2개", str(SEEN.get("pick")))
 made = list(getattr(fd, "last_photos", []) or [])
-chk(len(made) == 4 and all(p.lower().endswith(".jpg") and os.path.exists(p) for p in made), "D 인물 사진 JPG 4장", str(made))
+chk(len(made) == 5 and all(p.lower().endswith(".jpg") and os.path.exists(p) for p in made), "D 인물 사진 JPG 5장", str(made))
 ok_dpi = False
 for p in made:
     with Image.open(p) as im:
@@ -392,18 +397,9 @@ for p in made:
             ok_dpi = True
 chk(ok_dpi, "D PDF 쪽은 그림으로 그려 넣음")
 chk(not ASKED, "D 10장 미만이면 묻지 않음", str(ASKED))
-# 261207-30: 명함 갈래는 새 명함 추가 단계 창 1단계 목록으로(명함 SOT §5.33·§5.36 — 종전 명함 OCR 관리로 바로)
-wz = getattr(fd, "add_wizard", None)
-chk(wz is not None and pump(lambda: not wz.busy and len(wz.files) == 1, 20) and not host.imports, "D 명함 갈래 → 새 명함 추가 단계 창(입력 단계)")
-if wz is not None:
-    only = list(wz.files)
-    chk([os.path.basename(x) for x in only] == ["명함스캔.pdf"] and wz.page == 0, "D 들인 사진만(명함 폴더에 복사한 명함스캔.pdf)", str(only))
-    chk(all(os.path.exists(x) and os.path.dirname(os.path.abspath(x)) == os.path.abspath(str(FOLD)) for x in only)
-        and os.path.exists(str(C_PDF)), "D 명함 폴더 맨 위에 복사·원본 그대로")
-    ANSWER["q"] = QMessageBox.StandardButton.No           # 닫을 때 '뺄까요' — 아니요(복사본 그대로)
-    wz.close()
-    ASKED.clear()
-    ANSWER["q"] = QMessageBox.StandardButton.Yes
+chk(any("문서 2개" in x and "드라이브" in x for x in INFO), "D 구글 연결이 없으면 문서는 넣지 않고 알림(사진은 넣음)", str(INFO))
+chk(getattr(fd, "add_wizard", None) is None, "D 사진·문서 추가는 새 명함 추가 창을 열지 않음")
+INFO.clear()
 
 print("=== D 10장 이상 ===")
 SEEN.clear()

@@ -1847,8 +1847,7 @@ msgstr "Recent"
 msgid "등록한 폴더·파일·검색어"
 msgstr "Saved folders, files and searches"
 
-#: viewer/app.py viewer/widgets/bizcard_add_dialog.py
-#: viewer/widgets/hyperlink_dialog.py
+#: viewer/app.py viewer/widgets/hyperlink_dialog.py
 msgid "등록"
 msgstr "Saved"
 
@@ -2151,9 +2150,9 @@ msgstr "Make Bookmarks"
 msgid "책갈피 {n}개 추가 — 책갈피창 편집(✏)에서 저장(💾)해야 PDF 에 들어갑니다."
 msgstr "{n} bookmarks added — save (💾) in the bookmarks panel edit mode (✏) to put them in the PDF."
 
-#: viewer/app.py viewer/widgets/bizcard_add_dialog.py
-#: viewer/widgets/convert_dialog.py viewer/widgets/ocr_options_dialog.py
-#: viewer/widgets/sign_dialogs.py viewer/widgets/text_panel.py
+#: viewer/app.py viewer/widgets/convert_dialog.py
+#: viewer/widgets/ocr_options_dialog.py viewer/widgets/sign_dialogs.py
+#: viewer/widgets/text_panel.py
 msgid "쪽 범위"
 msgstr "Page Range"
 
@@ -3780,8 +3779,8 @@ msgstr "Moving {n} file(s) to the Recycle Bin"
 msgid "휴지통으로 보내지 못했습니다"
 msgstr "Could not move to the Recycle Bin"
 
-#: viewer/bizcard/vcard.py viewer/widgets/bizcard_add_dialog.py
-#: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
+#: viewer/bizcard/vcard.py viewer/widgets/bizcard_dupe_dialog.py
+#: viewer/widgets/bizcard_find_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
 #: viewer/widgets/bizcard_roster_dialog.py
@@ -5453,7 +5452,8 @@ msgstr "Move split panes together: off"
 msgid "사진 {n}장의 위치를 지도에 표시합니다."
 msgstr "Show the locations of {n} photos on a map."
 
-#: viewer/photo_controller.py viewer/widgets/settings_dialog.py
+#: viewer/photo_controller.py viewer/widgets/bizcard_add_dialog.py
+#: viewer/widgets/settings_dialog.py
 msgid "사진"
 msgstr "Photo"
 
@@ -5827,14 +5827,24 @@ msgstr "Add to Favorites"
 msgid "한 장을 고르면 즐겨찾기에 추가합니다."
 msgstr "Select one photo to add it to Favorites."
 
-#: viewer/photo_controller.py viewer/widgets/bizcard_add_dialog.py
-#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bookmark_tree.py
-msgid "명함에 추가"
-msgstr "Add to Business Cards"
+#: viewer/photo_controller.py viewer/widgets/bizcard_add_wizard.py
+#: viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/bizcard_import_dialog.py viewer/widgets/bookmark_tree.py
+msgid "새 명함 추가"
+msgstr "Add New Cards"
 
 #: viewer/photo_controller.py viewer/widgets/bookmark_tree.py
-msgid "고른 파일·폴더를 명함 프로그램으로 — 명함은 새 명함으로 읽고, 사진·문서는 고른 사람의 인물 사진으로 넣습니다."
-msgstr "Send the selected files and folders to the business card program — cards are read as new cards, photos and documents are added as portrait photos of the person you choose."
+msgid "고른 파일·폴더를 명함 프로그램의 새 명함 추가 창으로 — 명함을 새로 읽어 넣습니다."
+msgstr "Send the selected files/folders to the card program's Add New Cards window — the cards are read and added as new."
+
+#: viewer/photo_controller.py viewer/widgets/bizcard_add_dialog.py
+#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bookmark_tree.py
+msgid "명함에 사진·문서 추가"
+msgstr "Add Photos/Documents to a Card"
+
+#: viewer/photo_controller.py viewer/widgets/bookmark_tree.py
+msgid "고른 파일·폴더를 기존 사람에게 — 사진은 인물 사진으로, 문서는 구글 드라이브에 올려 링크를 웹 주소 칸에 넣습니다."
+msgstr "Add the selected files/folders to an existing person — photos become portrait photos, documents are uploaded to Google Drive and their link goes in the web address field."
 
 #: viewer/photo_controller.py
 #, python-brace-format
@@ -8810,14 +8820,9 @@ msgstr "(not chosen)"
 msgid "현재 파일: {name}"
 msgstr "Current file: {name}"
 
-#: viewer/widgets/bizcard_add_dialog.py viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/bizcard_new_dialog.py
-msgid "인물 사진"
-msgstr "Portrait Photo"
-
 #: viewer/widgets/bizcard_add_dialog.py
-msgid "문서 → 그림"
-msgstr "Document → Image"
+msgid "문서 → 드라이브"
+msgstr "Document → Drive"
 
 #: viewer/widgets/bizcard_add_dialog.py viewer/widgets/bizcard_add_wizard.py
 #: viewer/widgets/bizcard_new_dialog.py viewer/widgets/sign_dialogs.py
@@ -8829,14 +8834,6 @@ msgstr "Remove"
 msgid "진행"
 msgstr "In progress"
 
-#: viewer/widgets/bizcard_add_dialog.py
-msgid "명함에 추가 — 문서"
-msgstr "Add to Business Cards — Document"
-
-#: viewer/widgets/bizcard_add_dialog.py viewer/widgets/sign_dialogs.py
-msgid "예: 1-3, 5"
-msgstr "e.g. 1-3, 5"
-
 #: viewer/widgets/bizcard_add_dialog.py viewer/widgets/sign_dialogs.py
 msgid "쪽"
 msgstr "Pages"
@@ -8847,22 +8844,12 @@ msgstr "Type"
 
 #: viewer/widgets/bizcard_add_dialog.py
 #, python-brace-format
-msgid "명함 {c} · 사진 {p} · 문서 {d}"
+msgid "사진 {p} · 문서 {d}"
 msgstr "Cards {c} · Photos {p} · Documents {d}"
 
 #: viewer/widgets/bizcard_add_dialog.py
-msgid "갈래가 틀리면 바꾼 뒤 [진행] — 명함은 명함 OCR 관리에서 확인하고, 사진·문서는 넣을 사람을 고릅니다."
-msgstr "Fix any wrong type, then [Continue] — cards are checked in Card OCR Manager, and for photos and documents you choose the person."
-
-#: viewer/widgets/bizcard_add_dialog.py
-#, python-brace-format
-msgid "'{name}' 은(는) 글자가 있는 문서입니다 — 그림으로 바꿔 인물 사진으로 등록할까요?"
-msgstr "'{name}' is a document with text — convert it to images and add them as portrait photos?"
-
-#: viewer/widgets/bizcard_add_dialog.py
-#, python-brace-format
-msgid "전체 ({n}쪽)"
-msgstr "All ({n} pages)"
+msgid "갈래가 틀리면 바꾼 뒤 [진행] — 넣을 사람을 고릅니다. 사진은 인물 사진으로, 문서는 구글 드라이브에 그대로 올려 링크를 그 사람의 웹 주소 칸에 넣습니다."
+msgstr "If a type is wrong, change it, then [Proceed] — choose the person to add them to. Photos become portrait photos; documents are uploaded to Google Drive as they are and their link goes in that person's web address field."
 
 #: viewer/widgets/bizcard_add_dialog.py
 #, python-brace-format
@@ -8928,11 +8915,6 @@ msgstr "Fix Corners"
 #: viewer/widgets/bizcard_add_wizard.py
 msgid "네 모서리를 끌어 명함 테두리에 맞춥니다."
 msgstr "Drag the four corners to fit the card border."
-
-#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/bizcard_import_dialog.py
-msgid "새 명함 추가"
-msgstr "Add New Cards"
 
 #: viewer/widgets/bizcard_add_wizard.py
 msgid "중복 명단을 병합한 뒤라 앞 단계로 갈 수 없습니다 — 고치기는 명함찾기에서 합니다."
@@ -9488,6 +9470,14 @@ msgid "팩스"
 msgstr "Fax"
 
 #: viewer/widgets/bizcard_find_dialog.py
+msgid "등록일"
+msgstr "Date Added"
+
+#: viewer/widgets/bizcard_find_dialog.py
+msgid "수정일"
+msgstr "Modified"
+
+#: viewer/widgets/bizcard_find_dialog.py
 msgid "기본 메일 앱으로 보내기"
 msgstr "Send with Default Mail App"
 
@@ -9496,8 +9486,23 @@ msgid "네이버 메일 보내기"
 msgstr "Send with Naver Mail"
 
 #: viewer/widgets/bizcard_find_dialog.py
-msgid "이름·회사·전화로 찾기"
-msgstr "Find by name, company or phone"
+#, python-brace-format
+msgid "드라이브 권한이 없어 문서 {n}개를 넣지 못했습니다 — 명함 환경설정 '구글 주소록' 에서 드라이브를 켜고 [구글 계정 연결] 을 다시 누르세요."
+msgstr "Could not add {n} document(s) because there is no Drive permission — turn on Drive in the card preferences under 'Google Contacts' and press [Connect Google Account] again."
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "구글 콘솔에서 Google Drive API 가 켜져 있지 않아 문서 {n}개를 넣지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 다시 하세요."
+msgstr "Could not add {n} document(s) because the Google Drive API is not enabled in the Google console — enable 'Google Drive API' in the Google Cloud console (console.cloud.google.com/apis/library/drive.googleapis.com) and try again."
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "구글에 연결하지 못해 문서 {n}개를 넣지 못했습니다 — 인터넷 연결을 확인하세요."
+msgstr "Could not add {n} document(s) because Google could not be reached — check your internet connection."
+
+#: viewer/widgets/bizcard_find_dialog.py
+msgid "이름·회사·전화·메모로 찾기"
+msgstr "Search by name, company, phone or memo"
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "작업 제목 — 즐겨찾기 탭 이름이 됩니다"
@@ -9790,10 +9795,6 @@ msgid "명단"
 msgstr "List"
 
 #: viewer/widgets/bizcard_find_dialog.py
-msgid "수정일"
-msgstr "Modified"
-
-#: viewer/widgets/bizcard_find_dialog.py
 msgid "기한"
 msgstr "Due"
 
@@ -9816,6 +9817,10 @@ msgid "새 할 일로"
 msgstr "To New To-do"
 
 #: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_new_dialog.py
+msgid "인물 사진"
+msgstr "Portrait Photo"
+
+#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_new_dialog.py
 msgid "명함 그림"
 msgstr "Card images"
 
@@ -9836,8 +9841,14 @@ msgid "파일 살피는 중 %v / %m"
 msgstr "Checking files %v / %m"
 
 #: viewer/widgets/bizcard_find_dialog.py
-msgid "명함에 추가 — 사진을 넣을 사람"
-msgstr "Add to Business Cards — Person for the Photos"
+msgid "명함에 사진·문서 추가 — 넣을 사람"
+msgstr "Add Photos/Documents to a Card — Person"
+
+#: viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/line_text_settings_dialog.py viewer/widgets/search_panel.py
+#: viewer/widgets/study_panel.py
+msgid "정렬"
+msgstr "Alignment"
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "작업 제목"
@@ -10062,6 +10073,11 @@ msgid "Gmail 보내기 권한이 없습니다 — 명함 환경설정 '구글 �
 msgstr "No permission to send with Gmail — in Business Card Preferences 'Google Contacts', turn on 'Send files with Gmail' and press [Connect Google account] again."
 
 #: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "사진 {n}장 · 문서 {d}개를 넣습니다."
+msgstr "Adding {n} photo(s) · {d} document(s)."
+
+#: viewer/widgets/bizcard_find_dialog.py
 msgid "명함 폴더가 정해지지 않아 명함을 넣을 수 없습니다(환경설정에서 정함)."
 msgstr "No business card folder is set, so cards cannot be added (set it in Preferences)."
 
@@ -10221,8 +10237,17 @@ msgid "할 일 고치기"
 msgstr "Edit To-do"
 
 #: viewer/widgets/bizcard_find_dialog.py
-msgid "명함·사진으로 넣을 파일이 없습니다."
-msgstr "There are no files to add as cards or photos."
+msgid "넣을 파일이 없습니다."
+msgstr "There are no files to add."
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "문서 {n}개를 구글 드라이브에 올리는 중…"
+msgstr "Uploading {n} document(s) to Google Drive…"
+
+#: viewer/widgets/bizcard_find_dialog.py
+msgid "수정"
+msgstr "edited"
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "그림 없는 주소록 명함 — 명함 DB 태그 칸에만"
@@ -10267,10 +10292,6 @@ msgid "'{tab}' {n}명"
 msgstr "'{tab}' {n} people"
 
 #: viewer/widgets/bizcard_find_dialog.py
-msgid "수정"
-msgstr "edited"
-
-#: viewer/widgets/bizcard_find_dialog.py
 msgid "파일 이름을 바꾸지 못했습니다 — 다른 프로그램이 열고 있는지 확인하세요."
 msgstr "Could not rename the file — check whether another program has it open."
 
@@ -10297,9 +10318,18 @@ msgid "그림 {n}개를 넣지 못했습니다."
 msgstr "Could not add {n} images."
 
 #: viewer/widgets/bizcard_find_dialog.py
+msgid "명함으로 읽을 그림·PDF 가 없습니다."
+msgstr "There are no images or PDFs to read as cards."
+
+#: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
-msgid "사진 {n}장을 넣습니다."
-msgstr "Adding {n} photo(s)."
+msgid "'{name}' 에는 인물 사진 자리가 없어(명함 폴더가 정해지지 않음) 사진 {n}장은 넣지 않았습니다."
+msgstr "'{name}' has no place for portrait photos (no card folder is set), so {n} photo(s) were not added."
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "문서 {n}개는 넣지 않았습니다 — 구글 드라이브 연결이 필요합니다(명함 환경설정 '구글 주소록' 에서 드라이브를 켜고 [구글 계정 연결])."
+msgstr "{n} document(s) were not added — a Google Drive connection is needed (turn on Drive in the card preferences under 'Google Contacts' and [Connect Google Account])."
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
@@ -10401,13 +10431,18 @@ msgstr "Move {n} person photos to the Recycle Bin?"
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
-msgid "명함·사진으로 넣을 파일이 없습니다(받지 않는 파일 {n}개)."
-msgstr "There are no files to add as cards or photos ({n} unsupported file(s))."
+msgid "넣을 파일이 없습니다(받지 않는 파일 {n}개)."
+msgstr "There are no files to add ({n} unsupported file(s))."
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
 msgid "'{name}' 에 사진 {n}장을 넣습니다 — 정말 이 사람으로 등록할까요?"
 msgstr "Adding {n} photo(s) to '{name}' — really add them to this person?"
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "문서 {n}개를 드라이브에 올려 웹 주소 칸에 넣었습니다"
+msgstr "Uploaded {n} document(s) to Drive and added the link to the web address field"
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "저장하지 못했습니다 — 폴더에 쓸 수 있는지 확인하세요."
@@ -10441,6 +10476,16 @@ msgstr "Applied {n} text items."
 #, python-brace-format
 msgid "바꾸기 전 자료는 '{p}' 에 있습니다 — 그 zip 을 '바꾸기' 로 불러오면 되돌아갑니다."
 msgstr "The data from before is in '{p}' — import that zip with 'Replace' to go back."
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "명함으로 읽을 그림·PDF 가 없습니다(받지 않는 파일 {n}개)."
+msgstr "There are no images or PDFs to read as cards ({n} unsupported file(s))."
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "문서 {n}개를 넣지 못했습니다({detail})."
+msgstr "Could not add {n} document(s) ({detail})."
 
 #: viewer/widgets/bizcard_find_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
@@ -14456,11 +14501,6 @@ msgstr "Text Box Border"
 msgid "텍스트 박스 배경"
 msgstr "Text Box Background"
 
-#: viewer/widgets/line_text_settings_dialog.py viewer/widgets/search_panel.py
-#: viewer/widgets/study_panel.py
-msgid "정렬"
-msgstr "Alignment"
-
 #: viewer/widgets/line_text_settings_dialog.py
 msgid "지시선 끝모양"
 msgstr "Callout end style"
@@ -17644,6 +17684,10 @@ msgstr "Approval signature"
 #: viewer/widgets/sign_dialogs.py
 msgid "서명 종류"
 msgstr "Signature type"
+
+#: viewer/widgets/sign_dialogs.py
+msgid "예: 1-3, 5"
+msgstr "e.g. 1-3, 5"
 
 #: viewer/widgets/sign_dialogs.py
 msgid "타임스탬프 기관(TSA) 시각 넣기"
@@ -22379,4 +22423,28 @@ msgstr "Getting Started"
 
 #~ msgid "새 명함 입력"
 #~ msgstr "New Card Entry"
+
+#~ msgid "명함에 추가 — 문서"
+#~ msgstr "Add to Business Cards — Document"
+
+#~ msgid "갈래가 틀리면 바꾼 뒤 [진행] — 명함은 명함 OCR 관리에서 확인하고, 사진·문서는 넣을 사람을 고릅니다."
+#~ msgstr "Fix any wrong type, then [Continue] — cards are checked in Card OCR Manager, and for photos and documents you choose the person."
+
+#~ msgid "'{name}' 은(는) 글자가 있는 문서입니다 — 그림으로 바꿔 인물 사진으로 등록할까요?"
+#~ msgstr "'{name}' is a document with text — convert it to images and add them as portrait photos?"
+
+#~ msgid "전체 ({n}쪽)"
+#~ msgstr "All ({n} pages)"
+
+#~ msgid "명함에 추가"
+#~ msgstr "Add to Business Cards"
+
+#~ msgid "명함에 추가 — 사진을 넣을 사람"
+#~ msgstr "Add to Business Cards — Person for the Photos"
+
+#~ msgid "명함·사진으로 넣을 파일이 없습니다."
+#~ msgstr "There are no files to add as cards or photos."
+
+#~ msgid "사진 {n}장을 넣습니다."
+#~ msgstr "Adding {n} photo(s)."
 

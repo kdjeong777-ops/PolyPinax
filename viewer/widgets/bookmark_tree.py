@@ -711,7 +711,7 @@ class BookmarkTree(QWidget):
         self._probe_done = 0
         self.probe_provider = None   # 앱이 주입: (path,size,mtime) -> (enc,has_toc,auth)|None
         self.bizcard_import = None    # 261117-8(명함 SOT §5.10, D11): 앱이 주입 — (폴더) 명함 OCR 관리 창
-        self.bizcard_add = None       # 261205-12(명함 SOT §5.33): 앱이 주입 — (경로들) '명함에 추가'
+        self.bizcard_add = None       # 261205-12·261207-32(명함 SOT §5.33): 앱이 주입 — (경로들, card) '명함에 사진·문서 추가'·card=True '새 명함 추가'
         self.bizcard_add_on = lambda: False   # 명함 모드(명함 폴더가 정해짐)일 때만 그 줄
         self.bizcard_mail = None      # 261205-13(명함 SOT §5.34): 앱이 주입 — (경로들) '이메일 보내기'
         self.bizcard_mail_on = lambda: False  # 명함 모드이고 구글 계정이 연결됐을 때만
@@ -4141,12 +4141,14 @@ class BookmarkTree(QWidget):
             menu.group("tool")
             self._act(menu, tr("즐겨찾기에 추가"), lambda d=str(_folder_row): self.addFolderFavoriteRequested.emit(d),
                       tip=tr("이 폴더를 즐겨찾기(등록 폴더)에 추가합니다."))
-        # 261205-12(명함 SOT §5.33, 사용자 지시): 명함 모드면 도구 묶음 맨 끝 '명함에 추가' — 고른 파일·폴더 모두(책갈피 줄 제외)
+        # 261205-12·261207-32(명함 SOT §5.33, D37): 명함 모드면 도구 묶음 맨 끝 '새 명함 추가'·'명함에 사진·문서 추가' — 고른 파일·폴더 모두(책갈피 줄 제외)
         _bz_paths = [] if is_bookmark else self._bizcard_add_paths(item)
         if _bz_paths and self.bizcard_add is not None and self.bizcard_add_on():
             menu.group("tool")
-            self._act(menu, tr("명함에 추가"), lambda ps=list(_bz_paths): self.bizcard_add(ps),
-                      tip=tr("고른 파일·폴더를 명함 프로그램으로 — 명함은 새 명함으로 읽고, 사진·문서는 고른 사람의 인물 사진으로 넣습니다."))
+            self._act(menu, tr("새 명함 추가"), lambda ps=list(_bz_paths): self.bizcard_add(ps, True),
+                      tip=tr("고른 파일·폴더를 명함 프로그램의 새 명함 추가 창으로 — 명함을 새로 읽어 넣습니다."))
+            self._act(menu, tr("명함에 사진·문서 추가"), lambda ps=list(_bz_paths): self.bizcard_add(ps),
+                      tip=tr("고른 파일·폴더를 기존 사람에게 — 사진은 인물 사진으로, 문서는 구글 드라이브에 올려 링크를 웹 주소 칸에 넣습니다."))
         # 261205-13(명함 SOT §5.34, 사용자 지시): 그 아래 '이메일 보내기' — 고른 파일 줄만(폴더·책갈피 줄 제외), 구글 연결일 때
         _ml_paths = [] if is_bookmark else [p for p in _bz_paths if os.path.isfile(p)]
         if _ml_paths and self.bizcard_mail is not None and self.bizcard_mail_on():
@@ -4158,7 +4160,7 @@ class BookmarkTree(QWidget):
         menu.exec(gpos)
 
     def _bizcard_add_paths(self, item) -> list:
-        """'명함에 추가'(명함 SOT §5.33) 로 넘길 경로 — 고른 파일 줄·폴더 줄 모두(책갈피 줄은 뺌), 누른 줄이 고른 것 밖이면 그 줄만."""
+        """'새 명함 추가'·'명함에 사진·문서 추가'(명함 SOT §5.33) 로 넘길 경로 — 고른 파일 줄·폴더 줄 모두(책갈피 줄은 뺌), 누른 줄이 고른 것 밖이면 그 줄만."""
         def path_of(it):
             if self._is_folder_node(it):
                 return str(it.toolTip(0) or "")

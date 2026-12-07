@@ -140,8 +140,11 @@ try:
         and ("work", "02-0000-0002") in [tuple(x) for x in c["phones"]], "C 명함 DB 가 고쳐짐(이름·번호, 다른 번호는 그대로)",
         repr(c and (c["name"], c["phones"])))
     # 261120-56(사용자 결정 261121): 고친 뒤 다시 묶는다 — 이어 주던 휴대폰을 바꾼 명함은 빠지고, '적용 후' 고침은 새로
-    chk(dd.before.topLevelItemCount() == 0 and not dd.edits, "C 고친 뒤 다시 묶음 — 이어 주던 번호를 바꾼 명함은 빠짐(261120-56)",
-        repr((dd.before.topLevelItemCount(), dd.edits)))
+    # 261207-33(D38): 빠진 명함은 없애지 않고 '풀림' 줄(흐림)에 남는다 — 묶음은 없고 머리 줄 하나가 그 '풀림'
+    tops = [dd.before.topLevelItem(i).data(0, DD.ROLE) for i in range(dd.before.topLevelItemCount())]
+    chk(not dd.groups and not dd.edits and tops == [(DD.GONE, None)] and cid in dd.gone,
+        "C 고친 뒤 다시 묶음 — 이어 주던 번호를 바꾼 명함은 묶음에서 빠져 '풀림' 에(261120-56·261207-33)",
+        repr((tops, len(dd.groups), dd.edits, list(dd.gone))))
     st = S.BizcardStore(db)                               # D 를 위해 묶음을 되살림(이어 주던 휴대폰을 다시 넣음)
     rep_cells = [tuple(x) for x in P.card_by_id(st, rep_id)["phones"] if x[0] == "cell"][:1]
     P.update_card(st, cid, {"phones": [tuple(x) for x in P.card_by_id(st, cid)["phones"]] + rep_cells})

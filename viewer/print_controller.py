@@ -190,7 +190,7 @@ class PrintMixin:
 
     EXPORT_RUN = 50               # 261201-17: 낱쪽 뽑기 — 이어진 쪽을 한 번에 넣는 최대 쪽 수(취소를 받는 간격)
     COPY_CHUNK = 8 << 20          # 261201-17: 임시 PDF 놓기 — 한 번에 옮기는 바이트(취소를 받는 간격)
-    BAKED_KEEP = 8                # 261207-3(인쇄·다단 SOT §11.10.7, 점검 261205-99 F5): 구운 사본 캐시 원본 수 상한
+    BAKED_KEEP = 8                # 261207-3(인쇄·다단 SOT §11.10.7, 점검 261205-99 F5): 구운 사본 캐시 항목 수 상한(항목 = 원본·링크 굽기 짝, 점검 261207-24)
 
     def _write_pdf_bg(self, write, dst, title=None) -> bool:
         """261201-17(인쇄·다단 SOT §11.10.9, 응답성 SOT §4.4): 'PDF로 저장' 세 길의 한 길 — `write(part, progress)` 를
@@ -602,7 +602,7 @@ class PrintMixin:
                 import shutil
                 shutil.rmtree(str(Path(old).parent), ignore_errors=True)
         cache[key] = out
-        # 261207-3(점검 261205-99 F5): 원본마다 한 항목·사본 하나가 끌 때까지 남았다 — BAKED_KEEP 원본까지, 넘으면 가장 오래
+        # 261207-3(점검 261205-99 F5): 원본마다 한 항목·사본 하나가 끌 때까지 남았다 — BAKED_KEEP 항목(원본·링크 굽기 짝)까지, 넘으면 가장 오래
         #   쓰지 않은 것을 버리고 그 사본 폴더도 지운다(열려 있어 못 지우면 _print_tmpdirs 가 끌 때 치운다).
         while len(cache) > self.BAKED_KEEP:
             old = cache.pop(next(iter(cache)))

@@ -175,10 +175,12 @@ try:
     hd.close()
     dd = fd2.open_dupes(exec_=False)
     pump(lambda: hasattr(dd, "btn_apply"))
+    dd.btn_undo.setVisible(True)        # 되돌릴 병합이 없으면 숨는다(261207-20) — 숨은 단추는 자리가 없어 비교가 헛통과하므로 보이게 하고 잼
+    dd.layout().activate()
     xs = {n_: w.mapTo(dd, QPoint(0, 0)).x() for n_, w in (("undo", dd.btn_undo), ("lbl", dd.lbl), ("apply", dd.btn_apply))}
     close_btn = next(b for b in dd.findChildren(type(dd.btn_apply)) if b.text() == "닫기")
     xs["close"] = close_btn.mapTo(dd, QPoint(0, 0)).x()
-    chk(xs["undo"] < xs["lbl"] < xs["apply"] < xs["close"], "⑨ 중복 검토 — 되돌리기 왼쪽, [적용][닫기] 오른쪽 끝", str(xs))
+    chk(xs["undo"] < xs["lbl"] < xs["apply"] < xs["close"], "⑨ 중복 검토 — [병합 되돌리기] 왼쪽, [중복 명단 병합][닫기] 오른쪽 끝", str(xs))
     dd.close()
     fd2.close()
 except Exception:

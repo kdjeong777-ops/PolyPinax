@@ -96,7 +96,8 @@ try:
     pump(lambda: hasattr(dd, "btn_apply"))
     from viewer.widgets.bizcard_gsync_dialog import GSyncDialog
     gd = GSyncDialog(fd, db=db, start=False)
-    chk(dd.btn_apply.text() == "적용" and gd.btn_apply.text() == "적용", "B 중복 검토·구글 싱크 단추 '적용'",
+    chk(dd.btn_apply.text() == "중복 명단 병합" and gd.btn_apply.text() == "적용",
+        "B 중복 검토 [중복 명단 병합](§2.7 예외, 261207-20)·구글 싱크 [적용]",
         str((dd.btn_apply.text(), gd.btn_apply.text())))
     flags = [(b.text(), b.isDefault(), b.autoDefault()) for b in (dd.btn_apply, gd.btn_apply, dlg.btn_restore)]
     chk(not any(x[1] or x[2] for x in flags), "B 기본 단추 아님", str(flags))

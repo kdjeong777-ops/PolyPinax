@@ -390,7 +390,7 @@ class BizcardDupeDialog(QDialog):
         self.btn_undo.clicked.connect(lambda _c=False: self.undo())
         b_close = QPushButton(tr("닫기"))
         b_close.clicked.connect(lambda _c=False: self.accept())
-        bot.insertWidget(0, self.btn_undo)                    # 되돌리기는 왼쪽에 떼고 [적용][닫기]는 오른쪽 끝(디자인 SOT §2.7, 261120-78)
+        bot.insertWidget(0, self.btn_undo)                    # 되돌리기는 왼쪽에 떼고 [중복 명단 병합][닫기]는 오른쪽 끝(디자인 SOT §2.7, 261120-78)
         for b in (self.btn_apply, b_close):
             bot.addWidget(b)
         v.addLayout(bot)

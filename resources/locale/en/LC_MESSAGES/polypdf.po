@@ -13871,10 +13871,6 @@ msgstr "Image list (top → bottom = page order; drag to reorder)"
 msgid "미리보기를 불러올 수 없습니다."
 msgstr "Cannot load preview."
 
-#: viewer/widgets/image_tune_dialog.py
-msgid "그림으로 저장"
-msgstr "Save as Image"
-
 #: viewer/widgets/image_tune_dialog.py viewer/widgets/main_view.py
 msgid "꾸미기"
 msgstr "Touch-ups"
@@ -13956,6 +13952,14 @@ msgid "새 파일로 저장"
 msgstr "Save to New File"
 
 #: viewer/widgets/image_tune_dialog.py
+msgid "다듬은 그림으로 캡처창의 컷을 바꿉니다 — 창은 열려 있습니다"
+msgstr "Replaces the capture window's cut with the adjusted image — this window stays open"
+
+#: viewer/widgets/image_tune_dialog.py
+msgid "적용 되돌리기"
+msgstr "Undo apply"
+
+#: viewer/widgets/image_tune_dialog.py
 msgid "미리보기에서 지울 바탕을 누르세요."
 msgstr "Click the background to remove in the preview."
 
@@ -13970,6 +13974,14 @@ msgstr "Drag a rectangle in the preview over the area to hide."
 #: viewer/widgets/image_tune_dialog.py
 msgid "복사하는 중…"
 msgstr "Copying…"
+
+#: viewer/widgets/image_tune_dialog.py
+msgid "적용하는 중…"
+msgstr "Applying…"
+
+#: viewer/widgets/image_tune_dialog.py
+msgid "캡처창 컷을 다듬기 전으로 되돌렸습니다."
+msgstr "Restored the capture cuts to how they were before editing."
 
 #: viewer/widgets/image_tune_dialog.py
 msgid "밝은 바탕(문턱)"
@@ -14038,10 +14050,6 @@ msgid "사진의 OCR 글로 문서를 만듭니다 — 형식은 다음 창에�
 msgstr "Creates a document from the photo's OCR text — choose the format in the next window"
 
 #: viewer/widgets/image_tune_dialog.py
-msgid "바탕을 지우면 투명이 남아 PNG 로 저장합니다(JPEG 은 투명을 담지 못합니다)."
-msgstr "Removing the background leaves transparency, so the image is saved as PNG (JPEG cannot hold transparency)."
-
-#: viewer/widgets/image_tune_dialog.py
 msgid "남은 그림이 없습니다 — 바탕 지우기 문턱(허용 범위)을 낮추세요."
 msgstr "Nothing is left — lower the background removal threshold (tolerance)."
 
@@ -14068,6 +14076,11 @@ msgstr "Copied to the clipboard (with transparent PNG)."
 #: viewer/widgets/image_tune_dialog.py
 msgid "클립보드에 복사하지 못했습니다."
 msgstr "Could not copy to the clipboard."
+
+#: viewer/widgets/image_tune_dialog.py
+#, python-brace-format
+msgid "캡처창 컷 {n}개를 바꿨습니다."
+msgstr "Replaced {n} cut(s) in the capture panel."
 
 #: viewer/widgets/image_tune_dialog.py
 #, python-brace-format
@@ -22073,4 +22086,10 @@ msgstr "Getting Started"
 
 #~ msgid "마지막 합치기 되돌리기"
 #~ msgstr "Undo Last Merge"
+
+#~ msgid "그림으로 저장"
+#~ msgstr "Save as Image"
+
+#~ msgid "바탕을 지우면 투명이 남아 PNG 로 저장합니다(JPEG 은 투명을 담지 못합니다)."
+#~ msgstr "Removing the background leaves transparency, so the image is saved as PNG (JPEG cannot hold transparency)."
 

@@ -93,7 +93,7 @@ def tune_exec(self):
     fmt = tune["plan"]
     if fmt:
         wait_idle(self)
-        self.cmb_fmt.setCurrentIndex(self.cmb_fmt.findData(fmt))
+        self._ask_format = lambda f=fmt: f       # 261207-23: 형식은 [새 파일로 저장] 아래 메뉴(메뉴 자체는 test_shot_tune_apply_261207)
         self.btn_save.click()
         wait_idle(self, 20)
     return 0

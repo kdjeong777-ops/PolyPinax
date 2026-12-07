@@ -440,6 +440,46 @@ class MiniStrip(QWidget):
             last = self.list.item(self.list.count() - 1)
             self.list.scrollToItem(last)
 
+    _META_ROLES = ("DATA_SRC_PDF", "DATA_SRC_PAGE", "DATA_QUERY", "DATA_QMODE", "DATA_SRC_PHOTO")
+
+    def swap_path(self, old: str, new: str, meta=None):
+        """261207-23(스크린샷 SOT §4.1 다듬기 [적용]): old 카드의 그림을 new 로 — 자리·이름 글은 그대로, 썸네일 다시.
+        원본 메타(src_pdf 등)는 meta 로 바꾼다(None = 뗌 — 다듬은 그림을 PDF 저장·카드 누름이 쓰게). 종전 메타 dict 를
+        돌려준다(되돌리기 때 meta 로 다시 넘김), 카드가 없으면 None."""
+        i = self.index_of_path(old)
+        if i < 0:
+            return None
+        item = self.list.item(i)
+        prev = {r: item.data(getattr(self, r)) for r in self._META_ROLES}
+        item.setData(self.DATA_PATH, new)
+        for r in self._META_ROLES:
+            item.setData(getattr(self, r), (meta or {}).get(r))
+        label = item.data(self.DATA_LABEL) or Path(new).stem
+        try:
+            item.setIcon(QIcon(make_card_pixmap(_render_image_thumb(new), label, "", self.CARD_W, self.CARD_H)))
+        except Exception:
+            pass
+        item.setToolTip(Path(new).stem)
+        return prev
+
+    def insert_after(self, path: str, new: str, label: Optional[str] = None) -> int:
+        """261207-23(다듬기 [클립보드로 복사]): path 카드 바로 뒤(오른쪽)에 그림 카드 new 를 넣고 고른다 — 없으면 끝에.
+        한도를 넘으면 종전처럼 오래된 쪽부터 뺀다. 넣은 자리를 돌려준다."""
+        self.add_item(new, kind="image", label=label, prepend=False)
+        j = self.index_of_path(new)
+        i = self.index_of_path(path)
+        if j >= 0 and i >= 0 and j != i + 1:
+            item = self.list.takeItem(j)
+            if j < i:
+                i -= 1
+            self.list.insertItem(i + 1, item)
+            j = i + 1
+            self._renumber()
+        if j >= 0:
+            self.list.setCurrentRow(j)
+            self.list.scrollToItem(self.list.item(j))
+        return j
+
     def set_expand(self, on: bool):
         """260606-19: on이면 그리드로 펼쳐 세로 공간을 채움(스크린샷만 보일 때),
         off면 가로 한 줄 스트립(고정 높이)."""

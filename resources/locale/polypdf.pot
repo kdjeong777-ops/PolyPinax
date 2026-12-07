@@ -13521,10 +13521,6 @@ msgstr ""
 msgid "미리보기를 불러올 수 없습니다."
 msgstr ""
 
-#: viewer/widgets/image_tune_dialog.py
-msgid "그림으로 저장"
-msgstr ""
-
 #: viewer/widgets/image_tune_dialog.py viewer/widgets/main_view.py
 msgid "꾸미기"
 msgstr ""
@@ -13606,6 +13602,14 @@ msgid "새 파일로 저장"
 msgstr ""
 
 #: viewer/widgets/image_tune_dialog.py
+msgid "다듬은 그림으로 캡처창의 컷을 바꿉니다 — 창은 열려 있습니다"
+msgstr ""
+
+#: viewer/widgets/image_tune_dialog.py
+msgid "적용 되돌리기"
+msgstr ""
+
+#: viewer/widgets/image_tune_dialog.py
 msgid "미리보기에서 지울 바탕을 누르세요."
 msgstr ""
 
@@ -13619,6 +13623,14 @@ msgstr ""
 
 #: viewer/widgets/image_tune_dialog.py
 msgid "복사하는 중…"
+msgstr ""
+
+#: viewer/widgets/image_tune_dialog.py
+msgid "적용하는 중…"
+msgstr ""
+
+#: viewer/widgets/image_tune_dialog.py
+msgid "캡처창 컷을 다듬기 전으로 되돌렸습니다."
 msgstr ""
 
 #: viewer/widgets/image_tune_dialog.py
@@ -13688,10 +13700,6 @@ msgid "사진의 OCR 글로 문서를 만듭니다 — 형식은 다음 창에�
 msgstr ""
 
 #: viewer/widgets/image_tune_dialog.py
-msgid "바탕을 지우면 투명이 남아 PNG 로 저장합니다(JPEG 은 투명을 담지 못합니다)."
-msgstr ""
-
-#: viewer/widgets/image_tune_dialog.py
 msgid "남은 그림이 없습니다 — 바탕 지우기 문턱(허용 범위)을 낮추세요."
 msgstr ""
 
@@ -13717,6 +13725,11 @@ msgstr ""
 
 #: viewer/widgets/image_tune_dialog.py
 msgid "클립보드에 복사하지 못했습니다."
+msgstr ""
+
+#: viewer/widgets/image_tune_dialog.py
+#, python-brace-format
+msgid "캡처창 컷 {n}개를 바꿨습니다."
 msgstr ""
 
 #: viewer/widgets/image_tune_dialog.py

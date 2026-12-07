@@ -6780,7 +6780,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return
         dlg = ImageTuneDialog(self, paths, kind="shot", start_dir=self._shot_start_dir(),
                               copy_fn=lambda img, png, done: self._copy_image_to_clipboard(img, done, png=png),
-                              prefs=self._prefs.setdefault("image_tune", {}))
+                              prefs=self._prefs.setdefault("image_tune", {}),
+                              apply_fn=self._shot_tune_apply, added_fn=self._shot_tune_added)
         self._image_tune_dlg = dlg
         try:
             run_modal(dlg)
@@ -6788,6 +6789,42 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self._image_tune_dlg = None
         if dlg.saved:
             self._prefs["shot_save_dir"] = str(Path(dlg.saved[-1][1]).parent)
+
+    def _shot_tune_apply(self, pairs):
+        """261207-23(스크린샷 SOT §4.1): 다듬기 [적용] — 캡처창 컷을 새 PNG 로 갈아 끼우고(원본 PDF 메타는 뗌) 되돌리는 함수를 돌려준다.
+        본문에 띄운 컷이면 본문도 새 그림으로."""
+        strip = self.shot_strip
+        done = []
+        for old, new in pairs:
+            prev = strip.swap_path(old, new)
+            if prev is not None:
+                done.append((old, new, prev))
+        self._shot_tune_follow([(o, n) for o, n, _p in done])
+
+        def undo():
+            for old, new, prev in reversed(done):
+                strip.swap_path(new, old, meta=prev)
+            self._shot_tune_follow([(n, o) for o, n, _p in done])
+        return undo if done else None
+
+    def _shot_tune_follow(self, moves):
+        """컷 그림이 바뀐 뒤 — 띄운 컷이면 본문을 새로, 아래 컷 목록도(스트립 모델 신호가 없는 바꿈)."""
+        cur = getattr(self, "_current_shot_path", None)
+        for old, new in moves:
+            if cur and os.path.normcase(str(cur)) == os.path.normcase(str(old)):
+                self._on_screenshot_activated(new, 0)
+                break
+        try:
+            self._shot_list_follow_strip()
+        except Exception:
+            pass
+
+    def _shot_tune_added(self, src, new):
+        """261207-23: 다듬기 [클립보드로 복사] — 원래 컷 바로 오른쪽에 다듬은 그림을 새 컷으로(원래 컷 그대로)."""
+        strip = self.shot_strip
+        i = strip.index_of_path(src)
+        base = strip.list.item(i).data(strip.DATA_LABEL) if i >= 0 else Path(src).stem
+        strip.insert_after(src, new, label=(base or Path(src).stem) + " " + tr("다듬기"))
 
     def _on_drag_hover_open(self, path: str, page: int) -> None:
         """261012-12(§4.7.18): 끌고 있는 채 책갈피창의 파일·책갈피에 머묾 — 그 파일의 그 쪽을 본문·썸네일에.

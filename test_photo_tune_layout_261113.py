@@ -92,17 +92,17 @@ try:
     # A — 배치
     def a_layout(dlg):
         boxes = {g.title(): g for g in dlg.findChildren(QGroupBox)}
-        names = ["그림으로 저장", "바탕 정리", "색 고치기", "밝기 보정"]
-        chk(all(n in boxes for n in names), "A 구역 넷(그림으로 저장·바탕 정리·색 고치기·밝기 보정)", str(list(boxes)))
+        names = ["바탕 정리", "색 고치기", "밝기 보정"]          # 261207-23: 맨 위 '그림으로 저장'(형식 칸)은 없앰 — 형식은 저장 때
+        chk(all(n in boxes for n in names) and "그림으로 저장" not in boxes, "A 구역 셋(바탕 정리·색 고치기·밝기 보정)·형식 묶음 없음", str(list(boxes)))
         if not all(n in boxes for n in names):
             return
         deco = next((l for l in dlg.findChildren(QLabel) if l.text() == "꾸미기"), None)
-        ys = [gy(boxes["그림으로 저장"], dlg)] + ([gy(deco, dlg)] if deco else [-1]) + [gy(boxes[n], dlg) for n in names[1:]]
-        chk(deco is not None and ys == sorted(ys) and deco.font().bold(), "A 차례 — 형식 → 꾸미기(굵게) → 바탕 정리 → 색 고치기 → 밝기 보정", str(ys))
+        ys = ([gy(deco, dlg)] if deco else [-1]) + [gy(boxes[n], dlg) for n in names]
+        chk(deco is not None and ys == sorted(ys) and deco.font().bold(), "A 차례 — 꾸미기(굵게) → 바탕 정리 → 색 고치기 → 밝기 보정", str(ys))
 
         def inside(w, box):
             return box.isAncestorOf(w)
-        chk(inside(dlg.cmb_fmt, boxes["그림으로 저장"]), "A 형식은 '그림으로 저장'")
+        chk(not hasattr(dlg, "cmb_fmt"), "A 형식 칸 없음(261207-23)")
         chk(inside(dlg.rb_thr, boxes["바탕 정리"]) and inside(dlg.btn_mask, boxes["바탕 정리"])
             and gy(dlg.rb_thr, dlg) < gy(dlg.btn_mask, dlg), "A 바탕 정리 = 바탕 지우기, 그 아래 가리기")
         chk(all(inside(w, boxes["색 고치기"]) for w in (dlg.cmb_gray, dlg.cmb_ink, dlg.btn_sw_pick)), "A 색 고치기 = 흑백·글씨·선 색·색 바꾸기")
@@ -117,7 +117,7 @@ try:
 
     def b_first_photo(dlg):
         wait_idle(dlg)
-        seen["p0"] = (dlg.rb_thr.isChecked(), dlg.params()["bg"], dlg.cmb_fmt.currentData())
+        seen["p0"] = (dlg.rb_thr.isChecked(), dlg.params()["bg"], {k: on for k, _n, on in dlg._formats()}.get("jpg"))
         QTest.mouseClick(dlg.rb_none, Qt.MouseButton.LeftButton); pump(0.1)
 
     def b_first_shot(dlg):
@@ -125,7 +125,7 @@ try:
         QTest.mouseClick(dlg.rb_col, Qt.MouseButton.LeftButton); pump(0.1)
 
     open_photo(b_first_photo)
-    chk(seen.get("p0") == (True, "threshold", "png"), "B 사진 처음 = 밝은 바탕(형식은 PNG 로)", str(seen.get("p0")))
+    chk(seen.get("p0") == (True, "threshold", False), "B 사진 처음 = 밝은 바탕(저장 형식 메뉴의 JPEG 꺼짐)", str(seen.get("p0")))
     open_shot(b_first_shot)
     chk(seen.get("s0") == (True, "none"), "B 스크린샷 처음 = 없음", str(seen.get("s0")))
     open_photo(lambda d: seen.__setitem__("p1", (d.rb_none.isChecked(), d.params()["bg"])))

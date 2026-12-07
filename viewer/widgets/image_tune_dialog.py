@@ -137,6 +137,8 @@ _THREADS: list = []                      # 변환·다듬기 창의 배경 일 �
 
 MASK_FIXED = ("#000000", "#ffffff", "#808080", "mosaic")   # 가리기 색 막대의 주요색(처음 차례) — SOT §4.46
 MASK_USER_MAX = 6                                         # 사용자 색 — 오른쪽 칸 폭 안 한 줄(11단추 × 25px)
+BAR_GAP = 24                                              # 아래 줄 [새 파일로 저장] 과 [닫기] 사이(디자인 SOT §2.22, 261207-23)
+TUNE_SUFFIX = "_tune"                                     # [적용]·[클립보드로 복사] 가 임시 폴더에 쓰는 새 컷 PNG 이름 끝(스크린샷 SOT §4.1)
 
 
 def _mosaic_icon():
@@ -156,16 +158,21 @@ class ImageTuneDialog(QDialog):
     """paths: 그림 파일들. kind 'photo'(사진 모드 '변환' — 문서로 묶음·원본 옆 저장) · 'shot'(스크린샷 '다듬기' — 다른 이름으로 저장).
     rots·crops: 사진의 보기 회전·보기 크롭. on_saved(src, dst): 새 파일 뒤(책갈피창 줄). doc_fn(fmt): '문서로' 단추.
     copy_fn(qimage, png_bytes): 클립보드(없으면 clipboard_util). can_save=False 면 저장 단추는 알림만(zip·휴대 장치).
-    prefs: 설정의 `image_tune` 묶음 dict — 바탕 지우기 마지막 값(`bg_photo`·`bg_shot`)·가리기 색 막대 차례(`mask_bar`)를 여기에 쓴다."""
+    prefs: 설정의 `image_tune` 묶음 dict — 바탕 지우기 마지막 값(`bg_photo`·`bg_shot`)·가리기 색 막대 차례(`mask_bar`)를 여기에 쓴다.
+    261207-23(스크린샷 SOT §4.1): apply_fn(pairs) — [적용]: [(원래 컷, 새 PNG)] 로 캡처창 컷을 갈아 끼우고 되돌리는 함수를 돌려준다
+    (없으면 [적용] 숨김). added_fn(원래 컷, 새 PNG) — [클립보드로 복사] 뒤 원래 컷 오른쪽에 새 컷."""
 
     def __init__(self, parent, paths, *, kind: str = "photo", rots=None, crops=None, on_saved=None, doc_fn=None,
-                 copy_fn=None, can_save: bool = True, start_dir: str = "", prefs=None):
+                 copy_fn=None, can_save: bool = True, start_dir: str = "", prefs=None, apply_fn=None, added_fn=None):
         super().__init__(parent)
         self.setWindowTitle(tr("변환") if kind == "photo" else tr("다듬기"))
         self._paths = [str(p) for p in paths]
         self._kind = kind
         self._rots, self._crops = dict(rots or {}), dict(crops or {})
         self._on_saved, self._doc_fn, self._copy_fn = on_saved, doc_fn, copy_fn
+        self._apply_fn, self._added_fn = apply_fn, added_fn
+        self._card = {p: p for p in self._paths}  # 원래 컷 → 지금 캡처창에 있는 그림([적용] 뒤 바뀜)
+        self._undos = []                         # [적용] 이 돌려준 되돌리기 함수들(차례대로)
         self._can_save = can_save
         self._start_dir = start_dir
         self._prefs = prefs if prefs is not None else {}   # 설정 image_tune 묶음(부르는 쪽 dict — 바탕 지우기·가리기 색 막대 기억)
@@ -217,21 +224,10 @@ class ImageTuneDialog(QDialog):
         side = QWidget()
         sv = QVBoxLayout(side)
         sv.setContentsMargins(0, 0, 0, 0)
-        g = QGroupBox(tr("그림으로 저장"))
-        f = QFormLayout(g)
-        self.cmb_fmt = QComboBox()
-        for key, name, _e, _t in it.FORMATS:
-            self.cmb_fmt.addItem(name, key)
-        first = self._paths[0] if self._paths else ""
-        self.cmb_fmt.setCurrentIndex(max(0, self.cmb_fmt.findData(it.fmt_of_path(first) if self._kind == "photo" else "png")))
-        self.cmb_fmt.currentIndexChanged.connect(self._changed)
-        f.addRow(tr("형식"), self.cmb_fmt)
-        sv.addWidget(g)
-
+        # 261207-23(사진 보기 SOT §4.46 '형식'): 종전 맨 위 '그림으로 저장' 형식 칸은 없앰 — 형식은 [새 파일로 저장] 때 고른다
         # 꾸미기 — 종류별 구역 셋(사진 보기 SOT §4.46 '창 배치·기억', 디자인 SOT §2.23, 261113-4). 적용 차례는 image_tune.apply 그대로
         self.lb_deco = QLabel(tr("꾸미기"))
         fnt = self.lb_deco.font(); fnt.setBold(True); self.lb_deco.setFont(fnt)
-        sv.addSpacing(4)
         sv.addWidget(self.lb_deco)
 
         # ① 바탕 정리 — 바탕 지우기 · 가리기
@@ -356,9 +352,23 @@ class ImageTuneDialog(QDialog):
         sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)   # 가로 스크롤 금지 — 칸 폭을 내용에 맞춘다(261112-15 덧붙임)
         root.addWidget(sc, 0)
         self._side, self._sc = side, sc
-        # 아래 단추 줄은 스크롤 칸 **밖** — 창이 낮아 오른쪽 칸이 세로로 넘쳐도 [저장]·[복사]·[닫기] 는 늘 보인다(디자인 SOT §2.22)
+        # 아래 단추 줄은 스크롤 칸 **밖** — 창이 낮아 오른쪽 칸이 세로로 넘쳐도 늘 보인다(디자인 SOT §2.22).
+        # 261207-23(사용자 지시): 오른쪽에 [적용](스크린샷만) [클립보드로 복사] [새 파일로 저장], BAR_GAP 떼어 [닫기].
+        #   [적용] = 캡처창 컷 갈아 끼우기, 창은 열어 둠 — 되돌리기는 왼쪽 끝 [적용 되돌리기](있을 때만, 디자인 SOT §2.7 ⑤)
+        self.btn_apply = QPushButton(tr("적용"))
+        self.btn_apply.setToolTip(tr("다듬은 그림으로 캡처창의 컷을 바꿉니다 — 창은 열려 있습니다"))
+        self.btn_apply.clicked.connect(self._apply)
+        self.btn_apply.setVisible(self._apply_fn is not None)
+        self.btn_undo = QPushButton(tr("적용 되돌리기"))
+        self.btn_undo.clicked.connect(self._undo_apply)
+        self.btn_undo.setVisible(False)
         bar = QHBoxLayout()
-        bar.addWidget(self.btn_save); bar.addWidget(self.btn_copy); bar.addStretch(1); bar.addWidget(self.btn_close)
+        bar.addWidget(self.btn_undo); bar.addStretch(1)
+        for b in (self.btn_apply, self.btn_copy, self.btn_save):
+            bar.addWidget(b)
+        bar.addSpacing(BAR_GAP); bar.addWidget(self.btn_close)
+        for b in (self.btn_undo, self.btn_apply, self.btn_copy, self.btn_save, self.btn_close):
+            b.setAutoDefault(False); b.setDefault(False)          # Enter 로 누르지 않는다(디자인 SOT §2.7 Enter 규칙)
         outer.addLayout(bar)
         self._bar = bar
 
@@ -432,23 +442,20 @@ class ImageTuneDialog(QDialog):
         p["mask_mode"] = self.bar_mask.current() or "mosaic"
         if p["bg"] != self._prefs.get(self._bg_pref_key()) and getattr(self, "_built", False):
             self._prefs[self._bg_pref_key()] = p["bg"]          # 마지막 고른 바탕 지우기(261113-4)
-        alpha = it.makes_alpha(p)
         self.cb_trim.setEnabled(p["bg"] != "none")
-        # 투명이면 PNG·WebP 만(SOT §4.46 '형식')
-        m = self.cmb_fmt.model()
-        ji = self.cmb_fmt.findData("jpg")
-        item = m.item(ji) if hasattr(m, "item") else None
-        if item is not None:
-            item.setEnabled(not alpha)
-            item.setToolTip(tr("투명을 담지 못합니다") if alpha else "")
-        if alpha and self.cmb_fmt.currentData() == "jpg":
-            self.cmb_fmt.blockSignals(True)
-            self.cmb_fmt.setCurrentIndex(self.cmb_fmt.findData("png"))
-            self.cmb_fmt.blockSignals(False)
-            self.lb_status.setText(tr("바탕을 지우면 투명이 남아 PNG 로 저장합니다(JPEG 은 투명을 담지 못합니다)."))
+        self._sync_apply()
         self.lb_bg.setText(tr("{n}가지 색").format(n=len(p["bg_colors"])) if p["bg_colors"] else "")
         self._swatch(self.lb_sw_from, p["swap_from"]); self._swatch(self.lb_sw_to, p["swap_to"])
         self._timer.start()
+
+    def _has_change(self) -> bool:
+        """바꿀 설정이 있나 — 없으면 [적용] 을 끈다(디자인 SOT §2.7 '미리보기 → [적용]' ③)."""
+        return not it.is_identity(self._p) or any(self._masks.values())
+
+    def _sync_apply(self):
+        b = getattr(self, "btn_apply", None)
+        if b is not None:
+            b.setEnabled(not self._busy and self._has_change())
 
     @staticmethod
     def _swatch(lab, hexcol):
@@ -616,25 +623,58 @@ class ImageTuneDialog(QDialog):
             raise ValueError(tr("남은 그림이 없습니다 — 바탕 지우기 문턱(허용 범위)을 낮추세요."))
         return im
 
-    def _targets(self, fmt):
-        """[(원본, 새 경로)] — 사진은 원본 옆 '<이름>_변환', 스크린샷은 다른 이름으로 저장 창(여럿이면 폴더)."""
+    def _alpha_any(self) -> bool:
+        return it.makes_alpha(self._p)
+
+    def _formats(self):
+        """[(키, 이름, 켜짐)] — 투명이 남는 설정이면 JPEG 은 꺼짐(사진 보기 SOT §4.46 '형식')."""
+        alpha = self._alpha_any()
+        return [(k, n, t or not alpha) for k, n, _e, t in it.FORMATS]
+
+    def _ask_format(self):
+        """261207-23: [새 파일로 저장] 아래 형식 메뉴(사진 '변환'·스크린샷 여러 장) — 고른 키, 안 고르면 None."""
+        from PyQt6.QtWidgets import QMenu
+        menu = QMenu(self)
+        for key, name, on in self._formats():
+            a = menu.addAction(name)
+            a.setData(key)
+            a.setEnabled(on)
+            if not on:
+                a.setToolTip(tr("투명을 담지 못합니다"))
+        menu.setToolTipsVisible(True)
+        self._fmt_menu = menu                    # 검사가 실제 키로 고른다
+        act = menu.exec(self.btn_save.mapToGlobal(self.btn_save.rect().bottomLeft()))
+        self._fmt_menu = None
+        return act.data() if act is not None else None
+
+    def _targets(self, fmt=None):
+        """(형식, [(원본, 새 경로)]) — 사진은 원본 옆 '<이름>_변환', 스크린샷 한 장은 다른 이름으로 저장 창(형식은 그 창의 파일
+        형식 칸, 261207-23), 여러 장은 폴더. fmt 가 없으면(사진·여러 장) 형식 메뉴로 묻는다."""
         from viewer.pathutil import unique_path
+        if self._kind != "photo" and len(self._paths) == 1:
+            p = self._paths[0]
+            flts = {"png": "PNG (*.png)", "webp": "WebP (*.webp)", "jpg": "JPEG (*.jpg *.jpeg)"}
+            keys = [k for k, _n, on in self._formats() if on]
+            dst, flt = QFileDialog.getSaveFileName(self, tr("사진으로 저장"), os.path.join(self._start_dir or "", Path(p).stem + ".png"),
+                                                   ";;".join(flts[k] for k in keys), flts["png"])
+            if not dst:
+                return None, []
+            low = dst.lower()
+            by_ext = next((k for k in keys if low.endswith(it.ext_of(k)) or (k == "jpg" and low.endswith(".jpeg"))), None)
+            fmt = by_ext or next((k for k in keys if flts[k] == flt), "png")
+            if by_ext is None:
+                dst += it.ext_of(fmt)
+            return fmt, [(p, dst)]
+        fmt = fmt or self._ask_format()
+        if not fmt:
+            return None, []
         ext = it.ext_of(fmt)
         if self._kind == "photo":
-            return [(p, str(unique_path(Path(p).with_name(Path(p).stem + "_" + tr("변환") + ext)))) for p in self._paths]
-        if len(self._paths) == 1:
-            p = self._paths[0]
-            flt = {"png": "PNG (*.png)", "webp": "WebP (*.webp)", "jpg": "JPEG (*.jpg)"}[fmt]
-            dst, _ = QFileDialog.getSaveFileName(self, tr("사진으로 저장"), os.path.join(self._start_dir or "", Path(p).stem + ext), flt)
-            if not dst:
-                return []
-            if not dst.lower().endswith(ext) and not (fmt == "jpg" and dst.lower().endswith(".jpeg")):
-                dst += ext
-            return [(p, dst)]
+            return fmt, [(p, str(unique_path(Path(p).with_name(Path(p).stem + "_" + tr("변환") + ext)))) for p in self._paths]
         d = QFileDialog.getExistingDirectory(self, tr("사진으로 저장"), self._start_dir or "")
         if not d:
-            return []
-        return [(p, str(unique_path(Path(d) / (Path(p).stem + ext)))) for p in self._paths]
+            return None, []
+        return fmt, [(p, str(unique_path(Path(d) / (Path(p).stem + ext)))) for p in self._paths]
 
     def _save(self):
         if self._busy:
@@ -642,8 +682,7 @@ class ImageTuneDialog(QDialog):
         if not self._can_save:
             QMessageBox.information(self, self.windowTitle(), tr("zip·휴대 장치 사진은 'PC 로 복사' 한 뒤 저장하세요 — 클립보드로 복사는 됩니다."))
             return
-        fmt = self.cmb_fmt.currentData()
-        pairs = self._targets(fmt)
+        fmt, pairs = self._targets()
         if not pairs:
             return
         masks = dict(self._masks)
@@ -683,19 +722,49 @@ class ImageTuneDialog(QDialog):
         if self._start_dir is not None and out and self._kind == "shot":
             self._start_dir = str(Path(out[-1][1]).parent)
 
+    @staticmethod
+    def _tune_path(src) -> str:
+        """[적용]·[클립보드로 복사] 의 새 컷 PNG — 원래 컷 옆(임시 폴더) `<이름>_tune.png`, 같은 이름이면 번호."""
+        from viewer.pathutil import unique_path
+        s = Path(src)
+        stem = s.stem[:-len(TUNE_SUFFIX)] if s.stem.endswith(TUNE_SUFFIX) else s.stem
+        return str(unique_path(s.with_name(stem + TUNE_SUFFIX + ".png")))
+
+    @staticmethod
+    def _write(dst, data):
+        tmp = dst + ".polypix-tmp"
+        with open(tmp, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, dst)
+
     def _copy(self):
         if self._busy or not self._paths:
             return
         path, p = self._cur_path(), self.params()
-        self._set_busy(True, tr("복사하는 중…"))
-        self._start_job(lambda: it.encode(self._full(path, p), "png"), self._copied)
+        add = self._added_fn is not None
 
-    def _copied(self, png, err):
+        def job():
+            png = it.encode(self._full(path, p), "png")
+            dst = None
+            if add:                              # 261207-23: 원래 컷 오른쪽에 넣을 새 컷 파일(배경에서 씀)
+                dst = self._tune_path(path)
+                self._write(dst, png)
+            return png, dst
+        self._set_busy(True, tr("복사하는 중…"))
+        self._start_job(job, lambda r, e, src=path: self._copied(r, e, src))
+
+    def _copied(self, res, err, src=None):
         self._set_busy(False)
+        png, dst = res if res else (None, None)
         if not png:
             self.lb_status.setText(err)
             return
         img = QImage.fromData(png, "PNG")
+        if dst and self._added_fn is not None:
+            try:
+                self._added_fn(self._card.get(src, src), dst)
+            except Exception:
+                pass
 
         def done(ok):
             self.lb_status.setText(tr("클립보드에 복사했습니다(투명 PNG 포함).") if ok else tr("클립보드에 복사하지 못했습니다."))
@@ -705,10 +774,63 @@ class ImageTuneDialog(QDialog):
             from viewer import clipboard_util
             clipboard_util.set_image(img, done, png=png)
 
+    def _apply(self):
+        """261207-23(스크린샷 SOT §4.1): 연 컷 모두(가림은 컷마다)를 다듬은 그림으로 — 새 PNG 를 배경에서 쓰고 캡처창 컷을 갈아
+        끼운다. 늘 **원래 그림**에 지금 설정으로 다시 만든다(두 번 [적용] 해도 겹쳐 다듬지 않는다). 창은 열어 둔다."""
+        if self._busy or not self._paths or self._apply_fn is None or not self._has_change():
+            return
+        masks, base, paths = dict(self._masks), dict(self._p), list(self._paths)
+
+        def job():
+            out, bad = [], []
+            for src in paths:
+                try:
+                    dst = self._tune_path(src)
+                    self._write(dst, it.encode(self._full(src, dict(base, masks=list(masks.get(src, [])))), "png"))
+                    out.append((src, dst))
+                except Exception as e:               # noqa: BLE001
+                    bad.append((src, str(e)))
+            return out, bad
+        self._set_busy(True, tr("적용하는 중…"))
+        self._start_job(job, self._applied)
+
+    def _applied(self, res, err):
+        self._set_busy(False)
+        out, bad = res if res else ([], [(self._cur_path(), err)])
+        n = 0
+        if out:
+            try:
+                undo = self._apply_fn([(self._card.get(s, s), d) for s, d in out])
+            except Exception as e:               # noqa: BLE001
+                undo, bad = None, bad + [("", str(e))]
+            else:
+                for s, d in out:
+                    self._card[s] = d
+                n = len(out)
+                if undo is not None:
+                    self._undos.append(undo)
+        self.btn_undo.setVisible(bool(self._undos))
+        msg = tr("캡처창 컷 {n}개를 바꿨습니다.").format(n=n) if n else ""
+        if bad:
+            msg = (msg + " " if msg else "") + bad[0][1]
+        self.lb_status.setText(msg)
+
+    def _undo_apply(self):
+        """[적용 되돌리기] — 이 창에서 한 [적용] 을 모두 거꾸로(원래 PNG·원본 PDF 메타로)."""
+        while self._undos:
+            try:
+                self._undos.pop()()
+            except Exception:
+                pass
+        self._card = {p: p for p in self._paths}
+        self.btn_undo.setVisible(False)
+        self.lb_status.setText(tr("캡처창 컷을 다듬기 전으로 되돌렸습니다."))
+
     def _set_busy(self, on, text=""):
         self._busy = on
         self.btn_save.setEnabled(not on)
         self.btn_copy.setEnabled(not on)
+        self._sync_apply()
         if text or not on:
             self.lb_status.setText(text)
 

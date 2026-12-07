@@ -156,8 +156,8 @@ try:
                          QPoint(int(r.left() + 4), int(r.top() + 4)))
         wait_idle(dlg)
         box["col"] = dlg.rb_col.isChecked() and len(dlg._p["bg_colors"]) == 1
-        ji = dlg.cmb_fmt.findData("jpg")
-        box["jpg_off"] = not dlg.cmb_fmt.model().item(ji).isEnabled() and dlg.cmb_fmt.currentData() != "jpg"
+        box["jpg_off"] = {k: on for k, _n, on in dlg._formats()}.get("jpg") is False   # 261207-23: 형식은 저장 때 메뉴
+        dlg._ask_format = lambda: "png"
         dlg.btn_save.click()
         wait_idle(dlg, 20)
         box["saved"] = list(dlg.saved)

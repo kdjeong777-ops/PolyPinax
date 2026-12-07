@@ -135,7 +135,7 @@ o = inspect.getsource(MainWindow._offer_ocr_lang_repair)
 chk("지금 내려받기" in o, "(5) 받을 수 있다")
 chk("있는 언어로 진행" in o, "(5) 그냥 진행할 수도 있다")
 chk("OcrLangRepairWorker" in o, "(5) 내려받기는 워커에서(응답성 §4 ①)")
-chk("QProgressDialog" in o and "request_cancel" in o, "(5) 진행과 취소가 있다")
+chk("ProgressDialog" in o and "request_cancel" in o, "(5) 진행과 취소가 있다")   # 261207-27: 진행 창은 ProgressDialog(디자인 SOT §2.7)
 from viewer.workers import OcrLangRepairWorker
 chk(hasattr(OcrLangRepairWorker, "request_cancel"), "(5) 워커를 멈출 수 있다")
 r = inspect.getsource(OcrLangRepairWorker.run)

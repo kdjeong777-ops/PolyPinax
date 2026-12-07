@@ -7,14 +7,15 @@ Qt 진행 창은 자리 배치가 내부(공개 레이아웃 없음)라 단추�
 from __future__ import annotations
 
 from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import QProgressDialog, QPushButton
+from PyQt6.QtWidgets import QPushButton
 
 from viewer.i18n import tr, trp
+from viewer.widgets.progress_dialog import ProgressDialog
 
 GAP = 6        # [아래로] 와 [취소] 사이(px)
 
 
-class LowerProgressDialog(QProgressDialog):
+class LowerProgressDialog(ProgressDialog):   # [취소] 는 기본 단추가 아니다(261207-27)
     lowered = pyqtSignal()
 
     def __init__(self, label, cancel_text, lo, hi, parent=None):

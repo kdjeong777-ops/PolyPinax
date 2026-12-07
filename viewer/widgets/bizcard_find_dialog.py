@@ -1961,12 +1961,12 @@ class BizcardFindDialog(QDialog):
 
     # ── 명함 자료 옮기기 zip(§5.31, 261120-73) ──
     def _archive_run(self, title, fn, then):
-        from PyQt6.QtWidgets import QProgressDialog
+        from viewer.widgets.progress_dialog import ProgressDialog
         from viewer.workers import run_in_thread
         if getattr(self, "archive_busy", False):
             return None
         self.archive_busy = True
-        prog = QProgressDialog(title, None, 0, 0, self)
+        prog = ProgressDialog(title, None, 0, 0, self)
         prog.setWindowTitle(tr("명함 자료"))
         prog.setWindowModality(Qt.WindowModality.WindowModal)
         prog.setMinimumDuration(300)
@@ -4451,7 +4451,7 @@ class BizcardFindDialog(QDialog):
     # ── 명함에 추가 — 본 화면 책갈피창·사진 목록에서 넘어온 파일(명함 SOT §5.33, D33, 261205-12) ──
     def add_from_viewer(self, paths) -> bool:
         """펼치기·갈래 판정(배경 `AddSortWorker`, 진행 창) → 확인 표 → 사진·문서는 사람 하나에 인물 사진, 명함은 명함 OCR 관리."""
-        from PyQt6.QtWidgets import QProgressDialog
+        from viewer.widgets.progress_dialog import ProgressDialog
         from viewer.widgets.bizcard_add_dialog import AddSortWorker
         from viewer.workers import run_in_thread
         paths = [str(p) for p in paths or [] if p]
@@ -4462,7 +4462,7 @@ class BizcardFindDialog(QDialog):
         self.add_busy = True
         self.add_flow = True                                # 확인 표·사람 고르기까지 — 그동안 온 일은 차례 줄(§5.27)
         w = AddSortWorker(paths)
-        prog = QProgressDialog(tr("파일 살피는 중 %v / %m"), tr("멈춤"), 0, 0, self)
+        prog = ProgressDialog(tr("파일 살피는 중 %v / %m"), tr("멈춤"), 0, 0, self)
         prog.setWindowTitle(tr("명함에 추가"))
         prog.setWindowModality(Qt.WindowModality.WindowModal)
         prog.setMinimumDuration(300)

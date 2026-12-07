@@ -258,24 +258,20 @@ class UpdateMixin:
         받아 둔 같은 버전이 있으면 바로 True. 실패·취소면 False(호출자는 닫지 않는다)."""
         from viewer import updater
         from PyQt6.QtCore import QEventLoop, Qt as _Qt
-        from PyQt6.QtWidgets import QProgressDialog, QPushButton
+        from viewer.widgets.progress_dialog import ProgressDialog
         if self._update_zip_ready(info):
             self._pending_zip = str(updater.pending_path(self._update_kind(info)))
             return True
         sig = self._update_sig
         loop = QEventLoop()
         result = {"path": ""}
-        dlg = QProgressDialog(tr("업데이트 파일을 받는 중…"), tr("취소"), 0, 0, self)
+        dlg = ProgressDialog(tr("업데이트 파일을 받는 중…"), tr("취소"), 0, 0, self)
         dlg.setWindowTitle(tr("업데이트"))
         dlg.setWindowModality(_Qt.WindowModality.ApplicationModal)
         dlg.setMinimumDuration(0)
         dlg.setAutoClose(False)
         dlg.setAutoReset(False)
-        # 화면 디자인 SOT §2.7: 취소 단추가 기본 단추면 Enter 한 번에 받기가 취소된다.
-        cancel_btn = QPushButton(tr("취소"))
-        cancel_btn.setAutoDefault(False)
-        cancel_btn.setDefault(False)
-        dlg.setCancelButton(cancel_btn)
+        # 화면 디자인 SOT §2.7: 취소 단추가 기본 단추면 Enter 한 번에 받기가 취소된다 — ProgressDialog 가 기본 아닌 단추로(261207-27)
 
         def on_prog(done, total):
             if total > 0:
@@ -455,8 +451,8 @@ class UpdateMixin:
         if not wins:
             return True
         updater.request_close(wins)
-        from PyQt6.QtWidgets import QProgressDialog
-        dlg = QProgressDialog(tr("다른 PolyPinax 창을 닫는 중... ({n}개)").format(n=len(wins)), "", 0, 0, self)
+        from viewer.widgets.progress_dialog import ProgressDialog
+        dlg = ProgressDialog(tr("다른 PolyPinax 창을 닫는 중... ({n}개)").format(n=len(wins)), "", 0, 0, self)
         dlg.setWindowTitle(tr("PolyPinax 업데이트"))
         dlg.setCancelButton(None)
         dlg.setMinimumDuration(0)

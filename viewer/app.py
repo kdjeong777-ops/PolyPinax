@@ -4977,7 +4977,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         n_pages = int(getattr(mv._doc, "page_count", 0) or 0)
         if n_pages <= 0:
             n_pages = page + 1
-        from PyQt6.QtWidgets import QDialog, QProgressDialog
+        from PyQt6.QtWidgets import QDialog
         from viewer.widgets.ocr_options_dialog import OcrOptionsDialog
         from viewer.widgets.ocr_math_check import PREF_KEY as _MK, pref_on as _math_on
         last = dict(getattr(self, '_ocr_opts', None) or {}, math=_math_on(self._prefs))
@@ -5007,7 +5007,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         내려받기는 워커에서 한다 — 네트워크가 죽으면 몇십 초를 잡고 있을 수 있다
         (응답성 SOT §4 ①).
         """
-        from PyQt6.QtWidgets import QProgressDialog
+        from viewer.widgets.progress_dialog import ProgressDialog
         names = {'kor': tr('한국어'), 'eng': tr('영어'), 'jpn': tr('일본어')}
         label = ', '.join(names.get(c, c) for c in miss)
         box = QMessageBox(self)
@@ -5028,7 +5028,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return False
 
         from viewer.workers import OcrLangRepairWorker, run_in_thread
-        dlg = QProgressDialog(tr('OCR 언어 자료를 받는 중…'), tr('중단'), 0, 0, self)
+        dlg = ProgressDialog(tr('OCR 언어 자료를 받는 중…'), tr('중단'), 0, 0, self)
         dlg.setWindowTitle(tr('OCR 언어 자료'))
         dlg.setWindowModality(Qt.WindowModality.WindowModal)
         dlg.setMinimumDuration(0)
@@ -5082,7 +5082,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
     def _start_text_ocr(self, path, pages, lang, watermark, skip_text=True, math=False):
         """OCR 워커를 띄운다. 여러 쪽이면 진행창(취소 가능)을 붙인다."""
-        from PyQt6.QtWidgets import QProgressDialog
+        from viewer.widgets.progress_dialog import ProgressDialog
         if not self._ensure_ocr_langs(lang, skip_text):
             return          # 사용자가 그만뒀다
 
@@ -5110,7 +5110,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         w.error.connect(lambda msg, t: tp.set_busy(tr('OCR 실패: %s') % msg)
                         if t == getattr(self, '_ocr_token', 0) else None)
         if len(pages) > 1:
-            dlgp = QProgressDialog(tr('OCR 준비 중…'), tr('중단'), 0, len(pages), self)
+            dlgp = ProgressDialog(tr('OCR 준비 중…'), tr('중단'), 0, len(pages), self)
             dlgp.setWindowTitle(tr('재OCR'))
             dlgp.setWindowModality(Qt.WindowModality.NonModal)
             dlgp.setMinimumDuration(400)
@@ -5265,13 +5265,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 pass
         forced = {int(p) for (f, p) in (getattr(self, "_text_force_ocr", None) or set())
                   if str(f) == str(cur)}
-        from PyQt6.QtWidgets import QProgressDialog
+        from viewer.widgets.progress_dialog import ProgressDialog
         from viewer.workers import TextLayerWorker, run_in_thread
         self._text_layer_token = getattr(self, "_text_layer_token", 0) + 1
         tok = self._text_layer_token
         w = TextLayerWorker(cur, todo, scope=scope, forced_pages=forced, token=tok)
         self._text_layer_worker = w
-        dlgp = QProgressDialog(tr("글자층 준비 중…"), tr("중단"), 0, max(1, len(todo)), self)
+        dlgp = ProgressDialog(tr("글자층 준비 중…"), tr("중단"), 0, max(1, len(todo)), self)
         dlgp.setWindowTitle(tr("PDF 내부 저장"))
         dlgp.setWindowModality(Qt.WindowModality.NonModal)
         dlgp.setMinimumDuration(400)
@@ -7251,7 +7251,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         261207-25(응답성 SOT §4.3 '내린 일이 읽는 파일', 점검 261207-24 U4): `reads` = 이 일이 읽는 파일 경로들(또는 그것을 돌려주는
         함수) — 내려 둔 동안 원본 저장 한 길(`_finalize_save_place`)이 그 파일 덮어쓰기를 거절한다(`_lowered_reader`)."""
         from PyQt6.QtCore import QElapsedTimer, QTimer
-        from PyQt6.QtWidgets import QProgressDialog, QPushButton
+        from PyQt6.QtWidgets import QPushButton
+        from viewer.widgets.progress_dialog import ProgressDialog
         if cancellable and getattr(self, "_merge_busy", 0):
             QTimer.singleShot(0, lambda: self.status.showMessage(tr("앞 작업이 끝난 뒤에 다시 하세요."), 6000))
             return {"ok": False, "err": None, "cancelled": True, "busy": True}
@@ -7260,15 +7261,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             from viewer.widgets.lower_progress import LowerProgressDialog
             prog = LowerProgressDialog(tr("준비 중…"), tr("취소"), 0, 100, self)
         else:
-            prog = QProgressDialog(tr("준비 중…"), tr("취소"), 0, 100, self)
+            prog = ProgressDialog(tr("준비 중…"), tr("취소"), 0, 100, self)
         if not cancellable:
             prog.setCancelButton(None)
-        else:
-            # 261207-25(디자인 SOT §2.7, 점검 261207-24 U5): Qt 기본 [취소] 는 자동 기본 단추라 Enter 한 번에 긴 일이 취소됐다 — 기본 아닌 단추로
-            cb = QPushButton(tr("취소"))
-            cb.setAutoDefault(False)
-            cb.setDefault(False)
-            prog.setCancelButton(cb)
+        # [취소] 는 기본 단추가 아니다 — Enter 로 긴 일이 취소되지 않는다(디자인 SOT §2.7, 261207-25 U5 → 261207-27 ProgressDialog 한 곳)
         prog.setWindowTitle(title)
         prog.setWindowModality(Qt.WindowModality.WindowModal)
         prog.setMinimumDuration(300)
@@ -9983,10 +9979,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         #   **멈춘 것으로 보이며 멈출 방법도 없었다**. 이 반복은 `_load_main`·
         #   `action_screenshot` 이 둘 다 UI 를 만지므로 워커로 옮길 수 없다 →
         #   §6 이 허용하는 형태(진행 표시 + **취소**)로 바꾼다.
-        from PyQt6.QtWidgets import QProgressDialog
+        from viewer.widgets.progress_dialog import ProgressDialog
         # v1.6.6: 결과를 만든 실제 검색어를 전달해야 형광펜(D2/C1)이 적용됨.
         q = self.search_results.current_query()
-        dlg = QProgressDialog(tr("일괄 캡처 중…"), tr("취소"), 0, len(results), self)
+        dlg = ProgressDialog(tr("일괄 캡처 중…"), tr("취소"), 0, len(results), self)
         dlg.setWindowTitle(tr("일괄 캡처"))
         dlg.setWindowModality(Qt.WindowModality.WindowModal)
         dlg.setMinimumDuration(400)       # 금방 끝나면 깜빡이지 않는다

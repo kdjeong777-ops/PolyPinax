@@ -142,7 +142,7 @@ try:
     chk(hasattr(w, "progress"), "⑤ 진행을 알린다(진행창·취소, 응답성 §4 ④)")
     from viewer.app import MainWindow
     asrc = inspect.getsource(MainWindow._start_text_ocr)
-    chk("QProgressDialog" in asrc and "request_cancel" in asrc,
+    chk("ProgressDialog" in asrc and "request_cancel" in asrc,   # 261207-27: 진행 창은 ProgressDialog(디자인 SOT §2.7)
         "⑤ 여러 쪽이면 진행창 + 취소")
     lsrc = inspect.getsource(MainWindow._ensure_ocr_langs)          # 261014-16: 일괄과 함께 쓰는 확인으로 옮겼다
     chk("_ensure_ocr_langs" in asrc and "missing_langs" in lsrc, "② 빠진 언어를 사용자에게 알린다")

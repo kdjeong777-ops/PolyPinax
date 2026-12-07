@@ -315,7 +315,7 @@ try:
     resF = mw._run_merge_job(slow_stop_job, "변환"); spin(5)
     fp.stop()
     chk(resF.get("cancelled"), "F 준비 — 취소가 작업에 닿았다", str(resF))
-    chk(fst["after"] and fst["after"][0] and fst["after"][1] == "QProgressDialog" and "취소하는 중" in fst["after"][2],
+    chk(fst["after"] and fst["after"][0] and fst["after"][1].endswith("ProgressDialog") and "취소하는 중" in fst["after"][2],
         "F1 [취소] 뒤에도 진행 창이 '취소하는 중…' 으로 남아 창을 막는다", str(fst["after"]))
     spin(5)
     chk(depth["max"] == 1, "F2 작업이 도는 동안 또 시작한 변환은 그 안에서 돌지 않는다(겹침 없음)", f"max={depth['max']}")

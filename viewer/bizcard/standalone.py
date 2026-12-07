@@ -186,7 +186,7 @@ class Host(QObject):
         스레드는 `run_in_thread` 길(응답성 SOT §4.3 — QThread 직접 상속 신규 금지, 261201-32)."""
         import threading
         from PyQt6.QtCore import Qt, pyqtSignal
-        from PyQt6.QtWidgets import QProgressDialog
+        from viewer.widgets.progress_dialog import ProgressDialog
         import viewer.widgets.bookmark_tree as _btm
         from viewer.pathutil import trash_when_free
         from viewer.workers import run_in_thread
@@ -210,7 +210,7 @@ class Host(QObject):
                     done.set()
                     self_.finished.emit()
 
-        prog = QProgressDialog(tr("휴지통으로 보내는 중: {n}개").format(n=len(ps)), None, 0, 0, self.find_dlg)
+        prog = ProgressDialog(tr("휴지통으로 보내는 중: {n}개").format(n=len(ps)), None, 0, 0, self.find_dlg)
         prog.setWindowTitle(tr("파일 지우기"))
         prog.setWindowModality(Qt.WindowModality.ApplicationModal)
         prog.setMinimumDuration(300)

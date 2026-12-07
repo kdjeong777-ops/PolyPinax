@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-07 16:48+0900\n"
+"POT-Creation-Date: 2026-12-07 22:48+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -285,7 +285,8 @@ msgstr "Copy"
 msgid "가져오기"
 msgstr "Import"
 
-#: viewer/app.py viewer/widgets/image_tune_dialog.py
+#: viewer/app.py viewer/convert_controller.py
+#: viewer/widgets/image_tune_dialog.py
 msgid "다듬기"
 msgstr "Touch Up"
 
@@ -8122,7 +8123,7 @@ msgid "{what} 완료: {done}p, 어휘 {v}{tail}{on_tail}"
 msgstr "{what} done: {done} pages, words {v}{tail}{on_tail}"
 
 #: viewer/study_controller.py
-#, python-brace-format
+#, pye-format, python-brace-format
 msgid "{what} 완료: {done}p{tail}"
 msgstr "{what} done: {done} pages{tail}"
 
@@ -22484,6 +22485,9 @@ msgstr "Getting Started"
 
 #~ msgid "새 명함 입력"
 #~ msgstr "New Card Entry"
+
+#~ msgid "다듬은 그림을 같은 이름으로 저장합니다 — 원본은 백업 폴더(_원본)로 옮기고, 창은 열려 있습니다"
+#~ msgstr ""
 
 #~ msgid "명함에 추가 — 문서"
 #~ msgstr "Add to Business Cards — Document"

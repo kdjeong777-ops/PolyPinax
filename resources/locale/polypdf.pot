@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-07 16:48+0900\n"
+"POT-Creation-Date: 2026-12-07 22:48+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -286,7 +286,8 @@ msgstr ""
 msgid "가져오기"
 msgstr ""
 
-#: viewer/app.py viewer/widgets/image_tune_dialog.py
+#: viewer/app.py viewer/convert_controller.py
+#: viewer/widgets/image_tune_dialog.py
 msgid "다듬기"
 msgstr ""
 

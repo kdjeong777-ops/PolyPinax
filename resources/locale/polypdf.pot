@@ -13734,10 +13734,6 @@ msgstr ""
 msgid "미리보기를 불러올 수 없습니다."
 msgstr ""
 
-#: viewer/widgets/image_tune_dialog.py viewer/widgets/main_view.py
-msgid "꾸미기"
-msgstr ""
-
 #: viewer/widgets/image_tune_dialog.py
 msgid "바탕 정리"
 msgstr ""
@@ -14239,6 +14235,10 @@ msgstr ""
 msgid ""
 "숨\n"
 "김"
+msgstr ""
+
+#: viewer/widgets/main_view.py
+msgid "꾸미기"
 msgstr ""
 
 #: viewer/widgets/main_view.py

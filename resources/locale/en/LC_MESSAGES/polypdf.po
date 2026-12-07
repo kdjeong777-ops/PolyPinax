@@ -14086,10 +14086,6 @@ msgstr "Image list (top → bottom = page order; drag to reorder)"
 msgid "미리보기를 불러올 수 없습니다."
 msgstr "Cannot load preview."
 
-#: viewer/widgets/image_tune_dialog.py viewer/widgets/main_view.py
-msgid "꾸미기"
-msgstr "Touch-ups"
-
 #: viewer/widgets/image_tune_dialog.py
 msgid "바탕 정리"
 msgstr "Background"
@@ -14600,6 +14596,10 @@ msgid ""
 msgstr ""
 "Hid\n"
 "den"
+
+#: viewer/widgets/main_view.py
+msgid "꾸미기"
+msgstr "Touch-ups"
 
 #: viewer/widgets/main_view.py
 msgid "선긋기 — 클릭:선택/해제, 더블클릭:선 종류 변경"

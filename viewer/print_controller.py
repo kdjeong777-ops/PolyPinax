@@ -192,7 +192,7 @@ class PrintMixin:
     COPY_CHUNK = 8 << 20          # 261201-17: 임시 PDF 놓기 — 한 번에 옮기는 바이트(취소를 받는 간격)
     BAKED_KEEP = 8                # 261207-3(인쇄·다단 SOT §11.10.7, 점검 261205-99 F5): 구운 사본 캐시 항목 수 상한(항목 = 원본·링크 굽기 짝, 점검 261207-24)
 
-    def _write_pdf_bg(self, write, dst, title=None) -> bool:
+    def _write_pdf_bg(self, write, dst, title=None, reads=None) -> bool:
         """261201-17(인쇄·다단 SOT §11.10.9, 응답성 SOT §4.4): 'PDF로 저장' 세 길의 한 길 — `write(part, progress)` 를
         `_run_merge_job` 배경에서 `<dst>.part` 에 쓰고, 다 쓰면 배경에서 `os.replace` 로 놓는다. [취소]·실패면 `.part` 를 지우고
         대상은 그대로. `write` 가 False 를 돌려주면 '쓸 것 없음'(대상 그대로, False). 메인은 알림만."""
@@ -219,7 +219,7 @@ class PrintMixin:
                         os.remove(part)
                     except OSError:
                         pass
-        res = self._run_merge_job(_job, title or tr("PDF로 저장"), lower=True)
+        res = self._run_merge_job(_job, title or tr("PDF로 저장"), lower=True, reads=reads)
         if res.get("busy"):
             return False
         if res.get("cancelled"):
@@ -284,7 +284,7 @@ class PrintMixin:
             finally:
                 td.close()
                 sd.close()
-        return self._write_pdf_bg(_write, out_path)
+        return self._write_pdf_bg(_write, out_path, reads=[src])
 
     def _export_images_pdf(self, paths, out_path):
         """스크린샷 → 한 장 한 쪽 PDF — 배경(261201-17, 종전 메인 30장 46.3초)."""
@@ -486,7 +486,7 @@ class PrintMixin:
                         settings, out_nup,
                         log=lambda *a, **k: True, progress=progress)
 
-        res = self._run_merge_job(job, tr("다단 PDF 생성"), lower=True)
+        res = self._run_merge_job(job, tr("다단 PDF 생성"), lower=True, reads=[cur])
         if res.get("cancelled"):
             return None
         if res.get("err"):
@@ -648,7 +648,8 @@ class PrintMixin:
                         gen_bookmarks_fn=self._gen_source_bookmarks,
                         log=lambda *a, **k: True, progress=progress)
 
-        res = self._run_merge_job(job, tr("다단 PDF 생성"), lower=True)
+        res = self._run_merge_job(job, tr("다단 PDF 생성"), lower=True,
+                                  reads=[it.get("path") for it in items if isinstance(it, dict)])
         if res.get("cancelled"):
             return None
         if res.get("err"):

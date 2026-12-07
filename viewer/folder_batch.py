@@ -329,7 +329,8 @@ def run_queue(mw, do_one, *, title: str, files=None, root=None, exts=(".pdf",), 
                 st["next"] = i + 1
             st["next"] = n
 
-    res = mw._run_merge_job(_job, title, counts=False, lower=lower)   # 261207-22: 새 파일을 만드는 일만(폴더 변환)
+    res = mw._run_merge_job(_job, title, counts=False, lower=lower,
+                            reads=lambda: list(st["files"] or []))   # 261207-25(U4): 셈이 끝난 목록 — 내려 둔 동안 그 원본 저장을 막는다   # 261207-22: 새 파일을 만드는 일만(폴더 변환)
     remaining = _remaining(st["next"]) if st["files"] is not None else []
     if state_key and not res.get("busy"):
         if res.get("ok") and not remaining:

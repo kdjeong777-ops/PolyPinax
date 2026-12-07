@@ -22105,3 +22105,19 @@ msgstr "Hide this window and keep the task running — click the progress bar in
 msgctxt "진행 창"
 msgid "아래로"
 msgstr "Minimize"
+
+#: viewer/jobs_controller.py
+msgid "멈추고 만들던 파일을 버립니다 — 진행 창의 [취소] 와 같습니다"
+msgstr "Stops and discards the file being made — same as [Cancel] in the progress window"
+
+#: viewer/widgets/lower_progress.py
+msgid "이 창을 내리고 작업은 계속합니다 — 상태 표시줄 진행 막대를 누르고 [펼치기] 로 다시 봅니다"
+msgstr "Hide this window and keep the task running — click the progress bar in the status bar, then [Expand] to see it again"
+
+#: viewer/app.py
+msgid ""
+"'{title}' 이 이 파일을 읽는 중입니다 — 끝난 뒤 저장하세요.\n"
+"편집은 그대로 남아 있습니다."
+msgstr ""
+"'{title}' is reading this file — save after it finishes.\n"
+"Your edits are kept."

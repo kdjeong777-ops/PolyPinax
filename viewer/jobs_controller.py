@@ -101,12 +101,18 @@ class JobsDialog(QDialog):
                 br.clicked.connect(lambda _c=False, k=jid: self._owner.job_restore(k))
                 self._fit(br, tr("펼치기"))
                 h.addWidget(br)
-            btn = QPushButton(tr("멈추는 중…") if busy == "stop" else tr("중단"))
+            # 261207-25(점검 261207-24 U2): 내린 진행 창 줄의 멈춤은 진행 창 [취소] 와 같다(만들던 파일을 지움) — 글도 '취소'.
+            #   작업 창의 [중단](여기까지 한 것은 남김)과 같은 글이면 뜻이 둘이 된다
+            low = bool(j.get("restore"))
+            idle, going = (tr("취소"), tr("취소하는 중…")) if low else (tr("중단"), tr("멈추는 중…"))
+            btn = QPushButton(going if busy == "stop" else idle)
             btn.setAutoDefault(False)
             btn.setEnabled(bool(j.get("cancel")) and not busy)
             btn.clicked.connect(lambda _c=False, k=jid: self._owner.job_stop(k))
             btn.setObjectName(f"job_stop_{jid}")
-            self._fit(btn, tr("중단"), tr("멈추는 중…"))
+            if low:
+                btn.setToolTip(tr("멈추고 만들던 파일을 버립니다 — 진행 창의 [취소] 와 같습니다"))
+            self._fit(btn, idle, going)
             h.addWidget(btn)
             if j.get("discard"):
                 bc = QPushButton(tr("취소하는 중…") if busy == "discard" else tr("취소"))
@@ -200,6 +206,8 @@ class JobsMixin:
             j["cancel"]()
         except Exception:
             pass
+        if j.get("restore"):
+            return                           # 261207-25 U2: 내린 진행 창은 [취소] — 진행 창이 '취소하는 중…' 으로 다시 뜬다(그 줄은 이미 빠짐)
         self.status.showMessage(tr("'{label}' 를 멈추는 중 — 지금 쪽을 마치면 멈춥니다").format(label=j["label"]), 6000)
         self._jobs_refresh()
 

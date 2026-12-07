@@ -5488,7 +5488,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 raise MergeCancelled()
             out["r"] = (ok_, msg_, made_)
             progress(1, 1, tr("완료"))
-        res = self._run_merge_job(_job, tr("Word 로 저장"), counts=False, lower=True)   # 글이 'k/n' 을 말한다(디자인 SOT §2.7, 261026-2)
+        res = self._run_merge_job(_job, tr("Word 로 저장"), counts=False, lower=True, reads=[cur])   # 글이 'k/n' 을 말한다(디자인 SOT §2.7, 261026-2)
         if res.get("cancelled"):
             self.status.showMessage(tr("Word 저장을 취소했습니다."), 4000)
             return
@@ -5893,6 +5893,19 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 raise SaveCancelled(tr("저장을 취소했습니다 — 서명한 원본은 그대로입니다."))
             if g == "new":
                 dst, overwrite = _pick(True)
+        if overwrite:
+            # 261207-25(응답성 SOT §4.3 '내린 일이 읽는 파일', 점검 261207-24 U4): 내려 둔 일이 이 파일을 읽는 중이면 덮어쓰지 않는다 —
+            #   편집은 그대로 남고, 일이 끝난 뒤 다시 저장한다. 조용히 삼키는 호출부도 있어 여기서 알린다.
+            who = self._lowered_reader(dst)
+            if who:
+                try:
+                    produced.unlink(missing_ok=True)
+                except Exception:
+                    pass
+                from viewer.file_overwrite import SaveCancelled
+                msg = tr("'{title}' 이 이 파일을 읽는 중입니다 — 끝난 뒤 저장하세요.\n편집은 그대로 남아 있습니다.").format(title=who)
+                QMessageBox.information(self, tr("저장"), msg)
+                raise SaveCancelled(msg)
         if not overwrite:
             err = self._file_op_bg(lambda: _os.replace(str(produced), str(dst)), tr('새 이름으로 저장 중: {name}').format(name=dst.name))
             if err is not None:
@@ -7030,7 +7043,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             compact = bool(getattr(dlg, "compact", lambda: False)())
             job = lambda progress: self._do_normal_merge(items, out, auto, progress, compact=compact)
             title = tr("PDF 병합")
-        res = self._run_merge_job(job, title, lower=True)
+        res = self._run_merge_job(job, title, lower=True,
+                                  reads=[it["path"] for it in items if it.get("type") == "pdf" and it.get("path")])
         if res.get("cancelled"):
             try:
                 if Path(out).exists():
@@ -7100,7 +7114,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         items = [{"type": "pdf", "path": str(src), "name": src.stem}]
         res = self._run_merge_job(lambda progress: build_twoup(items, settings, out,
                                                                gen_bookmarks_fn=self._gen_source_bookmarks,
-                                                               progress=progress), tr("다단 생성"), lower=True)
+                                                               progress=progress), tr("다단 생성"), lower=True, reads=[str(src)])
         if res.get("cancelled"):
             try:
                 if Path(out).exists():
@@ -7207,7 +7221,25 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             _select()                                   # 목록이 이미 다 찼다(동기 경로)
         return True
 
-    def _run_merge_job(self, job, title, cancellable=True, counts=True, lower=False):
+    def _lowered_reader(self, path):
+        """261207-25(응답성 SOT §4.3 '내린 일이 읽는 파일', 점검 261207-24 U4): 내려 둔 일 가운데 `path` 를 읽는 일의 제목(없으면 None).
+        제자리 덮어쓰기는 읽는 중인 파일을 반쯤 옛것·반쯤 새것으로 읽혀 결과가 조용히 깨진다(실측) — 저장 한 길이 이것으로 거절한다."""
+        rd = getattr(self, "_merge_reading", None)
+        if not rd or not path:
+            return None
+        def _k(p):
+            return os.path.normcase(os.path.abspath(str(p)))
+        key = _k(path)
+        for title, reads in list(rd.values()):
+            try:
+                got = reads() if callable(reads) else reads
+                if any(_k(p) == key for p in (got or []) if p):
+                    return title
+            except Exception:
+                continue
+        return None
+
+    def _run_merge_job(self, job, title, cancellable=True, counts=True, lower=False, reads=None):
         """260611-33: job(progress)을 _MergeThread 로 실행. 모달 진행창으로 응답성 유지.
         반환: {ok, err, cancelled}. `cancellable=False` 면 취소 버튼을 두지 않는다(도중에 멈추면
         안 되는 일 — 원본 제자리 쓰기, 260915-8). `counts=False` 면 글에 `(했음/전체)` 를 붙이지 않는다 —
@@ -7215,7 +7247,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         261026-2(응답성 SOT §4.3 '겹치지 않는다'): 앞 작업이 도는 동안 취소할 수 있는 새 작업은 거절(`busy`), [취소] 뒤에도
         진행창은 '취소하는 중…' 으로 작업이 끝날 때까지 남는다 — Qt 진행창은 [취소] 에 곧바로 숨어 그 틈에 변환이 네 겹 쌓였다.
         261207-22(응답성 SOT §4.3 '새 파일을 만드는 일은 진행 창을 아래로'): `lower=True`(새 파일을 만들거나 읽기만 하는 일)면 [아래로] —
-        진행창을 숨기고 작업 창·상태 표시줄 진행 막대로 내린다. 원본을 고치는 일은 주지 않는다."""
+        진행창을 숨기고 작업 창·상태 표시줄 진행 막대로 내린다. 원본을 고치는 일은 주지 않는다.
+        261207-25(응답성 SOT §4.3 '내린 일이 읽는 파일', 점검 261207-24 U4): `reads` = 이 일이 읽는 파일 경로들(또는 그것을 돌려주는
+        함수) — 내려 둔 동안 원본 저장 한 길(`_finalize_save_place`)이 그 파일 덮어쓰기를 거절한다(`_lowered_reader`)."""
         from PyQt6.QtCore import QElapsedTimer, QTimer
         from PyQt6.QtWidgets import QProgressDialog, QPushButton
         if cancellable and getattr(self, "_merge_busy", 0):
@@ -7229,6 +7263,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             prog = QProgressDialog(tr("준비 중…"), tr("취소"), 0, 100, self)
         if not cancellable:
             prog.setCancelButton(None)
+        else:
+            # 261207-25(디자인 SOT §2.7, 점검 261207-24 U5): Qt 기본 [취소] 는 자동 기본 단추라 Enter 한 번에 긴 일이 취소됐다 — 기본 아닌 단추로
+            cb = QPushButton(tr("취소"))
+            cb.setAutoDefault(False)
+            cb.setDefault(False)
+            prog.setCancelButton(cb)
         prog.setWindowTitle(title)
         prog.setWindowModality(Qt.WindowModality.WindowModal)
         prog.setMinimumDuration(300)
@@ -7287,6 +7327,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             low = getattr(self, "_merge_lowered", None)
             if low is not None:
                 low.pop(jid, None)
+            rd = getattr(self, "_merge_reading", None)
+            if rd is not None:
+                rd.pop(jid, None)
             self.job_done(jid)
             try:
                 self.status.clearMessage()
@@ -7322,6 +7365,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if getattr(self, "_merge_lowered", None) is None:
                 self._merge_lowered = {}
             self._merge_lowered[jid] = _restore
+            if reads is not None:                # 261207-25(U4): 내려 둔 동안 이 파일들의 원본 저장을 막는다
+                if getattr(self, "_merge_reading", None) is None:
+                    self._merge_reading = {}
+                self._merge_reading[jid] = (title, reads)
             self.job_add(jid, title, cancel=_on_cancel, restore=_restore)
             prog.hide()
             _lowered_show()
@@ -9356,7 +9403,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self.status.showMessage(tr("고른 해시태그를 가진 파일이 없습니다."), 5000)
             return []
         done = []
-        res = self._run_merge_job(lambda progress: TE.copy_job(items, dest, progress, done), tr("해시태그 폴더로 사본 저장"), lower=True)
+        res = self._run_merge_job(lambda progress: TE.copy_job(items, dest, progress, done), tr("해시태그 폴더로 사본 저장"), lower=True,
+                                  reads=[a for a, _b in items])
         if res.get("err"):
             self.status.showMessage(tr("사본을 저장하지 못했습니다: {e}").format(e=res["err"]), 8000)
         if done:

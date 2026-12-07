@@ -10,7 +10,11 @@ C. 작업 창 [펼치기] 는 진행 창을 다시 띄운다(작업 창 줄은 �
 D. 내린 채 끝나면 작업 창에서 빠지고 진행 막대가 숨으며 결과는 ok
 E. `lower` 없는 일·`cancellable=False` 일에는 [아래로] 가 없다(원본을 고치는 일은 종전처럼 창을 막는다)
 F. 새 파일을 만드는 일(변환·폴더 변환·Word 로 저장·압축·PDF 로 저장·병합)은 `lower=True`, 원본 저장(`원본에 저장`)은 아니다
-수정 전 코드로 실패.
+G. 261207-25(점검 261207-24): U2 내린 줄의 멈춤 단추 글은 '취소' · U3 [아래로] 툴팁은 '[펼치기] 로 다시' · U5 Enter 는 진행 창을 취소하지 않는다
+   ([취소] 는 기본·자동 기본 단추가 아니다 — 디자인 SOT §2.7)
+H. 261207-25(점검 261207-24 U4): 내린 일이 원본을 읽는 동안 그 원본 저장(`_finalize_save_place`)은 거절·안내하고 원본·읽기는 그대로,
+   읽지 않는 파일 저장은 그대로 된다(종전엔 제자리 덮어쓰기로 옛·새 쪽을 섞어 읽고 결과 ok — 조용히 깨짐)
+수정 전 코드로 실패(261207-22 는 6건, 261207-25 의 G·H 는 261207-22 커밋 코드로 G 6건·H 7건 — 섞어 읽기 40쪽 중 23쪽 NEW).
 """
 import os, sys, time, inspect
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -104,6 +108,7 @@ def drive_a():
     chk(c is not None and b.geometry().right() < c.geometry().left() and abs(b.geometry().top() - c.geometry().top()) <= 1,
         "A [아래로] 는 [취소] 왼쪽 같은 높이", str((b.geometry(), c.geometry() if c else None)))
     chk(not b.isDefault() and not b.autoDefault(), "A [아래로] 는 기본 단추가 아니다")
+    chk("[펼치기]" in b.toolTip(), "G(U3) [아래로] 툴팁은 막대를 누르고 [펼치기] 로 다시 본다고 말한다", repr(b.toolTip()))
     QTest.mouseClick(b, Qt.MouseButton.LeftButton)
     wait_for(lambda: not p.isVisible(), 1000)
     chk(not p.isVisible(), "A 누르면 진행 창이 숨는다")
@@ -159,7 +164,9 @@ try:
             mw.open_jobs_window(); app.processEvents()
             jid = next(iter(mw._jobs), None)
             bs = mw._jobs_dlg.findChild(QPushButton, "job_stop_%s" % jid) if jid else None
-            chk(bs is not None and bs.isEnabled(), "C 작업 창 줄에 [중단]")
+            chk(bs is not None and bs.isEnabled(), "C 작업 창 줄에 멈춤 단추")
+            chk(bs is not None and bs.text() == "취소", "G(U2) 내린 줄의 멈춤 단추 글은 '취소'(진행 창 [취소] 와 같은 뜻 — 작업 창 [중단] 과 다름)",
+                repr(bs.text() if bs else None))
             if bs is not None:
                 QTest.mouseClick(bs, Qt.MouseButton.LeftButton)
                 app.processEvents()
@@ -181,19 +188,113 @@ try:
         run(make_job(20, 0.03), drive_e("nocancel"), cancellable=False, lower=True)
         chk(seen.get("nocancel") is False, "E `cancellable=False` 일에는 [아래로] 가 없다")
 
+    # ── G(U5) Enter 는 진행 창을 취소하지 않는다(디자인 SOT §2.7 — [취소] 는 기본 단추가 아니다) ──
+    def drive_enter(tag):
+        def f():
+            wait_for(lambda: prog_dlg() is not None and prog_dlg().isVisible())
+            p = prog_dlg()
+            c = cancel_btn(p)
+            seen[tag + "_auto"] = (c.isDefault(), c.autoDefault())
+            p.activateWindow(); QTest.qWait(30)
+            QTest.keyClick(p, Qt.Key.Key_Return)
+            QTest.keyClick(p, Qt.Key.Key_Enter)
+            QTest.qWait(100)
+        return f
+    for tag, kw in (("enter_plain", {}), ("enter_lower", {"lower": True})):
+        if kw and "lower" not in inspect.signature(mw._run_merge_job).parameters:
+            continue
+        o = run(make_job(30, 0.04), drive_enter(tag), **kw)
+        chk(not o["res"].get("cancelled") and o["res"].get("ok"), "G(U5) Enter 를 눌러도 진행 창이 취소되지 않는다 %s" % (kw or ""), str(o["res"]))
+        chk(seen.get(tag + "_auto") == (False, False), "G(U5) 진행 창 [취소] 는 기본·자동 기본 단추가 아니다 %s" % (kw or ""),
+            str(seen.get(tag + "_auto")))
+
+    # ── H(U4) 내린 일이 읽는 원본은 원본 저장 한 길이 덮어쓰지 않는다 — 섞어 읽기 재현 ──
+    import tempfile, shutil, fitz
+    import viewer.app as _A
+    from pathlib import Path
+    from viewer.file_overwrite import SaveCancelled
+    tmp = Path(tempfile.mkdtemp(prefix="lower_u4_"))
+    src = tmp / "X.pdf"; other = tmp / "Z.pdf"
+    for path, word, n in ((src, "OLD", 40), (tmp / "~new.pdf", "NEW", 25), (other, "OLD", 3), (tmp / "~new2.pdf", "NEW", 2)):
+        d = fitz.open()
+        for i in range(n):
+            d.new_page().insert_text((72, 100), "%s page %d" % (word, i + 1), fontsize=14)
+        d.save(str(path)); d.close()
+    read = []
+
+    def job_read(progress):
+        from viewer.twoup import MergeCancelled
+        doc = fitz.open(str(src))                  # 변환처럼 원본을 연 채 쪽을 차례로 읽는다
+        try:
+            n = doc.page_count
+            for i in range(n):
+                if progress(i, n, "쪽 %d" % (i + 1)) is False:
+                    raise MergeCancelled()
+                try:
+                    read.append(doc.load_page(i).get_text().strip())
+                except Exception as e:
+                    read.append("ERR " + type(e).__name__)
+                time.sleep(0.05)
+        finally:
+            doc.close()
+    told = []
+    _info = _A.QMessageBox.information
+    _A.QMessageBox.information = staticmethod(lambda *a, **k: told.append(a[2] if len(a) > 2 else ""))
+
+    def drive_h():
+        wait_for(lambda: prog_dlg() is not None and prog_dlg().isVisible())
+        p = prog_dlg()
+        QTest.mouseClick(lower_btn(p), Qt.MouseButton.LeftButton)
+        wait_for(lambda: not p.isVisible(), 1000)
+        QTest.qWait(200)
+        try:
+            seen["h_place"] = mw._finalize_save_place(src, tmp / "~new.pdf", shift=False)
+        except SaveCancelled as e:
+            seen["h_place"] = "cancelled"
+        except Exception as e:
+            seen["h_place"] = "EXC %r" % e
+        try:
+            seen["h_other"] = mw._finalize_save_place(other, tmp / "~new2.pdf", shift=False)
+        except Exception as e:
+            seen["h_other"] = "EXC %r" % e
+    hkw = {"reads": [str(src)]} if "reads" in inspect.signature(mw._run_merge_job).parameters else {}
+    try:
+        oh = run(job_read, drive_h, counts=False, lower=True, **hkw)
+    finally:
+        _A.QMessageBox.information = _info
+    chk(hkw, "H(U4) 준비 — `_run_merge_job(reads=)` 가 있다")
+    chk(oh["res"].get("ok"), "H(U4) 읽는 일은 끝까지 간다", str(oh["res"]))
+    bad = [s for s in read if not s.startswith("OLD")]
+    chk(len(read) == 40 and not bad, "H(U4) 내린 일은 원본을 옛것 그대로 끝까지 읽는다(섞어 읽기 없음)",
+        "읽은 %d쪽, 섞임 %d %s" % (len(read), len(bad), bad[:2]))
+    chk(seen.get("h_place") == "cancelled" and not (tmp / "~new.pdf").exists(),
+        "H(U4) 그 원본 저장은 거절하고 임시 산출물을 지운다", str(seen.get("h_place")))
+    chk(any("읽는 중" in str(t) for t in told), "H(U4) 거절은 '… 읽는 중입니다 — 끝난 뒤 저장하세요' 로 알린다", str(told))
+    chk(str(seen.get("h_other", "")).lower().endswith("z.pdf"), "H(U4) 읽지 않는 다른 파일 저장은 막지 않는다", str(seen.get("h_other")))
+    try:
+        d = fitz.open(str(src)); first = d.load_page(0).get_text().strip(); np_ = d.page_count; d.close()
+    except Exception as e:
+        first, np_ = repr(e), -1
+    chk(np_ == 40 and first.startswith("OLD"), "H(U4) 원본은 그대로", "%d %s" % (np_, first))
+    chk(not getattr(mw, "_merge_reading", None) and mw._lowered_reader(str(src)) is None if hasattr(mw, "_lowered_reader") else False,
+        "H(U4) 일이 끝나면 막음이 풀린다")
+    shutil.rmtree(tmp, ignore_errors=True)
+
     # ── F 호출부 ──
     from viewer import convert_controller, compress_controller, print_controller, folder_batch
     import viewer.app as A
     csrc = inspect.getsource(convert_controller)
-    chk('tr("변환"), counts=False, lower=True)' in csrc and "subfolders=bool(opts.get(\"sub\", True)), lower=True)" in csrc,
+    chk('tr("변환"), counts=False, lower=True' in csrc and "subfolders=bool(opts.get(\"sub\", True)), lower=True" in csrc,
         "F 변환(파일·폴더 일괄)은 lower=True")
-    chk('tr("PDF 압축"), counts=False, lower=True)' in inspect.getsource(compress_controller), "F 압축은 lower=True")
-    chk('title or tr("PDF로 저장"), lower=True)' in inspect.getsource(print_controller), "F PDF 로 저장은 lower=True")
+    chk('tr("PDF 압축"), counts=False, lower=True' in inspect.getsource(compress_controller), "F 압축은 lower=True")
+    chk('title or tr("PDF로 저장"), lower=True' in inspect.getsource(print_controller), "F PDF 로 저장은 lower=True")
     chk("lower=lower" in inspect.getsource(folder_batch.run_queue), "F 폴더 일괄 틀이 lower 를 넘긴다")
     asrc = inspect.getsource(A)
-    chk('tr("Word 로 저장"), counts=False, lower=True)' in asrc and "res = self._run_merge_job(job, title, lower=True)" in asrc,
+    chk('tr("Word 로 저장"), counts=False, lower=True' in asrc and "res = self._run_merge_job(job, title, lower=True" in asrc,
         "F Word 로 저장·PDF 병합은 lower=True")
     chk('title or tr("원본에 저장"), cancellable=False)' in asrc, "F 원본에 저장은 종전대로(내리지 않는다)")
+    chk("reads=list(files))" in csrc and "reads=[path])" in csrc and 'reads=lambda: list(st["files"] or [])' in inspect.getsource(folder_batch.run_queue)
+        and "reads=[cur])" in asrc, "H(U4) 원본을 읽는 내린 일(변환·폴더 변환·쪽 추출·Word 로 저장)은 읽는 파일을 넘긴다")
 except Exception:
     import traceback
     traceback.print_exc()

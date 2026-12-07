@@ -23,7 +23,7 @@ class LowerProgressDialog(QProgressDialog):
         self.btn_lower.setObjectName("progress_lower")
         self.btn_lower.setAutoDefault(False)
         self.btn_lower.setDefault(False)
-        self.btn_lower.setToolTip(tr("이 창을 내리고 작업은 계속합니다 — 상태 표시줄 진행 막대를 누르면 다시 봅니다"))
+        self.btn_lower.setToolTip(tr("이 창을 내리고 작업은 계속합니다 — 상태 표시줄 진행 막대를 누르고 [펼치기] 로 다시 봅니다"))   # 261207-25 U3: 막대는 작업 창을 연다
         self.btn_lower.clicked.connect(self.lowered)
 
     def _cancel_btn(self):

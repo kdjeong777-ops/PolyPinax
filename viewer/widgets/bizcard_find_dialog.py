@@ -74,7 +74,7 @@ PHOTO_FAVOR = 0.68                  # 그때 그림이 있는 칸의 몫
 KEYS_BAK = ".keys_bak"            # 그림 없는 명함 열쇠 바로잡기 전 DB 백업 뒤붙이(261122-24)
 PHOTO_SAVE_DIR = "photo_save_dir"  # meta — '다른 이름으로 저장' 지난 폴더(§5.24.3, 261122-25)
 FLASH_MS = 4000                    # 아래 줄 잠깐 알림(사진 복사·저장)
-PHOTO_PDF_DPI = 200               # 명함에 추가 — PDF 쪽을 인물 사진으로 그릴 때(명함 SOT §5.33, 261205-12)
+PHOTO_PDF_DPI = 200               # 명함에 사진·문서 추가 — PDF 쪽을 인물 사진으로 그릴 때(명함 SOT §5.33, 261205-12)
 ADD_CONFIRM_MIN = 10              # 명함에 사진·문서 추가 — 한 사람에게 이만큼 이상 넣으면 정말 묻는다(명함 SOT §5.33, 사용자 지시)
 JOB_POLL_MS = 500                 # 차례 줄 — 흐름·모달이 끝났는지 살피는 간격(명함 SOT §5.27, 261205-16)
 PHOTO_SPLIT_KEY = "photo_split"     # 사람이 끈 비율(위 칸 몫) — 명함 DB meta
@@ -570,7 +570,7 @@ def _rounded(img, name: str) -> QPixmap:
 
 class PhotoWorker(QObject):
     """인물 사진 넣기(배경) — 그림마다 JPG·EXIF 뺌. srcs = 파일 경로 또는 QImage(클립보드 그림 자체 — 여기서 PNG 로 풀어
-    같은 `save_person_photo` 에, §5.24.3 '붙여넣기') 또는 PDF 쪽 `(경로, 쪽)`(명함에 추가 — `PHOTO_PDF_DPI` 로 그려, 명함 SOT §5.33).
+    같은 `save_person_photo` 에, §5.24.3 '붙여넣기') 또는 PDF 쪽 `(경로, 쪽)`(명함에 사진·문서 추가 — `PHOTO_PDF_DPI` 로 그려, 명함 SOT §5.33).
     done(만든 경로들, 실패 수)."""
     done = pyqtSignal(list, int)
     finished = pyqtSignal()

@@ -8913,8 +8913,8 @@ msgid "모서리 고치기"
 msgstr "Fix Corners"
 
 #: viewer/widgets/bizcard_add_wizard.py
-msgid "네 모서리를 끌어 명함 테두리에 맞춥니다."
-msgstr "Drag the four corners to fit the card border."
+msgid "네 모서리나 변 가운데를 끌어 명함 테두리에 맞춥니다."
+msgstr "Drag the four corners or the middle of an edge to fit the card border."
 
 #: viewer/widgets/bizcard_add_wizard.py
 msgid "중복 명단을 병합한 뒤라 앞 단계로 갈 수 없습니다 — 고치기는 명함찾기에서 합니다."
@@ -9058,10 +9058,6 @@ msgid "메모"
 msgstr "Note"
 
 #: viewer/widgets/bizcard_add_wizard.py
-msgid "지금 하는 일이 끝난 뒤에 닫습니다."
-msgstr "The window closes after the current task finishes."
-
-#: viewer/widgets/bizcard_add_wizard.py
 #, python-brace-format
 msgid "사진·PDF {n}개 · 직접 입력 {m}명"
 msgstr "{n} photo(s)/PDF(s) · {m} entered manually"
@@ -9084,6 +9080,10 @@ msgstr "{n} checked group(s) have not been merged yet — merge them?"
 #, python-brace-format
 msgid "메모 추가 ({n}명)"
 msgstr "Add memo ({n} people)"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "지금 하는 일이 끝난 뒤에 닫습니다."
+msgstr "The window closes after the current task finishes."
 
 #: viewer/widgets/bizcard_add_wizard.py
 #, python-brace-format

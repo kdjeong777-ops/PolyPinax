@@ -2051,8 +2051,13 @@ class BizcardImportDialog(QDialog):
                     store.set(p, list(dict.fromkeys(list(old) + list(tags))))
 
     def new_manual(self, exec_: bool = True):
-        """[새 명함 추가] — 명함찾기의 단계 창(명함 SOT §5.36, 261207-30). 명함찾기 창이 없으면(앱 밖·검사) 종전 새 명단 입력 창."""
-        fd = getattr(self._mw, "find_dlg", None)
+        """[새 명함 추가] — 명함찾기의 단계 창(명함 SOT §5.36, 261207-30). 명함찾기 창은 PolyCardex 는 `find_dlg`, 본 뷰어는
+        `_bizcard_find_dlg` — 본 뷰어에서 아직 없으면 먼저 연다(261207-35, 종전엔 본 뷰어에서 찾지 못해 옛 창이 열렸다).
+        호스트가 없으면(앱 밖·검사) 종전 새 명단 입력 창."""
+        fd = self._find_dlg()
+        if fd is None and hasattr(self._mw, "_action_bizcard_find"):
+            self._mw._action_bizcard_find()
+            fd = self._find_dlg()
         if fd is not None and hasattr(fd, "open_add_wizard"):
             return fd.open_add_wizard()
         from viewer.widgets.bizcard_new_dialog import NewCardDialog
@@ -2065,6 +2070,18 @@ class BizcardImportDialog(QDialog):
         run_modal(dlg)
         self._after_manual(dlg)
         return dlg
+
+    def _find_dlg(self):
+        """살아 있는 명함찾기 창 — PolyCardex `find_dlg` 또는 본 뷰어 `_bizcard_find_dlg`."""
+        from PyQt6 import sip
+        for name in ("find_dlg", "_bizcard_find_dlg"):
+            fd = getattr(self._mw, name, None)
+            try:
+                if fd is not None and not sip.isdeleted(fd):
+                    return fd
+            except TypeError:                             # Qt 객체가 아닌 가짜 호스트(검사)
+                return fd
+        return None
 
     def _after_manual(self, dlg):
         if getattr(dlg, "read_files", None):           # 261120-31: [명함 사진으로 입력] — 이 창에서 읽어 확인

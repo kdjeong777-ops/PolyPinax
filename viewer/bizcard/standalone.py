@@ -316,7 +316,7 @@ def run(app, server_name: str, add_file: str = "", kind: str = "add") -> int:
             d.raise_()
             d.activateWindow()
 
-    on_msg = job_handler(lambda: box.get("dlg"), show_front)   # 명함에 추가(§5.33)·이메일 보내기(§5.34) — 차례 줄로(§5.27)
+    on_msg = job_handler(lambda: box.get("dlg"), show_front)   # 새 명함 추가·명함에 사진·문서 추가(§5.33)·이메일 보내기(§5.34) — 차례 줄로(§5.27)
     srv = _single_instance(server_name, show_front, msg=add_msg(add_file, kind or "add") if add_file else b"show", on_msg=on_msg)
     if srv is None:
         return 0                                       # 이미 떠 있음 — 그 창을 앞으로(목록이 있으면 첫째가 받음)

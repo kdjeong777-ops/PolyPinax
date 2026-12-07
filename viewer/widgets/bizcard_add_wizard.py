@@ -162,7 +162,7 @@ class CornerDialog(QDialog):
         self.view.set_photo(img, pv["size"], [quad])
         self.view.sel = 0
         v.addWidget(self.view, 1)
-        hint = QLabel(tr("네 모서리를 끌어 명함 테두리에 맞춥니다."))
+        hint = QLabel(tr("네 모서리나 변 가운데를 끌어 명함 테두리에 맞춥니다."))
         hint.setWordWrap(True)
         v.addWidget(hint)
         row = QHBoxLayout()
@@ -275,6 +275,9 @@ class CardAddWizard(QDialog):
     def _set_busy(self, on: bool):
         self.busy = bool(on)
         self._refresh_buttons()
+        if not self.busy and getattr(self, "close_pending", False):   # 일 중에 닫기를 눌렀다 — 끝나면 저절로(261207-35)
+            self.close_pending = False
+            QTimer.singleShot(0, self.close)
 
     # ── 단계 목록·이동 ──
     def locked(self, page) -> str:
@@ -548,13 +551,14 @@ class CardAddWizard(QDialog):
         return self.copy_in(files, listed=True)
 
     def copy_in(self, files, listed=False) -> bool:
-        """명함 폴더 맨 위에 복사(배경 `CopyWorker` — 이미 읽은 것은 내용 지문으로 뺌, HEIC→JPG). 지문은 [적용] 때 적는다."""
+        """명함 폴더 맨 위에 복사(배경 `CopyWorker` — 이미 읽은 것은 내용 지문으로 뺌, HEIC→JPG). 지문은 [적용] 때 적는다.
+        '이미 읽은 것' = 등록까지 마친 명함(D39, 261207-36) — 등록 전에 그만두어 남은 복사본은 다시 쓴다."""
         from viewer.widgets import bizcard_new_dialog as ND
         files = [f for f in files or [] if f and (listed or os.path.isfile(f))]
         if not files or self.busy or not self._folder:
             return False
         self._set_busy(True)
-        w = ND.CopyWorker(files, self._folder, ND.read_sigs(self._db))
+        w = ND.CopyWorker(files, self._folder, ND.read_sigs(self._db), registered=ND.registered_keys(self._db))
         w.done.connect(self._copied)
         self._run(w)
         return True
@@ -1245,8 +1249,10 @@ class CardAddWizard(QDialog):
         if getattr(self, "_closed", False):
             e.accept()
             return
-        if self.busy:
-            QMessageBox.information(self, tr("새 명함 추가"), tr("지금 하는 일이 끝난 뒤에 닫습니다."))
+        if self.busy:                                     # 일이 끝나면 `_set_busy(False)` 가 다시 닫는다(명함 SOT §5.36 '닫기', 261207-35)
+            if not getattr(self, "close_pending", False):
+                self.close_pending = True
+                QMessageBox.information(self, tr("새 명함 추가"), tr("지금 하는 일이 끝난 뒤에 닫습니다."))
             e.ignore()
             return
         if not self.applied:

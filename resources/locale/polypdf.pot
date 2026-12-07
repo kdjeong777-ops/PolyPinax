@@ -8663,7 +8663,7 @@ msgid "모서리 고치기"
 msgstr ""
 
 #: viewer/widgets/bizcard_add_wizard.py
-msgid "네 모서리를 끌어 명함 테두리에 맞춥니다."
+msgid "네 모서리나 변 가운데를 끌어 명함 테두리에 맞춥니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_add_wizard.py
@@ -8808,10 +8808,6 @@ msgid "메모"
 msgstr ""
 
 #: viewer/widgets/bizcard_add_wizard.py
-msgid "지금 하는 일이 끝난 뒤에 닫습니다."
-msgstr ""
-
-#: viewer/widgets/bizcard_add_wizard.py
 #, python-brace-format
 msgid "사진·PDF {n}개 · 직접 입력 {m}명"
 msgstr ""
@@ -8833,6 +8829,10 @@ msgstr ""
 #: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
 msgid "메모 추가 ({n}명)"
+msgstr ""
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "지금 하는 일이 끝난 뒤에 닫습니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_add_wizard.py

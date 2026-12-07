@@ -170,8 +170,6 @@ fake_doc = " ".join("낱말%d" % k for k in range(90))
 chk(AF.classify(str(card_img), ocr=lambda im: fake_card)[0] == AF.CARD, "C 글 있는 그림 + 명함 글(OCR) = 명함")
 chk(AF.classify(str(card_img), ocr=lambda im: fake_doc)[0] == AF.DOC, "C 글 있는 그림 + 빽빽한 글(OCR) = 문서")
 card_img.unlink()
-chk(AF.parse_pages("1-2, 5, 9", 6) == [0, 1, 4], "C 쪽 범위 '1-2, 5, 9'(6쪽) → 1·2·5쪽", str(AF.parse_pages("1-2, 5, 9", 6)))
-chk(AF.parse_pages("3-1", 3) == [0, 1, 2] and AF.parse_pages("", 3) == [], "C 거꾸로 범위·빈 칸")
 
 # ════════ B 넘기기 ════════
 print("=== B 넘기기 ===")

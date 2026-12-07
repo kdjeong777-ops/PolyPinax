@@ -13,7 +13,9 @@ B 단계 목록 머리 줄 '새 명함 만들기' — 입력 단계면 흐림(�
 C 내용 확인 진행 줄 — 첫 장 전 움직이는 막대·'글자 읽는 중 — 0 / 3장'·단계 글 '(0/3)'·[다음] 꺼짐 → 2장 → 다 읽음·[다음] 켜짐·넣은 표 막대 숨김
 D 중복 검토 — 썸네일 줄에 앞·뒷면·인물 사진 · [그림 삭제]·Delete·우클릭 · 고쳐서 빠진 명함은 '풀림' 에 흐리게(체크 없음·병합 안 함·고치기 메뉴) · [다시 찾기] 면 사라짐
 E 단계 창 4 → 5 — 체크한 묶음이 남았는데 [다음]: [취소]면 그대로 · [병합 없이 다음] · [병합하고 다음](확인 창 없이 병합 뒤 5) · 5 에 들어오면 '최근' 탭 · [메모 추가] 가 표 위
-수정 전 코드: 손잡이 여백·변 끌기·진행 줄·물음·풀림·[그림 삭제] 가 없어 실패.
+F (261207-35 U1) 배경 일 중 닫기 — 알리고 막았다가 일이 끝나면 저절로 닫힘
+G (261207-35 U2) 본 뷰어 호스트(`_bizcard_find_dlg`)의 명함 OCR 관리 [새 명함 추가] 도 단계 창 — 명함찾기 창이 없으면 먼저 열고
+수정 전 코드: 손잡이 여백·변 끌기·진행 줄·물음·풀림·[그림 삭제] 가 없어 실패(F·G 는 261207-35 전 코드로 실패 — 닫히지 않음·옛 새 명단 입력 창).
 """
 import os, sys, tempfile, time, threading, faulthandler
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -275,6 +277,49 @@ try:
         "E 병합 확인 창 없이 합침·남은 명함 하나", str((alive, w.final_ids, ASKED)))
     w.close()
     pump(lambda: not w.isVisible(), 5)
+
+    # ── F ──
+    print("=== F. 일 중 닫기 → 끝나면 저절로 ===")
+    w3 = fd.open_add_wizard()
+    pump(lambda: w3.isVisible(), 5)
+    w3._set_busy(True)
+    INFOS.clear()
+    w3.close()
+    pump(timeout=0.3)
+    chk(w3.isVisible() and INFOS and "끝난 뒤에 닫습니다" in INFOS[-1], "F 일 중 닫기 — 알리고 창은 남음", str(INFOS[-1:]))
+    w3.close()
+    pump(timeout=0.2)
+    chk(len(INFOS) == 1, "F 다시 눌러도 알림은 한 번", str(INFOS))
+    w3._set_busy(False)
+    chk(pump(lambda: not w3.isVisible(), 3), "F 일이 끝나면 저절로 닫힘")
+
+    # ── G ──
+    print("=== G. 본 뷰어 명함 OCR 관리 [새 명함 추가] ===")
+    from viewer.widgets import bizcard_import_dialog as BD
+
+    class MainHost:                                     # 본 뷰어 MainWindow 처럼 — find_dlg 없이 _bizcard_find_dlg·_action_bizcard_find
+        def __init__(self, ready):
+            self._thread_keep = []
+            self._bizcard_find_dlg = fd if ready else None
+            self.opened = 0
+
+        def _action_bizcard_find(self):
+            self.opened += 1
+            self._bizcard_find_dlg = fd
+    for ready, label in ((True, "명함찾기 창이 열려 있으면"), (False, "명함찾기 창이 없으면 먼저 열고")):
+        idlg = BD.BizcardImportDialog(str(FOLD), None, db=db)
+        mh = MainHost(ready)
+        idlg._mw = mh
+        got = idlg.new_manual(exec_=False)
+        chk(isinstance(got, AW.CardAddWizard) and got.isVisible() and mh.opened == (0 if ready else 1),
+            "G 본 뷰어 — %s 단계 창" % label, type(got).__name__)
+        if isinstance(got, AW.CardAddWizard):
+            got.close()
+        else:
+            got.close() if got is not None else None
+        pump(timeout=0.2)
+        idlg._closing = True
+        idlg.close()
 except Exception:
     import traceback
     traceback.print_exc()

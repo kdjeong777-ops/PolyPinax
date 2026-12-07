@@ -96,8 +96,45 @@ class FolderFilesWorker(QObject):
             self.finished.emit()
 
 
+def registered_keys(db) -> set:
+    """명함 DB 에 등록된 원천 — `cards.src_key`·`src_pdf`(normcase 절대 경로). 새 명함 추가의 '이미 읽은 명함'(D39, 261207-36)."""
+    if not db:
+        return set()
+    from viewer.bizcard.store import BizcardStore, _key
+    st = BizcardStore(db, ui=True)
+    try:
+        return {_key(v) for r in st.con.execute("SELECT src_key, src_pdf FROM cards").fetchall() for v in (r[0], r[1]) if v}
+    finally:
+        st.close()
+
+
+def read_state(folder, extra=(), registered=()) -> tuple:
+    """새 명함 추가(명함 SOT §5.36 '1 입력', D39, 261207-36) — (뺄 지문, {미등록 복사본 지문: 경로}).
+    뺄 것 = 명함 폴더 맨 위·`pdf` 하위 원천 가운데 등록된 명함(`registered`)의 파일 + 앞서 들인 지문(meta) − 미등록 복사본의 지문.
+    미등록 복사본(등록 전에 그만두어 남은 것)은 다시 고르면 새로 복사하지 않고 그 자리를 쓴다."""
+    from viewer.bizcard.importer import scan_folder
+    from viewer.bizcard.store import _key
+    reg = set(registered or ())
+    seen, free = set(), {}
+    for it in scan_folder(folder) if folder and os.path.isdir(folder) else []:
+        done = _key(it.key) in reg or bool(it.pdf and _key(it.pdf) in reg)
+        for p in (it.front, it.back, it.pdf):
+            if p and os.path.splitext(p)[1].lower() in READ_EXTS:
+                s = file_sig(p)
+                if not s:
+                    continue
+                if done:
+                    seen.add(s)
+                else:
+                    free.setdefault(s, p)
+    seen |= set(extra or ())
+    seen -= set(free)
+    return seen, free
+
+
 def known_sigs(folder, extra=()) -> set:
-    """이미 읽은 명함의 지문 — 명함 폴더 맨 위·`pdf` 하위의 원천(명함 OCR 관리가 읽는 자리) + 앞서 들인 지문(meta)."""
+    """이미 읽은 명함의 지문 — 명함 폴더 맨 위·`pdf` 하위의 원천(명함 OCR 관리가 읽는 자리) + 앞서 들인 지문(meta).
+    새 명단 입력 창의 [명함 사진으로 입력] 길. 새 명함 추가 단계 창은 등록된 것만(`read_state`, 261207-36)."""
     from viewer.bizcard.importer import PDF_DIR
     seen = set(extra or ())
     for d in (folder, os.path.join(folder, PDF_DIR)):
@@ -115,7 +152,7 @@ def known_sigs(folder, extra=()) -> set:
 
 
 def read_sigs(db) -> list:
-    """meta `photo_in_sigs` — 앞서 들인 사진·PDF 의 지문([명함 사진으로 입력]·명함에 추가 함께, 명함 SOT §5.33)."""
+    """meta `photo_in_sigs` — 앞서 들인 사진·PDF 의 지문([명함 사진으로 입력]·새 명함 추가·명함에 사진·문서 추가 함께, 명함 SOT §5.33)."""
     if not db:
         return []
     from viewer.bizcard.store import BizcardStore
@@ -182,14 +219,16 @@ def copied_notes(parent, out, bad, skipped=0, heif_bad=0) -> bool:
 class CopyWorker(QObject):
     """[명함 사진으로 입력](261120-31, 261129-4) — 고른 사진·PDF 를 명함 폴더 맨 위에 복사(배경, 원본 그대로, 같은 이름이면 ' (2)').
     이미 읽은 것(내용 지문이 명함 폴더 원천·앞서 들인 지문과 같음, 고른 것끼리 겹침)은 뺀다.
+    registered(새 명함 추가 단계 창, 261207-36) = 등록된 원천 — 주면 등록까지 마친 것만 빼고(`read_state`), 남은 미등록 복사본은 그 자리를 쓴다.
     HEIC 는 복사하며 JPG 로 바꾼다(방향 반영 — `people.save_person_photo`, 261129-6) — 이 PC 에 해독기가 없으면 넣지 않고 센다.
     done(복사한 경로들, 실패 수, 뺀 수, 새로 들인 지문들, HEIC 를 열 수 없어 못 넣은 수)."""
     done = pyqtSignal(list, int, int, list, int)
     finished = pyqtSignal()
 
-    def __init__(self, files, folder, seen=()):
+    def __init__(self, files, folder, seen=(), registered=None):
         super().__init__()
         self._files, self._folder, self._seen = list(files), folder, list(seen or ())
+        self._reg = None if registered is None else set(registered)
 
     def run(self):
         import shutil
@@ -198,12 +237,21 @@ class CopyWorker(QObject):
         from viewer import photo_io
         out, bad, skipped, sigs, heif_bad = [], 0, 0, [], 0
         try:
-            seen = known_sigs(self._folder, self._seen)
+            free = {}
+            if self._reg is None:
+                seen = known_sigs(self._folder, self._seen)
+            else:
+                seen, free = read_state(self._folder, self._seen, self._reg)
             for f in self._files:
                 try:
                     s = file_sig(f)
                     if s and s in seen:
                         skipped += 1
+                        continue
+                    if s and s in free:                        # 등록 전에 그만두어 남은 복사본 — 새로 복사하지 않고 다시 쓴다(D39)
+                        out.append(free.pop(s))
+                        seen.add(s)
+                        sigs.append(s)
                         continue
                     if photo_io.is_heif(f):                    # 아이폰 HEIC(.JPG 이름이어도) — JPG 로 바꿔 넣는다
                         if not photo_io.heif_ready():
@@ -455,7 +503,7 @@ class NewCardDialog(QDialog):
         self.read_heif_bad = heif_bad
         for b in (self.btn_read, self.btn_save):
             b.setEnabled(True)
-        remember_read_sigs(self._db, sigs)                     # 명함에 추가(명함 SOT §5.33)와 한 함수
+        remember_read_sigs(self._db, sigs)                     # 새 명함 추가(명함 SOT §5.33·§5.36)와 한 함수
         if not copied_notes(self, out, bad, skipped, heif_bad):
             return
         self.read_files = list(out)

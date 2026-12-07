@@ -7,7 +7,6 @@ Qt 없음 · 배경 스레드에서 부른다(`widgets/bizcard_add_dialog.AddSor
 from __future__ import annotations
 
 import os
-import re
 
 from viewer.bizcard import importer as IM
 from viewer.bizcard import multisplit as MS
@@ -147,21 +146,3 @@ def classify(path, ocr=None) -> tuple:
         return PHOTO, 1
     return _img_kind(im, ocr), 1
 
-
-_RANGE = re.compile(r"^\s*(\d+)\s*(?:[-~]\s*(\d+))?\s*$")
-
-
-def parse_pages(text: str, n: int) -> list:
-    """'1-3, 5' → 0부터 센 쪽 번호(겹침 없이 차례대로). 쪽 수 밖·읽을 수 없는 조각은 버린다."""
-    out = set()
-    t = re.sub(r"\s*([-~])\s*", r"\1", str(text or "").replace("，", ","))
-    for part in re.split(r"[,\s]+", t):
-        m = _RANGE.match(part)
-        if not m:
-            continue
-        a = int(m.group(1))
-        b = int(m.group(2)) if m.group(2) else a
-        lo, hi = min(a, b), max(a, b)
-        for k in range(max(1, lo), min(n, hi) + 1):
-            out.add(k - 1)
-    return sorted(out)

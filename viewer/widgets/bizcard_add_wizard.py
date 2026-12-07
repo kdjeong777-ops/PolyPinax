@@ -195,7 +195,7 @@ class CardAddWizard(QDialog):
         self.resize(1280, 800)
         # 상태
         self.files = []              # 1단계 — 명함 폴더에 복사한 것(차례)
-        self.sigs = []               # 들인 지문 — [적용] 때 적는다
+        self.sig_of = {}             # 복사본 경로 → 들인 지문 — [적용] 때 등록된 원천의 것만 적는다(261207-39, D39)
         self.manual_ids = []         # [직접 입력] 으로 저장한 명함 id
         self.analysis = {}           # 경로 → {"quads", "pv", "kind"}
         self.checks = {}             # 경로 → 넣을지(2단계 체크)
@@ -559,18 +559,28 @@ class CardAddWizard(QDialog):
             return False
         self._set_busy(True)
         w = ND.CopyWorker(files, self._folder, ND.read_sigs(self._db), registered=ND.registered_keys(self._db))
-        w.done.connect(self._copied)
+        w.done.connect(lambda out, bad, skipped, sigs, heif_bad: self._copied(out, bad, skipped, sigs, heif_bad, pairs=list(w.pairs)))
         self._run(w)
         return True
 
-    def _copied(self, out, bad, skipped=0, sigs=(), heif_bad=0):
+    def _copied(self, out, bad, skipped=0, sigs=(), heif_bad=0, pairs=()):
         from viewer.widgets import bizcard_new_dialog as ND
         self._set_busy(False)
         self.read_skipped = skipped
         if ND.copied_notes(self, out, bad, skipped, heif_bad):
             self.files += [p for p in out if p not in self.files]
-            self.sigs += list(sigs)
+            self.sig_of.update(dict(pairs))               # 경로별 — 뺀·지운·체크 끈 것은 [적용] 때 적지 않는다
         self._fill_input()
+
+    def registered_sigs(self) -> list:
+        """[적용] 뒤 적을 지문 — 명함 DB 에 등록된 원천의 것만(D39, 261207-39). 원천 = 1단계 복사본(그림은 3-1 명함들의 `src`,
+        PDF 는 그 자체). 1단계 [빼기]·2단계 체크 끔·3-1 [삭제] 로 명함이 하나도 등록되지 않은 원천의 지문은 적지 않는다."""
+        from viewer.widgets import bizcard_new_dialog as ND
+        from viewer.bizcard.store import _key
+        reg = ND.registered_keys(self._db)
+        ok = {c["src"] for c in self.cards if any(x and _key(x) in reg for x in (c.get("front"), c.get("back")))}
+        ok |= {p for p in self._pdfs() if _key(p) in reg}
+        return [s for p, s in self.sig_of.items() if p in ok and p in self.files]
 
     def add_files(self, files) -> bool:
         """밖(본 화면 '새 명함 추가', 261207-32)에서 온 파일 — 1단계일 때만 목록에 더한다(§5.36 '여는 곳')."""
@@ -1032,7 +1042,7 @@ class CardAddWizard(QDialog):
         if not imp.applied:
             return False
         from viewer.widgets import bizcard_new_dialog as ND
-        ND.remember_read_sigs(self._db, self.sigs)
+        ND.remember_read_sigs(self._db, self.registered_sigs())   # 등록된 원천의 지문만(D39, 261207-39)
         ids = imp.batch_ids(getattr(imp, "applied_rows", []) or [])
         self.applied_ids = ids + [i for i in self.manual_ids if i not in ids]
         self.applied = True

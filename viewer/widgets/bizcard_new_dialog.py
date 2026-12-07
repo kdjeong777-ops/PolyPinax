@@ -221,7 +221,8 @@ class CopyWorker(QObject):
     이미 읽은 것(내용 지문이 명함 폴더 원천·앞서 들인 지문과 같음, 고른 것끼리 겹침)은 뺀다.
     registered(새 명함 추가 단계 창, 261207-36) = 등록된 원천 — 주면 등록까지 마친 것만 빼고(`read_state`), 남은 미등록 복사본은 그 자리를 쓴다.
     HEIC 는 복사하며 JPG 로 바꾼다(방향 반영 — `people.save_person_photo`, 261129-6) — 이 PC 에 해독기가 없으면 넣지 않고 센다.
-    done(복사한 경로들, 실패 수, 뺀 수, 새로 들인 지문들, HEIC 를 열 수 없어 못 넣은 수)."""
+    done(복사한 경로들, 실패 수, 뺀 수, 새로 들인 지문들, HEIC 를 열 수 없어 못 넣은 수).
+    `pairs` = [(복사한 경로, 지문)] — 단계 창이 [적용] 때 등록된 원천의 지문만 적게(261207-39, D39)."""
     done = pyqtSignal(list, int, int, list, int)
     finished = pyqtSignal()
 
@@ -229,6 +230,7 @@ class CopyWorker(QObject):
         super().__init__()
         self._files, self._folder, self._seen = list(files), folder, list(seen or ())
         self._reg = None if registered is None else set(registered)
+        self.pairs = []
 
     def run(self):
         import shutil
@@ -252,6 +254,7 @@ class CopyWorker(QObject):
                         out.append(free.pop(s))
                         seen.add(s)
                         sigs.append(s)
+                        self.pairs.append((out[-1], s))
                         continue
                     if photo_io.is_heif(f):                    # 아이폰 HEIC(.JPG 이름이어도) — JPG 로 바꿔 넣는다
                         if not photo_io.heif_ready():
@@ -267,6 +270,7 @@ class CopyWorker(QObject):
                     if s:
                         seen.add(s)
                         sigs.append(s)
+                        self.pairs.append((str(dst), s))
                 except Exception:                    # 경로·명함 값은 싣지 않는다(§2.1 의 3)
                     bad += 1
             self.done.emit(out, bad, skipped, sigs, heif_bad)

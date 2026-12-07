@@ -86,7 +86,7 @@ class CompressMixin:
                     results.append((src, ("skip", tr(str(e)))))
                 except Exception as e:                     # noqa: BLE001 — 한 파일 실패가 일괄을 멈추지 않게
                     results.append((src, ("fail", str(e))))
-        res = self._run_merge_job(_job, tr("PDF 압축"), counts=False)
+        res = self._run_merge_job(_job, tr("PDF 압축"), counts=False, lower=True)
         cancelled = bool(res.get("cancelled"))
         ok = [(s, r) for s, r in results if r[0] == "ok"]
         lines = []

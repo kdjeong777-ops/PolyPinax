@@ -219,7 +219,7 @@ class PrintMixin:
                         os.remove(part)
                     except OSError:
                         pass
-        res = self._run_merge_job(_job, title or tr("PDF로 저장"))
+        res = self._run_merge_job(_job, title or tr("PDF로 저장"), lower=True)
         if res.get("busy"):
             return False
         if res.get("cancelled"):
@@ -426,7 +426,7 @@ class PrintMixin:
                 build_twoup([{"type": "pdf", "path": _base, "name": _name}], _s, _out,
                             gen_bookmarks_fn=_gen, progress=progress)
 
-        res = self._run_merge_job(_job, tr('이미지 → PDF{v}').format(v=tr(' (다단)') if nup else ''))
+        res = self._run_merge_job(_job, tr('이미지 → PDF{v}').format(v=tr(' (다단)') if nup else ''), lower=True)
         if res.get("cancelled"):
             self.status.showMessage(tr("취소했습니다."), 4000)
             return
@@ -442,7 +442,7 @@ class PrintMixin:
                     from viewer.twoup import build_twoup
                     build_twoup([{"type": "pdf", "path": _b, "name": _name}], _s, _out,
                                 gen_bookmarks_fn=_gen, progress=progress)
-                res = self._run_merge_job(_job2, tr('이미지 → PDF{v}').format(v=tr(' (다단)')))
+                res = self._run_merge_job(_job2, tr('이미지 → PDF{v}').format(v=tr(' (다단)')), lower=True)
                 if res.get("cancelled") or res.get("err"):
                     self.status.showMessage(res.get("err") or tr("취소했습니다."), 4000)
                     return
@@ -486,7 +486,7 @@ class PrintMixin:
                         settings, out_nup,
                         log=lambda *a, **k: True, progress=progress)
 
-        res = self._run_merge_job(job, tr("다단 PDF 생성"))
+        res = self._run_merge_job(job, tr("다단 PDF 생성"), lower=True)
         if res.get("cancelled"):
             return None
         if res.get("err"):
@@ -648,7 +648,7 @@ class PrintMixin:
                         gen_bookmarks_fn=self._gen_source_bookmarks,
                         log=lambda *a, **k: True, progress=progress)
 
-        res = self._run_merge_job(job, tr("다단 PDF 생성"))
+        res = self._run_merge_job(job, tr("다단 PDF 생성"), lower=True)
         if res.get("cancelled"):
             return None
         if res.get("err"):

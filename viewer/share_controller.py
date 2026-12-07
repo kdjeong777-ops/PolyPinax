@@ -99,7 +99,7 @@ class ShareMixin:
                 progress(i, max(1, n), name)
             share_bundle.build(files, out, parts, stores_for=stores_for,
                                tags=_Pre(tag_map) if "tags" in parts else None, progress=tick)
-        res = self._run_merge_job(job, tr("전달 묶음 만들기"))
+        res = self._run_merge_job(job, tr("전달 묶음 만들기"), lower=True)
         if res.get("cancelled") or not Path(out).exists():
             if res.get("err"):
                 QMessageBox.warning(self, tr("전달"), tr('묶음을 만들지 못했습니다: {e}').format(e=res["err"]))
@@ -179,7 +179,7 @@ class ShareMixin:
 
         def job(progress):
             got.extend(share_bundle.extract(zp, dest, progress=lambda i, n, name: progress(i, max(1, n), name)))
-        res = self._run_merge_job(job, tr("전달 묶음 풀기"))
+        res = self._run_merge_job(job, tr("전달 묶음 풀기"), lower=True)
         if res.get("err") and not got:
             QMessageBox.warning(self, tr("전달 묶음 열기"), tr('묶음을 풀지 못했습니다: {e}').format(e=res["err"]))
             return []

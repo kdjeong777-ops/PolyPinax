@@ -92,6 +92,15 @@ class JobsDialog(QDialog):
             lab.setWordWrap(True)
             h.addWidget(lab, 1)
             busy = j.get("stopping")
+            if j.get("restore"):
+                # 261207-22(응답성 SOT §4.6 '아래로 내린 진행 창'): 내린 진행 창을 다시 띄운다
+                br = QPushButton(tr("펼치기"))
+                br.setAutoDefault(False)
+                br.setEnabled(not busy)
+                br.setObjectName(f"job_restore_{jid}")
+                br.clicked.connect(lambda _c=False, k=jid: self._owner.job_restore(k))
+                self._fit(br, tr("펼치기"))
+                h.addWidget(br)
             btn = QPushButton(tr("멈추는 중…") if busy == "stop" else tr("중단"))
             btn.setAutoDefault(False)
             btn.setEnabled(bool(j.get("cancel")) and not busy)
@@ -149,9 +158,10 @@ class JobsMixin:
         except Exception:
             pass
 
-    def job_add(self, jid: str, label: str, cancel=None, discard=None) -> str:
-        """cancel = [중단] 때 부를 함수(워커 `request_cancel`), discard = [취소] 때 작업이 끝난 뒤 버릴 함수(있으면 [취소] 단추)."""
-        self._jobs[jid] = {"label": label, "cancel": cancel, "discard": discard, "msg": "", "stopping": False}
+    def job_add(self, jid: str, label: str, cancel=None, discard=None, restore=None) -> str:
+        """cancel = [중단] 때 부를 함수(워커 `request_cancel`), discard = [취소] 때 작업이 끝난 뒤 버릴 함수(있으면 [취소] 단추),
+        restore = [펼치기] 때 부를 함수(261207-22 — 아래로 내린 진행 창을 다시 띄운다, 있으면 [펼치기] 단추)."""
+        self._jobs[jid] = {"label": label, "cancel": cancel, "discard": discard, "restore": restore, "msg": "", "stopping": False}
         self._jobs_sync_bar()
         self._jobs_entry_hint()
         self._jobs_refresh()
@@ -192,6 +202,21 @@ class JobsMixin:
             pass
         self.status.showMessage(tr("'{label}' 를 멈추는 중 — 지금 쪽을 마치면 멈춥니다").format(label=j["label"]), 6000)
         self._jobs_refresh()
+
+    def job_restore(self, jid: str) -> None:
+        """[펼치기] — 아래로 내린 진행 창을 다시 띄운다(그 줄은 작업 창에서 빠진다, 261207-22)."""
+        j = self._jobs.get(jid)
+        if not j or not j.get("restore") or j.get("stopping"):
+            return
+        try:
+            if self._jobs_dlg is not None:
+                self._jobs_dlg.close()
+        except RuntimeError:
+            self._jobs_dlg = None
+        try:
+            j["restore"]()
+        except Exception:
+            pass
 
     def job_cancel(self, jid: str) -> None:
         """[취소] — 멈추게 하고, 끝나면(`job_done`) 저장하지 않은 결과를 버린다. 다시 묻지 않는다(261105-25, 사용자 결정)."""

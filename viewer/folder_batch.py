@@ -195,7 +195,7 @@ def _put(mw, key, root, files) -> None:
 # ── 실행 ──────────────────────────────────────────────────────────────
 
 def run_queue(mw, do_one, *, title: str, files=None, root=None, exts=(".pdf",), subfolders=True,
-              on_file_done=None, state_key: str | None = None, idle_only: bool = False) -> dict:
+              on_file_done=None, state_key: str | None = None, idle_only: bool = False, lower: bool = False) -> dict:
     """파일마다 `do_one(path, progress, cancelled)` 을 배경에서 부른다(응답성 SOT §4.10).
 
     - `progress(done, total, label) -> bool` 은 그 파일 안의 진행(막대는 파일마다 1000칸, 글 위 줄 `n/N · 이름`).
@@ -329,7 +329,7 @@ def run_queue(mw, do_one, *, title: str, files=None, root=None, exts=(".pdf",), 
                 st["next"] = i + 1
             st["next"] = n
 
-    res = mw._run_merge_job(_job, title, counts=False)
+    res = mw._run_merge_job(_job, title, counts=False, lower=lower)   # 261207-22: 새 파일을 만드는 일만(폴더 변환)
     remaining = _remaining(st["next"]) if st["files"] is not None else []
     if state_key and not res.get("busy"):
         if res.get("ok") and not remaining:

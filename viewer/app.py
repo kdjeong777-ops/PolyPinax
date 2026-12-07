@@ -5488,7 +5488,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 raise MergeCancelled()
             out["r"] = (ok_, msg_, made_)
             progress(1, 1, tr("완료"))
-        res = self._run_merge_job(_job, tr("Word 로 저장"), counts=False)   # 글이 'k/n' 을 말한다(디자인 SOT §2.7, 261026-2)
+        res = self._run_merge_job(_job, tr("Word 로 저장"), counts=False, lower=True)   # 글이 'k/n' 을 말한다(디자인 SOT §2.7, 261026-2)
         if res.get("cancelled"):
             self.status.showMessage(tr("Word 저장을 취소했습니다."), 4000)
             return
@@ -7030,7 +7030,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             compact = bool(getattr(dlg, "compact", lambda: False)())
             job = lambda progress: self._do_normal_merge(items, out, auto, progress, compact=compact)
             title = tr("PDF 병합")
-        res = self._run_merge_job(job, title)
+        res = self._run_merge_job(job, title, lower=True)
         if res.get("cancelled"):
             try:
                 if Path(out).exists():
@@ -7100,7 +7100,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         items = [{"type": "pdf", "path": str(src), "name": src.stem}]
         res = self._run_merge_job(lambda progress: build_twoup(items, settings, out,
                                                                gen_bookmarks_fn=self._gen_source_bookmarks,
-                                                               progress=progress), tr("다단 생성"))
+                                                               progress=progress), tr("다단 생성"), lower=True)
         if res.get("cancelled"):
             try:
                 if Path(out).exists():
@@ -7207,19 +7207,26 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             _select()                                   # 목록이 이미 다 찼다(동기 경로)
         return True
 
-    def _run_merge_job(self, job, title, cancellable=True, counts=True):
+    def _run_merge_job(self, job, title, cancellable=True, counts=True, lower=False):
         """260611-33: job(progress)을 _MergeThread 로 실행. 모달 진행창으로 응답성 유지.
         반환: {ok, err, cancelled}. `cancellable=False` 면 취소 버튼을 두지 않는다(도중에 멈추면
         안 되는 일 — 원본 제자리 쓰기, 260915-8). `counts=False` 면 글에 `(했음/전체)` 를 붙이지 않는다 —
         전체가 내부 척도(파일마다 1000칸)라 글이 스스로 쪽 수를 말하는 일(변환, 형식 변환 SOT §5, 261026-2).
         261026-2(응답성 SOT §4.3 '겹치지 않는다'): 앞 작업이 도는 동안 취소할 수 있는 새 작업은 거절(`busy`), [취소] 뒤에도
-        진행창은 '취소하는 중…' 으로 작업이 끝날 때까지 남는다 — Qt 진행창은 [취소] 에 곧바로 숨어 그 틈에 변환이 네 겹 쌓였다."""
+        진행창은 '취소하는 중…' 으로 작업이 끝날 때까지 남는다 — Qt 진행창은 [취소] 에 곧바로 숨어 그 틈에 변환이 네 겹 쌓였다.
+        261207-22(응답성 SOT §4.3 '새 파일을 만드는 일은 진행 창을 아래로'): `lower=True`(새 파일을 만들거나 읽기만 하는 일)면 [아래로] —
+        진행창을 숨기고 작업 창·상태 표시줄 진행 막대로 내린다. 원본을 고치는 일은 주지 않는다."""
         from PyQt6.QtCore import QElapsedTimer, QTimer
         from PyQt6.QtWidgets import QProgressDialog, QPushButton
         if cancellable and getattr(self, "_merge_busy", 0):
             QTimer.singleShot(0, lambda: self.status.showMessage(tr("앞 작업이 끝난 뒤에 다시 하세요."), 6000))
             return {"ok": False, "err": None, "cancelled": True, "busy": True}
-        prog = QProgressDialog(tr("준비 중…"), tr("취소"), 0, 100, self)
+        lower = bool(lower and cancellable)
+        if lower:
+            from viewer.widgets.lower_progress import LowerProgressDialog
+            prog = LowerProgressDialog(tr("준비 중…"), tr("취소"), 0, 100, self)
+        else:
+            prog = QProgressDialog(tr("준비 중…"), tr("취소"), 0, 100, self)
         if not cancellable:
             prog.setCancelButton(None)
         prog.setWindowTitle(title)
@@ -7235,7 +7242,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         #   (\ 는 한글 폰트에서 ₩ 로 보여 사용 안 함. 경과시간 표시 없음.)
         #   261026-2(디자인 SOT §2.7): 가운데 정렬 글이 출렁거리지 않게 폭이 같은 프레임·자릿수 맞춘 숫자
         from viewer.progress_text import HEARTBEAT, pad_count
-        st = {"lbl": tr("준비 중…"), "d": 0, "t": 1, "k": 0, "stopping": False}
+        st = {"lbl": tr("준비 중…"), "d": 0, "t": 1, "k": 0, "stopping": False, "lowered": None}
         clock = QElapsedTimer()
         clock.start()
 
@@ -7247,6 +7254,21 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             cnt = f"  ({pad_count(st['d'], st['t'])})" if counts else ""
             prog.setLabelText(f"{st['lbl']}{cnt}   {sp}")
 
+        def _lowered_show():
+            """261207-22: 내린 일의 진행 — 상태 표시줄 진행 막대(값)·왼쪽 진행 메시지·작업 창 줄 글."""
+            jid = st["lowered"]
+            if jid is None:
+                return
+            pct = int(100 * min(st["d"], st["t"]) / max(1, st["t"]))
+            msg = f"{st['lbl']} · {pct}%"
+            try:
+                self.progress.setRange(0, 100)
+                self.progress.setValue(pct)
+                self.status.showMessage(f"{title}: {msg}")
+            except Exception:
+                pass
+            self.job_progress(jid, msg)
+
         def _on_prog(d, t, lbl):
             if st["stopping"]:
                 return
@@ -7254,11 +7276,35 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             prog.setValue(min(d, t))
             st.update(d=d, t=t, lbl=lbl)
             _render()
+            _lowered_show()
+
+        def _unlower():
+            """내린 것을 거둔다 — 작업 창에서 빼고 상태 표시줄 글을 지운다(진행 창은 부른 쪽이 띄우거나 닫는다)."""
+            jid = st["lowered"]
+            if jid is None:
+                return
+            st["lowered"] = None
+            low = getattr(self, "_merge_lowered", None)
+            if low is not None:
+                low.pop(jid, None)
+            self.job_done(jid)
+            try:
+                self.status.clearMessage()
+            except Exception:
+                pass
+
+        def _restore():
+            """[펼치기]·주 창 닫기 — 진행 창을 다시 띄운다."""
+            _unlower()
+            if th.isRunning():
+                prog.show(); prog.raise_(); prog.activateWindow()
+                _render()
 
         def _on_cancel():
             # Qt 는 [취소]·닫기에 진행창을 숨긴다 — 작업은 아직 돈다. 끝날 때까지 다시 띄워 창을 막는다(_beat 도 지킨다)
             if not th.isRunning():               # 다 끝나 닫을 때도 Qt 가 canceled 를 보낸다 — 그때는 다시 띄우지 않는다
                 return
+            _unlower()                           # 261207-22: 작업 창 [중단] 도 이 길 — 진행 창을 '취소하는 중…' 으로 다시 띄운다
             th.cancel()
             st["stopping"] = True
             for b in prog.findChildren(QPushButton):
@@ -7266,10 +7312,25 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             prog.show()
             _render()
 
+        def _on_lower():
+            """261207-22: [아래로] — 진행 창을 숨기고 작업 창·상태 표시줄로 내린다. 주 창은 막히지 않는다."""
+            if not th.isRunning() or st["stopping"] or st["lowered"] is not None:
+                return
+            self._jobs_seq = getattr(self, "_jobs_seq", 0) + 1
+            jid = f"merge_{self._jobs_seq}"
+            st["lowered"] = jid
+            if getattr(self, "_merge_lowered", None) is None:
+                self._merge_lowered = {}
+            self._merge_lowered[jid] = _restore
+            self.job_add(jid, title, cancel=_on_cancel, restore=_restore)
+            prog.hide()
+            _lowered_show()
+
         def _beat():
             st["k"] += 1
-            if th.isRunning() and not prog.isVisible() and (st["stopping"] or clock.elapsed() >= 300):
-                prog.show()                      # 숨은 채 작업이 돌면 그 틈에 또 시작할 수 있다(응답성 SOT §4.3)
+            if (th.isRunning() and not prog.isVisible() and st["lowered"] is None
+                    and (st["stopping"] or clock.elapsed() >= 300)):
+                prog.show()                      # 숨은 채 작업이 돌면 그 틈에 또 시작할 수 있다(응답성 SOT §4.3) — 내린 창은 빼고
             _render()
         hb = QTimer(self)
         hb.setInterval(250)
@@ -7281,7 +7342,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         th.cancelledSig.connect(lambda: res.__setitem__("cancelled", True))
         th.okSig.connect(lambda: res.__setitem__("ok", True))
         prog.canceled.connect(_on_cancel)
+        if lower:
+            prog.lowered.connect(_on_lower)
         loop = QEventLoop()
+        th.finished.connect(_unlower)            # 261207-22: 내린 일은 끝나면 곧바로 작업 창에서 뺀다(중첩된 일이 있어도)
         th.finished.connect(loop.quit)
         self._merge_busy = getattr(self, "_merge_busy", 0) + 1
         try:
@@ -7290,6 +7354,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             th.wait()
         finally:
             self._merge_busy -= 1
+            _unlower()
         hb.stop()
         # 진행창을 확실히 닫고 화면에서 즉시 제거(후처리로 인한 100% 잔상 방지)
         prog.reset()
@@ -9291,7 +9356,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self.status.showMessage(tr("고른 해시태그를 가진 파일이 없습니다."), 5000)
             return []
         done = []
-        res = self._run_merge_job(lambda progress: TE.copy_job(items, dest, progress, done), tr("해시태그 폴더로 사본 저장"))
+        res = self._run_merge_job(lambda progress: TE.copy_job(items, dest, progress, done), tr("해시태그 폴더로 사본 저장"), lower=True)
         if res.get("err"):
             self.status.showMessage(tr("사본을 저장하지 못했습니다: {e}").format(e=res["err"]), 8000)
         if done:
@@ -13347,6 +13412,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         return True                          # 저장 안 함 → 그대로 종료
 
     def closeEvent(self, event):
+        low = getattr(self, "_merge_lowered", None)
+        if low:
+            # 261207-22(응답성 SOT §4.3): 진행 창을 아래로 내린 일이 도는 중 — 닫지 않고 진행 창을 다시 띄운다(끝나거나 취소한 뒤 닫는다)
+            event.ignore()
+            next(iter(low.values()))()
+            self.status.showMessage(tr("진행 중인 작업이 끝나거나 취소한 뒤에 닫을 수 있습니다."), 6000)
+            return
         try:                                           # 261118(텍스트 창 SOT §2.2): 기다리던 명함 메모 고침을 먼저 쓴다
             self.text_panel.flush_card_memo()
         except Exception:

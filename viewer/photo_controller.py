@@ -999,7 +999,7 @@ class PhotoMixin:
                         pass
                 if progress is not None and progress(i + 1, len(_paths), tr("사진 바꾸는 중")) is False:
                     raise MergeCancelled()
-        res = self._run_merge_job(job, tr("일괄 작업"))
+        res = self._run_merge_job(job, tr("일괄 작업"), lower=True)
         for src, dst in out:
             try:
                 for bt in (self.bookmark_tree, getattr(self, "bookmark_tree_right", None)):
@@ -2092,7 +2092,7 @@ class PhotoMixin:
                 if progress is not None and progress(i, n, tr("PC 로 복사하는 중")) is False:
                     raise MergeCancelled()
             out.extend(photo_device.copy_out(_paths, dest, progress=prog))
-        res = self._run_merge_job(job, tr("PC 로 복사"))
+        res = self._run_merge_job(job, tr("PC 로 복사"), lower=True)
         if res.get("err"):
             self.status.showMessage(res["err"], 6000)
         else:
@@ -3723,7 +3723,7 @@ class PhotoMixin:
 
         def _job(progress, _p=list(paths), _b=base):
             self._images_to_pdf(_p, _b, progress, downscale=False)
-        res = self._run_merge_job(_job, tr("사진 → PDF"))
+        res = self._run_merge_job(_job, tr("사진 → PDF"), lower=True)
         if res.get("cancelled") or res.get("err") or not Path(base).exists():
             return None
         return self._photo_bake_pdf(base, paths)

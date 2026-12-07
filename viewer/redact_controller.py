@@ -43,7 +43,7 @@ class RedactMixin:
                     from viewer.twoup import MergeCancelled
                     raise MergeCancelled()
             box["out"] = redact.apply(path, marks, scrub=scrub, tick=tick)
-        res = self._run_merge_job(job, tr("가림(개인정보 지우기)"), counts=False)   # 글이 'k/n' 을 말한다(디자인 SOT §2.7)
+        res = self._run_merge_job(job, tr("가림(개인정보 지우기)"), counts=False, lower=True)   # 글이 'k/n' 을 말한다(디자인 SOT §2.7)
         if "out" not in box:
             if res.get("err"):
                 QMessageBox.warning(self, tr("가림(개인정보 지우기)"), str(res.get("err")))

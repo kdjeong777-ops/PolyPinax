@@ -157,7 +157,7 @@ class ConvertMixin:
                 return folder_batch.FAIL, tr("표가 없습니다"), None
             return folder_batch.OK, None, str(out)
 
-        res = folder_batch.run_queue(self, _do_one, title=tr("변환"), root=root, subfolders=bool(opts.get("sub", True)))
+        res = folder_batch.run_queue(self, _do_one, title=tr("변환"), root=root, subfolders=bool(opts.get("sub", True)), lower=True)
         if res.get("busy"):
             return False
         c = folder_batch.counts(res)
@@ -283,7 +283,7 @@ class ConvertMixin:
                     results.append((src, None, tr("표가 없습니다")))
                 except Exception as e:                 # noqa: BLE001 — 한 파일 실패가 일괄을 멈추지 않게
                     results.append((src, None, str(e)))
-        res = self._run_merge_job(_job, tr("변환"), counts=False)
+        res = self._run_merge_job(_job, tr("변환"), counts=False, lower=True)
         if res.get("cancelled"):
             self.status.showMessage(tr("변환을 취소했습니다 — 만들던 파일은 지웠습니다."), 5000)
             return False
@@ -390,7 +390,7 @@ class ConvertMixin:
                 raise MergeCancelled()
             subset_fonts_safely(doc)
             doc.save(tmp, garbage=4, deflate=True)
-        res = self._run_merge_job(_job, title, counts=False)
+        res = self._run_merge_job(_job, title, counts=False, lower=True)
         doc.close()
         if not res.get("ok"):
             try:

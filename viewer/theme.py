@@ -26,6 +26,82 @@ def rgba(hex_color: str, alpha: float) -> str:
 
 THEME_MODES = ("auto", "light", "dark")       # 설정 파일 preferences.theme 값(본 뷰어·명함 환경설정 같은 키)
 
+_MODE = "auto"           # 마지막으로 apply_app 에 넘긴 값 — Windows 모드 바뀜은 '자동' 일 때만 따른다(261207-21)
+_APPLYING = False        # apply_app 이 고정을 푸는 동안 — 그때 오는 colorSchemeChanged 는 자기가 낸 것
+_FOLLOWERS = []          # follow_system 으로 건 (주인 QObject, 함수)
+_FOLLOW_HOOKED = False
+
+
+def _system_dark() -> bool:
+    """Windows 앱 모드가 다크인가(디자인 SOT §2.1 '자동', 261207-21). '밝게'·'다크' 가 건 setColorScheme 고정을 먼저 푼다 —
+    고정한 채 읽으면 Windows 가 아니라 그 값이 나온다. 검사가 가짜 시스템 모드를 넣는 자리."""
+    from PyQt6.QtWidgets import QApplication
+    from PyQt6.QtCore import Qt as _Qt
+    app = QApplication.instance()
+    if app is None:
+        return False
+    h = app.styleHints()
+    try:
+        h.unsetColorScheme()                 # Qt 6.8+
+    except Exception:
+        pass
+    try:
+        return h.colorScheme() == _Qt.ColorScheme.Dark
+    except Exception:
+        return False
+
+
+def _on_scheme_changed(*_a) -> None:
+    global _APPLYING
+    if _APPLYING or _MODE != "auto":
+        return
+    _APPLYING = True
+    try:
+        same = (_system_dark() == _DARK)
+    finally:
+        _APPLYING = False
+    if same:
+        return
+    try:
+        from PyQt6 import sip
+    except Exception:
+        sip = None
+    alive = []
+    for owner, fn in list(_FOLLOWERS):
+        if owner is not None and sip is not None and sip.isdeleted(owner):
+            continue
+        alive.append((owner, fn))
+    _FOLLOWERS[:] = alive
+    if not alive:
+        apply_app("auto", repolish=True)
+        return
+    for _owner, fn in alive:
+        try:
+            fn()
+        except Exception:
+            pass
+
+
+def follow_system(owner=None, fn=None) -> None:
+    """'자동' 일 때 Windows 앱 모드가 바뀌면 곧바로 다시 칠한다(디자인 SOT §2.1, 261207-21).
+    `fn` = 다시 칠하는 함수(본 뷰어 `lambda: mw.apply_theme("auto")`), 없으면 `apply_app("auto", repolish=True)`(PolyCardex).
+    여러 번 불러도 신호는 한 번만 잇는다."""
+    global _FOLLOW_HOOKED
+    from PyQt6.QtWidgets import QApplication
+    app = QApplication.instance()
+    if app is None:
+        return
+    if fn is not None and not any(o is owner and f is fn for o, f in _FOLLOWERS):
+        if owner is not None:
+            _FOLLOWERS[:] = [(o, f) for o, f in _FOLLOWERS if o is not owner]   # 주인 하나에 함수 하나
+        _FOLLOWERS.append((owner, fn))
+    if not _FOLLOW_HOOKED:
+        try:
+            app.styleHints().colorSchemeChanged.connect(_on_scheme_changed)
+            _FOLLOW_HOOKED = True
+        except Exception:
+            pass
+
 
 def apply_app(mode: str, repolish: bool = False) -> bool:
     """앱 전체 테마 한 곳(디자인 SOT §2.1·§4.1, 261128-29) — light/dark/auto(시스템). Fusion+팔레트, set_dark. 반환 = 다크 여부.
@@ -37,12 +113,17 @@ def apply_app(mode: str, repolish: bool = False) -> bool:
     app = QApplication.instance()
     if app is None:
         return _DARK
+    global _MODE, _APPLYING
     mode = (mode or "auto").lower()
-    if mode == "auto":
+    _MODE = mode
+    auto = (mode == "auto")
+    if auto:
+        # 261207-21(디자인 SOT §2.1 함정): '밝게'·'다크' 가 setColorScheme 으로 고정한 값을 읽지 않게 고정을 푼 뒤 Windows 앱 모드를 읽는다
+        _APPLYING = True
         try:
-            dark = app.styleHints().colorScheme() == _Qt.ColorScheme.Dark
-        except Exception:
-            dark = False
+            dark = _system_dark()
+        finally:
+            _APPLYING = False
     else:
         dark = (mode == "dark")
     set_dark(dark)
@@ -68,10 +149,11 @@ def apply_app(mode: str, repolish: bool = False) -> bool:
     if not dark:
         # 260618-16: Qt6.5+ 에서 시스템이 다크면 standardPalette() 가 다크를 반환 →
         #   '밝게'를 골라도 대부분 검게 보이던 문제. 라이트는 **명시적 라이트 팔레트** 강제.
-        try:
-            app.styleHints().setColorScheme(_Qt.ColorScheme.Light)   # Qt6.8+(있으면)
-        except Exception:
-            pass
+        if not auto:                     # 261207-21: '자동' 은 고정하지 않는다 — 고정하면 Windows 모드 바뀜을 못 듣는다
+            try:
+                app.styleHints().setColorScheme(_Qt.ColorScheme.Light)   # Qt6.8+(있으면)
+            except Exception:
+                pass
         lp = QPalette()
         win = QColor(240, 240, 240); base = QColor(255, 255, 255)
         txt = QColor(26, 26, 26); hl = QColor(38, 110, 200)
@@ -94,10 +176,11 @@ def apply_app(mode: str, repolish: bool = False) -> bool:
         app.setPalette(lp)
         app.setStyleSheet("")
     else:
-        try:
-            app.styleHints().setColorScheme(_Qt.ColorScheme.Dark)
-        except Exception:
-            pass
+        if not auto:
+            try:
+                app.styleHints().setColorScheme(_Qt.ColorScheme.Dark)
+            except Exception:
+                pass
         p = QPalette()
         bg = QColor(45, 45, 48); base = QColor(30, 30, 32)
         txt = QColor(230, 230, 230); hl = QColor(38, 110, 200)

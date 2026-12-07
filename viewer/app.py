@@ -12530,7 +12530,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from PyQt6.QtWidgets import QApplication
         if QApplication.instance() is None:
             return
+        _theme.follow_system(self, self._theme_follow_system)   # 261207-21(디자인 SOT §2.1): '자동' 이면 Windows 모드 바뀜을 곧바로
         self._apply_theme_widgets(_theme.apply_app(mode))
+
+    def _theme_follow_system(self):
+        """261207-21: Windows 앱 모드가 바뀜 — 설정이 '자동' 일 때만 `theme` 이 부른다."""
+        self.apply_theme("auto")
 
     def _apply_theme_widgets(self, dark: bool):
         """260606-14: 팔레트로 안 잡히는 곳(메인뷰 배경·드로어·썸네일 카드)에 테마 반영."""

@@ -640,6 +640,7 @@ def _run_bizcard(app) -> int:
     try:                                       # 261128-29(명함찾기 SOT §5.24.9 '테마 적용'): 창을 만들기 전에 본 뷰어와 같은 테마
         from viewer import settings_store, theme
         theme.apply_app(str(settings_store.peek_pref("theme") or "auto"))
+        theme.follow_system()                  # 261207-21(디자인 SOT §2.1): '자동' 이면 Windows 모드 바뀜을 곧바로
     except Exception:
         pass
     from viewer.bizcard import standalone

@@ -11,7 +11,7 @@ C. 앱 시작 뒤 배경 정리가 걸린다(실제 MainWindow)
 D. 알림음은 고정 폴더 하나를 다시 쓴다
 E. 전체 검사 실행기는 검사마다 제 TEMP 를 주고 지운다
 """
-import os, sys, tempfile, shutil, time, inspect
+import os, sys, tempfile, shutil, time
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 sys.stdout.reconfigure(encoding="utf-8")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -98,11 +98,34 @@ try:
     chk(pa and pb and dirs == ["polypdf_tone"], "D 알림음은 실행마다 새 폴더가 아니라 고정 폴더 하나", str(dirs))
 
     # ── E. 검사 실행기 ─────────────────────────────────────────────
+    # 261207-42: 종전엔 `inspect.getsource(release_test.checks)` 의 글자를 봤다 — -10(checks --at)이 그 몸통을
+    #   `_checks` 로 옮기자 동작은 그대로인데 실패했다. 이제 실제 실행기(`_checks`)로 가짜 검사 하나를 돌려 본다.
     sys.path.insert(0, str(Path(__file__).resolve().parent / "scripts"))
     import release_test
-    src_checks = inspect.getsource(release_test.checks)
-    chk("TMPDIR=" in src_checks and "TEMP=" in src_checks and "rmtree(ttmp" in src_checks,
-        "E 전체 검사는 검사마다 제 TEMP 를 주고 끝나면 지운다")
+    eroot = box / "e"; (eroot / "scripts").mkdir(parents=True)
+    shutil.copy2(Path(release_test.__file__).with_name("check_boot.py"), eroot / "scripts" / "check_boot.py")
+    probe = eroot / "probe.txt"
+    (eroot / "test_tprobe.py").write_text(
+        "import os, tempfile\n"
+        "d = tempfile.gettempdir()\n"
+        "open(os.path.join(d, 'left.txt'), 'w').write('x')\n"
+        "open(%r, 'w', encoding='utf-8').write('\\n'.join([d, os.environ.get('TEMP', ''), os.environ.get('TMP', '')]))\n"
+        % str(probe), encoding="utf-8")
+    _rv, _nc = release_test.REVIEW, release_test.native_crashes
+    release_test.REVIEW = box / "review"                 # 결과 폴더는 이 검사 상자 안에
+    release_test.native_crashes = lambda since: []       # 이벤트 로그 읽기(PowerShell)는 이 판정과 무관
+    try:
+        rc = release_test._checks(False, None, 1, eroot, None)
+    finally:
+        release_test.REVIEW, release_test.native_crashes = _rv, _nc
+    got = probe.read_text(encoding="utf-8").split("\n") if probe.exists() else []
+    tdir = Path(got[0]) if got else None
+    outs = list((box / "review").glob("checks_*"))
+    chk(rc == 0 and len(got) == 3, "E 준비 — 가짜 검사가 실제 실행기로 돌았다", "rc=%s %s" % (rc, got))
+    chk(bool(got) and len(outs) == 1 and len({os.path.normcase(x) for x in got}) == 1
+        and tdir.parent == outs[0] / "tmp",
+        "E 실행기는 검사마다 제 임시 폴더(TMPDIR·TEMP·TMP)를 준다", str(got))
+    chk(tdir is not None and not tdir.exists(), "E 검사가 끝나면 그 임시 폴더를 통째로 지운다", str(tdir))
 finally:
     tempfile.tempdir = _old_tempdir
     try:

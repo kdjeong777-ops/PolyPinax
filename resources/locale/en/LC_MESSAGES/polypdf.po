@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-07 12:45+0900\n"
+"POT-Creation-Date: 2026-12-07 16:48+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -585,8 +585,9 @@ msgstr "Bookmark Generation Stopped"
 
 #: viewer/app.py viewer/compare_controller.py viewer/jobs_controller.py
 #: viewer/photo_controller.py viewer/print_controller.py
-#: viewer/update_controller.py viewer/widgets/bizcard_dupe_dialog.py
-#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_gsync_dialog.py
+#: viewer/update_controller.py viewer/widgets/bizcard_add_wizard.py
+#: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
 #: viewer/widgets/bizcard_mail_dialog.py
@@ -653,9 +654,10 @@ msgstr "Continue with Available Languages"
 #: viewer/share_controller.py viewer/sign_controller.py
 #: viewer/sign_draft_controller.py viewer/study_controller.py
 #: viewer/update_controller.py viewer/widgets/batch_ocr_target.py
-#: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/bizcard_mail_dialog.py viewer/widgets/bizcard_memo_dialog.py
-#: viewer/widgets/bizcard_new_dialog.py viewer/widgets/bizcard_roster_dialog.py
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_dupe_dialog.py
+#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_mail_dialog.py
+#: viewer/widgets/bizcard_memo_dialog.py viewer/widgets/bizcard_new_dialog.py
+#: viewer/widgets/bizcard_roster_dialog.py
 #: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/bookmark_tree.py
 #: viewer/widgets/crop_dialog.py viewer/widgets/encrypt_dialog.py
 #: viewer/widgets/line_text_settings_dialog.py viewer/widgets/main_view.py
@@ -3037,7 +3039,7 @@ msgid "앞 작업이 끝난 뒤에 다시 하세요."
 msgstr "Please try again after the current task finishes."
 
 #: viewer/app.py viewer/photo_controller.py
-#: viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_find_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py viewer/widgets/bizcard_todo_panel.py
 #: viewer/widgets/bookmark_tree.py viewer/widgets/favorites_dialog.py
 #: viewer/widgets/hyperlink_dialog.py viewer/widgets/image_to_pdf_dialog.py
@@ -3534,11 +3536,13 @@ msgstr ""
 msgid "zip 은 사진 모드에서 볼 수 있습니다."
 msgstr "Zip files can be viewed in photo mode."
 
-#: viewer/app.py viewer/widgets/presentation.py
+#: viewer/app.py viewer/widgets/bizcard_add_wizard.py
+#: viewer/widgets/presentation.py
 msgid "다음"
 msgstr "Next"
 
-#: viewer/app.py viewer/widgets/presentation.py
+#: viewer/app.py viewer/widgets/bizcard_add_wizard.py
+#: viewer/widgets/presentation.py
 msgid "이전"
 msgstr "Previous"
 
@@ -7461,8 +7465,9 @@ msgstr "Signature Places"
 msgid "이 파일의 서명 자리를 모두 지울까요?"
 msgstr "Remove all signature places of this file?"
 
-#: viewer/sign_draft_controller.py viewer/widgets/bizcard_dupe_dialog.py
-#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_gsync_dialog.py
+#: viewer/sign_draft_controller.py viewer/widgets/bizcard_add_wizard.py
+#: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
 #: viewer/widgets/bizcard_newdupe_dialog.py
@@ -8802,8 +8807,9 @@ msgstr "Portrait Photo"
 msgid "문서 → 그림"
 msgstr "Document → Image"
 
-#: viewer/widgets/bizcard_add_dialog.py viewer/widgets/bizcard_new_dialog.py
-#: viewer/widgets/sign_dialogs.py viewer/widgets/transfer_buttons.py
+#: viewer/widgets/bizcard_add_dialog.py viewer/widgets/bizcard_add_wizard.py
+#: viewer/widgets/bizcard_new_dialog.py viewer/widgets/sign_dialogs.py
+#: viewer/widgets/transfer_buttons.py
 msgid "빼기"
 msgstr "Remove"
 
@@ -8851,6 +8857,270 @@ msgstr "All ({n} pages)"
 msgid "받지 않는 파일 {n}개"
 msgstr "{n} unsupported file(s)"
 
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "입력"
+msgstr "Input"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "이미지 분석"
+msgstr "Image Analysis"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "새 명함 만들기"
+msgstr "Make New Cards"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "명함 다듬기"
+msgstr "Trim Cards"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "내용 확인"
+msgstr "Check Contents"
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_import_dialog.py
+msgid "중복 검사"
+msgstr "Check duplicates"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "새 명함 목록"
+msgstr "New Card List"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "명함을 직접 입력하거나, 명함 사진·PDF 파일이나 폴더를 고릅니다 — 원본은 그대로 두고 명함 폴더에 복사합니다."
+msgstr "Enter a card by hand, or choose card photo/PDF files or a folder — the originals stay as they are and are copied to the card folder."
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "사진마다 명함을 찾았습니다 — 테두리를 고치고(모서리 끌기·Delete 로 빼기·빈 곳 끌어 새로), 명함이 아닌 사진은 체크를 끕니다."
+msgstr "Cards were found in each photo — fix the borders (drag corners, Delete to remove, drag on empty space for a new one) and uncheck photos that are not cards."
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "자른 명함을 한 장씩 봅니다 — 돌리기·모서리 고치기·뒷면 짝짓기·삭제."
+msgstr "Review the cropped cards one by one — rotate, fix corners, pair a back side, or delete."
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "읽은 내용을 표에서 고칩니다 — 오른쪽에 그 명함이 보입니다. [다음] 이면 명함으로 넣습니다."
+msgstr "Correct the recognized contents in the table — the card is shown on the right. [Next] adds them as cards."
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "이번 명함과 같은 사람으로 보이는 명함(기존 명단·이번 명함끼리)을 합칩니다."
+msgstr "Merge cards that appear to be the same person as the new cards (existing list and among the new cards)."
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "이번에 넣은 명함입니다 — [메모 추가] 로 만난 일시·내용을 넣습니다(고른 것이 없으면 전체)."
+msgstr "These are the cards just added — use [Add Memo] to enter when you met and what about (all cards if none is selected)."
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "모서리 고치기"
+msgstr "Fix Corners"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "네 모서리를 끌어 명함 테두리에 맞춥니다."
+msgstr "Drag the four corners to fit the card border."
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/bizcard_import_dialog.py
+msgid "새 명함 추가"
+msgstr "Add New Cards"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "중복 명단을 병합한 뒤라 앞 단계로 갈 수 없습니다 — 고치기는 명함찾기에서 합니다."
+msgstr "Duplicate contacts have been merged, so you cannot go back — make corrections in Card Finder."
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "이미 명함으로 넣었습니다 — 내용은 '내용 확인' 에서 고쳐 다시 넣거나 명함찾기에서 고칩니다."
+msgstr "Already added as cards — correct the contents in 'Check Contents' and add them again, or edit them in Card Finder."
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "직접 입력"
+msgstr "Enter Manually"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "명함 칸을 손으로 넣습니다 — 명함 그림·인물 사진도 함께"
+msgstr "Fill in the card fields by hand — with a card image and portrait photos too"
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_new_dialog.py
+msgid "사진·PDF 파일 고르기"
+msgstr "Choose photo or PDF files"
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_new_dialog.py
+msgid "폴더째 입력"
+msgstr "Enter a whole folder"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "명함 찾는 중 %v / %m"
+msgstr "Finding cards %v / %m"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "왼쪽으로 돌리기"
+msgstr "Rotate Left"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "오른쪽으로 돌리기"
+msgstr "Rotate Right"
+
+#: viewer/widgets/bizcard_add_wizard.py
+#: viewer/widgets/bizcard_newdupe_dialog.py
+msgid "뒷면으로"
+msgstr "Use as back"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "이 명함을 바로 위 명함의 뒷면으로 짝짓습니다"
+msgstr "Pair this card as the back side of the card just above it"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "짝 풀기"
+msgstr "Unpair"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "명함이 아니면 뺍니다(휴지통)"
+msgstr "Remove it if it is not a card (Recycle Bin)"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "같은 사람으로 보이는 명함을 찾는 중…"
+msgstr "Looking for cards that appear to be the same person…"
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_memo_dialog.py
+msgid "메모 추가"
+msgstr "Add memo"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "만난 일시·내용을 메모 맨 위에 넣습니다 — 고른 줄이 없으면 전체, 고르면 고른 것만"
+msgstr "Adds when you met and what about at the top of the memo — all rows if none is selected, otherwise only the selected ones"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "다시 자르기"
+msgstr "Crop Again"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "마침"
+msgstr "Finish"
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_new_dialog.py
+msgid "명함 사진·PDF"
+msgstr "Card photos and PDFs"
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_new_dialog.py
+msgid "그 폴더에 명함 사진·PDF 가 없습니다."
+msgstr "That folder has no card photos or PDFs."
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "지금 단계를 마친 뒤 다시 넣으세요 — 새 파일은 '입력' 단계에서만 더합니다."
+msgstr "Finish the current step and add them again — new files can only be added in the 'Input' step."
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "명함 아님 — 사진"
+msgstr "Not a card — photo"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "넣을 명함이 없습니다 — 명함인 사진을 체크하세요."
+msgstr "There are no cards to add — check the photos that are cards."
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_import_dialog.py
+msgid "지금 읽는 중입니다 — 다 읽은 뒤에 다시 하세요."
+msgstr "Reading is in progress — try again when it finishes."
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "중복이 없습니다 — 기존 명단·이번 명함 가운데 같은 사람으로 보이는 명함이 없습니다."
+msgstr "No duplicates — no card in the existing list or the new cards appears to be the same person."
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_dupe_dialog.py
+#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_gsync_dialog.py
+#: viewer/widgets/bizcard_history_dialog.py
+#: viewer/widgets/bizcard_import_dialog.py
+#: viewer/widgets/bizcard_newdupe_dialog.py
+#: viewer/widgets/bizcard_roster_dialog.py
+msgid "회사"
+msgstr "Company"
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_dupe_dialog.py
+#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_gsync_dialog.py
+#: viewer/widgets/bizcard_history_dialog.py
+#: viewer/widgets/bizcard_import_dialog.py
+#: viewer/widgets/bizcard_roster_dialog.py
+msgid "직함"
+msgstr "Title"
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_dupe_dialog.py
+#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_gsync_dialog.py
+#: viewer/widgets/bizcard_history_dialog.py
+#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/main_view.py
+msgid "메모"
+msgstr "Note"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "병합하는 중입니다 — 끝난 뒤에 다시 하세요."
+msgstr "Merging — try again when it is finished."
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "지금 하는 일이 끝난 뒤에 닫습니다."
+msgstr "The window closes after the current task finishes."
+
+#: viewer/widgets/bizcard_add_wizard.py
+#, python-brace-format
+msgid "사진·PDF {n}개 · 직접 입력 {m}명"
+msgstr "{n} photo(s)/PDF(s) · {m} entered manually"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "파일을 바꾸지 못했습니다 — 다른 프로그램이 열고 있는지 확인하세요."
+msgstr "Could not change the file — check whether another program has it open."
+
+#: viewer/widgets/bizcard_add_wizard.py
+#, python-brace-format
+msgid "같은 사람으로 보이는 묶음 {n}개 — 합칠 것을 체크하고 [중복 명단 병합] 을 누릅니다(합치지 않으면 그대로 [다음])."
+msgstr "{n} group(s) appear to be the same person — check the ones to merge and press [Merge Duplicates] (or just press [Next] to skip)."
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "메모 추가 ({n}명)"
+msgstr "Add memo ({n} people)"
+
+#: viewer/widgets/bizcard_add_wizard.py
+#, python-brace-format
+msgid "직접 입력: {name}"
+msgstr "Entered manually: {name}"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "명함 — 사진 전체"
+msgstr "Card — whole photo"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "명함 아님 — 문서"
+msgstr "Not a card — document"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "따로"
+msgstr "separate"
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "고른 {n}명의 메모 맨 위에 같은 글을 넣습니다 — 만난 일시와 내용."
+msgstr "Adds the same text at the top of the memo of the {n} selected people — when you met and what about."
+
+#: viewer/widgets/bizcard_add_wizard.py
+#, python-brace-format
+msgid "이번에 넣은 명함 {n}장 모두의 메모 맨 위에 같은 글을 넣습니다 — 만난 일시와 내용."
+msgstr "Adds the same text at the top of the memo of all {n} card(s) just added — when you met and what about."
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_new_dialog.py
+#, python-brace-format
+msgid "하위 폴더에도 명함 사진·PDF {n}개가 있습니다 — 함께 넣을까요?"
+msgstr "Subfolders also contain {n} card photos or PDFs — include them?"
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
+msgid "명함 {n}"
+msgstr "Card {n}"
+
+#: viewer/widgets/bizcard_add_wizard.py
+#, python-brace-format
+msgid "명함 {n} 뒷면"
+msgstr "Card {n} back"
+
+#: viewer/widgets/bizcard_add_wizard.py
+#, python-brace-format
+msgid "들인 사진 {n}장을 명함 폴더에서 뺄까요? 원본은 그대로입니다."
+msgstr "Remove the {n} imported photo(s) from the card folder? The originals stay as they are."
+
 #: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
 msgid "리멤버"
 msgstr "Remember"
@@ -8891,26 +9161,9 @@ msgstr "Same name and company"
 #: viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
-#: viewer/widgets/bizcard_newdupe_dialog.py
-#: viewer/widgets/bizcard_roster_dialog.py
-msgid "회사"
-msgstr "Company"
-
-#: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/bizcard_gsync_dialog.py
-#: viewer/widgets/bizcard_history_dialog.py
-#: viewer/widgets/bizcard_import_dialog.py
 #: viewer/widgets/bizcard_roster_dialog.py
 msgid "부서"
 msgstr "Department"
-
-#: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/bizcard_gsync_dialog.py
-#: viewer/widgets/bizcard_history_dialog.py
-#: viewer/widgets/bizcard_import_dialog.py
-#: viewer/widgets/bizcard_roster_dialog.py
-msgid "직함"
-msgstr "Title"
 
 #: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
 #: viewer/widgets/bizcard_gsync_dialog.py
@@ -8934,13 +9187,6 @@ msgstr "Email"
 #: viewer/widgets/bizcard_history_dialog.py
 msgid "누리집"
 msgstr "Website"
-
-#: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/bizcard_gsync_dialog.py
-#: viewer/widgets/bizcard_history_dialog.py
-#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/main_view.py
-msgid "메모"
-msgstr "Note"
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 msgid "명함 고치기"
@@ -9404,14 +9650,9 @@ msgid "같은 사람으로 보이는 명함(같은 번호·메일, 번호 오타
 msgstr "Group cards that look like the same person (same number or email, number typo, same name and company) and merge them by priority"
 
 #: viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/bizcard_import_dialog.py viewer/widgets/bizcard_new_dialog.py
-msgid "새 명단 입력"
-msgstr "Enter New Contact"
-
-#: viewer/widgets/bizcard_find_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
-msgid "새 명함이나 새 인물 정보를 손으로 넣습니다 — 명함 그림·인물 사진도 함께"
-msgstr "Enter a new business card or a new person by hand — with the card images and portrait photos"
+msgid "새 명함을 단계대로 넣습니다 — 직접 입력·사진·폴더, 이미지 분석·다듬기·내용 확인·중복 검사·메모"
+msgstr "Add new cards step by step — manual entry, photos, folders, image analysis, trimming, content check, duplicate check, memo"
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "사진 올리기를 멈춥니다 — 남은 것은 다음에 명함찾기를 열 때 이어서 올립니다"
@@ -9609,11 +9850,6 @@ msgstr "If unchecked, it continues from the start date"
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "종료일이 시작일보다 앞입니다."
 msgstr "The end date is before the start date."
-
-#: viewer/widgets/bizcard_find_dialog.py
-#, python-brace-format
-msgid "명함 {n}"
-msgstr "Card {n}"
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "찾기 비우기"
@@ -9873,6 +10109,15 @@ msgid "이름 # 없음"
 msgstr "Name without #"
 
 #: viewer/widgets/bizcard_find_dialog.py
+msgid "명함 폴더가 정해지지 않아 명함 사진을 넣을 수 없습니다(환경설정에서 정함) — 직접 입력만 됩니다."
+msgstr "No business card folder is set, so card photos cannot be added (set it in Preferences) — only manual entry is available."
+
+#: viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/bizcard_import_dialog.py viewer/widgets/bizcard_new_dialog.py
+msgid "새 명단 입력"
+msgstr "Enter New Contact"
+
+#: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
 msgid "구글에 사진 올리는 중 {i}/{n}"
 msgstr "Uploading photos to Google {i}/{n}"
@@ -9938,11 +10183,6 @@ msgstr "New Favorites Tab ({n} people)"
 #, python-brace-format
 msgid "새 할 일 ({n}명)"
 msgstr "New To-do ({n} people)"
-
-#: viewer/widgets/bizcard_find_dialog.py
-#, python-brace-format
-msgid "메모 추가 ({n}명)"
-msgstr "Add memo ({n} people)"
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "다시 열기"
@@ -10026,11 +10266,6 @@ msgstr "Could not rename the file — check whether another program has it open.
 #, python-brace-format
 msgid "메일 없는 {n}명은 뺐습니다."
 msgstr "Left out {n} without an email address."
-
-#: viewer/widgets/bizcard_find_dialog.py
-#, python-brace-format
-msgid "고른 {n}명의 메모 맨 위에 같은 글을 넣습니다 — 만난 일시와 내용."
-msgstr "Adds the same text at the top of the memo of the {n} selected people — when you met and what about."
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "예정"
@@ -10700,10 +10935,6 @@ msgid "다중 명함 나누기 — 고른 줄의 사진에 명함이 여럿이�
 msgstr "Split multiple cards — if the selected rows' photos contain several cards, crops each card and reads it separately. You can fix the detected borders or draw new ones"
 
 #: viewer/widgets/bizcard_import_dialog.py
-msgid "중복 검사"
-msgstr "Check duplicates"
-
-#: viewer/widgets/bizcard_import_dialog.py
 msgid "아직 적용하지 않은 명함끼리 같은 사람으로 보이는 것을 찾아 합치거나 지웁니다 — [적용] 전에는 ▾ 에서 되돌릴 수 있습니다"
 msgstr "Finds unapplied cards that look like the same person to merge or delete them — can be undone from ▾ until [Apply]"
 
@@ -10783,10 +11014,6 @@ msgstr "New File Name"
 #: viewer/widgets/bizcard_import_dialog.py
 msgid "정리 폴더:"
 msgstr "Output folder:"
-
-#: viewer/widgets/bizcard_import_dialog.py
-msgid "지금 읽는 중입니다 — 다 읽은 뒤에 다시 하세요."
-msgstr "Reading is in progress — try again when it finishes."
 
 #: viewer/widgets/bizcard_import_dialog.py
 msgid "다시 읽을 줄을 고르세요 — 모두 다시 읽으려면 ▾ 를 누르세요."
@@ -10899,11 +11126,6 @@ msgstr "Creating cards"
 #: viewer/widgets/bizcard_import_dialog.py
 msgid "정리본을 만들지 못했습니다."
 msgstr "Could not create the cards."
-
-#: viewer/widgets/bizcard_import_dialog.py
-#, python-brace-format
-msgid "방금 넣은 명함 {n}장 모두에 메모(만난 일시·내용)를 넣을까요?"
-msgstr "Add a memo (when you met and what about) to all {n} cards just added?"
 
 #: viewer/widgets/bizcard_import_dialog.py
 msgid "아직 적용하지 않은 명함 가운데 같은 사람으로 보이는 것이 없습니다."
@@ -11156,10 +11378,6 @@ msgid "첨부 한도({mb}MB)를 넘어 구글 드라이브에 올리고 링크�
 msgstr "Over the attachment limit ({mb}MB) — uploaded to Google Drive and linked in the message; anyone with the link can view it"
 
 #: viewer/widgets/bizcard_memo_dialog.py
-msgid "메모 추가"
-msgstr "Add memo"
-
-#: viewer/widgets/bizcard_memo_dialog.py
 msgid "일시"
 msgstr "Date and time"
 
@@ -11198,20 +11416,8 @@ msgid "명함 사진으로 입력"
 msgstr "Enter from Card Photos"
 
 #: viewer/widgets/bizcard_new_dialog.py
-msgid "명함 사진·PDF"
-msgstr "Card photos and PDFs"
-
-#: viewer/widgets/bizcard_new_dialog.py
 msgid "명함 사진·PDF 여러 장(한 사진에 여러 장도)이나 폴더째를 명함 폴더에 복사하고, 명함 OCR 관리에서 읽어 확인합니다(원본은 그대로, 이미 읽은 명함은 뺌)"
 msgstr "Copies several card photos or PDFs (also several cards in one photo), or a whole folder, to the card folder and reads them in Card OCR Manager (originals untouched, cards already read are skipped)"
-
-#: viewer/widgets/bizcard_new_dialog.py
-msgid "사진·PDF 파일 고르기"
-msgstr "Choose photo or PDF files"
-
-#: viewer/widgets/bizcard_new_dialog.py
-msgid "폴더째 입력"
-msgstr "Enter a whole folder"
 
 #: viewer/widgets/bizcard_new_dialog.py viewer/widgets/convert_dialog.py
 #: viewer/widgets/settings_dialog.py
@@ -11225,10 +11431,6 @@ msgstr "No business card folder is set, so card images and portrait photos canno
 #: viewer/widgets/bizcard_new_dialog.py
 msgid "명함 사진으로 입력 — 폴더"
 msgstr "Enter from Card Photos — folder"
-
-#: viewer/widgets/bizcard_new_dialog.py
-msgid "그 폴더에 명함 사진·PDF 가 없습니다."
-msgstr "That folder has no card photos or PDFs."
 
 #: viewer/widgets/bizcard_new_dialog.py viewer/widgets/sign_dialogs.py
 msgid "이름을 넣으세요."
@@ -11276,11 +11478,6 @@ msgstr "Could not add the card ({err})."
 msgid "인물 사진 {n}개를 넣지 못했습니다."
 msgstr "Could not add {n} portrait photo(s)."
 
-#: viewer/widgets/bizcard_new_dialog.py
-#, python-brace-format
-msgid "하위 폴더에도 명함 사진·PDF {n}개가 있습니다 — 함께 넣을까요?"
-msgstr "Subfolders also contain {n} card photos or PDFs — include them?"
-
 #: viewer/widgets/bizcard_newdupe_dialog.py
 msgid "한 장만 남기고 지우기"
 msgstr "Keep one, delete the rest"
@@ -11288,10 +11485,6 @@ msgstr "Keep one, delete the rest"
 #: viewer/widgets/bizcard_newdupe_dialog.py
 msgid "따로 둠"
 msgstr "Keep separate"
-
-#: viewer/widgets/bizcard_newdupe_dialog.py
-msgid "뒷면으로"
-msgstr "Use as back"
 
 #: viewer/widgets/bizcard_newdupe_dialog.py
 msgid "인물 사진으로"
@@ -22124,4 +22317,10 @@ msgstr "Getting Started"
 
 #~ msgid "바탕을 지우면 투명이 남아 PNG 로 저장합니다(JPEG 은 투명을 담지 못합니다)."
 #~ msgstr "Removing the background leaves transparency, so the image is saved as PNG (JPEG cannot hold transparency)."
+
+#~ msgid "방금 넣은 명함 {n}장 모두에 메모(만난 일시·내용)를 넣을까요?"
+#~ msgstr "Add a memo (when you met and what about) to all {n} cards just added?"
+
+#~ msgid "새 명함 입력"
+#~ msgstr "New Card Entry"
 

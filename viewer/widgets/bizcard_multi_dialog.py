@@ -17,10 +17,12 @@ from viewer.i18n import tr
 
 ROLE = Qt.ItemDataRole.UserRole
 MIN_DRAG = 12                     # 이보다 작게 끈 것은 새 테두리로 보지 않음(화면 px)
+CORNER_HIT = 14                   # 고른 테두리의 모서리를 이만큼(화면 px) 가까이 누르면 모서리 끌기(261207-30)
 
 
 class BoxView(QWidget):
-    """사진 + 명함 테두리(원래 해상도 좌표). 누르면 고르기, 빈 곳 끌기 = 새 테두리, Delete = 빼기."""
+    """사진 + 명함 테두리(원래 해상도 좌표). 누르면 고르기, 빈 곳 끌기 = 새 테두리, Delete = 빼기,
+    고른 테두리의 모서리 끌기 = 미세 조정(명함 SOT §5.26 '손으로', 261207-30)."""
     changed = pyqtSignal()
 
     def __init__(self, parent=None):
@@ -33,6 +35,7 @@ class BoxView(QWidget):
         self.quads = []
         self.sel = -1
         self._drag = None
+        self._corner = None               # 끄는 모서리 (테두리 번호, 모서리 번호)
 
     def set_photo(self, img: QImage, full, quads):
         self.img, self.full, self.quads, self.sel = img, tuple(full), [list(map(list, q)) for q in quads], -1
@@ -68,6 +71,9 @@ class BoxView(QWidget):
             p.setPen(pen)
             p.drawPolygon(QPolygonF([self.to_screen(x, y) for x, y in q]))
             p.drawText(self.to_screen(*q[0]) + QPointF(6, 18), str(i + 1))
+            if i == self.sel:                 # 고른 테두리 — 끌 수 있는 모서리 손잡이
+                for x, y in q:
+                    p.drawEllipse(self.to_screen(x, y), 5, 5)
         if self._drag is not None:
             p.setPen(QPen(QColor(self.palette().highlight().color()), 2, Qt.PenStyle.DashLine))
             p.drawRect(QRectF(self._drag[0], self._drag[1]).normalized())
@@ -83,6 +89,10 @@ class BoxView(QWidget):
         self.setFocus()
         if e.button() != Qt.MouseButton.LeftButton:
             return
+        c = self._corner_at(e.position())
+        if c is not None:
+            self._corner = c
+            return
         i = self._hit(e.position())
         if i >= 0:
             self.sel = i
@@ -92,12 +102,33 @@ class BoxView(QWidget):
         self._drag = [e.position(), e.position()]
         self.update()
 
+    def _corner_at(self, pt):
+        if not (0 <= self.sel < len(self.quads)):
+            return None
+        for k, (x, y) in enumerate(self.quads[self.sel]):
+            q = self.to_screen(x, y)
+            if abs(q.x() - pt.x()) <= CORNER_HIT and abs(q.y() - pt.y()) <= CORNER_HIT:
+                return self.sel, k
+        return None
+
+    def move_corner(self, i, k, x, y):
+        """모서리 하나를 원래 해상도 좌표 (x, y) 로(사진 안으로 맞춤) — 끌기와 검사가 같은 길."""
+        self.quads[i][k] = [max(0.0, min(float(self.full[0]), float(x))), max(0.0, min(float(self.full[1]), float(y)))]
+        self.update()
+
     def mouseMoveEvent(self, e):
+        if self._corner is not None:
+            self.move_corner(*self._corner, *self.to_image(e.position()))
+            return
         if self._drag is not None:
             self._drag[1] = e.position()
             self.update()
 
     def mouseReleaseEvent(self, e):
+        if self._corner is not None:
+            self._corner = None
+            self.changed.emit()
+            return
         if self._drag is None:
             return
         a, b = self._drag
@@ -123,10 +154,15 @@ class BoxView(QWidget):
 
 class MultiSplitDialog(QDialog):
     """found = [(경로, 모서리들(원래 해상도), {'size','rgb','pv'})] → 확인 뒤 `jobs`(나눌 것)·`skipped`(나누지 않기로 한 사진).
-    min_n = 자를 최소 장 수 — 입력 길(한 장 자르기, 명함 SOT §5.26, 261207-19)은 1, 그 밖은 2(체크 기본값). 손으로 체크하면 한 장도 자른다."""
+    min_n = 자를 최소 장 수 — 입력 길(한 장 자르기, 명함 SOT §5.26, 261207-19)은 1, 그 밖은 2(체크 기본값). 손으로 체크하면 한 장도 자른다.
+    embedded = 새 명함 추가 단계 창 2단계 안에 넣음(명함 SOT §5.36, 261207-30) — 단추 줄 없이, 사진마다 notes(이름 뒤 글)·checks(처음 체크)."""
 
-    def __init__(self, found, parent=None, old_counts=None, min_n: int = 2):
+    def __init__(self, found, parent=None, old_counts=None, min_n: int = 2, embedded: bool = False, notes=None, checks=None):
         super().__init__(parent)
+        self.embedded = bool(embedded)
+        self.notes = dict(notes or {})
+        if self.embedded:
+            self.setWindowFlags(Qt.WindowType.Widget)
         self.min_n = max(1, int(min_n))
         self.setWindowTitle(tr("다중 명함 나누기"))
         self.resize(1100, 760)
@@ -160,7 +196,8 @@ class MultiSplitDialog(QDialog):
             it = QListWidgetItem()
             it.setData(ROLE, i)
             it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            it.setCheckState(Qt.CheckState.Checked if len(qs) >= self.min_n else Qt.CheckState.Unchecked)
+            on = (checks or {}).get(p, len(qs) >= self.min_n)
+            it.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
             self.list.addItem(it)
             self._label(i)
         self.list.currentRowChanged.connect(self._show)
@@ -174,13 +211,18 @@ class MultiSplitDialog(QDialog):
         b_no.clicked.connect(lambda _c=False: self.reject_all())
         bot.addWidget(self.btn_ok)
         bot.addWidget(b_no)
-        v.addLayout(bot)
+        if not self.embedded:                         # 단계 창 안에서는 [다음]·[이전] 이 맡는다
+            v.addLayout(bot)
+        else:
+            self.btn_ok.hide()
+            b_no.hide()
         if self._found:
             self.list.setCurrentRow(0)
 
     def _label(self, i):
         p, qs, _pv = self._found[i]
-        self.list.item(i).setText("%s  (%s)" % (os.path.basename(p), tr("{n}장").format(n=len(qs))))
+        note = self.notes.get(p) if not qs else ""
+        self.list.item(i).setText("%s  (%s)" % (os.path.basename(p), note or tr("{n}장").format(n=len(qs))))
 
     def _show(self, i):
         if not (0 <= i < len(self._found)):
@@ -198,6 +240,11 @@ class MultiSplitDialog(QDialog):
             self._label(i)
             if len(self.view.quads) >= self.min_n:
                 self.list.item(i).setCheckState(Qt.CheckState.Checked)
+
+    def state(self) -> list:
+        """[(경로, 모서리들, 체크)] — 단계 창이 [다음] 때 읽고, 돌아오면 다시 넣는다(체크·고친 테두리 기억)."""
+        return [(p, [list(map(list, q)) for q in qs], self.list.item(i).checkState() == Qt.CheckState.Checked)
+                for i, (p, qs, _pv) in enumerate(self._found)]
 
     def accept_split(self):
         self.jobs, self.skipped = [], []

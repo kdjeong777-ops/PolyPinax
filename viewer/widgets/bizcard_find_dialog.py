@@ -1645,9 +1645,9 @@ class BizcardFindDialog(QDialog):
         self.act_dupe = QAction(tr("중복 검토"), self)      # §5.24.8 D30 — 번호·메일 등으로 같은 사람 묶어 합치기
         self.act_dupe.setToolTip(tr("같은 사람으로 보이는 명함(같은 번호·메일, 번호 오타, 같은 이름·회사)을 묶어 우선순위대로 합칩니다"))
         self.act_dupe.triggered.connect(lambda _c=False: self.open_dupes())
-        self.act_new_card = QAction(tr("새 명단 입력"), self)   # 맨 앞(§5.24.1 '새 명단 입력', 261120-15)
-        self.act_new_card.setToolTip(tr("새 명함이나 새 인물 정보를 손으로 넣습니다 — 명함 그림·인물 사진도 함께"))
-        self.act_new_card.triggered.connect(lambda _c=False: self.new_card())
+        self.act_new_card = QAction(tr("새 명함 추가"), self)   # 맨 앞 — 단계 창(명함 SOT §5.36, 261207-30 — 종전 '새 명단 입력')
+        self.act_new_card.setToolTip(tr("새 명함을 단계대로 넣습니다 — 직접 입력·사진·폴더, 이미지 분석·다듬기·내용 확인·중복 검사·메모"))
+        self.act_new_card.triggered.connect(lambda _c=False: self.open_add_wizard())
         # 아래 줄 = 진행 글 왼쪽 정렬(§5.24.1 '아래 줄', 261120-75 — 종전 고른 명단 자리, 해시태그는 세부 칸으로). 단추·[닫기] 없음
         # 구글 싱크 2단계 — 사진·드라이브 올리는 중(§5.29 '단계', 261120-71). 돌 때만 보인다
         self.lbl_media = QLabel("")
@@ -1675,13 +1675,18 @@ class BizcardFindDialog(QDialog):
         QTimer.singleShot(0, self._startup_sync)
         QTimer.singleShot(0, self.refresh)
 
-    def new_card(self, exec_: bool = True):
-        """[새 명단 입력](§5.24.1 '새 명단 입력') — 저장되면 목록을 다시 채워 새 명함을 고르고, 같은 사람일 수 있으면 [중복 검토]를 묻는다."""
+    def new_card(self, exec_: bool = True, wizard=None):
+        """[새 명단 입력](§5.24.1 '새 명단 입력') — 저장되면 목록을 다시 채워 새 명함을 고르고, 같은 사람일 수 있으면 [중복 검토]를 묻는다.
+        wizard = 새 명함 추가 단계 창(1단계 [직접 입력], 명함 SOT §5.36, 261207-30) — [명함 사진으로 입력] 없이, 저장되면 그 창이 받는다."""
         if self._dirty and not self._ask_save():
             return None
         from viewer.widgets.bizcard_new_dialog import NewCardDialog
-        dlg = NewCardDialog(self, db=self._db, folder=self._bizcard_folder())
+        dlg = NewCardDialog(wizard if wizard is not None else self, db=self._db, folder=self._bizcard_folder(), photo_in=wizard is None)
         self.new_dlg = dlg                                   # 검사가 찾는다
+        if wizard is not None:
+            dlg.finished.connect(lambda _r: wizard.manual_saved(dlg))
+            dlg.open()                                       # 창 모달(지역 루프 없음)
+            return dlg
         if not exec_:
             dlg.finished.connect(lambda _r: self.after_new_card(dlg))
             dlg.show()
@@ -1689,6 +1694,40 @@ class BizcardFindDialog(QDialog):
         run_modal(dlg)
         self.after_new_card(dlg)
         return dlg
+
+    def open_add_wizard(self, files=None):
+        """새 명함 추가 단계 창(명함 SOT §5.36, 261207-30) — 하나만. 이미 열려 있으면 앞으로, 파일이 오면 1단계일 때만 목록에 더한다."""
+        if self._dirty and not self._ask_save():
+            return None
+        from viewer.widgets.bizcard_add_wizard import CardAddWizard
+        w = getattr(self, "add_wizard", None)
+        try:
+            from PyQt6 import sip
+            alive = w is not None and not sip.isdeleted(w) and w.isVisible()
+        except Exception:
+            alive = False
+        if not alive:
+            folder = self._bizcard_folder()
+            if not folder or not os.path.isdir(folder):
+                QMessageBox.warning(self, tr("새 명함 추가"), tr("명함 폴더가 정해지지 않아 명함 사진을 넣을 수 없습니다(환경설정에서 정함) — 직접 입력만 됩니다."))
+            w = CardAddWizard(self)
+            self.add_wizard = w                               # 검사가 찾는다
+            w.finished.connect(lambda _r: self.after_add_wizard(w))
+            w.show()
+        w.raise_()
+        w.activateWindow()
+        if files:
+            w.add_files(list(files))
+        return w
+
+    def after_add_wizard(self, w):
+        """단계 창을 닫은 뒤 — 목록을 다시 채우고 이번 명함 첫째를 고른다."""
+        self._table_tab = None
+        self.refresh()
+        ids = list(getattr(w, "final_ids", []) or [])
+        r = self.row_of_id(ids[0]) if ids else -1
+        if r >= 0:
+            self.table.setCurrentCell(r, 0)
 
     def open_import_for(self, files) -> bool:
         """명함 폴더에 들인 사진만 명함 OCR 관리로 — [명함 사진으로 입력](261120-31)·명함에 추가(명함 SOT §5.33)가 함께 쓴다."""
@@ -4549,25 +4588,14 @@ class BizcardFindDialog(QDialog):
         return True
 
     def _add_as_cards(self, cards) -> bool:
-        """명함 갈래 — [명함 사진으로 입력] 과 같은 복사(지문으로 이미 읽은 것 뺌) 뒤 들인 사진만 명함 OCR 관리."""
+        """명함 갈래 — 새 명함 추가 단계 창 1단계 목록에 넣어 연다(명함 SOT §5.33·§5.36, 261207-30 — 복사·지문은 그 창이)."""
         if not cards:
             return False
-        from viewer.widgets import bizcard_new_dialog as ND
-        from viewer.workers import run_in_thread
         folder = self._bizcard_folder()
         if not folder or not os.path.isdir(folder):
             QMessageBox.warning(self, tr("명함에 추가"), tr("명함 폴더가 정해지지 않아 명함을 넣을 수 없습니다(환경설정에서 정함)."))
             return False
-        w = ND.CopyWorker(cards, folder, ND.read_sigs(self._db or self._store().path))
-
-        def _copied(out, bad, skipped, sigs, heif_bad):
-            ND.remember_read_sigs(self._db or self._store().path, sigs)
-            if ND.copied_notes(self, out, bad, skipped, heif_bad):
-                self.open_import_for(out)
-        w.done.connect(_copied)
-        keep = getattr(self._mw, "_thread_keep", None)
-        run_in_thread(w, keep if isinstance(keep, list) else _KEEP)
-        return True
+        return self.open_add_wizard(cards) is not None
 
     def save_photos_as(self, paths) -> bool:
         """다른 이름으로 저장(§5.24.3, 261122-25) — 한 장은 저장 창, 여러 장은 폴더 고르기, 바이트 그대로 복사(배경)."""

@@ -138,6 +138,31 @@ def remember_read_sigs(db, sigs) -> None:
         st.close()
 
 
+def read_start_dir(db) -> str:
+    """고르기 창이 열릴 폴더 — 지난번에 고른 폴더(명함 DB meta), 없어졌거나 없으면 ''(기본 위치, 261129-4).
+    새 명단 입력·새 명함 추가 단계 창 1단계(명함 SOT §5.36)가 같이 쓴다."""
+    if not db:
+        return ""
+    from viewer.bizcard.store import BizcardStore
+    st = BizcardStore(db, ui=True)
+    try:
+        d = str(st.meta_get(READ_DIR_KEY, "") or "")
+    finally:
+        st.close()
+    return d if d and os.path.isdir(d) else ""
+
+
+def remember_dir(db, d: str) -> None:
+    if not db or not d:
+        return
+    from viewer.bizcard.store import BizcardStore
+    st = BizcardStore(db, ui=True)
+    try:
+        st.meta_set(READ_DIR_KEY, os.path.abspath(d))
+    finally:
+        st.close()
+
+
 def copied_notes(parent, out, bad, skipped=0, heif_bad=0) -> bool:
     """`CopyWorker` 결과 알림(장 수만 — §2.1 의 3). 반환 = 읽을 사진이 있음."""
     title = tr("명함 사진으로 입력")
@@ -219,7 +244,8 @@ def fields_from(texts: dict, memo: str) -> dict:
 class NewCardDialog(QDialog):
     """새 명단 입력. folder = 명함 폴더(없으면 그림·인물 사진 고르기 꺼짐). 저장되면 new_id·dupes(같은 사람일 수 있는 id)."""
 
-    def __init__(self, parent=None, db=None, folder: str = ""):
+    def __init__(self, parent=None, db=None, folder: str = "", photo_in: bool = True):
+        """photo_in = [명함 사진으로 입력] 단추 — 새 명함 추가 단계 창 1단계 [직접 입력]이 열 때는 없음(그 단계가 사진 입력, 261207-30)."""
         super().__init__(parent)
         from viewer.widgets.bizcard_find_dialog import FIELDS, MEMO_LABEL, PHONE_KEYS, IMG_FILTER
         PH.reload()
@@ -296,6 +322,7 @@ class NewCardDialog(QDialog):
                                     "(원본은 그대로, 이미 읽은 명함은 뺌)"))
         self.btn_read.clicked.connect(lambda _c=False: self._read_menu())   # 파일 고르기·폴더째(261129-4)
         self.btn_read.setEnabled(has_folder)
+        self.btn_read.setVisible(bool(photo_in))
         brow.addWidget(self.btn_read)
         brow.addStretch(1)
         self.btn_save = QPushButton(tr("저장"))
@@ -414,26 +441,10 @@ class NewCardDialog(QDialog):
         return True
 
     def read_start_dir(self) -> str:
-        """고르기 창이 열릴 폴더 — 지난번에 고른 폴더(명함 DB meta), 없어졌거나 없으면 ''(기본 위치, 261129-4)."""
-        if not self._db:
-            return ""
-        from viewer.bizcard.store import BizcardStore
-        st = BizcardStore(self._db, ui=True)
-        try:
-            d = str(st.meta_get(READ_DIR_KEY, "") or "")
-        finally:
-            st.close()
-        return d if d and os.path.isdir(d) else ""
+        return read_start_dir(self._db)
 
     def _remember_dir(self, d: str) -> None:
-        if not self._db or not d:
-            return
-        from viewer.bizcard.store import BizcardStore
-        st = BizcardStore(self._db, ui=True)
-        try:
-            st.meta_set(READ_DIR_KEY, os.path.abspath(d))
-        finally:
-            st.close()
+        remember_dir(self._db, d)
 
     def _read_sigs(self) -> list:
         return read_sigs(self._db)

@@ -10,7 +10,7 @@ A 메뉴 — 명함 폴더가 정해지면 PDF 책갈피창 파일·폴더 줄(�
 B 넘기기 — 목록 파일 읽고 지움 · `--add` 인자 · 단일 실행 통로로 `add <목록 파일>` 이 첫째에 닿음
 C 펼치기·판정 — 하위 폴더·받지 않는 파일 수·명함 폴더 하위(정리·다중 원본·pdf) 뺌 · 명함 크기 PDF = 명함 · 글 많은 PDF = 문서 ·
   글 없는 그림 = 사진 · OCR 판정(바꿔 끼움) 명함/서류 · 쪽 범위 읽기
-D PolyCardex — 확인 표(판정 갈래·바꾸기) → 명함 갈래는 명함 폴더로 복사 후 들인 사진만 명함 OCR 관리 · 문서 쪽 범위 → 사람 고르기(장 수) →
+D PolyCardex — 확인 표(판정 갈래·바꾸기) → 명함 갈래는 새 명함 추가 단계 창 1단계(명함 폴더로 복사, 261207-30) · 문서 쪽 범위 → 사람 고르기(장 수) →
   인물 사진 JPG(PDF 쪽 그려서) · 10장 이상이면 정말 묻기(아니요 = 안 넣음)
 수정 전 코드: 메뉴 줄·`addfiles`·`send_add`·`add_from_viewer` 가 없어 모두 실패.
 """
@@ -392,13 +392,18 @@ for p in made:
             ok_dpi = True
 chk(ok_dpi, "D PDF 쪽은 그림으로 그려 넣음")
 chk(not ASKED, "D 10장 미만이면 묻지 않음", str(ASKED))
-chk(pump(lambda: bool(host.imports), 20), "D 명함 갈래 → 명함 OCR 관리")
-if host.imports:
-    fol, only = host.imports[-1]
-    chk(os.path.normcase(fol) == os.path.normcase(str(FOLD)) and [os.path.basename(x) for x in only] == ["명함스캔.pdf"],
-        "D 들인 사진만(명함 폴더에 복사한 명함스캔.pdf)", str(host.imports[-1]))
+# 261207-30: 명함 갈래는 새 명함 추가 단계 창 1단계 목록으로(명함 SOT §5.33·§5.36 — 종전 명함 OCR 관리로 바로)
+wz = getattr(fd, "add_wizard", None)
+chk(wz is not None and pump(lambda: not wz.busy and len(wz.files) == 1, 20) and not host.imports, "D 명함 갈래 → 새 명함 추가 단계 창(입력 단계)")
+if wz is not None:
+    only = list(wz.files)
+    chk([os.path.basename(x) for x in only] == ["명함스캔.pdf"] and wz.page == 0, "D 들인 사진만(명함 폴더에 복사한 명함스캔.pdf)", str(only))
     chk(all(os.path.exists(x) and os.path.dirname(os.path.abspath(x)) == os.path.abspath(str(FOLD)) for x in only)
         and os.path.exists(str(C_PDF)), "D 명함 폴더 맨 위에 복사·원본 그대로")
+    ANSWER["q"] = QMessageBox.StandardButton.No           # 닫을 때 '뺄까요' — 아니요(복사본 그대로)
+    wz.close()
+    ASKED.clear()
+    ANSWER["q"] = QMessageBox.StandardButton.Yes
 
 print("=== D 10장 이상 ===")
 SEEN.clear()

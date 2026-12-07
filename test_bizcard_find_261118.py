@@ -631,7 +631,7 @@ try:
             pump(timeout=0.1)
     finally:
         mw._action_bizcard_import = _orig_imp
-    chk(bm_ is not None and bm_.text() == "명함 OCR 관리" and mnames[:4] == ["새 명단 입력", "전체 명단 관리", "명함 OCR 관리", "중복 검토"] and calls == [()],
+    chk(bm_ is not None and bm_.text() == "명함 OCR 관리" and mnames[:4] == ["새 명함 추가", "전체 명단 관리", "명함 OCR 관리", "중복 검토"] and calls == [()],
         "I19 ≡ 메뉴 '명함 OCR 관리' 는 [중복 검토] 앞, 누르면 명함 OCR 관리 창 길", str((mnames, calls)))
     # I15 탭·메뉴 개편 — 아이콘·끌어 복사·'+'·표/탭/사람 메뉴·이메일 복사·마감·삭제(메모 글)·최근·탭 명단 보기 (사용자 지시 261119)
     from PyQt6.QtWidgets import QMenu, QInputDialog, QToolButton, QWidgetAction
@@ -1187,7 +1187,9 @@ try:
     bnew = getattr(dlg, "act_new_card", None)
     dlg.main_menu.aboutToShow.emit()
     order_ok = bnew is not None and [a for a in dlg.main_menu.actions() if not a.isSeparator()][:1] == [bnew]
-    chk(order_ok, "I27 ≡ 메뉴 맨 앞에 '새 명단 입력'(아래 단추 줄은 261120-66 에 없앰)")
+    chk(order_ok, "I27 ≡ 메뉴 맨 앞에 '새 명함 추가'(261207-30 — 종전 '새 명단 입력', 아래 단추 줄은 261120-66 에 없앰)")
+    # 261207-30: ≡ 메뉴는 단계 창을 연다(새 명단 입력 창은 그 1단계 [직접 입력] — test_bizcard_wizard_261207). 아래 A·B 는 창 자체를 본다.
+    _new_card_direct = dlg.new_card
     jpg(TMP / "new_front.jpg", "mistyrose")
     jpg(TMP / "new_photo.jpg", "honeydew", size=(120, 160))
     plan = []
@@ -1217,7 +1219,7 @@ try:
         # A — 그림 없이(같은 메일의 홍길동이 있음 → 중복 검토 물음)
         plan.append(("새가짜", "가짜상사", "01000000099", "hong@example.com", "", str(TMP / "new_photo.jpg")))
         if bnew is not None:
-            bnew.trigger()
+            _new_card_direct()
         nd = getattr(dlg, "new_dlg", None)
         st = S.BizcardStore()
         ca = P.card_by_id(st, nd.new_id) if nd is not None and nd.new_id else None
@@ -1231,7 +1233,7 @@ try:
         # B — 앞면 그림을 붙이면 그림 명함(정리본 성명_회사명)
         plan.append(("그림가짜", "나다상사", "01000000098", "pic@example.com", str(TMP / "new_front.jpg"), str(TMP / "new_photo.jpg")))
         n_ask = len(asked3)
-        bnew.trigger()
+        _new_card_direct()
         nd = dlg.new_dlg
         cb_ = P.card_by_id(st, nd.new_id) if nd.new_id else None
         fr = str(cb_["front"]) if cb_ else ""
@@ -1655,7 +1657,7 @@ try:
         dlg.main_menu.aboutToShow.emit()                         # 메뉴를 여는 것과 같은 길(열 때마다 채움)
         acts = [a for a in dlg.main_menu.actions() if not a.isSeparator()]
         names = [a.text() for a in acts]
-        want_names = ["새 명단 입력", "전체 명단 관리", "명함 OCR 관리", "중복 검토", "동기화 관리", "명함 보기", "종료"]
+        want_names = ["새 명함 추가", "전체 명단 관리", "명함 OCR 관리", "중복 검토", "동기화 관리", "명함 보기", "종료"]
         en = {a.text(): a.isEnabled() for a in acts}
         sub = next((a.menu() for a in acts if a.menu() is not None), None)
         hits4 = []

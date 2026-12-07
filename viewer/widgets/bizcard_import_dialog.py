@@ -268,10 +268,13 @@ def _keep_focus(w):
 
 
 class BizcardImportDialog(QDialog):
-    def __init__(self, folder, parent=None, db=None, out_dir=None, only=None):
+    def __init__(self, folder, parent=None, db=None, out_dir=None, only=None, embedded: bool = False, mw=None):
+        """embedded = 새 명함 추가 단계 창 3-2 안에 넣음(명함 SOT §5.36, 261207-30) — 이번 명함만 읽고(다중 세기·새 명함끼리 중복 없음),
+        폴더 관리 단추·[적용]·[닫기] 는 숨김([다음] 이 `_apply`). mw = 앱 창(배경 일·태그 저장소) — 없으면 parent."""
         super().__init__(parent)
         PH.reload()                                    # 환경설정 '전화번호 기본 국가'(§5.11 '번호 꼴')
-        self._mw = parent
+        self._mw = mw if mw is not None else parent
+        self.embedded = bool(embedded)
         self._folder = Path(folder)
         self._db = db
         # 261129-7(명함 SOT §5.10 '입력한 사진만'): [명함 사진으로 입력] 으로 열면 고른 사진만 — 폴더 전체를 훑어 읽지 않는다
@@ -325,8 +328,8 @@ class BizcardImportDialog(QDialog):
         self.btn_new.setToolTip(tr("폴더를 다시 훑어 창을 연 뒤에 넣은 명함 그림만 표 끝에 더하고 읽습니다"))
         self.btn_new.clicked.connect(lambda _c=False: self.read_new())
         top.addWidget(self.btn_new)
-        self.btn_manual = QPushButton(tr("새 명단 입력"))   # [새 명함 읽기] 오른쪽(명함찾기 SOT §5.24.1 '새 명단 입력', 261120-15)
-        self.btn_manual.setToolTip(tr("새 명함이나 새 인물 정보를 손으로 넣습니다 — 명함 그림·인물 사진도 함께"))
+        self.btn_manual = QPushButton(tr("새 명함 추가"))   # [새 명함 읽기] 오른쪽 — 단계 창(명함 SOT §5.36, 261207-30 — 종전 [새 명단 입력])
+        self.btn_manual.setToolTip(tr("새 명함을 단계대로 넣습니다 — 직접 입력·사진·폴더, 이미지 분석·다듬기·내용 확인·중복 검사·메모"))
         self.btn_manual.clicked.connect(lambda _c=False: self.new_manual())
         top.addWidget(self.btn_manual)
         self._applied_keys = None
@@ -474,6 +477,11 @@ class BizcardImportDialog(QDialog):
         for b in self.findChildren(QPushButton):      # 칸에서 Enter 가 [새 명함 읽기] 를 누르지 않게 — 기본 단추 없음(§5.24.1 'Enter', 261117-59)
             b.setAutoDefault(False)
             b.setDefault(False)
+        if self.embedded:                             # 단계 창 3-2 — 폴더 관리 단추와 [적용]·[닫기] 는 단계 창이 맡는다(§5.36)
+            self.setWindowFlags(Qt.WindowType.Widget)
+            for w in (self.btn_new, self.btn_manual, self.btn_all, self.chk_sent, self.chk_new, self.btn_multi, self.btn_dupe,
+                      self.btn_vcard, self.btn_full, self.btn_apply, b_close):
+                w.setVisible(False)
 
         self._fill_empty_rows()
         self.multi_found = []
@@ -1555,6 +1563,9 @@ class BizcardImportDialog(QDialog):
         """처음 — 입력한 사진만이면 **읽기 전에** 다중 명함을 센 뒤(나누면 조각만 남음) 읽고, 아니면 종전대로 모두 읽기(261129-7)."""
         if self._closing:
             return
+        if self.embedded:                              # 단계 창 — 2단계가 이미 세고 잘랐다(§5.36)
+            self._start()
+            return
         if self._only and self._items:
             paths = [it.front for it in self._items if it.front and not it.back]
             self._multi_pass(paths, self._start, single=True)
@@ -1614,6 +1625,8 @@ class BizcardImportDialog(QDialog):
             self.bar.setFormat(self.bar.format() + "  ·  " + tr("HEIC {n}장은 이 PC 에서 열 수 없습니다(HEIC 해독기 없음)").format(n=nh))
         if ok and self.table.currentRow() < 0 and self._items:
             self.table.setCurrentCell(0, C_NAME)
+        if self.embedded:                              # 단계 창 — 다중 세기·새 명함끼리 중복은 2·4단계 몫(§5.36)
+            return
         if ok and not self._closing and not self._multi_busy() and not self._only:   # 입력한 사진만이면 이미 먼저 셌다(261129-7)
             QTimer.singleShot(0, lambda: self._closing or self._multi_busy() or self._multi_pass(None, self._multi_idle))   # §5.26
         elif ok and not self._closing and not self._multi_busy():
@@ -1751,11 +1764,10 @@ class BizcardImportDialog(QDialog):
         elif not res.get("ok"):
             QMessageBox.warning(self, tr("명함 OCR 관리"), tr("정리본을 만들지 못했습니다."))
         self.applied = done
-        if done:
-            # 넣은 명단 전체에 메모 — 중복 검토 앞(병합이 메모를 남길 명함에 합치게, 명함 SOT §5.35)
-            self.ask_batch_memo(rows, lambda: self._dupes_after_apply(rows))
-
-    ASK_MEMO = True                                   # [적용] 뒤 명단 메모 물음(§5.35) — 검사가 끌 수 있다
+        self.applied_rows = rows                      # 단계 창이 이번 명함 id 를 찾는다(`batch_ids`)
+        # 넣은 명단 메모는 저절로 묻지 않는다 — 단계 창 5단계 [메모 추가]·우클릭(명함 SOT §5.35, D36, 261207-30)
+        if done and not self.embedded:                # 단계 창은 4단계가 중복을 본다(§5.36)
+            self._dupes_after_apply(rows)
 
     def batch_ids(self, rows) -> list:
         """[적용] 한 줄의 명함 행 id(D35 — 새 명함 + 같은 원천을 다시 적용한 기존 명함)."""
@@ -1766,29 +1778,6 @@ class BizcardImportDialog(QDialog):
             if c is not None and int(c["id"]) not in ids:
                 ids.append(int(c["id"]))
         return ids
-
-    def ask_batch_memo(self, rows, then=lambda: None):
-        """[적용] 한 줄의 명함 모두에 같은 메모를 넣을지 묻는다(명함 SOT §5.35, D35, 261207-18). 창은 창 모달로 열고(`open` — 지역 루프 없음)
-        닫히면 [넣기] 면 넣은 뒤 then()(중복 검토). 물을 것이 없으면 곧바로 then()."""
-        ids = self.batch_ids(rows) if self.ASK_MEMO and not self._closing else []
-        if not ids:
-            then()
-            return
-        from viewer.widgets.bizcard_memo_dialog import MemoAddDialog
-        dlg = MemoAddDialog(self, tr("방금 넣은 명함 {n}장 모두에 메모(만난 일시·내용)를 넣을까요?").format(n=len(ids)), skip=True)
-        self.memo_dlg = dlg                           # 검사용
-
-        def _done(code):
-            entry = dlg.entry() if code == QDialog.DialogCode.Accepted else ""
-            self.memo_dlg = None
-            dlg.deleteLater()
-            if entry and not self._closing:
-                from viewer.bizcard import people as P
-                self.batch_memo_n = P.add_memo(self._store(), ids, entry)
-            if not self._closing:
-                then()
-        dlg.finished.connect(_done)
-        dlg.open()
 
     # ── 새 명함끼리 중복 (명함 SOT §5.10 '새 명함끼리 중복', 261129-23) ──
     def check_new_dupes(self, manual: bool = True) -> bool:
@@ -2062,7 +2051,10 @@ class BizcardImportDialog(QDialog):
                     store.set(p, list(dict.fromkeys(list(old) + list(tags))))
 
     def new_manual(self, exec_: bool = True):
-        """[새 명단 입력](명함찾기 SOT §5.24.1 '새 명단 입력') — 명함찾기와 같은 창. 같은 사람일 수 있으면 알림만."""
+        """[새 명함 추가] — 명함찾기의 단계 창(명함 SOT §5.36, 261207-30). 명함찾기 창이 없으면(앱 밖·검사) 종전 새 명단 입력 창."""
+        fd = getattr(self._mw, "find_dlg", None)
+        if fd is not None and hasattr(fd, "open_add_wizard"):
+            return fd.open_add_wizard()
         from viewer.widgets.bizcard_new_dialog import NewCardDialog
         dlg = NewCardDialog(self, db=self._db, folder=str(self._folder))
         self.new_dlg = dlg                                   # 검사가 찾는다
@@ -2106,9 +2098,10 @@ class _DupeCheckWorker(_QObject):
     done = _Sig(int)
     finished = _Sig()
 
-    def __init__(self, db, ids):
+    def __init__(self, db, ids, with_old: bool = True):
         super().__init__()
         self._db, self._ids = db, set(ids)
+        self._old = bool(with_old)          # False = 이번 명함이 든 묶음 모두(새 명함끼리도 — 단계 창 4단계, 명함 SOT §5.36)
 
     def run(self):
         n, st = 0, None
@@ -2118,7 +2111,7 @@ class _DupeCheckWorker(_QObject):
             st = BizcardStore(self._db)
             # 방금 넣은 명함과 **기존 명함**이 함께 든 묶음만(사용자 지시 '기존 자료와 중복여부')
             n = sum(1 for g in _P.dupe_groups(st) if any(c["id"] in self._ids for c in g["cards"])
-                    and any(c["id"] not in self._ids for c in g["cards"]))
+                    and (not self._old or any(c["id"] not in self._ids for c in g["cards"])))
         except Exception:
             n = 0
         finally:

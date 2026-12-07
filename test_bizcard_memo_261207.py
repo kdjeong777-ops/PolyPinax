@@ -9,8 +9,8 @@
 A 글 꼴 — `[YYYY-MM-DD HH:MM] 내용`·빈 내용은 넣지 않음·맨 위(옛 메모와 빈 줄 하나)·없는 명함 건너뜀 · 창: 내용이 비면 [넣기] 꺼짐, 일시·내용으로 글
 B 명함찾기 — 표에서 둘을 골라 실제 오른쪽 메뉴 신호 → `메모 추가 (2명)` → 그 둘만 맨 위에(셋째 그대로)·세부 칸에 보임 ·
   탭 사람 칸 메뉴에도 `메모 추가 (n명)`
-C 명함 OCR 관리 — 줄 메뉴 `메모 추가 (1줄)` 는 그 줄 고침 기록에(이름 칸 풍선) · [적용] 뒤 '방금 넣은 명함 n장 모두에 메모' 창(창 모달,
-  그동안 중복 검토는 기다림) → [넣기] 면 적용한 줄 모두 맨 위에(줄 메모는 그 아래) → 그다음 중복 검토 · [건너뛰기] 면 메모 그대로
+C 명함 OCR 관리 — 줄 메뉴 `메모 추가 (1줄)` 는 그 줄 고침 기록에(이름 칸 풍선) · [적용] 뒤 메모 물음 창은 뜨지 않는다(261207-30, D36 —
+  종전 '방금 넣은 명함 n장 모두에 메모' 창은 새 명함 추가 5단계 [메모 추가] 로 바뀜, test_bizcard_wizard_261207) → 바로 중복 검토
 수정 전 코드: `memo_entry`·메뉴 줄·`memo_add_rows`·물음 창이 없어 모두 실패.
 """
 import os, sys, tempfile, time
@@ -186,35 +186,18 @@ try:
         def open_dupes(self, exec_=True, focus=None):
             calls.append(set(focus or ()))
     dlg._mw = type("H", (), {"find_dlg": _FD(), "_thread_keep": []})()
-    dlg._apply()
-    md = getattr(dlg, "memo_dlg", None)
-    waited = md is not None and md.isVisible() and getattr(dlg, "_dupe_worker", None) is None
-    chk(waited and md.isModal() and md.btn_no.text() == "건너뛰기", "C [적용] 뒤 메모 물음 창(창 모달·[건너뛰기])·그동안 중복 검토는 기다림",
-        str((md, getattr(dlg, "applied", None), getattr(dlg, "_apply_box", None))))
-    E4 = "[2026-12-07 09:00] 가짜 미팅"
-    if md is not None:
-        md.when.setDateTime(QDateTime(QDate(2026, 12, 7), QTime(9, 0)))
-        md.body.insertPlainText("가짜 미팅")
-        QTest.mouseClick(md.btn_ok, Qt.MouseButton.LeftButton)
+    dlg._apply()                                        # 261207-30(D36): 자동 메모 물음 없음 — 메모는 새 명함 추가 5단계 [메모 추가]
     pump_until(lambda: getattr(dlg, "dupe_groups_n", None) is not None, 30)
+    md = getattr(dlg, "memo_dlg", None)
+    vis = [w for w in QApplication.topLevelWidgets() if w.isVisible() and type(w).__name__ == "MemoEntryDialog"]
     st = S.BizcardStore(db)
     rows = [st.card_by_src(it.key) for it in dlg._items]
     memos = [(r or {}).get("memo") or "" for r in rows]
     st.close()
-    chk(all(r for r in rows) and memos[0] == E4 + "\n\n" + E3 and memos[1] == E4,
-        "C [넣기] — 적용한 줄 모두 맨 위에(줄 메모는 그 아래)", repr(memos))
-    chk(getattr(dlg, "dupe_groups_n", None) is not None, "C 메모 창이 닫힌 뒤 중복 검토로 넘어감")
-    dlg.dupe_groups_n = None
-    dlg._apply()                                        # 다시 적용 — [건너뛰기]
-    md2 = getattr(dlg, "memo_dlg", None)
-    if md2 is not None:
-        QTest.mouseClick(md2.btn_no, Qt.MouseButton.LeftButton)
-    pump_until(lambda: getattr(dlg, "dupe_groups_n", None) is not None, 30)
-    st = S.BizcardStore(db)
-    memos2 = [(st.card_by_src(it.key) or {}).get("memo") or "" for it in dlg._items]
-    st.close()
-    chk(md2 is not None and memos2 == memos and dlg.dupe_groups_n is not None,
-        "C [건너뛰기] — 메모 그대로(줄 메모도 겹쳐 넣지 않음)·중복 검토는 그대로", repr(memos2))
+    chk(md is None and not vis and dlg.dupe_groups_n is not None, "C [적용] 뒤 메모 물음 창이 뜨지 않고 바로 중복 검토(D36)",
+        str((md, vis, getattr(dlg, "dupe_groups_n", None))))
+    chk(all(r for r in rows) and memos[0] == E3 and memos[1] == "",
+        "C 줄 메모만 그 명함 맨 위에(묻지 않으니 전체 메모는 없음)", repr(memos))
     dlg.close()
 except Exception:
     import traceback

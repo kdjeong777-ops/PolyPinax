@@ -579,11 +579,115 @@ def drop_check_dirs(stem: str, pid=None):
                 shutil.rmtree(d, ignore_errors=True)
 
 
-def checks(ui: bool, only=None, jobs=None) -> int:
+AT_LINKS = ("tesseract", "voices", "mt", "nltk_data", "mathocr", "printer/bin", "ffmpeg.exe")
+AT_OUTER_LINKS = ("_samples",)
+# ↑ 261207-10(릴리스 SOT §4.1 '커밋 상태 검사', 점검 261207-9 F7·U1): 추적하지 않는 큰 자원(OCR·음성·번역 모델·ffmpeg·프린터 동봉물 — 빌드·설치가 받는 것)과 수동 확인용 표본 —
+#   커밋 상태 나무에는 없으므로 실제 폴더를 **연결**(폴더는 정션, 파일은 하드 링크)해 쓴다. 정리 때 연결만 먼저 끊는다.
+
+
+def _git_in(cwd, *args):
+    r = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        raise RuntimeError("git %s 실패: %s" % (" ".join(args), (r.stderr or r.stdout).strip()))
+    return r.stdout.strip()
+
+
+def _link(src: Path, dst: Path) -> bool:
+    """`dst` 에 `src` 를 연결 — 폴더는 정션(관리자 권한 없이 된다), 파일은 하드 링크(안 되면 복사)."""
+    if not src.exists() or os.path.lexists(dst):
+        return False
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if src.is_dir():
+        import _winapi
+        _winapi.CreateJunction(str(src), str(dst))
+    else:
+        try:
+            os.link(src, dst)
+        except OSError:
+            shutil.copy2(src, dst)
+    return True
+
+
+def _unlink(dst: Path):
+    """연결만 끊는다 — 정션은 `os.rmdir`(가리키는 폴더는 그대로), 파일은 `os.unlink`."""
+    if dst.is_dir():
+        os.rmdir(dst)
+    elif os.path.lexists(dst):
+        os.unlink(dst)
+
+
+class CommittedTree:
+    """261207-10(릴리스 SOT §4.1 '커밋 상태 검사', 점검 261207-9 F7·U1): 커밋 상태 그대로의 작업 나무 — `with CommittedTree("HEAD") as root:` 의 `root` 가 그 공개 폴더다.
+
+    개발 폴더에는 아직 커밋하지 않은 변경(다른 세션 것 포함)이 섞여, 개발 폴더에서 통과해도 **커밋한 것**이 통과한다는 뜻이 아니다
+    (한 hunk 를 빠뜨린 커밋 b53995d — 개발 폴더 검사는 통과했다, 261201-10). 그래서 두 저장소를 실제 구조대로 임시 worktree 로 꺼낸다 —
+    바깥(SOT, `HEAD`) 아래에 공개(`rev`). worktree 라 git 이 살아 있어 git 을 쓰는 검사(SOT 비공개 확인)도 그대로 돈다.
+    추적하지 않는 큰 자원은 `AT_LINKS`·`AT_OUTER_LINKS` 를 연결하고, 언어팩 `.mo`·설치 언어 파일은 커밋한 `.po` 로 새로 만든다.
+    끝나면 연결을 먼저 끊고(실제 자원을 지우지 않게 — 끊기지 않은 것이 있으면 나무를 지우지 않고 알린다) worktree 를 지운다."""
+
+    def __init__(self, rev="HEAD"):
+        self.rev = rev
+        self.base = self.root = None
+        self.links = []
+
+    def __enter__(self) -> Path:
+        import tempfile
+        self.base = Path(tempfile.mkdtemp(prefix="polypdf_at_"))
+        outer = self.base / WORK.name
+        self.root = outer / ROOT.name
+        try:
+            _git_in(WORK, "worktree", "add", "--detach", str(outer), "HEAD")
+            _git_in(ROOT, "worktree", "add", "--detach", str(self.root), self.rev)
+            for rel in AT_LINKS:
+                if _link(ROOT / rel, self.root / rel):
+                    self.links.append(self.root / rel)
+            for rel in AT_OUTER_LINKS:
+                if _link(WORK / rel, outer / rel):
+                    self.links.append(outer / rel)
+            py = ROOT / ".venv" / "Scripts" / "python.exe"
+            for cmd in ("compile", "inno"):              # .mo·installer/languages.iss 는 추적하지 않는 생성물 — 커밋한 .po 로
+                subprocess.run([str(py), "-I", "scripts/i18n.py", cmd], cwd=self.root, capture_output=True)
+        except Exception:
+            self.__exit__(None, None, None)
+            raise
+        say("커밋 상태 나무: 바깥 %s · 공개 %s(%s) → %s" % (
+            _git_in(WORK, "rev-parse", "--short", "HEAD"), _git_in(ROOT, "rev-parse", "--short", self.rev), self.rev, self.root))
+        return self.root
+
+    def __exit__(self, *exc):
+        left = []
+        for d in reversed(self.links):
+            try:
+                _unlink(d)
+            except OSError:
+                pass
+            if os.path.lexists(d):
+                left.append(d)
+        if left:                                          # 실제 자원을 지울 수 있다 — 손대지 않고 알린다
+            say("연결을 끊지 못해 커밋 상태 나무를 남겼다(직접 정리): " + ", ".join(map(str, left)))
+            return False
+        for repo, tree in ((ROOT, self.root), (WORK, self.base / WORK.name)):
+            if tree is not None:
+                subprocess.run(["git", "-C", str(repo), "worktree", "remove", "--force", str(tree)], capture_output=True)
+                subprocess.run(["git", "-C", str(repo), "worktree", "prune"], capture_output=True)
+        if self.base is not None:
+            shutil.rmtree(self.base, ignore_errors=True)
+        return False
+
+
+def checks(ui: bool, only=None, jobs=None, at=None) -> int:
     """묶음 릴리스의 전체 검사(릴리스 SOT §4.1) — CI 는 일부만 돌리므로 `test_*.py` **전부**를 개발 venv 로,
-    판정은 **종료 코드**(출력 문자열 아님 — 'ALL PASS' 대신 '전부 통과' 로 끝나는 검사가 있다). `--ui` 면 화면 점검 ko·en 도."""
+    판정은 **종료 코드**(출력 문자열 아님 — 'ALL PASS' 대신 '전부 통과' 로 끝나는 검사가 있다). `--ui` 면 화면 점검 ko·en 도.
+    `at`(261207-10(릴리스 SOT §4.1 '커밋 상태 검사', 점검 261207-9 F7·U1)): 개발 폴더가 아니라 그 커밋 상태(`CommittedTree`)에서 — 푸시·태그 전에."""
+    if at:
+        with CommittedTree(at) as root:
+            return _checks(ui, only, jobs, root, at)
+    return _checks(ui, only, jobs, ROOT, None)
+
+
+def _checks(ui, only, jobs, root: Path, at) -> int:
     py = ROOT / ".venv" / "Scripts" / "python.exe"
-    out = REVIEW / ("checks_%s_%s" % (source_version(), time.strftime("%y%m%d-%H%M%S")))
+    out = REVIEW / ("checks_%s_%s%s" % (source_version(), time.strftime("%y%m%d-%H%M%S"), "_at" if at else ""))
     # 261101-5: 여러 세션이 같은 초에 checks 를 시작하면 이름이 겹쳐 FileExistsError 로 멈췄다 — 뒤에 -2, -3 …
     base, n = out, 1
     while True:
@@ -593,7 +697,7 @@ def checks(ui: bool, only=None, jobs=None) -> int:
         except FileExistsError:
             n += 1
             out = base.with_name("%s-%d" % (base.name, n))
-    tests = sorted(p for p in ROOT.glob("test_*.py") if p.name != "test_fixtures.py")
+    tests = sorted(p for p in root.glob("test_*.py") if p.name != "test_fixtures.py")
     if only:                                      # 다시 볼 것만: --only nup_links,ocr_lang
         keys = [k.strip() for k in only.split(",") if k.strip()]
         tests = [t for t in tests if any(k in t.name for k in keys)]
@@ -622,7 +726,7 @@ def checks(ui: bool, only=None, jobs=None) -> int:
         tenv = dict(env, TMPDIR=str(ttmp), TEMP=str(ttmp), TMP=str(ttmp))
         s, s_wall = time.perf_counter(), time.strftime("%Y-%m-%d %H:%M:%S")
         with open(log, "w", encoding="utf-8", errors="replace") as f:
-            p = subprocess.Popen([str(py), "-I", str(ROOT / "scripts" / "check_boot.py"), t.name], cwd=ROOT, stdout=f,
+            p = subprocess.Popen([str(py), "-I", str(root / "scripts" / "check_boot.py"), t.name], cwd=root, stdout=f,
                                  stderr=subprocess.STDOUT, env=tenv)
             job = _kill_on_close_job(p)               # 끝나면 그 검사의 자손까지 끝낸다(고아 막기)
             try:
@@ -668,7 +772,7 @@ def checks(ui: bool, only=None, jobs=None) -> int:
         elif len(rcs) > 1:
             flaky.append("%s (처음 rc=%s%s, 혼자 다시 통과)" % (t.name, rcs[0], " — 병렬" if t in par else ""))
         durs[t.name] = res[t][0][1]
-    L = ["# 전체 검사 — %s" % source_version(), "",
+    L = ["# 전체 검사 — %s%s" % (source_version(), (" · 커밋 상태 `%s`" % at) if at else ""), "",
          "- 검사 %d개 · 통과 %d · 실패 %d · 불안정 %d · %.0f분 · 동시 %d(혼자 %d개 — `is_solo`)" % (
              len(tests), len(tests) - len(fails), len(fails), len(flaky), (time.perf_counter() - t0) / 60,
              jobs, len(solo) if jobs > 1 else len(tests))]
@@ -681,7 +785,7 @@ def checks(ui: bool, only=None, jobs=None) -> int:
     L += crash_lines(runs, native_crashes(since))      # 261026-4: 이벤트 로그의 python.exe 크래시를 검사에 맞춰 적는다
     (out / "durations.json").write_text(json.dumps(durs, ensure_ascii=False, indent=1), encoding="utf-8")
     if ui:
-        r = subprocess.run([str(py), "scripts/ui_check.py", "--out", str(out / "ui")], cwd=ROOT,
+        r = subprocess.run([str(py), "scripts/ui_check.py", "--out", str(out / "ui")], cwd=root,
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         L.append("- 화면 점검(ko·en): 종료 코드 %s — `%s`" % (r.returncode, out / "ui" / "summary.md"))
         if r.returncode != 0:
@@ -1064,10 +1168,11 @@ def main():
     p.add_argument("--ui", action="store_true", help="화면 점검(scripts/ui_check.py) ko·en 도")
     p.add_argument("--only", help="이름에 이 글자가 든 검사만(쉼표로 여럿) — 실패한 것 다시 보기")
     p.add_argument("--jobs", type=int, default=None, help="동시에 돌릴 검사 수(기본 CHECK_JOBS, 1 이면 종전처럼 차례로)")
+    p.add_argument("--at", help="커밋 상태로(예: HEAD) — 개발 폴더의 커밋 안 한 변경 없이 임시 worktree 에서(푸시·태그 전, 261207-10)")
     a = ap.parse_args()
 
     if a.mode == "checks":
-        return checks(a.ui, a.only, a.jobs)
+        return checks(a.ui, a.only, a.jobs, a.at)
     if a.mode == "restore":
         restore_dir(Path(a.out))
         return 0

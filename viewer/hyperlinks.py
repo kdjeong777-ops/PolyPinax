@@ -183,12 +183,14 @@ class HyperlinkStore:
                 if isinstance(d, dict) and isinstance(d.get("links"), dict):
                     self._data = {"version": int(d.get("version", SCHEMA_VERSION)),
                                   "links": d["links"]}
+                    # 261207-12(책갈피창·저장 SOT §4.7.16 '새 판 옆 파일', 점검 261207-9 F15·U3): 새 판 앱이 쓴 파일은 읽기만 — 저장하면 모르는 칸을 버린 채 덮어썼다
+                    self._newer = self._data["version"] > SCHEMA_VERSION
             except Exception:
                 pass  # 손상 시 빈 상태로 시작(앱 계속)
 
     def save(self) -> bool:
         p = self._sidecar_path()
-        if not p:
+        if not p or self.__dict__.get("_newer"):     # 261207-12(책갈피창·저장 SOT §4.7.16 '새 판 옆 파일', 점검 261207-9 F15·U3): 새 판 파일은 덮어쓰지 않는다
             return False
         try:
             # 261108-15(응답성 SOT §6): 쓰기는 배경 줄(`bg_write`) — 메인은 직렬화만

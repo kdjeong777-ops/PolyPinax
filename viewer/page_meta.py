@@ -240,6 +240,8 @@ class PageMetaStore:
                             fr["rotation"] = {}
                     self._data = {"version": int(d.get("version", SCHEMA_VERSION)),
                                   "files": d["files"]}
+                    # 261207-12(책갈피창·저장 SOT §4.7.16 '새 판 옆 파일', 점검 261207-9 F15·U3): 새 판 앱이 쓴 파일은 읽기만 — 저장하면 모르는 칸을 버린 채 덮어썼다
+                    self._newer = self._data["version"] > SCHEMA_VERSION
                     for name in PHOTO_VIEW_KEYS:                          # 261104-3·261105-4: 사진 보기 회전·크롭
                         if isinstance(d.get(name), dict) and d[name]:
                             self._data[name] = d[name]
@@ -264,7 +266,7 @@ class PageMetaStore:
 
     def save(self) -> bool:
         p = self._sidecar()
-        if not p:
+        if not p or self.__dict__.get("_newer"):     # 261207-12(책갈피창·저장 SOT §4.7.16 '새 판 옆 파일', 점검 261207-9 F15·U3): 새 판 파일은 덮어쓰지 않는다
             return False
         self._gc_blobs()
         try:
@@ -456,6 +458,11 @@ class PageMetaStore:
                 d = {}
         except Exception:
             d = {}
+        try:
+            if int(d.get("version", SCHEMA_VERSION)) > SCHEMA_VERSION:
+                return False                     # 261207-12(책갈피창·저장 SOT §4.7.16 '새 판 옆 파일', 점검 261207-9 F15·U3): 새 판 파일은 덮어쓰지 않는다
+        except (TypeError, ValueError):
+            pass
         d.setdefault("version", SCHEMA_VERSION)
         d.setdefault("files", {})
         any_sec = False

@@ -846,6 +846,33 @@ def _todo_memo(store, gid: int, card_ids, ongoing: str) -> None:
         store.con.execute("UPDATE fav_members SET memo_entry=? WHERE group_id=? AND card_id=?", (entry, gid, cid))   # D29
 
 
+def memo_entry(when: str, body: str) -> str:
+    """명단 메모 한 덩이(명함 SOT §5.35, 261207-18) — `[YYYY-MM-DD HH:MM] 내용`, 내용이 비면 ""."""
+    body = (body or "").strip()
+    return "[%s] %s" % ((when or "").strip(), body) if body else ""
+
+
+def memo_prepend(memo: str, entry: str) -> str:
+    """메모 맨 위에 entry — 옛 메모와는 빈 줄 하나(할 일 글 `_todo_memo` 와 같은 자리, 최신이 위)."""
+    old = (memo or "").strip()
+    return entry + ("\n\n" + old if old else "") if entry else (memo or "")
+
+
+def add_memo(store, card_ids, entry: str) -> int:
+    """고른 명함들의 메모 맨 위에 같은 글(§5.35) — 커밋 한 번. 반환 = 넣은 수(없는 명함·빈 글은 건너뜀)."""
+    if not entry:
+        return 0
+    n = 0
+    for cid in dict.fromkeys(int(c) for c in card_ids or []):
+        r = store.con.execute("SELECT memo FROM cards WHERE id=?", (cid,)).fetchone()
+        if r is None:
+            continue
+        update_card(store, cid, {"memo": memo_prepend(r["memo"], entry)}, commit=False)
+        n += 1
+    store.con.commit()
+    return n
+
+
 def remove_memo_entry(memo: str, entry: str) -> str:
     """메모에서 할 일 글 하나 빼기(D29) — 글이 그대로 있을 때만, 둘레의 빈 줄 하나도. 없으면 메모 그대로."""
     if not entry or entry not in (memo or ""):

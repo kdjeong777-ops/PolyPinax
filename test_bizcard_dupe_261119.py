@@ -194,6 +194,9 @@ try:
     dd = getattr(fd, "dupe_dlg", None)
     chk(dd is not None and dd.isVisible() and dd.before.topLevelItemCount() == 5 and dd.after.topLevelItemCount() == 5,
         "C 누르면 창 — 왼쪽 적용 전·오른쪽 적용 후 묶음 다섯")
+    chk(dd.btn_apply.text() == "중복 명단 병합" and dd.btn_undo.text() == "병합 되돌리기" and dd.btn_undo.isHidden(),
+        "C 단추 글 [중복 명단 병합]·[병합 되돌리기], 되돌릴 병합이 없으면 숨김(261207-20)",
+        str((dd.btn_apply.text(), dd.btn_undo.text(), dd.btn_undo.isHidden())))
     tops = {dd.before.topLevelItem(i).data(0, Qt.ItemDataRole.UserRole)[1]: dd.before.topLevelItem(i)
             for i in range(dd.before.topLevelItemCount())}
     t2 = tops.get(b_id)
@@ -304,7 +307,8 @@ try:
         str((b_ph, sorted(os.listdir(hold)) if hold.is_dir() else "-")))
     w = P.card_by_id(st, w_id)
     chk(w and w["company"] == "가짜리멤버사" and P.card_by_id(st, z_id) is None, "D 주소록끼리는 1순위(리멤버) 행에")
-    chk(dd.btn_undo.isEnabled() and dd.before.topLevelItemCount() == 1, "D 적용 뒤 남은 묶음만·되돌리기 켜짐")
+    chk(not dd.btn_undo.isHidden() and dd.btn_undo.isEnabled() and dd.before.topLevelItemCount() == 1,
+        "D 병합 뒤 남은 묶음만·[병합 되돌리기] 보임")
     st.close()
 
     print("\n=== E. 되돌리기·우선순위 ===")
@@ -315,6 +319,7 @@ try:
     pump(lambda: not getattr(dd, "working", False), timeout=15)
     pump(timeout=0.2)
     chk(still and dd.isVisible() and dd.isEnabled(), "E0 되돌리기 배경 일 중 Esc·닫기는 무시, 끝나면 창이 켜짐", str(still))
+    chk(dd.btn_undo.isHidden(), "E 되돌린 뒤 되돌릴 병합이 없어 [병합 되돌리기] 숨김(261207-20)")
     st = S.BizcardStore()
     chk(ok and st.count() == n_before and P.card_by_id(st, x_id) is not None and P.card_by_id(st, c_id) is not None
         and (P.card_by_id(st, a_id) or {}).get("title") in ("", None), "E 되돌리기 — DB 를 합치기 전으로", str(st.count()))
@@ -393,7 +398,7 @@ try:
         imd.close()
         pump(timeout=0.3)
     d4 = fd.open_dupes(exec_=False)
-    chk(d4 is not None and d4.btn_undo.isEnabled(), "G 나눈 뒤 [마지막 합치기 되돌리기] 켜짐(합치기와 같은 길)")
+    chk(d4 is not None and not d4.btn_undo.isHidden() and d4.btn_undo.isEnabled(), "G 나눈 뒤 [병합 되돌리기] 보임(합치기와 같은 길)")
     if d4 is not None:
         d4.undo(ask=False)
         pump(lambda: not getattr(d4, "working", False), timeout=15)

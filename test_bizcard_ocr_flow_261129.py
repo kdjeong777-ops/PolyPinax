@@ -104,6 +104,7 @@ try:
 
     print("=== A·B 입력한 사진만 열기 — 다중 먼저 ===")
     from viewer.widgets import bizcard_import_dialog as BD
+    BD.BizcardImportDialog.ASK_MEMO = False   # [적용] 뒤 명단 메모 물음(261207-18)은 test_bizcard_memo_261207 이 본다
     seen_dlg = {}
 
     def on_multi(dlg_self):

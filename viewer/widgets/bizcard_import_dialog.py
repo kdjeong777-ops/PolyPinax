@@ -714,7 +714,9 @@ class BizcardImportDialog(QDialog):
                 "top1": (bool(cands) and cands[0].get("text") == name) if name else None,
                 "on": self.table.item(r, C_ON).checkState() == Qt.CheckState.Checked,
                 "cell": cell, "tel": tel, "email": mail,
-                "photo_src": list(mg.get("photo_src") or []), "merged_files": list(mg.get("files") or [])}
+                "photo_src": list(mg.get("photo_src") or []), "merged_files": list(mg.get("files") or []),
+                "memo_add": list((it.edit or {}).get("memo_add") or []),            # 넣을 메모(§5.35, 261207-18)
+                "rotated": int(res.get("rotated") or 0)}                          # 돌려 읽은 앞면 — 정리본을 세워 씀(§5.11, 261207-19)
 
     def _update_file(self, r):
         v = self._row_values(r)
@@ -757,6 +759,10 @@ class BizcardImportDialog(QDialog):
                 else:
                     itm.setData(Qt.ItemDataRole.BackgroundRole, None)
                     itm.setData(Qt.ItemDataRole.ForegroundRole, None)
+            nm = self.table.item(r, C_NAME)
+            if nm is not None:                            # 넣을 메모(§5.35, 261207-18) — 이름 칸 풍선 도움말
+                ma = (it.edit or {}).get("memo_add") or []
+                nm.setToolTip(tr("[적용] 때 넣을 메모:") + "\n" + "\n\n".join(ma) if ma else "")
         finally:
             self._loading = was
         it.need = bool({k for k in need if k not in ok} - ({"contact"} if {"cell", "email"} & ok else set()))
@@ -800,6 +806,9 @@ class BizcardImportDialog(QDialog):
         mg = (self._items[r].edit or {}).get("merged")
         if mg:
             edit["merged"] = mg                     # 새 명함 중복 합치기(261129-23)도 지킨다
+        ma = (self._items[r].edit or {}).get("memo_add")
+        if ma:
+            edit["memo_add"] = list(ma)             # 넣을 메모(명함 SOT §5.35, 261207-18)도 지킨다
         self._items[r].edit = edit
         if self._learn_table_edits(r, edit):         # 261117-17: 표에서 고친 오인식도 교정으로 — 곧바로 쓰이게 다시 불러옴
             self._load_learned()
@@ -919,10 +928,39 @@ class BizcardImportDialog(QDialog):
         if not idx.isValid():
             return
         r = idx.row()
+        sel = self.selected_rows_idx()
+        rows = sel if r in sel else [r]               # 누른 줄이 고른 것 밖이면 그 줄만(명함 SOT §5.35)
         m = QMenu(self)
+        m.addAction(tr("메모 추가 ({n}줄)").format(n=len(rows)), lambda: self.memo_add_rows(rows))   # 261207-18
+        m.addSeparator()
         a = m.addAction(tr("삭제"), lambda: self.delete_row(r))
         a.setToolTip(tr("이 줄의 명함만 지웁니다 — 원본 그림·PDF 와 정리본은 휴지통으로"))
+        self._row_menu_obj = m                        # 검사용
         m.exec(self.table.viewport().mapToGlobal(pos))
+
+    def memo_add_rows(self, rows, entry=None) -> int:
+        """확인 표 줄에 넣을 메모(명함 SOT §5.35, 261207-18) — 그 줄의 고침 기록 `memo_add`(최신이 앞)에 두고 [적용] 때 메모 맨 위에.
+        entry 가 None 이면 창으로 묻는다. 반환 = 메모를 둔 줄 수(읽기 전·오류 줄은 건너뜀)."""
+        rows = [r for r in rows or [] if 0 <= r < len(self._items) and self._items[r].result]
+        if not rows:
+            return 0
+        if entry is None:
+            from viewer.widgets.bizcard_memo_dialog import ask_entry
+            entry = ask_entry(self, tr("고른 {n}줄에 메모를 둡니다 — [적용] 때 명함 메모 맨 위에 들어갑니다.").format(n=len(rows)))
+        if not entry:
+            return 0
+        st = self._store()
+        for r in rows:
+            it = self._items[r]
+            ed = dict(it.edit or {})
+            ed["memo_add"] = [entry] + list(ed.get("memo_add") or [])
+            it.edit = ed
+            try:
+                st.edit_put(it.key, ed)
+            except Exception:
+                pass
+            self._style_row(r)
+        return len(rows)
 
     def delete_row(self, r, ask: bool = True) -> int:
         """그 줄만 지우기 — [삭제] 와 같은 길(확인 창·휴지통·인식 기록·변경 기록), 지운 뒤 다음 줄."""
@@ -1083,9 +1121,9 @@ class BizcardImportDialog(QDialog):
         seen = self._store().meta_get(M.SEEN_KEY) or {}
         return [p for p in paths if seen.get(os.path.normcase(os.path.abspath(p))) != source_sig([p])]
 
-    def _multi_pass(self, paths, after, force: bool = False, show_all: bool = False):
+    def _multi_pass(self, paths, after, force: bool = False, show_all: bool = False, single: bool = False):
         """사진들(None = 폴더의 세어 볼 사진 중 아직 안 센 것)을 배경에서 세고, 여럿이면 확인 창. 끝나면 after()
-        (나눴으면 폴더를 다시 훑은 뒤 모두 읽기)."""
+        (나눴으면 폴더를 다시 훑은 뒤 모두 읽기). single = 입력 길 — 안쪽에 떨어진 한 장도 잘라 읽게 올린다(§5.26 '한 장 자르기', 261207-19)."""
         from viewer.bizcard import multisplit as M
         from viewer.bizcard.importer import MultiWorker
         if paths is None:
@@ -1096,7 +1134,8 @@ class BizcardImportDialog(QDialog):
             return
         self.multi_found = []
         self._multi_after = after
-        w = MultiWorker(paths, self._db, force=force, show_all=show_all)
+        self._multi_min = 1 if single else 2
+        w = MultiWorker(paths, self._db, force=force, show_all=show_all, single=single)
         self._multi_worker = w
         self.bar.setRange(0, max(1, len(paths)))
         self.bar.setValue(0)
@@ -1119,7 +1158,7 @@ class BizcardImportDialog(QDialog):
         from viewer.widgets.bizcard_multi_dialog import MultiSplitDialog
         st = self._store()
         old = {p: 1 for p, _q, _v in self.multi_found if st.card_by_src(p) is not None}
-        dlg = MultiSplitDialog(self.multi_found, self, old_counts=old)
+        dlg = MultiSplitDialog(self.multi_found, self, old_counts=old, min_n=getattr(self, "_multi_min", 2))
         self.multi_dlg = dlg
         dlg.finished.connect(lambda _r: self._multi_chosen(dlg, after))
         dlg.open()                                   # 창 모달 — 닫히면 _multi_chosen
@@ -1281,7 +1320,7 @@ class BizcardImportDialog(QDialog):
                     QTimer.singleShot(500, lambda: self.read_sent(paths, _tries + 1))
             else:                                     # 다중 명함을 먼저 센 뒤 새 줄만 읽는다(261129-7 — 여러 장 사진을 한 장으로 읽어 버리지 않게)
                 fresh = [str(p) for p in paths if _nk(p) not in known and os.path.splitext(str(p))[1].lower() != ".pdf"]
-                self._multi_pass(fresh, lambda: self.read_new(ask=False))
+                self._multi_pass(fresh, lambda: self.read_new(ask=False), single=True)
                 n = len(keys - known)
         self._apply_filter()
         self.raise_()
@@ -1518,7 +1557,7 @@ class BizcardImportDialog(QDialog):
             return
         if self._only and self._items:
             paths = [it.front for it in self._items if it.front and not it.back]
-            self._multi_pass(paths, self._start)
+            self._multi_pass(paths, self._start, single=True)
             return
         self._start()
 
@@ -1713,7 +1752,43 @@ class BizcardImportDialog(QDialog):
             QMessageBox.warning(self, tr("명함 OCR 관리"), tr("정리본을 만들지 못했습니다."))
         self.applied = done
         if done:
-            self._dupes_after_apply(rows)
+            # 넣은 명단 전체에 메모 — 중복 검토 앞(병합이 메모를 남길 명함에 합치게, 명함 SOT §5.35)
+            self.ask_batch_memo(rows, lambda: self._dupes_after_apply(rows))
+
+    ASK_MEMO = True                                   # [적용] 뒤 명단 메모 물음(§5.35) — 검사가 끌 수 있다
+
+    def batch_ids(self, rows) -> list:
+        """[적용] 한 줄의 명함 행 id(D35 — 새 명함 + 같은 원천을 다시 적용한 기존 명함)."""
+        st = self._store()
+        ids = []
+        for r in rows or []:
+            c = st.card_by_src(r.get("key")) if r.get("key") else None
+            if c is not None and int(c["id"]) not in ids:
+                ids.append(int(c["id"]))
+        return ids
+
+    def ask_batch_memo(self, rows, then=lambda: None):
+        """[적용] 한 줄의 명함 모두에 같은 메모를 넣을지 묻는다(명함 SOT §5.35, D35, 261207-18). 창은 창 모달로 열고(`open` — 지역 루프 없음)
+        닫히면 [넣기] 면 넣은 뒤 then()(중복 검토). 물을 것이 없으면 곧바로 then()."""
+        ids = self.batch_ids(rows) if self.ASK_MEMO and not self._closing else []
+        if not ids:
+            then()
+            return
+        from viewer.widgets.bizcard_memo_dialog import MemoAddDialog
+        dlg = MemoAddDialog(self, tr("방금 넣은 명함 {n}장 모두에 메모(만난 일시·내용)를 넣을까요?").format(n=len(ids)), skip=True)
+        self.memo_dlg = dlg                           # 검사용
+
+        def _done(code):
+            entry = dlg.entry() if code == QDialog.DialogCode.Accepted else ""
+            self.memo_dlg = None
+            dlg.deleteLater()
+            if entry and not self._closing:
+                from viewer.bizcard import people as P
+                self.batch_memo_n = P.add_memo(self._store(), ids, entry)
+            if not self._closing:
+                then()
+        dlg.finished.connect(_done)
+        dlg.open()
 
     # ── 새 명함끼리 중복 (명함 SOT §5.10 '새 명함끼리 중복', 261129-23) ──
     def check_new_dupes(self, manual: bool = True) -> bool:

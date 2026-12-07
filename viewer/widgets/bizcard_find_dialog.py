@@ -3469,6 +3469,7 @@ class BizcardFindDialog(QDialog):
         _menu_act(tm, tr("새 할 일"), lambda: self.todo_new(cards=cards))
         _menu_act(m, tr("이메일 복사"), lambda: self.copy_emails(cards))
         _menu_act(m, tr("해시태그 수정"), lambda: self.tags_for_cards(cards))   # 고른 명함들 — '해시태그 수정' 창(261120-54, 이름 261120-69)
+        _menu_act(m, tr("메모 추가 ({n}명)").format(n=len(cards)), lambda: self.memo_add(cards))   # 명함 SOT §5.35(261207-18)
         a_un = _menu_act(m, tr("이름 앞 # 빼기"), lambda: self.unhash(cards))       # 고른 줄만(261122-10)
         a_un.setEnabled(any(P.has_hash(c.get("name")) for c in cards))
         m.addSeparator()                               # 카톡 친구추가 방지 — 표시만, 구글에는 다음 싱크 때(§5.29)
@@ -3478,6 +3479,26 @@ class BizcardFindDialog(QDialog):
         _menu_act(m, tr("삭제"), lambda: self.delete_cards())
         self._table_menu_obj = m                       # 검사용
         m.exec(self.table.viewport().mapToGlobal(pos))
+
+    def memo_add(self, cards, entry=None) -> int:
+        """고른 명함들 메모 맨 위에 만난 일시·내용(명함 SOT §5.35, 261207-18) — entry 가 None 이면 창으로 묻는다. 반환 = 넣은 수."""
+        ids = [int(c["id"]) for c in cards or [] if c and c.get("id") is not None]
+        if not ids:
+            return 0
+        if self._dirty and not self._ask_save():
+            return 0
+        if entry is None:
+            from viewer.widgets.bizcard_memo_dialog import ask_entry
+            entry = ask_entry(self, tr("고른 {n}명의 메모 맨 위에 같은 글을 넣습니다 — 만난 일시와 내용.").format(n=len(ids)))
+        if not entry:
+            return 0
+        st = self._store()
+        n = P.add_memo(st, ids, entry)
+        keep = self._card["id"] if self._card else None
+        self._card = P.card_by_id(st, keep) if keep is not None else None
+        self.refresh()
+        self._fav_fill()
+        return n
 
     def unhash(self, cards, ask: bool = True) -> int:
         """고른 명함 이름 앞 '#' 를 한꺼번에 뺀다(§5.24.1 '이름 앞 # 빼기', 261122-10) — [저장] 과 같은 길(`store_card_edit` —
@@ -3958,6 +3979,7 @@ class BizcardFindDialog(QDialog):
         _menu_act(m, tr("새 즐겨찾기 탭으로"), lambda: self.fav_new_tab(cards=cards))
         _menu_act(m, tr("새 할 일로"), lambda: self.todo_new(cards=cards))
         _menu_act(m, tr("해시태그 수정"), lambda: self.tags_for_cards(cards))   # 고른 사람들(261120-54)
+        _menu_act(m, tr("메모 추가 ({n}명)").format(n=len(cards)), lambda: self.memo_add(cards))   # 명함 SOT §5.35(261207-18)
         m.addSeparator()
         _menu_act(m, tr("최근에서 빼기") if gid == RECENT else tr("탭에서 빼기"), lambda: self.fav_remove_selected())
         self._fav_menu_obj = m                         # 검사용

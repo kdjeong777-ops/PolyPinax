@@ -103,6 +103,7 @@ try:
     st.close()
 
     from viewer.widgets import bizcard_import_dialog as BD
+    BD.BizcardImportDialog.ASK_MEMO = False   # [적용] 뒤 명단 메모 물음(261207-18)은 test_bizcard_memo_261207 이 본다
     print("=== A 읽기가 끝나면 저절로 ===")
     dlg = BD.BizcardImportDialog(str(F), None, db=db)
     dlg.show()

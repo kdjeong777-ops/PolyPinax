@@ -282,6 +282,18 @@ def crop(im, quad):
     return out
 
 
+SINGLE_EDGE = 0.02        # 한 장 자르기 — 네 모서리가 모두 가장자리에서 짧은 변의 이만큼 넘게 안쪽(명함 SOT §5.26, 261207-19)
+
+
+def single_ok(quads, size) -> bool:
+    """입력 길의 한 장 자르기(§5.26 '한 장 자르기') — 명함이 딱 한 장이고 사진 안쪽에 떨어져 있나(꽉 찬·잘린 명함은 아님)."""
+    if len(quads or []) != 1 or not size:
+        return False
+    w, h = float(size[0]), float(size[1])
+    m = SINGLE_EDGE * min(w, h)
+    return all(m < x < w - m and m < y < h - m for x, y in quads[0])
+
+
 def _unique(path: Path) -> Path:
     p, k = path, 2
     while p.exists():
@@ -291,12 +303,16 @@ def _unique(path: Path) -> Path:
 
 def split_file(path, quads=None, out_dir=None, moved=None) -> list:
     """다중 사진 하나 → 잘라낸 JPG 경로들(원본 옆 — out_dir 을 주면 거기 — `<원본> 명함 01.jpg`), 원본은 그 폴더의 `다중 원본\\` 으로.
-    두 장 미만이면 [] (아무것도 안 함). out_dir = 정리본을 나눌 때 원천 폴더(정리 폴더는 훑기에서 빠지므로, §5.26 '이미 들어간 명함')."""
+    모서리를 주면 한 장이어도 자른다(확인 창이 고른 것 — 입력 길 한 장 자르기·손으로 그린 테두리, 261207-19), 스스로 찾을 때는 두 장 미만이면
+    [] (아무것도 안 함). out_dir = 정리본을 나눌 때 원천 폴더(정리 폴더는 훑기에서 빠지므로, §5.26 '이미 들어간 명함')."""
     path = Path(str(path))
     base = Path(str(out_dir)) if out_dir else path.parent
     im = open_image(path)
-    quads = quads if quads is not None else find_cards(im)
-    if len(quads) < 2:
+    if quads is None:
+        quads = find_cards(im)
+        if len(quads) < 2:
+            return []
+    if not quads:
         return []
     made = []
     for i, q in enumerate(quads, 1):

@@ -383,9 +383,10 @@ class BizcardDupeDialog(QDialog):
         bot = QHBoxLayout()
         self.lbl = QLabel()
         bot.addWidget(self.lbl, 1)
-        self.btn_apply = QPushButton(tr("적용"))   # 미리보기 → [적용] 공통(디자인 SOT §2.7, 261120-69)
+        # 미리보기 → [적용] 공통(디자인 SOT §2.7, 261120-69)의 예외 — 무엇을 하는지 단추 글로(261207-20, 사용자 지시)
+        self.btn_apply = QPushButton(tr("중복 명단 병합"))
         self.btn_apply.clicked.connect(lambda _c=False: self.apply())
-        self.btn_undo = QPushButton(tr("마지막 합치기 되돌리기"))
+        self.btn_undo = QPushButton(tr("병합 되돌리기"))     # 되돌릴 병합이 없으면 숨김(reload, 261207-20)
         self.btn_undo.clicked.connect(lambda _c=False: self.undo())
         b_close = QPushButton(tr("닫기"))
         b_close.clicked.connect(lambda _c=False: self.accept())
@@ -428,7 +429,11 @@ class BizcardDupeDialog(QDialog):
                 self.chk[(gi, c["id"])] = g["sure_root"][c["id"]] == g["sure_root"][rep]
             self.gchk[gi] = any(self.chk[(gi, c["id"])] for c in g["cards"][1:])
         self.fill()
-        self.btn_undo.setEnabled(self.log_path.exists() and self.bak.exists())
+        self.btn_undo.setVisible(self.can_undo())         # 261207-20: 되돌릴 병합이 없으면 숨김(종전엔 꺼짐)
+
+    def can_undo(self) -> bool:
+        """되돌릴 병합이 있나 — 되돌리기 기록과 DB 백업이 둘 다 있을 때."""
+        return self.log_path.exists() and self.bak.exists()
 
     def group_cards(self, gi) -> list:
         """대표 먼저, 나머지는 묶음 차례(출처 순서) — 체크 안 한 것은 뺌."""
@@ -966,7 +971,7 @@ class BizcardDupeDialog(QDialog):
             return 0
         n_d = sum(len(p["drop"]) for _gi, p in plans)
         n_w = sum(1 for _gi, p in plans if len(P.plan_010(p)) >= 2)     # 010 경고(§5.24.8, 261122-1)
-        msg = tr("묶음 {n}개를 합칩니다 — 대표가 아닌 명함 {d}장은 지웁니다(그림 파일은 '병합 보관' 폴더로). [마지막 합치기 되돌리기] 로 되돌릴 수 있습니다.").format(
+        msg = tr("묶음 {n}개를 합칩니다 — 대표가 아닌 명함 {d}장은 지웁니다(그림 파일은 '병합 보관' 폴더로). [병합 되돌리기] 로 되돌릴 수 있습니다.").format(
             n=len(plans), d=n_d)
         if n_w:
             msg += "\n\n" + tr("합치면 010 번호가 둘 이상 되는 묶음이 {n}개 있습니다 — 다른 사람이 섞이지 않았는지 확인하세요.").format(n=n_w)
@@ -1113,9 +1118,9 @@ class BizcardDupeDialog(QDialog):
                 pass
 
     def undo(self, ask: bool = True) -> bool:
-        if self.working or not (self.log_path.exists() and self.bak.exists()):
+        if self.working or not self.can_undo():
             return False
-        if ask and QMessageBox.question(self, tr("중복 검토"), tr("마지막 합치기를 되돌립니다 — 옮긴 파일을 제자리로, 명함 DB 를 합치기 전으로.")) \
+        if ask and QMessageBox.question(self, tr("중복 검토"), tr("마지막 병합을 되돌립니다 — 옮긴 파일을 제자리로, 명함 DB 를 병합 전으로.")) \
                 != QMessageBox.StandardButton.Yes:
             return False
         try:

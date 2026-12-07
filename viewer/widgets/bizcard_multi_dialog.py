@@ -122,10 +122,12 @@ class BoxView(QWidget):
 
 
 class MultiSplitDialog(QDialog):
-    """found = [(경로, 모서리들(원래 해상도), {'size','rgb','pv'})] → 확인 뒤 `jobs`(나눌 것)·`skipped`(나누지 않기로 한 사진)."""
+    """found = [(경로, 모서리들(원래 해상도), {'size','rgb','pv'})] → 확인 뒤 `jobs`(나눌 것)·`skipped`(나누지 않기로 한 사진).
+    min_n = 자를 최소 장 수 — 입력 길(한 장 자르기, 명함 SOT §5.26, 261207-19)은 1, 그 밖은 2(체크 기본값). 손으로 체크하면 한 장도 자른다."""
 
-    def __init__(self, found, parent=None, old_counts=None):
+    def __init__(self, found, parent=None, old_counts=None, min_n: int = 2):
         super().__init__(parent)
+        self.min_n = max(1, int(min_n))
         self.setWindowTitle(tr("다중 명함 나누기"))
         self.resize(1100, 760)
         self._found = [(p, [list(map(list, q)) for q in qs], pv) for p, qs, pv in found]
@@ -158,7 +160,7 @@ class MultiSplitDialog(QDialog):
             it = QListWidgetItem()
             it.setData(ROLE, i)
             it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            it.setCheckState(Qt.CheckState.Checked if len(qs) >= 2 else Qt.CheckState.Unchecked)
+            it.setCheckState(Qt.CheckState.Checked if len(qs) >= self.min_n else Qt.CheckState.Unchecked)
             self.list.addItem(it)
             self._label(i)
         self.list.currentRowChanged.connect(self._show)
@@ -194,13 +196,13 @@ class MultiSplitDialog(QDialog):
             p, _qs, pv = self._found[i]
             self._found[i] = (p, [list(map(list, q)) for q in self.view.quads], pv)
             self._label(i)
-            if len(self.view.quads) >= 2:
+            if len(self.view.quads) >= self.min_n:
                 self.list.item(i).setCheckState(Qt.CheckState.Checked)
 
     def accept_split(self):
         self.jobs, self.skipped = [], []
         for i, (p, qs, _pv) in enumerate(self._found):
-            if self.list.item(i).checkState() == Qt.CheckState.Checked and len(qs) >= 2:
+            if self.list.item(i).checkState() == Qt.CheckState.Checked and len(qs) >= 1:   # 체크한 것은 한 장도(261207-19)
                 self.jobs.append((p, qs))
             else:
                 self.skipped.append(p)

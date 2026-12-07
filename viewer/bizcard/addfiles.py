@@ -61,23 +61,40 @@ def _ocr_im(im) -> str:
     return res.get("text") or ""
 
 
-def _img_kind(im, ocr) -> str:
-    """PIL 그림 → 갈래. 글이 없어 보이면 사진, 있으면 OCR 글로 명함·문서(영수증·서류)·사진."""
+ROT_TRY = (0, 180, 90, 270)   # 돌아간 명함(명함 SOT §5.33 ③, 261207-19) — 0도가 명함·문서가 아니면 차례로 돌려 다시 읽는다
+
+
+def _rot_kind(im, ocr):
+    """그림 하나를 0도 → 180·90·270도로 읽어 갈래 — 한 각도라도 명함이면 명함, 0도가 문서면 문서(돌리지 않음),
+    끝까지 아니면 None. OCR 이 없거나 실패하면 예외를 그대로(부른 쪽이 사진으로)."""
     from viewer import photo_tags as PT
+    for ang in ROT_TRY:
+        k = PT.classify_text((ocr or _ocr_im)(im.rotate(ang, expand=True) if ang else im))
+        if k == PT.CARD:
+            return CARD
+        if ang == 0 and k in (PT.DOCUMENT, PT.RECEIPT):
+            return DOC
+    return None
+
+
+def _img_kind(im, ocr) -> str:
+    """PIL 그림 → 갈래. 글이 없어 보이면 사진, 있으면 OCR 글로 명함·문서(영수증·서류)·사진.
+    (261207-19) 명함 꼴을 찾으면 첫 조각을 펴서 먼저 읽고, 어느 쪽이든 돌려 읽는다(`ROT_TRY`) — 누운 명함·여러 장 사진."""
+    from viewer import photo_tags as PT
+    try:
+        quads = MS.find_cards(im)
+    except Exception:
+        quads = []
     sm = im.copy()
     sm.thumbnail((256, 256))
-    if not PT.text_stats_ok(*PT.text_stats(sm.convert("RGB"))):
-        return PHOTO
+    if not quads and not PT.text_stats_ok(*PT.text_stats(sm.convert("RGB"))):
+        return PHOTO                                    # 명함 꼴도 없고 글도 없어 보임(어두운 바닥의 명함 사진은 밝기 문턱을 못 넘는다)
     try:
-        text = (ocr or _ocr_im)(im)
+        if quads and _rot_kind(MS.crop(im, quads[0]), ocr) == CARD:
+            return CARD
+        return _rot_kind(im, ocr) or PHOTO
     except Exception:                                   # OCR 이 없거나 실패 — 사진(사람이 표에서 고친다)
         return PHOTO
-    k = PT.classify_text(text)
-    if k == PT.CARD:
-        return CARD
-    if k in (PT.DOCUMENT, PT.RECEIPT):
-        return DOC
-    return PHOTO
 
 
 def _pdf_kind(path, ocr) -> tuple:

@@ -38,8 +38,21 @@ def _save_jpeg(im, dst: Path):
     os.replace(str(tmp), str(dst))
 
 
-def write_side(src_img: str, pdf: str, page: int, dst: Path) -> bool:
-    """한 면을 정리본 JPG 로 — PDF 가 있으면 그 쪽을 300 dpi 로 그림, JPG 는 바이트 그대로, 그 밖은 JPG 로 한 번."""
+def write_side(src_img: str, pdf: str, page: int, dst: Path, rotate: int = 0) -> bool:
+    """한 면을 정리본 JPG 로 — PDF 가 있으면 그 쪽을 300 dpi 로 그림, JPG 는 바이트 그대로, 그 밖은 JPG 로 한 번.
+    rotate = 돌려 읽은 각도(명함 SOT §5.11, 261207-19) — 인식과 같은 `rotate(각, expand=True)` 로 세워 쓴다(JPG 도 다시 씀)."""
+    if not write_side_raw(src_img, pdf, page, dst):
+        return False
+    ang = int(rotate or 0) % 360
+    if ang:
+        from PIL import Image, ImageOps
+        with Image.open(str(dst)) as im:
+            up = ImageOps.exif_transpose(im).rotate(ang, expand=True)   # 인식이 본 방향(EXIF 세우기 뒤) 기준
+        _save_jpeg(up, dst)
+    return True
+
+
+def write_side_raw(src_img: str, pdf: str, page: int, dst: Path) -> bool:
     if pdf:
         import fitz
         from PIL import Image
@@ -97,6 +110,15 @@ def tags_for(row: dict) -> list:
     return tags
 
 
+def _memo_with(entries, memo: str) -> str:
+    """확인 표 줄에 둔 메모(최신이 앞, 명함 SOT §5.35, 261207-18)를 메모 맨 위에 — 같은 글이 이미 있으면 다시 넣지 않는다(다시 적용)."""
+    out = memo or ""
+    for e in reversed([x for x in entries or [] if x]):
+        if e not in out:
+            out = e + ("\n\n" + out.strip() if out.strip() else "")
+    return out
+
+
 def apply_cards(rows: list, out_dir, db=None, progress=None) -> list:
     """rows: [{key, front, back, pdf, keep_back, name, company, title, phones, emails, urls, address, en, langs,
     scanned, top1}] → [(정리본 앞면, 정리본 뒷면 또는 "", 태그)]. 이미 정리한 원천은 DB 행만 고치고 파일은 새로 쓰지 않는다."""
@@ -115,7 +137,7 @@ def apply_cards(rows: list, out_dir, db=None, progress=None) -> list:
                 front, back = Path(old["front"]), (Path(old["back"]) if old.get("back") else None)
             else:
                 front = unique_path(out_dir, R.card_filename(r.get("name") or "", r.get("company") or ""), taken)
-                if not write_side(r.get("front", ""), r.get("pdf", ""), 0, front):
+                if not write_side(r.get("front", ""), r.get("pdf", ""), 0, front, r.get("rotated", 0)):
                     continue
                 back = None
                 if r.get("keep_back") and (r.get("back") or r.get("pdf")):
@@ -128,7 +150,7 @@ def apply_cards(rows: list, out_dir, db=None, progress=None) -> list:
                        "title": r.get("title", ""), "dept": r.get("dept", ""), "phones": r.get("phones") or [], "emails": r.get("emails") or [],
                        "urls": r.get("urls") or [], "address": r.get("address", ""), "en": r.get("en") or {},
                        "tags": tags, "scanned": r.get("scanned", ""), "top1": r.get("top1"),
-                       "memo": (old or {}).get("memo", "")})          # 다시 적용해도 메모는 지키기
+                       "memo": _memo_with(r.get("memo_add"), (old or {}).get("memo", ""))})   # 다시 적용해도 메모는 지키기 · 넣을 메모는 맨 위(§5.35)
             done.append((str(front), str(back) if back else "", tags))
         if progress is not None:
             progress(len(rows), len(rows))

@@ -304,16 +304,18 @@ def db_overlay(res: dict, edit: dict, card: dict) -> dict:
 
 class MultiWorker(QObject):
     """다중 명함 세기(배경, 명함 SOT §5.26) — 사진마다 명함 수를 세어 두 장 이상이면 `found(경로, 모서리들, 미리 보기)`.
-    센 사진은 meta `multi_seen` 에 지문을 적어 다음엔 세지 않는다(force 면 다시 센다). show_all 이면 한 장 미만도 알린다(손으로 나누기)."""
+    센 사진은 meta `multi_seen` 에 지문을 적어 다음엔 세지 않는다(force 면 다시 센다). show_all 이면 한 장 미만도 알린다(손으로 나누기).
+    single 이면 사진 안쪽에 떨어진 한 장(`multisplit.single_ok`)도 알린다(입력 길 한 장 자르기, 261207-19)."""
     found = pyqtSignal(str, list, object)
     progressed = pyqtSignal(int, int)
     finishedAll = pyqtSignal(bool)
     finished = pyqtSignal()
     PREVIEW = 1100                         # 미리 보기 긴 변
 
-    def __init__(self, paths, db=None, force: bool = False, show_all: bool = False):
+    def __init__(self, paths, db=None, force: bool = False, show_all: bool = False, single: bool = False):
         super().__init__()
         self._paths, self._db, self._force, self._all = list(paths), db, bool(force), bool(show_all)
+        self._single = bool(single)             # 입력 길 — 안쪽에 떨어진 한 장도 알린다(§5.26 '한 장 자르기', 261207-19)
         self._stop = False
         self.done_event = threading.Event()
 
@@ -346,7 +348,7 @@ class MultiWorker(QObject):
                         quads, full, pv = M.detect_file(p, self.PREVIEW)
                     except Exception:             # 명함 글·경로는 싣지 않는다
                         quads, full, pv = [], None, None
-                    if pv is not None and (len(quads) >= 2 or self._all):
+                    if pv is not None and (len(quads) >= 2 or self._all or (self._single and M.single_ok(quads, full))):
                         self.found.emit(p, [[list(map(float, c)) for c in q] for q in quads],
                                         {"size": full, "rgb": pv.tobytes(), "pv": pv.size})
                     else:

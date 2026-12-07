@@ -8846,7 +8846,7 @@ msgstr "Type"
 #: viewer/widgets/bizcard_add_dialog.py
 #, python-brace-format
 msgid "사진 {p} · 문서 {d}"
-msgstr "Cards {c} · Photos {p} · Documents {d}"
+msgstr "Photos {p} · Documents {d}"
 
 #: viewer/widgets/bizcard_add_dialog.py
 msgid "갈래가 틀리면 바꾼 뒤 [진행] — 넣을 사람을 고릅니다. 사진은 인물 사진으로, 문서는 구글 드라이브에 그대로 올려 링크를 그 사람의 웹 주소 칸에 넣습니다."

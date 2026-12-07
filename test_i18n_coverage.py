@@ -63,7 +63,8 @@ ALLOW = {
     "viewer/app.py": {"PolyPDF_특허",                         # 특허(한국 전용) 저장 폴더
                       "기본값"},                                # 배포 기본값 프로필 이름
     "viewer/instance_link.py": {"응답 없음"},                 # 창 사이 통신 오류 값(로그)
-    "viewer/bizcard/mailsend.py": {"PolyCardex 보낸 파일"},   # 261205-13(명함 SOT §5.34): 드라이브에 만드는 폴더 이름 — 저장 데이터(gsync 드라이브 폴더와 같은 꼴, 언어를 바꿔도 같은 폴더)
+    "viewer/bizcard/mailsend.py": {"PolyCardex 보낸 파일"},
+    "viewer/bizcard/docdrive.py": {"PolyCardex 명함 문서"},   # 261207-32(명함 SOT §5.33, D37): 드라이브에 만드는 문서 폴더 이름 — 저장 데이터(mailsend 와 같은 까닭)   # 261205-13(명함 SOT §5.34): 드라이브에 만드는 폴더 이름 — 저장 데이터(gsync 드라이브 폴더와 같은 꼴, 언어를 바꿔도 같은 폴더)
     "viewer/widgets/icons.py": {"가"},                         # 261204-8 번역 아이콘 'A → 가' 의 그림 글자 — 한국어로의 번역을 뜻하는 그림이라 화면 언어로 바꾸지 않는다
     "viewer/toc_page.py": {"목  차"},                         # 261116-5 목차 쪽 제목 — 문서 언어(한글 문서)의 글이라 화면 언어로 번역하지 않는다(마스터 §11.10.6)
     "viewer/vprinter_recv.py": {"PolyPDF 인쇄"},              # 261017 가상 프린터 기본 저장 폴더 이름(사용자 디스크의 자리)

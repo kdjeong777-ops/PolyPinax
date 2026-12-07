@@ -1010,6 +1010,17 @@ def app_name(tag: str) -> str:
     return name
 
 
+def merge_job_args(job, title, *args, **kw) -> dict:
+    """261207-41(검사 작성 SOT §14.7.2): 가짜 `_run_merge_job` 은 받은 인자를 이것으로 **실제** `MainWindow._run_merge_job` 서명에 묶는다.
+    실제에 없는 인자면 여기서 TypeError, 실제에 인자가 늘면 가짜는 손대지 않아도 받는다 — 종전 가짜는 서명을 손으로 베껴
+    `lower=`·`reads=`(261207-22·-25)가 늘자 전체 검사에서야 깨졌다. 돌려주는 값은 실제 기본값까지 채운 인자 dict."""
+    import inspect
+    from viewer.app import MainWindow
+    b = inspect.signature(MainWindow._run_merge_job).bind(None, job, title, *args, **kw)
+    b.apply_defaults()
+    return dict(b.arguments)
+
+
 def tts_sapi_only() -> None:
     """261201-8(검사 작성 SOT §14.7.2 의 27): 읽기 엔진을 SAPI 로 고정 — 개발 폴더에 자연 음성 모델(`voices\\`)이 있으면
     엔진 'auto' 가 자연 음성을 골라 가짜 SAPI 를 쓰는 검사가 흔들린다. 종전 `tts_engine._ready = False` 는 `invalidate()` 한 번에

@@ -32,6 +32,7 @@ def chk(cond, msg, extra=""):
 
 from viewer import folder_batch, ocr_batch
 from viewer.twoup import MergeCancelled
+from test_fixtures import merge_job_args
 
 ROOT = Path(tempfile.mkdtemp(prefix="t_ocrf_"))
 for n in ("a.pdf", "b.pdf", "sub/c.pdf"):
@@ -52,7 +53,8 @@ class FakeMW:
                 pass
         self.status = _S()
 
-    def _run_merge_job(self, job, title, cancellable=True, counts=True):
+    def _run_merge_job(self, job, title, *a, **kw):
+        merge_job_args(job, title, *a, **kw)       # 261207-41: 실제 서명과 어긋나면 여기서 TypeError
         calls = {"n": 0}
 
         def progress(d, t, lbl=""):
@@ -123,7 +125,8 @@ try:
     mw._run_merge_job_orig = mw._run_merge_job
     cnt = {"n": 0}
 
-    def cancel_soon(job, title, cancellable=True, counts=True):
+    def cancel_soon(job, title, *a, **kw):
+        merge_job_args(job, title, *a, **kw)
         def progress(d, t, lbl=""):
             cnt["n"] += 1
             return cnt["n"] < 5

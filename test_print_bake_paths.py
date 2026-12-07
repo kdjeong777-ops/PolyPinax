@@ -101,8 +101,11 @@ try:
         def _ensure_hyperlink_store(self):
             return None
 
-        def _run_merge_job(self, job, title, cancellable=True):
-            """진행창 없이 그 자리에서 돌린다 — 검사에서는 스레드·모달이 필요 없다."""
+        def _run_merge_job(self, job, title, *a, **kw):
+            """진행창 없이 그 자리에서 돌린다 — 검사에서는 스레드·모달이 필요 없다.
+            261207-41: 인자는 실제 서명에 묶어 본다(어긋나면 TypeError — 손으로 베낀 서명이 `lower=` 에 깨졌다)."""
+            from test_fixtures import merge_job_args
+            merge_job_args(job, title, *a, **kw)
             try:
                 job(lambda *a, **k: True)
                 return {"ok": True, "err": None, "cancelled": False}

@@ -52,7 +52,8 @@ class _Host(EditMixin):
     def _carry_tags(self, pairs, drop_meta=False):   # 261111-10(태그 SOT §6.1-⑥): 평탄화 사본 태그 — 이 검사는 글꼴만 본다
         return 0
 
-    def _run_merge_job(self, job, title, cancellable=True):
+    def _run_merge_job(self, job, title, *a, **kw):
+        _fx.merge_job_args(job, title, *a, **kw)   # 261207-41: 실제 서명과 어긋나면 TypeError
         try:
             job(lambda *a: True)
             return {"ok": True}

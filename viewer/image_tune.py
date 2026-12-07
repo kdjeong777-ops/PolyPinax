@@ -230,15 +230,17 @@ def preview_of(img, side: int = PREVIEW_SIDE):
     return im
 
 
-def encode(img, fmt: str) -> bytes:
-    """형식 키(png·webp·jpg) → 바이트. JPEG 은 투명을 흰 바탕에 얹는다(창이 투명이면 JPEG 을 막는다)."""
+def encode(img, fmt: str, exif: bytes = None) -> bytes:
+    """형식 키(png·webp·jpg) → 바이트. JPEG 은 투명을 흰 바탕에 얹는다(창이 투명이면 JPEG 을 막는다).
+    `exif`(JPEG 만): 사진 '다듬기' [적용] 이 원본 촬영 정보를 남길 때(방향 1 — `photo_io.upright_with_exif`, 261207-31)."""
     from PIL import Image
     bio = io.BytesIO()
     if fmt == "jpg":
         im = img.convert("RGBA")
         bg = Image.new("RGB", im.size, (255, 255, 255))
         bg.paste(im, mask=im.getchannel("A"))
-        bg.save(bio, "JPEG", quality=92)
+        kw = {"exif": exif} if exif else {}
+        bg.save(bio, "JPEG", quality=92, **kw)
     elif fmt == "webp":
         img.save(bio, "WEBP", quality=92, method=4)
     else:

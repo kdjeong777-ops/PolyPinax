@@ -139,6 +139,8 @@ MASK_FIXED = ("#000000", "#ffffff", "#808080", "mosaic")   # 가리기 색 막�
 MASK_USER_MAX = 6                                         # 사용자 색 — 오른쪽 칸 폭 안 한 줄(11단추 × 25px)
 BAR_GAP = 24                                              # 아래 줄 [새 파일로 저장] 과 [닫기] 사이(디자인 SOT §2.22, 261207-23)
 TUNE_SUFFIX = "_tune"                                     # [적용]·[클립보드로 복사] 가 임시 폴더에 쓰는 새 컷 PNG 이름 끝(스크린샷 SOT §4.1)
+APPLY_EXTS = (".jpg", ".jpeg", ".png", ".webp")           # 사진 '다듬기' [적용] 이 같은 이름으로 쓰는 형식(사진 보기 SOT §4.46, 261207-31)
+from viewer.photo_backup import BACKUP_DIRNAME            # noqa: E402 — 알림 글의 백업 폴더 이름(번역하지 않는다)
 
 
 def _bold_title(box) -> None:
@@ -166,17 +168,24 @@ class ImageTuneDialog(QDialog):
     copy_fn(qimage, png_bytes): 클립보드(없으면 clipboard_util). can_save=False 면 저장 단추는 알림만(zip·휴대 장치).
     prefs: 설정의 `image_tune` 묶음 dict — 바탕 지우기 마지막 값(`bg_photo`·`bg_shot`)·가리기 색 막대 차례(`mask_bar`)를 여기에 쓴다.
     261207-23(스크린샷 SOT §4.1): apply_fn(pairs) — [적용]: [(원래 컷, 새 PNG)] 로 캡처창 컷을 갈아 끼우고 되돌리는 함수를 돌려준다
-    (없으면 [적용] 숨김). added_fn(원래 컷, 새 PNG) — [클립보드로 복사] 뒤 원래 컷 오른쪽에 새 컷."""
+    (없으면 [적용] 숨김). added_fn(원래 컷, 새 PNG) — [클립보드로 복사] 뒤 원래 컷 오른쪽에 새 컷.
+    261207-31(사진 보기 SOT §4.46): kind 'photo' 에 apply_fn 이 있으면 사진 '다듬기'(꾸미기 줄) — [적용] 은 원본 이름 그대로 쓰고
+    원본은 백업(`photo_backup.replace_with`), apply_fn([(사진, 백업)]) 은 사이드카·화면을 맞추고 되돌리는 함수(또는 (함수, 알림))를 돌려준다.
+    guard(켬) — 원본을 고치는 사진 작업 잠금(켤 때 False 면 하지 않는다, 끝나면 guard(False)). title — 창 제목을 바꿀 때."""
 
     def __init__(self, parent, paths, *, kind: str = "photo", rots=None, crops=None, on_saved=None, doc_fn=None,
-                 copy_fn=None, can_save: bool = True, start_dir: str = "", prefs=None, apply_fn=None, added_fn=None):
+                 copy_fn=None, can_save: bool = True, start_dir: str = "", prefs=None, apply_fn=None, added_fn=None,
+                 guard=None, title: str = ""):
         super().__init__(parent)
-        self.setWindowTitle(tr("변환") if kind == "photo" else tr("다듬기"))
+        self.setWindowTitle(title or (tr("변환") if kind == "photo" else tr("다듬기")))
         self._paths = [str(p) for p in paths]
         self._kind = kind
         self._rots, self._crops = dict(rots or {}), dict(crops or {})
         self._on_saved, self._doc_fn, self._copy_fn = on_saved, doc_fn, copy_fn
         self._apply_fn, self._added_fn = apply_fn, added_fn
+        self._guard = guard
+        self._orig = {}                          # 사진 [적용]: 사진 → 백업한 원본(다시 [적용] 은 이것을 읽는다, 261207-31)
+        self._hold = False                       # 사진 [적용]·되돌리기가 도는 동안은 닫지 않는다(파일만 바뀌고 사이드카가 남지 않게)
         self._card = {p: p for p in self._paths}  # 원래 컷 → 지금 캡처창에 있는 그림([적용] 뒤 바뀜)
         self._undos = []                         # [적용] 이 돌려준 되돌리기 함수들(차례대로)
         self._can_save = can_save
@@ -360,7 +369,9 @@ class ImageTuneDialog(QDialog):
         # 261207-23(사용자 지시): 오른쪽에 [적용](스크린샷만) [클립보드로 복사] [새 파일로 저장], BAR_GAP 떼어 [닫기].
         #   [적용] = 캡처창 컷 갈아 끼우기, 창은 열어 둠 — 되돌리기는 왼쪽 끝 [적용 되돌리기](있을 때만, 디자인 SOT §2.7 ⑤)
         self.btn_apply = QPushButton(tr("적용"))
-        self.btn_apply.setToolTip(tr("다듬은 그림으로 캡처창의 컷을 바꿉니다 — 창은 열려 있습니다"))
+        self._apply_tip = (tr("다듬은 그림을 같은 이름으로 저장합니다 — 원본은 백업 폴더({dir})로 옮기고, 창은 열려 있습니다").format(dir=BACKUP_DIRNAME)
+                           if self._kind == "photo" else tr("다듬은 그림으로 캡처창의 컷을 바꿉니다 — 창은 열려 있습니다"))
+        self.btn_apply.setToolTip(self._apply_tip)
         self.btn_apply.clicked.connect(self._apply)
         self.btn_apply.setVisible(self._apply_fn is not None)
         self.btn_undo = QPushButton(tr("적용 되돌리기"))
@@ -458,10 +469,22 @@ class ImageTuneDialog(QDialog):
         """바꿀 설정이 있나 — 없으면 [적용] 을 끈다(디자인 SOT §2.7 '미리보기 → [적용]' ③)."""
         return not it.is_identity(self._p) or any(self._masks.values())
 
+    def _apply_block(self) -> str:
+        """사진 [적용] 을 할 수 없는 까닭(없으면 빈 글) — zip·휴대 장치, 같은 이름으로 쓸 수 없는 형식(사진 보기 SOT §4.46)."""
+        if self._kind != "photo":
+            return ""
+        if not self._can_save:
+            return tr("zip·휴대 장치 사진은 'PC 로 복사' 한 뒤 적용하세요.")
+        if any(Path(p).suffix.lower() not in APPLY_EXTS for p in self._paths):
+            return tr("JPEG·PNG·WebP 사진만 같은 이름으로 적용합니다 — [새 파일로 저장] 을 쓰세요.")
+        return ""
+
     def _sync_apply(self):
         b = getattr(self, "btn_apply", None)
         if b is not None:
-            b.setEnabled(not self._busy and self._has_change())
+            why = self._apply_block()
+            b.setEnabled(not self._busy and self._has_change() and not why)
+            b.setToolTip(why or self._apply_tip)
 
     @staticmethod
     def _swatch(lab, hexcol):
@@ -582,11 +605,12 @@ class ImageTuneDialog(QDialog):
         self._track(w)
         run_in_thread(w, self._keep)
 
-    def _start_job(self, fn, cb):
-        """저장·복사 — 미리보기 토큰과 따로(미리보기가 새로 돌아도 버리지 않는다)."""
+    def _start_job(self, fn, cb, always=None):
+        """저장·복사 — 미리보기 토큰과 따로(미리보기가 새로 돌아도 버리지 않는다).
+        `always` — 창이 지워졌어도 끝나면 부른다(사진 [적용] 의 잠금 풀기, 261207-31)."""
         from viewer.workers import run_in_thread
         w = ImageTuneWorker(-1, fn)
-        w.done.connect(lambda _t, r, e: self._job_done(cb, r, e))
+        w.done.connect(lambda _t, r, e: ((always() if always else None), self._job_done(cb, r, e)))
         self._track(w)
         run_in_thread(w, self._keep)
 
@@ -612,7 +636,11 @@ class ImageTuneDialog(QDialog):
 
     def done(self, r):
         """닫힘 — 늦게 오는 미리보기는 버린다. 돌던 스레드는 모듈 목록에 남아 끝까지 돈다(261113-4: 창과 함께 QThread 가
-        지워져 앱이 꺼졌다 — 0xC0000409, 응답성 SOT §4.4)."""
+        지워져 앱이 꺼졌다 — 0xC0000409, 응답성 SOT §4.4).
+        사진 [적용]·되돌리기가 도는 동안(`_hold`)은 닫지 않는다 — 끝난 뒤 사이드카·화면을 맞추는 일이 이 창의 결과 처리에 있다."""
+        if self._hold:
+            self.lb_status.setText(tr("적용하는 중입니다 — 끝난 뒤 닫으세요."))
+            return
         self._closed = True
         self._tok += 1
         self._timer.stop()
@@ -623,8 +651,10 @@ class ImageTuneDialog(QDialog):
         return bool(self._mine) or self._timer.isActive()
 
     # ── 저장·복사 ───────────────────────────────────
-    def _full(self, path, p):
-        im = it.apply(it.load_visible(path, self._rots.get(path, 0), self._crops.get(path)), p)
+    def _full(self, path, p, key=None):
+        """전체 해상도 결과 — `key` 는 보기 회전·크롭을 찾는 사진(사진 [적용] 을 다시 하면 `path` 는 백업한 원본)."""
+        key = key or path
+        im = it.apply(it.load_visible(path, self._rots.get(key, 0), self._crops.get(key)), p)
         if it.makes_alpha(p) and not it.has_content(im):
             raise ValueError(tr("남은 그림이 없습니다 — 바탕 지우기 문턱(허용 범위)을 낮추세요."))
         return im
@@ -783,47 +813,112 @@ class ImageTuneDialog(QDialog):
     def _apply(self):
         """261207-23(스크린샷 SOT §4.1): 연 컷 모두(가림은 컷마다)를 다듬은 그림으로 — 새 PNG 를 배경에서 쓰고 캡처창 컷을 갈아
         끼운다. 늘 **원래 그림**에 지금 설정으로 다시 만든다(두 번 [적용] 해도 겹쳐 다듬지 않는다). 창은 열어 둔다."""
-        if self._busy or not self._paths or self._apply_fn is None or not self._has_change():
+        if self._busy or not self._paths or self._apply_fn is None or not self._has_change() or self._apply_block():
             return
-        masks, base, paths = dict(self._masks), dict(self._p), list(self._paths)
+        photo = self._kind == "photo"
+        if photo and not self._lock(True):
+            return
+        masks, base, paths, orig = dict(self._masks), dict(self._p), list(self._paths), dict(self._orig)
 
         def job():
             out, bad = [], []
             for src in paths:
                 try:
+                    p = dict(base, masks=list(masks.get(src, [])))
+                    if photo:                    # 261207-31: 같은 이름·형식으로, 원본은 백업(다시 하면 백업한 원본에서)
+                        from viewer import photo_backup
+                        read, fmt = orig.get(src) or src, it.fmt_of_path(src)
+                        data = it.encode(self._full(read, p, key=src), fmt, exif=self._exif_of(read) if fmt == "jpg" else None)
+                        out.append((src, photo_backup.replace_with(src, data, backup=orig.get(src))))
+                        continue
                     dst = self._tune_path(src)
-                    self._write(dst, it.encode(self._full(src, dict(base, masks=list(masks.get(src, [])))), "png"))
+                    self._write(dst, it.encode(self._full(src, p), "png"))
                     out.append((src, dst))
                 except Exception as e:               # noqa: BLE001
                     bad.append((src, str(e)))
             return out, bad
         self._set_busy(True, tr("적용하는 중…"))
-        self._start_job(job, self._applied)
+        self._start_job(job, self._applied, always=(lambda: self._lock(False)) if photo else None)
+
+    def _lock(self, on: bool) -> bool:
+        """사진 [적용]·되돌리기 — 원본을 고치는 사진 작업 잠금(guard)과 창 닫기 막음(`_hold`)을 함께."""
+        if on:
+            if self._guard is not None and not self._guard(True):
+                return False
+            self._hold = True
+            return True
+        self._hold = False
+        if self._guard is not None:
+            try:
+                self._guard(False)
+            except Exception:
+                pass
+        return True
+
+    @staticmethod
+    def _exif_of(path):
+        """JPEG 원본의 촬영 정보(방향 1 — 화소는 세운다) — 없거나 못 읽으면 None(배경에서)."""
+        try:
+            from PIL import Image
+            from viewer import photo_io
+            with Image.open(str(path)) as im:
+                return photo_io.upright_with_exif(im)[1]
+        except Exception:
+            return None
 
     def _applied(self, res, err):
         self._set_busy(False)
         out, bad = res if res else ([], [(self._cur_path(), err)])
-        n = 0
+        photo = self._kind == "photo"
+        n, note = 0, ""
         if out:
             try:
-                undo = self._apply_fn([(self._card.get(s, s), d) for s, d in out])
+                got = self._apply_fn([(self._card.get(s, s), d) for s, d in out])
             except Exception as e:               # noqa: BLE001
-                undo, bad = None, bad + [(s, str(e)) for s, _d in out]   # 갈아 끼우기 실패 = 그 컷들 모두 못 함
+                got, bad = None, bad + [(s, str(e)) for s, _d in out]   # 갈아 끼우기 실패 = 그 컷들 모두 못 함
             else:
+                undo, note = got if isinstance(got, tuple) else (got, "")
+                first = not any(s in self._orig for s, _d in out)
                 for s, d in out:
-                    self._card[s] = d
+                    if photo:
+                        self._orig.setdefault(s, d)      # 백업한 원본 — 사진은 이름이 그대로라 _card 는 두고
+                    else:
+                        self._card[s] = d
                 n = len(out)
-                if undo is not None:
+                if undo is not None and (first or not photo):   # 사진 되돌리기는 처음 [적용] 의 것 하나(백업도 한 벌)
                     self._undos.append(undo)
         self.btn_undo.setVisible(bool(self._undos))
-        if bad:                                  # 261207-26(디자인 SOT §2.7 ④): 바꾼 수·못 한 수를 한 번에
+        if photo:
+            msg = (tr("사진 {n}장을 다듬은 그림으로 바꿨습니다 · 못 한 {m}장 — {err}").format(n=n, m=len(bad), err=bad[0][1]) if bad
+                   else tr("사진 {n}장을 다듬은 그림으로 바꿨습니다 — 원본은 백업 폴더({dir})에 있습니다.").format(n=n, dir=BACKUP_DIRNAME) if n else "")
+        elif bad:                                # 261207-26(디자인 SOT §2.7 ④): 바꾼 수·못 한 수를 한 번에
             msg = tr("캡처창 컷 {n}개를 바꿨습니다 · 못 한 {m}개 — {err}").format(n=n, m=len(bad), err=bad[0][1])
         else:
             msg = tr("캡처창 컷 {n}개를 바꿨습니다.").format(n=n) if n else ""
-        self.lb_status.setText(msg)
+        self.lb_status.setText(msg + (" " + note if note and msg else ""))
 
     def _undo_apply(self):
-        """[적용 되돌리기] — 이 창에서 한 [적용] 을 모두 거꾸로(원래 PNG·원본 PDF 메타로)."""
+        """[적용 되돌리기] — 이 창에서 한 [적용] 을 모두 거꾸로(원래 PNG·원본 PDF 메타로).
+        사진(261207-31)은 배경에서 원본으로 되돌린 뒤(지금 파일은 휴지통) 되돌리는 함수(사이드카·화면)를 부른다."""
+        if self._kind == "photo" and self._orig:
+            if self._busy or not self._lock(True):
+                return
+            pairs = list(self._orig.items())
+
+            def job():
+                from send2trash import send2trash
+                from viewer import photo_backup
+                ok, bad = [], []
+                for src, bk in pairs:
+                    try:
+                        photo_backup.restore_from_backup(src, bk, send2trash)
+                        ok.append(src)
+                    except Exception as e:           # noqa: BLE001
+                        bad.append((src, str(e)))
+                return ok, bad
+            self._set_busy(True, tr("되돌리는 중…"))
+            self._start_job(job, self._undone, always=lambda: self._lock(False))
+            return
         while self._undos:
             try:
                 self._undos.pop()()
@@ -832,6 +927,24 @@ class ImageTuneDialog(QDialog):
         self._card = {p: p for p in self._paths}
         self.btn_undo.setVisible(False)
         self.lb_status.setText(tr("캡처창 컷을 다듬기 전으로 되돌렸습니다."))
+
+    def _undone(self, res, err):
+        """사진 [적용 되돌리기] 끝(메인) — 되돌린 사진은 사이드카·화면도 [적용] 전으로."""
+        self._set_busy(False)
+        ok, bad = res if res else ([], [(self._cur_path(), err)])
+        if ok:
+            while self._undos:
+                try:
+                    self._undos.pop()()
+                except Exception:
+                    pass
+            for s in ok:
+                self._orig.pop(s, None)
+        self.btn_undo.setVisible(bool(self._undos))
+        if bad:
+            self.lb_status.setText(tr("되돌리지 못했습니다 — {err}").format(err=bad[0][1]))
+        else:
+            self.lb_status.setText(tr("다듬기 전 원본으로 되돌렸습니다 — 바꾼 파일은 휴지통에 있습니다."))
 
     def _set_busy(self, on, text=""):
         self._busy = on

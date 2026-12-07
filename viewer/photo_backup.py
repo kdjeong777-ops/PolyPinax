@@ -142,6 +142,37 @@ def drop_backup(backup) -> None:
     forget(b)
 
 
+def replace_with(src, data: bytes, backup=None) -> str:
+    """사진 '다듬기' [적용](사진 보기 SOT §4.46, 261207-31) — `data`(다듬은 그림 바이트)를 원본 이름 그대로 쓰고 원본은 백업 자리로.
+    같은 폴더 임시 파일에 쓰고 열어 확인 → `backup` 이 없으면 원본을 백업으로(`move_to_backup`, 짝 기록) → 임시를 원래 이름으로.
+    바꿔 넣기가 실패하면 원본을 제자리로(어느 단계에서 멈춰도 원본이 사라지지 않는다). `backup` 이 있으면(같은 창에서 다시 [적용] —
+    원본은 이미 백업에 있다) 원래 이름의 파일만 바꾼다. 돌려줌 = 백업 경로. 배경에서 부른다."""
+    from PIL import Image
+    src = Path(str(src))
+    tmp = src.with_name("~" + src.name + ".polypix-tmp")
+    try:
+        with open(str(tmp), "wb") as fh:
+            fh.write(data)
+        with Image.open(str(tmp)) as chk:            # 다 썼는지 열어 확인 — 그 전에는 원본을 건드리지 않는다
+            chk.load()
+        if backup:
+            os.replace(str(tmp), str(src))
+            return str(backup)
+        bk = move_to_backup(src)
+        try:
+            os.replace(str(tmp), str(src))
+        except Exception:
+            restore(bk, src)                         # 바꿔 넣기 실패 — 원본을 제자리로
+            raise
+        return bk
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
 def restore(backup, src) -> None:
     """백업을 원래 자리로 되돌린다(대체가 실패했을 때) — 짝 기록도 지운다. 원래 자리에 무엇이 있으면 지우지 않고 예외."""
     b, s = Path(str(backup)), Path(str(src))

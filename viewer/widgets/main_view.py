@@ -2062,6 +2062,7 @@ class MainView(QWidget):
     fileBoundaryRequested = pyqtSignal(int)      # 260609-2: 마지막/첫 페이지 경계에서 다음/이전 파일 (±1)
     cropRequested = pyqtSignal()                 # 261010-7(마스터 §4.7.15): 툴바 크롭 단추
     signRequested = pyqtSignal()                 # 261010-22(보안 SOT §3): 툴바 전자서명 단추
+    tuneRequested = pyqtSignal()                 # 261207-31(사진 보기 SOT §4.46): 꾸미기 줄 다듬기 단추(사진 모드)
     pageDeleteRequested = pyqtSignal()           # 261017-1(입력 SOT §3): 편집모드·고른 개체 없음에서 Del — 지금 쪽 삭제
     signRegionSelected = pyqtSignal(object)      # 261010-21(보안 SOT §3.3): 서명 자리(scene QRectF)
     stampRegionSelected = pyqtSignal(object)     # 261101-3(마스터 §4.6.11): 등록할 PDF 영역(scene QRectF)
@@ -4404,6 +4405,15 @@ class MainView(QWidget):
         hb.addWidget(self._check_btn)
         self._update_check_button()
         hb.addWidget(self.btn_sign)                  # 261128-12: 전자서명 = 이미지 넣기 오른쪽(무엇을 더하는 단추끼리) — 사이에 체크
+        # 261207-31(사진 보기 SOT §4.46·디자인 SOT §2.10, 사용자 지시 '꾸미기에 다듬기 버튼 추가'·'개체선택 버튼 왼쪽에'):
+        #   다듬기 — 지금 사진의 '다듬기' 창. 사진 모드에서만 보인다(set_tune_allowed — 전자서명과 반대)
+        self._tune_btn = QPushButton(); self._tune_btn.setFixedSize(28, H)
+        self._tune_btn.setObjectName("draw_tune_btn")
+        self._tune_btn.setToolTip(tr("다듬기 — 지금 사진의 바탕 정리·색 고치기·밝기 보정([적용] 은 같은 이름으로, 원본은 백업)"))
+        _btr(self._tune_btn, lambda b=self._tune_btn: b.setIcon(_ti_p("brush", size=16, dpr=2.0)))
+        self._tune_btn.clicked.connect(self.tuneRequested.emit)
+        self._tune_btn.setVisible(self.__dict__.get("_tune_allowed", False))
+        hb.addWidget(self._tune_btn)
         # 260611-16: 개체선택 버튼(선 종류 버튼 오른쪽) — 눌러서 이미지 선택/이동/수정
         # 260908-4(사용자 요청): 글리프 `⤢` → 그림 아이콘(점선 상자 + 화살표).
         #   무엇을 하는 단추인지 글자보다 그림이 빨리 읽힌다(디자인 SOT §2).
@@ -4475,6 +4485,13 @@ class MainView(QWidget):
         """편집 모드 툴바의 전자서명 단추를 쓸 수 있는가 — 사진 모드면 False(사진 보기 SOT §4.13, 261106-1 사용자 지시 '전자서명 아이콘 제외')."""
         self._sign_allowed = bool(ok)
         self.btn_sign.setVisible(bool(ok) and self._draw_bar.isVisibleTo(self))
+
+    def set_tune_allowed(self, ok: bool) -> None:
+        """꾸미기 줄 다듬기 단추 — 사진 모드면 True(사진 보기 SOT §4.46, 261207-31). 줄 안이라 편집 모드에서만 보인다."""
+        self._tune_allowed = bool(ok)
+        b = self.__dict__.get("_tune_btn")
+        if b is not None:
+            b.setVisible(bool(ok))
 
     def set_draw_mode(self, on):
         """편집모드 진입/이탈 — 선긋기 도구 모음 표시·도구 해제."""

@@ -4168,6 +4168,10 @@ msgid "변환할 사진을 먼저 여세요."
 msgstr "Open a photo to convert first."
 
 #: viewer/convert_controller.py
+msgid "다듬을 사진을 먼저 여세요."
+msgstr "Open a photo to tune first."
+
+#: viewer/convert_controller.py
 msgid "zip·휴대 장치 사진은 'PC 로 복사' 한 뒤 변환하세요."
 msgstr "For photos in a zip or on a portable device, use 'Copy to PC' first, then convert."
 
@@ -4191,6 +4195,18 @@ msgstr "Save the page order, deletions and inserted pages from the thumbnails fi
 #, python-brace-format
 msgid "변환 {ok}개 · 건너뜀 {skip}개 · 실패 {bad}개"
 msgstr "Converted {ok} · skipped {skip} · failed {bad}"
+
+#: viewer/convert_controller.py
+msgid "저장하지 않은 편집이 있습니다 — 먼저 [저장] 한 뒤 적용하세요."
+msgstr "There are unsaved edits — press [Save] first, then apply."
+
+#: viewer/convert_controller.py viewer/photo_controller.py
+msgid "원본 사진을 바꾸는 작업이 아직 끝나지 않았습니다 — 끝난 뒤 다시 하세요."
+msgstr "A task that changes original photos is still running — try again when it finishes."
+
+#: viewer/convert_controller.py
+msgid "빈 여백을 잘라 크기가 바뀌어 꾸밈을 지웠습니다 — [적용 되돌리기] 로 살아납니다."
+msgstr "Trimming the empty margins changed the size, so the decorations were removed — [Undo apply] brings them back."
 
 #: viewer/convert_controller.py
 #, python-brace-format
@@ -5591,10 +5607,6 @@ msgstr "Extract this photo"
 #: viewer/photo_controller.py
 msgid "풀 사진을 찾지 못했습니다."
 msgstr "Could not find the photos to extract."
-
-#: viewer/photo_controller.py
-msgid "원본 사진을 바꾸는 작업이 아직 끝나지 않았습니다 — 끝난 뒤 다시 하세요."
-msgstr "A task that changes original photos is still running — try again when it finishes."
 
 #: viewer/photo_controller.py
 msgid "지금 파일은 휴지통으로 보내고, 백업해 둔 원본을 제자리로 옮깁니다."
@@ -14171,6 +14183,14 @@ msgid "적용 되돌리기"
 msgstr "Undo apply"
 
 #: viewer/widgets/image_tune_dialog.py
+msgid "zip·휴대 장치 사진은 'PC 로 복사' 한 뒤 적용하세요."
+msgstr "For photos in a zip or on a portable device, use 'Copy to PC' first, then apply."
+
+#: viewer/widgets/image_tune_dialog.py
+msgid "JPEG·PNG·WebP 사진만 같은 이름으로 적용합니다 — [새 파일로 저장] 을 쓰세요."
+msgstr "Only JPEG, PNG and WebP photos can be applied under the same name — use [Save as new file]."
+
+#: viewer/widgets/image_tune_dialog.py
 msgid "미리보기에서 지울 바탕을 누르세요."
 msgstr "Click the background to remove in the preview."
 
@@ -14261,6 +14281,10 @@ msgid "사진의 OCR 글로 문서를 만듭니다 — 형식은 다음 창에�
 msgstr "Creates a document from the photo's OCR text — choose the format in the next window"
 
 #: viewer/widgets/image_tune_dialog.py
+msgid "적용하는 중입니다 — 끝난 뒤 닫으세요."
+msgstr "Applying — close the window when it is finished."
+
+#: viewer/widgets/image_tune_dialog.py
 msgid "남은 그림이 없습니다 — 바탕 지우기 문턱(허용 범위)을 낮추세요."
 msgstr "Nothing is left — lower the background removal threshold (tolerance)."
 
@@ -14269,12 +14293,25 @@ msgid "zip·휴대 장치 사진은 'PC 로 복사' 한 뒤 저장하세요 — 
 msgstr "For photos in a zip or on a portable device, use 'Copy to PC' first, then save — copying to the clipboard works."
 
 #: viewer/widgets/image_tune_dialog.py
+msgid "되돌리는 중…"
+msgstr "Restoring…"
+
+#: viewer/widgets/image_tune_dialog.py
+msgid "다듬기 전 원본으로 되돌렸습니다 — 바꾼 파일은 휴지통에 있습니다."
+msgstr "Restored the original from before tuning — the replaced file is in the Recycle Bin."
+
+#: viewer/widgets/image_tune_dialog.py
 msgid "회색"
 msgstr "Gray"
 
 #: viewer/widgets/image_tune_dialog.py
 msgid "모자이크"
 msgstr "Pixelate"
+
+#: viewer/widgets/image_tune_dialog.py
+#, python-brace-format
+msgid "다듬은 그림을 같은 이름으로 저장합니다 — 원본은 백업 폴더({dir})로 옮기고, 창은 열려 있습니다"
+msgstr "Saves the tuned image under the same name — the original moves to the backup folder ({dir}); the window stays open"
 
 #: viewer/widgets/image_tune_dialog.py
 msgid "투명을 담지 못합니다"
@@ -14290,13 +14327,28 @@ msgstr "Could not copy to the clipboard."
 
 #: viewer/widgets/image_tune_dialog.py
 #, python-brace-format
+msgid "{n}가지 색"
+msgstr "{n} colors"
+
+#: viewer/widgets/image_tune_dialog.py
+#, python-brace-format
+msgid "사진 {n}장을 다듬은 그림으로 바꿨습니다 · 못 한 {m}장 — {err}"
+msgstr "Replaced {n} photo(s) with the tuned image · {m} failed — {err}"
+
+#: viewer/widgets/image_tune_dialog.py
+#, python-brace-format
 msgid "캡처창 컷 {n}개를 바꿨습니다 · 못 한 {m}개 — {err}"
 msgstr "Replaced {n} cut(s) in the capture panel · {m} failed — {err}"
 
 #: viewer/widgets/image_tune_dialog.py
 #, python-brace-format
-msgid "{n}가지 색"
-msgstr "{n} colors"
+msgid "되돌리지 못했습니다 — {err}"
+msgstr "Could not restore — {err}"
+
+#: viewer/widgets/image_tune_dialog.py
+#, python-brace-format
+msgid "사진 {n}장을 다듬은 그림으로 바꿨습니다 — 원본은 백업 폴더({dir})에 있습니다."
+msgstr "Replaced {n} photo(s) with the tuned image — the original is in the backup folder ({dir})."
 
 #: viewer/widgets/image_tune_dialog.py
 #, python-brace-format
@@ -14620,6 +14672,10 @@ msgstr "Insert image — click: place the saved image where you click (actual si
 #: viewer/widgets/main_view.py
 msgid "체크 — 클릭: 누른 칸(□)에 체크 표시(칸이 없으면 기본 크기)·서식 체크박스는 그 필드를 켬, ▾: 모양·크기"
 msgstr "Check — click: mark the box (□) you click (default size if there's no box); a form checkbox gets checked. ▾: shape and size"
+
+#: viewer/widgets/main_view.py
+msgid "다듬기 — 지금 사진의 바탕 정리·색 고치기·밝기 보정([적용] 은 같은 이름으로, 원본은 백업)"
+msgstr "Tune — clean up background, fix colors and adjust brightness of the current photo ([Apply] saves under the same name, the original is backed up)"
 
 #: viewer/widgets/main_view.py
 msgid "개체 선택(이미지 이동·크기·삭제)"

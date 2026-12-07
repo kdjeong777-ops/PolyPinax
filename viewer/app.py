@@ -1644,6 +1644,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             lambda d, i=idx: self._on_file_boundary(d, i))
         mv.cropRequested.connect(lambda i=idx: self._open_crop_dialog(view=self._mv[i]))   # 261010-7(§4.7.15)
         mv.signRequested.connect(lambda i=idx: (self._set_active_pane(i), self.action_sign_pdf()))      # 보안 SOT §3
+        mv.tuneRequested.connect(lambda i=idx: self._photo_tune(self._mv[i]))     # 261207-31(사진 보기 SOT §4.46): 꾸미기 줄 다듬기
         mv.formCheckRequested.connect(lambda key, on, i=idx: self._on_form_check(self._mv[i], key, on))   # 261128-13(편집 꾸밈 SOT §4.6.14)
         mv.pageDeleteRequested.connect(lambda i=idx: (self._set_active_pane(i), self._delete_current_page()))   # 261017-1(입력 SOT §3)
         mv.signRegionSelected.connect(lambda r, i=idx: self._on_sign_region(r, view=self._mv[i]))  # 보안 SOT §3.3

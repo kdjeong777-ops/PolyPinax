@@ -2129,6 +2129,8 @@ class PhotoMixin:
         for mv in getattr(self, "_mv", []) or []:       # 편집 모드 툴바의 전자서명 단추(크롭 오른쪽)
             if hasattr(mv, "set_sign_allowed"):
                 mv.set_sign_allowed(not self._photo_mode)
+            if hasattr(mv, "set_tune_allowed"):          # 261207-31(4.46): 꾸미기 줄 다듬기 — 사진 모드만
+                mv.set_tune_allowed(self._photo_mode)
         if self._photo_mode or grey:
             return
         if not off:

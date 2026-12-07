@@ -226,6 +226,133 @@ class ConvertMixin:
             self.status.showMessage(tr("새 파일 {n}장을 만들었습니다.").format(n=len(dlg.saved)), 5000)
         return bool(dlg.saved)
 
+    def _photo_tune(self, view=None) -> bool:
+        """꾸미기 줄 [다듬기](사진 보기 SOT §4.46, 261207-31 사용자 지시·결정) — 지금 사진 한 장의 '다듬기' 창(변환 창과 같은 창·같은 기억).
+        [적용] = 다듬은 그림을 같은 이름·형식으로 쓰고 원본은 백업 자리(`_원본`) — 원본을 고치는 사진 작업 잠금 하나(§4.17 D17)를 같이 쓴다."""
+        from viewer.widgets.image_tune_dialog import ImageTuneDialog
+        mv = view or self.main_view
+        if view is not None and view in (getattr(self, "_mv", None) or []):
+            try:
+                self._set_active_pane(self._mv.index(view))
+            except Exception:
+                pass
+        cur = mv.current_file() if mv is not None else None
+        cur = str(cur) if cur else ""
+        if not cur or not self._is_photo_path(cur) or not Path(cur).exists():
+            self.status.showMessage(tr("다듬을 사진을 먼저 여세요."), 4000)
+            return False
+        snap = {}                                        # 사진 → (처음 [적용] 전 사이드카 기록, 백업) — 되돌리기·다시 [적용]
+        holder = {}
+
+        def guard(on: bool) -> bool:
+            if not on:
+                self._photo_orig_busy = False
+                return True
+            dlg_ = holder.get("dlg")
+            if self._in_edit() and getattr(self, "_edit_dirty", False):
+                QMessageBox.information(dlg_, tr("다듬기"), tr("저장하지 않은 편집이 있습니다 — 먼저 [저장] 한 뒤 적용하세요."))
+                return False
+            if self.__dict__.get("_photo_orig_busy"):
+                QMessageBox.information(dlg_, tr("다듬기"), tr("원본 사진을 바꾸는 작업이 아직 끝나지 않았습니다 — 끝난 뒤 다시 하세요."))
+                return False
+            self._photo_sync_backup_dir()                # 환경설정의 백업 폴더를 photo_backup 에
+            self._photo_orig_busy = True
+            return True
+
+        def apply(pairs):
+            p = holder["dlg"].params() if holder.get("dlg") is not None else {}
+            trimmed = bool(p.get("trim")) and p.get("bg", "none") != "none"
+            note = ""
+            for src, bk in pairs:
+                st = self._meta_store_for(src)
+                if src not in snap:
+                    snap[src] = (st.export_entry(src) if st is not None else None, bk)
+                    if st is not None:
+                        self._photo_tune_meta(st, src, bk)
+                if st is not None and trimmed and (st.pages_with_drawings(src) or st.pages_with_images(src)):
+                    st.clear_drawings(src)
+                    st.clear_images(src)
+                    note = tr("빈 여백을 잘라 크기가 바뀌어 꾸밈을 지웠습니다 — [적용 되돌리기] 로 살아납니다.")
+                if st is not None:
+                    try:
+                        st.save()
+                    except Exception:
+                        pass
+                self._photo_tune_refresh(src)
+
+            def undo():
+                for src, (entry, _bk) in list(snap.items()):
+                    st = self._meta_store_for(src)
+                    if st is not None:
+                        st.drop_entry(src)
+                        if entry:
+                            st.import_entry(src, entry)
+                        try:
+                            st.save()
+                        except Exception:
+                            pass
+                    self._photo_tune_refresh(src)
+                snap.clear()
+            return undo, note
+
+        dlg = ImageTuneDialog(self, [cur], kind="photo", title=tr("다듬기"),
+                              rots={cur: self._photo_rot_for(cur)}, crops={cur: self._photo_crop_for(cur)},
+                              on_saved=lambda src, dst: [bt.add_or_refresh_file(dst, after=src)
+                                                         for bt in (self.bookmark_tree, getattr(self, "bookmark_tree_right", None))
+                                                         if bt is not None],
+                              copy_fn=lambda img, png, done: self._copy_image_to_clipboard(img, done, png=png),
+                              can_save=not self._photo_any_cached([cur]),
+                              prefs=self._prefs.setdefault("image_tune", {}), apply_fn=apply, guard=guard)
+        holder["dlg"] = dlg
+        self._image_tune_dlg = dlg
+        try:
+            run_modal(dlg)
+        finally:
+            self._image_tune_dlg = None
+        return bool(dlg.saved or snap)
+
+    def _photo_tune_meta(self, st, src, bk) -> None:
+        """사진 [적용] 뒤 사이드카(§4.46) — 보기 회전·크롭은 화소에 들어갔으니 지우고, 꾸밈은 보이는 자리 그대로 새 판으로
+        (`_photo_deco_in` 과 같은 계산 — 다만 돌리기 전 크기는 **백업한 원본**에서: 원래 이름 자리는 이미 새 그림이다)."""
+        rot = st.photo_rotation(src)
+        box0 = st.photo_crop(src)
+        if rot or box0:
+            from viewer import photo_crop, photo_deco
+            from viewer.photo_io import oriented_size
+            w0, h0 = oriented_size(bk) if rot else (0, 0)
+            boxv = photo_crop.to_view(box0, rot) if box0 else None
+            for p0 in sorted(set(st.pages_with_drawings(src)) | set(st.pages_with_images(src))):
+                for images, get, put in ((False, st.get_drawings, st.set_drawings), (True, st.get_images, st.set_images)):
+                    items = get(src, p0)
+                    if not items:
+                        continue
+                    if rot and w0 and h0:
+                        items = (photo_deco.rotate_images if images else photo_deco.rotate_strokes)(items, rot, float(w0), float(h0))
+                    if boxv:
+                        items = (photo_crop.map_images if images else photo_crop.map_strokes)(items, boxv)
+                    put(src, p0, items)
+        st.set_photo_rotation(src, 0)
+        st.set_photo_crop(src, None)
+
+    def _photo_tune_refresh(self, path) -> None:
+        """사진 파일이 같은 이름으로 바뀐 뒤 — 썸네일·본문을 다시(모양 펴기 대체 뒤와 같은 길, §4.43)."""
+        strip = self._photo_strip_widget(create=False)
+        if strip is not None:
+            try:
+                strip.refresh(str(path))
+            except Exception:
+                pass
+        for mv in getattr(self, "_mv", None) or [self.main_view]:
+            cur = mv.current_file() if mv is not None else None
+            if cur and os.path.normcase(str(cur)) == os.path.normcase(str(path)):
+                fit = mv._fit_mode
+                if mv.load_document(str(path), 0):
+                    mv._fit_mode = fit
+                    if mv is self.main_view:
+                        self._photo_after_open(Path(str(path)))
+                        self._photo_words_changed()
+                    mv._render_current()
+
     def _photo_convert_doc(self, files, fmt=None) -> bool:
         """사진 → Word·HWPX·텍스트(사진 보기 SOT §4.35). 글은 사진 한 장 OCR(§4.34)의 결과 — 읽지 않은 사진은 먼저 읽으라고 알린다.
         zip·휴대 장치 사진(캐시)은 결과가 캐시에 생기므로 PC 로 복사한 뒤에."""

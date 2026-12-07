@@ -27,6 +27,8 @@ SRC_LABEL = {"card": tr_noop("명함"), "remember": tr_noop("리멤버"), "googl
 WHY_LABEL = {"phone": tr_noop("같은 번호"), "phone_name": tr_noop("같은 번호·이름 다름 — 확인"), "namemail": tr_noop("이름·메일 같음(확정)"),
              "mail": tr_noop("같은 메일"), "typo": tr_noop("번호 오타?"), "namecomp": tr_noop("이름·회사 같음")}
 SUS = "sus"                         # '적용 전' 나무의 잘못 합쳐짐 의심 줄 표시(줄 자료 = (SUS, 의심 번호, 명함 id), §5.24.8, 261122-1)
+GONE = "gone"                       # '풀림' 줄 — 고쳐서 묶음에서 빠진 명함(줄 자료 = (GONE, 명함 id 또는 None), §5.24.8, 261207-33)
+PICK = ROLE + 1                     # 썸네일 줄 — (명함 id, 'front'/'back'/인물 사진 경로)
 SHOW = (("name", tr_noop("이름")), ("company", tr_noop("회사")), ("dept", tr_noop("부서")), ("title", tr_noop("직함")),
         ("phones", tr_noop("전화")), ("emails", tr_noop("메일")), ("urls", tr_noop("누리집")), ("address", tr_noop("주소")),
         ("memo", tr_noop("메모")))
@@ -283,6 +285,8 @@ def _unique(folder: Path, name: str) -> Path:
 
 
 class BizcardDupeDialog(QDialog):
+    workDone = pyqtSignal()                             # 배경 DB 일(병합·되돌리기)이 끝남 — 실패해도(새 명함 추가 '병합하고 다음', 261207-33)
+
     def __init__(self, find_dlg, focus=None):
         super().__init__(find_dlg)
         self.fd = find_dlg
@@ -298,6 +302,7 @@ class BizcardDupeDialog(QDialog):
         self.log_path = st.path.with_suffix(".dupe_undo.json")
         self.groups, self.rep, self.chk, self.gchk = [], {}, {}, {}
         self.edits = {}                                  # {묶음: {칸: 값}} — '적용 후' 에서 고친 값
+        self.gone = {}                                   # {명함 id: 명함} — 고쳐서 묶음에서 빠진 명함('풀림', [다시 찾기] 까지)
         self._busy = False
         self.working, self._bg_then = False, None        # 배경 DB 일(`_bg`) 중 — 창은 꺼져 있고 닫히지 않는다
         v = QVBoxLayout(self)
@@ -315,7 +320,7 @@ class BizcardDupeDialog(QDialog):
         self.order.model().rowsMoved.connect(lambda *a: self._order_changed())
         top.addWidget(self.order, 1)
         b_find = QPushButton(tr("다시 찾기"))
-        b_find.clicked.connect(lambda _c=False: self.reload())
+        b_find.clicked.connect(lambda _c=False: self.reload(keep_gone=False))
         top.addWidget(b_find)
         # 명함 SOT §5.26 '이미 들어간 명함'(사용자 지시 261119): 한 장으로 잘못 들어간 다중 명함 사진 찾기
         self.btn_multi = QPushButton(tr("다중 명함 찾기"))
@@ -370,7 +375,20 @@ class BizcardDupeDialog(QDialog):
         self._img_gen = 0
         self.imgs_pending = 0
         ph.addWidget(self.big, 1)
-        ph.addWidget(self.thumbs)
+        trow = QHBoxLayout()                              # 썸네일 줄 + [그림 삭제](261207-33, D38 — 고른 그림을 바로)
+        trow.addWidget(self.thumbs, 1)
+        self.btn_del_pic = QPushButton(tr("그림 삭제"))
+        self.btn_del_pic.setToolTip(tr("고른 명함 그림·인물 사진을 휴지통으로 — Delete 키·우클릭도"))
+        self.btn_del_pic.clicked.connect(lambda _c=False: self.delete_thumb())
+        self.btn_del_pic.setEnabled(False)
+        trow.addWidget(self.btn_del_pic, 0, Qt.AlignmentFlag.AlignBottom)
+        ph.addLayout(trow)
+        self.thumbs.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.thumbs.customContextMenuRequested.connect(self._thumb_menu)
+        from PyQt6.QtGui import QShortcut as _QS, QKeySequence as _QK
+        _QS(_QK(_QK.StandardKey.Delete), self.thumbs, activated=lambda: self.delete_thumb(),
+            context=Qt.ShortcutContext.WidgetShortcut)
+        self.thumbs.currentItemChanged.connect(lambda cur, _p: self.btn_del_pic.setEnabled(cur is not None and not self.working))
         vsplit = QSplitter(Qt.Orientation.Vertical)
         vsplit.addWidget(split)
         vsplit.addWidget(pw)
@@ -416,10 +434,25 @@ class BizcardDupeDialog(QDialog):
             self.order.addItem(it)
         self._order_changed()
 
-    def reload(self):
-        self.groups = P.dupe_groups(self.fd._store(), self.order_keys())
+    def reload(self, keep_gone: bool = True, skip=()):
+        """다시 묶는다. keep_gone = 이번에 묶음에서 빠진 명함을 '풀림' 에 흐리게 남김(고치기·사진 삭제·나누기 뒤, 261207-33) —
+        [다시 찾기] 는 False(풀림을 비움)."""
+        st = self.fd._store()
+        before = {c["id"] for g in getattr(self, "groups", []) or [] for c in g["cards"]}
+        self.groups = P.dupe_groups(st, self.order_keys())
         if self.focus:
             self.groups = [g for g in self.groups if any(c["id"] in self.focus for c in g["cards"])]
+        now = {c["id"] for g in self.groups for c in g["cards"]}
+        if not keep_gone:
+            self.gone = {}
+        for cid in sorted(before - now - set(skip)) if keep_gone else ():
+            self.gone[cid] = None
+        for cid in list(self.gone):                       # 다시 묶음에 들었거나 없어진(병합·삭제) 명함은 뺀다, 남은 것은 새 값으로
+            c = None if cid in now else P.card_by_id(st, cid)
+            if c is None:
+                self.gone.pop(cid, None)
+            else:
+                self.gone[cid] = c
         self.suspects = P.merge_suspects(self.fd._store())     # 잘못 합쳐짐 의심(§5.24.8, 261122-1) — 합치지 않고 고치게
         self.rep, self.chk, self.gchk, self.edits = {}, {}, {}, {}
         for gi, g in enumerate(self.groups):
@@ -484,6 +517,7 @@ class BizcardDupeDialog(QDialog):
                     top.addChild(it)
             top.setExpanded(True)
         self._fill_suspects()
+        self._fill_gone()
         for i in range(self.before.columnCount()):
             self.before.resizeColumnToContents(i)
         self._busy = False
@@ -509,6 +543,34 @@ class BizcardDupeDialog(QDialog):
                 it.setToolTip(5, tr("겹친 휴대폰: {n}").format(n=PH.format_kr(k) or k))
                 top.addChild(it)
             top.setExpanded(True)
+
+    def _fill_gone(self):
+        """'풀림' 갈래(261207-33, §5.24.8 '풀린 명함') — 고쳐서 묶음에서 빠진 명함을 흐리게, 체크 없음, 병합 대상 아님."""
+        if not self.gone:
+            return
+        st = self.fd._store()
+        grey = self.palette().placeholderText()
+        top = QTreeWidgetItem([tr("풀림 — 고쳐서 묶음에서 빠진 명함 {n}").format(n=len(self.gone)), "", "", "", "", ""])
+        top.setData(0, ROLE, (GONE, None))
+        top.setForeground(0, grey)
+        self.before.addTopLevelItem(top)
+        for cid, c in self.gone.items():
+            it = QTreeWidgetItem([c.get("name") or "", c.get("company") or "", _phone(c), ", ".join(c.get("emails") or []),
+                                  tr(SRC_LABEL[P.card_source(st, c)]), tr("풀림")])
+            it.setData(0, ROLE, (GONE, cid))
+            it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
+            for col in range(it.columnCount()):
+                it.setForeground(col, grey)
+            top.addChild(it)
+        top.setExpanded(True)
+
+    def gone_items(self) -> list:
+        """'풀림' 아래 줄들(검사가 찾는다)."""
+        for i in range(self.before.topLevelItemCount()):
+            top = self.before.topLevelItem(i)
+            if (top.data(0, ROLE) or (None,))[0] == GONE:
+                return [top.child(k) for k in range(top.childCount())]
+        return []
 
     def suspect_items(self) -> list:
         """'잘못 합쳐짐 의심' 맨 위 줄들(검사가 찾는다)."""
@@ -608,7 +670,7 @@ class BizcardDupeDialog(QDialog):
         if self._busy or col != 0:
             return
         d = it.data(0, ROLE)
-        if not d or d[0] == SUS:
+        if not d or d[0] in (SUS, GONE):
             return
         gi, cid = d
         on = it.checkState(0) == Qt.CheckState.Checked
@@ -644,6 +706,9 @@ class BizcardDupeDialog(QDialog):
         if d and d[0] == SUS:                            # 잘못 합쳐짐 의심 — 기준과 아래 명단의 그림
             e = self.suspects[d[1]]
             cards, cid = [e["base"]] + list(e["subs"]), d[2]
+        elif d and d[0] == GONE:                         # 풀림 — 그 명함(머리 줄이면 모두)
+            cid = d[1]
+            cards = [self.gone[cid]] if cid in self.gone else list(self.gone.values())
         else:
             gi, cid = d
             if not isinstance(cid, int) or cid not in {c["id"] for c in self.groups[gi]["cards"]}:
@@ -653,13 +718,15 @@ class BizcardDupeDialog(QDialog):
         pick, jobs = None, []
         self.thumbs.blockSignals(True)
         for c in cards:
-            if V.is_contact(c):
-                continue
-            for side in (c.get("front"), c.get("back")):
+            sides = [] if V.is_contact(c) else [(k, c.get(k)) for k in ("front", "back")]
+            pf = self.fd._photo_front(c) if hasattr(self.fd, "_photo_front") else ""
+            sides += [(ph, ph) for ph in (P.person_photos(pf) if pf else [])]   # 인물 사진도(261207-33 — 지울 수 있게)
+            for key, side in sides:
                 if not side or not os.path.exists(side):
                     continue
                 it = QListWidgetItem(c.get("name") or "")
                 it.setData(ROLE, side)
+                it.setData(PICK, (c["id"], key))
                 jobs.append((self.thumbs.count(), side, THUMB, THUMB))
                 it.setToolTip(os.path.basename(side))
                 self.thumbs.addItem(it)
@@ -674,6 +741,43 @@ class BizcardDupeDialog(QDialog):
             self.thumbs.setCurrentItem(pick)
             self.thumbs.blockSignals(False)
         self._show_big(pick.data(ROLE) if pick is not None else "")
+        self.btn_del_pic.setEnabled(pick is not None and not self.working)
+
+    def _thumb_menu(self, pos):
+        it = self.thumbs.itemAt(pos)
+        if it is None:                                    # 아이콘 보기는 itemAt 이 칸 가장자리를 놓친다 — 보이는 칸으로 다시 찾기
+            it = next((self.thumbs.item(i) for i in range(self.thumbs.count())
+                       if self.thumbs.visualItemRect(self.thumbs.item(i)).contains(pos)), None)
+        if it is None:
+            return
+        self.thumbs.setCurrentItem(it)
+        m = QMenu(self)
+        m.addAction(tr("그림 삭제"), lambda: self.delete_thumb())
+        self._last_menu = m
+        m.exec(self.thumbs.viewport().mapToGlobal(pos))
+
+    def delete_thumb(self, ask: bool = True) -> bool:
+        """[그림 삭제](261207-33, D38) — 썸네일 줄에서 고른 앞면·뒷면·인물 사진 하나를 휴지통으로(`delete_card_pictures` 규칙 그대로),
+        확인 한 번, 지운 뒤 다시 묶는다(빠진 명함은 '풀림')."""
+        it = self.thumbs.currentItem()
+        if it is None or self.working or not it.data(PICK):
+            return False
+        cid, key = it.data(PICK)
+        c = P.card_by_id(self.fd._store(), cid)
+        if c is None:
+            return False
+        if key == "front":
+            why = tr("명함 앞면입니다 — 뒷면이 있으면 뒷면이 앞면이 되고, 없으면 그림 없는 명함이 됩니다(원본 스캔도 휴지통).")
+        elif key == "back":
+            why = tr("명함 뒷면입니다.")
+        else:
+            why = tr("인물 사진입니다.")
+        if ask and QMessageBox.question(self, tr("중복 검토"), tr("고른 그림을 휴지통으로 보냅니다 — {why}").format(why=why)) \
+                != QMessageBox.StandardButton.Yes:
+            return False
+        ok = self.fd.delete_card_pictures(c, [key])
+        self.reload()
+        return ok
 
     def group_cards_all(self, gi) -> list:
         g = self.groups[gi]
@@ -740,8 +844,10 @@ class BizcardDupeDialog(QDialog):
         if it is None:
             return
         d = it.data(0, ROLE)
-        if d and d[0] == SUS:                            # 잘못 합쳐짐 의심 — 고치기·사진 삭제·나누기(§5.24.8, 261122-1)
-            cid = d[2]
+        if d and d[0] == GONE and d[1] is None:          # '풀림' 머리 줄
+            return
+        if d and d[0] in (SUS, GONE):                    # 잘못 합쳐짐 의심·풀림 — 고치기·사진 삭제·나누기(§5.24.8, 261122-1·261207-33)
+            cid = d[2] if d[0] == SUS else d[1]
             m = QMenu(self)
             m.addAction(tr("명함 고치기"), lambda: self.edit_card(None, cid))
             c = P.card_by_id(self.fd._store(), cid)
@@ -965,7 +1071,9 @@ class BizcardDupeDialog(QDialog):
             QTimer.singleShot(0, lambda: mw._action_bizcard_import(f))
 
     # ── 적용·되돌리기 ──
-    def apply(self, ask: bool = True) -> int:
+    def apply(self, ask: bool = True, confirm=None) -> int:
+        """[중복 명단 병합]. confirm = 병합 확인 창(없으면 ask) — 새 명함 추가 '병합하고 다음' 은 이미 물었으므로 False(실패 알림은 그대로)."""
+        confirm = ask if confirm is None else confirm
         plans = [(gi, p) for gi, p in ((gi, self.plan(gi)) for gi in range(len(self.groups))) if p]
         if not plans:
             return 0
@@ -976,7 +1084,7 @@ class BizcardDupeDialog(QDialog):
         if n_w:
             msg += "\n\n" + tr("합치면 010 번호가 둘 이상 되는 묶음이 {n}개 있습니다 — 다른 사람이 섞이지 않았는지 확인하세요.").format(n=n_w)
         self.last_confirm = msg
-        if ask and QMessageBox.question(self, tr("중복 검토"), msg) != QMessageBox.StandardButton.Yes:
+        if confirm and QMessageBox.question(self, tr("중복 검토"), msg) != QMessageBox.StandardButton.Yes:
             return 0
         if self.working:
             return 0
@@ -1028,6 +1136,7 @@ class BizcardDupeDialog(QDialog):
                         failed += 1
             jobs.append((p, extra))
             groups_log[str(p["keeper"])] = {"ids": ids, "moves": moves[start:]}   # 묶음별 옮김 — 고른 묶음만 되돌리기
+            self._merged_ids = set(getattr(self, "_merged_ids", set())) | set(ids)
             nf = extra.get("front") or keeper["front"]
             nb = extra.get("back", keeper.get("back") or "")
             paths = [x for x in (nf, nb) if x and os.path.exists(x)]
@@ -1054,7 +1163,7 @@ class BizcardDupeDialog(QDialog):
         self._bg_end()
         if failed and ask:
             QMessageBox.warning(self, tr("중복 검토"), tr("파일 {n}개를 옮기지 못했습니다 — 다른 프로그램이 열고 있는지 확인하세요.").format(n=failed))
-        self.reload()
+        self.reload(skip=getattr(self, "_merged_ids", ()))   # 합친 명함은 '풀림' 에 넣지 않는다
         if self.merge_check:                             # 합친 결과 010 둘 이상이 새로 생김 — 목록·고른 묶음 되돌리기(261122-1)
             dlg = MergeCheckDialog(self.merge_check, self)
             self.check_dlg = dlg                         # 검사가 찾는다
@@ -1180,6 +1289,7 @@ class BizcardDupeDialog(QDialog):
     def _bg_end(self):
         self.working = False
         self.setEnabled(True)
+        self.workDone.emit()
 
     def reject(self):
         if self.working:                                  # 배경 DB 일이 끝나기 전엔 닫지 않는다(Esc 포함)

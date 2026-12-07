@@ -223,12 +223,14 @@ try:
     dd.before.setCurrentItem(t2)
     pump(lambda: getattr(dd, "imgs_pending", 1) == 0 and not dd.big.pixmap().isNull(), timeout=5)   # 그림은 배경에서 읽음
     th = getattr(dd, "thumbs", None)
-    chk(th is not None and th.count() == 2 and nk(dd.big_path) == b_front and not dd.big.pixmap().isNull(),
+    # 261207-33 부터 썸네일 줄에 인물 사진도(지울 수 있게) — 명함 앞·뒷면만 센다
+    faces = [i for i in range(th.count()) if (th.item(i).data(Qt.ItemDataRole.UserRole + 1) or (0, ""))[1] in ("front", "back")] if th else []
+    chk(th is not None and len(faces) == 2 and nk(dd.big_path) == b_front and not dd.big.pixmap().isNull(),
         "C2 그림 명함 묶음을 고르면 아래에 명함 그림 썸네일(둘)·고른 명함 큰 그림", str(th and th.count()))
-    chk(th is not None and th.count() == 2 and all(not th.item(i).icon().isNull() for i in range(2)),
+    chk(th is not None and len(faces) == 2 and all(not th.item(i).icon().isNull() for i in faces),
         "C2 썸네일 그림은 배경에서 읽어 채움")
-    if th is not None and th.count() == 2:
-        th.setCurrentRow(1)
+    if th is not None and len(faces) == 2:
+        th.setCurrentRow(faces[1])
         pump(lambda: dd.imgs_pending == 0, timeout=5)
         chk(nk(dd.big_path) == nk(c_front), "C2 썸네일을 고르면 그 그림을 크게")
     t4 = tops.get(w_id) or tops.get(z_id)

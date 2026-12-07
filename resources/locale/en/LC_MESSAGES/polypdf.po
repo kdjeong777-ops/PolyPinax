@@ -8973,6 +8973,14 @@ msgstr "Remove it if it is not a card (Recycle Bin)"
 msgid "같은 사람으로 보이는 명함을 찾는 중…"
 msgstr "Looking for cards that appear to be the same person…"
 
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "병합하고 다음"
+msgstr "Merge and Next"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "병합 없이 다음"
+msgstr "Next Without Merging"
+
 #: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_memo_dialog.py
 msgid "메모 추가"
 msgstr "Add memo"
@@ -8988,6 +8996,10 @@ msgstr "Crop Again"
 #: viewer/widgets/bizcard_add_wizard.py
 msgid "마침"
 msgstr "Finish"
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "글자를 다 읽은 뒤에 넘어갑니다"
+msgstr "You can go on after the text has been read"
 
 #: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_new_dialog.py
 msgid "명함 사진·PDF"
@@ -9017,6 +9029,10 @@ msgstr "Reading is in progress — try again when it finishes."
 msgid "중복이 없습니다 — 기존 명단·이번 명함 가운데 같은 사람으로 보이는 명함이 없습니다."
 msgstr "No duplicates — no card in the existing list or the new cards appears to be the same person."
 
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "병합하는 중입니다 — 끝난 뒤에 다시 하세요."
+msgstr "Merging — try again when it is finished."
+
 #: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_dupe_dialog.py
 #: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
@@ -9042,10 +9058,6 @@ msgid "메모"
 msgstr "Note"
 
 #: viewer/widgets/bizcard_add_wizard.py
-msgid "병합하는 중입니다 — 끝난 뒤에 다시 하세요."
-msgstr "Merging — try again when it is finished."
-
-#: viewer/widgets/bizcard_add_wizard.py
 msgid "지금 하는 일이 끝난 뒤에 닫습니다."
 msgstr "The window closes after the current task finishes."
 
@@ -9062,6 +9074,11 @@ msgstr "Could not change the file — check whether another program has it open.
 #, python-brace-format
 msgid "같은 사람으로 보이는 묶음 {n}개 — 합칠 것을 체크하고 [중복 명단 병합] 을 누릅니다(합치지 않으면 그대로 [다음])."
 msgstr "{n} group(s) appear to be the same person — check the ones to merge and press [Merge Duplicates] (or just press [Next] to skip)."
+
+#: viewer/widgets/bizcard_add_wizard.py
+#, python-brace-format
+msgid "체크한 묶음 {n}개를 아직 병합하지 않았습니다 — 병합할까요?"
+msgstr "{n} checked group(s) have not been merged yet — merge them?"
 
 #: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
@@ -9084,6 +9101,16 @@ msgstr "Not a card — document"
 #: viewer/widgets/bizcard_add_wizard.py
 msgid "따로"
 msgstr "separate"
+
+#: viewer/widgets/bizcard_add_wizard.py
+#, python-brace-format
+msgid "글자 읽는 중 — {d} / {n}장 · {t}"
+msgstr "Reading text — {d} / {n} card(s) · {t}"
+
+#: viewer/widgets/bizcard_add_wizard.py
+#, python-brace-format
+msgid "다 읽음 {n}장 — 표에서 고친 뒤 [다음]"
+msgstr "Read {n} card(s) — fix them in the table, then [Next]"
 
 #: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
@@ -9241,12 +9268,24 @@ msgid "(명함 그림 없음)"
 msgstr "(no card image)"
 
 #: viewer/widgets/bizcard_dupe_dialog.py
+msgid "그림 삭제"
+msgstr "Delete Picture"
+
+#: viewer/widgets/bizcard_dupe_dialog.py
+msgid "고른 명함 그림·인물 사진을 휴지통으로 — Delete 키·우클릭도"
+msgstr "Move the selected card picture/portrait photo to the Recycle Bin — Delete key or right-click also works"
+
+#: viewer/widgets/bizcard_dupe_dialog.py
 msgid "중복 명단 병합"
 msgstr "Merge duplicates"
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 msgid "병합 되돌리기"
 msgstr "Undo merge"
+
+#: viewer/widgets/bizcard_dupe_dialog.py
+msgid "명함 앞면입니다 — 뒷면이 있으면 뒷면이 앞면이 되고, 없으면 그림 없는 명함이 됩니다(원본 스캔도 휴지통)."
+msgstr "This is the card front — if there is a back, it becomes the front; otherwise the card has no picture (the original scan also goes to the Recycle Bin)."
 
 #: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
 msgid "이름을 비울 수 없습니다."
@@ -9307,6 +9346,14 @@ msgid "이 사람의 휴대폰이 010 번호가 둘 이상인 다른 이름의 �
 msgstr "This person's mobile is also in an entry with a different name that has two or more 010 numbers — don't merge; fix it instead"
 
 #: viewer/widgets/bizcard_dupe_dialog.py
+msgid "명함 뒷면입니다."
+msgstr "This is the card back."
+
+#: viewer/widgets/bizcard_dupe_dialog.py
+msgid "인물 사진입니다."
+msgstr "This is a portrait photo."
+
+#: viewer/widgets/bizcard_dupe_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
 #: viewer/widgets/bizcard_multi_dialog.py
@@ -9327,6 +9374,10 @@ msgstr "Merge {n} groups — {d} non-primary cards will be removed (their image 
 #: viewer/widgets/bizcard_dupe_dialog.py
 msgid "잘못 합쳐짐 의심"
 msgstr "Possibly merged by mistake"
+
+#: viewer/widgets/bizcard_dupe_dialog.py
+msgid "풀림"
+msgstr "Resolved"
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 msgid "(합치지 않음)"
@@ -9368,6 +9419,11 @@ msgstr "Primary"
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 #, python-brace-format
+msgid "풀림 — 고쳐서 묶음에서 빠진 명함 {n}"
+msgstr "Resolved — cards that left their group after editing: {n}"
+
+#: viewer/widgets/bizcard_dupe_dialog.py
+#, python-brace-format
 msgid "합치면 010 번호가 둘 이상 되는 묶음이 {n}개 있습니다 — 다른 사람이 섞이지 않았는지 확인하세요."
 msgstr "{n} group(s) would end up with two or more 010 numbers — make sure different people are not mixed."
 
@@ -9401,6 +9457,11 @@ msgstr "Merging gives {n} 010 numbers — make sure different people are not mix
 #: viewer/widgets/bizcard_dupe_dialog.py
 msgid "모두"
 msgstr "All"
+
+#: viewer/widgets/bizcard_dupe_dialog.py
+#, python-brace-format
+msgid "고른 그림을 휴지통으로 보냅니다 — {why}"
+msgstr "Moving the selected picture to the Recycle Bin — {why}"
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 #, python-brace-format

@@ -8723,6 +8723,14 @@ msgstr ""
 msgid "같은 사람으로 보이는 명함을 찾는 중…"
 msgstr ""
 
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "병합하고 다음"
+msgstr ""
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "병합 없이 다음"
+msgstr ""
+
 #: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_memo_dialog.py
 msgid "메모 추가"
 msgstr ""
@@ -8737,6 +8745,10 @@ msgstr ""
 
 #: viewer/widgets/bizcard_add_wizard.py
 msgid "마침"
+msgstr ""
+
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "글자를 다 읽은 뒤에 넘어갑니다"
 msgstr ""
 
 #: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_new_dialog.py
@@ -8767,6 +8779,10 @@ msgstr ""
 msgid "중복이 없습니다 — 기존 명단·이번 명함 가운데 같은 사람으로 보이는 명함이 없습니다."
 msgstr ""
 
+#: viewer/widgets/bizcard_add_wizard.py
+msgid "병합하는 중입니다 — 끝난 뒤에 다시 하세요."
+msgstr ""
+
 #: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_dupe_dialog.py
 #: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
@@ -8792,10 +8808,6 @@ msgid "메모"
 msgstr ""
 
 #: viewer/widgets/bizcard_add_wizard.py
-msgid "병합하는 중입니다 — 끝난 뒤에 다시 하세요."
-msgstr ""
-
-#: viewer/widgets/bizcard_add_wizard.py
 msgid "지금 하는 일이 끝난 뒤에 닫습니다."
 msgstr ""
 
@@ -8811,6 +8823,11 @@ msgstr ""
 #: viewer/widgets/bizcard_add_wizard.py
 #, python-brace-format
 msgid "같은 사람으로 보이는 묶음 {n}개 — 합칠 것을 체크하고 [중복 명단 병합] 을 누릅니다(합치지 않으면 그대로 [다음])."
+msgstr ""
+
+#: viewer/widgets/bizcard_add_wizard.py
+#, python-brace-format
+msgid "체크한 묶음 {n}개를 아직 병합하지 않았습니다 — 병합할까요?"
 msgstr ""
 
 #: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_find_dialog.py
@@ -8833,6 +8850,16 @@ msgstr ""
 
 #: viewer/widgets/bizcard_add_wizard.py
 msgid "따로"
+msgstr ""
+
+#: viewer/widgets/bizcard_add_wizard.py
+#, python-brace-format
+msgid "글자 읽는 중 — {d} / {n}장 · {t}"
+msgstr ""
+
+#: viewer/widgets/bizcard_add_wizard.py
+#, python-brace-format
+msgid "다 읽음 {n}장 — 표에서 고친 뒤 [다음]"
 msgstr ""
 
 #: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_find_dialog.py
@@ -8991,11 +9018,23 @@ msgid "(명함 그림 없음)"
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py
+msgid "그림 삭제"
+msgstr ""
+
+#: viewer/widgets/bizcard_dupe_dialog.py
+msgid "고른 명함 그림·인물 사진을 휴지통으로 — Delete 키·우클릭도"
+msgstr ""
+
+#: viewer/widgets/bizcard_dupe_dialog.py
 msgid "중복 명단 병합"
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 msgid "병합 되돌리기"
+msgstr ""
+
+#: viewer/widgets/bizcard_dupe_dialog.py
+msgid "명함 앞면입니다 — 뒷면이 있으면 뒷면이 앞면이 되고, 없으면 그림 없는 명함이 됩니다(원본 스캔도 휴지통)."
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
@@ -9057,6 +9096,14 @@ msgid "이 사람의 휴대폰이 010 번호가 둘 이상인 다른 이름의 �
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py
+msgid "명함 뒷면입니다."
+msgstr ""
+
+#: viewer/widgets/bizcard_dupe_dialog.py
+msgid "인물 사진입니다."
+msgstr ""
+
+#: viewer/widgets/bizcard_dupe_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
 #: viewer/widgets/bizcard_multi_dialog.py
@@ -9076,6 +9123,10 @@ msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 msgid "잘못 합쳐짐 의심"
+msgstr ""
+
+#: viewer/widgets/bizcard_dupe_dialog.py
+msgid "풀림"
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py
@@ -9118,6 +9169,11 @@ msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 #, python-brace-format
+msgid "풀림 — 고쳐서 묶음에서 빠진 명함 {n}"
+msgstr ""
+
+#: viewer/widgets/bizcard_dupe_dialog.py
+#, python-brace-format
 msgid "합치면 010 번호가 둘 이상 되는 묶음이 {n}개 있습니다 — 다른 사람이 섞이지 않았는지 확인하세요."
 msgstr ""
 
@@ -9150,6 +9206,11 @@ msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 msgid "모두"
+msgstr ""
+
+#: viewer/widgets/bizcard_dupe_dialog.py
+#, python-brace-format
+msgid "고른 그림을 휴지통으로 보냅니다 — {why}"
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py

@@ -17,12 +17,15 @@ from viewer.i18n import tr
 
 ROLE = Qt.ItemDataRole.UserRole
 MIN_DRAG = 12                     # 이보다 작게 끈 것은 새 테두리로 보지 않음(화면 px)
-CORNER_HIT = 14                   # 고른 테두리의 모서리를 이만큼(화면 px) 가까이 누르면 모서리 끌기(261207-30)
+CORNER_HIT = 14                   # 테두리의 모서리·변 가운데를 이만큼(화면 px) 가까이 누르면 끌기(261207-30·-33)
+PAD = 10                          # 사진 둘레 여백(화면 px) — 사진 끝에 붙은 모서리 손잡이도 보이고 잡히게(261207-33)
+HANDLE = 5                        # 손잡이 반 너비(화면 px) — 흰 바탕 네모
 
 
 class BoxView(QWidget):
     """사진 + 명함 테두리(원래 해상도 좌표). 누르면 고르기, 빈 곳 끌기 = 새 테두리, Delete = 빼기,
-    고른 테두리의 모서리 끌기 = 미세 조정(명함 SOT §5.26 '손으로', 261207-30)."""
+    모서리·변 가운데 손잡이 끌기 = 미세 조정(명함 SOT §5.26 '손으로'·§5.36, 261207-30·-33 — 변은 나란히 움직임,
+    고르지 않은 테두리도 손잡이를 누르면 골라져 끌린다)."""
     changed = pyqtSignal()
 
     def __init__(self, parent=None):
@@ -35,7 +38,8 @@ class BoxView(QWidget):
         self.quads = []
         self.sel = -1
         self._drag = None
-        self._corner = None               # 끄는 모서리 (테두리 번호, 모서리 번호)
+        self._corner = None               # 끄는 손잡이 (테두리 번호, 번호, 'c' 모서리/'e' 변 가운데)
+        self._grab = None                 # 변 끌기 — (누른 곳(원래 좌표), 처음 테두리)
 
     def set_photo(self, img: QImage, full, quads):
         self.img, self.full, self.quads, self.sel = img, tuple(full), [list(map(list, q)) for q in quads], -1
@@ -45,7 +49,7 @@ class BoxView(QWidget):
     def _frame(self):
         if self.img.isNull():
             return 1.0, 0.0, 0.0
-        s = min(self.width() / self.full[0], self.height() / self.full[1])
+        s = max(1e-6, min((self.width() - 2 * PAD) / self.full[0], (self.height() - 2 * PAD) / self.full[1]))
         ox = (self.width() - self.full[0] * s) / 2
         oy = (self.height() - self.full[1] * s) / 2
         return s, ox, oy
@@ -71,9 +75,12 @@ class BoxView(QWidget):
             p.setPen(pen)
             p.drawPolygon(QPolygonF([self.to_screen(x, y) for x, y in q]))
             p.drawText(self.to_screen(*q[0]) + QPointF(6, 18), str(i + 1))
-            if i == self.sel:                 # 고른 테두리 — 끌 수 있는 모서리 손잡이
-                for x, y in q:
-                    p.drawEllipse(self.to_screen(x, y), 5, 5)
+            if i == self.sel:                 # 고른 테두리 — 끌 수 있는 손잡이(모서리 + 변 가운데), 흰 바탕이라 사진 끝에서도 보임
+                p.setBrush(QColor(255, 255, 255))
+                for kind, k, pt in self.handles(i):
+                    r = HANDLE if kind == "c" else HANDLE - 1
+                    p.drawRect(QRectF(pt.x() - r, pt.y() - r, 2 * r, 2 * r))
+                p.setBrush(Qt.BrushStyle.NoBrush)
         if self._drag is not None:
             p.setPen(QPen(QColor(self.palette().highlight().color()), 2, Qt.PenStyle.DashLine))
             p.drawRect(QRectF(self._drag[0], self._drag[1]).normalized())
@@ -92,6 +99,10 @@ class BoxView(QWidget):
         c = self._corner_at(e.position())
         if c is not None:
             self._corner = c
+            self._grab = (self.to_image(e.position()), [list(x) for x in self.quads[c[0]]])
+            if self.sel != c[0]:
+                self.sel = c[0]
+                self.update()
             return
         i = self._hit(e.position())
         if i >= 0:
@@ -102,13 +113,23 @@ class BoxView(QWidget):
         self._drag = [e.position(), e.position()]
         self.update()
 
+    def handles(self, i):
+        """테두리 i 의 손잡이 [(종류 'c'/'e', 번호, 화면 점)] — 모서리 넷 + 변 가운데 넷(변 k = 모서리 k → k+1)."""
+        q = self.quads[i]
+        out = [("c", k, self.to_screen(x, y)) for k, (x, y) in enumerate(q)]
+        for k in range(len(q)):
+            (x0, y0), (x1, y1) = q[k], q[(k + 1) % len(q)]
+            out.append(("e", k, self.to_screen((x0 + x1) / 2, (y0 + y1) / 2)))
+        return out
+
     def _corner_at(self, pt):
-        if not (0 <= self.sel < len(self.quads)):
-            return None
-        for k, (x, y) in enumerate(self.quads[self.sel]):
-            q = self.to_screen(x, y)
-            if abs(q.x() - pt.x()) <= CORNER_HIT and abs(q.y() - pt.y()) <= CORNER_HIT:
-                return self.sel, k
+        """누른 곳의 손잡이 (테두리, 번호, 종류) — 고른 테두리 먼저, 모서리가 변보다 먼저."""
+        order = ([self.sel] if 0 <= self.sel < len(self.quads) else []) +             [i for i in range(len(self.quads) - 1, -1, -1) if i != self.sel]
+        for i in order:
+            for kind in ("c", "e"):
+                for kd, k, q in self.handles(i):
+                    if kd == kind and abs(q.x() - pt.x()) <= CORNER_HIT and abs(q.y() - pt.y()) <= CORNER_HIT:
+                        return i, k, kind
         return None
 
     def move_corner(self, i, k, x, y):
@@ -116,9 +137,30 @@ class BoxView(QWidget):
         self.quads[i][k] = [max(0.0, min(float(self.full[0]), float(x))), max(0.0, min(float(self.full[1]), float(y)))]
         self.update()
 
+    def move_edge(self, i, k, dx, dy, base=None):
+        """변 k(모서리 k → k+1)를 (dx, dy) 의 수직 성분만큼 나란히 옮김(원래 해상도 좌표, 사진 안으로 맞춤) — 끌기와 검사가 같은 길.
+        base = 끌기 시작 때 테두리(없으면 지금)."""
+        import math
+        q = [list(x) for x in (base or self.quads[i])]
+        a, b = q[k], q[(k + 1) % len(q)]
+        ex, ey = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(ex, ey) or 1.0
+        nx, ny = -ey / ln, ex / ln
+        d = dx * nx + dy * ny
+        for j in (k, (k + 1) % len(q)):
+            q[j] = [max(0.0, min(float(self.full[0]), q[j][0] + d * nx)), max(0.0, min(float(self.full[1]), q[j][1] + d * ny))]
+        self.quads[i] = q
+        self.update()
+
     def mouseMoveEvent(self, e):
         if self._corner is not None:
-            self.move_corner(*self._corner, *self.to_image(e.position()))
+            i, k, kind = self._corner
+            x, y = self.to_image(e.position())
+            if kind == "c":
+                self.move_corner(i, k, x, y)
+            else:
+                (x0, y0), base = self._grab
+                self.move_edge(i, k, x - x0, y - y0, base)
             return
         if self._drag is not None:
             self._drag[1] = e.position()
@@ -126,7 +168,7 @@ class BoxView(QWidget):
 
     def mouseReleaseEvent(self, e):
         if self._corner is not None:
-            self._corner = None
+            self._corner = self._grab = None
             self.changed.emit()
             return
         if self._drag is None:

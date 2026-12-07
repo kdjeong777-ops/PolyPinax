@@ -225,7 +225,8 @@ class CardAddWizard(QDialog):
                 it.setFlags(Qt.ItemFlag.ItemIsEnabled)
             self.steps.addItem(it)
         self.steps.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
-        self.steps.setFixedWidth(self.steps.sizeHintForColumn(0) + 40)
+        wide = self.steps.fontMetrics().horizontalAdvance("    " + tr("내용 확인") + " (999/999)")   # 읽는 중 '(d/n)' 이 붙어도
+        self.steps.setFixedWidth(max(self.steps.sizeHintForColumn(0), wide) + 40)
         self.steps.itemClicked.connect(self._step_clicked)
         body.addWidget(self.steps)
         right = QVBoxLayout()
@@ -292,7 +293,8 @@ class CardAddWizard(QDialog):
         for r in range(self.steps.count()):
             it = self.steps.item(r)
             pg = it.data(ROLE)
-            if pg is None:
+            if pg is None:                                # 머리 줄 — 지금 단계가 그 앞이면 흐림(261207-33, 디자인 SOT §2.28)
+                it.setFlags(Qt.ItemFlag.ItemIsEnabled if page >= P_TRIM else Qt.ItemFlag.NoItemFlags)
                 continue
             why = self.locked(pg) if pg < page else ""
             ok = pg == page or (pg < page and not why)
@@ -309,7 +311,9 @@ class CardAddWizard(QDialog):
         ok = not self.busy
         if p == P_INPUT:
             ok = ok and bool(self.files or self.manual_ids)
-        self.btn_next.setEnabled(ok)
+        reading = p == P_OCR and getattr(self, "ocr_reading", False)
+        self.btn_next.setEnabled(ok and not reading)
+        self.btn_next.setToolTip(tr("글자를 다 읽은 뒤에 넘어갑니다") if reading else "")
         if hasattr(self, "btn_in_files"):
             for b in (self.btn_in_files, self.btn_in_folder, self.btn_in_manual):
                 b.setEnabled(not self.busy and (b is self.btn_in_manual or bool(self._folder)))
@@ -407,7 +411,7 @@ class CardAddWizard(QDialog):
         if p == P_OCR:
             return self._apply()
         if p == P_DUPE:
-            return self._enter_list()
+            return self._leave_dupe()
         if p == P_LIST:
             self.accept()
             return True
@@ -923,6 +927,20 @@ class CardAddWizard(QDialog):
         w = QWidget()
         self._ocr_v = QVBoxLayout(w)
         self._ocr_v.setContentsMargins(0, 0, 0, 0)
+        # 진행 줄(261207-33, 디자인 SOT §2.28 '오래 걸리는 단계') — 넣은 표의 막대 대신 하나만
+        self.ocr_lbl = QLabel()
+        f = self.ocr_lbl.font()
+        f.setBold(True)
+        self.ocr_lbl.setFont(f)
+        self._ocr_v.addWidget(self.ocr_lbl)
+        self.ocr_bar = QProgressBar()
+        self.ocr_bar.setTextVisible(False)
+        self._ocr_v.addWidget(self.ocr_bar)
+        self.ocr_reading = False
+        self._ocr_t0 = 0.0
+        self._ocr_timer = QTimer(self)
+        self._ocr_timer.setInterval(250)
+        self._ocr_timer.timeout.connect(self._ocr_tick)
         return w
 
     def _enter_ocr(self):
@@ -930,12 +948,67 @@ class CardAddWizard(QDialog):
         if self.imp is None:
             only = [c["front"] for c in self.cards] + self._pdfs()
             self.imp = BizcardImportDialog(self._folder, self.stack.widget(P_OCR), db=self._db, only=only, embedded=True, mw=self._mw)
-            self._ocr_v.addWidget(self.imp)
+            self.imp.bar.setVisible(False)                  # 진행은 단계 창의 진행 줄 하나로
+            self._ocr_v.addWidget(self.imp, 1)
             self.imp.show()
         self._show(P_OCR)
+        self.ocr_reading = False
+        self._ocr_tick()
+        self._ocr_timer.start()
         return True
 
+    def ocr_progress(self):
+        """3-2 읽기 상태 — (읽는 중?, 다 읽은 장 수, 모두). 넣은 표의 일꾼·막대에서 읽는다."""
+        imp = self.imp
+        if imp is None:
+            return False, 0, 0
+        w = getattr(imp, "_worker", None)
+        n = len(getattr(imp, "_items", []) or [])
+        busy = (w is not None and not w.done_event.is_set()) or (w is None and n > 0 and not getattr(imp, "_closing", False))
+        return busy, (imp.bar.value() if busy else n), (imp.bar.maximum() if busy else n)
+
+    def _ocr_tick(self):
+        """진행 줄·단계 글·[다음] 을 읽기 상태대로(250ms 마다, 3-2 에 있는 동안만)."""
+        import time as _t
+        if self.page != P_OCR or self.imp is None:
+            self._ocr_timer.stop()
+            self.ocr_reading = False
+            self._step_text(P_OCR, "")
+            self._refresh_buttons()
+            return
+        busy, d, n = self.ocr_progress()
+        if busy and not self.ocr_reading:
+            self._ocr_t0 = _t.monotonic()
+        if busy:
+            s = int(_t.monotonic() - self._ocr_t0)
+            self.ocr_lbl.setText(tr("글자 읽는 중 — {d} / {n}장 · {t}").format(d=max(0, d), n=n, t="%d:%02d" % (s // 60, s % 60)))
+            if d <= 0:
+                self.ocr_bar.setRange(0, 0)                # 첫 장이 끝나기 전 — 움직이는 막대
+            else:
+                self.ocr_bar.setRange(0, max(1, n))
+                self.ocr_bar.setValue(d)
+            self._step_text(P_OCR, " (%d/%d)" % (max(0, d), n))
+        else:
+            self.ocr_lbl.setText(tr("다 읽음 {n}장 — 표에서 고친 뒤 [다음]").format(n=n))
+            self.ocr_bar.setRange(0, max(1, n))
+            self.ocr_bar.setValue(max(1, n))
+            self._step_text(P_OCR, "")
+        if busy != self.ocr_reading:
+            self.ocr_reading = busy
+            self._refresh_buttons()
+
+    def _step_text(self, page, extra):
+        r = ROW_OF[page]
+        it = self.steps.item(r)
+        text, _pg, indent = _steps()[r]
+        want = ("    " if indent else "") + text + extra
+        if it is not None and it.text() != want:
+            it.setText(want)
+
     def _drop_ocr(self):
+        self._ocr_timer.stop()
+        self.ocr_reading = False
+        self._step_text(P_OCR, "")
         if self.imp is not None:
             self.imp.close()                                # 읽는 중이면 멈추고 명함 DB 연결을 닫는다
             self.imp.setParent(None)
@@ -1007,6 +1080,50 @@ class CardAddWizard(QDialog):
         dlg.show()
         self.dupe = dlg
 
+    def ask_merge(self, n) -> str:
+        """체크한 묶음이 남았는데 [다음] — 'merge'·'skip'·'cancel'(명함 SOT §5.36 4, D38). 검사가 바꿔 끼운다."""
+        box = QMessageBox(QMessageBox.Icon.Question, tr("새 명함 추가"),
+                          tr("체크한 묶음 {n}개를 아직 병합하지 않았습니다 — 병합할까요?").format(n=n), parent=self)
+        b_m = box.addButton(tr("병합하고 다음"), QMessageBox.ButtonRole.AcceptRole)
+        b_s = box.addButton(tr("병합 없이 다음"), QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(b_m)
+        from viewer.modal_util import run_modal
+        run_modal(box)
+        c = box.clickedButton()
+        return "merge" if c is b_m else ("skip" if c is b_s else "cancel")
+
+    def _leave_dupe(self):
+        """4 → 5 [다음] — 합칠 묶음이 남았으면 묻는다(261207-33): 병합하고 다음 = 확인 창 없이 병합, 끝나면(배경) 5 로."""
+        d = self.dupe
+        if d is not None and getattr(d, "working", False):
+            QMessageBox.information(self, tr("새 명함 추가"), tr("병합하는 중입니다 — 끝난 뒤에 다시 하세요."))
+            return False
+        n = sum(1 for gi in range(len(d.groups)) if d.plan(gi)) if d is not None else 0
+        if not n:
+            return self._enter_list()
+        how = self.ask_merge(n)
+        if how == "cancel":
+            return False
+        if how == "skip":
+            return self._enter_list()
+        self.merge_then_next = True
+        if not d.apply(confirm=False):
+            self.merge_then_next = False
+            return False
+        self._set_busy(True)
+        d.workDone.connect(self._merged_then_next, Qt.ConnectionType.SingleShotConnection)
+        return True
+
+    def _merged_then_next(self):
+        self._set_busy(False)
+        self.merge_then_next = False
+        if self.dupe is not None and getattr(self.dupe, "merge_check", None):
+            return                                        # 합친 뒤 확인 창(010 둘 이상)이 떴다 — 이 단계에 머물러 보게
+        if not self._merged_map():
+            return                                        # 병합이 실패했다(알림은 중복 창이) — 이 단계에 머문다
+        self._enter_list()
+
     def _drop_dupe(self):
         if self.dupe is not None:
             self.dupe.setParent(None)
@@ -1048,14 +1165,14 @@ class CardAddWizard(QDialog):
         self.tbl.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.tbl.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tbl.customContextMenuRequested.connect(self._list_menu)
-        v.addWidget(self.tbl, 1)
-        row = QHBoxLayout()
+        row = QHBoxLayout()                                # [메모 추가] 는 표 위(261207-33 — 아래면 끝난 뒤 하는 일 같다)
         self.btn_memo = QPushButton(tr("메모 추가"))
         self.btn_memo.setToolTip(tr("만난 일시·내용을 메모 맨 위에 넣습니다 — 고른 줄이 없으면 전체, 고르면 고른 것만"))
         self.btn_memo.clicked.connect(lambda _c=False: self.memo_add())
         row.addWidget(self.btn_memo)
         row.addStretch(1)
         v.addLayout(row)
+        v.addWidget(self.tbl, 1)
         return w
 
     def _enter_list(self):
@@ -1073,6 +1190,10 @@ class CardAddWizard(QDialog):
             if j not in ids and self._card(j):
                 ids.append(j)
         self.final_ids = ids
+        put = getattr(self.fd, "_recent_put", None)       # 명함찾기 '최근' 탭에(D27, 261207-33)
+        if put is not None:
+            for cid in ids:
+                put(cid)
         self._fill_list()
         self._show(P_LIST)
         return True

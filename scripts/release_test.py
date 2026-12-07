@@ -645,6 +645,8 @@ class CommittedTree:
                 if _link(WORK / rel, outer / rel):
                     self.links.append(outer / rel)
             py = ROOT / ".venv" / "Scripts" / "python.exe"
+            if not py.is_file():                         # 261207-10: 커밋 상태 나무 안에서 다시 부를 때(그 나무엔 .venv 가 없다) — 지금 파이썬
+                py = Path(sys.executable)
             for cmd in ("compile", "inno"):              # .mo·installer/languages.iss 는 추적하지 않는 생성물 — 커밋한 .po 로
                 subprocess.run([str(py), "-I", "scripts/i18n.py", cmd], cwd=self.root, capture_output=True)
         except Exception:

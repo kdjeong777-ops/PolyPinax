@@ -74,8 +74,8 @@ PHOTO_FAVOR = 0.68                  # 그때 그림이 있는 칸의 몫
 KEYS_BAK = ".keys_bak"            # 그림 없는 명함 열쇠 바로잡기 전 DB 백업 뒤붙이(261122-24)
 PHOTO_SAVE_DIR = "photo_save_dir"  # meta — '다른 이름으로 저장' 지난 폴더(§5.24.3, 261122-25)
 FLASH_MS = 4000                    # 아래 줄 잠깐 알림(사진 복사·저장)
-PHOTO_PDF_DPI = 200               # 명함에 사진·문서 추가 — PDF 쪽을 인물 사진으로 그릴 때(명함 SOT §5.33, 261205-12)
-ADD_CONFIRM_MIN = 10              # 명함에 사진·문서 추가 — 한 사람에게 이만큼 이상 넣으면 정말 묻는다(명함 SOT §5.33, 사용자 지시)
+PHOTO_PDF_DPI = 200               # PDF 쪽을 인물 사진으로 그릴 때(명함 SOT §5.33, 261205-12 — 주소록에 사진 추가는 PDF 를 받지 않는다, D40)
+ADD_CONFIRM_MIN = 10              # 주소록에 사진 추가 — 한 사람에게 이만큼 이상 넣으면 정말 묻는다(명함 SOT §5.33, 사용자 지시)
 JOB_POLL_MS = 500                 # 차례 줄 — 흐름·모달이 끝났는지 살피는 간격(명함 SOT §5.27, 261205-16)
 PHOTO_SPLIT_KEY = "photo_split"     # 사람이 끈 비율(위 칸 몫) — 명함 DB meta
 PRELOAD_MS = 1500                  # 창이 뜬 뒤 이만큼 쉬면 '해시태그 수정' 창 준비(모듈·전체 태그 목록 — §5.24.4 '빠르게')
@@ -387,7 +387,7 @@ class _CardPickDialog(QDialog):
         self._st = store
         v = QVBoxLayout(self)
         self.lbl_note = None
-        if note:                                       # 명함에 사진·문서 추가 — '사진 n장 · 문서 k개'(명함 SOT §5.33)
+        if note:                                       # 주소록에 사진 추가 — '사진 n장'(명함 SOT §5.33)
             self.lbl_note = QLabel(note)
             self.lbl_note.setWordWrap(True)
             v.addWidget(self.lbl_note)
@@ -570,7 +570,7 @@ def _rounded(img, name: str) -> QPixmap:
 
 class PhotoWorker(QObject):
     """인물 사진 넣기(배경) — 그림마다 JPG·EXIF 뺌. srcs = 파일 경로 또는 QImage(클립보드 그림 자체 — 여기서 PNG 로 풀어
-    같은 `save_person_photo` 에, §5.24.3 '붙여넣기') 또는 PDF 쪽 `(경로, 쪽)`(명함에 사진·문서 추가 — `PHOTO_PDF_DPI` 로 그려, 명함 SOT §5.33).
+    같은 `save_person_photo` 에, §5.24.3 '붙여넣기') 또는 PDF 쪽 `(경로, 쪽)`(`PHOTO_PDF_DPI` 로 그려, 명함 SOT §5.33).
     done(만든 경로들, 실패 수)."""
     done = pyqtSignal(list, int)
     finished = pyqtSignal()
@@ -4181,7 +4181,7 @@ class BizcardFindDialog(QDialog):
 
     def add_photos(self, files, card=None, after=None):
         """인물 사진 넣기 — card 가 있으면 그 명함에(다른 명함으로 복사, §5.24.3 '다른 명함으로 복사', 261122-25), 없으면 지금 명함.
-        after(만든 경로들) = 끝난 뒤(명함에 사진·문서 추가의 '최근', 261207-32)."""
+        after(만든 경로들) = 끝난 뒤(주소록에 사진 추가의 '최근', 261207-32)."""
         target = card if card is not None else self._card
         pf = self._photo_front(target) if target else ""
         if not target or self.photo_busy or not pf:
@@ -4532,18 +4532,19 @@ class BizcardFindDialog(QDialog):
         self.add_flow = False
         QTimer.singleShot(0, self._pump_jobs)
 
-    # ── 본 화면 책갈피창·사진 목록에서 넘어온 파일(명함 SOT §5.33, D33·D37, 261205-12·261207-32) ──
+    # ── 본 화면 책갈피창·사진 목록에서 넘어온 파일(명함 SOT §5.33, D33·D37·D40, 261205-12·261207-32·261207-37) ──
     def cards_from_viewer(self, paths) -> bool:
         """'새 명함 추가' — 펼치기만(배경, 갈래 판정 없음) → 새 명함 추가 단계 창 1단계 목록에(§5.36)."""
         return self._viewer_flow(paths, False, tr("새 명함 추가"))
 
     def add_from_viewer(self, paths) -> bool:
-        """'명함에 사진·문서 추가' — 펼치기·갈래 판정(배경, 진행 창) → 확인 표 → 사람 하나에 인물 사진·문서 드라이브 링크."""
-        return self._viewer_flow(paths, True, tr("명함에 사진·문서 추가"))
+        """'주소록에 사진 추가' — 그림 파일만 펼쳐(배경) → 사람 하나에 인물 사진(D40 — 갈래 표·판정·문서 없음, 문서 내용이 든 그림도 사진)."""
+        return self._viewer_flow(paths, True, tr("주소록에 사진 추가"))
 
-    def _viewer_flow(self, paths, sort: bool, title: str) -> bool:
+    def _viewer_flow(self, paths, photos: bool, title: str) -> bool:
+        from viewer.bizcard import addfiles as AF
         from viewer.widgets.progress_dialog import ProgressDialog
-        from viewer.widgets.bizcard_add_dialog import AddSortWorker
+        from viewer.widgets.bizcard_add_dialog import ExpandWorker
         from viewer.workers import run_in_thread
         paths = [str(p) for p in paths or [] if p]
         if not paths or getattr(self, "add_busy", False):
@@ -4552,7 +4553,7 @@ class BizcardFindDialog(QDialog):
             return False
         self.add_busy = True
         self.add_flow = True                                # 확인 표·사람 고르기까지 — 그동안 온 일은 차례 줄(§5.27)
-        w = AddSortWorker(paths, sort=sort, any_ext=sort)
+        w = ExpandWorker(paths, AF.PHOTO_EXTS if photos else AF.EXTS)
         prog = ProgressDialog(tr("파일 살피는 중 %v / %m"), tr("멈춤"), 0, 0, self)
         prog.setWindowTitle(title)
         prog.setWindowModality(Qt.WindowModality.WindowModal)
@@ -4564,16 +4565,16 @@ class BizcardFindDialog(QDialog):
             prog.setMaximum(max(1, n))
             prog.setValue(i)
 
-        def _done(items, skipped, stopped):
+        def _done(files, skipped, stopped):
             self.add_busy = False
             prog.reset()
             prog.deleteLater()
             if stopped:
                 self._flow_end()
-            elif sort:
-                QTimer.singleShot(0, lambda: self._add_sorted(items, skipped))
+            elif photos:
+                QTimer.singleShot(0, lambda: self._photos_expanded(files, skipped))
             else:
-                QTimer.singleShot(0, lambda: self._cards_expanded([p for p, _k, _n in items], skipped))
+                QTimer.singleShot(0, lambda: self._cards_expanded(files, skipped))
         w.progress.connect(_prog)
         w.done.connect(_done)
         keep = getattr(self._mw, "_thread_keep", None)
@@ -4591,45 +4592,27 @@ class BizcardFindDialog(QDialog):
         finally:
             self._flow_end()
 
-    def _add_sorted(self, items, skipped=0) -> None:
+    def _photos_expanded(self, files, skipped=0) -> None:
         try:
-            self._add_sorted_run(items, skipped)
+            if not files:
+                QMessageBox.information(self, tr("주소록에 사진 추가"),
+                                        tr("넣을 사진이 없습니다 — 그림 파일만 받습니다(받지 않는 파일 {n}개).").format(n=skipped) if skipped
+                                        else tr("넣을 사진이 없습니다."))
+                return
+            self._add_as_photos(files)
         finally:
             self._flow_end()                                 # 흐름 끝 — 줄에 남은 일 차례로(§5.27)
 
-    def _add_sorted_run(self, items, skipped=0) -> None:
-        from viewer.bizcard import addfiles as AF
-        from viewer.widgets.bizcard_add_dialog import AddSortDialog
-        if not items:
-            QMessageBox.information(self, tr("명함에 사진·문서 추가"),
-                                    tr("넣을 파일이 없습니다(받지 않는 파일 {n}개).").format(n=skipped) if skipped
-                                    else tr("넣을 파일이 없습니다."))
-            return
-        dlg = AddSortDialog(self, items, skipped)
-        self.add_dlg = dlg                                   # 검사가 찾는다
-        if not run_modal(dlg):
-            return
-        got = dlg.items()
-        photos = [(p, n) for p, k, n in got if k == AF.PHOTO]
-        docs = [p for p, k, _n in got if k == AF.DOC]
-        self._add_as_photos(photos, docs)
-
-    def _add_as_photos(self, photos, docs) -> bool:
-        """사진·문서 — 사람을 한 번 골라(모든 명단·메모 찾기·정렬) 사진은 인물 사진(`ADD_CONFIRM_MIN` 장 이상이면 정말 묻기),
-        문서는 드라이브에 그대로 올려 링크를 웹 주소 칸에(D37). 하나라도 들어가면 그 사람을 '최근' 에(D27)."""
-        srcs = []
-        for p, n in photos:
-            if p.lower().endswith(".pdf"):
-                srcs.extend((p, i) for i in range(max(1, n)))
-            else:
-                srcs.append(p)
-        docs = list(docs or [])
-        if not srcs and not docs:
+    def _add_as_photos(self, photos) -> bool:
+        """사진(그림 파일) — 사람을 한 번 골라(모든 명단·메모 찾기·정렬) 인물 사진으로(`ADD_CONFIRM_MIN` 장 이상이면 정말 묻기).
+        들어가면 그 사람을 '최근' 에(D27). 문서 내용이 든 그림도 사진으로(D40)."""
+        srcs = [str(p) for p in photos or [] if p]
+        if not srcs:
             return False
         st = self._store()
         cands = [c for c in (st._row(r) for r in st.con.execute("SELECT * FROM cards")) if c]
-        note = tr("사진 {n}장 · 문서 {d}개를 넣습니다.").format(n=len(srcs), d=len(docs))
-        pick = _CardPickDialog(self, cands, tr("명함에 사진·문서 추가 — 넣을 사람"), note=note, store=st)
+        note = tr("사진 {n}장을 넣습니다.").format(n=len(srcs))
+        pick = _CardPickDialog(self, cands, tr("주소록에 사진 추가 — 넣을 사람"), note=note, store=st)
         self.pick_dlg = pick
         if not run_modal(pick) or pick.picked() is None:
             return False
@@ -4637,97 +4620,28 @@ class BizcardFindDialog(QDialog):
         if not card:
             return False
         name = card.get("name") or ""
-        if srcs and not self._photo_front(card):
-            QMessageBox.information(self, tr("명함에 사진·문서 추가"),
+        if not self._photo_front(card):
+            QMessageBox.information(self, tr("주소록에 사진 추가"),
                                     tr("'{name}' 에는 인물 사진 자리가 없어(명함 폴더가 정해지지 않음) 사진 {n}장은 넣지 않았습니다.").format(
                                         name=name, n=len(srcs)))
-            srcs = []
+            return False
         if len(srcs) >= ADD_CONFIRM_MIN and QMessageBox.question(
-                self, tr("명함에 사진·문서 추가"),
+                self, tr("주소록에 사진 추가"),
                 tr("'{name}' 에 사진 {n}장을 넣습니다 — 정말 이 사람으로 등록할까요?").format(name=name, n=len(srcs))) \
                 != QMessageBox.StandardButton.Yes:
-            srcs = []
+            return False
         cid = card["id"]
-        if srcs:
-            self.add_photos(srcs, card=card, after=lambda made, c=cid: made and self._recent_put(c))
-        if docs:
-            self.docs_to_drive(cid, docs)
-        return bool(srcs or docs)
+        self.add_photos(srcs, card=card, after=lambda made, c=cid: made and self._recent_put(c))
+        return True
 
     def _recent_put(self, card_id) -> None:
-        """'최근' 탭에(D27 — 명함에 사진·문서 추가로 넣은 사람도, 261207-32). 보이는 탭이 '최근' 이면 다시 채움."""
+        """'최근' 탭에(D27 — 주소록에 사진 추가로 넣은 사람도, 261207-32). 보이는 탭이 '최근' 이면 다시 채움."""
         try:
             P.recent_add(self._store(), card_id)
         except Exception:                                    # noqa: BLE001 — 기록 실패는 넘어감(넣은 것은 그대로)
             return
         if self._fav_gid() == RECENT:
             self._fav_fill()
-
-    DOC_WHY = {
-        "drive": tr_noop("드라이브 권한이 없어 문서 {n}개를 넣지 못했습니다 — 명함 환경설정 '구글 주소록' 에서 드라이브를 켜고 [구글 계정 연결] 을 다시 누르세요."),
-        "perm": tr_noop("드라이브 권한이 없어 문서 {n}개를 넣지 못했습니다 — 명함 환경설정 '구글 주소록' 에서 드라이브를 켜고 [구글 계정 연결] 을 다시 누르세요."),
-        "drive_off": tr_noop("구글 콘솔에서 Google Drive API 가 켜져 있지 않아 문서 {n}개를 넣지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 다시 하세요."),
-        "net": tr_noop("구글에 연결하지 못해 문서 {n}개를 넣지 못했습니다 — 인터넷 연결을 확인하세요."),
-    }
-
-    def docs_to_drive(self, card_id, docs) -> bool:
-        """문서 → 드라이브(원본 그대로, '링크가 있는 누구나 보기') → 그 명단 웹 주소 칸 끝에(D37, 261207-32).
-        구글 연결·드라이브 권한이 없으면 알리고 넣지 않는다. 올리기는 배경 `DocUploadWorker`."""
-        from viewer.bizcard import gsync_auth as A
-        from viewer.widgets.bizcard_add_dialog import DocUploadWorker
-        from viewer.workers import run_in_thread
-        docs = [str(d) for d in docs or [] if d and os.path.isfile(str(d))]
-        if not docs:
-            return False
-        st = self._store()
-        cid_sec = A.client(st) if A.connected() and A.granted_drive() else ("", "")
-        if not cid_sec[0]:
-            QMessageBox.information(self, tr("명함에 사진·문서 추가"),
-                                    tr("문서 {n}개는 넣지 않았습니다 — 구글 드라이브 연결이 필요합니다(명함 환경설정 '구글 주소록' 에서 "
-                                       "드라이브를 켜고 [구글 계정 연결]).").format(n=len(docs)))
-            return False
-        w = DocUploadWorker(cid_sec[0], cid_sec[1], docs)
-        self.doc_busy = True
-        self._flash(tr("문서 {n}개를 구글 드라이브에 올리는 중…").format(n=len(docs)))
-
-        def _done(res):
-            self.doc_busy = False
-            self.doc_result = res                            # 검사가 본다
-            if res.get("error"):
-                why = res["error"]
-                t = self.DOC_WHY.get(why)
-                QMessageBox.warning(self, tr("명함에 사진·문서 추가"),
-                                    tr(t).format(n=len(docs)) if t else
-                                    tr("문서 {n}개를 넣지 못했습니다({detail}).").format(n=len(docs), detail=res.get("detail") or why))
-                return
-            if self.store_doc_links(card_id, res.get("links") or []):
-                self._recent_put(card_id)
-                self._flash(tr("문서 {n}개를 드라이브에 올려 웹 주소 칸에 넣었습니다").format(n=len(docs)))
-        w.done.connect(_done)
-        keep = getattr(self._mw, "_thread_keep", None)
-        run_in_thread(w, keep if isinstance(keep, list) else _KEEP)
-        return True
-
-    def store_doc_links(self, card_id, links) -> bool:
-        """링크를 웹 주소 칸 끝에(같은 파일 id 는 한 번) — 수정일·메모 기록은 세부 칸 [저장]과 같은 규칙(`store_card_edit`)."""
-        from viewer.bizcard import docdrive as DD
-        st = self._store()
-        c = P.card_by_id(st, card_id)
-        if not c or not links:
-            return False
-        old = list(c.get("urls") or [])
-        new = DD.merge_urls(old, links)
-        if new != old:
-            fields = {"urls": new}
-            P.edited_init(st)
-            fields["edited"] = _today()
-            if P.memo_opt(st, P.MEMO_LOG_KEY):
-                labels = dict(FIELDS)
-                fields["memo"] = P.memo_with_log(c.get("memo") or "", _today(), [tr(labels.get("url", "url"))], tr("수정"))
-            P.update_card(st, card_id, fields)
-            if self._card and self._card.get("id") == card_id and not self._dirty:
-                self.refresh()
-        return True
 
     def _add_as_cards(self, cards) -> bool:
         """'새 명함 추가' — 새 명함 추가 단계 창 1단계 목록에 넣어 연다(명함 SOT §5.33·§5.36, 261207-30·-32 — 복사·지문은 그 창이)."""

@@ -16,7 +16,7 @@ from viewer.i18n import tr
 
 SERVER_SUFFIX = "-bizcard"            # 단일 실행 통로 이름 = <앱 이름> + 이것
 ARG = "--bizcard"
-ADD_ARG = "--add"                     # 명함에 사진·문서 추가(§5.33) — 뒤에 목록 파일(JSON 경로 목록)
+ADD_ARG = "--add"                     # 주소록에 사진 추가(§5.33, 261207-37) — 뒤에 목록 파일(JSON 경로 목록)
 CARD_ARG = "--card"                   # 새 명함 추가(§5.33, 261207-32) — 같은 꼴 목록 파일 → 새 명함 추가 단계 창
 ADD_PREFIX = "polycardex-add-"        # 목록 파일 이름 머리(임시 폴더)
 MAIL_ARG = "--mail"                   # 이메일 보내기(§5.34) — 뒤에 같은 꼴 목록 파일
@@ -48,7 +48,7 @@ def launch(popen=subprocess.Popen):
         return None
 
 
-# ── 새 명함 추가·명함에 사진·문서 추가(명함 SOT §5.33, 261205-12·261207-32) — 본 화면은 경로 목록만 넘긴다 ──
+# ── 새 명함 추가·주소록에 사진 추가(명함 SOT §5.33, 261205-12·261207-32·261207-37) — 본 화면은 경로 목록만 넘긴다 ──
 def write_add(paths) -> str:
     """경로 목록 → 임시 폴더의 목록 파일(JSON). 반환 = 그 파일 경로."""
     import json
@@ -126,7 +126,7 @@ def _send_job(paths, arg, popen=None):
 
 
 def send_add(paths, popen=None):
-    """본 화면 '명함에 사진·문서 추가' — 목록 파일을 쓰고 `--bizcard --add <파일>` 로 띄운다(이미 떠 있으면 새 실행이 첫째에게 넘기고 끝남).
+    """본 화면 '주소록에 사진 추가' — 목록 파일을 쓰고 `--bizcard --add <파일>` 로 띄운다(이미 떠 있으면 새 실행이 첫째에게 넘기고 끝남).
     반환 = Popen 또는 None."""
     return _send_job(paths, ADD_ARG, popen)
 
@@ -301,7 +301,7 @@ def job_handler(get_dlg, show_front=lambda: None):
 
 
 def run(app, server_name: str, add_file: str = "", kind: str = "add") -> int:
-    """`main.py --bizcard [--add|--mail <목록 파일>]` — 명함찾기 창 하나. kind = add(명함에 사진·문서 추가)·card(새 명함 추가)·mail(이메일 보내기). 반환 = 끝 코드."""
+    """`main.py --bizcard [--add|--mail <목록 파일>]` — 명함찾기 창 하나. kind = add(주소록에 사진 추가)·card(새 명함 추가)·mail(이메일 보내기). 반환 = 끝 코드."""
     from PyQt6.QtCore import Qt, QTimer
     from viewer.widgets.bizcard_find_dialog import BizcardFindDialog
     host = Host()
@@ -316,7 +316,7 @@ def run(app, server_name: str, add_file: str = "", kind: str = "add") -> int:
             d.raise_()
             d.activateWindow()
 
-    on_msg = job_handler(lambda: box.get("dlg"), show_front)   # 새 명함 추가·명함에 사진·문서 추가(§5.33)·이메일 보내기(§5.34) — 차례 줄로(§5.27)
+    on_msg = job_handler(lambda: box.get("dlg"), show_front)   # 새 명함 추가·주소록에 사진 추가(§5.33)·이메일 보내기(§5.34) — 차례 줄로(§5.27)
     srv = _single_instance(server_name, show_front, msg=add_msg(add_file, kind or "add") if add_file else b"show", on_msg=on_msg)
     if srv is None:
         return 0                                       # 이미 떠 있음 — 그 창을 앞으로(목록이 있으면 첫째가 받음)

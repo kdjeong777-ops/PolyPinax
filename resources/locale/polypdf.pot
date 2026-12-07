@@ -803,8 +803,8 @@ msgid "사진 붙여넣기"
 msgstr ""
 
 #: viewer/app.py viewer/doc_info.py viewer/photo_controller.py
-#: viewer/widgets/bizcard_add_dialog.py viewer/widgets/bookmark_tree.py
-#: viewer/widgets/favorites_dialog.py viewer/widgets/settings_dialog.py
+#: viewer/widgets/bookmark_tree.py viewer/widgets/favorites_dialog.py
+#: viewer/widgets/settings_dialog.py
 msgid "파일"
 msgstr ""
 
@@ -5301,8 +5301,7 @@ msgstr ""
 msgid "사진 {n}장의 위치를 지도에 표시합니다."
 msgstr ""
 
-#: viewer/photo_controller.py viewer/widgets/bizcard_add_dialog.py
-#: viewer/widgets/settings_dialog.py
+#: viewer/photo_controller.py viewer/widgets/settings_dialog.py
 msgid "사진"
 msgstr ""
 
@@ -5686,13 +5685,13 @@ msgstr ""
 msgid "고른 파일·폴더를 명함 프로그램의 새 명함 추가 창으로 — 명함을 새로 읽어 넣습니다."
 msgstr ""
 
-#: viewer/photo_controller.py viewer/widgets/bizcard_add_dialog.py
-#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bookmark_tree.py
-msgid "명함에 사진·문서 추가"
+#: viewer/photo_controller.py viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/bookmark_tree.py
+msgid "주소록에 사진 추가"
 msgstr ""
 
 #: viewer/photo_controller.py viewer/widgets/bookmark_tree.py
-msgid "고른 파일·폴더를 기존 사람에게 — 사진은 인물 사진으로, 문서는 구글 드라이브에 올려 링크를 웹 주소 칸에 넣습니다."
+msgid "고른 그림 파일(폴더는 안의 그림)을 기존 사람의 인물 사진으로 넣습니다 — 문서 내용이 든 그림도 사진으로, PDF·문서 파일은 받지 않습니다."
 msgstr ""
 
 #: viewer/photo_controller.py
@@ -8571,42 +8570,6 @@ msgstr ""
 msgid "현재 파일: {name}"
 msgstr ""
 
-#: viewer/widgets/bizcard_add_dialog.py
-msgid "문서 → 드라이브"
-msgstr ""
-
-#: viewer/widgets/bizcard_add_dialog.py viewer/widgets/bizcard_add_wizard.py
-#: viewer/widgets/bizcard_new_dialog.py viewer/widgets/sign_dialogs.py
-#: viewer/widgets/transfer_buttons.py
-msgid "빼기"
-msgstr ""
-
-#: viewer/widgets/bizcard_add_dialog.py viewer/widgets/bizcard_find_dialog.py
-msgid "진행"
-msgstr ""
-
-#: viewer/widgets/bizcard_add_dialog.py viewer/widgets/sign_dialogs.py
-msgid "쪽"
-msgstr ""
-
-#: viewer/widgets/bizcard_add_dialog.py
-msgid "갈래"
-msgstr ""
-
-#: viewer/widgets/bizcard_add_dialog.py
-#, python-brace-format
-msgid "사진 {p} · 문서 {d}"
-msgstr ""
-
-#: viewer/widgets/bizcard_add_dialog.py
-msgid "갈래가 틀리면 바꾼 뒤 [진행] — 넣을 사람을 고릅니다. 사진은 인물 사진으로, 문서는 구글 드라이브에 그대로 올려 링크를 그 사람의 웹 주소 칸에 넣습니다."
-msgstr ""
-
-#: viewer/widgets/bizcard_add_dialog.py
-#, python-brace-format
-msgid "받지 않는 파일 {n}개"
-msgstr ""
-
 #: viewer/widgets/bizcard_add_wizard.py
 msgid "입력"
 msgstr ""
@@ -8689,6 +8652,11 @@ msgstr ""
 
 #: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_new_dialog.py
 msgid "폴더째 입력"
+msgstr ""
+
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_new_dialog.py
+#: viewer/widgets/sign_dialogs.py viewer/widgets/transfer_buttons.py
+msgid "빼기"
 msgstr ""
 
 #: viewer/widgets/bizcard_add_wizard.py
@@ -9298,21 +9266,6 @@ msgid "네이버 메일 보내기"
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
-#, python-brace-format
-msgid "드라이브 권한이 없어 문서 {n}개를 넣지 못했습니다 — 명함 환경설정 '구글 주소록' 에서 드라이브를 켜고 [구글 계정 연결] 을 다시 누르세요."
-msgstr ""
-
-#: viewer/widgets/bizcard_find_dialog.py
-#, python-brace-format
-msgid "구글 콘솔에서 Google Drive API 가 켜져 있지 않아 문서 {n}개를 넣지 못했습니다 — 구글 클라우드 콘솔(console.cloud.google.com/apis/library/drive.googleapis.com)에서 'Google Drive API' 를 [사용] 한 뒤 다시 하세요."
-msgstr ""
-
-#: viewer/widgets/bizcard_find_dialog.py
-#, python-brace-format
-msgid "구글에 연결하지 못해 문서 {n}개를 넣지 못했습니다 — 인터넷 연결을 확인하세요."
-msgstr ""
-
-#: viewer/widgets/bizcard_find_dialog.py
 msgid "이름·회사·전화·메모로 찾기"
 msgstr ""
 
@@ -9653,7 +9606,7 @@ msgid "파일 살피는 중 %v / %m"
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
-msgid "명함에 사진·문서 추가 — 넣을 사람"
+msgid "주소록에 사진 추가 — 넣을 사람"
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
@@ -9882,7 +9835,7 @@ msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
-msgid "사진 {n}장 · 문서 {d}개를 넣습니다."
+msgid "사진 {n}장을 넣습니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
@@ -10045,19 +9998,6 @@ msgid "할 일 고치기"
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
-msgid "넣을 파일이 없습니다."
-msgstr ""
-
-#: viewer/widgets/bizcard_find_dialog.py
-#, python-brace-format
-msgid "문서 {n}개를 구글 드라이브에 올리는 중…"
-msgstr ""
-
-#: viewer/widgets/bizcard_find_dialog.py
-msgid "수정"
-msgstr ""
-
-#: viewer/widgets/bizcard_find_dialog.py
 msgid "그림 없는 주소록 명함 — 명함 DB 태그 칸에만"
 msgstr ""
 
@@ -10100,12 +10040,20 @@ msgid "'{tab}' {n}명"
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
+msgid "수정"
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py
 msgid "파일 이름을 바꾸지 못했습니다 — 다른 프로그램이 열고 있는지 확인하세요."
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
 msgid "메일 없는 {n}명은 뺐습니다."
+msgstr ""
+
+#: viewer/widgets/bizcard_find_dialog.py
+msgid "진행"
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
@@ -10130,13 +10078,12 @@ msgid "명함으로 읽을 그림·PDF 가 없습니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
-#, python-brace-format
-msgid "'{name}' 에는 인물 사진 자리가 없어(명함 폴더가 정해지지 않음) 사진 {n}장은 넣지 않았습니다."
+msgid "넣을 사진이 없습니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
-msgid "문서 {n}개는 넣지 않았습니다 — 구글 드라이브 연결이 필요합니다(명함 환경설정 '구글 주소록' 에서 드라이브를 켜고 [구글 계정 연결])."
+msgid "'{name}' 에는 인물 사진 자리가 없어(명함 폴더가 정해지지 않음) 사진 {n}장은 넣지 않았습니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
@@ -10239,17 +10186,7 @@ msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
-msgid "넣을 파일이 없습니다(받지 않는 파일 {n}개)."
-msgstr ""
-
-#: viewer/widgets/bizcard_find_dialog.py
-#, python-brace-format
 msgid "'{name}' 에 사진 {n}장을 넣습니다 — 정말 이 사람으로 등록할까요?"
-msgstr ""
-
-#: viewer/widgets/bizcard_find_dialog.py
-#, python-brace-format
-msgid "문서 {n}개를 드라이브에 올려 웹 주소 칸에 넣었습니다"
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
@@ -10292,7 +10229,7 @@ msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
-msgid "문서 {n}개를 넣지 못했습니다({detail})."
+msgid "넣을 사진이 없습니다 — 그림 파일만 받습니다(받지 않는 파일 {n}개)."
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
@@ -17591,6 +17528,10 @@ msgstr ""
 
 #: viewer/widgets/sign_dialogs.py
 msgid "빈 서명 칸 하나에 서명합니다."
+msgstr ""
+
+#: viewer/widgets/sign_dialogs.py
+msgid "쪽"
 msgstr ""
 
 #: viewer/widgets/sign_dialogs.py

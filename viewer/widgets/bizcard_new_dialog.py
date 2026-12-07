@@ -152,7 +152,7 @@ def known_sigs(folder, extra=()) -> set:
 
 
 def read_sigs(db) -> list:
-    """meta `photo_in_sigs` — 앞서 들인 사진·PDF 의 지문([명함 사진으로 입력]·새 명함 추가·명함에 사진·문서 추가 함께, 명함 SOT §5.33)."""
+    """meta `photo_in_sigs` — 앞서 들인 사진·PDF 의 지문([명함 사진으로 입력]·새 명함 추가 함께, 명함 SOT §5.33·§5.36)."""
     if not db:
         return []
     from viewer.bizcard.store import BizcardStore

@@ -1,33 +1,29 @@
 # -*- coding: utf-8 -*-
-"""새 명함 추가·명함에 사진·문서 추가 — 본 화면 우클릭 한 줄을 둘로 (명함 SOT §5.33, D37, 261207-32).
-가짜 구글 서버(이 PC 안 http)·가짜 그림·가짜 문서·임시 명함 폴더·임시 명함 DB 만(명함 SOT §2.1 — 실제 명함 값·실제 구글 없음).
+"""새 명함 추가·주소록에 사진 추가 — 본 화면 우클릭 한 줄을 둘로 (명함 SOT §5.33, D37·D40, 261207-32·261207-37).
+가짜 그림·가짜 문서·임시 명함 폴더·임시 명함 DB 만(명함 SOT §2.1 — 실제 명함 값 없음).
 
 사용자 원문(종전 이름을 바꿈): "책갈피 창 등의 옵션에 '명함에 추가' -> '새 명함 추가'로 … 명함의 '새 명함 추가' 창에 파일을 띄움" ·
-"'명함에 사진·문서 추가' 항목을 추가하여 사진을 기존 명함의 사진으로 추가함. 추가한 사진의 명단은 '최근' 항목에 넣음(… 문서일 경우
-그 문서를 그대로 구글 드라이브로 저장하고, 주소를 해당 명단에 저장)" · "메모의 내용도 검색되도록 … 모든 리스트(명함이 없는 사람도 포함)" ·
-"리스트의 정렬을 이름, 회사, 등록일 등으로 선택". 결정(D37): 링크가 있는 누구나 · 웹 주소(URL) 칸 · 연결 없으면 알리고 문서는 넣지 않음 · 명함찾기 '최근' 탭.
+"메모의 내용도 검색되도록 … 모든 리스트(명함이 없는 사람도 포함)" · "리스트의 정렬을 이름, 회사, 등록일 등으로 선택".
+(261207-37) "옵션에 '명함에 사진.문서 추가' -> '주소록에 사진 추가'로 수정. 문서는 추가하지 않으며, 사진파일인데, 문서 내용이 포함된 것은 추가할 수 있음"
+결정(D37 → D40): 문서 드라이브 올리기·갈래 확인 표 없앰 · PDF 받지 않음 · 명함찾기 '최근' 탭.
 
-A 메뉴 — 명함 모드면 PDF 책갈피창 파일 줄(실제 우클릭)·사진 메뉴 tree·strip 에 '새 명함 추가'·'명함에 사진·문서 추가' 두 줄(이 차례),
-  '새 명함 추가' 는 `--card`, '명함에 사진·문서 추가' 는 `--add` 로 넘김
+A 메뉴 — 명함 모드면 PDF 책갈피창 PDF 파일 줄엔 '새 명함 추가' 만(그림·폴더 줄에만 '주소록에 사진 추가'), 사진 메뉴 tree·strip 엔 두 줄(이 차례),
+  '새 명함 추가' 는 `--card`, '주소록에 사진 추가' 는 `--add` 로 넘김
 B 넘기기 — `send_card` 의 `--card <목록 파일>`·`job_of` = card·단일 실행 말 `card <목록 파일>`·차례 줄의 card 일이 `cards_from_viewer` 로
-C 펼치기 — any_ext 면 그림·PDF 밖 파일도(숨은 파일 빼고), 아니면 받지 않는 파일
+C 펼치기 — 그림·PDF 만(docx 는 받지 않는 파일, 숨은 파일은 세지 않음) · 옛 문서 드라이브 모듈은 없음
 D 새 명함 추가 — 갈래 판정 없이(OCR 안 부름) 새 명함 추가 단계 창 1단계 목록에 들어감
-E 문서 → 드라이브 — 가짜 서버에 'PolyCardex 명함 문서' 폴더·올리기·'누구나 보기'·`?s=doc` 링크가 그 명단 웹 주소 칸 끝·수정일 오늘·'최근' 탭·
-  사진은 인물 사진·명함 그림 없는 명단도 고를 수 있음·같은 링크 두 번 안 넣음
-F 넣지 않는 때 — 연결 없음/드라이브 권한 없음 = 요청 없이 알림(사진은 넣음) · Drive API 꺼짐(403) = 갈래 글·웹 주소 그대로 ·
-  공유 실패 = 올린 파일 지움 · 사진 자리 없는 명단이면 사진은 알리고 안 넣음
+E 주소록에 사진 추가 — docx 는 받지 않고 사진만 · 명함 그림 없는 명단에도 인물 사진 · '최근' 탭 · 웹 주소 칸 그대로
+F 사진 자리 없는 명단(명함 폴더 없음)이면 사진은 알리고 안 넣음
 G 사람 고르기 — 모든 명단·메모로 찾기·정렬(이름·회사·등록일·수정일)·고른 정렬 기억
-수정 전 코드: `send_card`·`cards_from_viewer`·`docdrive`·메뉴 두 줄·정렬 풀다운이 없어 실패.
+수정 전 코드(261207-37): 메뉴 이름이 종전 이름이고 docx 를 문서로 받아 확인 표가 떠 실패.
 """
-import os, sys, tempfile, time, json, subprocess, faulthandler, threading
+import os, sys, tempfile, time, subprocess, faulthandler
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 sys.stdout.reconfigure(encoding="utf-8")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 faulthandler.dump_traceback_later(300, exit=True)
 from pathlib import Path
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote
 
 from PyQt6.QtCore import QStandardPaths, QCoreApplication
 QStandardPaths.setTestModeEnabled(True)             # 검사 작성 SOT §14.7.2
@@ -41,8 +37,8 @@ from viewer import settings_store
 settings_store._LOCAL_DIR_OVERRIDE = str(TMP / "local")      # 명함 DB — 설정 파일은 시험 모드 폴더(qttest)
 (TMP / "local").mkdir()
 import modal_guard
-modal_guard.install(label=lambda: "명함에 사진·문서 추가", echo=False)
-CARD, ADD = "새 명함 추가", "명함에 사진·문서 추가"
+modal_guard.install(label=lambda: "주소록에 사진 추가", echo=False)
+CARD, ADD = "새 명함 추가", "주소록에 사진 추가"
 ASKED, INFO = [], []
 
 
@@ -84,66 +80,6 @@ def finish():
     os._exit(1 if fails else 0)
 
 
-# ── 가짜 구글 서버 ──
-REQ = []
-MODE = {"drive": "", "share": ""}                      # drive = 403cfg(Drive API 꺼짐) · share = 403(공유 실패)
-
-
-class H(BaseHTTPRequestHandler):
-    def _send(self, obj, code=200, headers=None):
-        b = json.dumps(obj).encode("utf-8")
-        self.send_response(code)
-        for k, v in (headers or {}).items():
-            self.send_header(k, v)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(b)))
-        self.end_headers()
-        self.wfile.write(b)
-
-    def _body(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        return self.rfile.read(n) if n else b""
-
-    def do_GET(self):
-        REQ.append(("GET", unquote(self.path.replace("+", " ")), b""))
-        self._send({"files": []})
-
-    def do_POST(self):
-        b = self._body()
-        REQ.append(("POST", self.path, b))
-        if self.path.startswith("/upload/drive/v3/files") and MODE["drive"] == "403cfg":
-            self._send({"error": {"code": 403, "errors": [{"reason": "accessNotConfigured"}]}}, 403)
-        elif self.path.startswith("/upload/drive/v3/files"):
-            self._send({}, headers={"Location": "http://127.0.0.1:%d/upload/session/%d" % (PORT, len(REQ))})
-        elif "/permissions" in self.path and MODE["share"] == "403":
-            self._send({"error": {"code": 403, "errors": [{"reason": "insufficientPermissions"}]}}, 403)
-        elif "/permissions" in self.path:
-            self._send({"id": "perm1"})
-        elif self.path.startswith("/drive/v3/files"):
-            self._send({"id": "FOLDER1"})
-        else:
-            self._send({}, 404)
-
-    def do_PUT(self):
-        b = self._body()
-        REQ.append(("PUT", self.path, b))
-        self._send({"id": "FILE%d" % len(REQ)})
-
-    def do_DELETE(self):
-        REQ.append(("DELETE", self.path, b""))
-        self.send_response(204)
-        self.send_header("Content-Length", "0")
-        self.end_headers()
-
-    def log_message(self, *a):
-        pass
-
-
-SRV = ThreadingHTTPServer(("127.0.0.1", 0), H)
-PORT = SRV.server_address[1]
-threading.Thread(target=SRV.serve_forever, daemon=True).start()
-BASE = "http://127.0.0.1:%d" % PORT
-
 # ── 가짜 자료 ──
 SRC = TMP / "자료"
 (SRC / "하위").mkdir(parents=True)
@@ -164,16 +100,8 @@ for sub in ("정리", "다중 원본", "pdf"):
     (FOLD / sub).mkdir(parents=True)
 photo_jpg(FOLD / "정리" / "가짜_가짜사.jpg")
 
-try:
-    from viewer.bizcard import standalone as SA
-    from viewer.bizcard import addfiles as AF
-    from viewer.bizcard import gsync_auth as A
-    from viewer.bizcard import gsync_api as GA
-    import viewer.bizcard.docdrive as DD                  # 수정 전 코드: 없는 모듈
-except Exception as e:
-    chk(False, "준비 — viewer.bizcard.docdrive 가져오기", repr(e))
-    finish()
-GA.DRIVE_BASE = BASE
+from viewer.bizcard import standalone as SA
+from viewer.bizcard import addfiles as AF
 
 # ════════ B 넘기기 ════════
 print("=== B 넘기기 ===")
@@ -199,18 +127,10 @@ chk(SA.parse_msg(SA.add_msg("x.json", "add")) == ("add", "x.json"), "B add 말�
 # ════════ C 펼치기 ════════
 print("=== C 펼치기 ===")
 f1, s1 = AF.expand([str(SRC)])
-f2, s2 = AF.expand([str(SRC)], any_ext=True)
-chk(sorted(os.path.basename(x) for x in f1) == ["명함사진.jpg", "얼굴.jpg"] and s1 == 1, "C 보통은 그림·PDF 만(docx 는 받지 않는 파일, 숨은 파일은 세지 않음)",
-    str((f1, s1)))
-chk(sorted(os.path.basename(x) for x in f2) == ["명함사진.jpg", "얼굴.jpg", "회의 자료.docx"] and s2 == 0, "C any_ext 면 docx 도(숨은 파일 빼고)",
-    str((f2, s2)))
-chk(AF.is_other(str(DOCX)) and not AF.is_other(str(P_JPG)), "C is_other")
-u = DD.doc_link("F1")
-chk(u.endswith("/file/d/F1/view?s=doc"), "C 문서 링크 ?s=doc", u)
-from viewer.bizcard import gsync as G
-chk(G.url_label(u) == "" and not G.photo_links([u]), "C 문서 링크는 구글 싱크 면 이름표·인물 사진 링크가 아님")
-chk(DD.merge_urls(["https://www.example.com", u], [DD.doc_link("F1"), DD.doc_link("F2")]) ==
-    ["https://www.example.com", u, DD.doc_link("F2")], "C 같은 파일 id 는 한 번")
+import importlib.util
+chk(importlib.util.find_spec("viewer.bizcard.docdrive") is None, "C 옛 문서 드라이브 모듈(docdrive)은 없음(D40)")
+f2, s2 = AF.expand([str(SRC)], exts=AF.PHOTO_EXTS)
+chk(sorted(os.path.basename(x) for x in f2) == ["명함사진.jpg", "얼굴.jpg"] and s2 == 1, "C 사진만 펼치기(docx 는 받지 않는 파일)", str((f2, s2)))
 
 # ════════ A 메뉴 ════════
 print("=== A 메뉴 ===")
@@ -262,19 +182,20 @@ if it is not None:
     bt.tree.scrollToItem(it); app.processEvents()
 m = tree_menu(it) if it is not None else None
 tx = texts(m)
-chk(CARD in tx and ADD in tx and tx.index(ADD) == tx.index(CARD) + 1, "A 책갈피창 파일 줄 — '새 명함 추가' 바로 아래 '명함에 사진·문서 추가'", str(tx))
+chk(CARD in tx and ADD not in tx, "A 책갈피창 PDF 파일 줄 — '새 명함 추가' 만('주소록에 사진 추가' 는 그림·폴더 줄만, D40)", str(tx))
 chk("명함에 추가" not in tx, "A 옛 한 줄은 없음", str(tx))
 if find(m, CARD) is not None:
     find(m, CARD).trigger(); pump(timeout=0.3)
 chk(SENT and SENT[-1][0] == "card", "A '새 명함 추가' = send_card", str(SENT))
-if find(m, ADD) is not None:
-    find(m, ADD).trigger(); pump(timeout=0.3)
-chk(SENT and SENT[-1][0] == "add", "A '명함에 사진·문서 추가' = send_add", str(SENT))
 for where, want in (("strip", True), ("tree", True), ("body", False)):
     mm = CtxMenu(mw)
     mw._photo_menu_fill(mm, [str(P_JPG)], where)
     t2 = texts(mm)
     chk((CARD in t2 and ADD in t2) == want, "A 사진 메뉴 %s — 두 줄 %s" % (where, "있음" if want else "없음"), str(t2))
+    if want:
+        chk(t2.index(ADD) == t2.index(CARD) + 1, "A 사진 메뉴 %s — '새 명함 추가' 바로 아래 '주소록에 사진 추가'" % where, str(t2))
+        find(mm, ADD).trigger(); pump(timeout=0.3)
+        chk(SENT and SENT[-1] == ("add", [str(P_JPG)]), "A 사진 메뉴 %s — '주소록에 사진 추가' = send_add" % where, str(SENT[-1:]))
     if want and find(mm, CARD) is not None:
         find(mm, CARD).trigger(); pump(timeout=0.3)
         chk(SENT[-1] == ("card", [str(P_JPG)]), "A 사진 메뉴 %s — 새 명함 추가로 그 사진" % where, str(SENT[-1:]))
@@ -292,10 +213,8 @@ c2 = st.upsert({"front": V.CONTACT_PREFIX + "fake1", "name": "나다", "company"
                 "memo": "골프 모임에서 만남"})
 c3 = st.upsert({"front": V.CONTACT_PREFIX + "fake2", "name": "라마", "company": "", "scanned": "2025-12-01"})
 st.con.commit()
-A.set_client(st, "cid.apps.example.com", "")
 st.close()
 from viewer.widgets import bizcard_find_dialog as FD
-from viewer.widgets import bizcard_add_dialog as BA
 
 
 class Host:
@@ -318,7 +237,7 @@ chk(pump(lambda: getattr(fd, "add_wizard", None) is not None, 20), "D card 일 �
 wz = getattr(fd, "add_wizard", None)
 chk(wz is not None and pump(lambda: not wz.busy and len(wz.files) == 2, 20), "D 1단계 목록에 두 장(폴더 펼침)", str(getattr(wz, "files", None)))
 chk(not CLS, "D 갈래 판정(OCR)은 부르지 않음", str(len(CLS)))
-chk(getattr(fd, "add_dlg", None) is None, "D 사진·문서 확인 표는 뜨지 않음")
+chk(getattr(fd, "add_dlg", None) is None, "D 갈래 확인 표는 뜨지 않음")
 AF.classify = _cls
 if wz is not None:
     for x in list(wz.files):
@@ -354,18 +273,9 @@ pick2 = FD._CardPickDialog(fd, [], "t", store=fd._store())
 chk(pick2.cb_sort.currentData() == "scanned", "G 다음 창도 그 정렬")
 pick.close(); pick2.close()
 
-print("=== E 문서 → 드라이브 ===")
-TOKEN = json.dumps({"refresh": "dpapi:FAKE", "email": "me@example.com", "scopes": [A.SCOPE_CONTACTS, A.SCOPE_DRIVE]})
-A.token_path().parent.mkdir(parents=True, exist_ok=True)
-A.token_path().write_text(TOKEN, encoding="utf-8")
-A._MEM["access"] = ("ACCESS-FAKE", time.time() + 3600)
+print("=== E 주소록에 사진 추가 ===")
 WHO = {"id": c2}
 SEEN = {}
-
-
-def sort_exec(self):
-    SEEN["kinds"] = {os.path.basename(p): k for p, k, _n in self.items()}
-    return 1
 
 
 def pick_exec(self):
@@ -374,70 +284,27 @@ def pick_exec(self):
         if self.lst.item(r).data(FD.ROLE) == WHO["id"]:
             self.lst.setCurrentRow(r)
     return 1
-BA.AddSortDialog.exec = sort_exec
 FD._CardPickDialog.exec = pick_exec
-AF.classify = lambda path, ocr=None: (AF.PHOTO, 1)
 fd.last_photos = []
-REQ.clear()
+INFO.clear()
 fd.take_job("add", [str(P_JPG), str(DOCX)])
-chk(pump(lambda: "kinds" in SEEN, 20), "E 확인 표")
-chk(SEEN.get("kinds") == {"얼굴.jpg": AF.PHOTO, "회의 자료.docx": AF.DOC}, "E 갈래 — 사진·문서(docx)", str(SEEN.get("kinds")))
+chk(pump(lambda: bool(SEEN.get("pick")), 20), "E 확인 표 없이 사람 고르기")
+chk(getattr(fd, "add_dlg", None) is None, "E 갈래 확인 표 없음")
 chk(SEEN.get("pick") and {c1, c2, c3} <= set(SEEN["pick"][0][1]), "E 사람 고르기 후보 = 모든 명단", str(SEEN.get("pick")))
-chk(pump(lambda: getattr(fd, "doc_result", None) is not None and bool(fd.last_photos), 30), "E 올리기·사진 끝")
-res = getattr(fd, "doc_result", {}) or {}
-chk(not res.get("error") and len(res.get("links") or []) == 1, "E 올리기 성공", str(res))
-gets = [p for m_, p, _b in REQ if m_ == "GET"]
-chk(any(DD.DRIVE_FOLDER in p for p in gets), "E 폴더 'PolyCardex 명함 문서'", str(gets[:2]))
-perms = [b for m_, p, b in REQ if m_ == "POST" and "/permissions" in p]
-chk(perms and json.loads(perms[0]) == {"role": "reader", "type": "anyone"}, "E 공유 = 링크가 있는 누구나 보기", str(perms))
-ups = [b for m_, p, b in REQ if m_ == "POST" and "uploadType=resumable" in p]
-chk(ups and json.loads(ups[0]).get("name") == "회의 자료.docx", "E 파일 이름 그대로", str(ups[:1]))
+chk(SEEN.get("pick") and "1" in SEEN["pick"][0][0] and "문서" not in SEEN["pick"][0][0], "E 사진 1장(docx 는 받지 않음)", str(SEEN.get("pick")))
+chk(pump(lambda: bool(fd.last_photos), 30), "E 사진 들어감")
 pump(timeout=0.3)
 card = P.card_by_id(fd._store(), c2)
-urls = list(card.get("urls") or [])
-chk(len(urls) == 1 and urls[0].endswith("?s=doc") and "/file/d/FILE" in urls[0], "E 그 명단 웹 주소 칸에 ?s=doc 링크", str(urls))
-chk(card.get("edited") == FD._today(), "E 수정일 오늘", str(card.get("edited")))
+chk(not (card.get("urls") or []), "E 웹 주소 칸 그대로(문서 링크 없음)", str(card.get("urls")))
 chk(c2 in [c["id"] for c in P.recent_list(fd._store())], "E '최근' 탭에 들어감")
 pf = fd._photo_front(card)
 chk(pf and len(P.person_photos(pf)) == 1, "E 그림 없는 명단에도 인물 사진(명함 폴더 자리)", str(pf))
-n_before = len(urls)
-fd.store_doc_links(c2, [urls[0]])
-chk(len(P.card_by_id(fd._store(), c2).get("urls") or []) == n_before, "E 같은 링크는 두 번 안 넣음")
+chk(not any("드라이브" in x for x in INFO), "E 드라이브 알림 없음", str(INFO))
 
 print("=== F 넣지 않는 때 ===")
-# F1 드라이브 권한 없음(연결은 있음) — 요청 없이 알림, 사진은 넣음
-A.token_path().write_text(json.dumps({"refresh": "dpapi:FAKE", "email": "me@example.com", "scopes": [A.SCOPE_CONTACTS]}), encoding="utf-8")
-SEEN.clear(); INFO.clear(); REQ.clear()
-fd.last_photos = []
-fd.doc_result = None
-WHO["id"] = c3
-fd.take_job("add", [str(P_JPG), str(DOCX)])
-chk(pump(lambda: bool(fd.last_photos), 30), "F1 드라이브 권한 없어도 사진은 넣음")
-chk(any("문서 1개는 넣지 않았습니다" in x for x in INFO), "F1 문서는 넣지 않았다고 알림", str(INFO))
-chk(not REQ and not (P.card_by_id(fd._store(), c3).get("urls") or []), "F1 드라이브 요청 없음·웹 주소 그대로", str(REQ[:2]))
-chk(c3 in [c["id"] for c in P.recent_list(fd._store())], "F1 사진이 들어갔으니 '최근' 에")
-# F2 연결 없음
-A.token_path().unlink()
-INFO.clear(); REQ.clear()
-chk(fd.docs_to_drive(c3, [str(DOCX)]) is False and any("드라이브" in x for x in INFO) and not REQ, "F2 연결 없음 — 알림만", str(INFO))
-# F3 Drive API 꺼짐
-A.token_path().write_text(TOKEN, encoding="utf-8")
-MODE["drive"] = "403cfg"
-INFO.clear(); fd.doc_result = None
-fd.docs_to_drive(c3, [str(DOCX)])
-chk(pump(lambda: fd.doc_result is not None, 20) and fd.doc_result.get("error") == "drive_off", "F3 Drive API 꺼짐 = drive_off", str(fd.doc_result))
-chk(any("Google Drive API" in x for x in INFO), "F3 콘솔에서 켜라는 알림", str(INFO))
-chk(not (P.card_by_id(fd._store(), c3).get("urls") or []), "F3 웹 주소 그대로")
-MODE["drive"] = ""
-# F4 공유 실패 — 올린 파일 지움
-MODE["share"] = "403"
-REQ.clear(); fd.doc_result = None
-fd.docs_to_drive(c3, [str(DOCX)])
-chk(pump(lambda: fd.doc_result is not None, 20) and fd.doc_result.get("error"), "F4 공유 실패", str(fd.doc_result))
-chk(any(m_ == "DELETE" and "/drive/v3/files/FILE" in p for m_, p, _b in REQ), "F4 올린 파일을 지움(공개 파일만 남지 않게)", str([(m_, p) for m_, p, _b in REQ]))
-MODE["share"] = ""
 # F5 사진 자리 없는 명단(명함 폴더 없음) — 사진은 알리고 안 넣음
 fd._bz_folder = ""
+WHO["id"] = c3
 SEEN.clear(); INFO.clear()
 fd.last_photos = []
 fd.take_job("add", [str(P_JPG)])
@@ -445,5 +312,4 @@ chk(pump(lambda: any("인물 사진 자리가 없어" in x for x in INFO), 20), 
 pump(timeout=0.5)
 chk(not fd.last_photos, "F5 사진은 넣지 않음")
 fd._bz_folder = str(FOLD)
-AF.classify = _cls
 finish()

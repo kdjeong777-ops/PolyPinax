@@ -4,12 +4,13 @@
 종전: 스타일시트 단추가 글을 ▾ 칸까지 포함한 전체 폭 가운데에 놓아 `2단` 이 ▾ 쪽으로 붙어 보였다. 수정 전 코드로 A 가 실패한다.
 실제 단추 그림(grab)에서 글 잉크의 가로 가운데를 재고, ▾ 칸(SC_ToolButtonMenu) 왼쪽 끝까지를 본체로 본다. 밝게·다크 둘 다.
 
-A. 글 잉크 가운데 x ↔ 본체([0, ▾ 칸 왼쪽]) 가운데 ±2px
+A. 그림 + 글 묶음 좌우 여백 차 ≤ ribbon_ink.TOL(본체 = ▾ 칸 왼쪽까지 — 261207-29 부터 §2.9.3 '단추 안 가운데' 공용 재기)
 B. ▾ 화살표 잉크는 ▾ 칸 안
 C. 모음 줄에 넣은 `2단` 도 같은 규칙
 """
 import os, sys, faulthandler
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")   # 261207-29: 실제 글꼴로 잰다(글꼴 없으면 글이 네모)
 sys.stdout.reconfigure(encoding="utf-8")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 faulthandler.dump_traceback_later(180, exit=True)
@@ -24,6 +25,7 @@ app = QApplication.instance() or QApplication(sys.argv[:1])
 from PyQt6.QtCore import QCoreApplication as _QCA
 _QCA.setApplicationName("polypdf_split_center_%d" % os.getpid())     # 검사 작성 SOT §14.7.2 의 3
 import modal_guard
+import ribbon_ink                                                      # 261207-29: 좌우 여백 재기 공용
 modal_guard.install(label=lambda: "분할 단추 가운데", echo=False)     # §14.7.2 의 6
 fails = []
 
@@ -69,7 +71,10 @@ for dark in (False, True):
     for b in bs:
         tc, bc, ml, arr, mr = measure(b)
         tag = "다크" if dark else "밝게"
-        chk(abs(tc - bc) <= 2.0, f"A {tag} 글 가운데가 ▾ 칸을 뺀 본체 가운데(±2px)", f"글 {tc:.1f} 본체 {bc:.1f} 폭 {b.width()} ▾ {mr}")
+        # 261207-29(§2.9.3 '단추 안 가운데'): 그림 + 글 묶음 좌우 여백(그림 상자 기준)으로 — 글 잉크만의 가운데는 그림이 붙은 뒤 맞지 않는다
+        L, R, _k = ribbon_ink.measure(b)
+        chk(abs(L - R) <= ribbon_ink.TOL, f"A {tag} 그림 + 글이 ▾ 칸을 뺀 본체 가운데(좌우 여백 차 ≤ {ribbon_ink.TOL:.0f}px)",
+            f"왼쪽 {L:.1f} 오른쪽 {R:.1f} 폭 {b.width()} ▾ {mr}")
         chk(arr is not None and arr[0] >= ml - 1 and arr[1] <= b.width(), f"B {tag} 화살표는 ▾ 칸 안", (arr, mr))
 
 # C 모음
@@ -80,8 +85,8 @@ mw._ribbon.set_collection([split_act]); mw._ribbon.select(COLLECTION); QTest.qWa
 bs = split_buttons(mw._ribbon.row(COLLECTION))
 chk(len(bs) == 1, "C 모음 줄에도 분할 단추", len(bs))
 for b in bs:
-    tc, bc, ml, arr, mr = measure(b)
-    chk(abs(tc - bc) <= 2.0, "C 모음 `2단` 글도 본체 가운데", f"글 {tc:.1f} 본체 {bc:.1f}")
+    L, R, _k = ribbon_ink.measure(b)
+    chk(abs(L - R) <= ribbon_ink.TOL, "C 모음 `2단` 도 본체 가운데", f"왼쪽 {L:.1f} 오른쪽 {R:.1f}")
 mw.close()
 
 print("\nRESULT:", "ALL PASS" if not fails else f"{len(fails)} FAIL")

@@ -48,7 +48,10 @@ SEARCH_MIN_W = 120
 
 ICON_DROP_PAD = 14          # 261031-12 보완: 그림만 있는 ▾ 단추의 오른쪽 여백(▾ 자리)
 SPLIT_MENU_W = 14           # 261128-17(디자인 SOT §2.9.5): 분할 단추 ▾ 칸 폭 — 그만큼 오른쪽 여백을 더해 글이 본체 가운데
-SPLIT_ICON_PAD_L = 14       # 261204-46 보완(§2.9.5): 그림 + 글 분할 단추의 왼쪽 여백(오른쪽 0) — 그림 + 글이 ▾ 칸을 뺀 본체 가운데(실측)
+BTN_PAD_X = 8               # 단추 좌우 안쪽 여백 기본(`button_css` 의 padding 2px 8px 과 같은 값)
+DROP_IND_W = 12             # 261207-29(디자인 SOT §2.9.3 '단추 안 가운데'): 펼침 ▾ 단추의 ▾ 표시 자리 — 오른쪽 여백에 더한다
+TEXT_BEARING_PX = 1         # 261207-29: 글 끝 글자의 오른쪽 여백(글 폭 > 잉크) — 그림 + 글 묶음을 1px 더 오른쪽으로(그림 상자 ~ 글 잉크 실측 3px → 1)
+SPLIT_LINE_PX = 1           # 261207-29: 분할 단추 ▾ 칸 경계선 — 그림 + 글을 그만큼 더 오른쪽으로(전자서명 실측 4px → 2 안)
 SEP = "|"                   # 모음의 구분선
 COLLECTION = "collection"   # 모음 탭 키
 # 261031-17(디자인 SOT §2.9·§2.9.4, 사용자 결정 '표시를 항목으로'): 그룹 표시(바깥 왼쪽 그림·글자)도 모음 항목이다 —
@@ -189,6 +192,36 @@ class RibbonRow(QToolBar):
         # 261201-5(디자인 SOT §2.9.3 '다시 재기', 응답성 SOT §6): 액션이 몰려 바뀔 때(모드 전환·키 게이팅이 수십 개를 켜고 끔)
         #   폭 재기(`_fit_spacers` — 모든 단추 sizeHint + 레이아웃 activate)를 바뀔 때마다 하지 않고 이벤트 한 번에 모은다
         self._fit_pending = False
+        # 261207-29(§2.9.3 '단추 안 가운데'): 줄의 단추 꼴이 나중에 바뀌면(즐겨찾기·파일 탭은 줄을 채운 뒤 그림 + 글로) 여백을 다시
+        self.toolButtonStyleChanged.connect(lambda _st: QTimer.singleShot(0, self._repad))   # 단추가 꼴을 받은 뒤
+
+    @staticmethod
+    def pad_css(w, a) -> str:
+        """261207-29(디자인 SOT §2.9.3 '단추 안 가운데', 사용자 지시 '리본메뉴 전체 통일'): 그림·글 묶음의 좌우 여백을 같게 —
+        ▾ 가 있으면 ▾ 칸(분할 `SPLIT_MENU_W`)·▾ 표시 자리(펼침 `DROP_IND_W`)를 뺀 본체 폭 안에서. 모든 탭 줄·모음이 이 한 곳.
+
+        - 그림 + 글(`TextBesideIcon`): Qt 는 단추 폭을 '그림 + 4 + 글 + **공백 두 칸**' 으로 재고 그림 + 글을 **왼쪽부터** 그린다 —
+          남는 공백 두 칸이 오른쪽에만 생겨 왼쪽으로 쏠렸다(실측 6~8px, 분할 단추는 종전 왼쪽 14·오른쪽 0 이라 반대로 ▾ 에 붙음).
+          왼쪽 여백 = 기본 + 공백 한 칸, 오른쪽 = 기본 − 공백 한 칸(+ ▾ 자리) — 합은 그대로라 단추 폭은 바뀌지 않는다.
+        - 글만: Qt 가 글을 안쪽 칸 가운데에 그린다 — ▾ 칸·자리만큼 오른쪽 여백을 더해 본체 가운데(종전 261128-17 분할 단추와 같은 셈).
+        - 그림만: Qt 가 가운데에 그린다 — 펼침 ▾ 만 오른쪽 여백 `ICON_DROP_PAD`(▾ 가 그림에 겹치지 않게, 261031-12)."""
+        st = w.toolButtonStyle()
+        has_menu = a.menu() is not None
+        split = has_menu and bool(a.property("ribbonSplit"))
+        zone = SPLIT_MENU_W if split else (DROP_IND_W if has_menu else 0)
+        menu_css = "QToolButton::menu-button{width:%dpx;}" % SPLIT_MENU_W if split else ""
+        if st == Qt.ToolButtonStyle.ToolButtonIconOnly:
+            if has_menu and not split:
+                return "QToolButton{padding-right:%dpx;}" % ICON_DROP_PAD
+            return ("QToolButton{padding-right:%dpx;}" % (BTN_PAD_X + zone) + menu_css) if split else ""
+        if st == Qt.ToolButtonStyle.ToolButtonTextBesideIcon:
+            sp = w.fontMetrics().horizontalAdvance(" ")
+            nudge = TEXT_BEARING_PX + (SPLIT_LINE_PX if split else 0)   # 글 끝 여백 + 분할 ▾ 칸 경계선(실측)
+            left, right = BTN_PAD_X + sp + nudge, max(0, BTN_PAD_X - sp - nudge) + zone
+            return "QToolButton{padding-left:%dpx;padding-right:%dpx;}" % (left, right) + menu_css
+        if zone:
+            return "QToolButton{padding-right:%dpx;}" % (BTN_PAD_X + zone) + menu_css
+        return ""
 
     def _spacer(self) -> QWidget:
         w = QWidget(self)
@@ -227,10 +260,6 @@ class RibbonRow(QToolBar):
                     # 261116-13(디자인 SOT §2.9.5): `ribbonSplit` 이면 분할 단추 — 본체는 실행, ▾ 칸만 메뉴(지금은 보기 `2단`)
                     w.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup if a.property("ribbonSplit")
                                    else QToolButton.ToolButtonPopupMode.InstantPopup)
-                    if a.property("ribbonSplit"):
-                        # 261128-17(§2.9.5): 스타일시트 단추는 글을 ▾ 칸까지 포함한 폭 가운데에 놓는다 — ▾ 칸만큼 오른쪽 여백을 더해 본체 가운데로
-                        w.setStyleSheet("QToolButton{padding-right:%dpx;}QToolButton::menu-button{width:%dpx;}"
-                                        % (8 + SPLIT_MENU_W, SPLIT_MENU_W))
                 # 261204-43(디자인 SOT §2.9.7, 사용자 결정 '모음은 그림만'): 파일 탭 새 창·폴더·파일·인쇄·종료는
                 #   파일 탭에서 그림 + 글자, 모음 줄에서는 그림만 — 글자를 붙이면 모음 기본 줄이 1920px 창도 넘친다
                 # 261204-46(§2.9.4): '그림만 보기' 면 그림 있는 단추 모두 — 그림 없는 명령은 글자로 남는다
@@ -243,14 +272,7 @@ class RibbonRow(QToolBar):
                       and self.toolButtonStyle() != Qt.ToolButtonStyle.ToolButtonTextOnly):
                     # 261031-12 보완: 그림만(글자는 무리 바깥 표시·툴팁) — 글자만 줄(보기·도구 탭)에서는 글자 단추
                     w.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-                    if a.menu() is not None:             # ▾ 가 그림에 겹치지 않게 오른쪽 여백(ICON_DROP_PAD)
-                        w.setStyleSheet("QToolButton{padding-right:%dpx;}" % ICON_DROP_PAD)
-                if a.property("ribbonSplit") and w.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon:
-                    # 261204-46 보완(§2.9.5): 그림 + 글 분할 단추(261204-37 부터 `2단` 에 그림)는 Qt 가 그림 + 글을 **왼쪽 정렬** —
-                    #   위 글만 단추용 오른쪽 여백이 ▾ 앞 빈 칸이 되어 본체 가운데에서 6~13px 왼쪽으로 쏠렸다. 왼쪽 여백만 늘려 양쪽 같게
-                    #   (그림은 줄을 채운 뒤 `_set_fav_icons` 가 단다 — 그림 유무가 아니라 단추 꼴로 가른다)
-                    w.setStyleSheet("QToolButton{padding-left:%dpx;padding-right:0px;}QToolButton::menu-button{width:%dpx;}"
-                                    % (SPLIT_ICON_PAD_L, SPLIT_MENU_W))
+                w.setStyleSheet(self.pad_css(w, a))      # 261207-29: 단추 안 가운데 — 꼴마다 여백 한 곳에서
                 w.setProperty("ribbonDrop", a.menu() is not None)
                 w.style().unpolish(w)
                 w.style().polish(w)
@@ -289,6 +311,15 @@ class RibbonRow(QToolBar):
                 changed = True
         if changed and lay is not None:
             lay.activate()                  # 이벤트 루프를 기다리지 않고 그 자리에서 다시 놓는다(첫 그림부터 맞게, §2.9.3)
+
+    def _repad(self) -> None:
+        """261207-29: 단추마다 `pad_css` 를 다시 — 줄의 단추 꼴이 바뀐 뒤(단추는 줄 꼴을 따른다)."""
+        for a in self.actions():
+            w = self.widgetForAction(a)
+            if isinstance(w, QToolButton):
+                css = self.pad_css(w, a)
+                if w.styleSheet() != css:
+                    w.setStyleSheet(css)
 
     def _on_action_changed(self) -> None:
         """261201-5: 액션 하나가 바뀔 때 — 구분선·짧은 이름은 곧바로(싸다), 폭 재기는 모아서 이벤트 한 번에(사진 모드 전환 한 번에

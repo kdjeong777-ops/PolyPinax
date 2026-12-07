@@ -802,7 +802,7 @@ class ImageTuneDialog(QDialog):
             try:
                 undo = self._apply_fn([(self._card.get(s, s), d) for s, d in out])
             except Exception as e:               # noqa: BLE001
-                undo, bad = None, bad + [("", str(e))]
+                undo, bad = None, bad + [(s, str(e)) for s, _d in out]   # 갈아 끼우기 실패 = 그 컷들 모두 못 함
             else:
                 for s, d in out:
                     self._card[s] = d
@@ -810,9 +810,10 @@ class ImageTuneDialog(QDialog):
                 if undo is not None:
                     self._undos.append(undo)
         self.btn_undo.setVisible(bool(self._undos))
-        msg = tr("캡처창 컷 {n}개를 바꿨습니다.").format(n=n) if n else ""
-        if bad:
-            msg = (msg + " " if msg else "") + bad[0][1]
+        if bad:                                  # 261207-26(디자인 SOT §2.7 ④): 바꾼 수·못 한 수를 한 번에
+            msg = tr("캡처창 컷 {n}개를 바꿨습니다 · 못 한 {m}개 — {err}").format(n=n, m=len(bad), err=bad[0][1])
+        else:
+            msg = tr("캡처창 컷 {n}개를 바꿨습니다.").format(n=n) if n else ""
         self.lb_status.setText(msg)
 
     def _undo_apply(self):

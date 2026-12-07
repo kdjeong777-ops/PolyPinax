@@ -13729,12 +13729,17 @@ msgstr ""
 
 #: viewer/widgets/image_tune_dialog.py
 #, python-brace-format
-msgid "캡처창 컷 {n}개를 바꿨습니다."
+msgid "캡처창 컷 {n}개를 바꿨습니다 · 못 한 {m}개 — {err}"
 msgstr ""
 
 #: viewer/widgets/image_tune_dialog.py
 #, python-brace-format
 msgid "{n}가지 색"
+msgstr ""
+
+#: viewer/widgets/image_tune_dialog.py
+#, python-brace-format
+msgid "캡처창 컷 {n}개를 바꿨습니다."
 msgstr ""
 
 #: viewer/widgets/indexing_dialog.py

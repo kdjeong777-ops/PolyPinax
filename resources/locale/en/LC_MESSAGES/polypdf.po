@@ -14079,13 +14079,18 @@ msgstr "Could not copy to the clipboard."
 
 #: viewer/widgets/image_tune_dialog.py
 #, python-brace-format
-msgid "캡처창 컷 {n}개를 바꿨습니다."
-msgstr "Replaced {n} cut(s) in the capture panel."
+msgid "캡처창 컷 {n}개를 바꿨습니다 · 못 한 {m}개 — {err}"
+msgstr "Replaced {n} cut(s) in the capture panel · {m} failed — {err}"
 
 #: viewer/widgets/image_tune_dialog.py
 #, python-brace-format
 msgid "{n}가지 색"
 msgstr "{n} colors"
+
+#: viewer/widgets/image_tune_dialog.py
+#, python-brace-format
+msgid "캡처창 컷 {n}개를 바꿨습니다."
+msgstr "Replaced {n} cut(s) in the capture panel."
 
 #: viewer/widgets/indexing_dialog.py
 msgid "PolyPinax — 인덱싱"

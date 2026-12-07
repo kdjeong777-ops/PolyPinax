@@ -11,6 +11,7 @@ C. [클립보드로 복사] — 클립보드 그림 + 원래 컷 바로 오른�
 D. 한 장 [새 파일로 저장] — 저장 창 파일 형식 칸으로 형식(투명이면 JPEG 칸 없음), 확장자 없는 이름 + WebP 칸 → .webp
 E. 여러 장 [새 파일로 저장] — 단추 아래 형식 메뉴(실제 키로 JPEG) → 폴더에 장마다 .jpg
 F. 사진 '변환' 창에는 [적용] 없음
+G. 여러 장 [적용] 중 일부 실패 — 알림에 바꾼 수·'못 한 {m}개'(261207-26, 디자인 SOT §2.7 ④), 못 한 컷은 그대로
 """
 import os, sys, tempfile, shutil, time
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -198,6 +199,23 @@ try:
     run(shots, e)
     chk(menu_seen.get("items") == [("PNG", True), ("WebP", True), ("JPEG", True)], "E 여러 장 — 단추 아래 형식 메뉴", str(menu_seen.get("items")))
     chk((out / "컷1.jpg").exists() and (out / "컷2.jpg").exists(), "E 메뉴에서 JPEG → 폴더에 장마다 .jpg", str(os.listdir(out)))
+
+    # G — 261207-26(디자인 SOT §2.7 ④, 점검 261207-24 U6): 여러 장 [적용] 중 일부 실패 → '바꾼 n · 못 한 m' 한 번에
+    bad = tmp / "깨진.png"
+    bad.write_bytes(b"not a png")
+    strip.add_item(str(bad), kind="image", label="깨진", prepend=False)
+    pump(lambda: strip.index_of_path(str(bad)) >= 0)
+
+    def g(dlg):
+        click(dlg.rb_thr); wait_idle(dlg)
+        click(dlg.btn_apply); wait_idle(dlg, 20)
+        box["g_status"] = dlg.lb_status.text()
+        box["g_paths"] = (L.item(strip.index_of_path(str(bad))).data(strip.DATA_PATH) if strip.index_of_path(str(bad)) >= 0 else None)
+        click(dlg.btn_undo); pump(timeout=0.2)
+    run([shots[1], str(bad)], g)
+    gs = box.get("g_status") or ""
+    chk("1개를 바꿨습니다" in gs and "못 한 1개" in gs, "G 일부 실패 — 바꾼 수·못 한 수를 한 번에", gs)
+    chk(box.get("g_paths") == str(bad), "G 못 한 컷은 캡처창에 그대로", str(box.get("g_paths")))
 
     # F — 사진 '변환' 창
     dlg = ImageTuneDialog(mw, [c1], kind="photo")

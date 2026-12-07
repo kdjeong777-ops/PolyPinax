@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-07 04:46+0900\n"
+"POT-Creation-Date: 2026-12-07 12:45+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1905,6 +1905,10 @@ msgid "검색은 폴더 컨텍스트에서만 등록됩니다."
 msgstr ""
 
 #: viewer/app.py
+msgid "진행 중인 작업이 끝나거나 취소한 뒤에 닫을 수 있습니다."
+msgstr ""
+
+#: viewer/app.py
 msgid "이 창 캡처 — 단축키는 활성 창"
 msgstr ""
 
@@ -2858,6 +2862,13 @@ msgid ""
 "{head}\n"
 "\n"
 "그 창에서 파일을 잠시 닫고 저장한 뒤, 그 창은 보던 쪽으로 다시 엽니다."
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
+msgid ""
+"'{title}' 이 이 파일을 읽는 중입니다 — 끝난 뒤 저장하세요.\n"
+"편집은 그대로 남아 있습니다."
 msgstr ""
 
 #: viewer/app.py
@@ -4620,10 +4631,6 @@ msgid "저장 안 한 OCR 확인 중…"
 msgstr ""
 
 #: viewer/jobs_controller.py
-msgid "멈추는 중…"
-msgstr ""
-
-#: viewer/jobs_controller.py
 msgid "눌러서 진행 중인 작업 보기·중단·취소"
 msgstr ""
 
@@ -4637,6 +4644,18 @@ msgstr ""
 
 #: viewer/jobs_controller.py
 msgid "OCR·단어장 결과를 저장했습니다."
+msgstr ""
+
+#: viewer/jobs_controller.py viewer/widgets/study_panel.py
+msgid "펼치기"
+msgstr ""
+
+#: viewer/jobs_controller.py
+msgid "멈추는 중…"
+msgstr ""
+
+#: viewer/jobs_controller.py
+msgid "멈추고 만들던 파일을 버립니다 — 진행 창의 [취소] 와 같습니다"
 msgstr ""
 
 #: viewer/jobs_controller.py
@@ -5163,7 +5182,7 @@ msgid "다시 물으려면 Shift 를 누른 채 공유용 사본을 고르세요
 msgstr ""
 
 #: viewer/photo_controller.py viewer/widgets/convert_dialog.py
-#: viewer/widgets/image_tune_dialog.py viewer/widgets/tag_filter_menu.py
+#: viewer/widgets/tag_filter_menu.py
 msgid "형식"
 msgstr ""
 
@@ -10147,6 +10166,7 @@ msgstr ""
 #: viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py viewer/widgets/crop_dialog.py
+#: viewer/widgets/image_tune_dialog.py
 #: viewer/widgets/line_text_settings_dialog.py
 #: viewer/widgets/photo_label_dialog.py viewer/widgets/tag_apply_dialog.py
 msgid "적용"
@@ -11498,16 +11518,16 @@ msgstr ""
 msgid "연결됨"
 msgstr ""
 
-#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/help_dialog.py
-#, python-brace-format
-msgid ""
-"저장했습니다.\n"
-"{path}"
-msgstr ""
-
 #: viewer/widgets/bizcard_settings_dialog.py
 #, python-brace-format
 msgid "연결됨 — {email}"
+msgstr ""
+
+#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/help_dialog.py
+#, python-brace-format
+msgid ""
+"PDF 를 만들지 못했습니다.\n"
+"{e}"
 msgstr ""
 
 #: viewer/widgets/bizcard_settings_dialog.py
@@ -11520,8 +11540,8 @@ msgstr ""
 #: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/help_dialog.py
 #, python-brace-format
 msgid ""
-"PDF 를 만들지 못했습니다.\n"
-"{e}"
+"저장했습니다.\n"
+"{path}"
 msgstr ""
 
 #: viewer/widgets/bizcard_todo_panel.py
@@ -13941,6 +13961,15 @@ msgstr ""
 #: viewer/widgets/line_text_settings_dialog.py
 #, python-brace-format
 msgid "이미 '{name}' 스타일이 있습니다. 덮어쓸까요?"
+msgstr ""
+
+#: viewer/widgets/lower_progress.py
+msgctxt "진행 창"
+msgid "아래로"
+msgstr ""
+
+#: viewer/widgets/lower_progress.py
+msgid "이 창을 내리고 작업은 계속합니다 — 상태 표시줄 진행 막대를 누르고 [펼치기] 로 다시 봅니다"
 msgstr ""
 
 #: viewer/widgets/main_view.py
@@ -17740,10 +17769,6 @@ msgid "보일 단어 종류와 표시할 내용을 고릅니다"
 msgstr ""
 
 #: viewer/widgets/study_panel.py
-msgid "펼치기"
-msgstr ""
-
-#: viewer/widgets/study_panel.py
 msgid "단어장 자동 읽기 시작/정지"
 msgstr ""
 
@@ -19975,29 +20000,3 @@ msgctxt "installer"
 msgid "사용 안내 (API 키)"
 msgstr ""
 
-#: viewer/app.py
-msgid "진행 중인 작업이 끝나거나 취소한 뒤에 닫을 수 있습니다."
-msgstr ""
-
-#: viewer/widgets/lower_progress.py
-msgid "이 창을 내리고 작업은 계속합니다 — 상태 표시줄 진행 막대를 누르면 다시 봅니다"
-msgstr ""
-
-#: viewer/widgets/lower_progress.py
-msgctxt "진행 창"
-msgid "아래로"
-msgstr ""
-
-#: viewer/jobs_controller.py
-msgid "멈추고 만들던 파일을 버립니다 — 진행 창의 [취소] 와 같습니다"
-msgstr ""
-
-#: viewer/widgets/lower_progress.py
-msgid "이 창을 내리고 작업은 계속합니다 — 상태 표시줄 진행 막대를 누르고 [펼치기] 로 다시 봅니다"
-msgstr ""
-
-#: viewer/app.py
-msgid ""
-"'{title}' 이 이 파일을 읽는 중입니다 — 끝난 뒤 저장하세요.\n"
-"편집은 그대로 남아 있습니다."
-msgstr ""

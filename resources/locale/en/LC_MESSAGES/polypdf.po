@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-06 20:48+0900\n"
+"POT-Creation-Date: 2026-12-07 12:45+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -1942,6 +1942,10 @@ msgid "검색은 폴더 컨텍스트에서만 등록됩니다."
 msgstr "Searches can only be added while a folder is open."
 
 #: viewer/app.py
+msgid "진행 중인 작업이 끝나거나 취소한 뒤에 닫을 수 있습니다."
+msgstr "You can close this after the running task finishes or is cancelled."
+
+#: viewer/app.py
 msgid "이 창 캡처 — 단축키는 활성 창"
 msgstr "Capture this window — the shortcut captures the active window"
 
@@ -2932,6 +2936,15 @@ msgstr ""
 "{head}\n"
 "\n"
 "That window closes the file briefly while saving, then reopens it at the page it was showing."
+
+#: viewer/app.py
+#, python-brace-format
+msgid ""
+"'{title}' 이 이 파일을 읽는 중입니다 — 끝난 뒤 저장하세요.\n"
+"편집은 그대로 남아 있습니다."
+msgstr ""
+"'{title}' is reading this file — save after it finishes.\n"
+"Your edits are kept."
 
 #: viewer/app.py
 msgid "다른 PolyPinax 창이 파일을 놓기를 기다리는 중…"
@@ -4760,10 +4773,6 @@ msgid "저장 안 한 OCR 확인 중…"
 msgstr "Checking for unsaved OCR…"
 
 #: viewer/jobs_controller.py
-msgid "멈추는 중…"
-msgstr "Stopping…"
-
-#: viewer/jobs_controller.py
 msgid "눌러서 진행 중인 작업 보기·중단·취소"
 msgstr "Click to view, stop or cancel running tasks"
 
@@ -4778,6 +4787,18 @@ msgstr "Discarding OCR and vocabulary results…"
 #: viewer/jobs_controller.py
 msgid "OCR·단어장 결과를 저장했습니다."
 msgstr "Saved the OCR and vocabulary results."
+
+#: viewer/jobs_controller.py viewer/widgets/study_panel.py
+msgid "펼치기"
+msgstr "Expand"
+
+#: viewer/jobs_controller.py
+msgid "멈추는 중…"
+msgstr "Stopping…"
+
+#: viewer/jobs_controller.py
+msgid "멈추고 만들던 파일을 버립니다 — 진행 창의 [취소] 와 같습니다"
+msgstr "Stops and discards the file being made — same as [Cancel] in the progress window"
 
 #: viewer/jobs_controller.py
 msgid "멈추고 이 파일의 저장하지 않은 결과를 버립니다"
@@ -5313,7 +5334,7 @@ msgid "다시 물으려면 Shift 를 누른 채 공유용 사본을 고르세요
 msgstr "To be asked again, hold Shift while choosing Sharing copy."
 
 #: viewer/photo_controller.py viewer/widgets/convert_dialog.py
-#: viewer/widgets/image_tune_dialog.py viewer/widgets/tag_filter_menu.py
+#: viewer/widgets/tag_filter_menu.py
 msgid "형식"
 msgstr "Format"
 
@@ -10399,6 +10420,7 @@ msgstr "Fetching Google Contacts…"
 #: viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py viewer/widgets/crop_dialog.py
+#: viewer/widgets/image_tune_dialog.py
 #: viewer/widgets/line_text_settings_dialog.py
 #: viewer/widgets/photo_label_dialog.py viewer/widgets/tag_apply_dialog.py
 msgid "적용"
@@ -11793,19 +11815,19 @@ msgstr "This PC cannot encrypt secrets, so the client secret is not saved (used 
 msgid "연결됨"
 msgstr "Connected"
 
-#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/help_dialog.py
-#, python-brace-format
-msgid ""
-"저장했습니다.\n"
-"{path}"
-msgstr ""
-"Saved.\n"
-"{path}"
-
 #: viewer/widgets/bizcard_settings_dialog.py
 #, python-brace-format
 msgid "연결됨 — {email}"
 msgstr "Connected — {email}"
+
+#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/help_dialog.py
+#, python-brace-format
+msgid ""
+"PDF 를 만들지 못했습니다.\n"
+"{e}"
+msgstr ""
+"Could not create the PDF.\n"
+"{e}"
 
 #: viewer/widgets/bizcard_settings_dialog.py
 #, python-brace-format
@@ -11819,11 +11841,11 @@ msgstr ""
 #: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/help_dialog.py
 #, python-brace-format
 msgid ""
-"PDF 를 만들지 못했습니다.\n"
-"{e}"
+"저장했습니다.\n"
+"{path}"
 msgstr ""
-"Could not create the PDF.\n"
-"{e}"
+"Saved.\n"
+"{path}"
 
 #: viewer/widgets/bizcard_todo_panel.py
 msgid "이전 기록"
@@ -14296,6 +14318,15 @@ msgstr "You can save up to {MAX_STYLES} styles."
 #, python-brace-format
 msgid "이미 '{name}' 스타일이 있습니다. 덮어쓸까요?"
 msgstr "A style named '{name}' already exists. Overwrite it?"
+
+#: viewer/widgets/lower_progress.py
+msgctxt "진행 창"
+msgid "아래로"
+msgstr "Minimize"
+
+#: viewer/widgets/lower_progress.py
+msgid "이 창을 내리고 작업은 계속합니다 — 상태 표시줄 진행 막대를 누르고 [펼치기] 로 다시 봅니다"
+msgstr "Hide this window and keep the task running — click the progress bar in the status bar, then [Expand] to see it again"
 
 #: viewer/widgets/main_view.py
 msgid "강조"
@@ -18117,10 +18148,6 @@ msgstr "⏳ Building..."
 #: viewer/widgets/study_panel.py
 msgid "보일 단어 종류와 표시할 내용을 고릅니다"
 msgstr "Choose which word types to show and what to display"
-
-#: viewer/widgets/study_panel.py
-msgid "펼치기"
-msgstr "Expand"
 
 #: viewer/widgets/study_panel.py
 msgid "단어장 자동 읽기 시작/정지"
@@ -22098,31 +22125,3 @@ msgstr "Getting Started"
 #~ msgid "바탕을 지우면 투명이 남아 PNG 로 저장합니다(JPEG 은 투명을 담지 못합니다)."
 #~ msgstr "Removing the background leaves transparency, so the image is saved as PNG (JPEG cannot hold transparency)."
 
-#: viewer/app.py
-msgid "진행 중인 작업이 끝나거나 취소한 뒤에 닫을 수 있습니다."
-msgstr "You can close this after the running task finishes or is cancelled."
-
-#: viewer/widgets/lower_progress.py
-msgid "이 창을 내리고 작업은 계속합니다 — 상태 표시줄 진행 막대를 누르면 다시 봅니다"
-msgstr "Hide this window and keep the task running — click the progress bar in the status bar to see it again"
-
-#: viewer/widgets/lower_progress.py
-msgctxt "진행 창"
-msgid "아래로"
-msgstr "Minimize"
-
-#: viewer/jobs_controller.py
-msgid "멈추고 만들던 파일을 버립니다 — 진행 창의 [취소] 와 같습니다"
-msgstr "Stops and discards the file being made — same as [Cancel] in the progress window"
-
-#: viewer/widgets/lower_progress.py
-msgid "이 창을 내리고 작업은 계속합니다 — 상태 표시줄 진행 막대를 누르고 [펼치기] 로 다시 봅니다"
-msgstr "Hide this window and keep the task running — click the progress bar in the status bar, then [Expand] to see it again"
-
-#: viewer/app.py
-msgid ""
-"'{title}' 이 이 파일을 읽는 중입니다 — 끝난 뒤 저장하세요.\n"
-"편집은 그대로 남아 있습니다."
-msgstr ""
-"'{title}' is reading this file — save after it finishes.\n"
-"Your edits are kept."

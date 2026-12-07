@@ -3,7 +3,7 @@
 
 실제 MainWindow(오프스크린, 실제 설정 폴더를 쓰지 않는다 — 마스터 §14.7.2 의 3)의 실제 부르는 길
 (사진 '변환' `_photo_convert` · 스크린샷 '다듬기' `_shot_tune`)로 창을 연다 — 창의 exec 만 '보이고 검사' 로 바꾼다.
-A. 배치 — '꾸미기'(오른쪽 칸 맨 위 — 종전 그 위 '그림으로 저장' 형식 칸은 261207-23 에 없앰) → 구역 '바탕 정리'(바탕 지우기·가리기) · '색 고치기'(흑백·글씨·선 색·색 바꾸기) · '밝기 보정'(스캔·밝기·대비) 차례
+A. 배치 — 오른쪽 칸 맨 위부터 굵은 제목 구역 셋(종전 '그림으로 저장' 형식 칸은 261207-23, 큰 제목 '꾸미기' 는 261207-28 에 없앰) — 구역 '바탕 정리'(바탕 지우기·가리기) · '색 고치기'(흑백·글씨·선 색·색 바꾸기) · '밝기 보정'(스캔·밝기·대비) 차례
 B. 바탕 지우기 — 처음 사진 '밝은 바탕'·스크린샷 '없음', 그 뒤 마지막 고른 값(사진·스크린샷 따로)
 C. 가리기 색 막대 — 검정·흰색·회색·모자이크 단추, 흰색을 누르면 흰 가림, [＋] 색 지정은 사용자 색 맨 앞(최대 6), 끌어 놓기로 차례 바꿈, 차례·색 기억
 D. 설정 `image_tune` 이 _apply_prefs 를 지나도 남는다
@@ -96,9 +96,17 @@ try:
         chk(all(n in boxes for n in names) and "그림으로 저장" not in boxes, "A 구역 셋(바탕 정리·색 고치기·밝기 보정)·형식 묶음 없음", str(list(boxes)))
         if not all(n in boxes for n in names):
             return
+        # 261207-28(사용자 지시): 큰 제목 '꾸미기' 없앰, 구역 제목이 굵은 제목 — 안의 이름·단추는 보통 굵기
         deco = next((l for l in dlg.findChildren(QLabel) if l.text() == "꾸미기"), None)
-        ys = ([gy(deco, dlg)] if deco else [-1]) + [gy(boxes[n], dlg) for n in names]
-        chk(deco is not None and ys == sorted(ys) and deco.font().bold(), "A 차례 — 꾸미기(굵게) → 바탕 정리 → 색 고치기 → 밝기 보정", str(ys))
+        ys = [gy(boxes[n], dlg) for n in names]
+        chk(deco is None and ys == sorted(ys), "A 차례 — 바탕 정리 → 색 고치기 → 밝기 보정('꾸미기' 제목 없음)", str(ys))
+        for b in boxes.values():
+            b.ensurePolished()
+        chk(all(boxes[n].font().bold() for n in names), "A 구역 제목 셋은 굵게", str([boxes[n].font().weight() for n in names]))
+        inner = [w for w in (dlg.rb_thr, dlg.cmb_gray, dlg.cb_scan, dlg.btn_mask) if (w.ensurePolished() or True)]
+        labs = [l for n in names for l in boxes[n].findChildren(QLabel) if l.text()]
+        chk(labs and not any(w.font().bold() for w in inner + labs), "A 구역 안 이름·단추는 보통 굵기",
+            str([(getattr(w, "text", lambda: "")(), w.font().weight()) for w in inner + labs if w.font().bold()][:4]))
 
         def inside(w, box):
             return box.isAncestorOf(w)

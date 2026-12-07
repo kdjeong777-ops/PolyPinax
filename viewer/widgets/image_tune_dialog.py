@@ -141,6 +141,12 @@ BAR_GAP = 24                                              # 아래 줄 [새 파�
 TUNE_SUFFIX = "_tune"                                     # [적용]·[클립보드로 복사] 가 임시 폴더에 쓰는 새 컷 PNG 이름 끝(스크린샷 SOT §4.1)
 
 
+def _bold_title(box) -> None:
+    """구역 제목만 굵게(디자인 SOT §2.23) — 스타일 글은 자식에게 물려주지 않아(Qt 기본) 안의 이름·단추 글자는 보통 굵기 그대로."""
+    box.setObjectName("tune_section")
+    box.setStyleSheet("QGroupBox#tune_section { font-weight: bold; }")
+
+
 def _mosaic_icon():
     from PyQt6.QtGui import QIcon, QPixmap, QPainter, QColor
     pm = QPixmap(16, 16)
@@ -225,10 +231,8 @@ class ImageTuneDialog(QDialog):
         sv = QVBoxLayout(side)
         sv.setContentsMargins(0, 0, 0, 0)
         # 261207-23(사진 보기 SOT §4.46 '형식'): 종전 맨 위 '그림으로 저장' 형식 칸은 없앰 — 형식은 [새 파일로 저장] 때 고른다
-        # 꾸미기 — 종류별 구역 셋(사진 보기 SOT §4.46 '창 배치·기억', 디자인 SOT §2.23, 261113-4). 적용 차례는 image_tune.apply 그대로
-        self.lb_deco = QLabel(tr("꾸미기"))
-        fnt = self.lb_deco.font(); fnt.setBold(True); self.lb_deco.setFont(fnt)
-        sv.addWidget(self.lb_deco)
+        # 종류별 구역 셋(사진 보기 SOT §4.46 '창 배치·기억', 디자인 SOT §2.23, 261113-4). 적용 차례는 image_tune.apply 그대로.
+        # 261207-28(사용자 지시): 큰 제목 '꾸미기' 는 없애고 구역 제목(바탕 정리·색 고치기·밝기 보정)을 굵게 — _bold_title
 
         # ① 바탕 정리 — 바탕 지우기 · 가리기
         self.box_bg = QGroupBox(tr("바탕 정리"))
@@ -372,6 +376,8 @@ class ImageTuneDialog(QDialog):
         outer.addLayout(bar)
         self._bar = bar
 
+        for g_ in (self.box_bg, self.box_color, self.box_tone):
+            _bold_title(g_)
         for w_ in (self.cb_auto, self.cb_trim, self.cb_scan, self.cb_level):
             w_.toggled.connect(self._changed)
         self._bg_grp.idToggled.connect(lambda *_: self._changed())

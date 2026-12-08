@@ -644,9 +644,7 @@ class CommittedTree:
             for rel in AT_OUTER_LINKS:
                 if _link(WORK / rel, outer / rel):
                     self.links.append(outer / rel)
-            py = ROOT / ".venv" / "Scripts" / "python.exe"
-            if not py.is_file():                         # 261207-10: 커밋 상태 나무 안에서 다시 부를 때(그 나무엔 .venv 가 없다) — 지금 파이썬
-                py = Path(sys.executable)
+            py = dev_python()
             for cmd in ("compile", "inno"):              # .mo·installer/languages.iss 는 추적하지 않는 생성물 — 커밋한 .po 로
                 subprocess.run([str(py), "-I", "scripts/i18n.py", cmd], cwd=self.root, capture_output=True)
         except Exception:
@@ -687,8 +685,15 @@ def checks(ui: bool, only=None, jobs=None, at=None) -> int:
     return _checks(ui, only, jobs, ROOT, None)
 
 
-def _checks(ui, only, jobs, root: Path, at) -> int:
+def dev_python() -> Path:
+    """검사를 돌릴 파이썬 — 개발 `.venv`, 없으면 지금 파이썬. 커밋 상태 나무(`CommittedTree`)에는 `.venv` 가 없다 —
+    그 나무 안에서 실행기를 다시 부를 때(261207-10)와 그 나무의 검사가 실행기를 부를 때(`test_temp_sweep` E, 261207-42)."""
     py = ROOT / ".venv" / "Scripts" / "python.exe"
+    return py if py.is_file() else Path(sys.executable)
+
+
+def _checks(ui, only, jobs, root: Path, at) -> int:
+    py = dev_python()
     out = REVIEW / ("checks_%s_%s%s" % (source_version(), time.strftime("%y%m%d-%H%M%S"), "_at" if at else ""))
     # 261101-5: 여러 세션이 같은 초에 checks 를 시작하면 이름이 겹쳐 FileExistsError 로 멈췄다 — 뒤에 -2, -3 …
     base, n = out, 1

@@ -15,6 +15,7 @@
 """
 from __future__ import annotations
 
+import os   # 261207-43: _judge_alone 힌트 캐시 키의 수정 시각 — 없으면 NameError 를 except 가 삼켜 늘 None 이었다
 import re
 
 # 260908-8(SOT §3.4, 사용자 지시): 제목은 **크기가 많이 차이 날 때만**.

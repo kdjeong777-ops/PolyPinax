@@ -94,10 +94,12 @@ def _segments_pcm(voice, tok, forced, segments, on_seg=None):
     return bytes(pcm), lrc
 
 
-def _neural_segments_pcm(neural, segments, *, sid=0, steps=4, speed=1.0, normalize=None, split_lang=None,
+def _neural_segments_pcm(neural, segments, *, sid=0, steps=None, speed=1.0, normalize=None, split_lang=None,
                          on_seg=None):
     """261108-28(SOT §1.10): 자연 음성 — 배경 스레드의 `neural_tts.Synth` 로 44.1kHz int16 PCM + 가사."""
     from viewer.study import tts_text, neural_tts
+    if steps is None:
+        steps = neural_tts.STEPS["fast"]          # 261210-6: 기본 단계는 STEPS 한 곳
     sr = int(getattr(neural, "sample_rate", neural_tts.SAMPLE_RATE) or neural_tts.SAMPLE_RATE)
     bps = float(sr * _CH * _SW)
     pcm, lrc, t_acc = bytearray(), [], 0.0
@@ -187,7 +189,7 @@ def synth_to_mp3(segments, mp3_path, *, rate: int = 0, voice_name: str = None,
     if neural is not None:
         o = dict(neural_opts or {})
         pcm, lrc, sr = _neural_segments_pcm(neural, segments, sid=o.get("sid", 0),
-                                            steps=o.get("steps", 4), speed=o.get("speed", 1.0),
+                                            steps=o.get("steps"), speed=o.get("speed", 1.0),
                                             normalize=o.get("normalize"), split_lang=o.get("split_lang"),
                                             on_seg=on_seg)
         tag = id3_comment(GENERATED_NOTE + ((" — " + o["voice_label"]) if o.get("voice_label") else ""))   # 261108-33: 목소리 이름

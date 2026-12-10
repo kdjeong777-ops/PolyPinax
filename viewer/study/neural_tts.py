@@ -37,9 +37,12 @@ ENGINE_NAME = "Supertonic 3 (int8, sherpa-onnx 2.0.1)"
 
 # ── 합성 설정 — 실측(_review\tts_spike\결과.md §2): threads 4 는 이득 없음, steps 4 = RTF 0.15 ──
 THREADS = 2
-STEPS = {"fast": 4, "high": 8}       # 설정 '음질' — 빠름(기본) / 고음질
+STEPS = {"fast": 6, "high": 8}       # 설정 '음질' — 빠름(기본) / 고음질. 261210-6 사용자 결정 '음질 한 단계+버퍼': 빠름 4 → 6
+#   (실측 190 조각: steps 4 는 2.6% 가 1.0 넘침·12% 급한 튐, 6 은 넘침 0·튐 4%, 합성 약 1.3배)
+PLAYER_BUFFER_MS = 500               # 261210-6: 재생 장치 버퍼 — 종전 기본 250ms 는 메인이 250ms 멈추면 끊겼다
 SPEAKERS = 10                        # sid 0~9 — 화면 이름은 '목소리 1~10'(중립)
 SAMPLE_RATE = 44100
+PEAK_MAX = 0.95                      # 261210-6(SOT §1.10 '음량 상한'): 조각 최대 진폭 — 넘으면 조각 전체를 줄인다(잘라내지 않음)
 FIRST_PIECE_MAX_CHARS = 30           # 첫 문장이 이보다 길면 쉼표에서 잘라 앞 조각을 먼저(첫 소리 < 1.5초, 실측 §3)
 PREFETCH = 2                         # 다음 문장 몇 개를 미리 합성하나
 CACHE_MAX = 8                        # 만든 소리를 몇 문장까지 들고 있나
@@ -153,9 +156,14 @@ class Synth:
 
 
 def float_to_int16(x) -> bytes:
-    """float PCM(-1~1) → int16 little-endian 바이트(mp3·재생 공용)."""
+    """float PCM(-1~1) → int16 little-endian 바이트(mp3·재생 공용).
+    261210-6: 최대 진폭이 PEAK_MAX 를 넘으면 조각 전체를 줄인다 — 종전 np.clip 은 1.0 넘는 봉우리(steps 4 에서 2.6% 조각)를 잘라 찌그러진 소리."""
     import numpy as np
-    x = np.clip(np.asarray(x, dtype=np.float32), -1.0, 1.0)
+    x = np.asarray(x, dtype=np.float32)
+    pk = float(np.abs(x).max()) if x.size else 0.0
+    if pk > PEAK_MAX:
+        x = x * (PEAK_MAX / pk)
+    x = np.clip(x, -1.0, 1.0)
     return (x * 32767.0).astype("<i2").tobytes()
 
 
@@ -294,6 +302,7 @@ def _make_player_class():
             fmt.setChannelCount(1)
             fmt.setSampleFormat(QAudioFormat.SampleFormat.Int16)
             self._sink = QAudioSink(QMediaDevices.defaultAudioOutput(), fmt, self)
+            self._sink.setBufferSize(int(self._rate * 2 * PLAYER_BUFFER_MS / 1000))   # 261210-6 — start() 앞에서만 먹는다
             self._dev = self._sink.start()
             self._written = 0
 
@@ -562,8 +571,9 @@ class NeuralReader(_QObject):
         self._thread = self._worker = None
 
 
-def synth_once_in_thread(texts_langs, sid=0, steps=4, speed=1.0, mdir=None):
+def synth_once_in_thread(texts_langs, sid=0, steps=None, speed=1.0, mdir=None):
     """검사·mp3 용 — 지금 스레드(배경이어야 한다)에서 차례로 합성해 PCM 들을 돌려준다."""
     s = Synth(mdir)
+    steps = STEPS["fast"] if steps is None else steps     # 261210-6: 기본 단계는 STEPS 한 곳
     return [s.generate(t, lg, sid, steps, speed) for t, lg in texts_langs]
 

@@ -324,6 +324,11 @@ _HEAD_RX = re.compile("[" + re.escape(HEAD_MARKS.replace("·", "")) + "]")
 # 261211-2(SOT §1.10 '★ 한국어 목소리 앞단'): 묶음표·블록 기호(▊ < > [ ] ( ) 「 」 …) — 남기면 자연 음성이 그 곁 낱말을 삼킨다
 #   (음성 인식 대조 5쪽×목소리 3: 빠진 글자 steps 6 103→90, steps 8 95→78, 목록 문단 17→3). 지우고 띄운다
 _BRACKET_RX = re.compile(r"[\u2580-\u259F<>〈〉《》「」『』【】\[\]{}()（）]")
+# 261211-5(SOT §1.10 '★ '및'·'제N 장'·따옴표'): 측정 20회 — '및' 0/20 · '믿'(표준 발음) 16~18/20, '제육 장' 18/20 · '제육장' 20/20,
+#   따옴표를 지우면 빠진 글자 38→33
+_QUOTE_RX = re.compile("[\u2018\u2019\u201A\u201C\u201D\u201E'\"\uFF02\uFF07`]")
+_MIT_RX = re.compile(r"(?<![가-힣])및(?![가-힣])")
+_JE_UNIT_RX = re.compile(r"(제[영일이삼사오육칠팔구십백천만]+)\s+(장|절|편|조|항|관|부)")
 
 
 def neural_ko_fix(text: str) -> str:
@@ -333,11 +338,14 @@ def neural_ko_fix(text: str) -> str:
     t = _HANGUL_DOT_RX.sub(" ", t)
     t = _HEAD_RX.sub(" ", t)
     t = _BRACKET_RX.sub(" ", t)
+    t = _QUOTE_RX.sub("", t)
     t = t.replace("±", " 플러스마이너스 ")
     # 261211-4(SOT §1.8 의 6): 숫자가 아니라 한글 수사로 — 이 함수는 정규화 뒤라 숫자를 남기면 엔진에 숫자가 간다
     t = _CIRCLED_RX.sub(lambda m: " %s " % sino_number(ord(m.group(0)) - 0x2460 + 1), t)
     t = _ROMAN_RX.sub(lambda m: " %s " % sino_number(ord(m.group(0)) - 0x2160 + 1), t)
     t = _ACRO_RX.sub(lambda m: "".join(LETTER_KO[c] for c in m.group(1)), t)
+    t = _MIT_RX.sub("믿", t)                       # 261211-5: '및' 은 소리 나지 않는다 — 소리 나는 대로
+    t = _JE_UNIT_RX.sub(r"\1\2", t)               # 261211-5: '제육 장' → '제육장'(수사는 위·정규화에서 이미 한글)
     return re.sub(r"[ \t]{2,}", " ", t).strip()
 
 

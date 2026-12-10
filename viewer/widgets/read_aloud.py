@@ -52,6 +52,7 @@ def sentences_of(text: str) -> list[str]:
 
 
 
+LINK_RETRY_S = 3.0      # 261210-9: 텍스트 창이 그 쪽 줄을 뽑는 동안 읽는 자리 연계를 다시 해 보는 시간(초)
 _SENT_END_RE = re.compile(r'[.?!。？！]"?\s*$')
 class ReadAloud(QObject):
     """본문 읽기 상태 머신. mw 에서 main_view·study store·tts 접근."""
@@ -95,6 +96,10 @@ class ReadAloud(QObject):
         self._pause_until = 0.0      # 261108-25: 문장이 끝난 뒤 다음 문장까지 쉬는 끝 시각
         self._home_page = None       # 260911: 읽기를 시작한 쪽(끝나면 여기로)
         self._pending_restart_page = None
+        # 261210-9(SOT §1.3 '고른 곳부터'·'읽는 자리 연계'): ▶ 를 누를 때 고른 낱말·문장 — (쪽, 가운데 점, 뒤따르는 낱말들)
+        self._sel_start = None
+        self._start_off = None       # (문장 번호, 글자 자리) — 첫 문장을 그 자리부터
+        self._link_want = None       # 텍스트 창 줄을 아직 못 맞춘 문장(쪽을 뽑는 중) — `_tick` 이 다시
         # 261205-45(SOT §1.12): 읽을 글 — '원문'·'번역문'(`source` 속성으로만 바꾼다, 설정 read_aloud.source)
         self._source = "원문"
         self._page_src = "원문"      # 지금 쪽을 실제로 무엇으로 읽나(번역문을 못 쓰면 원문)
@@ -209,25 +214,43 @@ class ReadAloud(QObject):
         번역문은 줄이 차례로 오므로 찾을 때까지 기다린다 — 다 모았는데(`final`) 없으면 쪽 처음부터."""
         if not self._start_pick:
             return
-        ok = getattr(self._v, "read_start_ok", None)
-        if not callable(ok):
-            self._start_pick = False
-            return
+        # 261211-1(SOT §1.3 '고른 곳부터'): 번역문은 원문 낱말로 맞출 수 없다 — 고른 줄의 자리(가운데 점)가 든 첫 문장부터.
+        #   그 줄이 아직 번역되지 않았으면 기다리고, 다 모았는데 없으면 고른 것을 버리고 종전 규칙대로.
+        hint = self._sel_start
+        if not (self._page_src == "번역문" and hint and hint[0] == page):
+            hint = None
+        if hint is not None:
+            cx, cy = hint[1]
+            ok = None
+        else:
+            ok = getattr(self._v, "read_start_ok", None)
+            if not callable(ok):
+                self._start_pick = False
+                return
         i = self._si
         while i < len(self._sents):
             rcs = self._srects[i] if i < len(self._srects) else None
-            try:
-                hit = (not rcs) or bool(ok(page, rcs))
-            except Exception:
-                hit = True
+            if hint is not None:
+                hit = self._rects_hold(rcs, cx, cy)
+            else:
+                try:
+                    hit = (not rcs) or bool(ok(page, rcs))
+                except Exception:
+                    hit = True
             if hit:
                 self._si = i
                 self._start_pick = False
+                if hint is not None:
+                    self._sel_start = None
                 return
             i += 1
         self._si = i
         if final:
             self._si = 0
+            if hint is not None:
+                self._sel_start = None
+                self._pick_start(page, final)    # 고른 줄이 없다 — 종전 규칙(발표 아래 반쪽 등)으로 다시
+                return
             self._start_pick = False
 
     def _jump_by_rects(self, px: float, py: float) -> bool:
@@ -340,6 +363,7 @@ class ReadAloud(QObject):
         except Exception:
             pass
         self._start_pick = True
+        self._sel_start = self._selection_hint(start_page)
         self._load_page()
         self._timer.start()
 
@@ -350,6 +374,9 @@ class ReadAloud(QObject):
         self._pending_restart_page = None
         self._reading_page = -1
         self._start_pick = False
+        self._sel_start = None               # 261210-9
+        self._start_off = None
+        self._link_want = None
         self._ocr_wait = set()               # 261109-6: ■ 면 OCR 기다림도 버린다
         self._ocr_waiting = None
         self._tr_wait = None                 # 261205-45: 번역 기다림도
@@ -445,6 +472,7 @@ class ReadAloud(QObject):
         self._load_owords(page)
         self._build_spans()
         self._pick_start(page, final=True)
+        self._apply_sel_start(page)
         self._speak_cur()
 
     def on_page_changed(self, page: int):
@@ -587,6 +615,7 @@ class ReadAloud(QObject):
         그 중 첫 단어를 단어장 상단으로."""
         # 260911(사용자 지시, SOT §1.3): 칠하는 **범위는 줄의 자리** — 텍스트 창에서
         #   그 줄에 커서를 두었을 때와 같다. 낱말 상자는 단어장 낱말을 가려내는 데만 쓴다.
+        self._link_text_panel(si)                     # 261210-9: 텍스트 창·번역창 현재 줄(그 길이 본문을 칠하므로 먼저)
         plain, vocab = [], []
         first_vocab_lemma = None
         if 0 <= si < len(self._srects) and self._srects[si]:
@@ -672,6 +701,10 @@ class ReadAloud(QObject):
         if 0 <= self._si < len(self._sents):
             import time
             s = self._sents[self._si]
+            so = self._start_off
+            self._start_off = None
+            if so is not None and so[0] == self._si and 0 < so[1] < len(s):
+                s = s[so[1]:]                           # 261210-9: 고른 낱말의 처음부터(SOT §1.3 '고른 곳부터')
             self._highlight_sentence(self._si)         # 읽는 '문장' 전체 강조
             lang = "kor" if _HANGUL.search(s) else "eng"
             self._spk_started = time.time()            # 260618-26: 발화 시작 시각
@@ -717,6 +750,10 @@ class ReadAloud(QObject):
             self._tr_poll()                             # 261205-45(SOT §1.12): 번역창이 더 채웠나(시각·글 비교뿐)
         if self._tr_starved:
             return                                      # 다음 문장의 번역을 기다리는 중
+        if self._link_want is not None and self._link_want == self._si:
+            import time as _lt
+            if _lt.time() - getattr(self, "_link_t0", 0.0) < LINK_RETRY_S:
+                self._highlight_sentence(self._si)          # 261210-9: 텍스트 창이 이제 그 쪽 줄을 갖췄나(맞추면 본문도 다시 칠한다)
         tts = self._tts()
         if getattr(tts, "_failed", False) and tts is not self.mw._study_get_tts():
             # 261108-28: 합성이 배경에서 실패했다 — 그 문장부터 SAPI 로 다시(건너뛰지 않는다)
@@ -1010,6 +1047,189 @@ class ReadAloud(QObject):
                 self._speak_cur()
             elif self._tr_wait is None:
                 self._tr_starved = False
+
+    # --- 261210-9(SOT §1.3 '고른 곳부터'·'읽는 자리 연계') ---
+    def _selection_hint(self, page: int):
+        """▶ 를 누를 때 고른 낱말·문장·줄 (쪽, (x, y) 가운데 점, 뒤따르는 낱말들 — 없으면 []). 없으면 None — 종전대로 쪽 처음.
+
+        261211-1(사용자 재요청 "지금도 쪽 처음부터 읽는다", SOT §1.3 '고른 곳부터'): -9 는 **끌어 고른 글자**만 봤다.
+        텍스트 창이 열려 있으면 본문·텍스트 창·번역창에서 줄을 **누르기만** 해도 세 창에 같은 줄이 칠해지는데(텍스트 창 SOT §11.6),
+        그것은 보지 않아 쪽 처음부터 읽었다. 차례 — 보이는 고른 글자가 먼저, 없으면 누른 줄:
+          1 텍스트 창 글자 선택 → 2 번역창 글자 선택(그 줄) → 3 본문 끌어 고르기 → 4 텍스트 창 현재 줄(읽기가 남겨 둔 줄은 빼고).
+        발표 창은 우측 패널에서 누른 줄(발표 SOT §6.8), 없으면 본화면에서 고른 글자(같은 파일·쪽일 때만, 누른 줄은 쓰지 않는다)."""
+        import os
+        mv = self._v
+        try:
+            cur = os.path.normcase(str(mv.current_file() or ""))
+        except Exception:
+            return None
+        f = getattr(mv, "read_sel_hint", None)
+        if callable(f):
+            try:
+                got = f(page)
+            except Exception:
+                got = None
+            if got:
+                return self._hint_of(page, got[0], got[1])
+            main = getattr(self.mw, "main_view", None)
+            try:
+                if main is None or os.path.normcase(str(main.current_file() or "")) != cur or main.current_page() != page:
+                    return None
+            except Exception:
+                return None
+            return self._main_hint(main, page, cur, line_ok=False)
+        return self._main_hint(mv, page, cur, line_ok=True)
+
+    def _main_hint(self, mv, page: int, cur: str, line_ok: bool):
+        """본화면 쪽 고른 것(`_selection_hint` 의 1~4). 텍스트 창은 `mv` 가 본화면 왼쪽 창일 때만."""
+        import os
+        tp = None
+        try:
+            if mv is self.mw.main_view:
+                tp = self.mw._text_panel_shown()
+                if tp is not None and (os.path.normcase(str(getattr(tp, "_path", "") or "")) != cur
+                                       or tp.page() != page or not tp.row_count()):
+                    tp = None
+        except Exception:
+            tp = None
+        if tp is not None:
+            try:
+                c = tp.edit.textCursor()
+                if c.hasSelection():
+                    doc = tp.edit.document()
+                    a = min(c.selectionStart(), c.selectionEnd())
+                    blk = doc.findBlock(a)
+                    i = blk.blockNumber()
+                    rest = blk.text()[a - blk.position():]
+                    rcs = tp.row_rects(i)
+                    words = rest.split()
+                    if words and rcs:
+                        r = rcs[0]
+                        return (page, ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0), words[:6])
+            except Exception:
+                pass
+            try:
+                pane = tp.tr_pane
+                c = pane.view.textCursor()
+                if tp.translate_enabled() and c.hasSelection() \
+                        and pane.view.document().blockCount() == tp.row_count():
+                    i = pane.view.document().findBlock(min(c.selectionStart(), c.selectionEnd())).blockNumber()
+                    h = self._row_hint(tp, page, i)
+                    if h:
+                        return h
+            except Exception:
+                pass
+        try:
+            sel = list(getattr(mv, "_sel_words", None) or [])
+            pw = list(getattr(mv, "_page_words", None) or [])
+            if sel and getattr(mv, "_sel_text", "") and mv.current_page() == page:
+                w0 = sel[0]
+                j = pw.index(w0) if w0 in pw else -1
+                words = [str(w[4]) for w in (pw[j:j + 6] if j >= 0 else sel[:6])]
+                return (page, ((w0[0] + w0[2]) / 2.0, (w0[1] + w0[3]) / 2.0), words)
+        except Exception:
+            pass
+        if tp is not None and line_ok:
+            try:
+                i = tp.current_line()
+                if (cur, page, i) != getattr(self, "_link_left", None):
+                    return self._row_hint(tp, page, i)
+            except Exception:
+                pass
+        return None
+
+    def _row_hint(self, tp, page: int, i: int):
+        """텍스트 창 줄 i — 그 줄의 처음부터."""
+        if not (0 <= i < tp.row_count()):
+            return None
+        return self._hint_of(page, tp.row_rects(i), str((tp.rows()[i] or {}).get("text") or ""))
+
+    @staticmethod
+    def _hint_of(page: int, rects, text: str):
+        rcs = [tuple(r) for r in (rects or ()) if r]
+        if not rcs:
+            return None
+        r = rcs[0]
+        return (page, ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0), str(text or "").split()[:6])
+
+    @staticmethod
+    def _rects_hold(rcs, cx: float, cy: float) -> bool:
+        for r in rcs or ():
+            if r and r[0] - 2 <= cx <= r[2] + 2 and r[1] - 2 <= cy <= r[3] + 2:
+                return True
+        return False
+
+    def _apply_sel_start(self, page: int) -> None:
+        """고른 낱말이 든 문장과 그 안의 글자 자리 — 띄어쓰기·문장부호를 뺀 글자로 맞춘다(§1.9 와 같은 까닭).
+        같은 글이 여럿이면 고른 자리(가운데 점)가 그 문장의 줄 자리에 드는 것을 고른다."""
+        hint, self._sel_start = self._sel_start, None
+        if not hint or hint[0] != page or not self._sents:
+            return
+        _p, (cx, cy), words = hint
+        big, back = [], []                      # 맞춤용 글자 줄과 (문장, 원래 글자 자리)
+        for si, sent in enumerate(self._sents):
+            for k, ch in enumerate(sent):
+                n = self._norm(ch)
+                if n:
+                    big.append(n)
+                    back.append((si, k))
+        B = "".join(big)
+
+        def inside(si):
+            return self._rects_hold(self._srects[si] if si < len(self._srects) else None, cx, cy)
+        for n in range(min(len(words), 6), 0, -1):
+            key = self._norm(" ".join(words[:n]))
+            if len(key) < 2 and n > 1:
+                continue
+            if not key:
+                continue
+            hits, pos = [], B.find(key)
+            while pos >= 0:
+                hits.append(back[pos])
+                pos = B.find(key, pos + 1)
+            if not hits:
+                continue
+            good = [h for h in hits if inside(h[0])] or (hits if len(hits) == 1 or not self._srects else [])
+            if good:
+                si, k = good[0]
+                self._si = si
+                self._start_off = (si, k) if k > 0 else None
+                return
+        # 261211-1: 글자로 못 맞췄다(낱말 없이 자리만 — 발표 패널 번역 줄 등, OCR 글이 달라짐) — 그 자리가 든 첫 문장의 처음부터
+        for si in range(len(self._sents)):
+            if inside(si):
+                self._si = si
+                self._start_off = None
+                return
+
+    def _link_text_panel(self, si: int) -> None:
+        """읽는 문장 → 텍스트 창 현재 줄(번역창은 텍스트 창 길이 따라온다 — 텍스트 창 SOT §11.6·§11.7).
+        새 길을 만들지 않고 `TextPanel.select_line` 을 부른다 — 그 길이 본문을 칠하므로 부르는 쪽이 뒤에 읽기 강조를 다시 건다.
+        읽는 창이 본화면일 때만, 텍스트 창이 보이고 같은 파일·같은 쪽일 때만. 그 쪽 줄을 아직 뽑는 중이면 `_tick` 이 다시."""
+        import os
+        self._link_want = None
+        try:
+            if self._v is not self.mw.main_view or not (0 <= si < len(self._srects)) or not self._srects[si]:
+                return
+            tp = self.mw._text_panel_shown()
+            if tp is None:
+                return
+            if os.path.normcase(str(getattr(tp, "_path", "") or "")) != os.path.normcase(str(self._v.current_file() or "")) \
+                    or tp.page() != self._reading_page or not tp.row_count():
+                if getattr(self, "_link_si", None) != si:
+                    import time as _lt
+                    self._link_si, self._link_t0 = si, _lt.time()     # 이 문장을 처음 못 맞춘 때 — LINK_RETRY_S 동안만 다시
+                self._link_want = si
+                return
+            r = self._srects[si][0]
+            i = tp.line_at_point((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0)
+            if i >= 0 and i != tp.current_line():
+                tp.select_line(i)
+            if i >= 0:
+                # 261211-1: 읽기가 옮긴 줄 — 다음 ▶ 때 '사용자가 누른 줄'로 보지 않는다(`_main_hint` 4)
+                self._link_left = (os.path.normcase(str(self._v.current_file() or "")), self._reading_page, i)
+        except Exception:
+            pass
 
     def _page_units(self, page: int) -> list:
         """읽을 단위 [(글, 자리들)] — 자리는 **텍스트 창이 칠하는 그 범위** (SOT §1.3).

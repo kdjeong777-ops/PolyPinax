@@ -552,7 +552,8 @@ class PresentationWindow(QWidget):
         self._read_side = False               # 번역문으로 읽는 중 — 패널이 접혀 있어도 읽는 쪽 줄을 받아 패널 번역에 넣는다
         self._read_mark = None                # (page0, [QRectF 표시 쪽 pt])
         self._read_row = None                 # ((path, page0), 패널 줄 i)
-        self._read_shown_cb = None            # 렌더 뒤 — 보이는 쪽이 바뀌었는지 읽기에 알린다
+        self._side_pick = None                # 261211-1(§6.8 '고른 줄부터'): ((path, page0), 패널 줄 i) — 누르거나 ↑↓ 로 고른 줄
+        self._read_shown_cb = None           # 렌더 뒤 — 보이는 쪽이 바뀌었는지 읽기에 알린다
         self._tb_read = None
         # 261205-9(발표 SOT §3 휠): 보통 화면 쪽 맞춤과 같은 판정 — 한 칸 한 걸음·한 손짓 한 걸음
         from viewer.wheel_step import FitPageWheel
@@ -3196,6 +3197,19 @@ class PresentationWindow(QWidget):
                     break
         return (hit[0], hit[-1] - hit[0] + 1) if hit else (None, 1)
 
+    def read_sel_hint(self, page0):
+        """261211-1(§6.8 '고른 줄부터', 사용자 재요청): 우측 패널에서 누른(↑↓ 로 옮긴) 줄이 이 쪽이면 (그 줄의 쪽 pt 상자들, 원문 글).
+        패널 현재 줄은 마우스 구역을 따라 늘 바뀌므로 그것이 아니라 **고른 줄**만 — 한 번 쓰면 버린다(다음 ▶ 는 종전 규칙)."""
+        pk, self._side_pick = self._side_pick, None
+        if pk is None or pk[0] != (str(self._path), int(page0)):
+            return None
+        raw = self._side_raw.get(pk[0]) or []
+        if not (0 <= pk[1] < len(raw)):
+            return None
+        r = raw[pk[1]] or {}
+        rcs = [tuple(x) for x in (r.get("rects") or ([r["rect"]] if r.get("rect") else [])) if x]
+        return (rcs, str(r.get("text") or "")) if rcs else None
+
     def read_mark(self, page0, rects, dur=None) -> None:
         """읽는 문장 자리(회전 전 쪽 pt 상자들) — 파란 줄을 옮기고, 상하 2분할이면 보이는 반쪽으로, 패널 현재 줄도.
         dur — 이 문장의 예상 읽기 시간(초). 위 반쪽에서 뒤 줄이 경계에 잘렸으면 그 줄에 닿을 때쯤 아래 반쪽으로(261205-85)."""
@@ -3286,6 +3300,7 @@ class PresentationWindow(QWidget):
             return True
         j = (0 if d > 0 else n - 1) if not (0 <= i < n) else i + d
         self._side_hold = (key, int(j))       # 누른 줄처럼 붙잡아 둔다(마우스가 발표 화면에 오면 풀림)
+        self._side_pick = (key, int(j)) if sp.kind() != "vocab" else None    # 261211-1: ▶ 가 이 줄부터
         sp.set_current(j)
         r = items[j][1]
         if r is not None and int(key[1]) == self._page and self._page_is_split():
@@ -3347,6 +3362,7 @@ class PresentationWindow(QWidget):
         r = items[i][1] if (items and 0 <= i < len(items)) else None
         self._side_browse = None
         self._side_hold = (key, int(i))
+        self._side_pick = (key, int(i)) if sp.kind() != "vocab" else None    # 261211-1: ▶ 가 이 줄부터
         if int(page0) not in self._shown_pages():
             self._go(int(page0))
         if r is not None and self._page_is_split() and int(page0) == self._page:

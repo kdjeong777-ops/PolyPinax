@@ -112,6 +112,10 @@ class PresReadTarget:
         """261205-76(발표 SOT §6.8 '시작 자리'): 누른 뒤 첫 쪽 — 이 문장부터 읽어도 되나(보이는 반쪽에 드나)."""
         return self.p.read_start_ok(page, rects)
 
+    def read_sel_hint(self, page: int):
+        """261211-1(발표 SOT §6.8 '고른 줄부터'): 우측 패널에서 누른 줄 (쪽 pt 상자들, 원문 글) — 없으면 None."""
+        return self.p.read_sel_hint(page)
+
     def read_tr_source(self):
         p = self.p
         if getattr(p, "_side", None) is None or not p._side_available():

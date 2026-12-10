@@ -54,6 +54,9 @@ def sentences_of(text: str) -> list[str]:
 
 LINK_RETRY_S = 3.0      # 261210-9: 텍스트 창이 그 쪽 줄을 뽑는 동안 읽는 자리 연계를 다시 해 보는 시간(초)
 _SENT_END_RE = re.compile(r'[.?!。？！]"?\s*$')
+_OMIT_ROW_RE = re.compile(r"^\[표 \d+열 × \d+행\]$")   # 261211-3: text_extract2.TABLE_OMIT_FMT 꼴 — 읽지 않는 표시 줄
+
+
 class ReadAloud(QObject):
     """본문 읽기 상태 머신. mw 에서 main_view·study store·tts 접근."""
     stateChanged = pyqtSignal(bool)
@@ -1243,6 +1246,54 @@ class ReadAloud(QObject):
         줄이 문장부호로 끝나지 않으면 다음 줄과 이어 한 문장으로 보고, 자리도 합친다.
         """
         try:
+            cur = self._v.current_file()
+            if not cur:
+                return []
+            rows = self._panel_rows(cur, int(page))
+        except Exception:
+            rows = None
+        if rows is None:
+            rows = self._display_rows_old(page)
+        return self._units_of_rows(rows)
+
+    def _panel_rows(self, cur, page: int):
+        """261211-3(SOT §1.7, 사용자 지시 "읽기시 텍스트창의 내용을 기준으로 읽게 해"): 읽을 줄 = **텍스트 창이 보여 주는 줄**.
+        텍스트 창이 같은 파일·같은 쪽을 보이고 있으면 그 줄 그대로(`tp.rows()`), 아니면(창을 닫았거나 다른 쪽·전체화면)
+        창과 **같은 길**(`_text_page_worker_args` → `tx.panel_rows` → 고침 `apply_to_rows`)로 뽑는다 — 머리말·꼬리말·
+        '표·그림 생략'·우리 OCR 고르기가 창과 같다. 줄마다 `{'text','rects'}`. 못 하면 None(종전 `display_rows` 로)."""
+        import os
+        from viewer import text_extract2 as tx
+        mw = self.mw
+        nc = lambda p: os.path.normcase(os.path.abspath(str(p or "")))
+        try:
+            tp = mw._text_panel_shown()
+        except Exception:
+            tp = None
+        rows = None
+        if tp is not None and tp.row_count() and nc(getattr(tp, "_path", "")) == nc(cur) and tp.page() == int(page):
+            rows = tp.rows()
+        else:
+            doc = getattr(getattr(self._v, "_doc", None), "doc", None)
+            if doc is None or not hasattr(mw, "_text_page_worker_args"):
+                return None
+            kw, _layer = mw._text_page_worker_args(doc, cur, int(page))
+            rows, _noise = tx.panel_rows(cur, int(page), **kw)
+            try:
+                rows = mw._text_store().apply_to_rows(cur, int(page), rows)
+            except Exception:
+                pass
+        out = []
+        for r in rows or []:
+            t = r.get("text") or ""
+            if not t.strip():
+                continue
+            rcs = r.get("rects") or ([r["rect"]] if r.get("rect") else [])
+            out.append({"text": t, "rect": r.get("rect"), "rects": [tuple(x) for x in rcs if x], "kind": r.get("kind") or "text"})
+        return out
+
+    def _display_rows_old(self, page: int) -> list:
+        """종전 길(창과 인자가 다를 수 있다) — `_panel_rows` 를 못 쓸 때만(앱 없이 부르는 검사 등)."""
+        try:
             from viewer import text_extract2 as tx
             cur = self._v.current_file()
             if not cur:
@@ -1262,9 +1313,12 @@ class ReadAloud(QObject):
                 look = _look
             except Exception:
                 look = None
-            rows = tx.display_rows(cur, int(page), words_lookup=look)
+            return tx.display_rows(cur, int(page), words_lookup=look)
         except Exception:
             return []
+
+    def _units_of_rows(self, rows) -> list:
+        from viewer import text_extract2 as tx
         # 261108-25(SOT §1.8 의 1): 셋째 값 = 그 줄(텍스트 창의 이은 줄 = 문단 꼴)의 마지막 문장인가 — 쉼을 길게
         units, pend_t, pend_r = [], "", []
         for r in rows:
@@ -1272,6 +1326,17 @@ class ReadAloud(QObject):
             if not t:
                 continue
             rcs = list(r.get("rects") or [])
+            kind = r.get("kind") or "text"
+            # 261211-3(SOT §1.7): 창의 '생략' 표시 줄(`[표 n열 × m행]`·`[그림]`)은 내용이 아니라 표시 — 읽지 않는다
+            if kind == "figure" or (kind == "table" and _OMIT_ROW_RE.match(t)):
+                continue
+            if kind == "table" or tx._is_caption(t):
+                # 표 칸 줄·표/그림 제목은 **그 줄 하나**로 읽는다 — 앞뒤 본문과 잇지 않고, 'Table 1.' 의 마침표에서 가르지 않는다
+                if pend_t:
+                    units.append((pend_t, list(pend_r), True))
+                    pend_t, pend_r = "", []
+                units.append((t, rcs, True))
+                continue
             ss = sentences_of(t) or [t]
             if pend_t:
                 # 261108-31(SOT §1.8 의 1): 창이 잇지 않은 줄을 이을 때도 창의 잇는 규칙 그대로(텍스트 창 SOT §3.7.3) —

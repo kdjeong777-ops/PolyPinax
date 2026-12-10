@@ -4262,6 +4262,33 @@ class _Peers(list):
         self.pages = []
 
 
+def panel_rows(doc_path, page: int, *, tables: str = "lines", ocr_text: str = "", cached_only: bool = False,
+               ocr_words=None, ocr_dpi: int = 0, join_lines: bool = True, ocr_peer_words=None, page_size=None):
+    """261211-3(영상·음성 SOT §1.7): **텍스트 창이 보여 주는 줄** 하나의 길 → `(줄들, 뺀 잡음 수)`.
+    텍스트 창 일꾼(`TextPageWorker`)과 본문 읽기가 함께 쓴다 — 인자는 `MainWindow._text_page_worker_args` 하나(표·그림 생략·
+    우리 OCR 고르기·옆 쪽 낱말·문장 잇기). 고침(§5.1)은 부르는 쪽이 `apply_to_rows` 로 얹는다. 문서는 **따로 연다**(스레드 안전)."""
+    import fitz
+    if page_size:
+        doc = fitz.open()
+        doc.new_page(width=float(page_size[0]), height=float(page_size[1]))
+    else:
+        doc = fitz.open(str(doc_path))
+    try:
+        rows = page_lines(doc, str(doc_path), int(page), tables=tables, ocr_text=ocr_text or "",
+                          tables_cached_only=bool(cached_only), ocr_words=ocr_words, ocr_dpi=int(ocr_dpi or 0),
+                          ocr_peer_words=ocr_peer_words, join_lines=bool(join_lines))
+        if not join_lines:
+            # 261101-1(텍스트 창 SOT §3.7.4, 사용자 결정): 문장 잇기를 꺼도 줄 끝 하이픈으로 끊긴 낱말만은 잇는다
+            #   — 줄 수·자리는 원본 줄 그대로. PDF 반영(text_apply)·형식 변환 '모양 그대로' 는 이 길을 타지 않는다
+            rows = join_hyphens(rows)
+        # 261102-2(텍스트 창 SOT §3.4, 사용자 결정): 텍스트 창은 OCR·글자층 모두 **본문 글꼴 하나** — 제목 판정은
+        #   줄 잇기 안에서만 쓰고(이미 끝났다) 화면에는 보이지 않는다
+        rows = as_body(rows)
+        return rows, last_noise_count()
+    finally:
+        doc.close()
+
+
 def display_rows(pdf_path, page: int, *, ocr_lookup=None, words_lookup=None) -> list:
     """쪽 하나를 **텍스트 창이 보여 주는 그대로** 돌려준다 — 글과 **자리**를 함께.
 

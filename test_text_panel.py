@@ -221,7 +221,9 @@ try:
     chk(hasattr(TextPageWorker, "request_cancel"),
         "감사② 쪽 추출 워커가 있고 취소된다(응답성 §4 ①)")
     wsrc = inspect.getsource(TextPageWorker)
-    chk("fitz.open(self.doc_path)" in wsrc,
+    # 261211-3: 줄 뽑기는 text_extract2.panel_rows 하나(본문 읽기와 함께) — 그 함수가 따로 연다
+    from viewer import text_extract2 as _tx2
+    chk("panel_rows(self.doc_path" in wsrc and "fitz.open(str(doc_path))" in inspect.getsource(_tx2.panel_rows),
         "감사② 워커가 문서를 따로 연다(PyMuPDF 문서는 스레드 안전하지 않다)")
     app_src = inspect.getsource(MainWindow._reload_text_panel)
     chk("TextPageWorker" in app_src and "request_cancel" in app_src,

@@ -962,34 +962,15 @@ class TextPageWorker(QObject):
         try:
             if self._cancel:
                 return
-            import fitz
             from viewer import text_extract2 as tx
-            # ★ 워커 안에서 **따로 연다** — 메인 뷰어의 문서 객체를 두 스레드가 함께
+            # ★ 워커 안에서 **따로 연다**(panel_rows 가) — 메인 뷰어의 문서 객체를 두 스레드가 함께
             #   쓰면 PyMuPDF 가 깨진다(문서 객체는 스레드 안전하지 않다).
-            if self.page_size:
-                doc = fitz.open()
-                doc.new_page(width=float(self.page_size[0]), height=float(self.page_size[1]))
-            else:
-                doc = fitz.open(self.doc_path)
-            try:
-                rows = tx.page_lines(doc, self.doc_path, self.page,
-                                     tables=self.tables, ocr_text=self.ocr_text,
-                                     tables_cached_only=self.cached_only,
-                                     ocr_words=self.ocr_words,
-                                     ocr_dpi=self.ocr_dpi,
-                                     ocr_peer_words=self.ocr_peer_words,
-                                     join_lines=self.join_lines)
-                if not self.join_lines:
-                    # 261101-1(텍스트 창 SOT §3.7.4, 사용자 결정): 문장 잇기를 꺼도 줄 끝 하이픈으로 끊긴 낱말만은 잇는다
-                    #   — 줄 수·자리는 원본 줄 그대로. PDF 반영(text_apply)·형식 변환 '모양 그대로' 는 이 길을 타지 않는다
-                    rows = tx.join_hyphens(rows)
-                # 261102-2(텍스트 창 SOT §3.4, 사용자 결정): 텍스트 창은 OCR·글자층 모두 **본문 글꼴 하나** — 제목 판정은
-                #   줄 잇기 안에서만 쓰고(이미 끝났다) 화면에는 보이지 않는다
-                rows = tx.as_body(rows)
-                # 260908-6(SOT §3.5): 뺀 잡음 줄 수 — 창 안내에 남긴다
-                self.noise = tx.last_noise_count()
-            finally:
-                doc.close()
+            # 261211-3(영상·음성 SOT §1.7): 줄 뽑기는 `tx.panel_rows` 하나 — 본문 읽기도 같은 길
+            rows, self.noise = tx.panel_rows(self.doc_path, self.page, tables=self.tables, ocr_text=self.ocr_text,
+                                             cached_only=self.cached_only, ocr_words=self.ocr_words,
+                                             ocr_dpi=self.ocr_dpi, join_lines=self.join_lines,
+                                             ocr_peer_words=self.ocr_peer_words, page_size=self.page_size)
+            # 260908-6(SOT §3.5): self.noise = 뺀 잡음 줄 수 — 창 안내에 남긴다
             if not self._cancel:
                 self.done.emit(self.page, rows, self.token)
         except Exception as e:                # noqa: BLE001

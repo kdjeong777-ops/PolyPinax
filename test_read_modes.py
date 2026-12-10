@@ -141,8 +141,9 @@ chk("self._oscale = 1.0" in lo, "(6) 글자층 좌표는 이미 pt 라 배율 1"
 
 print()
 print("=== (7) 강조 범위 = 텍스트 창 줄 범위 (§1.3) ===")
-u = inspect.getsource(ReadAloud._page_units)
-chk("display_rows" in u, "(7) 텍스트 창과 같은 줄에서 자리를 얻는다")
+# 261211-3(SOT §1.7): 줄은 텍스트 창 그대로(`_panel_rows` — 창의 rows() 또는 창 일꾼과 같은 panel_rows), 단위는 `_units_of_rows`
+u = inspect.getsource(ReadAloud._page_units) + inspect.getsource(ReadAloud._panel_rows) + inspect.getsource(ReadAloud._units_of_rows)
+chk("_panel_rows" in u and "panel_rows(" in u and "tp.rows()" in u, "(7) 텍스트 창과 같은 줄에서 자리를 얻는다")
 chk("rects" in u, "(7) 이은 줄이면 원래 줄들을 다 갖는다")
 hs = inspect.getsource(ReadAloud._highlight_sentence)
 chk("self._srects" in hs, "(7) 칠할 때 그 자리를 쓴다")

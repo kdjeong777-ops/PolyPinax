@@ -5586,6 +5586,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """260606-11: OCR 1회로 단어장·책갈피. 도구 메뉴/트리 우클릭/읽기 제안에서.
         261019-3: `bt` = 우클릭한 책갈피창(없으면 활성 창의 책갈피창) — 책갈피는 그 창에.
         261102-6(사용자 지시): 이름 '일괄 OCR', **모든 언어** — 단어장 단계만 한국어 화면에서(다국어 SOT §7)."""
+        if self._batch_ocr_busy(tr("일괄 OCR")):          # 261210-3: 폴더 일괄이 내려 둔 채 도는 중
+            return
         cur = self.main_view.current_file() if self.main_view else None
         p = Path(file_path) if file_path else (Path(cur) if cur else None)
         if p is not None and (not p.exists() or p.suffix.lower() != ".pdf"):

@@ -293,7 +293,7 @@ try:
     chk('tr("Word 로 저장"), counts=False, lower=True' in asrc and "res = self._run_merge_job(job, title, lower=True" in asrc,
         "F Word 로 저장·PDF 병합은 lower=True")
     chk('title or tr("원본에 저장"), cancellable=False)' in asrc, "F 원본에 저장은 종전대로(내리지 않는다)")
-    chk("reads=list(files))" in csrc and "reads=[path])" in csrc and 'reads=lambda: list(st["files"] or [])' in inspect.getsource(folder_batch.run_queue)
+    chk("reads=list(files))" in csrc and "reads=[path])" in csrc and "reads=_reading)" in inspect.getsource(folder_batch.run_queue)   # 261210-3: 아직 끝나지 않은 파일만(test_batch_ocr_lower_261210)
         and "reads=[cur])" in asrc, "H(U4) 원본을 읽는 내린 일(변환·폴더 변환·쪽 추출·Word 로 저장)은 읽는 파일을 넘긴다")
 except Exception:
     import traceback

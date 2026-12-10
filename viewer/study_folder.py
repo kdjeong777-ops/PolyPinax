@@ -79,11 +79,21 @@ def fmt_duration(s: float) -> str:
 
 
 class StudyFolderMixin:
+    def _batch_ocr_busy(self, what: str) -> bool:
+        """261210-3(응답성 SOT §4.3 ⓑ): 폴더 일괄 OCR 이 (내려 둔 채) 도는 동안 OCR·단어장 만들기를 새로 시작하지 않는다.
+        거절했으면 True — 같은 파일의 보류 OCR 을 두 일꾼이 함께 쓰지 않게."""
+        if not getattr(self, "_batch_ocr_running", False):
+            return False
+        QMessageBox.information(self, what, tr("일괄 OCR 이 도는 중입니다 — 끝난 뒤에 다시 하세요."))
+        return True
+
     def _batch_ocr_folder(self, root, *, sub: bool = True, renew: bool = False) -> bool:
         """폴더 일괄 OCR(§4.4.2 B3). 시작했으면 True."""
         from viewer import folder_batch
         from viewer.twoup import MergeCancelled
         root = str(root or "")
+        if self._batch_ocr_busy(tr("일괄 OCR")):
+            return False
         # 앞 일괄 작업이 도는 중이면 세기 전에 거절(`_run_merge_job` 도 막지만 이어 하기 질문이 먼저 뜨지 않게)
         if getattr(self, "_merge_busy", 0):
             self.status.showMessage(tr("앞 작업이 끝난 뒤에 다시 하세요."), 6000)
@@ -163,8 +173,14 @@ class StudyFolderMixin:
             elif r is not None:
                 self._batch_ocr_place(src, r, tally)
 
-        run = folder_batch.run_queue(self, _do_one, title=tr("일괄 OCR"), files=flist, root=root,
-                                     subfolders=sub, on_file_done=_on_file_done, state_key=STATE_KEY)
+        # 261210-3(응답성 SOT §4.3 '원본을 고치지만 내리는 일', 사용자 지시 '아래로 숨겨지게'): [아래로] — 내려 둔 동안
+        #   아직 끝나지 않은 파일의 저장은 '읽는 파일' 길이, 새 OCR·단어장 만들기는 `_batch_ocr_running` 이 거절한다
+        self._batch_ocr_running = True
+        try:
+            run = folder_batch.run_queue(self, _do_one, title=tr("일괄 OCR"), files=flist, root=root,
+                                         subfolders=sub, on_file_done=_on_file_done, state_key=STATE_KEY, lower=True)
+        finally:
+            self._batch_ocr_running = False
         if run.get("busy"):
             return False
         done_n = len(tally["bm"]) + len(tally["kept"]) + len(tally["none"])

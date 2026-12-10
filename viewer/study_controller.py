@@ -2005,6 +2005,8 @@ class StudyMixin:
             return
         path = Path(self._study_pdf)
         what = tr("일괄 OCR") if also_bookmarks else tr("단어장 생성")
+        if self._batch_ocr_busy(what):          # 261210-3(응답성 SOT §4.3 ⓑ): 폴더 일괄 OCR 이 내려 둔 채 도는 중
+            return
         self._lite_heavy_notice(what)          # 261021-1(응답성 SOT §4.7)
         # 261019-3(마스터 §4.7.21): 책갈피는 우클릭한(없으면 활성 창의) 책갈피창에
         bm_tree = getattr(self, "_study_bm_tree", None) or self._bm_tree_for_pane()

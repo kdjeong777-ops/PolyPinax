@@ -215,7 +215,8 @@ def run_queue(mw, do_one, *, title: str, files=None, root=None, exts=(".pdf",), 
 
     done = []                                    # (경로, 상태, 까닭, 결과) — 메인에서만 고친다
     st = {"files": list(files) if files is not None else None, "next": 0, "stop": False,
-          "last": (0, 1, ""), "saved_at": 0.0}
+          "last": (0, 1, ""), "saved_at": 0.0,
+          "waiting": set(), "placing": None}     # 261210-3: 끝 신호를 보냈지만 아직 메인이 처리하지 않은 파일 · 지금 처리하는 파일
 
     class _Relay(QObject):
         fileDone = pyqtSignal(object)
@@ -235,14 +236,27 @@ def run_queue(mw, do_one, *, title: str, files=None, root=None, exts=(".pdf",), 
     queue = deque()                              # 261204-2(§4.10): 끝 신호 — 콜백(저장)이 겹치지 않게 차례로
     placing = {"v": False}
 
+    def _reading():
+        """261210-3(응답성 SOT §4.3 '내린 일이 읽는 파일'): 아직 끝나지 않은 파일 — 남은 것·하는 것·저장 차례를 기다리는 것.
+        지금 메인이 처리(저장)하는 파일은 뺀다 — 일괄이 제 차례에 하는 저장이 스스로 막히지 않게."""
+        fs = st["files"] or []
+        out = set(fs[st["next"]:]) | set(st["waiting"])
+        out.discard(st["placing"])
+        return list(out)
+
     def _place(item):
         i, path, status, why, result = item
-        if on_file_done is not None:
-            try:
-                on_file_done(path, status, why, result)
-            except Exception as e:               # noqa: BLE001 — 그 파일만 건너뜀으로(OCR 세션 바람 ①)
-                status, why = SKIP, str(e) or type(e).__name__
-            result = None                        # 콜백이 썼다 — 끝 목록에 쪽 서명·통계를 끝까지 쥐지 않는다
+        st["placing"] = path
+        try:
+            if on_file_done is not None:
+                try:
+                    on_file_done(path, status, why, result)
+                except Exception as e:           # noqa: BLE001 — 그 파일만 건너뜀으로(OCR 세션 바람 ①)
+                    status, why = SKIP, str(e) or type(e).__name__
+                result = None                    # 콜백이 썼다 — 끝 목록에 쪽 서명·통계를 끝까지 쥐지 않는다
+        finally:
+            st["placing"] = None
+            st["waiting"].discard(path)
         done.append((path, status, why, result))
         if state_key and time.monotonic() - st["saved_at"] >= STATE_SAVE_S:
             _put(mw, state_key, root, _remaining(i + 1))
@@ -321,6 +335,7 @@ def run_queue(mw, do_one, *, title: str, files=None, root=None, exts=(".pdf",), 
                     if st["stop"]:
                         raise MergeCancelled()
                     status, why, result = FAIL, str(e) or type(e).__name__, None
+                st["waiting"].add(path)          # 261210-3: 메인이 처리할 때까지 '읽는 파일'에 남긴다
                 if st["stop"]:                   # 돌아왔지만 [취소] 가 눌렸다 — 그 파일은 끝난 것으로 적고 멈춘다
                     relay.fileDone.emit((i, path, status, why, result))
                     st["next"] = i + 1
@@ -330,7 +345,7 @@ def run_queue(mw, do_one, *, title: str, files=None, root=None, exts=(".pdf",), 
             st["next"] = n
 
     res = mw._run_merge_job(_job, title, counts=False, lower=lower,
-                            reads=lambda: list(st["files"] or []))   # 261207-25(U4): 셈이 끝난 목록 — 내려 둔 동안 그 원본 저장을 막는다   # 261207-22: 새 파일을 만드는 일만(폴더 변환)
+                            reads=_reading)   # 261207-25(U4)·261210-3: 아직 끝나지 않은 파일 — 내려 둔 동안 그 원본 저장을 막는다
     remaining = _remaining(st["next"]) if st["files"] is not None else []
     if state_key and not res.get("busy"):
         if res.get("ok") and not remaining:

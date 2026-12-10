@@ -8147,6 +8147,10 @@ msgid "약 {h}시간 {m}분"
 msgstr "about {h} h {m} min"
 
 #: viewer/study_folder.py
+msgid "일괄 OCR 이 도는 중입니다 — 끝난 뒤에 다시 하세요."
+msgstr "Batch OCR is running — try again when it finishes."
+
+#: viewer/study_folder.py
 msgid "일괄 OCR — 파일 세기"
 msgstr "Batch OCR — counting files"
 

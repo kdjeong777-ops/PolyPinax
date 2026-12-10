@@ -15,6 +15,7 @@ import sys
 import shutil
 import subprocess
 import threading
+import time
 import ctypes
 from pathlib import Path
 from viewer.i18n import tr
@@ -223,6 +224,49 @@ def build_command(ffmpeg, out_path, *, audio_mode="none", mic="", system="",
     return cmd
 
 
+REC_TAIL_S = 0.25      # 261210-10: [q] 를 보낸 뒤 화면을 더 잡는 시간(실측 0.2~0.3초) — 영상 0초 = q 시각 + 이것 − 영상 길이
+
+
+def media_info(ffmpeg, path):
+    """(길이 초, 소리 트랙 있나) — 동봉 ffmpeg 의 스트림 정보(ffprobe 는 동봉하지 않는다). 배경에서만."""
+    try:
+        r = subprocess.run([ffmpeg, "-hide_banner", "-i", str(path)], capture_output=True, timeout=30,
+                           creationflags=CREATE_NO_WINDOW)
+        info = (r.stderr or b"").decode("utf-8", "replace")
+    except Exception:
+        return 0.0, False
+    m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", info)
+    d = (int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))) if m else 0.0
+    return d, ("Audio:" in info)
+
+
+def mix_voice(ffmpeg, mp4, wav, has_audio, abitrate="192k"):
+    """261210-10(영상·음성 SOT §2.1 ⑧): 녹화 mp4 에 읽기 소리 WAV 를 섞는다 — 영상은 그대로 복사, 소리만 다시 인코딩.
+    마이크·시스템 소리가 있으면 둘을 섞고(amix, 크기 그대로), 없으면 읽기 소리를 영상 길이에 맞춰 넣는다. 성공하면 True(제자리 바꿈)."""
+    tmp = str(mp4) + ".mix.mp4"
+    if has_audio:
+        flt = "[0:a][1:a]amix=inputs=2:duration=first:normalize=0[a]"
+        tail = []
+    else:
+        flt = "[1:a]apad[a]"
+        tail = ["-shortest"]
+    cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(mp4), "-i", str(wav),
+           "-filter_complex", flt, "-map", "0:v", "-map", "[a]", "-c:v", "copy",
+           "-c:a", "aac", "-b:a", abitrate] + tail + ["-movflags", "+faststart", "-f", "mp4", tmp]
+    try:
+        r = subprocess.run(cmd, capture_output=True, timeout=600, creationflags=CREATE_NO_WINDOW)
+        if r.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) >= 1024:
+            os.replace(tmp, str(mp4))
+            return True
+    except Exception:
+        pass
+    try:
+        os.remove(tmp)
+    except OSError:
+        pass
+    return False
+
+
 def writable_dir(d) -> bool:
     """261210-5(영상·음성 SOT §2.1 ⑥): 그 폴더에 녹화 파일을 쓸 수 있나 — 만들어 보고 임시 파일을 써 본다(배경에서만 부른다)."""
     import tempfile
@@ -279,6 +323,10 @@ class ScreenRecorder:
         # 261201-16: 시작·멈춤이 서로 다른 배경 스레드에서 온다 — 멈춤이 먼저 오면 띄우지 않는다(고아 ffmpeg 없음)
         self._lock = threading.Lock()
         self._stopped = False
+        self._tap = None                     # 261210-10: 읽기 소리 받기(voice_tap)
+        self._t_popen = 0.0
+        self._t_q = 0.0
+        self.voice_secs = 0.0                # 섞은 읽기 소리 길이(초) — 0 이면 섞지 않음
 
     def is_recording(self):
         return self._proc is not None and self._proc.poll() is None
@@ -320,6 +368,9 @@ class ScreenRecorder:
                         cmd, stdin=subprocess.PIPE,
                         stdout=subprocess.DEVNULL, stderr=ef,
                         creationflags=CREATE_NO_WINDOW)
+                from viewer import voice_tap       # 261210-10(SOT §2.1 ⑧): 이제부터 앱이 내는 읽기 소리를 받는다
+                self._t_popen = time.monotonic()
+                self._tap = voice_tap.begin(self._t_popen)
             self._paused = False
             return True, tr("녹화 시작")
         except Exception as e:
@@ -330,11 +381,15 @@ class ScreenRecorder:
         if self.is_recording() and not self._paused:
             if _nt_set_suspend(self._proc.pid, True):
                 self._paused = True
+                if self._tap is not None:
+                    self._tap.pause()
 
     def resume(self):
         if self.is_recording() and self._paused:
             if _nt_set_suspend(self._proc.pid, False):
                 self._paused = False
+                if self._tap is not None:
+                    self._tap.resume()
 
     def stop(self):
         """멈추고 마감한다 — 261210-5(§2.1 ⑦): (저장됨, 알림 글)을 돌려준다(파일이 있고 1KB 이상이면 저장됨)."""
@@ -344,7 +399,35 @@ class ScreenRecorder:
         if p is None:
             return None
         self._finish(p)
-        return self.saved_result()
+        res = self.saved_result()
+        self._mix_voice(bool(res and res[0]))
+        return res
+
+    def _mix_voice(self, saved: bool) -> None:
+        """261210-10(SOT §2.1 ⑧): 받은 읽기 소리를 WAV 로 써서 mp4 에 섞는다(배경 — 멈춤 길). 영상 0초 = q 시각 + REC_TAIL_S − 영상 길이."""
+        tap, self._tap = self._tap, None
+        if tap is None:
+            return
+        if not saved:
+            tap.end(None)
+            return
+        import tempfile
+        dur, has_audio = media_info(self.ffmpeg, self.out_path)
+        if dur <= 0:
+            tap.end(None)
+            return
+        start = max(self._t_popen, self._t_q + REC_TAIL_S - dur) if self._t_q else None
+        fd, wav = tempfile.mkstemp(prefix="polypdf_voice_", suffix=".wav")
+        os.close(fd)
+        try:
+            secs = tap.end(wav, start, dur)
+            if secs > 0 and mix_voice(self.ffmpeg, self.out_path, wav, has_audio, self.abitrate):
+                self.voice_secs = secs
+        finally:
+            try:
+                os.remove(wav)
+            except OSError:
+                pass
 
     def saved_result(self):
         """261210-5: 마감 뒤 파일 확인 — (True, 경로) 또는 (False, 알림 글 + ffmpeg 오류 끝 몇 줄)."""
@@ -376,6 +459,7 @@ class ScreenRecorder:
                 _nt_set_suspend(p.pid, False)
                 self._paused = False
             if p.poll() is None:
+                self._t_q = time.monotonic()     # 261210-10: 읽기 소리 맞춤 기준
                 try:
                     p.stdin.write(b"q")
                     p.stdin.flush()

@@ -15702,6 +15702,10 @@ msgid "매우 빠름"
 msgstr ""
 
 #: viewer/widgets/read_aloud.py
+msgid "Windows 기본 음성으로 읽는 소리는 녹화에 들어가지 않습니다 — 읽기 소리를 녹화하려면 자연 음성을 고르세요."
+msgstr ""
+
+#: viewer/widgets/read_aloud.py
 msgid "1회"
 msgstr ""
 

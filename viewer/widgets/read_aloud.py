@@ -129,6 +129,28 @@ class ReadAloud(QObject):
         from viewer.study import tts_engine
         return tts_engine.reader_for(self.mw)
 
+    def check_rec_engine(self) -> None:
+        """261210-10(영상·음성 SOT §2.1 ⑧): 녹화는 앱이 만든 자연 음성 소리만 직접 섞는다 — Windows 기본 음성(SAPI)으로
+        읽는 중이면 그 소리는 녹화에 들어가지 않는다고 한 녹화에 한 번 알린다(상태 줄, 발표 중이면 발표 창 위 풍선)."""
+        from viewer import voice_tap
+        eng = getattr(self, "_eng", None)
+        if not self._active and eng is None:
+            return
+        if eng is None or callable(getattr(eng, "warm_up", None)):
+            return                          # 자연 음성 — 녹화에 섞인다
+        if not voice_tap.note_sapi_once():
+            return
+        msg = tr("Windows 기본 음성으로 읽는 소리는 녹화에 들어가지 않습니다 — 읽기 소리를 녹화하려면 자연 음성을 고르세요.")
+        try:
+            self.mw.status.showMessage(msg, 8000)
+            pr = getattr(self.mw, "_present", None)
+            if pr is not None and pr.isVisible():
+                from PyQt6.QtWidgets import QToolTip
+                from PyQt6.QtCore import QPoint
+                QToolTip.showText(pr.mapToGlobal(QPoint(pr.width() // 3, pr.height() // 2)), msg, pr, pr.rect(), 6000)
+        except Exception:
+            pass
+
     def _engines(self):
         """빠르기·멈춤은 SAPI 와 (만들어 둔) 자연 음성 둘 다에."""
         out = [self.mw._study_get_tts()]
@@ -305,6 +327,7 @@ class ReadAloud(QObject):
         self._pages, self._pi = self._page_plan(start_page)
         tts.set_rate(self.rate)
         self._eng = tts                    # 261108-28: 읽는 동안 이 엔진으로(설정을 바꿔도 다음 읽기부터)
+        self.check_rec_engine()            # 261210-10: 녹화 중 SAPI 면 '녹화에 안 들어감' 알림(한 녹화에 한 번)
         warm = getattr(tts, "warm_up", None)
         if callable(warm):
             warm()                         # 자연 음성 — 모델을 배경에서 미리 싣는다(첫 소리 줄이기)

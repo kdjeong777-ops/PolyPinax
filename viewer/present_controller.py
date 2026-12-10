@@ -189,6 +189,9 @@ class PresentMixin:
                 QMessageBox.warning(self, tr("녹화 실패"), msg)
             return
         self._start_rec_watch()            # 260628(B6)
+        ra = getattr(self, "read_aloud", None)      # 261210-10: 이미 SAPI 로 읽는 중이면 '녹화에 안 들어감' 알림
+        if ra is not None and ra.is_active():
+            ra.check_rec_engine()
         out = getattr(rec, "out_path", out)    # 261210-5: 첫 폴더에 못 써 옮겼을 수 있다
         note = getattr(rec, "note", "")
         self.status.showMessage(note + " · " + Path(out).name if note else

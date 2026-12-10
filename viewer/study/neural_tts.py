@@ -324,13 +324,20 @@ def _make_player_class():
             if self._sink is None or self._dev is None:
                 return
             if self._buf:
-                n = min(len(self._buf), max(0, int(self._sink.bytesFree())))
+                free = max(0, int(self._sink.bytesFree()))
+                n = min(len(self._buf), free)
                 n -= n % 2
                 if n > 0:
-                    w = int(self._dev.write(bytes(self._buf[:n])))
+                    chunk = bytes(self._buf[:n])
+                    w = int(self._dev.write(chunk))
                     if w > 0:
                         del self._buf[:w]
                         self._written += w
+                        # 261210-10(영상·음성 SOT §2.1 ⑧): 녹화 중이면 이 소리를 녹화에 — 스피커로 나갈 시각 = 지금 + 장치 안에 이미 쌓인 양
+                        from viewer import voice_tap
+                        if voice_tap.active():
+                            queued = max(0, int(self._sink.bufferSize()) - free)
+                            voice_tap.add(time.monotonic() + queued / float(self._rate * 2), chunk[:w], self._rate)
 
         def played_s(self) -> float:
             if self._sink is None:
@@ -352,6 +359,8 @@ def _make_player_class():
             self._t.stop()
             self._buf = bytearray()
             if self._sink is not None:
+                from viewer import voice_tap
+                voice_tap.cut(time.monotonic())      # 261210-10: 장치 안에 남아 나가지 않은 소리는 녹화에서도 뺀다
                 try:
                     self._sink.stop()
                 except Exception:

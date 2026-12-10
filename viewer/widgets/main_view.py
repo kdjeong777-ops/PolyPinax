@@ -7508,6 +7508,11 @@ class MainView(QWidget):
         from viewer.widgets.icons import themed_icon
         b.setIcon(themed_icon("rotate_" + self.rotate_dir(), size=16, dpr=2.0))
         b.setIconSize(QSize(16, 16))
+        # 261211-6: ▾ 항목에도 같은 그림(좌·우 90° 는 아래 '90') — 차례는 split_remember 에 준 갈래 차례
+        m = b.menu()
+        if m is not None:
+            for act, k in zip(m.actions(), ("right", "left", "180")):
+                act.setIcon(themed_icon("rotate_" + k, size=16, dpr=2.0))
 
     def _on_rotate_pick(self, k):
         """그림 누름(기억한 방향)·▾ 고름(그 방향 — 기억은 split_remember 가 먼저 적는다)."""

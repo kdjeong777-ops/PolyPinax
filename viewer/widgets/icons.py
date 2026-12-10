@@ -500,11 +500,11 @@ def _undo(p, c):
     p.drawPolyline(QPolygonF([QPointF(6.4, 3.4), QPointF(3.4, 6.4), QPointF(6.4, 9.4)]))
 
 
-def _rot_arc(p, c, start_deg: float, span_deg: float) -> None:
+def _rot_arc(p, c, start_deg: float, span_deg: float, cy: float = 8.6) -> None:
     """261210-2(디자인 SOT §4.2 `rotate_*`): 돌아가는 호 + 끝의 화살촉. span < 0 = 시계 방향(Qt 각도는 반시계가 +)."""
     import math
     _pen(p, c, 1.5)
-    cx, cy, r = 8.0, 8.6, 5.6
+    cx, r = 8.0, 5.6
     p.drawArc(QRectF(cx - r, cy - r, 2 * r, 2 * r), int(start_deg * 16), int(span_deg * 16))
     end = math.radians(start_deg + span_deg)
     ex, ey = cx + r * math.cos(end), cy - r * math.sin(end)
@@ -516,14 +516,37 @@ def _rot_arc(p, c, start_deg: float, span_deg: float) -> None:
         p.drawLine(QPointF(ex, ey), QPointF(ex + 3.2 * wx, ey + 3.2 * wy))
 
 
+ROT_90_CY = 6.2                 # 261211-6: 좌·우 90° 는 호를 올리고 그 아래에 '90'
+ROT_90_TEXT = "90"
+ROT_90_BOX = (4.2, 10.2, 3.1, 5.2, 1.6)   # (왼쪽, 위, 숫자 폭, 숫자 높이, 사이) — 16 칸 기준
+
+
+def _rot_90_label(p, c):
+    """261211-6(사용자 지시 '화살표 아래에 90 을 작게'): 호 아래 가운데 '90' — 글꼴 없이 선으로 그린다.
+    글꼴로 그리면 16px 에서 획이 뭉개지고 글꼴이 없는 곳(오프스크린 검사)에서는 네모가 된다 — 다른 라인 그림과 같은 펜."""
+    x, y, w, h, gap = ROT_90_BOX
+    _pen(p, c, 1.15)
+    # 9 — 위 동그라미 + 오른쪽 기둥이 아래로 내려와 왼쪽으로 살짝 굽는다
+    p.drawEllipse(QRectF(x, y, w, h * 0.56))
+    path = QPainterPath(QPointF(x + w, y + h * 0.28))
+    path.lineTo(QPointF(x + w, y + h * 0.72))
+    path.quadTo(QPointF(x + w, y + h), QPointF(x + w * 0.45, y + h))
+    path.lineTo(QPointF(x + w * 0.15, y + h))
+    p.drawPath(path)
+    # 0 — 세로로 긴 동그라미
+    p.drawEllipse(QRectF(x + w + gap, y, w, h))
+
+
 def _rotate_right(p, c):
-    """오른쪽 90° 회전 — 왼쪽 위에서 시계 방향으로 도는 호(261210-2)."""
-    _rot_arc(p, c, 160, -140)
+    """오른쪽 90° 회전 — 왼쪽 위에서 시계 방향으로 도는 호 + 아래 '90'(261210-2, 261211-6)."""
+    _rot_arc(p, c, 160, -140, ROT_90_CY)
+    _rot_90_label(p, c)
 
 
 def _rotate_left(p, c):
-    """왼쪽 90° 회전 — 오른쪽 위에서 반시계 방향으로 도는 호(261210-2)."""
-    _rot_arc(p, c, 20, 140)
+    """왼쪽 90° 회전 — 오른쪽 위에서 반시계 방향으로 도는 호 + 아래 '90'(261210-2, 261211-6)."""
+    _rot_arc(p, c, 20, 140, ROT_90_CY)
+    _rot_90_label(p, c)
 
 
 def _rotate_180(p, c):

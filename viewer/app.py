@@ -10043,6 +10043,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         본문은 '여는 중'(빈 창이면 안내 글, 앞 문서가 있으면 그대로 둔다). 그 사이 같은 창에 다른 것을 열면 앞 것은 버린다.
         `then` 은 열기를 마친 뒤(바로 열었으면 곧바로) 부른다 — 연 문서에 기대는 뒤처리는 여기에.
         `sync=True` 는 데우지 않고 바로 연다(차례대로 열고 곧바로 찍는 일괄 캡쳐 — §4.9 '고치지 않은 곳')."""
+        self._stop_read_for_open(item.file_path)          # 261210-7(영상·음성 SOT §1.3 '다른 파일을 열면')
         pane = self._active_pane if self._active_pane in (0, 1) else 0
         toks = self.__dict__.setdefault("_cold_tok", [0, 0])
         toks[pane] += 1                                   # 이 창의 앞 '여는 중' 은 낡았다
@@ -10065,6 +10066,22 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._load_main_now(item)
         if then is not None:
             then()
+
+    def _stop_read_for_open(self, path) -> None:
+        """261210-7(영상·음성 SOT §1.3 '다른 파일을 열면', 사용자 지시 "읽다가 다른 파일을 열면 읽기를 중단하도록"): 본문 읽기 중에
+        **읽는 파일과 다른 파일**을 열면 곧바로 멈춘다 — 열기 길은 모두 `_load_main` 을 지난다(책갈피·최근·끌어 놓기·명령줄·다른 창 넘김).
+        처음 보는 PDF 는 데우는 동안(§4.9)에도 읽던 소리가 이어졌다 — 데우기 전에 멈춘다. 종전(260606)에는 `_load_main_now` 에서 단어장 파일
+        (`_study_pdf`)과만 견줘, 단어장 자리가 읽는 파일과 다르면(2분할의 다른 창을 누른 뒤 등) 멈추지 않았다.
+        같은 파일을 다시 여는 것(저장 뒤 다시 열기 `_open_saved_file`·같은 항목 다시 누름)은 멈추지 않는다 — 읽던 자리를 잃지 않게."""
+        ra = getattr(self, "read_aloud", None)
+        try:
+            if ra is None or not ra.is_active():
+                return
+            cur_read = ra._v.current_file()
+            if cur_read and os.path.normcase(os.path.abspath(str(cur_read))) != os.path.normcase(os.path.abspath(str(path))):
+                ra.stop()
+        except Exception:
+            pass
 
     def _main_opening(self) -> bool:
         """261108-22: 어느 창이든 처음 보는 PDF 를 데우는 중(아직 본문에 열지 않음)이면 True."""
@@ -10218,11 +10235,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         except Exception:
             pass
         # 260606: 다른 파일을 열면 기존 읽기(본문/단어장 자동읽기) 중지
+        self._stop_read_for_open(item.file_path)          # 261210-7: 데우지 않고 곧바로 여는 길도(같은 판정 — 이미 멈췄으면 그대로)
         try:
             new_path = str(Path(item.file_path))
             if self._study_pdf and str(self._study_pdf) != new_path:
-                if getattr(self, "read_aloud", None) and self.read_aloud.is_active():
-                    self.read_aloud.stop()
                 if self.study_panel.is_playing():
                     self.study_panel.set_playing(False)
                     self._stop_autoread()

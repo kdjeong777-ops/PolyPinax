@@ -22499,3 +22499,26 @@ msgstr "Getting Started"
 #~ msgid "문서 {n}개를 넣지 못했습니다({detail})."
 #~ msgstr "Could not add {n} document(s) ({detail})."
 
+#: viewer/present_controller.py
+msgid "녹화 저장 실패"
+msgstr "Recording not saved"
+
+#: viewer/present_controller.py
+#, python-brace-format
+msgid "녹화 마무리 실패: {e}"
+msgstr "Failed to finish recording: {e}"
+
+#: viewer/recorder.py
+#, python-brace-format
+msgid "녹화 파일이 만들어지지 않았습니다: {p}"
+msgstr "The recording file was not created: {p}"
+
+#: viewer/recorder.py
+#, python-brace-format
+msgid "{a} 에 쓸 수 없어 {b} 에 저장합니다"
+msgstr "Cannot write to {a} — saving to {b}"
+
+#: viewer/recorder.py
+#, python-brace-format
+msgid "녹화 파일을 저장할 폴더에 쓸 수 없습니다: {d}"
+msgstr "Cannot write to the folder for the recording: {d}"

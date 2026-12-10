@@ -60,7 +60,7 @@ def run_rec_call(fn, *args, done=None):
 
 def _stop_job(rec):
     try:
-        rec.stop()
+        return rec.stop()                  # 261210-5: (저장됨, 글) — 녹화를 안 띄웠으면 None
     finally:
         from viewer import recorder
         recorder.end_stop()
@@ -88,25 +88,43 @@ def _start_job(rec):
 class PresentMixin:
     """MainWindow 에 믹스인되는 녹화·발표 메서드 모음."""
 
+    def _rec_save_dirs(self, path=None) -> list:
+        """261210-5(영상·음성 SOT §2.1 ⑥, 사용자 지시): 녹화 저장 폴더 차례 한 길 — 설정 `recording_dir` → 녹화하는 파일이 있는 폴더 →
+        책갈피 폴더 → Windows '동영상'(없으면 홈). 메인은 경로만 — 쓸 수 있는지는 녹화기 시작(배경)이 보고 다음 폴더로 옮긴다.
+        종전에는 설정이 비면 책갈피 맨 위 폴더(`_folder`)라 하위 폴더 파일 옆에 영상이 없었고 `_folder` 가 없으면 홈이었다."""
+        import os
+        from PyQt6.QtCore import QStandardPaths
+        out = []
+        rd = str(self._prefs.get("recording_dir") or "").strip()
+        if rd:
+            out.append(rd)
+        if path:
+            out.append(str(Path(path).parent))
+        if getattr(self, "_folder", None):
+            out.append(str(self._folder))
+        out.append(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.MoviesLocation) or str(Path.home()))
+        seen, uniq = set(), []
+        for d in out:
+            k = os.path.normcase(os.path.abspath(d))
+            if k not in seen:
+                seen.add(k); uniq.append(d)
+        return uniq
+
     def _recording_out_path(self):
         import time as _t
-        d = self._prefs.get("recording_dir") or (str(self._folder) if self._folder else "")
-        if not d:
-            d = str(Path.home())
+        d = self._rec_save_dirs()[0]
         name = "polypdf_rec_" + _t.strftime("%Y%m%d_%H%M%S") + ".mp4"
         return str(Path(d) / name)
 
     def _present_record_path(self, path=None):
-        """260611-23: 녹화 파일명 = <PDF 파일명>_YYYYMMDD_HHMM_SS.mp4 (발표 파일 기준)."""
+        """260611-23: 녹화 파일명 = <PDF 파일명>_YYYYMMDD_HHMM_SS.mp4 (발표 파일 기준). 261210-5: 폴더는 `_rec_save_dirs` 첫째."""
         import time as _t
-        d = self._prefs.get("recording_dir") or (str(self._folder) if self._folder else "")
-        if not d:
-            d = str(Path.home())
         if path is None and getattr(self, "_present", None) is not None:
             try:
                 path = str(self._present._path)
             except Exception:
                 path = None
+        d = self._rec_save_dirs(path)[0]
         stem = Path(path).stem if path else "polypdf_rec"
         name = f"{stem}_{_t.strftime('%Y%m%d_%H%M_%S')}.mp4"
         # 260628: 같은 초에 다시 시작하면 기존 녹화를 덮어쓰던 문제 → 표준 유일경로 사용.
@@ -129,7 +147,7 @@ class PresentMixin:
         self._stop_rec_watch()             # 의도된 전환 → 중단 경고 대상 아님
         self._update_rec_buttons()
         self.status.showMessage(tr("녹화 전환 중… (이전 파일 마무리)"), 8000)
-        stop_rec_bg(r, done=lambda _res=None, p=path: self._start_rec_after_switch(p))
+        stop_rec_bg(r, done=lambda _res=None, p=path: (self._rec_stopped(_res), self._start_rec_after_switch(p)))
 
     def _start_rec_after_switch(self, path):
         """260628(B7): 이전 녹화 마감이 끝난 뒤 새 파일로 녹화 시작 — 261201-16: 시작도 배경(`_rec_start_bg`)."""
@@ -138,7 +156,7 @@ class PresentMixin:
         if getattr(self, "_rec", None) is not None:
             return                          # 그새 사용자가 [녹화] 로 새로 시작했다
         out = self._present_record_path(path)
-        rec, ff = self._make_recorder(out)
+        rec, ff = self._make_recorder(out)        # 261210-5: 발표 파일은 _present._path 에서(종전 호출 모양 그대로)
         if not ff:
             self._rec = None
             self._update_rec_buttons()
@@ -171,19 +189,39 @@ class PresentMixin:
                 QMessageBox.warning(self, tr("녹화 실패"), msg)
             return
         self._start_rec_watch()            # 260628(B6)
-        self.status.showMessage((tr('녹화 전환: {name}') if switch else tr('녹화 시작: {name}'))
-                                .format(name=Path(out).name), 3000)
+        out = getattr(rec, "out_path", out)    # 261210-5: 첫 폴더에 못 써 옮겼을 수 있다
+        note = getattr(rec, "note", "")
+        self.status.showMessage(note + " · " + Path(out).name if note else
+                                (tr('녹화 전환: {name}') if switch else tr('녹화 시작: {name}')).format(name=Path(out).name),
+                                8000 if note else 3000)
         self._update_rec_buttons()
 
-    def _make_recorder(self, out_path):
+    def _make_recorder(self, out_path, path=None):
         from viewer.recorder import find_ffmpeg, ScreenRecorder
         ff = find_ffmpeg(self._prefs.get("ffmpeg_path", ""))
+        if path is None and getattr(self, "_present", None) is not None:
+            path = getattr(self._present, "_path", None)
         return ScreenRecorder(
             ff, out_path,
             audio_mode=self._prefs.get("recording_audio_mode", "mic"),
             mic=self._prefs.get("recording_mic", ""),
             system=self._prefs.get("recording_system", ""),
-            fps=30, crf=23, abitrate="192k"), ff
+            fps=30, crf=23, abitrate="192k",
+            fallback_dirs=self._rec_save_dirs(str(path) if path else None)[1:]), ff   # 261210-5
+
+    def _rec_stopped(self, res):
+        """261210-5(영상·음성 SOT §2.1 ⑦): 멈춤이 끝났을 때 한 곳 — 저장됐으면 상태 줄, 파일이 없으면 알림(조용히 삼키지 않는다)."""
+        if isinstance(res, Exception):
+            res = (False, tr('녹화 마무리 실패: {e}').format(e=res))
+        if not res:
+            return                          # 녹화를 띄우지 않았다(시작 중 멈춤)
+        ok, msg = res
+        if ok:
+            self.status.showMessage(tr('녹화 저장: {name}').format(name=Path(msg).name), 4000)
+            return
+        self.status.clearMessage()
+        par = getattr(self, "_present", None) or self
+        QMessageBox.warning(par, tr("녹화 저장 실패"), msg)
 
     def _update_rec_buttons(self, dead: bool = False):
         """260628: `dead=True` 면 발표 표시등을 **경고색**으로 — 전체화면 발표 중에는
@@ -299,8 +337,7 @@ class PresentMixin:
                 self._rec_starting = None
             # 261201-16(발표 SOT §9.1): 마감(최대 8+3초)은 배경 — 끝나면 '녹화 저장'
             self.status.showMessage(tr("녹화를 마무리하는 중…"))
-            stop_rec_bg(r, done=lambda _res=None, o=out: self.status.showMessage(
-                tr('녹화 저장: {name}').format(name=Path(o).name), 4000))
+            stop_rec_bg(r, done=self._rec_stopped)   # 261210-5: 파일 확인 뒤 저장·실패 알림
         self._update_rec_buttons()
 
     def _start_rec_test(self, done=None):
@@ -596,7 +633,7 @@ class PresentMixin:
             self._rec = None
             self._rec_starting = None
             try:
-                stop_rec_bg(r)              # 261201-16(발표 SOT §9.1): 마감은 배경
+                stop_rec_bg(r, done=self._rec_stopped)   # 261201-16(발표 SOT §9.1): 마감은 배경 · 261210-5 저장 확인
             except Exception:
                 pass
         w = getattr(self, "_present", None)

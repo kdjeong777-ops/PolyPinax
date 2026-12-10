@@ -20296,3 +20296,26 @@ msgctxt "installer"
 msgid "사용 안내 (API 키)"
 msgstr ""
 
+#: viewer/present_controller.py
+msgid "녹화 저장 실패"
+msgstr ""
+
+#: viewer/present_controller.py
+#, python-brace-format
+msgid "녹화 마무리 실패: {e}"
+msgstr ""
+
+#: viewer/recorder.py
+#, python-brace-format
+msgid "녹화 파일이 만들어지지 않았습니다: {p}"
+msgstr ""
+
+#: viewer/recorder.py
+#, python-brace-format
+msgid "{a} 에 쓸 수 없어 {b} 에 저장합니다"
+msgstr ""
+
+#: viewer/recorder.py
+#, python-brace-format
+msgid "녹화 파일을 저장할 폴더에 쓸 수 없습니다: {d}"
+msgstr ""

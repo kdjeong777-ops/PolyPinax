@@ -223,6 +223,28 @@ def build_command(ffmpeg, out_path, *, audio_mode="none", mic="", system="",
     return cmd
 
 
+def writable_dir(d) -> bool:
+    """261210-5(영상·음성 SOT §2.1 ⑥): 그 폴더에 녹화 파일을 쓸 수 있나 — 만들어 보고 임시 파일을 써 본다(배경에서만 부른다)."""
+    import tempfile
+    try:
+        Path(d).mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=str(d), prefix=".polypdf_w_")
+        os.close(fd)
+        os.remove(tmp)
+        return True
+    except Exception:
+        return False
+
+
+def _err_tail(path, n=6) -> str:
+    try:
+        with open(path, "rb") as f:
+            txt = f.read().decode("utf-8", "replace").strip()
+        return "\n".join(txt.splitlines()[-n:])
+    except Exception:
+        return ""
+
+
 def _nt_set_suspend(pid, suspend):
     try:
         PROCESS_ALL = 0x1F0FFF
@@ -240,9 +262,12 @@ def _nt_set_suspend(pid, suspend):
 
 class ScreenRecorder:
     def __init__(self, ffmpeg, out_path, *, audio_mode="none", mic="", system="",
-                 fps=30, crf=23, abitrate="192k"):
+                 fps=30, crf=23, abitrate="192k", fallback_dirs=()):
         self.ffmpeg = ffmpeg
         self.out_path = str(out_path)
+        self.fallback_dirs = [str(x) for x in (fallback_dirs or ())]   # 261210-5: 첫 폴더에 못 쓰면 차례로
+        self.note = ""                       # 261210-5: 다른 폴더로 옮겼으면 알림 글(메인이 상태 줄에)
+        self._err_log = ""                   # 261210-5: ffmpeg 오류 출력(버리지 않는다 — 실패 알림에 끝 몇 줄)
         self.audio_mode = audio_mode
         self.mic = mic
         self.system = system
@@ -272,15 +297,29 @@ class ScreenRecorder:
         if not self.ffmpeg or not os.path.isfile(self.ffmpeg):
             return False, tr("ffmpeg 를 찾을 수 없습니다.")
         try:
-            Path(self.out_path).parent.mkdir(parents=True, exist_ok=True)
+            # 261210-5(영상·음성 SOT §2.1 ⑥): 쓸 수 있는 첫 폴더 — 못 쓰면 다음 폴더로 옮기고 알림 글
+            first = Path(self.out_path).parent
+            if not writable_dir(first):
+                from viewer.pathutil import unique_path
+                for d in self.fallback_dirs:
+                    if Path(d) != first and writable_dir(d):
+                        self.out_path = str(unique_path(Path(d) / Path(self.out_path).name))
+                        self.note = tr("{a} 에 쓸 수 없어 {b} 에 저장합니다").format(a=first, b=d)
+                        break
+                else:
+                    return False, tr("녹화 파일을 저장할 폴더에 쓸 수 없습니다: {d}").format(d=first)
             cmd = self.command()            # 장치 이름 풀기 — ffmpeg 장치 목록(느림, 잠금 밖에서)
+            import tempfile
+            fd, self._err_log = tempfile.mkstemp(prefix="polypdf_rec_", suffix=".log")
+            os.close(fd)
             with self._lock:
                 if self._stopped:           # 시작 중에 멈춤·창 닫기가 왔다
                     return False, ""
-                self._proc = subprocess.Popen(
-                    cmd, stdin=subprocess.PIPE,
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    creationflags=CREATE_NO_WINDOW)
+                with open(self._err_log, "wb") as ef:   # 자식이 핸들을 물려받는다 — 여기서는 닫아도 된다
+                    self._proc = subprocess.Popen(
+                        cmd, stdin=subprocess.PIPE,
+                        stdout=subprocess.DEVNULL, stderr=ef,
+                        creationflags=CREATE_NO_WINDOW)
             self._paused = False
             return True, tr("녹화 시작")
         except Exception as e:
@@ -298,11 +337,40 @@ class ScreenRecorder:
                 self._paused = False
 
     def stop(self):
+        """멈추고 마감한다 — 261210-5(§2.1 ⑦): (저장됨, 알림 글)을 돌려준다(파일이 있고 1KB 이상이면 저장됨)."""
         with self._lock:
             self._stopped = True
             p = self._proc
         if p is None:
-            return
+            return None
+        self._finish(p)
+        return self.saved_result()
+
+    def saved_result(self):
+        """261210-5: 마감 뒤 파일 확인 — (True, 경로) 또는 (False, 알림 글 + ffmpeg 오류 끝 몇 줄)."""
+        out = Path(self.out_path)
+        try:
+            ok = out.is_file() and out.stat().st_size >= 1024
+        except OSError:
+            ok = False
+        tail = _err_tail(self._err_log) if self._err_log else ""
+        if self._err_log:
+            try:
+                os.remove(self._err_log)
+            except OSError:
+                pass
+            self._err_log = ""
+        if ok:
+            return True, str(out)
+        msg = tr("녹화 파일이 만들어지지 않았습니다: {p}").format(p=out)
+        if tail:
+            msg += tr('\n\n[ffmpeg 오류]\n{tail}').format(tail=tail)
+        else:
+            msg += (tr("\n\nffmpeg 출력이 전혀 없습니다 — 백신(Windows Defender)이 ffmpeg 실행을 "
+                    "차단했을 수 있습니다. 설치 폴더의 ffmpeg.exe 를 보안 예외에 추가한 뒤 다시 시도하세요."))
+        return False, msg
+
+    def _finish(self, p):
         try:
             if self._paused:
                 _nt_set_suspend(p.pid, False)

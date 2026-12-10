@@ -1058,6 +1058,10 @@ class PageThumbs(QWidget):
             act_img = menu.addAction(self._kt(tr('클립보드 붙여넣기 — {w}{v}').format(w=_w, v=_v), "Ctrl+V" if _img_last else "")
                                      if _has_img else tr("클립보드 붙여넣기"))
             act_img.setEnabled(bool(self._edit_mode and _has_img))
+            # 261210-1(사용자 지시 '새 페이지 넣기를 클립보드 붙여넣기 아래로', 디자인 SOT §2.9.8 표 3 복사): 종전 모양 묶음 맨 앞
+            # 261107-26(디자인 SOT §2.9.2): 키(Ctrl+Enter)도 썸네일 포커스면 고른 썸네일에(key_actions) — 키 칸
+            act_blank = menu.addAction(self._kt(tr('새 페이지 넣기 — {w}{v}').format(w=_w, v=_v), "new_page"))
+            act_blank.setEnabled(bool(self._edit_mode))
         # 보기 — 앱이 채운다(본문 메뉴와 같은 함수)
         if self._doc is not None:
             hook(menu, "view", ctx)
@@ -1067,12 +1071,8 @@ class PageThumbs(QWidget):
             n = len(self.list.selectedItems())
             act_del = menu.addAction(self._kt(tr('삭제 ({n}쪽)').format(n=n) if n else tr("삭제"), "Del"))
             act_del.setEnabled(n > 0)
-        # 모양 — 새 페이지(261021-3) · 회전(260609-15 A1, 편집모드) · 크롭(261010-7, 편집 모드 무관) · 숨김(260609-14 D5)
+        # 모양 — 회전(260609-15 A1, 편집모드) · 크롭(261010-7, 편집 모드 무관) · 숨김(260609-14 D5)
         menu.group("shape")
-        if self._doc is not None:
-            # 261107-26(디자인 SOT §2.9.2): 키(Ctrl+Enter·회전·OCR·Ctrl+B·Ctrl+K)도 썸네일 포커스면 고른 썸네일에(key_actions) — 키 칸
-            act_blank = menu.addAction(self._kt(tr('새 페이지 넣기 — {w}{v}').format(w=_w, v=_v), "new_page"))
-            act_blank.setEnabled(bool(self._edit_mode))
         if sel_pages or (self._edit_mode and staged_sel):
             _rk = (lambda t, k: t) if _ns else self._kt              # 붙여넣은 쪽이 섞이면 '저장 후' — 키 칸 없음
             act_rot_l = menu.addAction(_rk(tr('왼쪽 90° 회전 ({n}쪽)').format(n=_nsel) + _ns, "rotate_left"))

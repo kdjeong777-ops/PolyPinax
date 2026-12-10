@@ -500,6 +500,37 @@ def _undo(p, c):
     p.drawPolyline(QPolygonF([QPointF(6.4, 3.4), QPointF(3.4, 6.4), QPointF(6.4, 9.4)]))
 
 
+def _rot_arc(p, c, start_deg: float, span_deg: float) -> None:
+    """261210-2(디자인 SOT §4.2 `rotate_*`): 돌아가는 호 + 끝의 화살촉. span < 0 = 시계 방향(Qt 각도는 반시계가 +)."""
+    import math
+    _pen(p, c, 1.5)
+    cx, cy, r = 8.0, 8.6, 5.6
+    p.drawArc(QRectF(cx - r, cy - r, 2 * r, 2 * r), int(start_deg * 16), int(span_deg * 16))
+    end = math.radians(start_deg + span_deg)
+    ex, ey = cx + r * math.cos(end), cy - r * math.sin(end)
+    sgn = -1.0 if span_deg < 0 else 1.0                      # 진행 방향(화면 좌표)의 접선
+    tx, ty = -sgn * math.sin(end), -sgn * math.cos(end)
+    for a in (math.radians(150), math.radians(-150)):          # 접선을 ±150° 돌린 두 날개
+        wx = tx * math.cos(a) - ty * math.sin(a)
+        wy = tx * math.sin(a) + ty * math.cos(a)
+        p.drawLine(QPointF(ex, ey), QPointF(ex + 3.2 * wx, ey + 3.2 * wy))
+
+
+def _rotate_right(p, c):
+    """오른쪽 90° 회전 — 왼쪽 위에서 시계 방향으로 도는 호(261210-2)."""
+    _rot_arc(p, c, 160, -140)
+
+
+def _rotate_left(p, c):
+    """왼쪽 90° 회전 — 오른쪽 위에서 반시계 방향으로 도는 호(261210-2)."""
+    _rot_arc(p, c, 20, 140)
+
+
+def _rotate_180(p, c):
+    """180° 회전 — 반 바퀴 넘게 도는 U 자 호(261210-2)."""
+    _rot_arc(p, c, 200, -240)
+
+
 def _check_box(p, c):
     """꾸미기 체크(261128-13, 편집 꾸밈 SOT §4.6.14) — 둥근 네모 칸 + 칸 밖으로 뻗는 체크."""
     _pen(p, c, 1.4)
@@ -804,6 +835,7 @@ _DRAW = {
     "volume_up": _volume_up, "mute": _mute, "eye": _eye, "two_page": _two_page, "present": _present, "page_color": _page_color,
     "book": _book, "vocab": _vocab, "pin": _pin, "check": _check, "undo": _undo, "redo": _redo,
     "scale": _scale, "road": _road, "link": _link,
+    "rotate_left": _rotate_left, "rotate_right": _rotate_right, "rotate_180": _rotate_180,   # 261210-2: 본문 툴바 회전
     "check_box": _check_box,                     # 261128-13(편집 꾸밈 SOT §4.6.14): 꾸미기 체크 단추
     # 261204-36(디자인 SOT §4.5): 도구 탭 PDF 묶음
     "img2pdf": _img2pdf, "merge": _merge, "nup": _nup, "lock": _lock,

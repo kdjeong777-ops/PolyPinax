@@ -198,12 +198,25 @@ def present(mw) -> None:
 
 
 def rotate(mw, delta: int) -> None:
-    """Ctrl+[ · Ctrl+] — 쪽 썸네일 포커스(편집 모드)면 고른 쪽, 사진 줄이면 고른 사진, 그 밖은 지금 쪽·사진(종전)."""
+    """Ctrl+[ · Ctrl+] · 본문 툴바 회전 단추(261210-2, 책갈피창·저장 SOT §4.7.31) — 누르기 직전 포커스의 대상.
+    책갈피창이면 고른 PDF 파일의 모든 쪽(하나 = 열고 저장 전 회전, 여럿 = 확인 뒤 바로 저장), 쪽 썸네일(편집 모드)이면 고른 쪽,
+    사진 줄·사진 책갈피창이면 고른 사진, 그 밖은 지금 쪽·사진(종전)."""
     kind, w = focus_kind(mw)
     ps = _photo_sel(mw, kind, w)
     if ps:
         for p in ps:
             mw._photo_rotate(delta, path=p)
+        return
+    if kind == "tree" and not _photo_mode(mw):
+        files = [p for p in _tree_paths(w) if str(p).lower().endswith(".pdf") and Path(p).is_file()]
+        if not files:
+            _status(mw, tr("돌릴 PDF 파일을 책갈피창에서 고르세요."))
+            return
+        if len(files) == 1:
+            w._file_action("rotate", files, int(delta))      # 우클릭 '파일 회전 ▸' 과 같은 길 — 열고 저장 전 회전, 💾 로 PDF 에
+        else:
+            from viewer import rotate_files_flow
+            rotate_files_flow.run(mw, files, int(delta))
         return
     if kind == "thumbs" and not _photo_mode(mw) and getattr(w, "_edit_mode", False):
         pages = w.selected_pages()

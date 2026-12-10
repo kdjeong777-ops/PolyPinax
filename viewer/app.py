@@ -1643,6 +1643,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         mv.fileBoundaryRequested.connect(
             lambda d, i=idx: self._on_file_boundary(d, i))
         mv.cropRequested.connect(lambda i=idx: self._open_crop_dialog(view=self._mv[i]))   # 261010-7(§4.7.15)
+        mv.rotateRequested.connect(lambda d, i=idx: self._rotate_button(i, d))       # 261210-2(책갈피창·저장 SOT §4.7.31)
         mv.signRequested.connect(lambda i=idx: (self._set_active_pane(i), self.action_sign_pdf()))      # 보안 SOT §3
         mv.tuneRequested.connect(lambda i=idx: self._photo_tune(self._mv[i]))     # 261207-31(사진 보기 SOT §4.46): 꾸미기 줄 다듬기
         mv.formCheckRequested.connect(lambda key, on, i=idx: self._on_form_check(self._mv[i], key, on))   # 261128-13(편집 꾸밈 SOT §4.6.14)
@@ -7736,6 +7737,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             add("paste", self._kt(tr("붙여넣기"), "Ctrl+V") if can_deco else tr("붙여넣기"), can_deco or n_pages > 0)
             A["paste"].setData("deco" if can_deco else "pages")
             self._ctx_paste_items(menu, A)
+            # 261210-1(사용자 지시 '본화면 옵션에서는 사진 붙여넣기 아래로', 디자인 SOT §2.9.8 표 3 복사): 종전 모양 묶음 맨 앞
+            # 261107-20(디자인 SOT §2.9.2): 키(`key_actions`)가 본문 포커스에서 같은 쪽에 같은 일 — 붙여넣은 쪽은 '저장 후' 라 키를 보이지 않는다
+            add("blank", self._kt(tr("새 페이지 넣기"), "new_page") if not staged else tr("새 페이지 넣기"),
+                tip=tr("지금 쪽 크기의 흰 쪽을 그 아래에 넣습니다."))
         menu.group("view")
         _pcui_ctx.add_ctx_menu(menu, self)                  # 261205-44(디자인 SOT §2.9.8): 보기 묶음 맨 위 '바탕색 ▸'
         if getattr(self, "_split_on", False):
@@ -7748,10 +7753,6 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             menu.group("edit")
             add("delete", self._kt(tr('삭제 (p.{page})').format(page=page) if not staged else tr("삭제"), "Del"))   # 261017-1: 본문 Del 과 같다
         menu.group("shape")
-        if edit:
-            # 261107-20(디자인 SOT §2.9.2): 키(`key_actions`)가 본문 포커스에서 같은 쪽에 같은 일 — 붙여넣은 쪽은 '저장 후' 라 키를 보이지 않는다
-            add("blank", self._kt(tr("새 페이지 넣기"), "new_page") if not staged else tr("새 페이지 넣기"),
-                tip=tr("지금 쪽 크기의 흰 쪽을 그 아래에 넣습니다."))
         add("rot_l", self._kt(_pl(tr('왼쪽 90° 회전 (p.{page})'), tr("왼쪽 90° 회전 (붙여넣은 쪽)")), "rotate_left"))
         add("rot_r", self._kt(_pl(tr('오른쪽 90° 회전 (p.{page})'), tr("오른쪽 90° 회전 (붙여넣은 쪽)")), "rotate_right"))
         add("rot_180", _pl(tr('180° 회전 (p.{page})'), tr("180° 회전 (붙여넣은 쪽)")))
@@ -8027,6 +8028,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 from viewer.toc_page_flow import run as _toc_run
                 _toc_run(self, path)
         QTimer.singleShot(0, go)
+
+    def _rotate_button(self, idx: int, delta: int) -> None:
+        """261210-2(책갈피창·저장 SOT §4.7.31): 본문 툴바 회전 단추 — 키 `Ctrl+[`·`Ctrl+]` 와 같은 길(누르기 직전 포커스의 대상).
+        포커스가 본문 쪽이면 단추를 누른 창의 지금 쪽 — 2단 오른쪽 창 단추면 그 창을 먼저 활성으로."""
+        from viewer import key_actions as _ka
+        if _ka.focus_kind(self)[0] == "main" and idx != getattr(self, "_active_pane", 0):
+            self._set_active_pane(idx)
+        _ka.rotate(self, int(delta))
 
     def _delete_current_page(self, mv=None) -> None:
         """본문 우클릭 '삭제'·본문 Del(261017-1, 입력 SOT §3) — 지금 쪽을 썸네일 쪽 편집으로 지운다(미저장). 편집모드에서만."""

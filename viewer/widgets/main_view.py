@@ -2061,6 +2061,7 @@ class MainView(QWidget):
     photoGotoRequested = pyqtSignal(int)         # 261104-2(사진 보기 SOT 4.12): 사진 모드 쪽 칸 = 사진 목록 순번 입력 (0-based)
     fileBoundaryRequested = pyqtSignal(int)      # 260609-2: 마지막/첫 페이지 경계에서 다음/이전 파일 (±1)
     cropRequested = pyqtSignal()                 # 261010-7(마스터 §4.7.15): 툴바 크롭 단추
+    rotateRequested = pyqtSignal(int)            # 261210-2(책갈피창·저장 SOT §4.7.31): 툴바 회전 단추 — 더할 각도(90·-90·180)
     signRequested = pyqtSignal()                 # 261010-22(보안 SOT §3): 툴바 전자서명 단추
     tuneRequested = pyqtSignal()                 # 261207-31(사진 보기 SOT §4.46): 꾸미기 줄 다듬기 단추(사진 모드)
     pageDeleteRequested = pyqtSignal()           # 261017-1(입력 SOT §3): 편집모드·고른 개체 없음에서 Del — 지금 쪽 삭제
@@ -2226,6 +2227,20 @@ class MainView(QWidget):
         self.btn_crop.clicked.connect(self.cropRequested.emit)
         from viewer.widgets import key_hints as _kh
         _kh.bind(self.btn_crop, "crop")             # 261201-1: Ctrl+Shift+X 와 같은 크롭 창(본문 포커스)
+        # 261210-2(책갈피창·저장 SOT §4.7.31, 사용자 지시 "'쪽 크롭' 버튼 왼쪽에 '회전' 버튼 추가"·결정 '나눈 단추 + ▾'):
+        #   그림 = 기억한 방향으로 돌리기, ▾ = 방향을 골라 바로 돌리고 기억(split_remember 'rotate_dir', 처음 오른쪽 90°).
+        #   포커스를 가져가지 않는다 — 대상은 누르기 직전 포커스(책갈피창 파일·썸네일 쪽·본문 지금 쪽, `key_actions.rotate`)
+        from viewer.widgets.icons import split_remember as _split_rem
+        self.btn_rotate = QToolButton(); self.btn_rotate.setFixedSize(self.IMAGE_BTN_W, H)
+        self.btn_rotate.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        _split_rem(self.btn_rotate, "rotate_dir",
+                   [("right", tr("오른쪽 90° 회전")), ("left", tr("왼쪽 90° 회전")), ("180", tr("180° 회전"))],
+                   self._on_rotate_pick,
+                   tip=tr("회전 — 누르기 직전 고른 것을 돌립니다: 책갈피창 파일(모든 쪽)·썸네일 쪽·본문 지금 쪽, ▾: 방향"))
+        self.btn_rotate.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        _sync0 = self.btn_rotate._split_sync
+        self.btn_rotate._split_sync = lambda: (_sync0(), self._update_rotate_button())   # 기억을 되살리면(split_restore) 그림도
+        self._update_rotate_button()
         # 261010-22(보안 SOT §3, 사용자 지시): 전자서명 단추 — 도구 메뉴 '서명...' 과 같은 일. 자리는 261128-12 부터 이미지 넣기 오른쪽
         self.btn_sign = QPushButton(); self.btn_sign.setFixedSize(28, H)
         self.btn_sign.setIcon(_ti("sign", size=16))
@@ -2242,6 +2257,7 @@ class MainView(QWidget):
         # 260606-19: MP3 등 외부 버튼과 보기콤보 사이 구분 여백
         _sep = QWidget(); _sep.setFixedSize(12, H)
         bar.addWidget(_sep)
+        bar.addWidget(self.btn_rotate)              # 261210-2: 크롭 바로 왼쪽
         bar.addWidget(self.btn_crop)
         # 261128-12(사용자 지시 '서명 아이콘을 이미지넣기 아이콘 오른쪽으로 이동해 (뭔가를 추가하므로 이게 맞는 듯)'):
         #   전자서명 단추는 꾸미기 줄 '이미지 넣기' 바로 오른쪽(_build_draw_bar) — 종전 261010-22 크롭 오른쪽
@@ -2249,6 +2265,7 @@ class MainView(QWidget):
         #   본문 우클릭 '여기에 서명…' 은 그대로.
         self.btn_crop.setVisible(False)
         self.btn_sign.setVisible(False)
+        self.btn_rotate.setVisible(False)           # 261210-2: 크롭처럼 편집 모드에서만
         # 261112-6(사용자 지시 '손바닥 버튼을 전자서명 오른쪽으로 옮기고, 편집모드 뿐만 아니라 보기모드에서도 보이게',
         #   디자인 SOT §2.10·입력 SOT §4.1): 손바닥 — 끌어서 화면 이동. 크롭 바로 오른쪽(261128-12 에 전자서명이 꾸미기 줄로 옮겨), 두 모드 모두 보인다
         #   (종전 261107-36 은 꾸미기 줄 개체선택 오른쪽이라 편집 모드에서만). 도구 값은 꾸미기 도구와 같은 `_draw_kind`.
@@ -4308,6 +4325,7 @@ class MainView(QWidget):
                 b.setIcon(_ti(name, dark=dark, size=16))
         self._update_image_button()            # 261101-3: 이미지 단추(테마 단색)
         self._update_check_button()            # 261128-13(편집 꾸밈 SOT §4.6.14): 체크 단추
+        self._update_rotate_button()           # 261210-2: 회전 단추(기억한 방향 그림)
         self._update_draw_buttons()            # 261111-11(커밋 이름 261111-9 보완): 켜진 손바닥은 주황 바탕용 어두운 그림
         self._update_line_button()             # 261205-3(디자인 SOT §2.25 R5): 선긋기(직선·자유곡선)·글쓰기 그림도 테마 다시 칠함
         self._update_text_button()
@@ -4497,6 +4515,7 @@ class MainView(QWidget):
         """편집모드 진입/이탈 — 선긋기 도구 모음 표시·도구 해제."""
         self._draw_bar.setVisible(bool(on))
         self.btn_crop.setVisible(bool(on))       # 261012-11: 크롭·서명 단추는 편집 모드에서만
+        self.btn_rotate.setVisible(bool(on))     # 261210-2: 회전도 크롭처럼
         self.btn_sign.setVisible(bool(on) and self.__dict__.get("_sign_allowed", True))   # 사진 모드는 숨김(261106-1)
         if not on:
             # 260907-6: 편집모드를 나가면 **도구 없음**(텍스트 선택)으로 돌아간다.
@@ -7473,6 +7492,27 @@ class MainView(QWidget):
     # ===== 261128-13(편집 꾸밈 SOT §4.6.14): 체크 — 양식 칸 맞춤 표시·서식 체크박스 =====
     _check_kind = "v"
     _check_mm = 4.0
+
+    ROTATE_DELTA = {"right": 90, "left": -90, "180": 180}     # 261210-2: 회전 단추 갈래 → 더할 각도
+
+    def rotate_dir(self) -> str:
+        """회전 단추가 기억한 방향(`right`·`left`·`180`, 처음 `right`)."""
+        from viewer.widgets.icons import SPLIT_LAST
+        k = SPLIT_LAST.get("rotate_dir")
+        return k if k in self.ROTATE_DELTA else "right"
+
+    def _update_rotate_button(self):
+        b = self.__dict__.get("btn_rotate")
+        if b is None:
+            return
+        from viewer.widgets.icons import themed_icon
+        b.setIcon(themed_icon("rotate_" + self.rotate_dir(), size=16, dpr=2.0))
+        b.setIconSize(QSize(16, 16))
+
+    def _on_rotate_pick(self, k):
+        """그림 누름(기억한 방향)·▾ 고름(그 방향 — 기억은 split_remember 가 먼저 적는다)."""
+        self._update_rotate_button()
+        self.rotateRequested.emit(int(self.ROTATE_DELTA.get(k, 90)))
 
     def _update_check_button(self):
         if not hasattr(self, "_check_btn"):

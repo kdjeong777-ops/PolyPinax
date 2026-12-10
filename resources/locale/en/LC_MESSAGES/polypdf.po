@@ -22526,3 +22526,59 @@ msgstr "Cannot write to {a} — saving to {b}"
 #, python-brace-format
 msgid "녹화 파일을 저장할 폴더에 쓸 수 없습니다: {d}"
 msgstr "Cannot write to the folder for the recording: {d}"
+
+#: viewer/key_actions.py
+msgid "돌릴 PDF 파일을 책갈피창에서 고르세요."
+msgstr "Select the PDF files to rotate in the bookmark pane."
+
+#: viewer/rotate_files_flow.py
+msgid "회전"
+msgstr "Rotate"
+
+#: viewer/rotate_files_flow.py
+msgid "[저장] 을 따로 누르지 않아도 원본 파일이 바뀝니다. 처음 덮어쓰는 파일은 원본 백업이 남아 '원본으로 되돌리기' 로 돌아갈 수 있습니다."
+msgstr "The original files change without pressing [Save]. Files overwritten for the first time keep an original backup, so you can go back with 'Restore original'."
+
+#: viewer/rotate_files_flow.py
+msgid "회전 후 저장"
+msgstr "Rotate and Save"
+
+#: viewer/rotate_files_flow.py
+msgid "{n}개 파일을 {dir} 돌려 저장했습니다."
+msgstr "Rotated {n} files {dir} and saved them."
+
+#: viewer/rotate_files_flow.py
+msgid "오른쪽 90°"
+msgstr "90° right"
+
+#: viewer/rotate_files_flow.py
+msgid "왼쪽 90°"
+msgstr "90° left"
+
+#: viewer/rotate_files_flow.py
+msgid "180°"
+msgstr "180°"
+
+#: viewer/rotate_files_flow.py
+msgid "고른 PDF {n}개의 모든 쪽을 {dir} 돌린 뒤 바로 파일에 저장합니다."
+msgstr "All pages of the {n} selected PDFs will be rotated {dir} and saved to the files right away."
+
+#: viewer/rotate_files_flow.py
+msgid "저장하지 않은 편집"
+msgstr "unsaved edits"
+
+#: viewer/rotate_files_flow.py
+msgid "건너뜀 {k}개: {names}"
+msgstr "Skipped {k}: {names}"
+
+#: viewer/rotate_files_flow.py
+msgid "회전 중: {name}"
+msgstr "Rotating: {name}"
+
+#: viewer/rotate_files_flow.py
+msgid "암호 PDF"
+msgstr "encrypted PDF"
+
+#: viewer/widgets/main_view.py
+msgid "회전 — 누르기 직전 고른 것을 돌립니다: 책갈피창 파일(모든 쪽)·썸네일 쪽·본문 지금 쪽, ▾: 방향"
+msgstr "Rotate — rotates what was selected just before: bookmark pane files (all pages), thumbnail pages, or the current page; ▾: direction"

@@ -183,8 +183,8 @@ _DATE_RX = re.compile(r"(?<!\d)((?:19|20)\d{2})[-./](\d{1,2})[-./](\d{1,2})\.?(?
 _KO_THOUSANDS_RX = re.compile(r"(?<!\d)\d{1,3}(?:,\d{3})+(?!\d)")
 # 범위 + 셈 단위('2~3시간'·'3~5개') — 양쪽을 같은 규칙(고유어)으로, 셈 단위를 되풀이해 '두 시간에서 세 시간'
 _RANGE_COUNTER_RX = re.compile(r"(?<![\d.,])(\d{1,2})\s*[~～∼–]\s*(\d{1,2})\s?(" + "|".join(NATIVE_COUNTERS)
-                               + r")(?!월)")
-_COUNTER_RX = re.compile(r"(?<![\d.,])(\d{1,2})\s?(" + "|".join(NATIVE_COUNTERS) + r")(?!월)")   # '3개월' 은 한자어(삼 개월)
+                               + r")(?!월|소|년|국)")
+_COUNTER_RX = re.compile(r"(?<![\d.,])(\d{1,2})\s?(" + "|".join(NATIVE_COUNTERS) + r")(?!월|소|년|국)")   # '3개월' 은 한자어(삼 개월)
 _EN_ABBR_RX = re.compile(r"(?<![A-Za-z])(" + "|".join(re.escape(a) for a, _ in
                          sorted(EN_ABBREV, key=lambda x: len(x[0]), reverse=True)) + r")")
 _EN_ABBR = dict(EN_ABBREV)
@@ -236,7 +236,109 @@ def normalize(text: str, lang: str, *, offset: int = 0) -> SpokenText:
         chunks = _apply(chunks, _COUNTER_RX, _counter)
         chunks = _apply(chunks, _KO_THOUSANDS_RX, lambda m: m.group(0).replace(",", ""))
     chunks = _apply(chunks, _EN_ABBR_RX, lambda m: _EN_ABBR.get(m.group(1)))
+    if ko:
+        # 261211-4(SOT §1.8 의 6): 남은 숫자는 모두 한글 수사로 — 바꾼 조각(단위·날짜) 안의 숫자까지. 조각은 그대로 두고 글만 바꾼다
+        #   (바꾸지 않은 조각은 숫자 자리만 바뀐 조각으로 나눠 위치 맵을 지킨다)
+        out = []
+        for c in chunks:
+            first = c.d0 == 0 and offset == 0           # 문장 맨 앞(앞 조각이 영어면 아니다)
+            if c.fixed:
+                out.append(_Chunk(ko_numbers(c.text, start=first), c.d0, c.d1, True))
+            elif _DIGIT_RX.search(c.text):
+                new = ko_numbers(c.text, start=first)
+                out.append(_Chunk(new, c.d0, c.d1, new != c.text))
+            else:
+                out.append(c)
+        chunks = out
     return SpokenText(display=text, offset=offset, chunks=chunks)
+
+
+# ── 261211-4(SOT §1.8 의 6): 한국어 조각의 숫자 → 한글 수사 ──
+_SINO_DIGITS = "영일이삼사오육칠팔구"
+_CODE_DIGITS = "공일이삼사오육칠팔구"           # 규격 번호 한 자리씩(0 은 '공')
+_DIGIT_RX = re.compile(r"\d")
+_KO_CODE_RX = re.compile(r"(?:(?<=[A-Za-z])|(?<=[A-Za-z][ \-]))(\d{4,})(?![\d.,])")
+_KO_DOTTED_RX = re.compile(r"(?<![\d.])(\d+)((?:\.\d+)+)(?!\d)")
+_KO_MONTH_RX = re.compile(r"(?<!\d)(\d{1,2})(?=\s?월)")
+_KO_INT_RX = re.compile(r"\d+")
+
+
+def sino_number(n: int) -> str:
+    """정수 → 한자어 수사: 0 영, 10 십, 15 십오, 1500 천오백, 10000 만, 2026 이천이십육, 120000 십이만."""
+    n = int(n)
+    if n == 0:
+        return "영"
+    if n < 0:
+        return "마이너스 " + sino_number(-n)
+
+    def four(g):                             # 0~9999 — 1 은 십·백·천 앞에서 빼고 일의 자리만 남긴다
+        out = ""
+        for unit, d in (("천", g // 1000), ("백", g // 100 % 10), ("십", g // 10 % 10)):
+            if d:
+                out += ("" if d == 1 else _SINO_DIGITS[d]) + unit
+        if g % 10:
+            out += _SINO_DIGITS[g % 10]
+        return out
+    parts, big = [], ("", "만", "억", "조", "경")
+    k = 0
+    while n and k < len(big):
+        n, g = divmod(n, 10000)
+        if g:
+            w = four(g)
+            parts.append(("" if (w == "일" and k == 1) else w) + big[k])   # 10000 → '만'(일만 아님)
+        k += 1
+    return "".join(reversed(parts))
+
+
+def ko_numbers(text: str, start: bool = False) -> str:
+    """한국어 글의 아라비아 숫자 → 한글 수사(SOT §1.8 의 6). start — 이 글이 문장(조각) 맨 앞인가(절 번호 판정)."""
+    t = text or ""
+    if not _DIGIT_RX.search(t):
+        return t
+    t = _KO_CODE_RX.sub(lambda m: "".join(_CODE_DIGITS[int(c)] for c in m.group(1)), t)
+
+    def _dotted(m):
+        parts = [m.group(1)] + m.group(2)[1:].split(".")
+        # 문장 앞 절 번호는 '3.2'·'12.4' 꼴 — 정수부 0·소수부가 0 으로 시작하면('0.25'·'1.05') 소수다
+        head = start and not t[:m.start()].strip() and int(parts[0]) > 0 and not parts[1].startswith("0")
+        if len(parts) > 2 or head:
+            return " 쩜 ".join(sino_number(int(p)) for p in parts)
+        return sino_number(int(parts[0])) + " 쩜 " + "".join(_SINO_DIGITS[int(c)] for c in parts[1])
+    t = _KO_DOTTED_RX.sub(_dotted, t)
+    t = _KO_MONTH_RX.sub(lambda m: {"6": "유", "06": "유", "10": "시"}.get(m.group(1)) or sino_number(int(m.group(1))), t)
+    return _KO_INT_RX.sub(lambda m: sino_number(int(m.group(0))), t)
+
+
+# ── 261210-8(SOT §1.10 '★ 한국어 목소리 앞단'): 자연 음성 한국어 조각만 — 소리 내지 못하는 약어·기호를 말로 ──
+# 실측(77쪽 글, 같은 자리를 한글로 적은 것 대비): SMA −0.42초·HMA −0.47초·ITS −0.27초·±1.5 −0.77초 — 글자가 삼켜졌다.
+# SAPI 는 약어를 잘 읽으므로 이 바꿈은 자연 음성 길(`neural_tts.pieces_for`)에서만 부른다. 표시 글은 그대로다.
+LETTER_KO = {"A": "에이", "B": "비", "C": "씨", "D": "디", "E": "이", "F": "에프", "G": "지", "H": "에이치", "I": "아이",
+             "J": "제이", "K": "케이", "L": "엘", "M": "엠", "N": "엔", "O": "오", "P": "피", "Q": "큐", "R": "알", "S": "에스",
+             "T": "티", "U": "유", "V": "브이", "W": "더블유", "X": "엑스", "Y": "와이", "Z": "제트"}
+HEAD_MARKS = "•·∙◦▪▫■□◆◇○●◎※▶►▷★☆❖➢✓✔"     # 머리 기호 — 지운다(가운뎃점 · 은 한글 사이면 띄어쓰기로, 아래)
+_ACRO_RX = re.compile(r"(?<![A-Za-z])([A-Z]{1,5})(?![A-Za-z])")
+_CIRCLED_RX = re.compile(r"[\u2460-\u2473]")         # ①~⑳
+_ROMAN_RX = re.compile(r"[\u2160-\u216B]")           # Ⅰ~Ⅻ(로마 숫자 글자 — 영문자 VI 는 약어 규칙으로)
+_HANGUL_DOT_RX = re.compile(r"(?<=[가-힣])[.·](?=[가-힣])")
+_HEAD_RX = re.compile("[" + re.escape(HEAD_MARKS.replace("·", "")) + "]")
+# 261211-2(SOT §1.10 '★ 한국어 목소리 앞단'): 묶음표·블록 기호(▊ < > [ ] ( ) 「 」 …) — 남기면 자연 음성이 그 곁 낱말을 삼킨다
+#   (음성 인식 대조 5쪽×목소리 3: 빠진 글자 steps 6 103→90, steps 8 95→78, 목록 문단 17→3). 지우고 띄운다
+_BRACKET_RX = re.compile(r"[\u2580-\u259F<>〈〉《》「」『』【】\[\]{}()（）]")
+
+
+def neural_ko_fix(text: str) -> str:
+    """자연 음성 한국어 조각 → 한국어 목소리가 소리 낼 수 있는 말. 대문자 약어 → 한글 글자 이름(SMA → 에스엠에이),
+    ± → 플러스마이너스, ①~⑳·Ⅰ~Ⅻ → 한글 수사, 한글 사이 마침표·가운뎃점 → 띄어쓰기, 머리 기호(•·■ …)·묶음표·블록 기호 → 지움."""
+    t = text or ""
+    t = _HANGUL_DOT_RX.sub(" ", t)
+    t = _HEAD_RX.sub(" ", t)
+    t = _BRACKET_RX.sub(" ", t)
+    t = t.replace("±", " 플러스마이너스 ")
+    # 261211-4(SOT §1.8 의 6): 숫자가 아니라 한글 수사로 — 이 함수는 정규화 뒤라 숫자를 남기면 엔진에 숫자가 간다
+    t = _CIRCLED_RX.sub(lambda m: " %s " % sino_number(ord(m.group(0)) - 0x2460 + 1), t)
+    t = _ROMAN_RX.sub(lambda m: " %s " % sino_number(ord(m.group(0)) - 0x2160 + 1), t)
+    t = _ACRO_RX.sub(lambda m: "".join(LETTER_KO[c] for c in m.group(1)), t)
+    return re.sub(r"[ \t]{2,}", " ", t).strip()
 
 
 # ── 한영 구간 나누기 ────────────────────────────────────────────────

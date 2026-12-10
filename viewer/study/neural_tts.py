@@ -183,6 +183,8 @@ def pieces_for(text: str, normalize: bool | None = None, split_lang: bool | None
     else:
         lg = tts_text.base_lang(text)
         out = [(tts_text.normalize(text, lg).text if norm else text, lg)]
+    # 261210-8(SOT §1.10 '★ 한국어 목소리 앞단'): 한국어 조각의 약어·기호를 소리 낼 말로(자연 음성 길에서만 — SAPI 는 그대로)
+    out = [(tts_text.neural_ko_fix(t) if lg == "ko" else t, lg) for t, lg in out]
     return [(t.strip(), lg) for t, lg in out if t.strip()]
 
 

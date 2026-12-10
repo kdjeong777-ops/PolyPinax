@@ -397,7 +397,8 @@ class DictStore:
                   term_ko: str = "", term_en: str = "",
                   def_ko: str = "", def_en: str = "", examples: str = "",
                   reference: str = "", level: str = "", hanja: str = "",
-                  image: str = "", image_ref: str = "") -> int:
+                  image: str = "", image_ref: str = "", commit: bool = True) -> int:
+        # 261210-4(단어장 SOT §7): commit=False — 인터넷 사전 보강이 묶어서 커밋(종전 줄마다)
         cur = self.conn.execute(
             f"INSERT INTO {self._t_src(source_id)}"
             "(source_id,term_ko,term_en,norm_ko,norm_en,def_ko,def_en,examples,"
@@ -408,7 +409,8 @@ class DictStore:
              level, hanja, image, image_ref, _now()))
         if source_id == USER_SOURCE_ID:
             self._fill_created()                       # 261205-50: 추가일 = 지금
-        self.conn.commit()
+        if commit:
+            self.conn.commit()
         return int(cur.lastrowid)
 
     def upsert_user_term(self, term_en: str, term_ko: str, *, def_ko: str = "") -> int:
@@ -710,13 +712,14 @@ class DictStore:
         return bool(self.conn.execute(
             "SELECT 1 FROM online_fetched WHERE norm=?", (nk,)).fetchone())
 
-    def mark_online_fetched(self, lemma: str) -> None:
+    def mark_online_fetched(self, lemma: str, commit: bool = True) -> None:
         nk = normalize_key(lemma)
         if not nk:
             return
         self.conn.execute(
             "INSERT OR IGNORE INTO online_fetched(norm,at) VALUES(?,?)", (nk, _now()))
-        self.conn.commit()
+        if commit:
+            self.conn.commit()
 
     # --- 예시 누적(P12) ----------------------------------------------------
     def add_examples(self, rows: Iterable[dict]) -> int:

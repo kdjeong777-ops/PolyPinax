@@ -9,18 +9,108 @@
 """
 from __future__ import annotations
 
+import http.client
 import json
 import re
+import threading
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
 _UA = "PolyPDF/1.0 (educational dictionary)"
 
+# 261210-4(단어장 SOT §7): 스레드마다 사이트별 연결을 재사용(keep-alive) — 종전은 요청마다
+#   새 TLS 연결(Free Dictionary 0.35초 → 재사용 0.07초). 사이트 실패(시간 초과·접속 실패·
+#   5xx·429)는 `_tls.site_err` 에 남겨 `lookup_many` 의 줄이 '연달아 실패' 를 센다.
+_tls = threading.local()
+
+
+class _HttpStatus(Exception):
+    def __init__(self, code: int):
+        super().__init__(f"HTTP {code}")
+        self.code = int(code)
+
+
+def _conns() -> dict:
+    d = getattr(_tls, "conns", None)
+    if d is None:
+        d = _tls.conns = {}
+    return d
+
+
+def close_conns() -> None:
+    """이 스레드가 연 연결을 모두 닫는다(줄이 끝날 때)."""
+    for c in list(_conns().values()):
+        try:
+            c.close()
+        except Exception:
+            pass
+    _conns().clear()
+
+
+def _use_urllib() -> bool:
+    """시스템 프록시가 잡혀 있으면 종전 urllib 길(프록시를 따른다)."""
+    try:
+        px = urllib.request.getproxies()
+        return bool(px.get("https") or px.get("all"))
+    except Exception:
+        return False
+
+
+def _fetch_raw(url: str, timeout: float) -> bytes:
+    if _use_urllib():
+        req = urllib.request.Request(url, headers={"User-Agent": _UA})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            raise _HttpStatus(e.code)
+    u = urllib.parse.urlsplit(url)
+    path = u.path + ("?" + u.query if u.query else "")
+    for attempt in (0, 1):
+        conn = _conns().get(u.netloc)
+        if conn is None:
+            conn = http.client.HTTPSConnection(u.netloc, timeout=timeout)
+            _conns()[u.netloc] = conn
+        try:
+            conn.timeout = timeout
+            conn.request("GET", path, headers={"User-Agent": _UA,
+                                               "Connection": "keep-alive"})
+            r = conn.getresponse()
+            body = r.read()
+        except (http.client.RemoteDisconnected, http.client.CannotSendRequest,
+                http.client.BadStatusLine, BrokenPipeError,
+                ConnectionResetError, ConnectionAbortedError):
+            conn.close()
+            _conns().pop(u.netloc, None)
+            if attempt:
+                raise
+            continue                     # 서버가 닫은 옛 연결 — 한 번 새로
+        except Exception:
+            conn.close()
+            _conns().pop(u.netloc, None)
+            raise
+        if r.getheader("Connection", "").lower() == "close":
+            conn.close()
+            _conns().pop(u.netloc, None)
+        if r.status >= 400:
+            raise _HttpStatus(r.status)
+        return body
+    raise OSError("unreachable")
+
 
 def _get_json(url: str, timeout: float = 8.0):
-    req = urllib.request.Request(url, headers={"User-Agent": _UA})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8", "replace"))
+    try:
+        body = _fetch_raw(url, timeout)
+    except _HttpStatus as e:
+        if e.code == 429 or e.code >= 500:
+            _tls.site_err = True
+        raise
+    except Exception:
+        _tls.site_err = True             # 시간 초과·접속 실패
+        raise
+    return json.loads(body.decode("utf-8", "replace"))
 
 
 def _strip_tags(s: str) -> str:
@@ -144,7 +234,9 @@ def tatoeba(word: str, lang: str = "eng", timeout: float = 8.0) -> dict:
     out = {"def_ko": [], "def_en": [], "examples": [], "source": "Tatoeba"}
     try:
         url = ("https://api.tatoeba.org/unstable/sentences?"
-               + urllib.parse.urlencode({"lang": lang, "q": word, "limit": 3}))
+               + urllib.parse.urlencode({"lang": lang, "q": word,
+                                         "sort": "relevance", "limit": 3}))
+        # 261210-4: API 가 sort 를 꼭 받게 바뀜(없으면 400 — 그동안 결과 늘 0건)
         data = _get_json(url, timeout)
         for s in (data.get("data", []) or [])[:3]:
             t = (s.get("text") or "").strip()
@@ -172,79 +264,251 @@ def _gloss_sid(gloss: str) -> str:
     return "online_onterm__" + hashlib.md5(str(gloss).encode("utf-8")).hexdigest()[:8]
 
 
+def _add(found: dict, sid, name, tb, def_ko=None, def_en=None, examples=None,
+         hanja="") -> None:
+    d = found.setdefault(
+        sid, {"name": name, "is_termbase": tb,
+              "def_ko": [], "def_en": [], "examples": [], "hanja": ""})
+    for v in (def_ko or []):
+        if v not in d["def_ko"]:
+            d["def_ko"].append(v)
+    for v in (def_en or []):
+        if v not in d["def_en"]:
+            d["def_en"].append(v)
+    for ex in (examples or []):
+        if ex not in d["examples"]:
+            d["examples"].append(ex)
+    if hanja and not d["hanja"]:
+        d["hanja"] = hanja
+
+
+# 261210-4(단어장 SOT §7): 여러 단어 조회의 '사이트별 줄' — Tatoeba 는 넣지 않는다
+#   (서버가 3초에 한 번만 받는다, 2026-12-10 사용자 결정 "A 단어 하나만"). 단어 하나 조회는 lookup_all.
+def _lane_freedict(ko, en, prefs, found):
+    r = free_dictionary(en)
+    _add(found, "online_freedict", "Free Dictionary", False,
+         r["def_ko"], r["def_en"], r["examples"])
+
+
+def _lane_stdict(ko, en, prefs, found):
+    r = stdict(ko, prefs.get("stdict_key", ""))
+    _add(found, "online_stdict", "표준국어대사전", False, r["def_ko"],
+         examples=r["examples"])
+
+
+def _lane_onterm(ko, en, prefs, found):
+    ot = onterm(ko, prefs.get("onterm_key", ""))
+    bg = ot.get("by_glossary") or {}
+    if bg:                       # 용어집별로 세분(260615-19)
+        for gloss, gd in bg.items():
+            _add(found, _gloss_sid(gloss), f"온용어-{gloss}", True,
+                 gd.get("def_ko"), gd.get("def_en"), gd.get("examples"),
+                 hanja=gd.get("hanja", ""))
+    elif ot.get("def_ko") or ot.get("def_en") or ot.get("examples"):
+        _add(found, "online_onterm", "온용어", True, ot["def_ko"], ot.get("def_en"),
+             ot["examples"], hanja=ot.get("hanja", ""))
+
+
+# (이름, 이 단어에 쓰나?, 부르기) — 출력 순서도 이 순서
+LANES = (
+    ("freedict", lambda ko, en, p: bool(en), _lane_freedict),
+    ("stdict", lambda ko, en, p: bool(ko and p.get("stdict_key")), _lane_stdict),
+    ("onterm", lambda ko, en, p: bool(ko and p.get("onterm_key")), _lane_onterm),
+)
+LANE_GAP_S = 0.03        # 한 사이트 안 요청 사이(예의)
+LANE_FAIL_LIMIT = 3      # 한 사이트가 연달아 이만큼 실패하면 그 실행 동안 건너뜀
+
+
+def _split(lemma: str, lang: str):
+    lm = (lemma or "").strip()
+    return (lm, "") if str(lang).startswith("ko") else ("", lm)
+
+
+def _provs(found: dict) -> list:
+    return [{"source_id": sid, **d} for sid, d in found.items()
+            if d["def_ko"] or d["def_en"] or d["examples"]]
+
+
 def lookup_sources(term_ko: str, term_en: str, *, prefs: dict) -> list:
     """260615-18/19: 제공처별 결과 — [{source_id,name,is_termbase,def_ko,def_en,examples}].
-    온용어는 'glossary'(용어집 이름)별로 '온용어-<용어집>' 출처로 세분(개별 선택 가능)."""
+    온용어는 'glossary'(용어집 이름)별로 '온용어-<용어집>' 출처로 세분(개별 선택 가능).
+    261210-4: Tatoeba 는 부르지 않는다(단어 하나 조회 lookup_all 에서만). 여러 단어는 lookup_many."""
     if not prefs.get("online_dict_enabled"):
         return []
+    ko, en = (term_ko or "").strip(), (term_en or "").strip()
     found: dict = {}
+    for _name, use, run in LANES:
+        if use(ko, en, prefs):
+            run(ko, en, prefs, found)
+    return _provs(found)
 
-    def add(sid, name, tb, def_ko=None, def_en=None, examples=None, hanja=""):
-        d = found.setdefault(
-            sid, {"name": name, "is_termbase": tb,
-                  "def_ko": [], "def_en": [], "examples": [], "hanja": ""})
-        for v in (def_ko or []):
-            if v not in d["def_ko"]:
-                d["def_ko"].append(v)
-        for v in (def_en or []):
-            if v not in d["def_en"]:
-                d["def_en"].append(v)
-        for ex in (examples or []):
-            if ex not in d["examples"]:
-                d["examples"].append(ex)
-        if hanja and not d["hanja"]:
-            d["hanja"] = hanja
 
-    en = (term_en or "").strip()
-    ko = (term_ko or "").strip()
-    if en:
-        r = free_dictionary(en)
-        add("online_freedict", "Free Dictionary", False,
-            r["def_ko"], r["def_en"], r["examples"])
-        add("online_tatoeba", "Tatoeba", False, examples=tatoeba(en, "eng")["examples"])
-    if ko:
-        r = stdict(ko, prefs.get("stdict_key", ""))
-        add("online_stdict", "표준국어대사전", False, r["def_ko"], examples=r["examples"])
-        ot = onterm(ko, prefs.get("onterm_key", ""))
-        bg = ot.get("by_glossary") or {}
-        if bg:                       # 용어집별로 세분
-            for gloss, gd in bg.items():
-                add(_gloss_sid(gloss), f"온용어-{gloss}", True,
-                    gd.get("def_ko"), gd.get("def_en"), gd.get("examples"),
-                    hanja=gd.get("hanja", ""))
-        elif ot.get("def_ko") or ot.get("def_en") or ot.get("examples"):
-            add("online_onterm", "온용어", True, ot["def_ko"], ot.get("def_en"),
-                ot["examples"], hanja=ot.get("hanja", ""))
-        add("online_tatoeba", "Tatoeba", False, examples=tatoeba(ko, "kor")["examples"])
-    out = []
-    for sid, d in found.items():
-        if d["def_ko"] or d["def_en"] or d["examples"]:
-            out.append({"source_id": sid, **d})
+def lookup_many(items, prefs: dict, *, cancel=None, on_result=None,
+                gap: float = LANE_GAP_S, fail_limit: int = LANE_FAIL_LIMIT) -> list:
+    """261210-4(단어장 SOT §7): 여러 단어를 사이트별 줄로 동시에 조회.
+
+    items: [(lemma, lang)]. 사이트마다 스레드 하나가 단어를 차례로(한 번에 하나, 요청 사이 gap) —
+    줄끼리는 동시라 한 단어 시간 = 가장 느린 사이트. 한 사이트가 연달아 fail_limit 번 실패
+    (시간 초과·접속 실패·5xx·429)하면 그 실행 동안 그 줄을 멈춘다.
+    한 단어의 모든 줄이 끝나면 on_result(lemma, lang, provs, mark) — mark=False 면 online_fetched 를
+    찍지 말 것(사이트 실패로 받은 것이 하나도 없음 → 다음에 다시). cancel() 로 멈춘 뒤 끝나지 않은
+    단어는 넘기지 않는다(다음 실행 때 이어서). 반환: 넘긴 [(lemma, lang, provs, mark)].
+    """
+    import queue as _queue
+    cancel = cancel or (lambda: False)
+    out: list = []
+    if not prefs.get("online_dict_enabled"):
+        return out
+    words = [(lm, lang) + _split(lm, lang) for lm, lang in items]
+    need = {i: {n for n, use, _r in LANES if use(ko, en, prefs)}
+            for i, (_lm, _lg, ko, en) in enumerate(words)}
+    parts = {i: {} for i in need}
+    site_err = {i: False for i in need}
+    done_words = set()
+
+    def finalize(i):
+        if i in done_words:
+            return
+        done_words.add(i)
+        found: dict = {}
+        for n, _use, _run in LANES:          # 출력 순서 = LANES 순서
+            for sid, d in (parts[i].get(n) or {}).items():
+                _add(found, sid, d["name"], d["is_termbase"], d["def_ko"],
+                     d["def_en"], d["examples"], d.get("hanja", ""))
+        provs = _provs(found)
+        mark = bool(provs) or not site_err[i]
+        lm, lang = words[i][0], words[i][1]
+        out.append((lm, lang, provs, mark))
+        if on_result is not None:
+            on_result(lm, lang, provs, mark)
+
+    for i in list(need):
+        if not need[i]:
+            finalize(i)                      # 쓸 사이트 없음(키 없는 한국어 등) — 종전처럼 찍음
+
+    q: "_queue.Queue" = _queue.Queue()
+
+    def lane(name, run, idxs):
+        fails = 0
+        try:
+            for i in idxs:
+                if cancel() or fails >= fail_limit:
+                    break
+                _lm, _lg, ko, en = words[i]
+                _tls.site_err = False
+                part: dict = {}
+                try:
+                    run(ko, en, prefs, part)
+                except Exception:
+                    _tls.site_err = True
+                err = bool(getattr(_tls, "site_err", False))
+                fails = fails + 1 if err else 0
+                q.put((i, name, part, err))
+                if gap:
+                    time.sleep(gap)
+        finally:
+            close_conns()
+            q.put((None, name, None, None))
+
+    threads = []
+    for name, _use, run in LANES:
+        idxs = [i for i in sorted(need) if name in need[i]]
+        if idxs:
+            t = threading.Thread(target=lane, args=(name, run, idxs),
+                                 name=f"online-{name}", daemon=True)
+            threads.append(t)
+            t.start()
+    alive = len(threads)
+    while alive:
+        try:
+            i, name, part, err = q.get(timeout=0.2)
+        except _queue.Empty:
+            continue
+        if i is None:                        # 줄 끝 — 그 줄이 못 맡은 단어
+            alive -= 1
+            for j in sorted(need):
+                if name in need[j] and j not in done_words:
+                    need[j].discard(name)
+                    if cancel():
+                        done_words.add(j)    # 중단 — 넘기지 않음(이어서)
+                        continue
+                    site_err[j] = True       # 건너뛴 사이트
+                    if not need[j]:
+                        finalize(j)
+            continue
+        if i in done_words:
+            continue
+        parts[i][name] = part
+        site_err[i] = site_err[i] or err
+        need[i].discard(name)
+        if not need[i]:
+            finalize(i)
     return out
 
 
+def save_result(dic, lemma: str, lang: str, provs: list, mark: bool = True) -> int:
+    """제공처별 결과를 dict.db 에 넣는다 — **커밋하지 않는다**(부르는 쪽이 묶어서, 261210-4).
+    빌드 `_online_enrich`·패널 `_write_online_results` 공용. 반환: 넣은 항목 수."""
+    if mark:
+        try:
+            dic.mark_online_fetched(lemma, commit=False)
+        except Exception:
+            pass
+    n = 0
+    for p in (provs or []):
+        try:
+            dic.ensure_online_provider(p["source_id"], p["name"], p["is_termbase"])
+            kw = {"source_id": p["source_id"], "reference": p["name"],
+                  "def_ko": "\n".join(p.get("def_ko", [])),
+                  "def_en": "\n".join(p.get("def_en", [])),
+                  "examples": "\n".join(e.get("text", "") for e in p.get("examples", [])),
+                  "hanja": p.get("hanja", "")}
+            if str(lang).startswith("ko"):
+                kw["term_ko"] = lemma
+            else:
+                kw["term_en"] = lemma
+            dic.add_entry(commit=False, **kw)
+            n += 1
+        except Exception:
+            pass
+    return n
+
+
 def lookup_all(term_ko: str, term_en: str, *, prefs: dict) -> dict:
-    """옵션/키에 따라 사용 가능한 인터넷 사전을 모아 조회·병합.
-    prefs: {online_dict_enabled, stdict_key}."""
+    """옵션/키에 따라 사용 가능한 인터넷 사전을 모아 조회·병합(단어 하나 — 편집창).
+    prefs: {online_dict_enabled, stdict_key, onterm_key}.
+    261210-4: Tatoeba(예문)는 여기서만 부른다. 사이트들은 동시에(가장 느린 것 = Tatoeba 3초),
+    부르는 쪽(편집창)은 배경 스레드에서 부른다."""
+    from concurrent.futures import ThreadPoolExecutor
     merged = {"def_ko": [], "def_en": [], "examples": [], "sources": []}
     if not prefs.get("online_dict_enabled"):
         return merged
-    parts = []
-    if (term_en or "").strip():
-        parts.append(free_dictionary(term_en.strip()))
-        parts.append(tatoeba(term_en.strip(), "eng"))
-    if (term_ko or "").strip():
-        parts.append(stdict(term_ko.strip(), prefs.get("stdict_key", "")))
-        parts.append(onterm(term_ko.strip(), prefs.get("onterm_key", "")))
-        parts.append(tatoeba(term_ko.strip(), "kor"))
+    calls = []
+    en, ko = (term_en or "").strip(), (term_ko or "").strip()
+    if en:
+        calls += [(free_dictionary, (en,)), (tatoeba, (en, "eng"))]
+    if ko:
+        calls += [(stdict, (ko, prefs.get("stdict_key", ""))),
+                  (onterm, (ko, prefs.get("onterm_key", ""))),
+                  (tatoeba, (ko, "kor"))]
+
+    def one(c):
+        try:
+            return c[0](*c[1])
+        finally:
+            close_conns()
+    if not calls:
+        return merged
+    with ThreadPoolExecutor(max_workers=len(calls)) as ex:
+        parts = list(ex.map(one, calls))     # 순서 = calls 순서
     for p in parts:
         for k in ("def_ko", "def_en"):
             for v in p.get(k, []):
                 if v not in merged[k]:
                     merged[k].append(v)
-        for ex in p.get("examples", []):
-            if ex not in merged["examples"]:
-                merged["examples"].append(ex)
+        for ex_ in p.get("examples", []):
+            if ex_ not in merged["examples"]:
+                merged["examples"].append(ex_)
         if (p.get("def_ko") or p.get("def_en") or p.get("examples")) \
                 and p.get("source") and p["source"] not in merged["sources"]:
             merged["sources"].append(p["source"])

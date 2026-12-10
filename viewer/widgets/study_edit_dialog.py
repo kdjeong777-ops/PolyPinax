@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Callable, Optional
 from viewer.modal_util import run_modal
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import Qt, QTimer, QObject, pyqtSignal
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QLabel, QLineEdit,
@@ -19,6 +19,28 @@ from PyQt6.QtWidgets import (
 )
 
 _LEVELS = ["(자동)", "초급", "중급", "고급", "전문용어"]
+
+
+class _OnlineLookupWorker(QObject):
+    """261210-4(단어장 SOT §7·응답성 SOT §4.3): 단어 하나 인터넷 조회를 배경에서(`run_in_thread`) — 종전은
+    메인에서 사이트를 차례로 불러 약 3.4초 멈췄다. 결과는 got(("ok", dict) | ("err", 메시지))."""
+    got = pyqtSignal(object)
+    finished = pyqtSignal()
+
+    def __init__(self, fn, ko: str, en: str):
+        super().__init__()
+        self._fn, self._ko, self._en = fn, ko, en
+
+    def run(self):
+        try:
+            self.got.emit(("ok", self._fn(self._ko, self._en) or {}))
+        except Exception as e:
+            self.got.emit(("err", str(e)))
+        finally:
+            self.finished.emit()
+
+
+_LIVE_LOOKUPS: list = []        # run_in_thread 의 참조 보관 — 창이 먼저 닫혀도 끝날 때까지
 
 
 class StudyEditDialog(QDialog):
@@ -216,6 +238,26 @@ class StudyEditDialog(QDialog):
     def _online_lookup(self) -> None:
         from PyQt6.QtWidgets import QApplication
         from PyQt6.QtGui import QCursor
+        if getattr(self, "_online_busy", False):
+            return
+        self._online_busy = True
+        self.btn_online.setEnabled(False)
+        QApplication.setOverrideCursor(QCursor(Qt.CursorShape.BusyCursor))
+        from viewer.workers import run_in_thread
+        w = _OnlineLookupWorker(self._online_provider, self.ed_ko.text().strip(),
+                                self.ed_en.text().strip())
+        w.got.connect(lambda _r: QApplication.restoreOverrideCursor())   # 창이 먼저 닫혀도 커서는 되돌림
+        w.got.connect(self._on_online_result)
+        run_in_thread(w, _LIVE_LOOKUPS)
+
+    def _on_online_result(self, res) -> None:
+        self._online_busy = False
+        self.btn_online.setEnabled(True)
+        kind, val = res
+        if kind != "ok":
+            self.prev.setHtml(f"<span style='color:#c0392b'>조회 실패: {val}</span>")
+            return
+        res = val
 
         def _append(edit, items):
             cur = edit.toPlainText().strip()
@@ -224,15 +266,6 @@ class StudyEditDialog(QDialog):
             if adds:
                 edit.setPlainText((cur + "\n" if cur else "") + "\n".join(adds))
 
-        QApplication.setOverrideCursor(QCursor(Qt.CursorShape.BusyCursor))
-        try:
-            res = self._online_provider(self.ed_ko.text().strip(),
-                                        self.ed_en.text().strip()) or {}
-        except Exception as e:
-            QApplication.restoreOverrideCursor()
-            self.prev.setHtml(f"<span style='color:#c0392b'>조회 실패: {e}</span>")
-            return
-        QApplication.restoreOverrideCursor()
         _append(self.ed_ko_def, res.get("def_ko", []))
         _append(self.ed_en_def, res.get("def_en", []))
         _append(self.ed_ex, [e.get("text", "") for e in res.get("examples", [])])

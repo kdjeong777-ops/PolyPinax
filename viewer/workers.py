@@ -1453,11 +1453,13 @@ class StudyBuildWorker(QObject):
 
     def _online_enrich(self, store, fkey) -> int:
         """260615-14: 빌드 단어들을 인터넷 사전(모든 단어 API)으로 조회·캐시.
-        재조회 방지(online_fetched) + 취소/상한/스로틀. 반환: 새로 캐시한 단어 수."""
+        재조회 방지(online_fetched) + 취소/상한. 반환: 새로 캐시한 항목 수.
+        261210-4(단어장 SOT §7): 사이트별 줄로 동시에(`lookup_many`)·연결 재사용·Tatoeba 빼기·
+        묶음 커밋 — 종전은 단어마다 사이트를 차례로, 줄마다 커밋(영어 단어 하나 약 3.4초)."""
         import time
         try:
             from viewer.study.dict_store import DictStore
-            from viewer.study.online_dict import lookup_sources
+            from viewer.study.online_dict import lookup_many, save_result
         except Exception:
             return 0
         rows = list(store.conn.execute(
@@ -1466,44 +1468,40 @@ class StudyBuildWorker(QObject):
             return 0
         dic = DictStore()             # 워커 스레드 전용 연결
         cap = int(self.online_prefs.get("online_cap", 600))
-        total = min(len(rows), cap)
-        n = 0
-        for idx, r in enumerate(rows[:cap]):
-            if self._cancel:
+        # 260617-4: 인터넷 접속 전 '전체 자료(dict.db)' 를 먼저 검색 —
+        #   이미 사전(User/Base/Auto, 다른 파일 포함)에 자료가 있으면 인터넷 조회 생략.
+        #   261210-4: 상한은 **거른 뒤** — 종전(앞 600 줄을 자른 뒤 거름)은 다시 해도 600 줄 뒤로 못 갔다.
+        todo = []
+        for r in rows:
+            if self._cancel or len(todo) >= cap:
                 break
-            lemma = r["lemma"]; lang = r["lang"]
-            # 260617-4: 인터넷 접속 전 '전체 자료(dict.db)' 를 먼저 검색 —
-            #   이미 사전(User/Base/Auto, 다른 파일 포함)에 자료가 있으면 인터넷 조회 생략.
-            #   (is_online_fetched=과거 인터넷 조회 표시, lookup=현재 보유 자료)
+            lemma = r["lemma"]
             if dic.is_online_fetched(lemma) or dic.lookup(lemma):
                 continue
-            if idx % 5 == 0:
-                self.progress.emit(idx, total, tr('인터넷 사전 조회 {idx}/{total}').format(idx=idx, total=total))
-            ko = lemma if str(lang).startswith("ko") else ""
-            en = lemma if not str(lang).startswith("ko") else ""
+            todo.append((lemma, r["lang"]))
+        total = len(todo)
+        st = {"n": 0, "done": 0, "t": 0.0}
+
+        def on_result(lemma, lang, provs, mark):
+            st["n"] += save_result(dic, lemma, lang, provs, mark)
+            st["done"] += 1
+            if st["done"] % 20 == 0:
+                dic.conn.commit()                       # 묶음 커밋(끊겨도 받은 만큼 남음)
+            now = time.monotonic()
+            if now - st["t"] > 0.25 or st["done"] == total:
+                st["t"] = now
+                self.progress.emit(st["done"], total, tr('인터넷 사전 조회 {idx}/{total}').format(idx=st["done"], total=total))
+        try:
+            if todo:
+                self.progress.emit(0, total, tr('인터넷 사전 조회 {idx}/{total}').format(idx=0, total=total))
+                lookup_many(todo, self.online_prefs, cancel=lambda: self._cancel,
+                            on_result=on_result)
+        finally:
             try:
-                provs = lookup_sources(ko, en, prefs=self.online_prefs)
-            except Exception:
-                provs = []
-            dic.mark_online_fetched(lemma)
-            for p in provs:            # 제공처별 출처에 각각 저장
-                dic.ensure_online_provider(p["source_id"], p["name"], p["is_termbase"])
-                kw = {"source_id": p["source_id"], "reference": p["name"],
-                      "def_ko": "\n".join(p.get("def_ko", [])),
-                      "def_en": "\n".join(p.get("def_en", [])),
-                      "examples": "\n".join(e.get("text", "") for e in p.get("examples", [])),
-                      "hanja": p.get("hanja", "")}
-                if str(lang).startswith("ko"):
-                    kw["term_ko"] = lemma
-                else:
-                    kw["term_en"] = lemma
-                try:
-                    dic.add_entry(**kw); n += 1
-                except Exception:
-                    pass
-            time.sleep(0.03)          # 과도한 호출 방지(예의)
-        dic.close()
-        return n
+                dic.conn.commit()
+            finally:
+                dic.close()
+        return st["n"]
 
 
 class StudyExportWorker(QObject):
@@ -1891,17 +1889,14 @@ class OnlineDictFetchWorker(QThread):
         self._prefs = dict(prefs or {})
 
     def run(self):
-        from viewer.study.online_dict import lookup_sources
-        out = []
-        for lemma, lang in self._items:
-            ko = lemma if str(lang).startswith("ko") else ""
-            en = lemma if not str(lang).startswith("ko") else ""
-            try:
-                provs = lookup_sources(ko, en, prefs=self._prefs)
-            except Exception:
-                provs = []
-            out.append((lemma, lang, provs))
-        self.done.emit(out)
+        # 261210-4(단어장 SOT §7): 사이트별 줄로 동시에, Tatoeba 빼기. 사이트 실패로 받은 것이
+        #   없는 단어(mark=False)는 결과에서 빼 online_fetched 를 찍지 않는다(다음에 다시).
+        from viewer.study.online_dict import lookup_many
+        try:
+            res = lookup_many(self._items, self._prefs)
+        except Exception:
+            res = []
+        self.done.emit([(lm, lang, provs) for lm, lang, provs, mark in res if mark])
 
 
 def learn_formats(tagged_docs: dict):

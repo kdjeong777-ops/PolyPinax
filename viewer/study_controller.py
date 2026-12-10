@@ -498,31 +498,18 @@ class StudyMixin:
         w.start()
 
     def _write_online_results(self, dic, results) -> bool:
-        """260615-20: 인터넷 조회 결과(제공처별)를 dict.db 에 저장. (지연/재분류 공용)"""
-        new = False
+        """260615-20: 인터넷 조회 결과(제공처별)를 dict.db 에 저장. (지연/재분류 공용)
+        261210-4(단어장 SOT §7): 저장은 `online_dict.save_result` 한 길, 커밋은 끝에 한 번(메인 스레드 —
+        종전은 항목마다 커밋)."""
+        from viewer.study.online_dict import save_result
+        n = 0
         for lemma, lang, provs in results:
-            try:
-                dic.mark_online_fetched(lemma)
-            except Exception:
-                pass
-            for p in (provs or []):
-                try:
-                    dic.ensure_online_provider(p["source_id"], p["name"],
-                                               p["is_termbase"])
-                    kw = {"source_id": p["source_id"], "reference": p["name"],
-                          "def_ko": "\n".join(p.get("def_ko", [])),
-                          "def_en": "\n".join(p.get("def_en", [])),
-                          "examples": "\n".join(e.get("text", "")
-                                                for e in p.get("examples", [])),
-                          "hanja": p.get("hanja", "")}
-                    if str(lang).startswith("ko"):
-                        kw["term_ko"] = lemma
-                    else:
-                        kw["term_en"] = lemma
-                    dic.add_entry(**kw); new = True
-                except Exception:
-                    pass
-        return new
+            n += save_result(dic, lemma, lang, provs, True)
+        try:
+            dic.conn.commit()
+        except Exception:
+            pass
+        return n > 0
 
     @korea_only                 # 한국 전용(다국어 SOT §7) — 단축키·우클릭·자동 호출도 막는다
     def _action_reclassify_onterm(self, checked: bool = False):

@@ -517,7 +517,6 @@ def _rot_arc(p, c, start_deg: float, span_deg: float, cy: float = 8.6) -> None:
 
 
 ROT_90_CY = 6.2                 # 261211-6: 좌·우 90° 는 호를 올리고 그 아래에 '90'
-ROT_90_TEXT = "90"
 ROT_90_BOX = (4.2, 10.2, 3.1, 5.2, 1.6)   # (왼쪽, 위, 숫자 폭, 숫자 높이, 사이) — 16 칸 기준
 
 

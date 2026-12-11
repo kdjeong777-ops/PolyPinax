@@ -65,6 +65,10 @@ def _row_head_re():
 
 _ROW_HEAD_RE = _row_head_re()
 _OMIT_ROW_RE = re.compile(r"^\[표 \d+열 × \d+행\]$")   # 261211-3: text_extract2.TABLE_OMIT_FMT 꼴 — 읽지 않는 표시 줄
+# 261211-35(SOT §1.7, 응답성 SOT §4.4): 텍스트 창이 보이지 않는 쪽의 줄 뽑기(`panel_rows`)는 배경 일꾼 — 무거운 쪽 실측 최대 15.3초
+ROWS_CACHE_MAX = 4          # 뽑아 둔 쪽 줄 보관 — 지금 쪽 + 미리 받은 다음 쪽 + 되돌아갈 앞 쪽 몇
+ROWS_WAIT = object()        # `_page_units(sync=False)` — 줄을 일꾼이 뽑는 중
+_ROWS_KEEP: list = []       # 일꾼 참조(끝나면 run_in_thread 가 뺀다)
 
 
 class ReadAloud(QObject):
@@ -347,6 +351,8 @@ class ReadAloud(QObject):
         self._eng = None
         self._ocr_wait = set()
         self._ocr_waiting = None
+        self._rows_waiting = None
+        self._rcache().clear()             # 261211-35: 지난 읽기에 뽑아 둔 줄은 버린다(그새 파일을 고쳐 저장했을 수 있다)
         tts = self._tts()
         if not tts.available():
             self.mw.status.showMessage(tr("음성(SAPI)을 사용할 수 없습니다."), 3000)
@@ -392,6 +398,8 @@ class ReadAloud(QObject):
         self._link_want = None
         self._ocr_wait = set()               # 261109-6: ■ 면 OCR 기다림도 버린다
         self._ocr_waiting = None
+        self._rows_waiting = None            # 261211-35: 줄 기다림도(도는 일꾼의 결과는 보관만 — 다음 읽기가 쓴다)
+        self._rows_pending = None
         self._tr_wait = None                 # 261205-45: 번역 기다림도
         self._tr_starved = False
         for e in self._engines():          # 261108-28: SAPI·자연 음성 둘 다 멈춘다(대기열 버리기)
@@ -471,8 +479,16 @@ class ReadAloud(QObject):
             return                      # 261205-45(SOT §1.12): 번역창이 채우는 만큼 `_tr_poll` 이 읽는다
         # 260911(SOT §1.3): 글과 **자리**를 함께 얻는다 — 강조 범위를 텍스트 창과 맞추려면
         #   낱말이 아니라 줄의 자리가 필요하다. 자리를 못 얻으면 종전 길로 물러선다.
-        units = self._page_units(page)
-        if units:
+        units = self._page_units(page, sync=False)
+        if units is ROWS_WAIT:
+            # 261211-35(SOT §1.7): 창이 보이지 않는 쪽 — 일꾼이 줄을 뽑는 동안 그 쪽에서 기다린다(`_rows_arrived` 가 다시 연다)
+            self._rows_waiting = page
+            self._sents, self._srects, self._para_end = [], [], []
+            self._si = 0
+            return
+        self._rows_waiting = None
+        if units is not None:
+            # 261211-35(점검 K2): 창 길이 빈 쪽(표만 있어 생략·머리말뿐)은 빈 채로 — 날 글자층으로 물러서지 않는다
             self._sents = [u[0] for u in units]
             self._srects = [u[1] for u in units]
             self._para_end = [bool(u[2]) if len(u) > 2 else False for u in units]
@@ -480,6 +496,7 @@ class ReadAloud(QObject):
             self._sents = sentences_of(self._page_text(page))
             self._srects = []
             self._para_end = []
+        self._rows_prefetch()
         self._pause_until = 0.0
         self._si = 0
         self._load_owords(page)
@@ -760,6 +777,8 @@ class ReadAloud(QObject):
             self._timer.stop(); return
         if self._ocr_waiting is not None:
             return                                      # 261109-6: 그 쪽 OCR 결과를 기다리는 중
+        if self._rows_waiting is not None:
+            return                                      # 261211-35: 그 쪽 줄을 일꾼이 뽑는 중
         if self._tr_wait is not None:
             self._tr_poll()                             # 261205-45(SOT §1.12): 번역창이 더 채웠나(시각·글 비교뿐)
         if self._tr_starved:
@@ -1012,7 +1031,9 @@ class ReadAloud(QObject):
             if w is not None:
                 w["done"] = len(rows)
             return units
-        units = self._page_units(page) or [(x, [], False) for x in sentences_of(self._page_text(page))]
+        units = self._page_units(page)
+        if units is None:                       # 261211-35(K2): 못 얻었을 때만 글만으로(빈 쪽은 빈 채로)
+            units = [(x, [], False) for x in sentences_of(self._page_text(page))]
         return units if done == 0 else units[len(self._sents):]
 
     def _tr_poll_away(self, page: int, tp) -> None:
@@ -1245,7 +1266,7 @@ class ReadAloud(QObject):
         except Exception:
             pass
 
-    def _page_units(self, page: int) -> list:
+    def _page_units(self, page: int, sync: bool = True):
         """읽을 단위 [(글, 자리들)] — 자리는 **텍스트 창이 칠하는 그 범위** (SOT §1.7).
 
         260911(사용자 지시 "읽기시에도 텍스트 창과 연관된 본문 하이라이트 범위와
@@ -1255,19 +1276,27 @@ class ReadAloud(QObject):
         이제 읽기도 **줄의 자리**를 쓴다. 한 줄에 문장이 여럿이면 그 문장들은 모두 그
         줄의 자리를 갖는다 — 텍스트 창에서 그 줄에 커서를 두었을 때와 같은 범위다.
         줄이 문장부호로 끝나지 않으면 다음 줄과 이어 한 문장으로 보고, 자리도 합친다.
+
+        261211-35(SOT §1.7, 점검 261211-33 K2·K3): 줄을 **못 얻었을 때만** `None`(부르는 쪽이 글만으로 물러선다) — 창 길이 빈 줄을
+        준 쪽(표만 있어 생략·머리말뿐)은 빈 목록이다(종전에는 둘을 가리지 않아 날 글자층으로 물러서 창이 빼는 글을 읽었다).
+        `sync=False` 면 창이 그 쪽을 보이지 않을 때 줄 뽑기를 배경 일꾼에 맡기고 `ROWS_WAIT` 를 돌려준다(메인에서 `panel_rows` 0번).
         """
         try:
             cur = self._v.current_file()
             if not cur:
                 return []
-            rows = self._panel_rows(cur, int(page))
+            rows = self._panel_rows(cur, int(page), sync=sync)
         except Exception:
             rows = None
+        if rows is ROWS_WAIT:
+            return ROWS_WAIT
         if rows is None:
             rows = self._display_rows_old(page)
+            if rows is None:
+                return None
         return self._units_of_rows(rows)
 
-    def _panel_rows(self, cur, page: int):
+    def _panel_rows(self, cur, page: int, sync: bool = True):
         """261211-3(SOT §1.7, 사용자 지시 "읽기시 텍스트창의 내용을 기준으로 읽게 해"): 읽을 줄 = **텍스트 창이 보여 주는 줄**.
         텍스트 창이 같은 파일·같은 쪽을 보이고 있으면 그 줄 그대로(`tp.rows()`), 아니면(창을 닫았거나 다른 쪽·전체화면)
         창과 **같은 길**(`_text_page_worker_args` → `tx.panel_rows` → 고침 `apply_to_rows`)로 뽑는다 — 머리말·꼬리말·
@@ -1288,9 +1317,21 @@ class ReadAloud(QObject):
             if doc is None or not hasattr(mw, "_text_page_worker_args"):
                 return None
             kw, _layer = mw._text_page_worker_args(doc, cur, int(page))
-            rows, _noise = tx.panel_rows(cur, int(page), **kw)
+            key = (nc(cur), int(page))
+            hit = self._rcache().get(key)
+            if hit is not None and hit[0] == kw:
+                rows = hit[1]
+                if rows is None:
+                    return None                     # 일꾼이 실패한 쪽 — 종전 길로
+            elif not sync:
+                # 261211-35(SOT §1.7, 응답성 SOT §4.4): 창이 그 쪽이 아니면 줄 뽑기는 배경(무거운 쪽 실측 15초) — 메인은 기다리지 않는다
+                self._rows_request(cur, int(page), kw)
+                return ROWS_WAIT
+            else:
+                rows, _noise = tx.panel_rows(cur, int(page), **kw)
+                self._rows_put(key, kw, rows)
             try:
-                rows = mw._text_store().apply_to_rows(cur, int(page), rows)
+                rows = mw._text_store().apply_to_rows(cur, int(page), list(rows or []))
             except Exception:
                 pass
         out = []
@@ -1301,6 +1342,80 @@ class ReadAloud(QObject):
             rcs = r.get("rects") or ([r["rect"]] if r.get("rect") else [])
             out.append({"text": t, "rect": r.get("rect"), "rects": [tuple(x) for x in rcs if x], "kind": r.get("kind") or "text"})
         return out
+
+    # --- 261211-35(SOT §1.7, 응답성 SOT §4.4 TextPageWorker 행): 창이 보이지 않는 쪽의 줄 뽑기는 배경 ---
+    _rows_running = None        # (경로, 쪽, 일꾼) — 도는 것 하나
+    _rows_pending = None        # (경로, 쪽, 인자) — 기다리는 마지막 쪽 하나
+    _rows_waiting = None        # 읽기가 줄을 기다리는 쪽(`_tick` 은 시각만 본다)
+
+    def _rcache(self) -> dict:
+        """{(경로, 쪽): (인자, 줄 또는 None)} — 넣은 차례(검사가 `__new__` 로 만든 개체도 쓰게 처음 부를 때 만든다)."""
+        return self.__dict__.setdefault("_rows_cache_d", {})
+
+    def _rows_put(self, key, kw, rows) -> None:
+        """뽑은 줄(고침 얹기 전) 보관 — 인자가 같을 때만 다시 쓴다, `ROWS_CACHE_MAX` 쪽까지(오래된 것부터 버림)."""
+        c = self._rcache()
+        c.pop(key, None)
+        c[key] = (kw, None if rows is None else list(rows))
+        while len(c) > ROWS_CACHE_MAX:
+            c.pop(next(iter(c)))
+
+    def _rows_request(self, cur, page: int, kw) -> None:
+        """일꾼(`TextPageWorker`, 문서를 따로 연다)에 그 쪽 줄을 맡긴다 — 도는 것 하나 + 기다리는 마지막 쪽 하나(발표 우측 패널과 같은 규칙)."""
+        req = (str(cur), int(page), kw)
+        run = self._rows_running
+        if run is not None:
+            if run[:2] == req[:2]:
+                return                              # 그 쪽을 이미 뽑는 중
+            self._rows_pending = req
+            return
+        self._rows_start(req)
+
+    def _rows_start(self, req) -> None:
+        import os
+        from viewer import workers as _wk
+        cur, page, kw = req
+        key = (os.path.normcase(os.path.abspath(cur)), page)
+        w = _wk.TextPageWorker(cur, page, token=0, **kw)
+
+        def _ok(_pg, rows, _t, key=key, kw=kw, page=page):
+            self._rows_put(key, kw, rows)
+            self._rows_arrived(page)
+
+        def _bad(_msg, _t, key=key, kw=kw, page=page):
+            self._rows_put(key, kw, None)           # 못 얻음 — 그 쪽은 종전 길(글만)로
+            self._rows_arrived(page)
+
+        w.done.connect(_ok)
+        w.error.connect(_bad)
+        w.finished.connect(self._rows_next)
+        self._rows_running = (cur, page, w)
+        _wk.run_in_thread(w, _ROWS_KEEP)
+
+    def _rows_next(self) -> None:
+        self._rows_running = None
+        req, self._rows_pending = self._rows_pending, None
+        if req is not None:
+            self._rows_start(req)
+
+    def _rows_arrived(self, page: int) -> None:
+        """줄이 왔다 — 그 쪽에서 기다리던 중이면 이제 읽는다(OCR 기다림 `_resume_ocr_wait` 와 같은 꼴)."""
+        if self._rows_waiting != int(page):
+            return
+        self._rows_waiting = None
+        if self._active and self._pages and self._pages[self._pi] == int(page):
+            self._load_page()
+
+    def _rows_prefetch(self) -> None:
+        """한 쪽을 읽기 시작했다 — 다음 쪽 줄을 미리 뽑아 둔다(창이 그 쪽을 보이고 있으면 할 일 없음)."""
+        if self._pi + 1 >= len(self._pages):
+            return
+        try:
+            cur = self._v.current_file()
+            if cur:
+                self._panel_rows(cur, int(self._pages[self._pi + 1]), sync=False)
+        except Exception:
+            pass
 
     def _display_rows_old(self, page: int) -> list:
         """종전 길(창과 인자가 다를 수 있다) — `_panel_rows` 를 못 쓸 때만(앱 없이 부르는 검사 등)."""
@@ -1326,7 +1441,7 @@ class ReadAloud(QObject):
                 look = None
             return tx.display_rows(cur, int(page), words_lookup=look)
         except Exception:
-            return []
+            return None                     # 261211-35: 못 얻음 — 빈 쪽(빈 목록)과 가른다
 
     def _units_of_rows(self, rows) -> list:
         from viewer import text_extract2 as tx

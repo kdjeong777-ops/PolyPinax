@@ -2,7 +2,7 @@
 
 - 모델은 선택 구성요소('자연 음성(한국어·영어)', `components.install_voice`)로 **설치 폴더\\voices\\** 에 받는다 — 261109-3 부터 설치본·휴대용 zip 에도 같은 자리로 들어 있다(릴리스 SOT §14.5 U16).
 - 엔진(sherpa_onnx·onnxruntime.dll)은 앱 묶음에 든다. 없거나 모델이 없거나 실패하면 부르는 쪽이 SAPI 로 물러선다(`tts_engine`).
-- ★ 모델 싣기·합성은 **배경 스레드에서만**(응답성 SOT §4.8). `Synth` 는 메인 스레드에서 부르면 예외를 던진다.
+- ★ 모델 싣기·합성은 **배경 스레드에서만**(응답성 SOT §4.4 `_SynthWorker` 행). `Synth` 는 메인 스레드에서 부르면 예외를 던진다.
   화면 읽기는 `NeuralReader`(메인) → `_SynthWorker`(전용 QThread) → 결과 PCM 을 메인의 `_PcmPlayer`(QAudioSink) 에 넣는다.
 - 첫 소리: 읽기를 시작할 때 모델을 배경에서 싣고(`warm_up`), 첫 문장이 길면 쉼표에서 잘라 앞 조각을 먼저, 다음 문장들은
   미리 합성(`prefetch`). 칠하기는 문장 단위(엔진이 낱말 시각을 주지 않는다) — `word_span` 은 글자 비례 추정.
@@ -80,7 +80,7 @@ def engine_importable() -> bool:
 
 
 def rate_to_speed(rate: int) -> float:
-    """SAPI 빠르기(-10~10) → Supertonic speed(0.6~1.6)."""
+    """SAPI 빠르기(-10~10) → 빠르기 배율(0.6~1.6) — 261211-24 부터 엔진에는 늘 `ENGINE_SPEED`, 이 배율은 합성 뒤 `time_stretch_int16` 로(SOT §1.16)."""
     try:
         r = max(-10, min(10, int(rate)))
     except (TypeError, ValueError):
@@ -113,7 +113,7 @@ class Synth:
         main = _on_main_thread()
         Synth.calls.append((what, main))
         if main:
-            raise RuntimeError("neural TTS %s on the main thread (응답성 SOT §4.8)" % what)
+            raise RuntimeError("neural TTS %s on the main thread (응답성 SOT §4.4 _SynthWorker)" % what)
 
     def loaded(self) -> bool:
         return self._tts is not None
@@ -601,10 +601,18 @@ class NeuralReader(_QObject):
         if key in self._order:
             self._order.remove(key)
         self._order.append(key)
-        while len(self._order) > CACHE_MAX:
-            old = self._order.pop(0)
-            if old not in self._queue:
-                self._cache.pop(old, None)
+        # 261211-35(SOT §1.10 표, 점검 261211-33 K6): 넘치면 오래된 것부터 지우되 대기열에 든 조각은 차례에도 남긴다 —
+        #   종전에는 차례에서만 빼고 캐시에 두어 다시는 지워지지 않는 조각(고아 키)이 쌓였다
+        excess = len(self._order) - CACHE_MAX
+        if excess > 0:
+            keep = []
+            for old in self._order:
+                if excess > 0 and old not in self._queue:
+                    self._cache.pop(old, None)
+                    excess -= 1
+                else:
+                    keep.append(old)
+            self._order = keep
         self._feed()
 
     def _on_failed(self, key, msg):

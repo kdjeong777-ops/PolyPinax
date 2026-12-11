@@ -436,7 +436,7 @@ def lookup_many(items, prefs: dict, *, cancel=None, on_result=None,
 
 def save_result(dic, lemma: str, lang: str, provs: list, mark: bool = True) -> int:
     """제공처별 결과를 dict.db 에 넣는다 — **커밋하지 않는다**(부르는 쪽이 묶어서, 261210-4).
-    빌드 `_online_enrich`·패널 `_write_online_results` 공용. 반환: 넣은 항목 수."""
+    빌드 `_online_enrich`·`OnlineDictFetchWorker` 공용(둘 다 배경 스레드). 반환: 넣은 항목 수."""
     if mark:
         try:
             dic.mark_online_fetched(lemma, commit=False)
@@ -518,6 +518,8 @@ def verify_provider_debug(provider: str, key: str, timeout: float = 8.0):
             return False, "알 수 없는 제공자"
     except Exception as e:
         return False, f"오류: {str(e)[:80]}"
+    finally:
+        close_conns()        # 261211-37(점검 K8): 키 확인 스레드가 연 연결을 남기지 않는다
     if r.get("def_ko"):
         return True, "정상"
     return False, "결과 없음 — 키 확인 필요"

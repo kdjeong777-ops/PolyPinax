@@ -1277,6 +1277,9 @@ class SearchWorker(QObject):
         self.finished.emit(self.token, self.query, res)          # 오류에도 스레드를 끝낸다 — 부르는 쪽은 오류가 올린 토큰으로 버린다
 
 
+ONLINE_ENRICH_CAP = 600   # 인터넷 사전 보강 한 번에 찾는 단어 상한(단어장 SOT §7)
+
+
 class StudyBuildWorker(QObject):
     """단어학습 OCR/인덱싱을 백그라운드에서 수행 (계획서 P1).
 
@@ -1448,7 +1451,7 @@ class StudyBuildWorker(QObject):
         if not rows:
             return 0
         dic = DictStore()             # 워커 스레드 전용 연결
-        cap = int(self.online_prefs.get("online_cap", 600))
+        cap = ONLINE_ENRICH_CAP       # 261211-37(점검 K9): 설정 키 없음(종전 읽던 키는 어디에도 없었다)
         # 260617-4: 인터넷 접속 전 '전체 자료(dict.db)' 를 먼저 검색 —
         #   이미 사전(User/Base/Auto, 다른 파일 포함)에 자료가 있으면 인터넷 조회 생략.
         #   261210-4: 상한은 **거른 뒤** — 종전(앞 600 줄을 자른 뒤 거름)은 다시 해도 600 줄 뒤로 못 갔다.
@@ -1867,20 +1870,42 @@ class OnlineDictFetchWorker(QThread):
     items: [(lemma, lang)]. 결과: [(lemma, lang, result_dict)]."""
     done = pyqtSignal(list)
 
-    def __init__(self, items, prefs: dict):
+    def __init__(self, items, prefs: dict, *, clear_onterm=None):
         super().__init__()
         self._items = list(items)
         self._prefs = dict(prefs or {})
+        self._clear_onterm = list(clear_onterm) if clear_onterm else None
+        self.written = 0              # 넣은 항목 수(다 된 뒤 메인이 읽음)
 
     def run(self):
         # 261210-4(단어장 SOT §7): 사이트별 줄로 동시에, Tatoeba 빼기. 사이트 실패로 받은 것이
         #   없는 단어(mark=False)는 결과에서 빼 online_fetched 를 찍지 않는다(다음에 다시).
-        from viewer.study.online_dict import lookup_many
+        # 261211-37(점검 261211-33 K8): 저장(캐시 비우기 포함)도 이 스레드의 DictStore 연결로 —
+        #   종전은 메인의 `_write_online_results` 가 단어 수만큼 썼다(응답성 SOT §4).
+        from viewer.study.online_dict import lookup_many, save_result
+        out = []
+        dic = None
         try:
+            from viewer.study.dict_store import DictStore
+            dic = DictStore()
+            if self._clear_onterm:
+                dic.clear_onterm_cache(self._clear_onterm)
             res = lookup_many(self._items, self._prefs)
+            for lm, lang, provs, mark in res:
+                if not mark:
+                    continue
+                self.written += save_result(dic, lm, lang, provs, True)
+                out.append((lm, lang, provs))
+            dic.conn.commit()
         except Exception:
-            res = []
-        self.done.emit([(lm, lang, provs) for lm, lang, provs, mark in res if mark])
+            pass
+        finally:
+            if dic is not None:
+                try:
+                    dic.close()
+                except Exception:
+                    pass
+        self.done.emit(out)
 
 
 def learn_formats(tagged_docs: dict):

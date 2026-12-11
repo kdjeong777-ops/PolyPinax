@@ -489,27 +489,13 @@ class StudyMixin:
         self._online_worker = w           # GC 방지
 
         def on_done(results):
-            new = self._write_online_results(dic, results)
+            new = w.written > 0          # 261211-37: 저장은 워커가 배경에서 끝냈다
             if new and self.search_tabs.currentWidget() is self.study_panel \
                     and self.main_view.current_page() == page:
                 self._spot_terms_cache = None
                 self._refresh_study_panel(page)
         w.done.connect(on_done)
         w.start()
-
-    def _write_online_results(self, dic, results) -> bool:
-        """260615-20: 인터넷 조회 결과(제공처별)를 dict.db 에 저장. (지연/재분류 공용)
-        261210-4(단어장 SOT §7): 저장은 `online_dict.save_result` 한 길, 커밋은 끝에 한 번(메인 스레드 —
-        종전은 항목마다 커밋)."""
-        from viewer.study.online_dict import save_result
-        n = 0
-        for lemma, lang, provs in results:
-            n += save_result(dic, lemma, lang, provs, True)
-        try:
-            dic.conn.commit()
-        except Exception:
-            pass
-        return n > 0
 
     @korea_only                 # 한국 전용(다국어 SOT §7) — 단축키·우클릭·자동 호출도 막는다
     def _action_reclassify_onterm(self, checked: bool = False):
@@ -530,19 +516,18 @@ class StudyMixin:
                 "용어집(glossary)별로 분류합니다. (인터넷 사용)\n계속할까요?") \
                 != QMessageBox.StandardButton.Yes:
             return
-        dic.clear_onterm_cache(terms)
         op = {"online_dict_enabled": True,
               "stdict_key": self._prefs.get("stdict_key", ""),
               "onterm_key": self._prefs.get("onterm_key", "")}
         from viewer.workers import OnlineDictFetchWorker
         self.status.showMessage(f"온용어 재조회 중... ({len(terms)}개)")
-        w = OnlineDictFetchWorker(terms, op)
+        # 261211-37(점검 261211-33 K8): 캐시 비우기·저장은 워커가 배경에서(종전 메인)
+        w = OnlineDictFetchWorker(terms, op, clear_onterm=terms)
         self._onterm_recl_worker = w
         self.job_add("onterm_reclassify", f"온용어 다시 분류 — {len(terms)}개")   # 261106-19: 막대 = 작업 창(멈출 수단은 없다)
 
         def on_done(results):
             self.job_done("onterm_reclassify")
-            n = self._write_online_results(dic, results)
             self._spot_terms_cache = None
             self._refresh_study_panel(self.main_view.current_page())
             QMessageBox.information(self, "온용어 다시 분류",

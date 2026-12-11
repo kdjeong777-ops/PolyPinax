@@ -115,6 +115,14 @@ chk(re.search(r"WM_KEEP_LUMA\s*=\s*\d+", body(OCR_SOT)) is None
     or body(OCR_SOT).count("WM_KEEP_LUMA = ") <= 1,
     "② 소유 문서 안에서도 값은 한 번만 적는다")
 
+# 261211-7(SOT 점검): 텍스트 창 늘린 띠 OCR(`TextStripOcrWorker`) — 텍스트 창 SOT 가 '300dpi·psm 7' 을 따로 적어 두었다(§14.B 에 행이 없었다)
+WK_PY = code("viewer/workers.py")
+_sm = re.search(r"class TextStripOcrWorker\b.*?^\s*DPI = (\d+)\s*\n\s*PSM = (\d+)", WK_PY, re.S | re.M)
+_strip = [d for d in SOTS if d != OCR_SOT and re.search(r"TextStripOcrWorker[^|\n]{0,60}(dpi|psm)", body(d))]
+chk(not _strip, "② 늘린 띠 OCR 값은 §14.B 에만 있다", str(_strip))
+chk(_sm is not None and ("**%s dpi 회색 · psm %s**" % _sm.groups()) in body(OCR_SOT),
+    "② §14.B 늘린 띠 값이 코드와 같다", str(_sm.groups() if _sm else None))
+
 # ── ③ 적어 둔 값이 코드와 같은가 ──────────────────────────────────────
 print(NL + "=== ③ SOT 의 값이 코드와 같다 ===")
 b14 = body(OCR_SOT)

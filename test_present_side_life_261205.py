@@ -81,7 +81,8 @@ try:
             return _S()
 
     for name in ("_on_presentation_closed", "_pres_side_doc", "_pres_side_ocr_words", "_presentation_side_text",
-                 "_pres_side_start", "_pres_side_next", "_pres_side_cancel"):
+                 "_pres_side_start", "_pres_side_next", "_pres_side_cancel",
+                 "_maybe_ask_rec_folder"):          # 261211-25: 닫기가 녹화 폴더 묻기를 부른다
         if hasattr(PresentMixin, name):            # 수정 전 코드에는 뒤 셋이 없다
             setattr(_Host, name, getattr(PresentMixin, name))
     from viewer.app import MainWindow as _MW          # 261205-32: 일꾼 인자 도우미는 앱 한 곳(텍스트 창과 공용)

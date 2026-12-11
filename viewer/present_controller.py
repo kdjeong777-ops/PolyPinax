@@ -79,6 +79,23 @@ def _stop_job(rec):
     return res
 
 
+def _reveal_file_bg(path) -> None:
+    """261211-25(발표 SOT §9): 탐색기에서 그 파일을 짚어 연다 — 배경 스레드(메인을 막지 않는다, 응답성 SOT). Qt 는 부르지 않는다."""
+    import os
+    import subprocess
+    import threading
+
+    def _job(p=os.path.normpath(str(path))):
+        try:
+            if os.path.exists(p):
+                subprocess.Popen(["explorer", "/select,", p])
+            else:
+                os.startfile(os.path.dirname(p))        # noqa: S606 — 앱이 저장한 녹화 폴더
+        except Exception:
+            pass
+    threading.Thread(target=_job, name="polypdf-reveal-rec", daemon=True).start()
+
+
 def stop_rec_bg(rec, done=None):
     """녹화 멈춤 한 길 — [멈춤]·파일 바뀜·발표 창 닫기·앱 종료(발표 SOT §9.1). 메인은 기다리지 않는다.
     세는 것은 띄우기 전에(`begin_stop`) — 앱이 끝날 때 `main.py` 의 `wait_stops` 가 마감까지 기다린다."""
@@ -154,6 +171,7 @@ class PresentMixin:
         self._stop_rec_watch()             # 의도된 전환 → 중단 경고 대상 아님
         self._update_rec_buttons()
         self.status.showMessage(tr("녹화 전환 중… (이전 파일 마무리)"), 8000)
+        self._rec_stop_pending = getattr(self, "_rec_stop_pending", 0) + 1     # 261211-25: 마감 기다리는 수
         stop_rec_bg(r, done=lambda _res=None, p=path: (self._rec_stopped(_res), self._start_rec_after_switch(p)))
 
     def _start_rec_after_switch(self, path):
@@ -221,17 +239,46 @@ class PresentMixin:
 
     def _rec_stopped(self, res):
         """261210-5(영상·음성 SOT §2.1 ⑦): 멈춤이 끝났을 때 한 곳 — 저장됐으면 상태 줄, 파일이 없으면 알림(조용히 삼키지 않는다)."""
-        if isinstance(res, Exception):
-            res = (False, tr('녹화 마무리 실패: {e}').format(e=res))
-        if not res:
-            return                          # 녹화를 띄우지 않았다(시작 중 멈춤)
-        ok, msg = res
-        if ok:
-            self.status.showMessage(tr('녹화 저장: {name}').format(name=Path(msg).name), 4000)
+        self._rec_stop_pending = max(0, getattr(self, "_rec_stop_pending", 0) - 1)   # 261211-25
+        try:
+            if isinstance(res, Exception):
+                res = (False, tr('녹화 마무리 실패: {e}').format(e=res))
+            if not res:
+                return                          # 녹화를 띄우지 않았다(시작 중 멈춤)
+            ok, msg = res
+            if ok:
+                self.status.showMessage(tr('녹화 저장: {name}').format(name=Path(msg).name), 4000)
+                self._pres_recs = getattr(self, "_pres_recs", []) + [str(msg)]     # 261211-25: 이번 발표에서 저장한 것
+                return
+            self.status.clearMessage()
+            par = getattr(self, "_present", None) or self
+            QMessageBox.warning(par, tr("녹화 저장 실패"), msg)
+        finally:
+            self._maybe_ask_rec_folder()        # 261211-25: 발표가 닫혔고 마감이 다 끝났으면 묻는다(실패 알림 뒤)
+
+    def _maybe_ask_rec_folder(self):
+        """261211-25(발표 SOT §9): 전체화면이 닫혔고(`_pres_ask_folder`) 남은 녹화 마감이 없으면 한 번 — 저장한 녹화가 있을 때만
+        '폴더를 열까요?'. 녹화를 안 했거나 모두 실패했으면 묻지 않는다."""
+        if not getattr(self, "_pres_ask_folder", False) or getattr(self, "_rec_stop_pending", 0) > 0:
             return
-        self.status.clearMessage()
-        par = getattr(self, "_present", None) or self
-        QMessageBox.warning(par, tr("녹화 저장 실패"), msg)
+        self._pres_ask_folder = False
+        files, self._pres_recs = list(getattr(self, "_pres_recs", [])), []
+        if not files:
+            return
+        last = Path(files[-1])
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(tr("녹화 저장"))
+        box.setText((tr("녹화 파일을 저장했습니다: {name}").format(name=last.name) if len(files) == 1 else
+                     tr("녹화 파일 {n}개를 저장했습니다. 마지막: {name}").format(n=len(files), name=last.name))
+                    + "\n" + tr("저장한 폴더를 열까요?"))
+        b_open = box.addButton(tr("폴더 열기"), QMessageBox.ButtonRole.AcceptRole)
+        b_no = box.addButton(tr("닫기"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(b_open)
+        box.setEscapeButton(b_no)
+        run_modal(box)
+        if box.clickedButton() is b_open:
+            _reveal_file_bg(last)
 
     def _update_rec_buttons(self, dead: bool = False):
         """260628: `dead=True` 면 발표 표시등을 **경고색**으로 — 전체화면 발표 중에는
@@ -346,6 +393,7 @@ class PresentMixin:
                 self._rec_starting = None
             # 261201-16(발표 SOT §9.1): 마감(최대 8+3초)은 배경 — 끝나면 '녹화 저장'
             self.status.showMessage(tr("녹화를 마무리하는 중…"))
+            self._rec_stop_pending = getattr(self, "_rec_stop_pending", 0) + 1     # 261211-25
             stop_rec_bg(r, done=self._rec_stopped)   # 261210-5: 파일 확인 뒤 저장·실패 알림
         self._update_rec_buttons()
 
@@ -642,9 +690,13 @@ class PresentMixin:
             self._rec = None
             self._rec_starting = None
             try:
+                self._rec_stop_pending = getattr(self, "_rec_stop_pending", 0) + 1     # 261211-25
                 stop_rec_bg(r, done=self._rec_stopped)   # 261201-16(발표 SOT §9.1): 마감은 배경 · 261210-5 저장 확인
             except Exception:
-                pass
+                self._rec_stop_pending = max(0, self._rec_stop_pending - 1)
+        # 261211-25(발표 SOT §9): 녹화 폴더 묻기 — 마감이 남았으면 `_rec_stopped` 끝에서, 아니면 닫기가 끝난 뒤
+        self._pres_ask_folder = True
+        QTimer.singleShot(0, self._maybe_ask_rec_folder)
         w = getattr(self, "_present", None)
         self._pres_side_cancel()                # 261205-18(발표 SOT §6.5): 패널 줄 일꾼 — 늦게 오는 결과 버림
         if w is None:

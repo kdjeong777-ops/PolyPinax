@@ -22616,3 +22616,21 @@ msgstr "… and {k} more"
 #: viewer/rotate_files_flow.py
 msgid "건너뛴 파일 {k}개:"
 msgstr "Skipped files ({k}):"
+
+#: viewer/present_controller.py
+msgid "녹화 저장"
+msgstr "Recording saved"
+
+#: viewer/present_controller.py
+msgid "저장한 폴더를 열까요?"
+msgstr "Open the folder where it was saved?"
+
+#: viewer/present_controller.py
+#, python-brace-format
+msgid "녹화 파일을 저장했습니다: {name}"
+msgstr "Recording saved: {name}"
+
+#: viewer/present_controller.py
+#, python-brace-format
+msgid "녹화 파일 {n}개를 저장했습니다. 마지막: {name}"
+msgstr "Saved {n} recordings. Last: {name}"

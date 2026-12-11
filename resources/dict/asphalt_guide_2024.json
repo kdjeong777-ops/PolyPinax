@@ -2,7 +2,7 @@
  "source_id": "asphalt_guide_2024",
  "name": "아스팔트 콘크리트 포장 시공 지침(2024)",
  "reference": "국토교통부, 아스팔트 콘크리트 포장 시공 지침, 2024",
- "version": 2,
+ "version": 3,
  "priority": 50,
  "lang": "ko",
  "entries": [
@@ -511,32 +511,32 @@
    "def_ko": "도로의 구조상 성토 단면을 구분할 때 노상의 아래 부분으로 원지반까지의 성토부."
   },
   {
-   "term_ko": "다져진 아스팔트 혼합물의 겉보기 비중(Bulk Specific Gravity of Co MPacted Asphalt",
+   "term_ko": "다져진 아스팔트 혼합물의 겉보기 비중(Bulk Specific Gravity of Compacted Asphalt",
    "term_en": "",
    "hanja": "",
    "def_ko": "Concrete) 아스팔트 혼합물로 제작한 공시체나 포장에서 채취한 코어 내부의 공극을 포함한 공시체의 비중. 건조중량, 수중중량, 표면건조포화상태 중량 등의 시험을 통해 구함 - 겉보기비중 참조"
   },
   {
    "term_ko": "다짐",
-   "term_en": "Co MPaction",
+   "term_en": "Compaction",
    "hanja": "",
    "def_ko": "아스팔트 페이버 및 다짐장비 등을 이용하여 아스팔트 혼합물을 적정 체적이 되도록 다지는 과정이다. 다짐은 아스팔트 혼합물의 공극률을 감소시키고, 밀도를 증가시킨다."
   },
   {
    "term_ko": "다짐도",
-   "term_en": "Co MPactibility",
+   "term_en": "Compactibility",
    "hanja": "",
    "def_ko": "아스팔트 포장 시공시 아스팔트 혼합물이 적합하게 다짐되었는지를 평가하는 기준으로 사용되고 있으며, 일반적 기준은 96 % 이상이다. 아스팔트 혼합물의 현장 배합설계에서 최종적으로 결정된 공시체의 겉보기 밀도를 기준밀도로 적용하여 코어 공시체의 다짐 정도를 평가한다. 다짐도 계산 수식은(코어시료 겉보기밀도÷기준밀도)×100"
   },
   {
    "term_ko": "다짐밀도",
-   "term_en": "Co MPaction Density",
+   "term_en": "Compaction Density",
    "hanja": "",
    "def_ko": "실내 또는 현장에서 다짐이 완료된 후 흙의 건조밀도"
   },
   {
    "term_ko": "다짐온도",
-   "term_en": "Co MPaction Temperature",
+   "term_en": "Compaction Temperature",
    "hanja": "",
    "def_ko": "아스팔트 혼합물을 다짐 할 때의 온도"
   },

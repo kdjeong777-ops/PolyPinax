@@ -131,6 +131,8 @@ def glossary_terms(store) -> list[tuple[str, str]]:
         ko = _primary_ko((r.get("term_ko") or "").strip())
         if not en or not ko or len(en) < 3:
             continue
+        if not _HANGUL.search(ko):
+            continue                 # 261211-14(SOT §11.1 '단어장 용어'): 한국어 쪽에 한글이 없는 말(`1`)은 한→영 용어가 못 된다
         kind = (r.get("src_kind") or "")
         if kind != "user" and " " not in en:
             continue
@@ -143,10 +145,17 @@ def glossary_terms(store) -> list[tuple[str, str]]:
     return out
 
 
+_HANGUL = re.compile(r"[가-힣]")
+
+
 def _term_re(term: str, pair: str):
     if pair == "en-ko":
         return re.compile(r"(?<![A-Za-z])" + re.escape(term) + r"(?:s|es)?(?![A-Za-z])", re.I)
-    return re.compile(re.escape(term))
+    # 261211-14(SOT §11.1 '단어장 용어', 사용자 결정 '낱말 첫머리만'): 한국어 용어는 낱말 첫머리에서만 — 앞에 한글·숫자·라틴
+    #   글자가 붙으면 걸지 않는다(`우선적` 속 `선적`). 뒤의 조사는 그대로 둔다. 끝이 숫자·라틴 글자면 같은 갈래가 뒤에 붙어도 걸지 않는다
+    tail = term[-1:]
+    after = r"(?![0-9])" if tail.isdigit() else (r"(?![A-Za-z])" if tail.isascii() and tail.isalpha() else "")
+    return re.compile(r"(?<![가-힣0-9A-Za-z])" + re.escape(term) + after)
 
 
 def terms_in(text: str, terms, pair: str) -> list[tuple[str, str]]:
@@ -210,6 +219,7 @@ def restore(out: str, slots: dict, pair: str) -> str | None:
 
 # ── 261203-10(텍스트 창 SOT §11.1 '모르는 글자·수식'·'그림·표 번호') ──
 SYM_TAG = "ZQY"                  # 모르는 글자 낱말의 자리표시 — 용어(ZQX…)와 다른 이름
+SUPSUB = frozenset("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎" + "".join(map(chr, range(0x2460, 0x2474))))   # 위·아래 첨자·원 숫자 ①~⑳(261211-14, SOT §11.1 '모르는 글자')
 UNK_OUT = "⁇"               # sentencepiece 가 <unk> 를 옮기는 글자 ⁇
 _WORD3 = re.compile(r"[A-Za-z]{3,}")
 # 내장 용어(단어장보다 낮은 순위) — 번호가 붙은 그림·표·식. (원문 정규식, 영→한 바꿀 말, 한→영 바꿀 말)
@@ -221,6 +231,24 @@ BUILTIN_EN_KO = ((re.compile(r"\b(?i:Figure|Fig\.)\s*(" + NUM + ")"), "그림 {0
 BUILTIN_KO_EN = ((re.compile(r"그림\s*(" + NUM + ")"), "Figure {0}"),
                  (re.compile(r"(?<![가-힣])표\s*(" + NUM + ")"), "Table {0}"),
                  (re.compile(r"(?<![가-힣])식\s*\(?(" + NUM + r")\)?"), "Eq. {0}"))
+
+# 261211-14(SOT §11.1 '각주 머리', 사용자 결정 `[Note 1]`): 각주 머리는 늘 같은 꼴 — 줄 첫머리는 떼고(`note_head`), 줄 가운데는 내장 용어
+NOTE_KO = r"[【\[〔]\s*주\s*(\d+)\s*[】\]〕]"
+NOTE_EN = r"[【\[〔]\s*(?i:note)\s*(\d+)\s*[】\]〕]"
+NOTE_FMT = {"ko-en": "[Note {0}]", "en-ko": "【주{0}】"}
+_NOTE_HEAD = {"ko-en": re.compile(r"^\s*" + NOTE_KO + r"\s*(.*)$", re.S),
+              "en-ko": re.compile(r"^\s*" + NOTE_EN + r"\s*(.*)$", re.S)}
+BUILTIN_EN_KO = BUILTIN_EN_KO + ((re.compile(NOTE_EN), NOTE_FMT["en-ko"]),)
+BUILTIN_KO_EN = BUILTIN_KO_EN + ((re.compile(NOTE_KO), NOTE_FMT["ko-en"]),)
+
+
+def note_head(text: str, pair: str):
+    """줄 첫머리 각주 머리 → (목표 언어 머리, 나머지 글) / 아니면 None."""
+    m = _NOTE_HEAD[pair].match(str(text or ""))
+    if not m:
+        return None
+    return NOTE_FMT[pair].format(m.group(1)), m.group(2).strip()
+
 
 # 261204-47(SOT §11.1 '캡션 머리', 사용자 지시 '그림 6. ㅇㅇㅇ, 표9. ㅇㅇㅇ'): 줄 첫머리 라벨 + 번호는 번역 전에 뗀다
 _CAP_SEP = r"(\s*[.:：—–\-]\s*|\s+|\s*$)"
@@ -302,7 +330,8 @@ def protect_symbols(text: str, unknown) -> tuple[str, dict]:
     for tok in re.split(r"(\s+)", str(text or "")):
         if tok and not tok.isspace() and any(unknown(c) for c in tok) and len(slots) < 26:
             # 앞뒤 문장부호는 밖에 둔다 — `Δh(t).` 의 마침표까지 감추면 문장 끝을 잃어 번역이 무너졌다(실측)
-            m = re.match(r"^([\"'“‘(\[]*)(.*?)([.,;:!?\"'”’]*)$", tok)
+            #   261211-14: 끝에 붙은 한글(`>10⁷인` 의 `인`)도 밖에 — 모델이 옮기게(영어 번역에 한글이 남지 않게)
+            m = re.match(r"^([\"'“‘(\[]*)(.*?)([가-힣]*[.,;:!?\"'”’]*)$", tok)
             lead, core, trail = (m.group(1), m.group(2), m.group(3)) if m else ("", tok, "")
             if not core or not any(unknown(c) for c in core):
                 out.append(tok)
@@ -551,6 +580,13 @@ class Engine:
                               for c in text.split(" | "))
         if not needs_translation(text, pair):
             return text
+        note = note_head(text, pair)                 # 261211-14: 각주 머리는 모델에 보내지 않는다
+        if note is not None:
+            head, rest = note
+            if not rest:
+                return head
+            body = self.translate_text(rest, pair, terms) if needs_translation(rest, pair) else rest
+            return f"{head} {body.strip()}".strip()
         cap = caption_head(text, pair)
         if cap is not None:
             # 261204-47(SOT §11.1 '캡션 머리'): 라벨·번호는 모델에 보내지 않는다 — 'Figure 6.' 을 한 문장으로 떼어
@@ -610,6 +646,9 @@ class Engine:
         def unknown(c: str) -> bool:
             if c in memo:
                 return memo[c]
+            if c in SUPSUB:
+                memo[c] = True       # 261211-14: 어휘가 보통 숫자로 바꾼다(`10⁷` → `107`) — 모르는 글자처럼 지킨다
+                return True
             o = ord(c)
             if o < 128 or 0xAC00 <= o <= 0xD7A3 or c.isspace():
                 memo[c] = False

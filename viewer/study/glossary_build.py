@@ -22,6 +22,9 @@ def _primary_ko(ko: str) -> str:
     s = (ko or "").strip()
     for sep in (",", ";", "/", "·", "∙"):
         idx = s.find(sep)
+        # 261211-14(단어장 SOT §5 '다중 뜻 처리'): 숫자 사이 `/` 는 분수 — `1/10 최대파` 를 `1` 로 자르지 않는다
+        while sep == "/" and 0 < idx < len(s) - 1 and s[idx - 1].isdigit() and s[idx + 1].isdigit():
+            idx = s.find(sep, idx + 1)
         if idx > 0:
             s = s[:idx].strip()
     return s or (ko or "").strip()

@@ -12,6 +12,8 @@ import time
 import wave
 
 _lock = threading.Lock()
+TAP_SNAP_S = 0.04   # 261211-22(영상·음성 SOT §2.1 ⑧-1): 어림 시각이 앞 덩이 끝에서 이 안이면 앞 덩이 끝에 잇는다(어림은 덩이마다 ±9ms 흔들렸다 —
+                    #   더 넓히면 문장 사이 실제 쉼까지 지워 긴 녹화에서 소리가 영상보다 점점 앞선다)
 _cur = None         # 지금 녹화 중인 Tap(녹화 전환 때 옛 녹화의 마감과 새 녹화의 시작이 겹쳐도 서로 섞이지 않게 녹화마다 하나)
 
 
@@ -109,7 +111,15 @@ def add(t_play: float, pcm: bytes, rate: int) -> None:
             tap.rate = int(rate)
         if int(rate) != tap.rate:
             return              # 다른 표본률은 넣지 않는다(자연 음성은 모두 44.1kHz)
-        tap.segs.append((float(t_play), bytes(pcm)))
+        t = float(t_play)
+        if tap.segs:
+            # 261211-22(SOT §2.1 ⑧-1): 재생기는 덩이를 쉬지 않고 이어 쓴다 — 어림 시각을 그대로 쓰면 다음 덩이가 앞 덩이 끝을 덮거나
+            #   빈틈을 남겨 소리가 30ms 마다 깨졌다(낱말이 빠져 들림). 앞 덩이 끝 근처면 그 끝에, 더 이르면 겹치지 않게 그 끝에.
+            t0, p0 = tap.segs[-1]
+            prev_end = t0 + len(p0) / float(tap.rate * 2)
+            if t < prev_end + TAP_SNAP_S:
+                t = prev_end
+        tap.segs.append((t, bytes(pcm)))
 
 
 def cut(t: float) -> None:

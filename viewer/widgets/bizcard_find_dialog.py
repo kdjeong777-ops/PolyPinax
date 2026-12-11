@@ -1716,10 +1716,10 @@ class BizcardFindDialog(QDialog):
         # 남은 사진·드라이브 대기열 — 열 때 저절로 이어서(§5.29 '단계', 261120-71). 자동 싱크를 켰으면 그 뒤에(261128-36)
         QTimer.singleShot(0, self._startup_sync)
         QTimer.singleShot(0, self.refresh)
-        QTimer.singleShot(0, self._pick_first_recent)   # 목록을 채운 뒤 '최근' 첫 사람(§5.24.2 '처음 열 때', 261211-17)
+        QTimer.singleShot(0, self._pick_first_recent)   # 목록을 채운 뒤 '최근' 첫 사람(§5.24.2 '탭 줄', 261211-17)
 
     def _pick_first_recent(self) -> bool:
-        """창을 새로 열 때 — '최근' 탭의 첫 사람을 골라 세부에 보인다(§5.24.2 '처음 열 때', 사용자 지시 261211-17).
+        """창을 새로 열 때 — '최근' 탭의 첫 사람을 골라 세부에 보인다(§5.24.2 '탭 줄', 사용자 지시 261211-17).
         '최근' 이 비었으면 아무것도 고르지 않는다(목록 표는 그대로). 이미 떠 있는 창을 앞으로 불러올 때는 부르지 않는다."""
         if self._fav_gid() != RECENT or self.fav.count() == 0:
             return False

@@ -89,7 +89,7 @@ class PresReadTarget:
         if self._mine():
             self.p.read_set_page(int(page))
         elif int(page) not in self.p._shown_pages():
-            self.p._go(int(page))             # 다 읽고 시작한 쪽으로(영상·음성 SOT §1.1)
+            self.p._go(int(page))             # 다 읽고 시작한 쪽으로(영상·음성 SOT §1.5)
 
     def highlight_word_groups(self, groups, scroll: bool = True, src=None) -> None:
         rects = [r for rs, _style in (groups or []) for r in (rs or []) if r]

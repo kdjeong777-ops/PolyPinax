@@ -348,7 +348,7 @@ class ReadAloud(QObject):
         start_page = mv.current_page()
         total = self._page_count()
         self.repeat = self.mode in ("연속", "전체연속")
-        # 260911(사용자 지시): 다 읽고 나면 **누른 자리로 돌려놓는다**(SOT §1.1).
+        # 260911(사용자 지시): 다 읽고 나면 **누른 자리로 돌려놓는다**(SOT §1.5).
         self._home_page = start_page
         self._pages, self._pi = self._page_plan(start_page)
         tts.set_rate(self.rate)
@@ -742,6 +742,7 @@ class ReadAloud(QObject):
             self.mw.status.showMessage(tr("자연 음성을 쓸 수 없어 Windows 기본 음성으로 읽습니다."), 5000)
         except Exception:
             pass
+        self.check_rec_engine()            # 261211-8(SOT §2.1 ⑨): 녹화 중이면 SAPI 소리는 녹화에 안 들어간다고 알림
         return self._eng
 
     def _tick(self):
@@ -802,13 +803,13 @@ class ReadAloud(QObject):
                 tr('읽는 중: {pages} 페이지').format(pages=self._pages[self._pi] + 1), 2000)
             self._load_page()
         elif self.repeat:
-            # 260911(SOT §1.1): 전체연속은 한 바퀴 뒤부터 **1쪽~끝**을 되풀이한다.
+            # 260911(SOT §1.5): 전체연속은 한 바퀴 뒤부터 **1쪽~끝**을 되풀이한다.
             #   연속은 목록이 한 쪽뿐이라 그대로 그 쪽을 되풀이한다.
             self._pages = self._wrap_pages()
             self._pi = 0
             self._load_page()
         else:
-            # 260911(사용자 지시, SOT §1.1): 다 읽었으면 멈추고 **시작한 쪽으로**
+            # 260911(사용자 지시, SOT §1.5): 다 읽었으면 멈추고 **시작한 쪽으로**
             #   돌아간다. '전체' 는 1쪽부터 읽으므로, 끝내고 그대로 두면 사용자가
             #   보던 자리를 잃는다.
             self.mw.status.showMessage(tr("읽기 완료"), 3000)
@@ -1235,7 +1236,7 @@ class ReadAloud(QObject):
             pass
 
     def _page_units(self, page: int) -> list:
-        """읽을 단위 [(글, 자리들)] — 자리는 **텍스트 창이 칠하는 그 범위** (SOT §1.3).
+        """읽을 단위 [(글, 자리들)] — 자리는 **텍스트 창이 칠하는 그 범위** (SOT §1.7).
 
         260911(사용자 지시 "읽기시에도 텍스트 창과 연관된 본문 하이라이트 범위와
         일치시켜"): 종전 읽기 강조는 **낱말 상자**로 그 문장만 칠했고, 텍스트 창은

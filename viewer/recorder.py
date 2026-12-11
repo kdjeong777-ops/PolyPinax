@@ -50,6 +50,53 @@ def wait_stops(timeout: float = STOP_WAIT_S) -> bool:
         return _STOPS.wait_for(lambda: _stops_pending == 0, timeout)
 
 
+# 261211-8(영상·음성 SOT §2.1 ⑨): 읽기 소리 섞기는 마감과 따로 센다 — 새 녹화(`wait_stops`)는 섞기를 기다리지 않고,
+#   앱 종료는 남은 시간만 `wait_mixes` 로 기다린 뒤 `cancel_mixes` 로 섞는 ffmpeg·임시 파일을 정리한다(원본 mp4 는 그대로).
+_mixes_pending = 0
+_MIX_JOBS: dict = {}            # id → [Popen 또는 None, 임시 출력, 임시 WAV]
+_mix_cancelled = False
+
+
+def begin_mix() -> None:
+    global _mixes_pending
+    with _STOPS:
+        _mixes_pending += 1
+
+
+def end_mix() -> None:
+    global _mixes_pending
+    with _STOPS:
+        _mixes_pending = max(0, _mixes_pending - 1)
+        _STOPS.notify_all()
+
+
+def wait_mixes(timeout: float = STOP_WAIT_S) -> bool:
+    """진행 중인 섞기가 모두 끝날 때까지(상한 timeout) — 다 끝났으면 True."""
+    with _STOPS:
+        return _STOPS.wait_for(lambda: _mixes_pending == 0, max(0.0, timeout))
+
+
+def cancel_mixes() -> None:
+    """앱 종료 — 남은 섞기 ffmpeg 을 끝내고 `*.mix.mp4`·임시 WAV 를 지운다. 이 뒤 새 섞기는 띄우지 않는다."""
+    global _mix_cancelled
+    with _STOPS:
+        _mix_cancelled = True
+        jobs = list(_MIX_JOBS.values())
+    for proc, tmp, wav in jobs:
+        if proc is not None:
+            try:
+                proc.kill()
+                proc.wait(3)
+            except Exception:
+                pass
+        for f in (tmp, wav):
+            try:
+                if f:
+                    os.remove(f)
+            except OSError:
+                pass
+
+
 FFMPEG_MIN_BYTES = 5 * 1024 * 1024   # 이보다 작은 ffmpeg.exe 는 진짜가 아니다(choco shim 392 KB, 진짜 정적 빌드 ~100 MB)
 
 
@@ -244,6 +291,11 @@ def mix_voice(ffmpeg, mp4, wav, has_audio, abitrate="192k"):
     """261210-10(영상·음성 SOT §2.1 ⑧): 녹화 mp4 에 읽기 소리 WAV 를 섞는다 — 영상은 그대로 복사, 소리만 다시 인코딩.
     마이크·시스템 소리가 있으면 둘을 섞고(amix, 크기 그대로), 없으면 읽기 소리를 영상 길이에 맞춰 넣는다. 성공하면 True(제자리 바꿈)."""
     tmp = str(mp4) + ".mix.mp4"
+    key = object()
+    with _STOPS:
+        if _mix_cancelled:
+            return False
+        _MIX_JOBS[key] = [None, tmp, str(wav)]          # 261211-8: 앱 종료가 정리할 수 있게
     if has_audio:
         flt = "[0:a][1:a]amix=inputs=2:duration=first:normalize=0[a]"
         tail = []
@@ -254,12 +306,26 @@ def mix_voice(ffmpeg, mp4, wav, has_audio, abitrate="192k"):
            "-filter_complex", flt, "-map", "0:v", "-map", "[a]", "-c:v", "copy",
            "-c:a", "aac", "-b:a", abitrate] + tail + ["-movflags", "+faststart", "-f", "mp4", tmp]
     try:
-        r = subprocess.run(cmd, capture_output=True, timeout=600, creationflags=CREATE_NO_WINDOW)
-        if r.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) >= 1024:
+        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
+        with _STOPS:
+            _MIX_JOBS[key][0] = p
+            cancelled = _mix_cancelled
+        if cancelled:
+            p.kill()
+        try:
+            rc = p.wait(600)
+        except subprocess.TimeoutExpired:
+            p.kill(); p.wait(5); rc = -1
+        with _STOPS:
+            cancelled = _mix_cancelled
+        if rc == 0 and not cancelled and os.path.isfile(tmp) and os.path.getsize(tmp) >= 1024:
             os.replace(tmp, str(mp4))
             return True
     except Exception:
         pass
+    finally:
+        with _STOPS:
+            _MIX_JOBS.pop(key, None)
     try:
         os.remove(tmp)
     except OSError:
@@ -391,8 +457,9 @@ class ScreenRecorder:
                 if self._tap is not None:
                     self._tap.resume()
 
-    def stop(self):
-        """멈추고 마감한다 — 261210-5(§2.1 ⑦): (저장됨, 알림 글)을 돌려준다(파일이 있고 1KB 이상이면 저장됨)."""
+    def stop(self, mix: bool = True):
+        """멈추고 마감한다 — 261210-5(§2.1 ⑦): (저장됨, 알림 글)을 돌려준다(파일이 있고 1KB 이상이면 저장됨).
+        261211-8(§2.1 ⑨): `mix=False` 면 마감·저장 확인만 — 읽기 소리 섞기는 부르는 쪽이 `mix_voice_now` 로 따로(멈춤 일꾼)."""
         with self._lock:
             self._stopped = True
             p = self._proc
@@ -400,8 +467,13 @@ class ScreenRecorder:
             return None
         self._finish(p)
         res = self.saved_result()
-        self._mix_voice(bool(res and res[0]))
+        if mix:
+            self._mix_voice(bool(res and res[0]))
         return res
+
+    def mix_voice_now(self, saved: bool) -> None:
+        """261211-8: `stop(mix=False)` 뒤의 읽기 소리 섞기(배경)."""
+        self._mix_voice(bool(saved))
 
     def _mix_voice(self, saved: bool) -> None:
         """261210-10(SOT §2.1 ⑧): 받은 읽기 소리를 WAV 로 써서 mp4 에 섞는다(배경 — 멈춤 길). 영상 0초 = q 시각 + REC_TAIL_S − 영상 길이."""

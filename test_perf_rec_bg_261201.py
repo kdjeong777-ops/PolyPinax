@@ -54,7 +54,7 @@ class FakeRec:
     def is_paused(self): return False
     def start(self):
         time.sleep(self.start_wait); self._on = True; return True, "ok"
-    def stop(self):
+    def stop(self, mix=True):          # 261211-8: 실제 녹화기처럼 mix 인자(섞기는 mix_voice_now 로 따로)
         time.sleep(self.stop_wait); self._on = False; self.stopped.set()
         return True, self.out_path        # 261210-5: 실제 녹화기처럼 (저장됨, 경로)
 

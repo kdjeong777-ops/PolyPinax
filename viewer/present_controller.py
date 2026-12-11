@@ -1,7 +1,7 @@
 """260628(감사 F-5): 녹화·발표 컨트롤러 — MainWindow 에서 분리한 믹스인.
 
 app.py 분할 후속(§11.11). 담당:
-  - **화면+음성 녹화**: 출력 경로(`_recording_out_path`/`_present_record_path`),
+  - **화면+음성 녹화**: 출력 경로(`_present_record_path`),
     레코더 생성·시작/일시정지/정지(`_make_recorder`/`_on_record_*`), 버튼 상태
     (`_update_rec_buttons`), 설정·사전 점검(`_open_recording_settings`/`_start_rec_test`/
     `_ask_rec_test_gate`). ffmpeg 를 기다리는 일(시작·멈춤·테스트·장치 목록)은 모두 배경 — `run_rec_call`·`stop_rec_bg`(261201-16)
@@ -59,11 +59,24 @@ def run_rec_call(fn, *args, done=None):
 
 
 def _stop_job(rec):
+    """261211-8(영상·음성 SOT §2.1 ⑨): 마감 → (섞기 셈 올림) → 마감 셈 내림(새 녹화가 시작할 수 있다) → 읽기 소리 섞기 → 섞기 셈 내림.
+    종전에는 stop() 이 섞기(상한 600초)까지 끝낸 뒤 마감 셈을 내려 새 녹화가 그만큼 늦고, 앱 종료는 섞는 도중 끝났다."""
+    from viewer import recorder
+    mixing, res = False, None
     try:
-        return rec.stop()                  # 261210-5: (저장됨, 글) — 녹화를 안 띄웠으면 None
+        res = rec.stop(mix=False)          # 261210-5: (저장됨, 글) — 녹화를 안 띄웠으면 None
+        recorder.begin_mix()
+        mixing = True
     finally:
-        from viewer import recorder
         recorder.end_stop()
+    try:
+        mv = getattr(rec, "mix_voice_now", None)
+        if res and mv is not None:
+            mv(bool(res[0]))
+    finally:
+        if mixing:
+            recorder.end_mix()
+    return res
 
 
 def stop_rec_bg(rec, done=None):
@@ -109,12 +122,6 @@ class PresentMixin:
             if k not in seen:
                 seen.add(k); uniq.append(d)
         return uniq
-
-    def _recording_out_path(self):
-        import time as _t
-        d = self._rec_save_dirs()[0]
-        name = "polypdf_rec_" + _t.strftime("%Y%m%d_%H%M%S") + ".mp4"
-        return str(Path(d) / name)
 
     def _present_record_path(self, path=None):
         """260611-23: 녹화 파일명 = <PDF 파일명>_YYYYMMDD_HHMM_SS.mp4 (발표 파일 기준). 261210-5: 폴더는 `_rec_save_dirs` 첫째."""
@@ -251,9 +258,8 @@ class PresentMixin:
                 return
             if choice != "proceed":          # cancel · 녹화없이 진행 → 녹화 안 함
                 return
-        # 260611-23: 발표 중이면 파일명 기반(<파일>_날짜_시각)으로 저장
-        out = (self._present_record_path() if getattr(self, "_present", None)
-               else self._recording_out_path())
+        # 260611-23: 파일명 기반(<파일>_날짜_시각). 261211-8: 녹화는 발표 창 ● 에서만 시작한다 — 경로는 이 한 길(옛 `_recording_out_path` 지움)
+        out = self._present_record_path()
         rec, ff = self._make_recorder(out)
         if not ff:
             QMessageBox.warning(self, tr("녹화 불가"),

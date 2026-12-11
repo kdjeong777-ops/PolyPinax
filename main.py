@@ -869,7 +869,12 @@ def main():
     # 261201-16(발표 SOT §9.1): 창을 닫을 때 배경으로 넘긴 녹화 마감(ffmpeg moov)이 끝나기 전에 끝내지 않는다 — 녹화를 했을 때만
     if "viewer.recorder" in sys.modules:
         try:
-            sys.modules["viewer.recorder"].wait_stops()
+            _rec = sys.modules["viewer.recorder"]
+            _t0 = time.monotonic()
+            _rec.wait_stops()
+            # 261211-8(영상·음성 SOT §2.1 ⑨): 읽기 소리 섞기는 같은 상한 안의 남은 시간만 기다리고, 못 끝나면 정리(원본 mp4 는 그대로)
+            _rec.wait_mixes(_rec.STOP_WAIT_S - (time.monotonic() - _t0))
+            _rec.cancel_mixes()
         except Exception:
             pass
     _close_dbs()

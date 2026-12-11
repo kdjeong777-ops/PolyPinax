@@ -115,6 +115,7 @@ try:
 
     from viewer.widgets import bizcard_find_dialog as FD
     fd = FD.BizcardFindDialog(None, db=db)
+    fd._fav_fill_tabs(gid)   # 창을 새로 열면 '최근'(261211-17) — 이 검사는 그 탭에서
     fd._bz_folder = str(FOLD)
     fd.resize(1300, 850)
     fd.show()

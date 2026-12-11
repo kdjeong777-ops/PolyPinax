@@ -109,6 +109,7 @@ try:
     QMessageBox.information = staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok)
     from viewer.widgets import bizcard_find_dialog as FD
     dlg = FD.BizcardFindDialog(None, db=db)
+    dlg._fav_fill_tabs(gid)   # 창을 새로 열면 '최근'(261211-17) — 이 검사는 그 탭에서
     dlg.resize(1500, 900)
     dlg.show()
     pump(lambda: dlg.table.rowCount() >= 2)

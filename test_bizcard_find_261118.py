@@ -443,6 +443,10 @@ try:
     chk({k for k, cb in dlg.chk.items() if cb.isChecked()} == {"name", "cell"}, "I4 체크는 창을 다시 열어도 그대로")
     # I5 즐겨찾기 — 여러 명 넣기·빼기·차례·탭
     rows = {c["name"]: c for c in dlg._rows}
+    from viewer.widgets.bizcard_find_dialog import RECENT as _RECENT
+    chk(dlg._fav_gid() == _RECENT, "I5 창을 열면 '최근' 탭(261211-17)", str(dlg._fav_gid()))
+    dlg.fav_tabs.setCurrentIndex(1)                     # 즐겨찾기 탭을 고른다(탭 바꿈 신호 그대로)
+    pump(None)
     sm = dlg.table.selectionModel()
     dlg.table.clearSelection()
     for n in ("홍길동", "김철수"):

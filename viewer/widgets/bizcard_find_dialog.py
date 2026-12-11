@@ -1712,10 +1712,25 @@ class BizcardFindDialog(QDialog):
             b.setAutoDefault(False)
             b.setDefault(False)
         self._enable_card_buttons(False)
-        self._init_store_bits()
+        self._init_store_bits(start=True)
         # 남은 사진·드라이브 대기열 — 열 때 저절로 이어서(§5.29 '단계', 261120-71). 자동 싱크를 켰으면 그 뒤에(261128-36)
         QTimer.singleShot(0, self._startup_sync)
         QTimer.singleShot(0, self.refresh)
+        QTimer.singleShot(0, self._pick_first_recent)   # 목록을 채운 뒤 '최근' 첫 사람(§5.24.2 '처음 열 때', 261211-17)
+
+    def _pick_first_recent(self) -> bool:
+        """창을 새로 열 때 — '최근' 탭의 첫 사람을 골라 세부에 보인다(§5.24.2 '처음 열 때', 사용자 지시 261211-17).
+        '최근' 이 비었으면 아무것도 고르지 않는다(목록 표는 그대로). 이미 떠 있는 창을 앞으로 불러올 때는 부르지 않는다."""
+        if self._fav_gid() != RECENT or self.fav.count() == 0:
+            return False
+        it = self.fav.item(0)
+        self._fav_filling = True                           # 키보드 길(_fav_current)이 한 번 더 부르지 않게
+        try:
+            self.fav.setCurrentItem(it)
+        finally:
+            self._fav_filling = False
+        self._show_card_id(it.data(ROLE))
+        return True
 
     def new_card(self, exec_: bool = True, wizard=None):
         """[새 명단 입력](§5.24.1 '새 명단 입력') — 저장되면 목록을 다시 채워 새 명함을 고르고, 같은 사람일 수 있으면 [중복 검토]를 묻는다.
@@ -2257,7 +2272,8 @@ class BizcardFindDialog(QDialog):
             P.fav_init(self._st, tr("즐겨찾기"))
         return self._st
 
-    def _init_store_bits(self):
+    def _init_store_bits(self, start: bool = False):
+        """start = 창을 새로 열 때 — 탭은 늘 '최근'(261211-17, 지난 탭 `fav_tab` 은 자료 불러오기 뒤 다시 채울 때만)."""
         st = self._store()
         try:
             P.fix_lang_tags(st, self._tagstore())         # 종전 '#한글·#영어 둘 다' → 하나(D25, 한 번만)
@@ -2269,7 +2285,7 @@ class BizcardFindDialog(QDialog):
             cb.blockSignals(True)
             cb.setChecked(k in on)
             cb.blockSignals(False)
-        self._fav_fill_tabs(st.meta_get("fav_tab", None))
+        self._fav_fill_tabs(RECENT if start else st.meta_get("fav_tab", None))
         # 변경 기록 정리(§5.30)와 번호 종류 바로잡기(처음 한 번, 실패 세 번이면 그만 — §5.11) — 배경 한 일꾼(261120-55·-68)
         kinds = not st.meta_get(P.KINDS_FIXED_KEY, None) and (st.meta_get(KINDS_FAIL_KEY, 0) or 0) < KINDS_FAIL_MAX
         from viewer.workers import run_in_thread

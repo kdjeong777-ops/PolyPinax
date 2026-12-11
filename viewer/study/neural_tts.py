@@ -167,6 +167,51 @@ def float_to_int16(x) -> bytes:
     return (x * 32767.0).astype("<i2").tobytes()
 
 
+RESAMPLE_HALF = 32                   # 261211-23(영상·음성 SOT §1.15): 표본률 변환 필터 반 길이(탭 64, 카이저 β 7.9 ≈ 80dB)
+
+
+def resample_int16(pcm: bytes, src: int, dst: int, half: int = RESAMPLE_HALF) -> bytes:
+    """int16 모노 PCM 표본률 변환 — 다상 윈도 sinc(카이저 창, numpy 만). 같은 표본률이면 그대로.
+    261211-23(SOT §1.15): 재생 장치가 원하는 표본률(이 PC 48kHz)로 앱이 미리 바꾼다 — 종전엔 44.1kHz 로 열어
+    실시간 변환을 Qt·Windows 에 맡겼고, 같은 소리가 WAV 로 들을 때보다 덜 자연스러웠다(사용자 확인). 배경 일꾼에서만 부른다."""
+    src, dst = int(src), int(dst)
+    if src == dst or not pcm or src <= 0 or dst <= 0:
+        return pcm
+    import math
+    import numpy as np
+    g = math.gcd(src, dst)
+    p, q = dst // g, src // g
+    x = np.frombuffer(pcm, "<i2").astype(np.float32)
+    n_out = (len(x) * p) // q
+    fc = 0.47 * min(src, dst) / src                  # 자름 주파수(입력 표본당 주기) — 낮은 쪽 나이퀴스트의 94%
+    ks = np.arange(-half + 1, half + 1)
+    d = ks[None, :] - (np.arange(p) / p)[:, None]    # [위상, 탭] 입력 표본과 출력 시각의 거리
+    beta = 7.86
+    win = np.i0(beta * np.sqrt(np.clip(1.0 - (d / half) ** 2, 0.0, 1.0))) / np.i0(beta)
+    h = (2 * fc * np.sinc(2 * fc * d) * win).astype(np.float32)
+    h /= h.sum(axis=1, keepdims=True)
+    xp = np.concatenate([np.zeros(half, np.float32), x, np.zeros(half + 1, np.float32)])
+    out = np.empty(n_out, np.float32)
+    B = 16384
+    for a0 in range(0, n_out, B):
+        n = np.arange(a0, min(n_out, a0 + B), dtype=np.int64)
+        pos = n * q
+        i0, ph = pos // p, pos % p
+        idx = i0[:, None] + ks[None, :] + half
+        out[a0:a0 + len(n)] = np.einsum("ij,ij->i", xp[idx], h[ph])
+    return np.clip(np.rint(out), -32768, 32767).astype("<i2").tobytes()
+
+
+def device_rate() -> int:
+    """기본 재생 장치가 원하는 표본률(메인 스레드에서). 읽지 못하면 SAMPLE_RATE(종전과 같음)."""
+    try:
+        from PyQt6.QtMultimedia import QMediaDevices
+        r = int(QMediaDevices.defaultAudioOutput().preferredFormat().sampleRate())
+        return r if 8000 <= r <= 192000 else SAMPLE_RATE
+    except Exception:
+        return SAMPLE_RATE
+
+
 # ── 앞단 ──────────────────────────────────────────────────────────
 
 def pieces_for(text: str, normalize: bool | None = None, split_lang: bool | None = None) -> list:
@@ -279,7 +324,7 @@ def _make_worker_classes():
 
         @pyqtSlot(object)
         def request(self, job):
-            key, text, lang, sid, steps, speed, gen = job
+            key, text, lang, sid, steps, speed, gen, rate = job
             if gen != self._gen[0]:
                 # 261205-45(영상·음성 SOT §1.3): 멈춤·쪽 넘김 전에 넣은 요청 — 합성하지 않고 버린다.
                 #   종전엔 차례대로 다 합성해, 쪽을 여러 번 넘기면 새 쪽 첫 문장이 버린 쪽 문장들 뒤에서 기다렸다.
@@ -290,7 +335,10 @@ def _make_worker_classes():
                 self.ready.emit(key, hit, gen)
                 return
             try:
-                pcm = self._get().generate(text, lang, sid, steps, speed)
+                syn = self._get()
+                pcm = syn.generate(text, lang, sid, steps, speed)
+                # 261211-23(SOT §1.15): 재생 장치 표본률로 — 배경에서 미리(메인·재생 펌프는 손대지 않는다)
+                pcm = resample_int16(pcm, int(getattr(syn, "sample_rate", SAMPLE_RATE) or SAMPLE_RATE), rate)
                 self._recent = ([(key, pcm)] + [x for x in self._recent if x[0] != key])[:RECENT_MAX]
                 self.ready.emit(key, pcm, gen)
             except Exception as e:
@@ -434,6 +482,7 @@ class NeuralReader(_QObject):
         self._t0 = 0.0
         self.failed_msg = ""
         self._failed = False
+        self._out_rate = 0            # 261211-23: 재생 표본률(첫 요청 때 장치에서 한 번 읽음)
 
     # --- 상태 ---
     def available(self) -> bool:
@@ -480,8 +529,14 @@ class NeuralReader(_QObject):
         from PyQt6.QtCore import QMetaObject, Qt
         QMetaObject.invokeMethod(self._worker, "warm", Qt.ConnectionType.QueuedConnection)
 
+    def _rate(self):
+        if not self._out_rate:
+            # 261211-23(SOT §1.15) — 메인 스레드에서 한 번. 바깥에서 준 재생기(player_factory)는 표본률을 받지 않으니 엔진 표본률 그대로
+            self._out_rate = SAMPLE_RATE if self._player_factory is not None else device_rate()
+        return self._out_rate
+
     def _key(self, text, lang, sid=None):
-        return (text, lang, self.sid if sid is None else int(sid), self.steps, self.speed)
+        return (text, lang, self.sid if sid is None else int(sid), self.steps, self.speed, self._rate())
 
     def _request(self, text, lang, sid=None):
         k = self._key(text, lang, sid)
@@ -492,7 +547,7 @@ class NeuralReader(_QObject):
         self._pending[k] = g
         from PyQt6.QtCore import QMetaObject, Qt, Q_ARG
         QMetaObject.invokeMethod(self._worker, "request", Qt.ConnectionType.QueuedConnection,
-                                 Q_ARG(object, (k, text, lang, k[2], self.steps, self.speed, g)))
+                                 Q_ARG(object, (k, text, lang, k[2], self.steps, self.speed, g, k[5])))
         return k
 
     def _on_dropped(self, key, gen):
@@ -529,7 +584,7 @@ class NeuralReader(_QObject):
                 self._player = self._player_factory()
             else:
                 P = _make_player_class()
-                self._player = P(None, SAMPLE_RATE)
+                self._player = P(None, self._rate())    # 261211-23: 장치 표본률로 연다(조각도 그 표본률)
         return self._player
 
     def _feed(self):

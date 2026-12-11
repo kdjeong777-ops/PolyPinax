@@ -8,6 +8,7 @@
   C  내려 둔 동안 일괄 OCR 을 다시 부르면 대상 창 없이 "도는 중" 으로 거절(ⓑ — 같은 파일의 보류 OCR 을 두 일꾼이 함께 쓰지 않게)
   D  일괄이 제 차례에 하는 저장은 막히지 않는다 — 세 파일 모두 책갈피를 써서 저장·OCR 확정, 끝나면 작업 창·읽는 파일이 빈다
   E  (261211-9, SOT 점검 261211-7 K3) 내려 둔 동안 텍스트 창 OCR(`_start_text_ocr`)은 일괄이 아직 읽는 파일이면 거절, 폴더 밖 파일은 그대로
+  F  (261211-36, SOT 점검 261211-33 K4) 책갈피 자동 생성(`_start_bookmarker`)도 같은 규칙
 **수정 전 코드로 실패**([아래로] 가 없다·다시 부르면 대상 창이 뜬다 · E 는 261211-9 전 코드로 거절 없이 OCR 로 들어간다).
 """
 import os, sys, tempfile, time, shutil
@@ -151,6 +152,35 @@ def _drive():
         seen["ocr_other_ok"] = bool(passed)
     finally:
         mw._ensure_ocr_langs = orig_langs
+    # F — 261211-36(K4): 책갈피 자동 생성(`_start_bookmarker`)도 같은 규칙 — 일꾼을 만들기 전에 거절, 무관한 파일은 일꾼까지 간다
+    import viewer.app as _va
+    made = []
+    orig_bw = _va.BookmarkerWorker
+
+    class _Stop(Exception):
+        pass
+
+    def _fake_bw(pdf, opts):
+        made.append(str(pdf))
+        raise _Stop()
+    _va.BookmarkerWorker = _fake_bw
+    try:
+        busy = [x for x in (A, B, C) if mw._lowered_reader(str(x))]
+        infos_n = len(infos)
+        if busy:
+            try:
+                mw._start_bookmarker(Path(busy[-1]), {})
+            except _Stop:                         # 수정 전 코드: 거절 없이 일꾼까지 간다
+                pass
+        seen["bm_refused"] = bool(busy) and not made and any("아직 읽는 중" in s for s in infos[infos_n:])
+        try:
+            mw._start_bookmarker(Path(OTHER), {})
+        except _Stop:
+            pass
+        seen["bm_other_ok"] = made == [str(OTHER)]
+    finally:
+        _va.BookmarkerWorker = orig_bw
+        mw._bookmarker_worker = None
     seen["done"] = True
 
 
@@ -181,6 +211,8 @@ chk(bool(seen.get("reading")), "B 내려 둔 동안 아직 끝나지 않은 파�
 chk(seen.get("refused") and not seen.get("reopened"), "C 내려 둔 동안 일괄 OCR 을 다시 부르면 대상 창 없이 '도는 중' 으로 거절", str(seen))
 chk(seen.get("ocr_refused"), "E 내려 둔 동안 일괄이 아직 읽는 파일의 텍스트 창 OCR 은 '아직 읽는 중' 으로 거절(261211-9)", str(seen))
 chk(seen.get("ocr_other_ok"), "E 일괄과 무관한 파일의 텍스트 창 OCR 은 막지 않는다", str(seen))
+chk(seen.get("bm_refused"), "F 내려 둔 동안 일괄이 아직 읽는 파일의 책갈피 자동 생성은 '아직 읽는 중' 으로 거절(261211-36)", str(seen))
+chk(seen.get("bm_other_ok"), "F 일괄과 무관한 파일의 책갈피 자동 생성은 막지 않는다", str(seen))
 ta, tb, tc = toc_of(A), toc_of(B), toc_of(C)
 chk(all((ta, tb, tc)), "D 일괄의 제 저장은 막히지 않는다 — 세 파일 모두 책갈피를 써서 저장", f"a={ta} b={tb} c={tc}")
 st = ss.StudyStore()

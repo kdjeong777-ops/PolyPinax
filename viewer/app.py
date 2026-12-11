@@ -3648,6 +3648,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             QMessageBox.information(self, tr("책갈피 자동 생성"),
                                     tr("책갈피를 만드는 중입니다. 끝나거나 중단한 뒤 다시 시도하세요."))
             return
+        if self._batch_ocr_busy(tr("책갈피 자동 생성"), in_pdf):   # 261211-36(응답성 SOT §4.3 ⓑ): 내려 둔 폴더 일괄 OCR 이 아직 읽는 파일이면
+            return
         self.status.showMessage(tr("책갈피 자동 생성 시작..."))
         self._bookmarker_opts = dict(opts)
         self._bookmarker_pdf = in_pdf

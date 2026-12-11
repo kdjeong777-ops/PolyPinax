@@ -1664,11 +1664,11 @@ class PresentationWindow(QWidget):
     # 260905(§4): 중앙 겹침 띠 — 하부(이미 본 곳)는 진하게, 상부(다음에 다시 볼 곳)는 연하게.
     #   두 값을 같게 만들지 말 것(사용자가 명시적으로 구분을 요구했다).
     OVERLAP_ALPHA_LOWER = 51
-    OVERLAP_ALPHA_UPPER = 30
+    OVERLAP_ALPHA_UPPER = 12          # 261211-16: 앞 화면(위)은 살짝만 — 뒤 화면(아래)이 또렷하면 된다(사용자 지시, 종전 30)
     # 261205-70(§4, 디자인 SOT §2.26 '발표 겹침 띠'): 바탕색이 검은색이면 옅은 회색 띠 — 검은 띠는 보이지 않았다
     OVERLAP_RGB_DARK = (200, 200, 200)
     OVERLAP_ALPHA_LOWER_DARK = 64
-    OVERLAP_ALPHA_UPPER_DARK = 40
+    OVERLAP_ALPHA_UPPER_DARK = 16     # 261211-16(종전 40)
 
     def _overlap_style(self):
         """(rgb, 상부 알파, 하부 알파) — 그리는 바탕색(`_pcolor`)이 검은색이면 옅은 회색, 아니면 검은 띠."""

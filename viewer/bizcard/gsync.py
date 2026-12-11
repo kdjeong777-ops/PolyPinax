@@ -10,6 +10,7 @@ import hashlib
 import json
 import logging
 import re
+import threading
 import time
 from datetime import datetime
 
@@ -607,12 +608,34 @@ def g_photo(p: dict) -> str:
     return ""
 
 
+_SIG_MEMO = threading.local()
+
+
+class _sig_memo:
+    """`with _sig_memo():` — 그 스레드 안에서 같은 파일의 지문을 한 번만(계획 세우는 동안, 구글 싱크 SOT §5.29 '미리보기 속도', 261211-32 —
+    종전엔 같은 그림을 명함마다 아홉 번까지 통째로 읽어 SHA1 했다)."""
+
+    def __enter__(self):
+        self._old = getattr(_SIG_MEMO, "d", None)
+        _SIG_MEMO.d = {} if self._old is None else self._old
+        return self
+
+    def __exit__(self, *_a):
+        _SIG_MEMO.d = self._old
+
+
 def _sig(path: str) -> str:
+    memo = getattr(_SIG_MEMO, "d", None)
+    if memo is not None and path in memo:
+        return memo[path]
     try:
         with open(path, "rb") as f:
-            return hashlib.sha1(f.read()).hexdigest()[:16]
+            s = hashlib.sha1(f.read()).hexdigest()[:16]
     except OSError:
-        return ""
+        s = ""
+    if memo is not None:
+        memo[path] = s
+    return s
 
 
 def _psig(path: str) -> str:
@@ -780,10 +803,19 @@ def person_labels(p: dict, gmap: dict) -> list:
             if (m.get("contactGroupMembership") or {}).get("contactGroupResourceName") in gmap]
 
 
+PROGRESS_GAP = 0.1                               # 계획 진행 알림 사이 최소 초(구글 싱크 SOT §5.29 '미리보기 속도', 261211-32)
+
+
 def plan(store, people: list, folder: str = "", photos: bool = False, drive: bool = False, card_first: bool = False,
-         groups=None, tag_labels: bool = True) -> list:
+         groups=None, tag_labels: bool = True, progress=None) -> list:
     """계획 줄 [{kind, card_id, rn, name, fields, ...}] — 네트워크 없이. 반영 전에는 아무것도 바꾸지 않는다.
-    card_first = '명함 기준으로 올리기'(§5.29, 261120-59) — 명함 값이 이김: 구글에서 지워진 짝은 새 연락처로 다시, 구글 → 명함 줄 없음."""
+    card_first = '명함 기준으로 올리기'(§5.29, 261120-59) — 명함 값이 이김: 구글에서 지워진 짝은 새 연락처로 다시, 구글 → 명함 줄 없음.
+    progress(i, n) = 견준 명함 수(`PROGRESS_GAP` 초마다·끝에 한 번, 261211-32). 계획 동안 인물 폴더 목록·그림 지문은 한 번만 읽는다."""
+    with P.listing_memo(), _sig_memo():
+        return _plan(store, people, folder, photos, drive, card_first, groups, tag_labels, progress)
+
+
+def _plan(store, people, folder, photos, drive, card_first, groups, tag_labels, progress) -> list:
     init(store)
     lk = links(store)
     kb = kakao_rows(store)
@@ -865,6 +897,13 @@ def plan(store, people: list, folder: str = "", photos: bool = False, drive: boo
 
     def _keys(names):
         return [k for k in dict.fromkeys(P._tagkey(t) for t in names or []) if k in ch]
+    n_all, done, last = len(pairs) + len(free_cards), [0], [0.0]
+
+    def tick(k=1):
+        done[0] += k
+        if progress is not None and (done[0] >= n_all or time.monotonic() - last[0] >= PROGRESS_GAP):
+            last[0] = time.monotonic()
+            progress(done[0], n_all)
     for c in free_cards:
         if c["id"] in m:
             pairs.append((c, by_rn[m[c["id"]]], {"rn": m[c["id"]], "synced": 0.0, "photo_sig": "", "drive": {}, "new": True}))
@@ -878,6 +917,7 @@ def plan(store, people: list, folder: str = "", photos: bool = False, drive: boo
                              "path": first_photo(c, folder)})
             if drive:
                 rows += _drive_rows(c, "", {}, folder, new=True)
+            tick()
     g_only = set(store.meta_get(GOOGLE_ONLY_KEY, []) or [])   # '지워짐' 을 남긴 연락처 — 다시 가져오라 하지 않음(261122-8)
     for p in free_people:
         if card_first and p["resourceName"] not in m.values() and p["resourceName"] not in g_only:
@@ -888,6 +928,7 @@ def plan(store, people: list, folder: str = "", photos: bool = False, drive: boo
             rows.append({"kind": NEW_CARD, "card_id": 0, "rn": p["resourceName"], "name": person_values(p)["name"],
                          "tags_add": [ch[k] for k in _keys(person_labels(p, gmap))]})
     for c, p, l in pairs:
+        tick()
         pv = person_values(p)
         if not extra_known(c):                               # 추가 칸을 받은 적 없음 — 구글 값으로 보고 견준다(§5.29 '추가 칸 처음', 261122-25)
             c = dict(c, extra=pv["extra"], _extra_new=bool(pv["extra"]))

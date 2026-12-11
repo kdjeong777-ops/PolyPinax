@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
@@ -287,6 +288,41 @@ def people_dir(front) -> Path:
     return Path(front).parent.parent / PEOPLE_DIR
 
 
+_LIST_MEMO = threading.local()
+_NUM_TAIL = re.compile(r"^(.*) \((\d+)\)$")
+
+
+class listing_memo:
+    """`with P.listing_memo():` — 그 스레드 안에서는 `person_photos` 가 인물 폴더를 **한 번만** 읽는다(구글 싱크 SOT §5.29 '미리보기 속도',
+    261211-32 — 종전엔 명함마다 폴더 전체를 세 번 읽어 명함 수의 제곱으로 느려졌다). 블록 동안 폴더가 바뀌지 않는 짧은 일(계획 세우기)에만."""
+
+    def __enter__(self):
+        self._old = getattr(_LIST_MEMO, "dirs", None)
+        _LIST_MEMO.dirs = {} if self._old is None else self._old
+        return self
+
+    def __exit__(self, *_a):
+        _LIST_MEMO.dirs = self._old
+
+
+def _name_index(d) -> dict:
+    """폴더의 그림 파일 이름을 '줄기 소문자' 로 묶음 — `이름 (n)` 은 `이름` 쪽에도(거르기는 person_photos 가 본래 규칙으로)."""
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return {}
+    idx = {}
+    for n in names:
+        s, e = os.path.splitext(n)
+        if e.lower() not in R.IMG_EXTS:
+            continue
+        idx.setdefault(s.lower(), []).append(n)
+        m = _NUM_TAIL.match(s)
+        if m:
+            idx.setdefault(m.group(1).lower(), []).append(n)
+    return idx
+
+
 def person_photos(front) -> list:
     """정리본 이름과 같은(또는 ` (n)` 붙은) 인물 사진들 — 이름 차례."""
     if not front:
@@ -294,10 +330,17 @@ def person_photos(front) -> list:
     d = people_dir(front)
     stem = Path(front).stem
     pat = re.compile(r"^%s( \((\d+)\))?$" % re.escape(stem), re.I)
-    try:
-        names = os.listdir(d)
-    except OSError:
-        return []
+    memo = getattr(_LIST_MEMO, "dirs", None)
+    if memo is not None:                                  # 계획 세우는 동안 — 폴더 목록 한 번(listing_memo)
+        idx = memo.get(str(d))
+        if idx is None:
+            idx = memo[str(d)] = _name_index(d)
+        names = idx.get(stem.lower(), ())
+    else:
+        try:
+            names = os.listdir(d)
+        except OSError:
+            return []
     got = []
     for n in names:
         m = pat.match(os.path.splitext(n)[0])

@@ -101,8 +101,19 @@ class LoginWorker(QObject):
             self.finished.emit()
 
 
+def _takes_progress(fn) -> bool:
+    """list_people 가 progress 를 받는지(261211-32) — 받지 않는 API 에도 그대로 붙게."""
+    import inspect
+    try:
+        return "progress" in inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+
+
 class PlanWorker(QObject):
-    """구글 목록 받기 + 계획(배경). done(줄들, 사람들, 오류 갈래)."""
+    """구글 목록 받기 + 계획(배경). progressed(단계, i, n) — 단계 'people'(받은 연락처 수, 전체 — 모르면 0)·'groups'·'plan'(견준 명함 수)
+    (구글 싱크 SOT §5.29 '미리보기 속도', 261211-32). done(줄들, 사람들, 오류 갈래)."""
+    progressed = pyqtSignal(str, int, int)
     done = pyqtSignal(list, list, str)
     finished = pyqtSignal()
 
@@ -118,7 +129,9 @@ class PlanWorker(QObject):
         try:
             st = BizcardStore(db)
             api = _api(st)
-            people = api.list_people()
+            people = (api.list_people(progress=lambda i, n: self.progressed.emit("people", i, n)) if _takes_progress(api.list_people)
+                      else api.list_people())                 # progress 를 받지 않는 API(검사의 가짜 등)는 그대로
+            self.progressed.emit("groups", 0, 0)
             # 라벨 — 탭 라벨(261128-31)은 늘, 해시태그 라벨(261120-61)은 고른 해시태그·앱이 쓴 라벨이 있을 때만(종전 그대로)
             tags = bool(G.label_tags(st) or st.meta_get(G.META_LABEL_GROUPS, {}))
             if tags:
@@ -128,7 +141,8 @@ class PlanWorker(QObject):
                     groups = api.list_groups()
                 except Exception:                                # 탭 라벨만 — 라벨을 못 받아도 다른 싱크는 한다(이번엔 탭 줄 없음)
                     groups = None
-            rows = G.plan(st, people, folder, photos=photos, drive=drive, card_first=self._card_first, groups=groups, tag_labels=tags)
+            rows = G.plan(st, people, folder, photos=photos, drive=drive, card_first=self._card_first, groups=groups, tag_labels=tags,
+                          progress=lambda i, n: self.progressed.emit("plan", i, n))
             self.done.emit(rows, people, "")
         except Exception as e:
             self.done.emit([], [], str(e) if str(e).startswith("http") else type(e).__name__)
@@ -297,9 +311,28 @@ class GSyncDialog(QDialog):
     def load(self):
         from viewer.workers import run_in_thread
         self.busy = True
+        self.bar.setRange(0, 0)                               # 받는 동안 — 수를 모르면 움직이는 막대(261211-32)
+        self.bar.setVisible(True)
         w = PlanWorker(self._db, self._folder, *self._opts, card_first=self._card_first)
+        w.progressed.connect(self._plan_progress)
         w.done.connect(self._planned)
         run_in_thread(w, self._keep())
+
+    def _plan_progress(self, stage, i, n):
+        """미리보기 준비 진행 — 단계와 수(구글 싱크 SOT §5.29 '미리보기 속도', 261211-32). 값(이름 등)은 싣지 않는다."""
+        if not self.busy:
+            return
+        if stage == "people":
+            self.lbl.setText(tr("구글 주소록을 받는 중… {n}명").format(n=i))
+        elif stage == "groups":
+            self.lbl.setText(tr("구글 라벨을 받는 중…"))
+        else:
+            self.lbl.setText(tr("명함과 견주는 중… {i}/{n}").format(i=i, n=n))
+        if n > 0:
+            self.bar.setRange(0, n)
+            self.bar.setValue(min(i, n))
+        else:
+            self.bar.setRange(0, 0)
 
     def _row_menu(self, pos):
         """미리보기 줄 오른쪽 메뉴 — 연락처 사진 줄 `이대로 둠(다시 묻지 않음)`(261129-27, 사용자 결정 '까닭 표시 + 이대로 둠')."""
@@ -338,6 +371,7 @@ class GSyncDialog(QDialog):
 
     def _planned(self, rows, people, err):
         self.busy = False
+        self.bar.setVisible(False)
         if err:
             self.lbl.setText(tr("구글에 연결하지 못했습니다({err}). 명함 환경설정에서 연결을 확인하세요.").format(err=err))
             return

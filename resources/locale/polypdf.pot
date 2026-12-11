@@ -10511,6 +10511,10 @@ msgid "같은 사진이 거듭 거절된 {n}명은 보류했습니다 — 다음
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
+msgid "구글 라벨을 받는 중…"
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
 #: viewer/widgets/bizcard_newdupe_dialog.py
@@ -10520,6 +10524,11 @@ msgstr ""
 #: viewer/widgets/bizcard_gsync_dialog.py
 #, python-brace-format
 msgid "남은 {n}건은 다음에 명함찾기를 열 때 이어서 올립니다."
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "구글 주소록을 받는 중… {n}명"
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py
@@ -10555,6 +10564,11 @@ msgstr ""
 #: viewer/widgets/bizcard_gsync_dialog.py
 #, python-brace-format
 msgid "바뀔 것 {n}건 — 줄을 골라 [적용] 을 누르면 바뀝니다(지워진 것은 처음에 '남김')."
+msgstr ""
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "명함과 견주는 중… {i}/{n}"
 msgstr ""
 
 #: viewer/widgets/bizcard_gsync_dialog.py

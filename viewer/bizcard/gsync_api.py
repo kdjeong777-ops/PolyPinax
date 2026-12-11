@@ -109,8 +109,8 @@ class Api:
         return json.loads(b.decode("utf-8") or "{}") if b else {}
 
     # ── People ──
-    def list_people(self) -> list:
-        """내 주소록 연락처 전부(쪽마다 1000)."""
+    def list_people(self, progress=None) -> list:
+        """내 주소록 연락처 전부(쪽마다 1000). progress(받은 수, 전체 수 — 모르면 0) = 쪽마다(미리보기 진행 표시, 261211-32)."""
         out, tok = [], ""
         while True:
             q = {"personFields": PERSON_FIELDS, "pageSize": 1000}
@@ -119,6 +119,8 @@ class Api:
             d = self._json("GET", PEOPLE_BASE + "/v1/people/me/connections?" + urllib.parse.urlencode(q))
             out += d.get("connections") or []
             tok = d.get("nextPageToken") or ""
+            if progress is not None:
+                progress(len(out), int(d.get("totalPeople") or d.get("totalItems") or 0))
             if not tok:
                 return out
 

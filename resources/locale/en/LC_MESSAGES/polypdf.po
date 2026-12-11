@@ -10765,6 +10765,10 @@ msgid "같은 사진이 거듭 거절된 {n}명은 보류했습니다 — 다음
 msgstr "Put {n} people whose same photo kept being rejected on hold — they appear unchecked under 'On hold' in the next sync preview and are left out of the sync-to-review count."
 
 #: viewer/widgets/bizcard_gsync_dialog.py
+msgid "구글 라벨을 받는 중…"
+msgstr "Fetching Google labels…"
+
+#: viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
 #: viewer/widgets/bizcard_newdupe_dialog.py
@@ -10775,6 +10779,11 @@ msgstr "(no name)"
 #, python-brace-format
 msgid "남은 {n}건은 다음에 명함찾기를 열 때 이어서 올립니다."
 msgstr "The remaining {n} will continue the next time Find Business Card opens."
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "구글 주소록을 받는 중… {n}명"
+msgstr "Fetching Google Contacts… {n} received"
 
 #: viewer/widgets/bizcard_gsync_dialog.py
 #, python-brace-format
@@ -10810,6 +10819,11 @@ msgstr "{n} changes — select rows and press [Apply] (cards first — people de
 #, python-brace-format
 msgid "바뀔 것 {n}건 — 줄을 골라 [적용] 을 누르면 바뀝니다(지워진 것은 처음에 '남김')."
 msgstr "{n} changes — choose rows and press [Apply] (deletions start as 'keep')."
+
+#: viewer/widgets/bizcard_gsync_dialog.py
+#, python-brace-format
+msgid "명함과 견주는 중… {i}/{n}"
+msgstr "Comparing with cards… {i}/{n}"
 
 #: viewer/widgets/bizcard_gsync_dialog.py
 msgid "이대로 둠"

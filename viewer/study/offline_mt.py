@@ -126,6 +126,18 @@ def glossary_terms(store) -> list[tuple[str, str]]:
     from viewer.study.glossary_build import _primary_ko
     seen: set = set()
     out: list[tuple[str, str]] = []
+    # 261211-20(SOT §11.1 '단어장 용어'): 한국어 말마다 출처 순위가 가장 앞선 출처 — (출처, 그 출처의 영어들). 한→영은 그 출처에
+    #   영어가 하나뿐이고 그 항목일 때만 쓴다(건설 사전 `채움재 = car stopper` 가 전문사전 `채움재 = Filler` 를 앞질렀다)
+    first: dict = {}
+    for r in rows:                   # rows 는 출처 순위대로(`DictStore._LAYER_ORDER`)
+        en = (r.get("term_en") or "").strip()
+        ko = _primary_ko((r.get("term_ko") or "").strip())
+        if not en or not ko or not _HANGUL.search(ko):
+            continue
+        sid = r.get("source_id")
+        got = first.setdefault(ko, (sid, set()))
+        if got[0] == sid:
+            got[1].add(en.lower())
     for r in rows:
         en = (r.get("term_en") or "").strip()
         ko = _primary_ko((r.get("term_ko") or "").strip())
@@ -140,9 +152,17 @@ def glossary_terms(store) -> list[tuple[str, str]]:
         if k in seen:
             continue
         seen.add(k)
-        out.append((en, ko))
+        t = Term((en, ko))
+        claim = first.get(ko)
+        t.ko_en = bool(claim) and claim[0] == r.get("source_id") and claim[1] == {k}
+        out.append(t)
     out.sort(key=lambda t: -len(t[0]))
     return out
+
+
+class Term(tuple):
+    """`glossary_terms` 의 (영, 한) — `ko_en` 이 거짓이면 한→영에는 쓰지 않는다(261211-20, SOT §11.1 '단어장 용어')."""
+    ko_en = True
 
 
 _HANGUL = re.compile(r"[가-힣]")
@@ -167,9 +187,12 @@ def terms_in(text: str, terms, pair: str) -> list[tuple[str, str]]:
     s = str(text or "")
     low = s.lower()
     taken: list[tuple[int, int]] = []
-    for en, ko in terms:
+    for t in terms:
         if len(out) >= MAX_TERMS:
             break
+        en, ko = t[0], t[1]
+        if pair == "ko-en" and not getattr(t, "ko_en", True):
+            continue                 # 261211-20: 이 한국어 말은 앞 순위 출처가 정한다
         src, dst = (en, ko) if pair == "en-ko" else (ko, en)
         if (src.lower() if pair == "en-ko" else src) not in (low if pair == "en-ko" else s):
             continue

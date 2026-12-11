@@ -189,7 +189,30 @@ def pieces_for(text: str, normalize: bool | None = None, split_lang: bool | None
         out = [(tts_text.ko_numbers(t, start=(k == 0)) if lg == "ko" else t, lg) for k, (t, lg) in enumerate(out)]
     # 261210-8(SOT §1.10 '★ 한국어 목소리 앞단'): 한국어 조각의 약어·기호를 소리 낼 말로(자연 음성 길에서만 — SAPI 는 그대로)
     out = [(tts_text.neural_ko_fix(t) if lg == "ko" else t, lg) for t, lg in out]
+    # 261211-18(SOT §1.14 1단계): 엔진이 모르는 글자는 말로 바꾸거나 지운다.
+    #   2단계(긴 조각을 쉼표에서 나눔)는 뺐다 — 조각마다 끝 억양·끊김이 붙어 더 이상하게 읽었고(사용자 보고), 삼킴도 잡음 안에서만 줄었다
+    known = _engine_known_or_none()
+    out = [(tts_text.engine_safe(t, known, lg), lg) for t, lg in out]
     return [(t.strip(), lg) for t, lg in out if t.strip()]
+
+
+_KNOWN = []
+
+
+def engine_known():
+    """엔진 글자표(unicode_indexer.bin — 코드포인트마다 번호, -1 = 모름)로 '이 글자를 아나' 함수. 모델이 없으면 예외."""
+    if not _KNOWN:
+        import numpy as np
+        idx = np.frombuffer((model_dir() / "unicode_indexer.bin").read_bytes(), np.int32)
+        _KNOWN.append(lambda c, _i=idx: ord(c) < len(_i) and _i[ord(c)] >= 0)
+    return _KNOWN[0]
+
+
+def _engine_known_or_none():
+    try:
+        return engine_known()
+    except Exception:
+        return None
 
 
 _CLAUSE = re.compile(r"[,，;:、]\s+")

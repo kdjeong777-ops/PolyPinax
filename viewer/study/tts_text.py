@@ -412,3 +412,28 @@ def reading_pieces(text: str) -> list:
         if sp.text.strip():
             out.append((sp, lg))
     return out
+
+# ── 엔진 앞 거르기 (261211-18, 영상·음성 SOT §1.14 '1·2단계 규칙' — 2단계 긴 조각 나누기는 뺐다) ─────────────
+# 1단계: 엔진(자연 음성)은 글자표에 있는 글자만 소리로 만든다 — 모르는 글자(≥ ≒ ‰ ′ …)는 버리지 않고 한 자에 약 0.3초를
+#   엉뚱한 소리·멈춤으로 썼다. 뜻이 있는 것은 말로, 긴 쉼(… — –)은 쉼표로, 나머지 모르는 글자는 빈칸으로.
+ENGINE_MAP_KO = {"≥": " 이상 ", "≤": " 이하 ", "≒": " 약 ", "≈": " 약 ", "≠": " 같지 않음 ", "‰": " 퍼밀 ",
+                 "′": "분 ", "″": "초 ", "@": " 골뱅이 ", "℃": "도 ", "㎜": " 밀리미터 ", "㎝": " 센티미터 ",
+                 "㎞": " 킬로미터 ", "㎏": " 킬로그램 ", "㎡": " 제곱미터 ", "㎥": " 세제곱미터 "}
+ENGINE_MAP_ANY = {"…": ", ", "—": ", ", "–": ", "}
+
+
+def engine_safe(text: str, known=None, lang: str = "ko") -> str:
+    """엔진에 넘길 글 — 바꿈표 적용 뒤 known(글자)가 거짓인 글자는 빈칸(NFKD 로 푼 낱글자 기준). known=None 이면 바꿈표만."""
+    import unicodedata
+    t = text or ""
+    for a, b in ENGINE_MAP_ANY.items():
+        t = t.replace(a, b)
+    if lang == "ko":
+        for a, b in ENGINE_MAP_KO.items():
+            t = t.replace(a, b)
+    if known is not None:
+        t = "".join(c if c.isspace() or all(known(x) for x in unicodedata.normalize("NFKD", c)) else " " for c in t)
+    t = re.sub(r"[ \t]+(?=[,.])", "", t)
+    t = re.sub(r",(\s*,)+", ",", t)
+    t = re.sub(r"[ \t]{2,}", " ", t).strip()
+    return t.strip(" ,")

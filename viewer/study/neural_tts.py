@@ -183,6 +183,10 @@ def pieces_for(text: str, normalize: bool | None = None, split_lang: bool | None
     else:
         lg = tts_text.base_lang(text)
         out = [(tts_text.normalize(text, lg).text if norm else text, lg)]
+    if not norm:
+        # 261211-12(SOT §1.8 의 6 ★, 사용자 결정 '꺼도 한글 수사'): 풀어 읽기를 꺼도 한국어 조각의 숫자는 한글 수사 —
+        #   단위·날짜·범위 풀기만 하지 않는다(종전 끄면 숫자가 엔진에 그대로 갔다)
+        out = [(tts_text.ko_numbers(t, start=(k == 0)) if lg == "ko" else t, lg) for k, (t, lg) in enumerate(out)]
     # 261210-8(SOT §1.10 '★ 한국어 목소리 앞단'): 한국어 조각의 약어·기호를 소리 낼 말로(자연 음성 길에서만 — SAPI 는 그대로)
     out = [(tts_text.neural_ko_fix(t) if lg == "ko" else t, lg) for t, lg in out]
     return [(t.strip(), lg) for t, lg in out if t.strip()]

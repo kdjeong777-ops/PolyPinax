@@ -56,15 +56,15 @@ try:
     from viewer import text_extract2 as tx
     main_th = threading.main_thread()
     on_main = []
-    _cpt = tx.clean_page_texts
+    # 261211-12(영상·음성 SOT §1.1): mp3 읽을 글은 텍스트 창 줄 — 쪽마다 `panel_rows`(종전 `clean_page_texts`)
+    _cpt = tx.panel_rows
 
     def heavy(*a, **k):
-        """쪽 글 뽑기 — 실제로는 큰 책에서 쪽마다 무겁다(PDF 열기·단 가르기). 쪽 수만큼 느리게."""
+        """쪽 글 뽑기 — 실제로는 큰 책에서 쪽마다 무겁다(PDF 열기·단 가르기). 쪽마다 느리게."""
         on_main.append(threading.current_thread() is main_th)
-        pages = a[1] if len(a) > 1 else k.get("pages")
-        time.sleep(0.05 * max(1, len(pages or [1])))
+        time.sleep(0.05)
         return _cpt(*a, **k)
-    tx.clean_page_texts = heavy
+    tx.panel_rows = heavy
 
     from viewer.study import mp3_export
     SAVED = []

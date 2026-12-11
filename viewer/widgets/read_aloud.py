@@ -1414,59 +1414,71 @@ class ReadAloud(QObject):
 PAGE_TEXT_CHUNK = 32   # 261109-5: 배경 쪽 글 모으기 — 이만큼씩 한 번에(문서를 한 번 연다)·사이마다 중단 확인
 
 
-def page_texts_bg(path, pages, *, db_path=None, cancelled=None, progress=None) -> dict:
-    """261109-5(영상·음성 SOT §1.1): 여러 쪽의 읽을 글 {쪽: 글} — **배경 스레드**에서 부른다(본문 mp3).
+def page_texts_bg(path, pages, *, db_path=None, cancelled=None, progress=None,
+                  tables: str = "lines", join_lines: bool = False, forced_pages=()) -> dict:
+    """261109-5 → 261211-12(영상·음성 SOT §1.1 '읽을 글 모으기', 사용자 결정 'mp3 도 창 줄로'): 여러 쪽의 읽을 문장
+    {쪽: [문장]} — **배경 스레드**에서 부른다(본문 mp3).
 
-    `ReadAloud._page_text` 와 같은 차례: 텍스트 창 글(`clean_page_texts`) → 보류 포함 OCR 글(study.db) → 글자층.
-    종전 mp3 는 메인이 `_page_text` 를 쪽마다 불러 PDF 를 쪽마다 새로 열었다('응답 없음'). 여기서는 study.db 는 자기 연결,
-    `clean_page_texts` 는 `PAGE_TEXT_CHUNK` 쪽씩 한 번에."""
+    화면 읽기(§1.7)와 같은 길: `tx.panel_kwargs` → `tx.panel_rows` → 고침 `apply_to_rows` → `ReadAloud._units_of_rows` —
+    머리말·꼬리말·'표·그림 생략'(`tables`)·줄 잇기(`join_lines`)·우리 OCR 고르기(`forced_pages`)가 텍스트 창과 같다.
+    종전 mp3 는 `clean_page_texts`(창 설정을 보지 않고 표 칸을 늘 읽음)였다. 이 길이 예외로 실패한 쪽만 보류 포함 OCR 글 →
+    글자층으로 물러선다(창 길이 빈 쪽은 빈 채로 — 표만 있어 생략된 쪽을 글자층으로 읽지 않게). study.db·문서는 자기 것을 연다."""
+    import fitz
     from viewer import text_extract2 as tx
     from viewer.study.study_store import StudyStore, file_key_for
     pages = [int(p) for p in pages]
+    forced = {int(p) for p in (forced_pages or ())}
     out = {}
     try:
         store = StudyStore(db_path)
     except Exception:
         store = None
     fk = file_key_for(str(path))
-    doc = None
     try:
-        def _look(pno):
-            try:
-                return (store.get_page_words(fk, pno), store.get_page_dpi(fk, pno))
-            except Exception:
-                return (None, 0)
-        for i in range(0, len(pages), PAGE_TEXT_CHUNK):
+        from viewer.text_fix_store import store as _fix_store
+        fix = _fix_store()
+    except Exception:
+        fix = None
+    doc = None
+
+    def _look(pno):
+        try:
+            return (store.get_page_words(fk, pno), store.get_page_dpi(fk, pno))
+        except Exception:
+            return ([], 0)
+
+    def _text(pno):
+        try:
+            return store.get_page_text(fk, pno) if store is not None else ""
+        except Exception:
+            return ""
+    try:
+        doc = fitz.open(str(path))
+        for i, p in enumerate(pages):
             if cancelled is not None and cancelled():
                 break
-            part = pages[i:i + PAGE_TEXT_CHUNK]
-            if progress is not None:
+            if progress is not None and i % PAGE_TEXT_CHUNK == 0:
                 progress(i, len(pages))
-            got = {}
             try:
-                got = {int(p): (t or "").strip()
-                       for p, t in tx.clean_page_texts(str(path), part, words_lookup=_look if store else None)}
+                kw, _layer = tx.panel_kwargs(doc, p, _look, _text, tables=tables, join_lines=join_lines,
+                                             forced=lambda k: int(k) in forced)
+                rows, _noise = tx.panel_rows(str(path), p, **kw)
+                if fix is not None:
+                    try:
+                        rows = fix.apply_to_rows(str(path), p, rows)
+                    except Exception:
+                        pass
+                out[p] = [u[0] for u in ReadAloud._units_of_rows(None, rows or [])]
+                continue
             except Exception:
-                got = {}
-            for p in part:
-                t = got.get(p, "")
-                if len(t) > 20:
-                    out[p] = t
-                    continue
+                pass
+            t = _text(p)
+            if not (t and len(t.strip()) > 20):
                 try:
-                    t2 = store.get_page_text(fk, p) if store is not None else ""
+                    t = doc.load_page(p).get_text("text")
                 except Exception:
-                    t2 = ""
-                if t2 and len(t2.strip()) > 20:
-                    out[p] = t2
-                    continue
-                try:
-                    if doc is None:
-                        import fitz
-                        doc = fitz.open(str(path))
-                    out[p] = doc.load_page(p).get_text("text")
-                except Exception:
-                    out[p] = ""
+                    t = ""
+            out[p] = sentences_of(t or "")
     finally:
         for o in (doc, store):
             try:

@@ -197,6 +197,11 @@ try:
     mw.open_pdf(pdf); wait_main_open(mw); app.processEvents()
     mw.search_tabs.setCurrentWidget(mw.text_panel)
     mw._reload_text_panel(); app.processEvents()
+    # 261211-12: 줄은 배경 일꾼(TextPageWorker)이 채운다 — 한 번 돌린 이벤트로는 시간 경쟁(실측 ~20ms). 5초 안에 채워지면 된다
+    import time as _tw
+    _tw0 = _tw.time()
+    while not mw.text_panel.rows() and _tw.time() - _tw0 < 5:
+        app.processEvents(); _tw.sleep(0.01)
     _txt = " ".join(r["text"] for r in mw.text_panel.rows())
     chk(bool(mw.text_panel.rows()) and "sample body text" in _txt,
         "① 탭을 고르면 현재 쪽이 채워진다",

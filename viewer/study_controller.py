@@ -1045,6 +1045,18 @@ class StudyMixin:
         from viewer.pathutil import safe_name
         return safe_name(s, fallback)
 
+    def _mp3_panel_opts(self, path) -> dict:
+        """261211-12(영상·음성 SOT §1.1, 사용자 결정 'mp3 도 창 줄로'): mp3 읽을 글을 텍스트 창 줄로 — 창 설정('표·그림 생략'·
+        줄 잇기·우리 OCR 강제 쪽)을 메인에서 떼어 일꾼에 넘긴다(일꾼은 위젯을 만지지 않는다)."""
+        tp = getattr(self, "text_panel", None)
+        forced = getattr(self, "_text_force_ocr", None) or set()
+        try:
+            return {"tables": tp.tables_mode() if tp is not None else "lines",
+                    "join_lines": bool(tp.join_lines()) if tp is not None else False,
+                    "forced_pages": sorted(int(k) for (p, k) in forced if str(p) == str(path))}
+        except Exception:
+            return {}
+
     @staticmethod
     def _seg_lang(s: str) -> str:
         import re as _re
@@ -1212,7 +1224,8 @@ class StudyMixin:
                                 voice_name=getattr(self.read_aloud, "voice_name", None),
                                 resume=resume, tts_cfg=_tts_engine.export_choice(self),   # 261108-28: 자연 음성이면 그것으로
                                 speed=self._prefs.get("mp3_speed"),       # 261111-1: 지난 저장 속도로 예상
-                                collect={"path": str(path), "sections": sections, "db_path": db_path})
+                                collect={"path": str(path), "sections": sections, "db_path": db_path,
+                                         **self._mp3_panel_opts(path)})   # 261211-12: 텍스트 창 설정 그대로(영상·음성 SOT §1.1)
         jid = "main_mp3"                         # 261105-25(응답성 SOT §4.6): [중단] — 만든 파일은 남고 '이어서 저장' 이 건너뛴다
         self.job_add(jid, tr("mp3 저장 — {name}").format(name=out_dir.name), worker.request_cancel)
         self.progress.setRange(0, len(sections))   # 막대 보임은 job_add 가, 범위는 여기서

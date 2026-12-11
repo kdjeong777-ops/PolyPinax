@@ -1589,9 +1589,10 @@ class StudyMp3Worker(QObject):
         return self._answer == "sapi"
 
     def _collect_jobs(self) -> list:
-        """261109-5: 구간마다 쪽 글을 모아 문장 세그먼트로 — 화면 읽기와 같은 글(`read_aloud.page_texts_bg`)."""
+        """261109-5: 구간마다 쪽 글을 모아 문장 세그먼트로 — 화면 읽기와 같은 글(`read_aloud.page_texts_bg`).
+        261211-12(영상·음성 SOT §1.1): 쪽마다 텍스트 창 줄로 만든 문장 목록 — 창 설정은 메인이 `collect` 에 넣었다."""
         import re as _re
-        from viewer.widgets.read_aloud import page_texts_bg, sentences_of
+        from viewer.widgets.read_aloud import page_texts_bg
         c = self.collect
         secs = list(c.get("sections") or [])
         pages = sorted({p for (_m, _l, p0, p1) in secs for p in range(int(p0), int(p1))})
@@ -1600,12 +1601,14 @@ class StudyMp3Worker(QObject):
         def _prog(i, total):
             self.progress.emit(0, max(1, len(secs)), tr("읽을 글 모으는 중 {i}/{n}쪽").format(i=i + 1, n=total))
         texts = page_texts_bg(c["path"], pages, db_path=c.get("db_path"),
-                              cancelled=lambda: self._cancel, progress=_prog)
+                              cancelled=lambda: self._cancel, progress=_prog,
+                              tables=c.get("tables") or "lines", join_lines=bool(c.get("join_lines")),
+                              forced_pages=c.get("forced_pages") or ())
         jobs = []
         for mp3, lrc, p0, p1 in secs:
             segs = []
             for p in range(int(p0), int(p1)):
-                for s in sentences_of(texts.get(p, "")):
+                for s in texts.get(p) or []:
                     segs.append((s, "ko" if _re.search(r"[가-힣]", s) else "en"))
             if segs:
                 jobs.append((mp3, lrc, segs))

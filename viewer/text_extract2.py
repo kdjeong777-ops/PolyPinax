@@ -4262,6 +4262,39 @@ class _Peers(list):
         self.pages = []
 
 
+def panel_kwargs(doc, page: int, words_lookup, text_lookup, *, tables: str = "lines", join_lines: bool = False,
+                 cached_only: bool = False, forced=None):
+    """261211-12(영상·음성 SOT §1.1·§1.7): `panel_rows` 인자 한 길 — 텍스트 창(`MainWindow._text_page_worker_args`, 메인)과
+    본문 mp3(`read_aloud.page_texts_bg`, 배경)가 함께 부른다. `(kwargs, 글자층 있음)`.
+    words_lookup(쪽) → (OCR 낱말, dpi), text_lookup(쪽) → 저장된 OCR 글, forced(쪽) → 우리 OCR 을 강제하나."""
+    page = int(page)
+    fz = (lambda k: bool(forced(k))) if forced is not None else (lambda k: False)
+    ocr_text, has_layer = "", True
+    try:
+        has_layer = bool(has_text_layer(doc, page))
+        if not has_layer:
+            ocr_text = text_lookup(page) or ""
+    except Exception:
+        pass
+
+    def _ow(k):
+        try:
+            return pick_ocr_words(doc, int(k), words_lookup, forced=fz(k))
+        except Exception:
+            return ([], 0)
+    # 260908-8·260913-6(텍스트 창 SOT §3.1): 원천은 본문과 같은 규칙 — 스캔 쪽은 우리 OCR
+    ow, odpi = _ow(page)
+    peers = []
+    if ow:
+        try:
+            peers = _peer_words(_ow, page, doc.page_count)   # 260913-4·261101-1: 옆 쪽 OCR 낱말(앞뒤 둘씩)
+        except Exception:
+            peers = []
+    return dict(tables=tables, ocr_text=ocr_text, cached_only=bool(cached_only),
+                ocr_words=ow or None, ocr_dpi=odpi, ocr_peer_words=peers or None,
+                join_lines=bool(join_lines)), has_layer
+
+
 def panel_rows(doc_path, page: int, *, tables: str = "lines", ocr_text: str = "", cached_only: bool = False,
                ocr_words=None, ocr_dpi: int = 0, join_lines: bool = True, ocr_peer_words=None, page_size=None):
     """261211-3(영상·음성 SOT §1.7): **텍스트 창이 보여 주는 줄** 하나의 길 → `(줄들, 뺀 잡음 수)`.

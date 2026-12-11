@@ -173,7 +173,8 @@ if tts_engine is not None:
     p2 = neural_tts.pieces_for(s_mix, False, True)
     p3 = neural_tts.pieces_for(s_mix, True, False)
     chk([lg for _t, lg in p1] == ["ko", "en", "ko"] and "밀리미터" in p1[2][0], "(A) 기본 앞단 — 정규화·영어 구절 나눔", str(p1))
-    chk("25 mm" in p2[2][0] and "밀리미터" not in "".join(t for t, _ in p2), "(A) '숫자·단위 풀어 읽기' 끄면 원문", str(p2))
+    # 261211-12(SOT §1.8 의 6 ★, 사용자 결정 '꺼도 한글 수사'): 끄면 단위는 풀지 않되 한국어 조각의 숫자는 한글 수사
+    chk("이십오 mm" in p2[2][0] and "밀리미터" not in "".join(t for t, _ in p2), "(A) '숫자·단위 풀어 읽기' 끄면 단위는 원문·숫자는 한글 수사", str(p2))
     chk(len(p3) == 1 and p3[0][1] == "ko" and "밀리미터" in p3[0][0], "(A) '영어로 읽기' 끄면 한 문장 통째 ko", str(p3))
 
     print()

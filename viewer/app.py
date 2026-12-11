@@ -4443,30 +4443,16 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """261205-32(점검 M6, 응답성 SOT §4.4): `TextPageWorker` 인자(token 뺀 것) 하나 — 텍스트 창과 발표 우측 패널이 함께 쓴다.
         `(kwargs, 글자층 있음)` 을 돌려준다. 문서 `doc` 은 부른 쪽이 연 것(메인 스레드)."""
         from viewer import text_extract2 as tx
-        ocr_text = ""
-        has_layer = True
-        try:
-            has_layer = bool(tx.has_text_layer(doc, page))
-            if not has_layer:
-                ocr_text = self._ocr_page_text(path, page) or ""
-        except Exception:
-            pass
-        # 260908-8·260913-6(텍스트 창 SOT §3.1): 원천은 본문과 같은 규칙 — 스캔 쪽은 우리 OCR
-        ow, odpi = self._ocr_words_in(doc, path, page)
-        # 260913-4(SOT §3.5.2)·261101-1: 옆 쪽 OCR 낱말(앞뒤 둘씩) — 조금씩 다르게 읽힌 꼬리말
-        peers = []
-        if ow:
-            try:
-                peers = tx._peer_words(lambda k: self._ocr_words_in(doc, path, k), page, doc.page_count)
-            except Exception:
-                peers = []
+        # 261211-12: 인자 만들기는 `tx.panel_kwargs` 한 곳 — 본문 mp3(배경)도 같은 함수(영상·음성 SOT §1.1)
+        forced = getattr(self, "_text_force_ocr", None) or set()
         tp = getattr(self, "text_panel", None)
-        kw = dict(tables=(tp.tables_mode() if tp is not None else "lines"),   # 261204-17: '표·그림 생략'
-                  ocr_text=ocr_text,
-                  cached_only=bool(getattr(self, "_index_workers", None)),   # 260908-5: 색인 중엔 표 인식을 미룬다
-                  ocr_words=ow or None, ocr_dpi=odpi, ocr_peer_words=peers or None,
-                  join_lines=(tp.join_lines() if tp is not None else False))
-        return kw, has_layer
+        return tx.panel_kwargs(
+            doc, page, lambda k: (self._ocr_page_words(path, k), self._ocr_page_dpi(path, k)),
+            lambda k: self._ocr_page_text(path, k),
+            tables=(tp.tables_mode() if tp is not None else "lines"),   # 261204-17: '표·그림 생략'
+            join_lines=(tp.join_lines() if tp is not None else False),
+            cached_only=bool(getattr(self, "_index_workers", None)),   # 260908-5: 색인 중엔 표 인식을 미룬다
+            forced=lambda k: (str(path), int(k)) in forced)
 
     def _study_read(self, fn, default):
         """261010-11(응답성 SOT §4 ⑤): 메인 스레드의 study.db 읽기는 **연결 하나를 다시 쓴다**.

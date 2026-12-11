@@ -250,6 +250,16 @@ def note_head(text: str, pair: str):
     return NOTE_FMT[pair].format(m.group(1)), m.group(2).strip()
 
 
+_SPACED_KO = re.compile(r"\s*[가-힣](?:\s+[가-힣])+\s*")
+
+
+def unspace_head(text: str) -> str:
+    """글자 사이를 띄운 한글 머리(`해    설`·`목  차`) → `해설` / 아니면 그대로.
+    줄이 한 글자 한글 낱말 둘 이상뿐일 때만(261211-19, 텍스트 창 SOT §11.1 '글자 사이를 띄운 머리')."""
+    s = str(text or "")
+    return "".join(s.split()) if _SPACED_KO.fullmatch(s) else s
+
+
 def line_head(text: str, pair: str):
     """번역 전에 뗄 줄 첫머리 → (붙일 머리, 나머지 글) / 없으면 None.
     각주 머리는 목표 언어 꼴로(261211-14), 글머리표·번호는 그대로(261211-15, 텍스트 창 SOT §11.1 — `text_regions.list_head`)."""
@@ -589,6 +599,8 @@ class Engine:
                               for c in text.split(" | "))
         if not needs_translation(text, pair):
             return text
+        if pair == "ko-en":
+            text = unspace_head(text)                # 261211-19: `해    설` → `해설`(종전 `Do it.`)
         note = line_head(text, pair)                 # 261211-14·-15: 각주 머리·글머리표·번호는 모델에 보내지 않는다
         if note is not None:
             head, rest = note

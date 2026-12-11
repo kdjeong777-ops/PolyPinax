@@ -250,6 +250,15 @@ def note_head(text: str, pair: str):
     return NOTE_FMT[pair].format(m.group(1)), m.group(2).strip()
 
 
+def line_head(text: str, pair: str):
+    """번역 전에 뗄 줄 첫머리 → (붙일 머리, 나머지 글) / 없으면 None.
+    각주 머리는 목표 언어 꼴로(261211-14), 글머리표·번호는 그대로(261211-15, 텍스트 창 SOT §11.1 — `text_regions.list_head`)."""
+    got = note_head(text, pair)
+    if got is not None:
+        return got
+    from viewer.text_regions import list_head
+    return list_head(text)
+
 # 261204-47(SOT §11.1 '캡션 머리', 사용자 지시 '그림 6. ㅇㅇㅇ, 표9. ㅇㅇㅇ'): 줄 첫머리 라벨 + 번호는 번역 전에 뗀다
 _CAP_SEP = r"(\s*[.:：—–\-]\s*|\s+|\s*$)"
 # 261205-56(텍스트 창 SOT §3.3.2 '라벨 목록은 낱말 목록 하나에서', 점검 261205-47 M2): 라벨은 텍스트 창 낱말 목록에서 —
@@ -580,7 +589,7 @@ class Engine:
                               for c in text.split(" | "))
         if not needs_translation(text, pair):
             return text
-        note = note_head(text, pair)                 # 261211-14: 각주 머리는 모델에 보내지 않는다
+        note = line_head(text, pair)                 # 261211-14·-15: 각주 머리·글머리표·번호는 모델에 보내지 않는다
         if note is not None:
             head, rest = note
             if not rest:

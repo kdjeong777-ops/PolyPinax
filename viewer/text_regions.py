@@ -39,6 +39,29 @@ CAP_PARTICLE_GLUED = r"(?:에서|에는|으로|처럼|보다|까지|부터|(?:�
 _NUM = r"\s*[\]>)]?\s*[-.]?\s*(" + CAP_NUM + ")"
 _PARTICLE = re.compile(r"^" + CAP_PARTICLE + r"(?:\s|$|[,.)])")
 _GLUED = re.compile(r"^" + CAP_PARTICLE_GLUED)
+
+# 261211-15(SOT §11.1 '글머리표·번호 머리'): 줄 첫머리 글머리표·번호 — 번역은 이것을 떼어 그대로 두고 나머지만 옮긴다.
+#   기호는 읽기 머리 기호(tts_text.HEAD_MARKS)·줄 잇기 목록 첫머리(text_extract2._starts_list)의 기호를 모두 담는다
+#   + 사용자 영역 글자(Symbol·Wingdings 글머리표). 그 둘은 쓰임이 달라 제 목록을 그대로 쓴다(SOT §11.1)
+LIST_MARKS = "•·∙◦▪▫■□◆◇○●◎※▶►▷★☆❖➢➤✓✔❑❒❏◼◻▸▹◊▊☞" + "".join(map(chr, range(0xE000, 0xF900)))
+LIST_DASHES = "*-–—"
+KO_LIST_ORDER = "가나다라마바사아자차카타파하"
+LIST_HEAD = re.compile(
+    r"^\s*("
+    r"[" + re.escape(LIST_MARKS) + r"]+"                     # 기호(곁 글에 붙어 있어도)
+    r"|[" + re.escape(LIST_DASHES) + r"](?=\s)"              # - * – — 는 뒤에 빈칸
+    r"|\(\d{1,3}\)|\d{1,3}[.)](?!\d)"                         # (1) 1) 1.  — 1.5 m 는 아님
+    r"|\(?[" + KO_LIST_ORDER + r"][.)](?=\s)"                 # 가. (가) 가)
+    r"|[\u2460-\u2473]"                                       # ①~⑳
+    r")\s*(.*)$", re.S)
+
+
+def list_head(text: str):
+    """줄 첫머리 글머리표·번호 → (머리, 나머지 글) / 없으면 None. 머리만 있는 줄은 (머리, '')."""
+    m = LIST_HEAD.match(str(text or ""))
+    if not m:
+        return None
+    return m.group(1), m.group(2).strip()
 _CAP_TABLE = re.compile(r"^\s*[<\[(]?\s*" + CAP_LABEL_TABLE + _NUM)
 _CAP_FIG = re.compile(r"^\s*[<\[(]?\s*" + CAP_LABEL_FIG + _NUM)
 

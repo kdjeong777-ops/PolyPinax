@@ -378,6 +378,10 @@ class PresentMixin:
         except Exception:
             pass
         self._rec = None
+        tap = getattr(r, "_tap", None)     # 261211-33(영상·음성 SOT §2.1 ⑧): 읽기 소리 받기도 끝낸다 — 놓지 않으면
+        if tap is not None:                #   녹화가 아닌데 읽는 소리가 다음 녹화까지 한도 없이 쌓였다(stop 을 부르지 않는 길)
+            r._tap = None
+            tap.end(None)
         self._stop_rec_watch()
         self._update_rec_buttons(dead=True)     # 260628: 발표 표시등을 경고색으로
         self.status.showMessage(

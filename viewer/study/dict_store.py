@@ -309,6 +309,11 @@ class DictStore:
             # 이미 최신 — 사용자가 끈 상태(enabled) 등은 보존하고 메타만 갱신 생략
             return False
         rows = list(rows)
+        old = self.get_source(source_id)
+        if old is not None and old.get("priority") is not None:
+            # 261211-33(단어장 SOT §11.1): 판을 올려 다시 실을 때 사용자가 정한 사전 순서는 그대로 — 종전에는 JSON 값(50)으로
+            #   되돌아가 다른 사전과 순서가 뒤집혔다(번역창 한→영 첫 순위 출처 261211-20 이 다시 틀림). 처음 넣을 때만 JSON 값.
+            priority = int(old["priority"])
         self.add_source(source_id, name, kind=kind, reference=reference,
                         priority=priority, version=int(version),
                         is_termbase=is_termbase, category=category)

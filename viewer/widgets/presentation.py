@@ -3635,6 +3635,7 @@ class PresentationWindow(QWidget):
             pass
         act_quit = menu.addAction(tr("전체화면 보기 취소"))
         chosen = menu.exec(e.globalPos())
+        menu.deleteLater()                   # 261211-33: 우클릭마다 메뉴·숫자칸·하위 메뉴가 창 자식으로 쌓였다(톱니 메뉴와 같은 꼴, 고른 항목은 지우기 전에 쓴다)
         if chosen is None:
             return
         if chosen == act_quit:

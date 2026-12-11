@@ -2423,6 +2423,11 @@ class PresentationWindow(QWidget):
                 # 260905(§4.1.2): 좌우 2쪽이면 '누른 지점이 속한 쪽'에 귀속하고,
                 #   그릴 당시의 화면 사각형을 함께 저장한다(정규화가 이 값을 쓴다).
                 st["pg"] = self._stroke_page_at(pos)
+                # 261211-26(발표 SOT §5): 렌더가 기록한 '쪽 → 화면' 변환의 역(화면 → 쪽 정규화)을 함께 둔다 —
+                #   핀 고정 패널(줄어든 폭)·상하 2분할 반쪽·크롭을 모두 반영. 종전엔 창 전체 폭·쪽 전체 맞춤으로 되돌려 어긋났다.
+                nxf = self._screen_norm_xf(st["pg"])
+                if nxf is not None:
+                    st["nxf"] = nxf
                 if self._dual_mode:
                     rect = self._dual_rects.get(int(st["pg"]))
                     if rect:
@@ -3659,6 +3664,32 @@ class PresentationWindow(QWidget):
         w, h = pw * scale, ph * scale
         return ((sw - w) / 2.0, (sh - h) / 2.0, w, h)
 
+    def _screen_norm_xf(self, page0):
+        """261211-26(발표 SOT §5): 창 px → 쪽 정규화(0..1, 앱 회전을 마친 표시 쪽 기준 — `_page_norm_rect` 와 같은 기준) 변환의
+        9 값. 렌더가 기록한 `_page_xf`(쪽 pt → 창 px)의 역 — 없으면 None(종전 길로)."""
+        rec = (getattr(self, "_page_xf", None) or {}).get(int(page0))
+        if rec is None:
+            return None
+        inv, ok = rec[0].inverted()
+        if not ok:
+            return None
+        try:
+            r = self._doc.doc.load_page(int(page0)).rect
+            pw, ph = float(r.width), float(r.height)
+            rot = int(self._rotation(page0) or 0)
+        except Exception:
+            return None
+        # 회전을 마친 표시 쪽을 정수 격자(pt × 100)로 — `_render_xf`(trueMatrix)는 정수 크기를 받는다
+        wr, hr = (ph, pw) if rot in (90, 270) else (pw, ph)
+        W, H = int(round(wr * 100)), int(round(hr * 100))
+        if W <= 0 or H <= 0:
+            return None
+        try:
+            t = inv * self._render_xf(page0, W, H, rot) * QTransform.fromScale(1.0 / W, 1.0 / H)
+        except Exception:
+            return None
+        return (t.m11(), t.m12(), t.m13(), t.m21(), t.m22(), t.m23(), t.m31(), t.m32(), t.m33())
+
     def _normalized_strokes(self):
         """현재 파일의 화면 스트로크를 페이지 비율(0..1)로 변환 → {page0:[stroke]}."""
         out = {}
@@ -3666,6 +3697,23 @@ class PresentationWindow(QWidget):
             base = self._page_norm_rect(page0)
             conv = []
             for st in strokes:
+                nxf = st.get("nxf")
+                if nxf:                       # 261211-26: 그릴 당시 렌더의 화면 → 쪽 변환(핀·2분할·크롭 반영)
+                    t = QTransform(*nxf)
+                    pts = []
+                    for p in st.get("points", []):
+                        q = t.map(QPointF(p))
+                        pts.append([max(0.0, min(1.0, q.x())), max(0.0, min(1.0, q.y()))])
+                    if len(pts) >= 2:
+                        d = {"color": st.get("color", "#ff3030"), "width": int(st.get("width", 3)),
+                             "alpha": int(st.get("alpha", 100)), "points": pts}
+                        if st.get("hl"):
+                            p0 = QPointF(st["points"][0])
+                            a0, a1 = t.map(p0), t.map(p0 + QPointF(0.0, float(st.get("h", 0.0))))
+                            d["hl"] = True
+                            d["h"] = ((a1.x() - a0.x()) ** 2 + (a1.y() - a0.y()) ** 2) ** 0.5
+                        conv.append(d)
+                    continue
                 # 260905(§4.1.2): 좌우 2쪽에서 그린 선은 '그릴 당시의 사각형'으로 되돌린다.
                 #   없으면 종전대로 쪽맞춤 사각형(단일 페이지 표시 기준).
                 x0, y0, w, h = st.get("rect") or base

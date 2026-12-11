@@ -8168,6 +8168,10 @@ msgid "약 {m}분"
 msgstr "about {m} min"
 
 #: viewer/study_folder.py
+msgid "일괄 OCR 이 이 파일을 아직 읽는 중입니다 — 끝난 뒤에 다시 하세요."
+msgstr "Batch OCR is still reading this file — try again when it finishes."
+
+#: viewer/study_folder.py
 msgid "이 폴더에 OCR 할 PDF 가 없습니다."
 msgstr "There are no PDFs to OCR in this folder."
 

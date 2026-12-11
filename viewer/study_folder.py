@@ -79,11 +79,18 @@ def fmt_duration(s: float) -> str:
 
 
 class StudyFolderMixin:
-    def _batch_ocr_busy(self, what: str) -> bool:
+    def _batch_ocr_busy(self, what: str, path=None) -> bool:
         """261210-3(응답성 SOT §4.3 ⓑ): 폴더 일괄 OCR 이 (내려 둔 채) 도는 동안 OCR·단어장 만들기를 새로 시작하지 않는다.
-        거절했으면 True — 같은 파일의 보류 OCR 을 두 일꾼이 함께 쓰지 않게."""
+        거절했으면 True — 같은 파일의 보류 OCR 을 두 일꾼이 함께 쓰지 않게.
+        261211-9(K3): `path` 를 주면(텍스트 창 OCR) 그 파일을 일괄이 **아직 읽을 때만** 거절 — 무관한 파일·끝난 파일은 그대로.
+        일괄이 도는 동안 다른 취소 가능한 일은 겹쳐 돌지 못하므로(§4.3 ②) 내린 일의 읽는 파일은 곧 일괄의 것이다."""
         if not getattr(self, "_batch_ocr_running", False):
             return False
+        if path is not None:
+            if not self._lowered_reader(str(path)):
+                return False
+            QMessageBox.information(self, what, tr("일괄 OCR 이 이 파일을 아직 읽는 중입니다 — 끝난 뒤에 다시 하세요."))
+            return True
         QMessageBox.information(self, what, tr("일괄 OCR 이 도는 중입니다 — 끝난 뒤에 다시 하세요."))
         return True
 

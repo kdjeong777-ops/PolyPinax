@@ -7,7 +7,8 @@
   B  내려 둔 동안 아직 끝나지 않은 파일은 '읽는 파일'(그 파일 저장 거절), 남은 파일이 있다
   C  내려 둔 동안 일괄 OCR 을 다시 부르면 대상 창 없이 "도는 중" 으로 거절(ⓑ — 같은 파일의 보류 OCR 을 두 일꾼이 함께 쓰지 않게)
   D  일괄이 제 차례에 하는 저장은 막히지 않는다 — 세 파일 모두 책갈피를 써서 저장·OCR 확정, 끝나면 작업 창·읽는 파일이 빈다
-**수정 전 코드로 실패**([아래로] 가 없다·다시 부르면 대상 창이 뜬다).
+  E  (261211-9, SOT 점검 261211-7 K3) 내려 둔 동안 텍스트 창 OCR(`_start_text_ocr`)은 일괄이 아직 읽는 파일이면 거절, 폴더 밖 파일은 그대로
+**수정 전 코드로 실패**([아래로] 가 없다·다시 부르면 대상 창이 뜬다 · E 는 261211-9 전 코드로 거절 없이 OCR 로 들어간다).
 """
 import os, sys, tempfile, time, shutil
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -59,6 +60,8 @@ A, B, C = folder / "a.pdf", folder / "b.pdf", folder / "c.pdf"
 _scan(A, 4)
 _scan(B, 3)
 _scan(C, 3)
+OTHER = root / "other.pdf"                   # 일괄 폴더 밖 — 텍스트 창 OCR 이 막히지 않아야 한다(E)
+_scan(OTHER, 1)
 
 
 def toc_of(p):
@@ -133,6 +136,21 @@ def _drive():
     app.processEvents()
     seen["reopened"] = len(opened) > n0
     seen["refused"] = any("도는 중" in s for s in infos[infos_n:])
+    # E — 261211-9(K3): 텍스트 창 OCR(`_start_text_ocr`) — 일괄이 아직 읽는 파일은 거절, 무관한 파일은 통과(언어 확인까지 가면 통과)
+    passed = []
+    orig_langs = mw._ensure_ocr_langs
+    mw._ensure_ocr_langs = lambda *a, **k: (passed.append(True), False)[1]
+    try:
+        busy = [x for x in (A, B, C) if mw._lowered_reader(str(x))]
+        infos_n = len(infos)
+        if busy:
+            mw._start_text_ocr(str(busy[-1]), [0], "eng", False)
+        seen["ocr_refused"] = bool(busy) and not passed and any("아직 읽는 중" in s for s in infos[infos_n:])
+        passed.clear()
+        mw._start_text_ocr(str(OTHER), [0], "eng", False)
+        seen["ocr_other_ok"] = bool(passed)
+    finally:
+        mw._ensure_ocr_langs = orig_langs
     seen["done"] = True
 
 
@@ -161,6 +179,8 @@ chk(seen.get("dlg_hidden") and seen.get("no_modal") and seen.get("in_jobs"),
     "A [아래로] 를 누르면 진행 창이 숨고 주 창이 막히지 않으며 작업 창에 오른다", str(seen))
 chk(bool(seen.get("reading")), "B 내려 둔 동안 아직 끝나지 않은 파일은 '읽는 파일'(그 저장 거절)", str(seen.get("reading")))
 chk(seen.get("refused") and not seen.get("reopened"), "C 내려 둔 동안 일괄 OCR 을 다시 부르면 대상 창 없이 '도는 중' 으로 거절", str(seen))
+chk(seen.get("ocr_refused"), "E 내려 둔 동안 일괄이 아직 읽는 파일의 텍스트 창 OCR 은 '아직 읽는 중' 으로 거절(261211-9)", str(seen))
+chk(seen.get("ocr_other_ok"), "E 일괄과 무관한 파일의 텍스트 창 OCR 은 막지 않는다", str(seen))
 ta, tb, tc = toc_of(A), toc_of(B), toc_of(C)
 chk(all((ta, tb, tc)), "D 일괄의 제 저장은 막히지 않는다 — 세 파일 모두 책갈피를 써서 저장", f"a={ta} b={tb} c={tc}")
 st = ss.StudyStore()

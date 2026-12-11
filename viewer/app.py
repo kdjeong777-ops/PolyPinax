@@ -5085,6 +5085,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
     def _start_text_ocr(self, path, pages, lang, watermark, skip_text=True, math=False):
         """OCR 워커를 띄운다. 여러 쪽이면 진행창(취소 가능)을 붙인다."""
         from viewer.widgets.progress_dialog import ProgressDialog
+        if self._batch_ocr_busy("OCR", path):   # 261211-9(응답성 SOT §4.3 ⓑ): 내려 둔 폴더 일괄 OCR 이 아직 읽는 파일이면
+            return
         if not self._ensure_ocr_langs(lang, skip_text):
             return          # 사용자가 그만뒀다
 
@@ -7250,8 +7252,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         전체가 내부 척도(파일마다 1000칸)라 글이 스스로 쪽 수를 말하는 일(변환, 형식 변환 SOT §5, 261026-2).
         261026-2(응답성 SOT §4.3 '겹치지 않는다'): 앞 작업이 도는 동안 취소할 수 있는 새 작업은 거절(`busy`), [취소] 뒤에도
         진행창은 '취소하는 중…' 으로 작업이 끝날 때까지 남는다 — Qt 진행창은 [취소] 에 곧바로 숨어 그 틈에 변환이 네 겹 쌓였다.
-        261207-22(응답성 SOT §4.3 '새 파일을 만드는 일은 진행 창을 아래로'): `lower=True`(새 파일을 만들거나 읽기만 하는 일)면 [아래로] —
-        진행창을 숨기고 작업 창·상태 표시줄 진행 막대로 내린다. 원본을 고치는 일은 주지 않는다.
+        261207-22(응답성 SOT §4.3 '새 파일을 만드는 일은 진행 창을 아래로'): `lower=True`(새 파일을 만드는 일)면 [아래로] —
+        진행창을 숨기고 작업 창·상태 표시줄 진행 막대로 내린다. 원본을 고치는 일은 주지 않는다 — 예외는 폴더 일괄 OCR 하나
+        (261210-3, §4.3 '원본을 고치지만 내리는 일': 읽는 파일은 끝나지 않은 파일만, 도는 동안 새 OCR·단어장 만들기 거절 — `_batch_ocr_busy`).
         261207-25(응답성 SOT §4.3 '내린 일이 읽는 파일', 점검 261207-24 U4): `reads` = 이 일이 읽는 파일 경로들(또는 그것을 돌려주는
         함수) — 내려 둔 동안 원본 저장 한 길(`_finalize_save_place`)이 그 파일 덮어쓰기를 거절한다(`_lowered_reader`)."""
         from PyQt6.QtCore import QElapsedTimer, QTimer

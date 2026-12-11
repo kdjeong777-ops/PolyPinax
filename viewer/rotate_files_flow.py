@@ -39,6 +39,21 @@ def rotate_pdf(src, out, delta: int) -> int:
         doc.close()
 
 
+SKIP_LIST_MAX = 15            # 끝 안내 창에 이름을 늘어놓는 수
+
+
+def _reader(mw, f):
+    """[아래로] 로 내린 일 가운데 `f` 를 읽는 일의 제목(없으면 None) — 저장 한 길의 거절과 같은 판정."""
+    try:
+        return mw._lowered_reader(f)
+    except Exception:
+        return None
+
+
+def _reading(who) -> str:
+    return tr("'{title}' 이 읽는 중").format(title=who)
+
+
 def _confirm(mw, n: int, delta: int) -> bool:
     from PyQt6.QtWidgets import QMessageBox
     from viewer.modal_util import run_modal
@@ -70,8 +85,11 @@ def run(mw, paths, delta: int) -> list:
             dirty = bool((mw._on_instance_request("query", f) or {}).get("dirty"))
         except Exception:
             dirty = False
+        who = _reader(mw, f)
         if dirty or page_rotate.has_pending(f):
             skipped.append((f, tr("저장하지 않은 편집")))
+        elif who:
+            skipped.append((f, _reading(who)))
         else:
             todo.append(f)
     made = {}
@@ -107,6 +125,14 @@ def run(mw, paths, delta: int) -> list:
         tmp = made.get(f)
         if not tmp:
             continue
+        who = _reader(mw, f)          # 261211-10: 돌리는 사이 내린 일이 읽기 시작했으면 — `_finalize_save` 의 파일마다 안내 창 대신 모아서
+        if who:
+            try:
+                os.remove(tmp)
+            except Exception:
+                pass
+            skipped.append((f, _reading(who)))
+            continue
         try:
             final = str(mw._finalize_save(f, tmp, False, carry=False))   # 원본 덮어쓰기는 이 한 길(서명 가드·다른 창·첫 백업)
         except Exception as e:
@@ -134,7 +160,13 @@ def run(mw, paths, delta: int) -> list:
             pass
     msg = tr("{n}개 파일을 {dir} 돌려 저장했습니다.").format(n=len(done), dir=dir_label(delta))
     if skipped:
+        # 261211-10(점검 261211-7 K5): 건너뛴 파일은 모아 끝에 한 번만 — 파일마다 창을 띄우지 않는다
         msg += " " + tr("건너뜀 {k}개: {names}").format(
             k=len(skipped), names=", ".join("%s(%s)" % (Path(f).name, why) for f, why in skipped[:5]))
+        lines = ["• %s — %s" % (Path(f).name, why) for f, why in skipped[:SKIP_LIST_MAX]]
+        if len(skipped) > SKIP_LIST_MAX:
+            lines.append(tr("… 외 {k}개").format(k=len(skipped) - SKIP_LIST_MAX))
+        QMessageBox.information(mw, title, tr("{n}개 파일을 {dir} 돌려 저장했습니다.").format(n=len(done), dir=dir_label(delta))
+                                + "\n\n" + tr("건너뛴 파일 {k}개:").format(k=len(skipped)) + "\n" + "\n".join(lines))
     mw.status.showMessage(msg, 8000)
     return done

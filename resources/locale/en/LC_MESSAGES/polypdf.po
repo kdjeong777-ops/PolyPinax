@@ -22586,3 +22586,15 @@ msgstr "encrypted PDF"
 #: viewer/widgets/main_view.py
 msgid "회전 — 누르기 직전 고른 것을 돌립니다: 책갈피창 파일(모든 쪽)·썸네일 쪽·본문 지금 쪽, ▾: 방향"
 msgstr "Rotate — rotates what was selected just before: bookmark pane files (all pages), thumbnail pages, or the current page; ▾: direction"
+
+#: viewer/rotate_files_flow.py
+msgid "'{title}' 이 읽는 중"
+msgstr "'{title}' is reading it"
+
+#: viewer/rotate_files_flow.py
+msgid "… 외 {k}개"
+msgstr "… and {k} more"
+
+#: viewer/rotate_files_flow.py
+msgid "건너뛴 파일 {k}개:"
+msgstr "Skipped files ({k}):"

@@ -483,6 +483,14 @@ def crash_lines(runs: list, events: list) -> list:
 
 # 261113-7(릴리스 SOT §4.1, 사용자 결정): 전체 검사 병렬 — 보통 검사는 CHECK_JOBS 개씩 동시에, 아래에 걸리는 검사는 그 뒤 혼자 차례로.
 CHECK_JOBS = 4
+# 261211-13(릴리스 SOT §4, 영상·음성 SOT §1.13 '읽기 회귀 표'): 이름 붙인 검사 묶음 — `checks --set read`.
+#   읽기를 고치면 SOT 표에 한 줄과 여기 이름 하나를 함께 더한다(둘이 갈리면 test_tts_heading_unit_261211 이 실패)
+CHECK_SETS = {
+    "read": ("test_tts_other_file_261210", "test_tts_ko_front_261210", "test_tts_select_start_261210",
+             "test_record_voice_mix_261210", "test_tts_select_start_261211", "test_tts_swallow_261211",
+             "test_tts_panel_source_261211", "test_tts_ko_numbers_261211", "test_tts_mit_261211",
+             "test_record_mix_bg_261211", "test_tts_mp3_panel_261211", "test_tts_heading_unit_261211"),
+}
 SOLO_MARKS = re.compile(
     r'QT_QPA_PLATFORM"\]\s*=\s*"windows"'           # 실제 Windows 클립보드·창(검사 작성 SOT §14.7 예외)
     r"|DispatchEx|win32com"                          # Word·한글·PowerPoint COM(프로그램 하나를 같이 쓴다)
@@ -1174,12 +1182,16 @@ def main():
     p = sub.add_parser("checks", help="묶음 릴리스의 전체 검사 — test_*.py 전부(종료 코드로 판정)")
     p.add_argument("--ui", action="store_true", help="화면 점검(scripts/ui_check.py) ko·en 도")
     p.add_argument("--only", help="이름에 이 글자가 든 검사만(쉼표로 여럿) — 실패한 것 다시 보기")
+    p.add_argument("--set", choices=sorted(CHECK_SETS), help="이름 붙인 검사 묶음(CHECK_SETS) — 예: read = 읽기 회귀 표(영상·음성 SOT §1.13)")
     p.add_argument("--jobs", type=int, default=None, help="동시에 돌릴 검사 수(기본 CHECK_JOBS, 1 이면 종전처럼 차례로)")
     p.add_argument("--at", help="커밋 상태로(예: HEAD) — 개발 폴더의 커밋 안 한 변경 없이 임시 worktree 에서(푸시·태그 전, 261207-10)")
     a = ap.parse_args()
 
     if a.mode == "checks":
-        return checks(a.ui, a.only, a.jobs, a.at)
+        only = a.only
+        if a.set:                                  # 261211-13: 이름 붙인 묶음 — --only 와 함께면 둘 다
+            only = ",".join(x for x in ([only] if only else []) + [n + ".py" for n in CHECK_SETS[a.set]])
+        return checks(a.ui, only, a.jobs, a.at)
     if a.mode == "restore":
         restore_dir(Path(a.out))
         return 0

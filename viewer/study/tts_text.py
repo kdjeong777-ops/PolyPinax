@@ -346,6 +346,7 @@ def neural_ko_fix(text: str) -> str:
     t = _ACRO_RX.sub(lambda m: "".join(LETTER_KO[c] for c in m.group(1)), t)
     t = _MIT_RX.sub("믿", t)                       # 261211-5: '및' 은 소리 나지 않는다 — 소리 나는 대로
     t = _JE_UNIT_RX.sub(r"\1\2", t)               # 261211-5: '제육 장' → '제육장'(수사는 위·정규화에서 이미 한글)
+    t = re.sub(r"[ \t]+(?=[,.])", "", t)      # 261211-13: 묶음표를 지운 자리의 '도 ,' → '도,'
     return re.sub(r"[ \t]{2,}", " ", t).strip()
 
 

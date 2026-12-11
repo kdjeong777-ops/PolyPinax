@@ -54,6 +54,16 @@ def sentences_of(text: str) -> list[str]:
 
 LINK_RETRY_S = 3.0      # 261210-9: 텍스트 창이 그 쪽 줄을 뽑는 동안 읽는 자리 연계를 다시 해 보는 시간(초)
 _SENT_END_RE = re.compile(r'[.?!。？！]"?\s*$')
+# 261211-13(SOT §1.7 '★ 머리 기호로 시작하는 줄은 새 단위'): 이 꼴로 시작하는 줄 앞에서는 이어 오던 줄을 끊는다 —
+#   마침표 없는 제목·머리 줄이 다음 문장과 한 단위(약 300자)가 되어 자연 음성이 낱말을 삼켰다('공시체 밀도' 20회 중 18 → 떼면 20)
+def _row_head_re():
+    from viewer.study.tts_text import HEAD_MARKS
+    marks = re.escape(HEAD_MARKS.replace("·", ""))
+    return re.compile(r"^\s*(?:[" + marks + r"\u2580-\u259F<〈《【\u2460-\u2473]|\(?\d{1,2}\)\s|\d{1,2}\.\s|[가-하]\.\s|[-–—]\s"
+                      r"|제\s?\d+\s?[장절편조](?![가-힣]))")
+
+
+_ROW_HEAD_RE = _row_head_re()
 _OMIT_ROW_RE = re.compile(r"^\[표 \d+열 × \d+행\]$")   # 261211-3: text_extract2.TABLE_OMIT_FMT 꼴 — 읽지 않는 표시 줄
 
 
@@ -1338,6 +1348,9 @@ class ReadAloud(QObject):
                     pend_t, pend_r = "", []
                 units.append((t, rcs, True))
                 continue
+            if pend_t and _ROW_HEAD_RE.match(t):
+                units.append((pend_t, list(pend_r), True))   # 261211-13: 머리 기호 줄 앞 — 앞 줄(제목)은 따로
+                pend_t, pend_r = "", []
             ss = sentences_of(t) or [t]
             if pend_t:
                 # 261108-31(SOT §1.8 의 1): 창이 잇지 않은 줄을 이을 때도 창의 잇는 규칙 그대로(텍스트 창 SOT §3.7.3) —

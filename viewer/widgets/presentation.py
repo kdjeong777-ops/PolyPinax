@@ -40,6 +40,10 @@ READ_ROW_OVERLAP = 0.4     # 261205-76·-82(§6.8): 읽는 문장이 패널 줄�
 BACK_ZONE_MIN = 5
 BACK_ZONE_MAX = 50
 BACK_HINT_MS = 800
+# 261211-27·-28(발표 SOT §3.1): 메뉴에서 '뒤로 가기 영역 설정'·'중앙겹침' 숫자를 바꾸는 동안 그 영역을 칠하는 시간(마지막 조절 뒤)
+ZONE_PREVIEW_MS = 1500
+# 261211-27: 메뉴 위젯 줄(숫자칸 줄)의 글 시작 — 보통 항목('보기 설정')의 글 시작과 맞춘다(검사가 화면에서 잰다)
+MENU_TEXT_INDENT = 20
 # 261107-37(발표 SOT §6.2): 단어 위에 이만큼 머물면 뜻 풍선(사용자 결정)
 VOCAB_TIP_DELAY_MS = 400
 
@@ -417,15 +421,51 @@ class _DrawOverlay(QWidget):
             self._owner._paint_timer(p)
         except Exception:
             pass
+        self._owner._paint_zone_preview(p)   # 261211-27·-28(§3.1): 숫자 조절 중 영역 — 맨 위
         p.end()
 
 # 260609-10: 발표 우클릭 메뉴 가독성(전체화면 검은 배경에서도 보이게)
+#   (아래 _MENU_CSS 다음에 _align_menu_rows — 숫자칸 줄 글 시작 맞춤)
 _MENU_CSS = (
     "QMenu{background:#2b2b2e;color:#f0f0f0;border:1px solid #555;}"
     "QMenu::item{padding:6px 26px 6px 20px;}"
     "QMenu::item:selected{background:#1565c0;color:#ffffff;}"
     "QMenu::separator{height:1px;background:#555;margin:4px 8px;}"
 )
+
+_MENU_INDENT_CACHE: dict = {}
+
+
+def _align_menu_rows(menu, ref_action, rows) -> None:
+    """261211-27(발표 SOT §3.1): 숫자칸 위젯 줄의 글 시작을 보통 항목('보기 설정') 글 시작에 맞춘다.
+    글 자리는 OS 스타일·체크 칸마다 달라 상수로 못 박지 않는다 — **실제로 뜬 메뉴**를 그려 재고 기억한다
+    (처음 한 번만 잰다, 다음 메뉴는 기억한 값으로 처음부터 맞게 만든다)."""
+    try:
+        if not menu.isVisible():
+            return
+        img = menu.grab().toImage()
+        # 화면 배율(125·150 %)이면 그림은 물리 px, 여백·자리는 논리 px — 배율로 바꿔 잰다(배율을 빠뜨리면 그만큼 더 들어간다)
+        dpr = max(1.0, float(img.devicePixelRatio()))
+        r = menu.actionGeometry(ref_action)
+        x_hit = None
+        for x in range(int(r.left() * dpr), min(img.width(), int((r.left() + 260) * dpr))):
+            for y in range(int((r.top() + 2) * dpr), min(img.height(), int((r.bottom() - 1) * dpr))):
+                c = img.pixelColor(x, y)
+                if (c.red() + c.green() + c.blue()) / 3 > 150:
+                    x_hit = x
+                    break
+            if x_hit is not None:
+                break
+        if x_hit is None:
+            return
+        v = max(0, int(round(x_hit / dpr)) - r.left() - 1)    # 글자 앞 여백(약 1px)
+        _MENU_INDENT_CACHE["x"] = v
+        for hb in rows:
+            m = hb.contentsMargins()
+            if m.left() != v:
+                hb.setContentsMargins(v, m.top(), m.right(), m.bottom())
+    except Exception:
+        pass
 
 
 def _pressed_names(e) -> list:
@@ -680,6 +720,13 @@ class PresentationWindow(QWidget):
         self._back_hint_timer.setSingleShot(True)
         self._back_hint_timer.setInterval(BACK_HINT_MS)
         self._back_hint_timer.timeout.connect(self._back_hint.hide)
+        # 261211-27·-28(§3.1): 숫자 조절 중 영역 보기 — None | 'back' | 'overlap'
+        self._zone_preview = None
+        self._ov_band_rect = None             # 렌더가 기록한 '지금 반쪽의 겹친 띠'(창 px)
+        self._zone_prev_timer = QTimer(self)
+        self._zone_prev_timer.setSingleShot(True)
+        self._zone_prev_timer.setInterval(ZONE_PREVIEW_MS)
+        self._zone_prev_timer.timeout.connect(self._clear_zone_preview)
         # 261107-37(§6.2): 단어장 뜻 풍선 — 창 안 위젯(녹화에 잡힌다, 사용자 결정), 마우스는 통과
         self._vocab_tip = QLabel(self)
         self._vocab_tip.setTextFormat(Qt.TextFormat.RichText)
@@ -829,16 +876,7 @@ class PresentationWindow(QWidget):
         self._tb_erase.clicked.connect(self._clear_drawings)
         row1.addWidget(self._tb_erase)
         self._update_tool_buttons()
-        # 260609-25(I4): '본화면 적용' 토글(기본 꺼짐) — 나갈 때 선을 본화면/PDF에 적용 확인
-        # 261205-3(디자인 SOT §2.25 R2·R4): 종전 '본화면 적용'(켜면 '… ✓') → 짧은 이름 '선 남김', 켜짐은 ✓ 글리프 없이 초록 바탕(`_paint_toggle`)만
-        self._tb_apply = QPushButton(tr("선 남김"))
-        self._tb_apply.setObjectName("pres_apply_on_exit")
-        self._tb_apply.setCheckable(True); self._tb_apply.setChecked(self._apply_on_exit)
-        self._tb_apply.setToolTip(tr("본화면 적용") + " — " + tr("켜면 전체화면 종료 시 그린 선을 본화면/PDF에 적용할지 확인"))
-        self._tb_apply.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._tb_apply.toggled.connect(self._on_apply_toggled)
-        row1.addWidget(self._tb_apply)
-        self._update_apply_button()
+        # 260609-25(I4)·261205-3: '선 남김'(종전 '본화면 적용') — 261211-30(§6.9) 부터 띠 단추가 아니라 톱니 메뉴의 체크
         # 261107-37(§6.2, 사용자 결정): '단어장' — 켜면 단어장 단어 밑줄·뜻 풍선(기본 꺼짐, 기억)
         self._tb_vocab = QPushButton(tr("단어장"))
         # 261205-3(디자인 SOT §2.25 R2): 그림 + 짧은 글 — 리본 단어장과 같은 `vocab`, 띠는 늘 어두운 바탕이라 다크 꼴(옆 시계·모니터와 같이)
@@ -868,6 +906,8 @@ class PresentationWindow(QWidget):
         self._tb_pcolor.setIcon(_ti("page_color", True, 18, dpr=2.0)); self._tb_pcolor.setIconSize(QSize(18, 18))
         self._tb_pcolor.setToolTip(tr("발표 화면의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 본화면 바탕색은 그대로"))
         self._tb_pcolor.setCursor(Qt.CursorShape.PointingHandCursor)
+        # 261211-29(§6.7): 띠 스타일이 없어 OS 기본(흰 바탕)으로 그려졌다 — 띠의 다른 단추(꺼짐 꼴)와 한 벌
+        self._paint_toggle(self._tb_pcolor, False)
         self._tb_pcolor.setMenu(_pcui.build_menu(self, lambda: self._pchoice, self.set_page_color, "pres_page_color_menu"))
         self._tb_pcolor.setVisible(not getattr(self, "_photo", False))
         row1.addWidget(self._tb_pcolor)
@@ -961,6 +1001,15 @@ class PresentationWindow(QWidget):
         row1.addStretch(1)
         # 260609-19(H4): 녹화 버튼 ↔ ✕ 사이 간격
         _gap2 = QWidget(); _gap2.setFixedWidth(18); row1.addWidget(_gap2)
+        # 261211-30(§6.9): 닫기 바로 왼쪽 톱니(설정) — 선 남김 체크 + 보기 묶음(우클릭과 한 함수)
+        self._tb_gear = QPushButton(_ti("gear", True, 20, dpr=2.0), "")
+        self._tb_gear.setObjectName("pres_settings")
+        self._tb_gear.setIconSize(_NAV_PX)
+        self._tb_gear.setToolTip(tr("설정"))
+        self._tb_gear.setStyleSheet(nav_css)
+        self._tb_gear.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._tb_gear.clicked.connect(self._open_settings_menu)
+        row1.addWidget(self._tb_gear)
         self._tb_close = QPushButton(_ti("close", True, 20, dpr=2.0), "")
         self._tb_close.setIconSize(_NAV_PX)
         self._tb_close.setToolTip(tr("전체화면 보기 종료"))
@@ -1690,6 +1739,8 @@ class PresentationWindow(QWidget):
         try:
             split_y = 0                      # 261107-37(§6.2): 하부 반쪽이면 잘린 위쪽 px
             self._split_px = None            # 261205-87: (쪽, 위 반쪽 끝 px) — 아래 반쪽 몫 판정(_read_in_bottom)
+            self._ov_band_rect = None        # 261211-28(§3.1): 지금 반쪽의 겹친 띠(창 px)
+            _band_px = None                  # (위 y, 높이) — 잘린 픽스맵 px
             if self._page_is_split():
                 dpi = max(self._dpi_min, min(400, int(sw * 72.0 / vw)))      # 크롭 후 폭맞춤
                 pm = self._render_cropped(dpi)
@@ -1717,6 +1768,7 @@ class PresentationWindow(QWidget):
                         _p = QPainter(pm)
                         _p.fillRect(0, max(0, pm.height() - band), pm.width(), band, QColor(*rgb, a_up))
                         _p.end()
+                        _band_px = (max(0, pm.height() - band), band)
                 else:
                     split_y = y0
                     pm = pm.copy(0, y0, pm.width(), H - y0)
@@ -1725,6 +1777,7 @@ class PresentationWindow(QWidget):
                         _p = QPainter(pm)
                         _p.fillRect(0, 0, pm.width(), band, QColor(*rgb, a_lo))
                         _p.end()
+                        _band_px = (0, band)
             else:
                 dpi = min(sw * 72.0 / vw, sh * 72.0 / vh)
                 dpi = max(self._dpi_min, min(400, int(dpi)))
@@ -1744,6 +1797,9 @@ class PresentationWindow(QWidget):
             self._record_xf(self._page, self._crop_meta.get(self._page),
                             0, -split_y, pm.width() / max(1, pre_w), pm.height() / max(1, pre_h),
                             ox, oy, QRectF(ox, oy, pm.width(), pm.height()))
+            if _band_px is not None:
+                _fy = pm.height() / max(1, pre_h)
+                self._ov_band_rect = QRectF(ox, oy + _band_px[0] * _fy, pm.width(), _band_px[1] * _fy)
             return pm
         except Exception:
             return None
@@ -2587,6 +2643,42 @@ class PresentationWindow(QWidget):
         if emit:
             self.backZoneChanged.emit(v)
 
+    # --- 261211-27·-28(발표 SOT §3.1): 메뉴 숫자 조절 중 영역 보기 — 한 곳 ---
+    def _show_zone_preview(self, kind) -> None:
+        self._zone_preview = kind
+        self._zone_prev_timer.start()
+        ov = getattr(self, "_draw_overlay", None)
+        if ov is not None:
+            ov.update()
+
+    def _clear_zone_preview(self) -> None:
+        if self._zone_preview is None:
+            return
+        self._zone_preview = None
+        self._zone_prev_timer.stop()
+        ov = getattr(self, "_draw_overlay", None)
+        if ov is not None:
+            ov.update()
+
+    def _zone_preview_rect(self):
+        """칠할 영역(창 px) — 뒤로 가기는 `_in_back_zone` 과 같은 식, 겹침은 렌더가 기록한 띠."""
+        if self._zone_preview == "back":
+            return QRectF(0, 0, int(self.width() * self._back_zone_frac), self.height())
+        if self._zone_preview == "overlap" and self._page_is_split():
+            return self._ov_band_rect
+        return None
+
+    def _paint_zone_preview(self, p) -> None:
+        r = self._zone_preview_rect()
+        if r is None or r.isEmpty():
+            return
+        p.save()
+        p.fillRect(r, QColor(255, 196, 0, 90))
+        pen = QPen(QColor(255, 196, 0, 230)); pen.setWidth(2)
+        p.setPen(pen)
+        p.drawRect(r.adjusted(1, 1, -1, -1))
+        p.restore()
+
     # --- 261107-37(발표 SOT §6.2): 단어장 밑줄·뜻 풍선 — 쪽 pt → 화면 px 변환 하나 ---
     def _record_xf(self, page0, crop_xf, dx, dy, fx, fy, ox, oy, clip) -> None:
         """렌더가 픽스맵을 놓은 숫자 그대로: (크롭된 렌더 px) → +dx,dy(분할로 잘린 위쪽·2쪽 자리) → ×fx,fy(맞춤·채움) → +ox,oy(가운데)."""
@@ -3379,6 +3471,111 @@ class PresentationWindow(QWidget):
                     self._render()
         self.setFocus()
 
+    # ===== 261211-31(발표 SOT §6.9): 보기 묶음 — 우클릭 메뉴·띠 톱니 메뉴 한 함수 =====
+    def _add_view_items(self, menu) -> None:
+        """상하 2분할 / 중앙겹침 / 좌우 2쪽 / 맞쪽 / 화면 채움 / 보기 설정 / 뒤로 가기 영역 설정 / 발표시간 설정 / 타이머 시작시 녹화시작.
+        켜고 끄는 항목은 모두 메뉴의 체크 항목(✓ 칸·글 시작이 '선 남김'·'타이머…' 와 한 줄 — 261211-27 보완, 사용자 지시 '체크버튼과 좌측 정렬 통일'),
+        숫자칸 줄(중앙겹침·뒤로 가기 영역 설정)만 위젯 줄이며 글 시작을 보통 항목 글에 맞춘다(`_align_menu_rows`).
+        동작은 항목 신호에 바로 잇는다(두 메뉴가 따로 놀지 않게). 숫자칸을 바꾸는 동안 그 영역을 칠한다(§3.1, 261211-27·-28)."""
+        from PyQt6.QtWidgets import QWidgetAction, QWidget, QHBoxLayout, QSpinBox, QLabel
+        rows = []
+
+        def _num_row(text, name, spin):
+            w = QWidget()
+            hb = QHBoxLayout(w); hb.setContentsMargins(_MENU_INDENT_CACHE.get("x", MENU_TEXT_INDENT), 3, 14, 3); hb.setSpacing(8)
+            lb = QLabel(text); lb.setObjectName(name)
+            hb.addWidget(lb); hb.addWidget(spin); hb.addStretch(1)
+            w.setStyleSheet("QWidget{color:#f0f0f0;background:transparent;} QLabel{color:#f0f0f0;}")
+            wa = QWidgetAction(menu); wa.setDefaultWidget(w); menu.addAction(wa)
+            rows.append(hb)
+
+        def _check(text, on, slot, tip=None):
+            a = menu.addAction(text)
+            a.setCheckable(True); a.setChecked(bool(on))
+            if tip:
+                a.setToolTip(tip)
+            a.toggled.connect(slot)
+            return a
+        menu.setToolTipsVisible(True)
+        # 260611-26: 상하 2분할 보기 + 중앙겹침(숫자칸 줄)
+        a_split = _check(tr("상하 2분할 보기"), self._split_mode, self.set_split)
+        sp_ov = QSpinBox(); sp_ov.setRange(0, round(OVERLAP_MAX * 100)); sp_ov.setSuffix(" %"); sp_ov.setFixedWidth(72)   # 상한 한 곳(점검 261205-91 N3)
+        sp_ov.setObjectName("pres_overlap_spin")
+        sp_ov.setValue(int(round(self._overlap_frac * 100)))
+        sp_ov.valueChanged.connect(self._on_overlap_spin)
+        sp_ov.valueChanged.connect(lambda _v: self._show_zone_preview("overlap"))
+        _num_row(tr("중앙겹침"), "pres_overlap_label", sp_ov)
+        # 260905(§4.1): 좌우 2쪽 보기 · 맞쪽
+        a_dual = _check(tr("좌우 2쪽 보기"), self._dual_mode, self.set_dual)
+        a_face = _check(tr("맞쪽"), self._facing, self.set_facing,
+                        tr("맨 앞에 빈 페이지 1장을 넣어 실제 책의 펼침과 맞춥니다."))
+        a_face.setEnabled(self._dual_mode)
+        a_dual.toggled.connect(a_face.setEnabled)
+        # 260905(§4.1.3): 화면 채움(비율 변경)
+        _check(tr("화면 채움 (비율 변경)"), self._fill_screen, self.set_fill_screen,
+               tr("페이지 비율을 무시하고 화면을 꽉 채웁니다. 저장하지 않습니다(기본 꺼짐)."))
+        # 상호배타(§4.1)를 메뉴에서도 즉시 보이게
+        a_split.toggled.connect(lambda on: on and a_dual.setChecked(False))
+        a_dual.toggled.connect(lambda on: on and a_split.setChecked(False))
+        menu.addSeparator()
+        # 260611-26: '보기 설정'(상단 띠 높이 + 크롭)
+        act_view_set = menu.addAction(tr("보기 설정"))
+        act_view_set.triggered.connect(lambda _=False: self.viewSettingsRequested.emit())
+        # 261025-3(§3.1)·261211-27: '뒤로 가기 영역 설정' — '보기 설정' 아래
+        sp_back = QSpinBox(); sp_back.setRange(BACK_ZONE_MIN, BACK_ZONE_MAX); sp_back.setSuffix(" %")
+        sp_back.setObjectName("pres_back_zone_spin")
+        sp_back.setFixedWidth(72)
+        sp_back.setValue(int(round(self._back_zone_frac * 100)))
+        sp_back.setToolTip(tr("화면 왼쪽에서 이 폭 안을 누르면 이전 쪽으로 갑니다(창 폭의 %)."))
+        sp_back.valueChanged.connect(self.set_back_zone_pct)
+        sp_back.valueChanged.connect(lambda _v: self._show_zone_preview("back"))
+        _num_row(tr("뒤로 가기 영역 설정"), "pres_back_zone_label", sp_back)
+        menu.addSeparator()
+        # 260611-26: '발표시간 설정'
+        tm = menu.addMenu(tr("발표시간 설정"))
+        tm.setStyleSheet(_MENU_CSS)
+        act_tm_hide = tm.addAction(tr("시계 숨기기"))
+        act_tm_hide.setCheckable(True); act_tm_hide.setChecked(self._timer_hidden)
+        act_tm_hide.triggered.connect(lambda on: (setattr(self, "_timer_hidden", bool(on)), self.update()))
+        act_tm_mute = tm.addAction(tr("전체 알람 끄기"))
+        act_tm_mute.setCheckable(True); act_tm_mute.setChecked(self._alarm_muted)
+        act_tm_mute.triggered.connect(lambda on: setattr(self, "_alarm_muted", bool(on)))
+        tm.addSeparator()
+        act_tm_set = tm.addAction(tr("발표시간 설정"))
+        act_tm_set.triggered.connect(lambda _=False: self._open_timer_settings())
+        # 260611-28: 타이머 시작시 녹화시작(기본 체크)
+        act_rec_on = menu.addAction(tr("타이머 시작시 녹화시작"))
+        act_rec_on.setCheckable(True)
+        act_rec_on.setChecked(bool(self._timer_cfg.get("rec_on_start", True)))
+        act_rec_on.triggered.connect(self._set_rec_on_start)
+        menu.aboutToHide.connect(self._clear_zone_preview)
+        menu.aboutToShow.connect(lambda: QTimer.singleShot(0, lambda: _align_menu_rows(menu, act_view_set, rows)))
+
+    def _set_rec_on_start(self, on) -> None:
+        self._timer_cfg["rec_on_start"] = bool(on)
+        self.timerConfigChanged.emit(self._timer_cfg)
+
+    def _build_settings_menu(self):
+        """261211-30·-31(§6.9): 띠 톱니 메뉴 — 맨 위 '선 남김' 체크, 그 아래 보기 묶음(우클릭과 한 함수)."""
+        menu = QMenu(self)
+        menu.setObjectName("pres_settings_menu")
+        menu.setStyleSheet(_MENU_CSS)
+        act_apply = menu.addAction(tr("선 남김"))
+        act_apply.setObjectName("pres_apply_on_exit")
+        act_apply.setCheckable(True); act_apply.setChecked(bool(self._apply_on_exit))
+        act_apply.setToolTip(tr("본화면 적용") + " — " + tr("켜면 전체화면 종료 시 그린 선을 본화면/PDF에 적용할지 확인"))
+        act_apply.triggered.connect(self._on_apply_toggled)
+        menu.setToolTipsVisible(True)
+        menu.addSeparator()
+        self._add_view_items(menu)
+        return menu
+
+    def _open_settings_menu(self) -> None:
+        b = self._tb_gear
+        menu = self._build_settings_menu()
+        menu.exec(b.mapToGlobal(b.rect().bottomLeft()))
+        menu.deleteLater()
+
     def contextMenuEvent(self, e):
         menu = QMenu(self)
         menu.setStyleSheet(_MENU_CSS)        # 260609-10: 가독성(어두운 배경+흰 글씨)
@@ -3416,80 +3613,8 @@ class PresentationWindow(QWidget):
         # 260611-26: '청소'→'선 지우기'
         act_clear = menu.addAction(tr("선 지우기"))
         menu.addSeparator()
-        # 260611-26: 상하 2분할 보기 + 중앙겹침 입력박스(위젯 액션) — '선 지우기' 아래로 이동
-        from PyQt6.QtWidgets import (QWidgetAction, QWidget, QHBoxLayout,
-                                     QCheckBox, QSpinBox, QLabel)
-        _sw = QWidget()
-        _shb = QHBoxLayout(_sw); _shb.setContentsMargins(20, 4, 14, 4); _shb.setSpacing(8)
-        cb_split = QCheckBox(tr("상하 2분할 보기")); cb_split.setChecked(self._split_mode)
-        cb_split.toggled.connect(self.set_split)
-        _shb.addWidget(cb_split)
-        _shb.addWidget(QLabel(tr("중앙겹침")))
-        sp_ov = QSpinBox(); sp_ov.setRange(0, round(OVERLAP_MAX * 100)); sp_ov.setSuffix(" %"); sp_ov.setFixedWidth(72)   # 상한 한 곳(점검 261205-91 N3)
-        sp_ov.setValue(int(round(self._overlap_frac * 100)))
-        sp_ov.valueChanged.connect(self._on_overlap_spin)
-        _shb.addWidget(sp_ov); _shb.addStretch(1)
-        _sw.setStyleSheet("QWidget{color:#fff;background:transparent;}"
-                          "QCheckBox{color:#fff;} QLabel{color:#fff;}")
-        _wa = QWidgetAction(menu); _wa.setDefaultWidget(_sw); menu.addAction(_wa)
-        # 261025-3(§3.1): 왼쪽 뒤로 가기 영역 폭(창 폭 %) — 중앙겹침 줄 바로 아래
-        _bw = QWidget()
-        _bhb = QHBoxLayout(_bw); _bhb.setContentsMargins(20, 4, 14, 4); _bhb.setSpacing(8)
-        _bhb.addWidget(QLabel(tr("뒤로 가기 영역")))
-        sp_back = QSpinBox(); sp_back.setRange(BACK_ZONE_MIN, BACK_ZONE_MAX); sp_back.setSuffix(" %")
-        sp_back.setFixedWidth(72)
-        sp_back.setValue(int(round(self._back_zone_frac * 100)))
-        sp_back.setToolTip(tr("화면 왼쪽에서 이 폭 안을 누르면 이전 쪽으로 갑니다(창 폭의 %)."))
-        sp_back.valueChanged.connect(self.set_back_zone_pct)
-        _bhb.addWidget(sp_back); _bhb.addStretch(1)
-        _bw.setStyleSheet("QWidget{color:#fff;background:transparent;} QLabel{color:#fff;}")
-        _wab = QWidgetAction(menu); _wab.setDefaultWidget(_bw); menu.addAction(_wab)
-        # 260905(§4.1): 좌우 2쪽 보기 + 맞쪽 — 상하 2분할 바로 아래 줄
-        _dw = QWidget()
-        _dhb = QHBoxLayout(_dw); _dhb.setContentsMargins(20, 4, 14, 4); _dhb.setSpacing(8)
-        cb_dual = QCheckBox(tr("좌우 2쪽 보기")); cb_dual.setChecked(self._dual_mode)
-        cb_face = QCheckBox(tr("맞쪽")); cb_face.setChecked(self._facing)
-        cb_face.setEnabled(self._dual_mode)
-        cb_face.setToolTip(tr("맨 앞에 빈 페이지 1장을 넣어 실제 책의 펼침과 맞춥니다."))
-        cb_dual.toggled.connect(cb_face.setEnabled)
-        cb_dual.toggled.connect(self.set_dual)
-        cb_face.toggled.connect(self.set_facing)
-        _dhb.addWidget(cb_dual); _dhb.addWidget(cb_face); _dhb.addStretch(1)
-        _dw.setStyleSheet("QWidget{color:#fff;background:transparent;}"
-                          "QCheckBox{color:#fff;} QCheckBox:disabled{color:#888;}")
-        _wad = QWidgetAction(menu); _wad.setDefaultWidget(_dw); menu.addAction(_wad)
-        # 260905(§4.1.3): '화면 채움(비율 변경)' — 종전 '화면' 서브메뉴에서 이 자리로 이동
-        _fw = QWidget()
-        _fhb = QHBoxLayout(_fw); _fhb.setContentsMargins(20, 4, 14, 4); _fhb.setSpacing(8)
-        cb_fill = QCheckBox(tr("화면 채움 (비율 변경)")); cb_fill.setChecked(self._fill_screen)
-        cb_fill.setToolTip(tr("페이지 비율을 무시하고 화면을 꽉 채웁니다. 저장하지 않습니다(기본 꺼짐)."))
-        cb_fill.toggled.connect(self.set_fill_screen)
-        _fhb.addWidget(cb_fill); _fhb.addStretch(1)
-        _fw.setStyleSheet("QWidget{color:#fff;background:transparent;}"
-                          "QCheckBox{color:#fff;}")
-        _waf = QWidgetAction(menu); _waf.setDefaultWidget(_fw); menu.addAction(_waf)
-        # 상호배타(§4.1)를 메뉴에서도 즉시 보이게 — 한쪽을 켜면 반대쪽 체크가 풀린다
-        cb_split.toggled.connect(lambda on: on and cb_dual.setChecked(False))
-        cb_dual.toggled.connect(lambda on: on and cb_split.setChecked(False))
-        menu.addSeparator()
-        # 260611-26: '발표 보기 설정'→'보기 설정'(상단 띠 높이 + 크롭)
-        act_view_set = menu.addAction(tr("보기 설정"))
-        menu.addSeparator()
-        # 260611-26: '발표시간'→'발표시간 설정', '발표시간 표시' 제거(상단 시계 아이콘으로 실행)
-        tm = menu.addMenu(tr("발표시간 설정"))
-        tm.setStyleSheet(_MENU_CSS)
-        act_tm_hide = tm.addAction(tr("시계 숨기기"))
-        act_tm_hide.setCheckable(True)
-        act_tm_hide.setChecked(self._timer_hidden)
-        act_tm_mute = tm.addAction(tr("전체 알람 끄기"))
-        act_tm_mute.setCheckable(True)
-        act_tm_mute.setChecked(self._alarm_muted)
-        tm.addSeparator()
-        act_tm_set = tm.addAction(tr("발표시간 설정"))
-        # 260611-28: 타이머 시작시 녹화시작(기본 체크) — '발표시간 설정' 바로 아래
-        act_rec_on = menu.addAction(tr("타이머 시작시 녹화시작"))
-        act_rec_on.setCheckable(True)
-        act_rec_on.setChecked(bool(self._timer_cfg.get("rec_on_start", True)))
+        # 261211-31(§6.9): 보기 묶음은 띠 톱니 메뉴와 한 함수 — 동작은 항목 신호에 바로 잇는다
+        self._add_view_items(menu)
         menu.addSeparator()
         # 260615-2 / 260905(§4.1.3): ⑧ 표시 모니터 선택만 남긴다.
         #   '화면 채움'은 좌우 2쪽 아래 체크박스로 옮겼다. 모니터가 하나면 메뉴를 만들지 않는다.
@@ -3521,18 +3646,6 @@ class PresentationWindow(QWidget):
             self._other_screen = sc is not self._home_screen()
             self._update_screen_button()
             self.otherScreenChanged.emit(self._other_screen)
-        elif chosen == act_tm_hide:
-            self._timer_hidden = not self._timer_hidden
-            self.update()
-        elif chosen == act_tm_mute:
-            self._alarm_muted = not self._alarm_muted
-        elif chosen == act_tm_set:
-            self._open_timer_settings()
-        elif chosen == act_rec_on:
-            self._timer_cfg["rec_on_start"] = not self._timer_cfg.get("rec_on_start", True)
-            self.timerConfigChanged.emit(self._timer_cfg)
-        elif chosen == act_view_set:
-            self.viewSettingsRequested.emit()
         elif chosen == act_clear:
             self._clear_drawings()
         elif chosen in mode_acts:
@@ -3621,16 +3734,6 @@ class PresentationWindow(QWidget):
 
     def _on_apply_toggled(self, on):
         self._apply_on_exit = bool(on)
-        self._update_apply_button()
-
-    def _update_apply_button(self):
-        b = getattr(self, "_tb_apply", None)
-        if b is None:
-            return
-        on = self._apply_on_exit
-        # 261205-3(디자인 SOT §2.25 R2): ✓ 글리프 대신 켜짐 = 초록 바탕(`_paint_toggle`) — 글은 늘 같다
-        b.setText(tr("선 남김"))
-        self._paint_toggle(b, on)
 
     @staticmethod
     def _paint_toggle(b, on: bool) -> None:

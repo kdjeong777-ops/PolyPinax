@@ -22634,3 +22634,11 @@ msgstr "Recording saved: {name}"
 #, python-brace-format
 msgid "녹화 파일 {n}개를 저장했습니다. 마지막: {name}"
 msgstr "Saved {n} recordings. Last: {name}"
+
+#: viewer/widgets/presentation.py
+msgid "뒤로 가기 영역 설정"
+msgstr "Back zone setting"
+
+#: viewer/widgets/presentation.py
+msgid "설정"
+msgstr "Settings"

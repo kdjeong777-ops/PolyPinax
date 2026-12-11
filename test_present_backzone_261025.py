@@ -91,7 +91,7 @@ try:
                 if isinstance(x, QWidgetAction):
                     wd = x.defaultWidget()
                     labs = [l.text() for l in wd.findChildren(QLabel)]
-                    if "뒤로 가기 영역" in labs:
+                    if "뒤로 가기 영역 설정" in labs:         # 261211-27: 메뉴 글 이름 바꿈
                         wd.findChild(QSpinBox).setValue(val)
             return None
         QMenu.exec = fake_exec

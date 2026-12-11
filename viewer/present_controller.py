@@ -58,17 +58,39 @@ def run_rec_call(fn, *args, done=None):
     return w
 
 
-def _stop_job(rec):
+class _StopWorker(_RecCallWorker):
+    """261211-34(영상·음성 SOT §2.1 ⑨-1): 멈춤 일꾼 — 마감 셈을 내린 그때 `closed(결과)` 를 낸다(새 녹화는 이것을 기다린다),
+    `finished(결과)` 는 종전처럼 섞기까지 끝난 뒤(저장 알림·폴더 묻기)."""
+    closed = pyqtSignal(object)
+
+    def run(self):
+        try:
+            res = self._fn(*self._args, on_closed=self.closed.emit)
+        except Exception as e:
+            res = e
+        self.finished.emit(res)
+
+
+def _stop_job(rec, on_closed=None):
     """261211-8(영상·음성 SOT §2.1 ⑨): 마감 → (섞기 셈 올림) → 마감 셈 내림(새 녹화가 시작할 수 있다) → 읽기 소리 섞기 → 섞기 셈 내림.
-    종전에는 stop() 이 섞기(상한 600초)까지 끝낸 뒤 마감 셈을 내려 새 녹화가 그만큼 늦고, 앱 종료는 섞는 도중 끝났다."""
+    종전에는 stop() 이 섞기(상한 600초)까지 끝낸 뒤 마감 셈을 내려 새 녹화가 그만큼 늦고, 앱 종료는 섞는 도중 끝났다.
+    261211-34(⑨-1): 마감 셈을 내린 뒤 `on_closed(결과)` — 파일 전환의 새 녹화는 여기서 띄운다(섞기 끝을 기다리지 않는다)."""
     from viewer import recorder
-    mixing, res = False, None
+    mixing, res, err = False, None, None
     try:
         res = rec.stop(mix=False)          # 261210-5: (저장됨, 글) — 녹화를 안 띄웠으면 None
         recorder.begin_mix()
         mixing = True
+    except Exception as e:
+        err = e
+        raise
     finally:
         recorder.end_stop()
+        if on_closed is not None:
+            try:
+                on_closed(err if err is not None else res)
+            except Exception:
+                pass
     try:
         mv = getattr(rec, "mix_voice_now", None)
         if res and mv is not None:
@@ -96,13 +118,20 @@ def _reveal_file_bg(path) -> None:
     threading.Thread(target=_job, name="polypdf-reveal-rec", daemon=True).start()
 
 
-def stop_rec_bg(rec, done=None):
+def stop_rec_bg(rec, done=None, closed=None):
     """녹화 멈춤 한 길 — [멈춤]·파일 바뀜·발표 창 닫기·앱 종료(발표 SOT §9.1). 메인은 기다리지 않는다.
-    세는 것은 띄우기 전에(`begin_stop`) — 앱이 끝날 때 `main.py` 의 `wait_stops` 가 마감까지 기다린다."""
+    세는 것은 띄우기 전에(`begin_stop`) — 앱이 끝날 때 `main.py` 의 `wait_stops` 가 마감까지 기다린다.
+    261211-34(영상·음성 SOT §2.1 ⑨-1): `closed(결과)` 는 마감이 끝난 그때(섞기 전), `done(결과)` 는 섞기까지 끝난 뒤 — 둘 다 메인에서."""
     from viewer import recorder
     recorder.begin_stop()
     try:
-        return run_rec_call(_stop_job, rec, done=done)
+        w = _StopWorker(_stop_job, (rec,))
+        if closed is not None:
+            w.closed.connect(closed)
+        if done is not None:
+            w.finished.connect(done)
+        run_in_thread(w, _KEEP)
+        return w
     except Exception:
         recorder.end_stop()
         raise
@@ -171,8 +200,24 @@ class PresentMixin:
         self._stop_rec_watch()             # 의도된 전환 → 중단 경고 대상 아님
         self._update_rec_buttons()
         self.status.showMessage(tr("녹화 전환 중… (이전 파일 마무리)"), 8000)
-        self._rec_stop_pending = getattr(self, "_rec_stop_pending", 0) + 1     # 261211-25: 마감 기다리는 수
-        stop_rec_bg(r, done=lambda _res=None, p=path: (self._rec_stopped(_res), self._start_rec_after_switch(p)))
+        # 261211-34(영상·음성 SOT §2.1 ⑨-1): 새 녹화는 마감 끝(`closed`)에서 — 종전 `done` 은 섞기(상한 600초)까지 기다렸다
+        self._stop_rec_bg_counted(r, closed=lambda _res=None, p=path: self._start_rec_after_switch(p))
+
+    def _stop_rec_bg_counted(self, r, closed=None):
+        """261211-34(K7): 녹화 멈춤 + 마감 셈(`_rec_stop_pending`, 261211-25) 한 곳 — `stop_rec_bg` 가 예외를 내면 셈을 되돌린다
+        (종전 [멈춤]·파일 전환 길은 되돌리지 않아 '폴더를 열까요?' 가 영영 나오지 않았다). 끝나면 `_rec_stopped`."""
+        self._rec_stop_pending = getattr(self, "_rec_stop_pending", 0) + 1
+        try:
+            stop_rec_bg(r, done=self._rec_stopped, closed=closed)
+        except Exception:
+            self._rec_stop_pending = max(0, self._rec_stop_pending - 1)
+            return False
+        return True
+
+    def _pres_rec_reset(self):
+        """261211-34(K7): 발표를 열 때 — 지난 발표의 저장 목록·묻기 표시를 비운다(지난 마감이 늦게 끝나도 새 발표 위에 묻지 않게)."""
+        self._pres_recs = []
+        self._pres_ask_folder = False
 
     def _start_rec_after_switch(self, path):
         """260628(B7): 이전 녹화 마감이 끝난 뒤 새 파일로 녹화 시작 — 261201-16: 시작도 배경(`_rec_start_bg`)."""
@@ -397,8 +442,7 @@ class PresentMixin:
                 self._rec_starting = None
             # 261201-16(발표 SOT §9.1): 마감(최대 8+3초)은 배경 — 끝나면 '녹화 저장'
             self.status.showMessage(tr("녹화를 마무리하는 중…"))
-            self._rec_stop_pending = getattr(self, "_rec_stop_pending", 0) + 1     # 261211-25
-            stop_rec_bg(r, done=self._rec_stopped)   # 261210-5: 파일 확인 뒤 저장·실패 알림
+            self._stop_rec_bg_counted(r)       # 261210-5: 파일 확인 뒤 저장·실패 알림 · 261211-34: 셈 한 곳
         self._update_rec_buttons()
 
     def _start_rec_test(self, done=None):
@@ -693,11 +737,7 @@ class PresentMixin:
             self._stop_rec_watch()          # 260628(B6): 의도된 종료
             self._rec = None
             self._rec_starting = None
-            try:
-                self._rec_stop_pending = getattr(self, "_rec_stop_pending", 0) + 1     # 261211-25
-                stop_rec_bg(r, done=self._rec_stopped)   # 261201-16(발표 SOT §9.1): 마감은 배경 · 261210-5 저장 확인
-            except Exception:
-                self._rec_stop_pending = max(0, self._rec_stop_pending - 1)
+            self._stop_rec_bg_counted(r)       # 261201-16(발표 SOT §9.1): 마감은 배경 · 261210-5 저장 확인 · 261211-34 셈 한 곳
         # 261211-25(발표 SOT §9): 녹화 폴더 묻기 — 마감이 남았으면 `_rec_stopped` 끝에서, 아니면 닫기가 끝난 뒤
         self._pres_ask_folder = True
         QTimer.singleShot(0, self._maybe_ask_rec_folder)

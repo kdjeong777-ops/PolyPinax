@@ -97,6 +97,26 @@ def cancel_mixes() -> None:
                 pass
 
 
+def _track_tmp(key=None, wav=None):
+    """261211-34(영상·음성 SOT §2.1 ⑨-1): 섞기 전 임시 WAV 를 `cancel_mixes` 가 알게 등록한다.
+    `key` 없이 부르면 새 자리를 만들어 그 키(취소됐으면 None), `key, wav` 면 경로를 적는다(취소됐으면 False)."""
+    with _STOPS:
+        if _mix_cancelled:
+            return None if key is None else False
+        if key is None:
+            key = object()
+            _MIX_JOBS[key] = [None, None, None]
+            return key
+        if key in _MIX_JOBS:
+            _MIX_JOBS[key][2] = str(wav)
+        return True
+
+
+def _untrack_tmp(key) -> None:
+    with _STOPS:
+        _MIX_JOBS.pop(key, None)
+
+
 FFMPEG_MIN_BYTES = 5 * 1024 * 1024   # 이보다 작은 ffmpeg.exe 는 진짜가 아니다(choco shim 392 KB, 진짜 정적 빌드 ~100 MB)
 
 
@@ -489,13 +509,23 @@ class ScreenRecorder:
             tap.end(None)
             return
         start = max(self._t_popen, self._t_q + REC_TAIL_S - dur) if self._t_q else None
+        # 261211-34(SOT §2.1 ⑨-1, 점검 261211-33 K5): 임시 WAV 는 만든 그때 등록 — 소리를 쓰는 동안(`tap.end`) 앱이 끝나도 `cancel_mixes` 가 지운다.
+        #   이미 취소됐으면(앱 종료 중) 만들지 않는다.
+        key = _track_tmp()
+        if key is None:
+            tap.end(None)
+            return
         fd, wav = tempfile.mkstemp(prefix="polypdf_voice_", suffix=".wav")
         os.close(fd)
         try:
+            if not _track_tmp(key, wav):
+                tap.end(None)                  # 그새 앱 종료가 취소했다 — 소리를 쓰지 않는다
+                return
             secs = tap.end(wav, start, dur)
             if secs > 0 and mix_voice(self.ffmpeg, self.out_path, wav, has_audio, self.abitrate):
                 self.voice_secs = secs
         finally:
+            _untrack_tmp(key)
             try:
                 os.remove(wav)
             except OSError:

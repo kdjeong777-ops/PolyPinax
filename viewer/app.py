@@ -10600,6 +10600,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if self.bookmark_tree.is_edit_mode():
                 return                       # 사용자가 '계속 편집' 선택 → 발표 취소
         from viewer.widgets.presentation import PresentationWindow, DEFAULT_POINTERS, BACK_ZONE_DEFAULT
+        self._pres_rec_reset()               # 261211-34(영상·음성 SOT §2.1 ⑨-1): 지난 발표의 녹화 저장 목록·폴더 묻기 표시를 비운다
         page = self.main_view.current_page()
         pointers = self._prefs.get("presentation_pointers") or DEFAULT_POINTERS
         active = int(self._prefs.get("presentation_pointer_active", 0))

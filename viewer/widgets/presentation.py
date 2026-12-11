@@ -3563,7 +3563,7 @@ class PresentationWindow(QWidget):
         act_apply = menu.addAction(tr("선 남김"))
         act_apply.setObjectName("pres_apply_on_exit")
         act_apply.setCheckable(True); act_apply.setChecked(bool(self._apply_on_exit))
-        act_apply.setToolTip(tr("본화면 적용") + " — " + tr("켜면 전체화면 종료 시 그린 선을 본화면/PDF에 적용할지 확인"))
+        act_apply.setToolTip(tr("켜면 전체화면 종료 시 그린 선을 본화면/PDF에 적용할지 확인"))   # 261211-34(K9): 옛 이름 '본화면 적용' 뺌
         act_apply.triggered.connect(self._on_apply_toggled)
         menu.setToolTipsVisible(True)
         menu.addSeparator()
@@ -3738,7 +3738,7 @@ class PresentationWindow(QWidget):
 
     @staticmethod
     def _paint_toggle(b, on: bool) -> None:
-        """띠의 켜고 끄는 단추 색(켜짐=초록) — '본화면 적용'·'단어장'(261107-37) 한 벌."""
+        """띠의 켜고 끄는 단추 색(켜짐=초록) — '단어장'(261107-37)·'바탕색'(261211-29) 한 벌('선 남김' 은 261211-30 부터 톱니 메뉴 체크)."""
         # 260611-84: hover 색도 상태를 반영(켜짐=초록) → 클릭 직후 커서가 위에 있어도 토글이 바로 보임
         base = "rgba(40,165,85,0.97)" if on else "rgba(255,255,255,0.12)"
         hover = "rgba(60,200,110,1.0)" if on else "rgba(255,255,255,0.28)"
@@ -4194,7 +4194,7 @@ class PresentationWindow(QWidget):
             self.recordStopRequested.emit()
         except Exception:
             pass
-        # 260609-25(I4): 종료 시 '본화면 적용' 켜져 있고 그린 선이 있으면 앱에 전달
+        # 260609-25(I4): 종료 시 '선 남김'(옛 '본화면 적용') 켜져 있고 그린 선이 있으면 앱에 전달
         try:
             if self._apply_on_exit:
                 norm = self._normalized_strokes()

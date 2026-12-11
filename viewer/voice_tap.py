@@ -110,7 +110,7 @@ def add(t_play: float, pcm: bytes, rate: int) -> None:
         if not tap.rate:
             tap.rate = int(rate)
         if int(rate) != tap.rate:
-            return              # 다른 표본률은 넣지 않는다(자연 음성은 모두 44.1kHz)
+            return              # 다른 표본률은 넣지 않는다 — 한 녹화의 소리는 첫 덩이 표본률 하나(재생기는 장치 표본률로 연다, SOT §1.15)
         t = float(t_play)
         if tap.segs:
             # 261211-22(SOT §2.1 ⑧-1): 재생기는 덩이를 쉬지 않고 이어 쓴다 — 어림 시각을 그대로 쓰면 다음 덩이가 앞 덩이 끝을 덮거나

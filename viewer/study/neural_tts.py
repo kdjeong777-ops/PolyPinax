@@ -147,12 +147,12 @@ class Synth:
         g = so.GenerationConfig()
         g.sid = max(0, min(SPEAKERS - 1, int(sid)))
         g.num_steps = int(steps)
-        g.speed = float(speed)
+        g.speed = ENGINE_SPEED         # 261211-24(SOT §1.16): 엔진은 늘 보통 속도 — 빠르면 낱말을 뭉개고 빠뜨린다
         g.extra["lang"] = "ko" if str(lang).startswith("ko") else "en"
         a = self._tts.generate(text, g)
         x = np.asarray(a.samples, dtype=np.float32)
         self.last_used = time.time()
-        return float_to_int16(x)
+        return time_stretch_int16(float_to_int16(x), float(speed), self.sample_rate)   # 빠르기는 여기서 길이만
 
 
 def float_to_int16(x) -> bytes:
@@ -165,6 +165,43 @@ def float_to_int16(x) -> bytes:
         x = x * (PEAK_MAX / pk)
     x = np.clip(x, -1.0, 1.0)
     return (x * 32767.0).astype("<i2").tobytes()
+
+
+ENGINE_SPEED = 1.0                   # 261211-24(영상·음성 SOT §1.16): 엔진에 넘기는 속도 — 빠르기는 time_stretch_int16 로
+STRETCH_FRAME_MS = 25.0              # WSOLA 창(반 겹침)
+STRETCH_TOL_MS = 8.0                 # 이음 자리를 찾는 폭(±)
+
+
+def time_stretch_int16(pcm: bytes, speed: float, sr: int = SAMPLE_RATE) -> bytes:
+    """int16 모노 PCM 을 음높이 그대로 speed 배 빠르게(1/speed 길이) — WSOLA, numpy 만. 1.0 이면 그대로.
+    261211-24(SOT §1.16): 엔진 speed 를 올리면 낱말이 빠졌다(빠르기 +4 글자 오류 31.6% → 이 길 22.2%). 배경 스레드에서만."""
+    speed = float(speed)
+    if not pcm or abs(speed - 1.0) < 1e-3 or speed <= 0:
+        return pcm
+    import numpy as np
+    x = np.frombuffer(pcm, "<i2").astype(np.float32)
+    n = int(sr * STRETCH_FRAME_MS / 1000) // 2 * 2
+    hs = n // 2
+    ha = hs * speed
+    tol = int(sr * STRETCH_TOL_MS / 1000)
+    w = np.hanning(n + 1)[:n].astype(np.float32)          # 주기 한 창 — 반 겹쳐 더하면 1
+    off = tol + n
+    xp = np.concatenate([np.zeros(off, np.float32), x, np.zeros(2 * n + tol + int(ha) + 2, np.float32)])
+    n_out = int(len(x) / speed)
+    k_n = n_out // hs + 1
+    y = np.zeros(k_n * hs + n, np.float32)
+    prev = off
+    for k in range(k_n):
+        nom = off + int(round(k * ha))
+        if k == 0:
+            pos = nom
+        else:
+            tgt = xp[prev + hs: prev + hs + n]               # 앞 창의 자연스러운 이음
+            c = np.correlate(xp[nom - tol: nom + tol + n], tgt, mode="valid")
+            pos = nom - tol + int(np.argmax(c))
+        y[k * hs: k * hs + n] += xp[pos: pos + n] * w
+        prev = pos
+    return np.clip(np.rint(y[:n_out]), -32768, 32767).astype("<i2").tobytes()
 
 
 RESAMPLE_HALF = 32                   # 261211-23(영상·음성 SOT §1.15): 표본률 변환 필터 반 길이(탭 64, 카이저 β 7.9 ≈ 80dB)

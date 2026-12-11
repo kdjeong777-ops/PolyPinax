@@ -329,20 +329,8 @@ def _provs(found: dict) -> list:
             if d["def_ko"] or d["def_en"] or d["examples"]]
 
 
-def lookup_sources(term_ko: str, term_en: str, *, prefs: dict) -> list:
-    """260615-18/19: 제공처별 결과 — [{source_id,name,is_termbase,def_ko,def_en,examples}].
-    온용어는 'glossary'(용어집 이름)별로 '온용어-<용어집>' 출처로 세분(개별 선택 가능).
-    261210-4: Tatoeba 는 부르지 않는다(단어 하나 조회 lookup_all 에서만). 여러 단어는 lookup_many."""
-    if not prefs.get("online_dict_enabled"):
-        return []
-    ko, en = (term_ko or "").strip(), (term_en or "").strip()
-    found: dict = {}
-    for _name, use, run in LANES:
-        if use(ko, en, prefs):
-            run(ko, en, prefs, found)
-    return _provs(found)
-
-
+# 261211-11(점검 261211-7 K4): 한 단어씩 차례로 부르던 lookup_sources 는 지움 — 부르는 곳이 없었다
+#   (여러 단어 = lookup_many, 단어 하나 = lookup_all). 결과 모양은 lookup_many 의 provs 와 같다.
 def lookup_many(items, prefs: dict, *, cancel=None, on_result=None,
                 gap: float = LANE_GAP_S, fail_limit: int = LANE_FAIL_LIMIT) -> list:
     """261210-4(단어장 SOT §7): 여러 단어를 사이트별 줄로 동시에 조회.

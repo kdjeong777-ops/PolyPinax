@@ -99,7 +99,7 @@ def number_level(text, *, size=None, bold=None, title=False, body=0.0):
     if not m or len(t) > HEAD_MAX_CHARS:
         return None
     rest = m.group(3).strip()
-    if not re.search(r"[A-Za-z가-힣]", rest) or re.search(r"(다|요|음|함)\.?$|[.。:;]$", rest):
+    if not re.search(r"[A-Za-z가-힣]", rest) or re.search(r"(?:다|요|음|함)\.?$|[.。:;]$", rest):
         return None
     if size is not None or bold is not None or title:
         big = size is not None and body and float(size) >= float(body) + 0.5

@@ -1910,27 +1910,32 @@ def _bizcard(p, dark: bool):
     p.restore()
 
 
-NOTE_APP_GREEN = {False: "#2e7d32", True: "#66bb6a"}   # PolyNote 띠 — 앱 밖 아이콘 polynote 바탕과 같은 초록(디자인 SOT §4.7)
+NOTE_APP_GREEN = {False: "#2e7d32", True: "#66bb6a"}   # PolyNote 노트 — 앱 밖 아이콘 polynote 바탕과 같은 초록(디자인 SOT §4.5·§4.7)
 
 
 def _note_app(p, dark: bool):
-    """PolyNote 아이콘(261211-57, 노트 SOT §12.1) — 명함과 **같은 TV**, 화면 가득 흰 쪽지(위 초록 띠 + 회색 글 줄 셋)."""
+    """본 창 [노트] 단추(261211-62 사용자 지시 'tv 안에 초록색 노트', 디자인 SOT §4.5) — 모드·명함과 **같은 TV**,
+    화면에는 모드 TV 의 붉은 PDF 와 같은 틀로 세로 **초록 노트** 한 장(위 흰 고리 셋 + 흰 글 줄 셋)."""
     d = bool(dark)
     screen = _tv_body(p, d, -90)
     s = TV_SCREEN
     p.save()
     p.setClipPath(screen)
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(BIZCARD_PAPER[d]))
-    page = QRectF(s.x() + 0.7, s.y() + 1.2, s.width() - 1.4, s.height() - 2.4)
-    p.drawRoundedRect(page, 0.8, 0.8)
+    w, h = 7.6, s.height() - 0.8                          # 모드 TV 의 PDF 문서와 같은 크기
+    x, y = s.x() + (s.width() - w) / 2, s.y() + 0.4
     p.setBrush(QColor(NOTE_APP_GREEN[d]))
-    p.drawRoundedRect(QRectF(page.x(), page.y(), page.width(), 1.6), 0.8, 0.8)
-    p.setPen(QPen(QColor(FILE_GRAY[d]), 0.9, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-    x0 = page.x() + 1.2
-    for k, x1 in enumerate((page.right() - 1.2, page.right() - 1.2, page.right() - 3.4)):
-        y = page.y() + 3.2 + k * 1.8
-        p.drawLine(QPointF(x0, y), QPointF(x1, y))
+    p.drawRoundedRect(QRectF(x, y + 0.7, w, h - 0.7), 0.7, 0.7)
+    white = QColor(PAPER_WHITE[d])
+    p.setPen(QPen(white, 0.75, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))    # 고리(스프링) 셋 — 위 가장자리를 넘나듦
+    for k in range(3):
+        cx = x + w * (0.25 + 0.25 * k)
+        p.drawLine(QPointF(cx, y + 0.15), QPointF(cx, y + 1.9))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(white)
+    for k in range(3):
+        lw = w * (0.6 if k < 2 else 0.4)
+        p.drawRect(QRectF(x + w * 0.18, y + h * (0.42 + 0.17 * k), lw, max(0.55, h * 0.08)))
     p.restore()
 
 

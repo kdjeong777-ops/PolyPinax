@@ -33,6 +33,8 @@ class NoteEditor(QTextEdit):
         self.drop_handler = None            # callable(mime, pos) -> bool — True 면 컨트롤러가 넣었다(§9)
         self._media = {}                    # sha → QImage(노트를 열 때 배경에서 읽은 것·방금 넣은 것)
         self._base_pt = float(self.font().pointSizeF() if self.font().pointSizeF() > 0 else 10.0)
+        self._zoom = 1.0                    # 보기 배율(노트 SOT §12.4 — PolyNote 전체 화면) — 문서·저장 HTML 은 그대로
+        self._zoom_dev = None
         self.textChanged.connect(self._on_changed)
         # 단축키는 편집기에 포커스가 있을 때만 — 창 전체 단축키(Ctrl+0 배율 등)보다 먼저 받는다(ShortcutOverride, 입력 장치 SOT 와 겹치지 않게)
         C, S = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier
@@ -70,6 +72,41 @@ class NoteEditor(QTextEdit):
             self.document().setModified(False)
         finally:
             self._loading = False
+        if self._zoom != 1.0:
+            self._apply_zoom()
+
+    # ── 보기 배율(§12.4) ──
+    ZOOM_MIN, ZOOM_MAX = 0.5, 4.0
+
+    def view_zoom(self) -> float:
+        return self._zoom
+
+    def set_view_zoom(self, f: float) -> float:
+        """보기만 키운다 — 글자 줄 배치의 장치 해상도를 배율만큼(documentLayout().setPaintDevice). 저장 HTML·되돌리기 그대로."""
+        f = max(self.ZOOM_MIN, min(self.ZOOM_MAX, float(f)))
+        if abs(f - 1.0) < 0.005:
+            f = 1.0
+        if f != self._zoom:
+            self._zoom = f
+            self._apply_zoom()
+        return self._zoom
+
+    def _apply_zoom(self) -> None:
+        from PyQt6.QtGui import QImage
+        lay = self.document().documentLayout()
+        if self._zoom == 1.0:
+            self._zoom_dev = None
+            lay.setPaintDevice(None)
+        else:
+            img = QImage(1, 1, QImage.Format.Format_ARGB32)
+            dpm = int(round(self.logicalDpiX() * self._zoom / 0.0254))
+            img.setDotsPerMeterX(dpm)
+            img.setDotsPerMeterY(int(round(self.logicalDpiY() * self._zoom / 0.0254)))
+            self._zoom_dev = img                         # 배치가 쓰는 동안 붙잡아 둔다
+            lay.setPaintDevice(img)
+        doc = self.document()
+        doc.markContentsDirty(0, max(0, doc.characterCount()))
+        self.viewport().update()
 
     def _on_changed(self):
         if not self._loading and not self.isReadOnly():

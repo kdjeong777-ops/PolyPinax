@@ -21134,3 +21134,10 @@ msgctxt "installer"
 msgid "사용 안내 (API 키)"
 msgstr ""
 
+#: viewer/notes/standalone.py
+msgid "보기 배율 — Ctrl+휠·Ctrl++·Ctrl+- 로 바꾸고, 누르면 100%"
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "F5 전체 화면"
+msgstr ""

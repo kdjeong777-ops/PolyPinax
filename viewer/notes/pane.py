@@ -121,6 +121,7 @@ class NotePane(QWidget):
         self.export_menu = QMenu(b_exp)
         b_exp.setMenu(self.export_menu)
         btn("clear", "", tr("노트 내용 모두 지우기"), None, "trash")
+        self.bar = bar                                     # PolyNote 가 전체 화면 배율 단추를 붙인다(§12.4)
         lay.addLayout(bar)
         lay.addWidget(self.editor, 1)
         self.lbl_empty = QLabel(tr("PDF 를 열면 그 파일의 노트를 씁니다."))
@@ -131,14 +132,17 @@ class NotePane(QWidget):
         from viewer.notes.history import HistoryBar                   # §10(P4) — 맨 아래 이력
         self.history = HistoryBar(self)
         lay.addWidget(self.history)
+        self._focus = False                              # 전체 화면 — 본문만(§12.4, PolyNote F5)
         self.set_doc(None)
 
     def set_doc(self, path) -> None:
         has = bool(path)
         self.lbl_name.setText(Path(str(path)).name if has else "")
         self.lbl_name.setToolTip(str(path) if has else "")
-        for w in [self.lbl_name, self.lbl_dates, self.editor, self.apa, self.tags, self.projects, self.history] + list(self.buttons.values()):
+        for w in [self.lbl_name, self.editor] + list(self.buttons.values()):
             w.setVisible(has)
+        for w in self._head_parts():
+            w.setVisible(has and not self._focus)
         self.lbl_empty.setVisible(not has)
         self.tags.set_path(path)
         if not has:
@@ -148,6 +152,17 @@ class NotePane(QWidget):
             self.apa.set_value("")
             self.projects.set_projects([], [])
             self.notice("")
+
+    def _head_parts(self) -> list:
+        return [self.lbl_dates, self.apa, self.tags, self.projects, self.history]
+
+    def set_focus_mode(self, on: bool) -> None:
+        """전체 화면(§12.4 — PolyNote F5): 날짜·APA·해시태그·프로젝트·동기화 줄·이력을 숨기고 파일 이름·도구 줄·편집기만."""
+        self._focus = bool(on)
+        has = bool(self.lbl_name.text())
+        for w in self._head_parts():
+            w.setVisible(has and not self._focus)
+        self.lbl_sync.setVisible(bool(self.lbl_sync.text()) and not self._focus)
 
     def set_readonly(self, ro: bool, reason: str = "") -> None:
         self.editor.setReadOnly(ro)
@@ -162,7 +177,7 @@ class NotePane(QWidget):
 
     def set_sync_status(self, text: str) -> None:
         self.lbl_sync.setText(text)
-        self.lbl_sync.setVisible(bool(text))
+        self.lbl_sync.setVisible(bool(text) and not self._focus)
 
     def notice(self, text: str) -> None:
         self.lbl_notice.setText(text)

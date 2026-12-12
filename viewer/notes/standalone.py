@@ -154,6 +154,36 @@ def seen_files(day: str) -> list:
 
 
 # ── 본 뷰어 대신 컨트롤러가 부르는 것 (NotesController 의 win) ──
+ZOOM_STEP = 1.15                       # Ctrl+휠 한 칸·Ctrl++ 한 번(입력 장치 SOT §2.3 규칙 7 과 같은 값)
+ZOOM_FILE = "polynote.json"            # 전체 화면 배율 기억(§12.4) — settings.json 은 쓰지 않는다(§12.1)
+ZOOM_FILE_V = 1
+
+
+def load_full_zoom() -> float:
+    try:
+        import json
+        from viewer import settings_store
+        d = json.loads(settings_store.settings_path(ZOOM_FILE).read_text(encoding="utf-8"))
+        if int(d.get("v", 0)) > ZOOM_FILE_V:
+            return 1.0
+        return max(0.5, min(4.0, float(d.get("full_zoom", 1.0))))
+    except Exception:
+        return 1.0
+
+
+def save_full_zoom(z: float) -> None:
+    try:
+        import json
+        from viewer import settings_store
+        p = settings_store.settings_path(ZOOM_FILE)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"v": ZOOM_FILE_V, "full_zoom": round(float(z), 4)}), encoding="utf-8")
+        os.replace(tmp, p)
+    except Exception:
+        _log("full_zoom save failed")
+
+
 class NoteHost(QObject):
     """`NotesController` 가 쓰는 본 창 속성만 — 오른쪽 노트창은 숨긴 탭 하나에 붙는다."""
 
@@ -232,6 +262,12 @@ class _EdgeNav(QObject):
             return False
         sb = ed.verticalScrollBar()
         step = 0
+        if ev.type() == QEvent.Type.Wheel and obj is ed.viewport() and self.win.is_full() \
+                and ev.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            dy = ev.angleDelta().y()
+            if dy:
+                self.win.zoom_by(1.15 ** (dy / 120.0))          # 입력 장치 SOT §2.3 규칙 7 — 값에 비례
+            return True
         if ev.type() == QEvent.Type.Wheel and obj is ed.viewport():
             dy = ev.angleDelta().y()
             if dy < 0 and sb.value() >= sb.maximum():
@@ -340,7 +376,10 @@ class NoteAppWindow(QWidget):
         self.btn_open.setAutoDefault(False)
         rh.addStretch(1)
         rh.addWidget(self.btn_open)
-        rv.addLayout(rh)
+        self.head = QWidget(right)                       # 머리 줄 — 전체 화면에서 숨김(§12.4)
+        self.head.setLayout(rh)
+        rh.setContentsMargins(0, 0, 0, 0)
+        rv.addWidget(self.head)
         self.host = NoteHost(right)
         rv.addWidget(self.host.search_tabs, 1)
         self.split.setSizes([260, 260, 760])
@@ -369,6 +408,34 @@ class NoteAppWindow(QWidget):
         self._find_timer.setInterval(250)
         self._find_timer.timeout.connect(self.run_find)
         self.ed_find.textChanged.connect(lambda _t: self._find_timer.start())
+        # 전체 화면(§12.4) — F5 켜고 끔, Esc 는 켜져 있을 때만
+        from PyQt6.QtGui import QShortcut, QKeySequence
+        self._full = None
+        self.sc_full = QShortcut(QKeySequence(Qt.Key.Key_F5), self)
+        self.sc_full.setContext(Qt.ShortcutContext.WindowShortcut)
+        self.sc_full.activated.connect(self.toggle_full)
+        self.sc_full_esc = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
+        self.sc_full_esc.setContext(Qt.ShortcutContext.WindowShortcut)
+        self.sc_full_esc.setEnabled(False)
+        self.sc_full_esc.activated.connect(lambda: self.set_full(False))
+        # 전체 화면 확대·축소(§12.4) — 보기 배율만, 전체 화면 배율은 polynote.json 에 기억
+        self._full_zoom = load_full_zoom()
+        self.sc_zoom = []
+        for key, f in ((QKeySequence.StandardKey.ZoomIn, ZOOM_STEP), ("Ctrl+=", ZOOM_STEP),
+                       (QKeySequence.StandardKey.ZoomOut, 1 / ZOOM_STEP)):
+            sc = QShortcut(QKeySequence(key), self)
+            sc.setContext(Qt.ShortcutContext.WindowShortcut)
+            sc.setEnabled(False)
+            sc.activated.connect(lambda f=f: self.zoom_by(f))
+            self.sc_zoom.append(sc)
+        self.btn_zoom = QToolButton(self)
+        self.btn_zoom.setObjectName("polynote_zoom")
+        self.btn_zoom.setAutoRaise(True)
+        self.btn_zoom.setToolTip(tr("보기 배율 — Ctrl+휠·Ctrl++·Ctrl+- 로 바꾸고, 누르면 100%"))
+        self.btn_zoom.clicked.connect(lambda: self.set_zoom(1.0))
+        self.ctl.pane.bar.addWidget(self.btn_zoom)
+        self.btn_zoom.hide()
+        self.btn_open.setToolTip(tr("본 뷰어에서 이 PDF 를 엽니다") + " · " + tr("F5 전체 화면"))
         self.lbl_mid.setText(tr("읽는 중…"))
         self.refresh_left()
 
@@ -645,8 +712,63 @@ class NoteAppWindow(QWidget):
                               lambda r: done(r) if not isinstance(r, Exception) else self.ctl.pane.notice(
                                   tr("내보내지 못했습니다(까닭은 error.log).")))
 
+    # ── 전체 화면(§12.4) ──
+    def is_full(self) -> bool:
+        return self._full is not None
+
+    def toggle_full(self) -> None:
+        self.set_full(not self.is_full())
+
+    def set_full(self, on: bool) -> None:
+        """노트 본문만 전체 화면으로(F5) — 왼쪽·가운데·머리 줄·노트 머리를 숨김, 끄면 전 창 모양·칸 너비로."""
+        if bool(on) == self.is_full():
+            return
+        left, mid = self.split.widget(0), self.split.widget(1)
+        if on:
+            self._full = {"max": self.isMaximized(), "sizes": self.split.sizes(), "margins": self.layout().contentsMargins(),
+                          "geom": self.geometry()}
+            for w in (left, mid, self.head):
+                w.hide()
+            self.layout().setContentsMargins(0, 0, 0, 0)
+            self.ctl.pane.set_focus_mode(True)
+            self.showFullScreen()
+            self.btn_zoom.show()
+            self.set_zoom(self._full_zoom)
+            self.ctl.pane.editor.setFocus()
+        else:
+            st, self._full = self._full, None
+            for w in (left, mid, self.head):
+                w.show()
+            self.layout().setContentsMargins(st["margins"])
+            self.ctl.pane.set_focus_mode(False)
+            self.ctl.pane.editor.set_view_zoom(1.0)          # 보통 창은 늘 100%
+            self.btn_zoom.hide()
+            save_full_zoom(self._full_zoom)
+            if st["max"]:
+                self.showMaximized()
+            else:
+                self.showNormal()
+                self.setGeometry(st["geom"])                 # 전 크기·자리(플랫폼이 되살리지 않을 때도)
+            self.split.setSizes(st["sizes"])
+            QTimer.singleShot(0, lambda s=st["sizes"]: self.split.setSizes(s))
+        self.sc_full_esc.setEnabled(self.is_full())
+        for sc in self.sc_zoom:
+            sc.setEnabled(self.is_full())
+
+    def zoom_by(self, f: float) -> None:
+        if self.is_full():
+            self.set_zoom(self.ctl.pane.editor.view_zoom() * f)
+
+    def set_zoom(self, f: float) -> None:
+        z = self.ctl.pane.editor.set_view_zoom(f)
+        if self.is_full():
+            self._full_zoom = z
+        self.btn_zoom.setText("%d%%" % round(z * 100))
+
     def closeEvent(self, ev) -> None:
         """업데이트·닫기 — 쓰던 노트를 배경 줄로 저장하고 NOTE_EXIT_FLUSH_S 안에 비운 뒤 끝난다(§12.1)."""
+        if self.is_full():
+            save_full_zoom(self._full_zoom)
         try:
             self.ctl.shutdown()
         except Exception:

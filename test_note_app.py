@@ -15,6 +15,8 @@ J. 단일 실행 말 — v1 show·v1 open, 더 큰 판·모르는 말은 무시
 K. 본 창 [노트] 아이콘 — [모드][노트][명함], '노트 사용' 끄면 숨김, 누르면 --note <지금 PDF>
 L. 닫으면 쓰던 노트를 저장
 M. 메인 스레드는 notes.db 를 열지 않음
+N. F5 전체 화면 — 노트 본문만(왼쪽·가운데·머리 줄·노트 머리 숨김), 쓰기·다음 파일 그대로, Esc·F5 로 되살림(§12.4)
+O. 전체 화면 확대·축소 — Ctrl+=·Ctrl+-·Ctrl+휠(보기만: 저장 HTML 그대로·글 높이만 커짐), [n%] 누르면 100%, 보통 창은 100%·전체 화면 배율은 polynote.json 에 기억(§12.4)
 """
 import os, sys, time, shutil, tempfile, threading, traceback, sqlite3
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -151,6 +153,91 @@ try:
     pump(timeout=0.3)
     chk(not asked and win.ctl.pane.lbl_name.text() == "nb.pdf", "G. cross_file_nav 끄면 넘어가지 않음")
     win.host._prefs["cross_file_nav"] = True
+
+    # ── N (§12.4 전체 화면) ──
+    pn = win.ctl.pane
+    left0, mid0 = win.split.widget(0), win.split.widget(1)
+    sizes0 = win.split.sizes()
+    ed.setFocus()
+    QTest.keyClick(ed, Qt.Key.Key_F5)
+    pump(lambda: win.isFullScreen(), 3)
+    chk(win.isFullScreen() and not left0.isVisible() and not mid0.isVisible() and not win.btn_open.isVisible(),
+        "N. F5 — 전체 화면, 왼쪽·가운데·[원본 보기] 숨김", str((win.isFullScreen(), left0.isVisible(), mid0.isVisible())))
+    chk(ed.isVisible() and pn.lbl_name.isVisible() and pn.buttons["h1"].isVisible()
+        and not any(w.isVisible() for w in (pn.lbl_dates, pn.apa, pn.tags, pn.projects, pn.history)),
+        "N. 노트 본문만 — 파일 이름·도구 줄·편집기 남고 날짜·APA·태그·프로젝트·이력 숨김")
+    c = ed.textCursor(); c.movePosition(c.MoveOperation.End); ed.setTextCursor(c)
+    QTest.keyClicks(ed, " fullview")
+    chk("fullview" in ed.toPlainText(), "N. 전체 화면에서도 쓰기")
+    asked.clear()
+    win.step_file(-1)
+    pump(lambda: pn.lbl_name.text() == "na.pdf", 6)
+    chk(pn.lbl_name.text() == "na.pdf" and not pn.apa.isVisible() and win.isFullScreen(), "N. 다음·앞 파일로 넘겨도 본문만", pn.lbl_name.text())
+    QTest.keyClick(ed, Qt.Key.Key_Escape)
+    pump(lambda: not win.isFullScreen(), 3)
+    chk(not win.isFullScreen() and left0.isVisible() and mid0.isVisible() and win.btn_open.isVisible() and pn.apa.isVisible() and pn.history.isVisible(),
+        "N. Esc — 전 모양으로(칸·머리 되살림)")
+    pump(timeout=0.2)
+    chk(all(abs(a - b) <= 2 for a, b in zip(win.split.sizes(), sizes0)), "N. 칸 너비 되살림", str((win.split.sizes(), sizes0)))
+    QTest.keyClick(ed, Qt.Key.Key_F5)
+    pump(lambda: win.isFullScreen(), 3)
+    QTest.keyClick(ed, Qt.Key.Key_F5)
+    pump(lambda: not win.isFullScreen(), 3)
+    chk(not win.isFullScreen() and left0.isVisible(), "N. F5 다시 → 돌아감")
+    QTest.keyClick(ed, Qt.Key.Key_Escape)
+    chk(not win.isFullScreen() and left0.isVisible(), "N. 전체 화면 아닐 때 Esc 는 아무 일 없음")
+
+    # ── O (§12.4 전체 화면 확대·축소) ──
+    from PyQt6.QtGui import QWheelEvent
+    from PyQt6.QtCore import QPointF, QPoint
+    from viewer import settings_store
+    zf = settings_store.settings_path("polynote.json")
+    if zf.exists():
+        zf.unlink()
+    html0 = ed.toHtml()
+    QTest.keyClick(ed, Qt.Key.Key_Equal, Qt.KeyboardModifier.ControlModifier)
+    pump(timeout=0.1)
+    chk(not win.isFullScreen()
+        and getattr(ed, "view_zoom", lambda: 1.0)() == 1.0, "O. 보통 창에서는 Ctrl+= 로 배율이 바뀌지 않음")
+    QTest.keyClick(ed, Qt.Key.Key_F5)
+    pump(lambda: win.isFullScreen(), 3)
+    pump(timeout=0.2)
+    h1 = ed.document().size().height()
+    QTest.keyClick(ed, Qt.Key.Key_Equal, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(ed, Qt.Key.Key_Equal, Qt.KeyboardModifier.ControlModifier)
+    pump(timeout=0.2)
+    z2 = getattr(ed, "view_zoom", lambda: 1.0)()
+    h2 = ed.document().size().height()
+    chk(abs(z2 - 1.15 ** 2) < 0.01 and h2 > h1 * 1.2, "O. Ctrl+= 두 번 → 1.32배, 글 높이 커짐", str((z2, h1, h2)))
+    chk(ed.toHtml() == html0, "O. 보기만 — 저장 HTML 그대로")
+    btn = getattr(win, "btn_zoom", None)
+    chk(btn is not None and btn.isVisible() and btn.text() == "132%", "O. [n%] 단추가 지금 배율", btn.text() if btn else "")
+    QTest.keyClick(ed, Qt.Key.Key_Minus, Qt.KeyboardModifier.ControlModifier)
+    pump(timeout=0.1)
+    chk(abs(ed.view_zoom() - 1.15) < 0.01, "O. Ctrl+- 한 번 → 1.15배", str(ed.view_zoom()))
+    vp = ed.viewport()
+    we = QWheelEvent(QPointF(20, 20), QPointF(vp.mapToGlobal(QPoint(20, 20))), QPoint(0, 0), QPoint(0, 240),
+                     Qt.MouseButton.NoButton, Qt.KeyboardModifier.ControlModifier, Qt.ScrollPhase.NoScrollPhase, False)
+    QApplication.sendEvent(vp, we)
+    pump(timeout=0.1)
+    chk(abs(ed.view_zoom() - 1.15 ** 3) < 0.01, "O. Ctrl+휠 두 칸 → 1.15³배", str(ed.view_zoom()))
+    QTest.keyClick(ed, Qt.Key.Key_0, Qt.KeyboardModifier.ControlModifier)
+    chk(abs(ed.view_zoom() - 1.15 ** 3) < 0.01, "O. Ctrl+0 은 '본문' 키 — 배율은 그대로")
+    QTest.mouseClick(btn, Qt.MouseButton.LeftButton)
+    chk(ed.view_zoom() == 1.0 and btn.text() == "100%", "O. [n%] 누르면 100%")
+    QTest.keyClick(ed, Qt.Key.Key_Equal, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(ed, Qt.Key.Key_Escape)
+    pump(lambda: not win.isFullScreen(), 3)
+    chk(ed.view_zoom() == 1.0 and not btn.isVisible(), "O. 전체 화면을 나가면 100%·단추 숨김")
+    import json as _json
+    chk(zf.exists() and abs(_json.loads(zf.read_text(encoding="utf-8"))["full_zoom"] - 1.15) < 0.01, "O. polynote.json 에 전체 화면 배율", zf.read_text(encoding="utf-8") if zf.exists() else "없음")
+    QTest.keyClick(ed, Qt.Key.Key_F5)
+    pump(lambda: win.isFullScreen(), 3)
+    chk(abs(ed.view_zoom() - 1.15) < 0.01, "O. 다시 F5 → 기억한 배율", str(ed.view_zoom()))
+    QTest.keyClick(ed, Qt.Key.Key_F5)
+    pump(lambda: not win.isFullScreen(), 3)
+    win.step_file(1)
+    pump(lambda: pn.lbl_name.text() == "nb.pdf", 6)
     QMessageBox.question = _q
 
     # ── H ──

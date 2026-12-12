@@ -1042,6 +1042,39 @@ class StudyMixin:
         except Exception:
             return {}
 
+    def _mp3_save_dialog(self, toc, page_count: int):
+        """261211-41(영상·음성 SOT §1.17): 읽기 저장 창 — 처음 값은 지난 값(설정 `mp3_save`), 없으면 지금 읽기 설정.
+        [저장…] 이면 고른 값 dict(그리고 범위 뺀 값을 `mp3_save` 에), 취소·번역 모델 없음이면 None."""
+        from viewer.widgets.mp3_save_dialog import Mp3SaveDialog, SRC_ORIG
+        from viewer.study import tts_engine as _te
+        from viewer.modal_util import run_modal
+        cfg = _te.cfg_of(self)
+        ra = getattr(self, "read_aloud", None)
+        neural_ok = _te.neural_ready()
+        init = {"source": getattr(ra, "source", SRC_ORIG), "split": 1,
+                "engine": "neural" if _te.wants_neural(cfg) else "sapi", "sid": cfg["sid"],
+                "voice": getattr(ra, "voice_name", None), "rate": getattr(ra, "rate", 0)}
+        memo = self._prefs.get("mp3_save")
+        if isinstance(memo, dict):
+            init.update({k: memo[k] for k in init if k in memo})
+        try:
+            sapi = list(self._study_get_tts().voice_names())     # 숨긴 성우는 엔진이 이미 뺐다(§1.10)
+        except Exception:
+            sapi = []
+        dlg = Mp3SaveDialog(self, toc=toc, page_count=page_count, sapi_voices=sapi, neural_ok=neural_ok,
+                            neural_labels=[_te.voice_label(cfg, s) for s in range(_te.SPEAKERS)], init=init)
+        if run_modal(dlg) != dlg.DialogCode.Accepted:
+            return None
+        opts = dlg.options()
+        self._prefs["mp3_save"] = dlg.memo()
+        if opts["source"] != SRC_ORIG:
+            from viewer.study import offline_mt as _mt
+            if not (_mt.engine_importable() and all(_mt.model_ready(p) for p in _mt.PAIRS)):
+                QMessageBox.information(self, tr("읽기 저장"),
+                                        tr("번역 모델이 없습니다 — 도구 › 구성요소 설치에서 번역 모델을 받을 수 있습니다"))
+                return None
+        return opts
+
     @staticmethod
     def _seg_lang(s: str) -> str:
         import re as _re
@@ -1049,28 +1082,14 @@ class StudyMixin:
 
     def _doc_sections(self, doc, level: int):
         """get_toc 를 기준으로 (제목, 시작페이지0based, 끝페이지exclusive) 구간 목록.
-        분할점 = level 이하 책갈피. 책갈피 없으면 전체 1개 구간."""
+        분할점 = level 이하 책갈피. 책갈피 없으면 None(전체 1개 구간).
+        261211-41: 계산은 읽기 저장 창과 한 함수 `mp3_save_dialog.level_sections`(영상·음성 SOT §1.17)."""
+        from viewer.widgets.mp3_save_dialog import level_sections
         try:
             toc = doc.get_toc(simple=True)      # [lvl, title, page(1based)]
         except Exception:
             toc = []
-        total = doc.page_count
-        pts = []
-        for lv, title, pg in toc:
-            if lv <= level:
-                p0 = max(0, min(total - 1, int(pg) - 1))
-                pts.append((p0, title))
-        if not pts:
-            return None      # 책갈피 없음 → 전체
-        # 시작페이지 정렬·병합(같은 페이지 다중 책갈피는 첫 제목 사용)
-        pts.sort(key=lambda x: x[0])
-        secs = []
-        for i, (p0, title) in enumerate(pts):
-            end = pts[i + 1][0] if i + 1 < len(pts) else total
-            if end <= p0:
-                end = p0 + 1
-            secs.append((title, p0, end))
-        return secs
+        return level_sections(toc, doc.page_count, level)
 
     @staticmethod
     def _fmt_dur(sec: float) -> str:
@@ -1144,23 +1163,15 @@ class StudyMixin:
             QMessageBox.information(self, "mp3", tr("PDF 문서를 찾을 수 없습니다."))
             return
 
-        # 책갈피 위계 선택(존재하는 깊이까지만)
+        # 261211-41(영상·음성 SOT §1.17, 사용자 지시·결정): 읽기 저장 창 — 읽을 글·범위·나누기·음성(종전 '어느 위계의 책갈피로
+        #   나눌까요?' 하나만 묻고 문서 전체를 읽기 설정으로 저장했다)
         try:
             toc = doc.get_toc(simple=True)
         except Exception:
             toc = []
-        maxlv = min(3, max((lv for lv, *_ in toc), default=0))
-        level = 1
-        if maxlv >= 1:
-            from PyQt6.QtWidgets import QInputDialog
-            opts = [tr('{i}단계 책갈피 기준').format(i=i) for i in range(1, maxlv + 1)]
-            sel, ok = QInputDialog.getItem(
-                self, tr("mp3 분할 기준"), tr("어느 위계의 책갈피로 나눌까요?"),
-                opts, 0, False)
-            if not ok:
-                return
-            level = opts.index(sel) + 1
-        # (책갈피 없으면 전체 1개)
+        opts = self._mp3_save_dialog(toc, doc.page_count)
+        if opts is None:
+            return
 
         # 읽는 중이면 중지 + 텍스트 추출 대상을 이 창으로
         if getattr(self, "read_aloud", None) and self.read_aloud.is_active():
@@ -1190,14 +1201,13 @@ class StudyMixin:
 
         # 구간(쪽 범위)만 정한다 — 261109-5(영상·음성 SOT §1.1): 읽을 글 모으기는 일꾼(배경)이 한다.
         #   종전에는 여기서 모든 쪽의 `_page_text` 를 불러(쪽마다 PDF 를 새로 열기) 큰 책이면 '(응답 없음)' 이었다.
-        secs = self._doc_sections(doc, level)
-        if secs is None:
-            secs = [(stem, 0, doc.page_count)]
-        width = max(2, len(str(len(secs))))
+        # 261211-41(§1.17): 범위 쪽 × 나누기 단계 → 구간(쪽 목록 — 이어지지 않아도 된다)
+        from viewer.widgets import mp3_save_dialog as _msd
+        from viewer.widgets.mp3_save_dialog import build_sections
         sections = []
-        for i, (title, p0, p1) in enumerate(secs):
-            nm = f"{i + 1:0{width}d}_{self._safe_name(title, stem)}"
-            sections.append((str(out_dir / f"{nm}.mp3"), str(out_dir / f"{nm}.lrc"), int(p0), int(p1)))
+        for nm, title, pp in build_sections(toc, doc.page_count, opts["pages"], opts["split"], stem):
+            nm = self._safe_name(nm, stem)
+            sections.append((str(out_dir / f"{nm}.mp3"), str(out_dir / f"{nm}.lrc"), list(pp)))
         try:
             db_path = str(self._study_get_store().db_path)
         except Exception:
@@ -1205,12 +1215,27 @@ class StudyMixin:
 
         from viewer.workers import StudyMp3Worker
         from viewer.study import tts_engine as _tts_engine
-        worker = StudyMp3Worker([], rate=self.read_aloud.rate,
-                                voice_name=getattr(self.read_aloud, "voice_name", None),
-                                resume=resume, tts_cfg=_tts_engine.export_choice(self),   # 261108-28: 자연 음성이면 그것으로
+        tts_cfg = _tts_engine.export_choice(self)          # 261108-28: 자연 음성이면 그것으로
+        # 261211-41(§1.17): 창에서 고른 엔진·목소리·빠르기 — 이 저장에만(읽기 설정은 그대로)
+        tts_cfg["neural"] = bool(opts["engine"] == "neural" and _tts_engine.neural_ready())
+        if tts_cfg["neural"]:
+            tts_cfg["sid"] = int(opts["sid"])
+            tts_cfg["voice_label"] = _tts_engine.voice_label(_tts_engine.cfg_of(self), int(opts["sid"]))
+        collect = {"path": str(path), "sections": sections, "db_path": db_path,
+                   **self._mp3_panel_opts(path)}            # 261211-12: 텍스트 창 설정 그대로(영상·음성 SOT §1.1)
+        if opts["source"] != _msd.SRC_ORIG:                  # 261211-41: 번역은 일꾼 안에서 내부 번역(텍스트 창 SOT §11)
+            tp = getattr(self, "text_panel", None)
+            try:
+                direction = tp.translate_direction() if tp is not None else "auto"
+            except Exception:
+                direction = "auto"
+            collect.update({"source": opts["source"], "direction": direction,
+                            "remember": not getattr(view._doc, "password_protected", True)})
+        worker = StudyMp3Worker([], rate=int(opts["rate"]),
+                                voice_name=opts["voice"],
+                                resume=resume, tts_cfg=tts_cfg,
                                 speed=self._prefs.get("mp3_speed"),       # 261111-1: 지난 저장 속도로 예상
-                                collect={"path": str(path), "sections": sections, "db_path": db_path,
-                                         **self._mp3_panel_opts(path)})   # 261211-12: 텍스트 창 설정 그대로(영상·음성 SOT §1.1)
+                                collect=collect)
         jid = "main_mp3"                         # 261105-25(응답성 SOT §4.6): [중단] — 만든 파일은 남고 '이어서 저장' 이 건너뛴다
         self.job_add(jid, tr("mp3 저장 — {name}").format(name=out_dir.name), worker.request_cancel)
         self.progress.setRange(0, len(sections))   # 막대 보임은 job_add 가, 범위는 여기서

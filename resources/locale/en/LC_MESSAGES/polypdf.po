@@ -236,8 +236,63 @@ msgid "태그 계산"
 msgstr "Tag calculation"
 
 #: viewer/app.py
-msgid "이 창의 PDF를 책갈피 기준으로 나눠 mp3(+가사)로 저장"
-msgstr "Split this window's PDF by bookmarks and save as mp3 (+lyrics)"
+msgid "읽기 저장 — 이 창의 PDF를 mp3(+가사)로: 원문·번역문, 범위·책갈피, 나누기, 음성을 고른다"
+msgstr "Save reading — this pane's PDF to mp3 (+lyrics): choose original/translation, range/bookmarks, split and voice"
+
+#: viewer/study_controller.py viewer/widgets/mp3_save_dialog.py
+msgid "읽기 저장"
+msgstr "Save Reading"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "원문+번역문"
+msgstr "Original + Translation"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "읽을 글"
+msgstr "Text to read"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "책갈피 고르기"
+msgstr "Pick bookmarks"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "책갈피 단계마다 한 파일"
+msgstr "One file per bookmark level"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "한 파일로"
+msgstr "One file"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "음성"
+msgstr "Voice"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "Windows 음성"
+msgstr "Windows voice"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "자연 음성"
+msgstr "Natural voice"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "책갈피를 하나 이상 고르세요."
+msgstr "Pick at least one bookmark."
+
+#: viewer/widgets/mp3_save_dialog.py
+#, python-brace-format
+msgid "{a}~{b}쪽"
+msgstr "pp. {a}–{b}"
+
+#: viewer/widgets/mp3_save_dialog.py
+#, python-brace-format
+msgid "{i}단계"
+msgstr "Level {i}"
+
+#: viewer/workers.py
+#, python-brace-format
+msgid "번역 중 {i}/{n}쪽"
+msgstr "Translating page {i}/{n}"
 
 #: viewer/app.py
 msgid "영역 캡처"
@@ -7967,14 +8022,6 @@ msgid "mp3 저장을 취소했습니다."
 msgstr "mp3 save cancelled."
 
 #: viewer/study_controller.py
-msgid "mp3 분할 기준"
-msgstr "mp3 Split By"
-
-#: viewer/study_controller.py
-msgid "어느 위계의 책갈피로 나눌까요?"
-msgstr "Which bookmark level should the mp3 be split by?"
-
-#: viewer/study_controller.py
 msgid "이어서 저장"
 msgstr "Continue Saving"
 
@@ -8048,11 +8095,6 @@ msgstr "Batch OCR of '{name}' is finished."
 #, python-brace-format
 msgid "mp3 저장 중단: {saved}개 저장 — '이어서 저장' 으로 남은 것부터 합니다."
 msgstr "mp3 saving stopped: {saved} saved — 'Continue saving' picks up the rest."
-
-#: viewer/study_controller.py
-#, python-brace-format
-msgid "{i}단계 책갈피 기준"
-msgstr "By level-{i} bookmarks"
 
 #: viewer/study_controller.py
 #, python-brace-format

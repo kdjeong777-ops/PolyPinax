@@ -662,7 +662,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         gl.addWidget(btn_read)
         # mp3(이 창 대상)
         mp3 = _TB(self)
-        mp3.setToolTip(tr("이 창의 PDF를 책갈피 기준으로 나눠 mp3(+가사)로 저장"))
+        mp3.setToolTip(tr("읽기 저장 — 이 창의 PDF를 mp3(+가사)로: 원문·번역문, 범위·책갈피, 나누기, 음성을 고른다"))   # 261211-41(영상·음성 SOT §1.17)
         mp3.clicked.connect(lambda _=False, i=idx: self._on_main_mp3(view=self._mv[i]))
         mp3.setFixedHeight(H)
         try:
@@ -12258,6 +12258,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "tts_voice": dict(prefs.get("tts_voice", old.get("tts_voice", {})) or {}),
             # 261111-1(영상·음성 SOT §1.1): mp3 저장 예상 시간에 쓰는 지난 저장 속도(글자/초)
             "mp3_speed": dict(prefs.get("mp3_speed", old.get("mp3_speed", {})) or {}),
+            # 261211-41(영상·음성 SOT §1.17): 읽기 저장 창의 지난 값(읽을 글·나누기·엔진·목소리·빠르기 — 범위는 남기지 않는다)
+            "mp3_save": dict(prefs.get("mp3_save", old.get("mp3_save", {})) or {}),
             # 261112-22(스크린샷 SOT §4.1): 컷 [💾 새 파일로 저장] 이 마지막에 쓴 폴더 — 허용목록에 없으면 [확인] 뒤 사라졌다
             "shot_save_dir": str(prefs.get("shot_save_dir", old.get("shot_save_dir", "")) or ""),
             # 261113-4(사진 보기 SOT §4.46 '창 배치·기억'): 변환·다듬기 창 — 바탕 지우기 마지막 값(bg_photo·bg_shot)·가리기 색 막대(mask_bar)

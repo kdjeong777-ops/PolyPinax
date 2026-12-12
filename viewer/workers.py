@@ -1597,9 +1597,9 @@ class StudyMp3Worker(QObject):
         import re as _re
         from viewer.widgets.read_aloud import page_texts_bg
         c = self.collect
-        secs = list(c.get("sections") or [])
-        pages = sorted({p for (_m, _l, p0, p1) in secs for p in range(int(p0), int(p1))})
-        n = len(pages)
+        # 261211-41(영상·음성 SOT §1.17): 구간은 (mp3, lrc, p0, p1) 또는 (mp3, lrc, [쪽…]) — 범위가 이어지지 않아도 된다
+        secs = [(s[0], s[1], list(s[2]) if len(s) == 3 else list(range(int(s[2]), int(s[3])))) for s in (c.get("sections") or [])]
+        pages = sorted({p for (_m, _l, pp) in secs for p in pp})
 
         def _prog(i, total):
             self.progress.emit(0, max(1, len(secs)), tr("읽을 글 모으는 중 {i}/{n}쪽").format(i=i + 1, n=total))
@@ -1607,15 +1607,54 @@ class StudyMp3Worker(QObject):
                               cancelled=lambda: self._cancel, progress=_prog,
                               tables=c.get("tables") or "lines", join_lines=bool(c.get("join_lines")),
                               forced_pages=c.get("forced_pages") or ())
+        from viewer.widgets.mp3_save_dialog import SRC_ORIG, SRC_TR, SRC_BOTH
+        src = c.get("source") or SRC_ORIG
+        trans = {}
+        if src != SRC_ORIG and not self._cancel:
+            trans = self._translate_texts(texts, pages, c.get("direction") or "auto", bool(c.get("remember", True)))
+
+        def _lang(s):
+            return "ko" if _re.search(r"[가-힣]", s) else "en"
         jobs = []
-        for mp3, lrc, p0, p1 in secs:
+        for mp3, lrc, pp in secs:
             segs = []
-            for p in range(int(p0), int(p1)):
-                for s in texts.get(p) or []:
-                    segs.append((s, "ko" if _re.search(r"[가-힣]", s) else "en"))
+            for p in pp:
+                orig = texts.get(p) or []
+                tl = trans.get(p) or [None] * len(orig)
+                for s, t in zip(orig, tl):
+                    if src == SRC_TR:
+                        out = [t or s]
+                    elif src == SRC_BOTH:
+                        out = [s] + ([t] if t and t.strip() != s.strip() else [])
+                    else:
+                        out = [s]
+                    segs.extend((x, _lang(x)) for x in out)
             if segs:
                 jobs.append((mp3, lrc, segs))
         return jobs
+
+    def _translate_texts(self, texts: dict, pages, direction: str, remember: bool) -> dict:
+        """261211-41(영상·음성 SOT §1.17): 쪽마다 읽을 문장을 내부 번역(텍스트 창 SOT §11 — 오프라인, 단어장 용어 우선)으로 —
+        이 배경 스레드에서만(엔진이 메인을 막는다). {쪽: [번역 문장]} — 번역할 필요가 없는 문장은 그대로. 취소면 빈 dict."""
+        from viewer.study import offline_mt as mt
+        from viewer.text_word import dict_terms
+        terms = dict_terms()
+        eng = mt.Engine()
+        eng.remember = bool(remember)            # 열기 암호 PDF 면 번역 기억을 남기지 않는다(텍스트 창 SOT §11.8)
+        out = {}
+        try:
+            for i, p in enumerate(pages):
+                if self._cancel:
+                    return {}
+                self.progress.emit(0, 1, tr("번역 중 {i}/{n}쪽").format(i=i + 1, n=len(pages)))
+                sents = texts.get(p) or []
+                pair = direction if direction in ("en-ko", "ko-en") else (mt.detect_pair(sents) or "en-ko")
+                out[p] = [eng.translate_text(s, pair, terms) if mt.needs_translation(s, pair) else s for s in sents]
+        finally:
+            eng.unload()
+            if eng.memory is not None:
+                eng.memory.close()
+        return out
 
     def run(self):
         from pathlib import Path as _P

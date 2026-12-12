@@ -8,13 +8,13 @@
 실제 발표 창·실제 우클릭 이벤트(QContextMenuEvent)·실제 단추 누르기·실제 메뉴 클릭으로 본다.
   G1 톱니가 ✕ 바로 왼쪽, 띠에 '선 남김' 단추 없음
   G2 톱니 단추를 누르면 톱니 메뉴가 뜬다, 맨 위 '선 남김' 체크를 누르면 _apply_on_exit 가 켜진다
-  G3 두 메뉴(우클릭·톱니)의 보기 묶음 글 목록이 같다, '뒤로 가기 영역 설정' 이 '보기 설정' 바로 다음
+  G3 두 메뉴(우클릭·톱니)의 보기 묶음 글 목록이 같다, '뒤로 가기 영역 설정' 이 '보기 크롭 설정' 바로 다음
   G4 톱니 메뉴에서 바꾼 값(좌우 2쪽)이 우클릭 메뉴를 열 때 그대로
-  G5 '뒤로 가기 영역 설정' 글 시작이 '보기 설정' 글 시작과 ±3px
+  G5 '뒤로 가기 영역 설정' 글 시작이 '보기 크롭 설정' 글 시작과 ±3px
   G6 뒤로 가기 숫자를 바꾸는 동안 창 왼쪽 그 폭이 칠해지고, 메뉴를 닫으면 지워진다
   G7 중앙겹침 숫자를 바꾸면 겹친 띠가 칠해지고, 마지막 조절 뒤 시간이 지나면 지워진다
-  G8 '바탕색' 단추가 어둡다(OS 기본 흰 바탕이 아님)
-수정 전 코드로 G1·G2·G3·G5·G6·G7·G8 실패.
+  G8 (261211-29 '바탕색' 단추가 어둡다 → 261211-40 단추를 없애 톱니 메뉴로 — test_present_bar_order_261211 이 본다)
+수정 전 코드로 G1·G2·G3·G5·G6·G7 실패. 261211-40: 톱니 메뉴 맨 위는 '바탕색 설정 ▸', 그 다음이 '선 남김'.
 화면 배율 125·150 % 에서도 맞는지는 QT_SCALE_FACTOR 로 이 검사를 다시 돌린다(아래 끝 — 실제 PC 가 150 % 라 숫자칸 줄이 들어갔다)."""
 import os, sys, tempfile, time
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -132,7 +132,7 @@ if gear is not None:
         got["name"] = m.objectName() if m is not None else None
         if isinstance(m, QMenu):
             acts = [a for a in m.actions() if a.text() == "선 남김"]
-            got["first"] = [a.text() for a in m.actions() if not a.isSeparator()][:1]
+            got["first"] = [a.text() for a in m.actions() if not a.isSeparator()][:2]
             if acts:
                 got["checkable"] = acts[0].isCheckable()
                 QTest.mouseClick(m, Qt.MouseButton.LeftButton, pos=m.actionGeometry(acts[0]).center())
@@ -143,7 +143,8 @@ if gear is not None:
     QTest.mouseClick(gear, Qt.MouseButton.LeftButton)
     spin(0.2)
 chk(got.get("name") == "pres_settings_menu", "G2 톱니를 누르면 톱니 메뉴가 뜬다", got)
-chk(got.get("first") == ["선 남김"] and got.get("checkable"), "G2 톱니 메뉴 맨 위 '선 남김' 체크", got)
+chk(got.get("first") == ["바탕색 설정", "선 남김"] and got.get("checkable"),
+    "G2 톱니 메뉴 맨 위 '바탕색 설정'(261211-40), 그 다음 '선 남김' 체크", got)
 chk(pw._apply_on_exit is True, "G2 '선 남김' 을 누르면 그린 선 남기기가 켜진다", pw._apply_on_exit)
 
 # ---- G3 ----
@@ -155,8 +156,8 @@ try:
 except ValueError:
     cv, gv = ctx, gitems
 chk(bool(gv) and cv == gv, "G3 우클릭·톱니 메뉴의 보기 묶음 글 목록이 같다", (cv, gv))
-chk("뒤로 가기 영역 설정" in cv and cv.index("뒤로 가기 영역 설정") == cv.index("보기 설정") + 1,
-    "G3 '뒤로 가기 영역 설정' 이 '보기 설정' 바로 다음", cv)
+chk("뒤로 가기 영역 설정" in cv and cv.index("뒤로 가기 영역 설정") == cv.index("보기 크롭 설정") + 1,
+    "G3 '뒤로 가기 영역 설정' 이 '보기 크롭 설정' 바로 다음", cv)
 
 # ---- G4 ----
 if gm is not None:
@@ -175,7 +176,7 @@ pw.set_dual(False); pw.set_split(True); spin(0.3)
 def _align(m):
     m.adjustSize()
     img = m.grab().toImage()
-    a = [x for x in m.actions() if x.text() == "보기 설정"][0]
+    a = [x for x in m.actions() if x.text() == "보기 크롭 설정"][0]
     r = m.actionGeometry(a)
     x_view = text_left(img, r.left(), r.left() + 200, r.top(), r.bottom())
     lb = [c for c in m.findChildren(QLabel) if c.text().startswith("뒤로 가기 영역")][0]
@@ -183,13 +184,13 @@ def _align(m):
     x_back = text_left(img, 0, tl.x() + lb.width(), tl.y(), tl.y() + lb.height())
     return x_view, x_back
 al = ctx_menu(_align) or (None, None)
-chk(None not in al and abs(al[0] - al[1]) <= 3, "G5 '뒤로 가기 영역 설정' 글 시작이 '보기 설정' 과 맞다(±3px)", al)
+chk(None not in al and abs(al[0] - al[1]) <= 3, "G5 '뒤로 가기 영역 설정' 글 시작이 '보기 크롭 설정' 과 맞다(±3px)", al)
 
 
 def _align_all(m):
     """켜고 끄는 항목이 모두 메뉴 체크 항목(✓ 칸 하나) — 위젯 체크박스가 없고, 숫자칸 줄 글도 보통 글과 같은 자리."""
     img = m.grab().toImage()
-    ref = [x for x in m.actions() if x.text() == "보기 설정"][0]
+    ref = [x for x in m.actions() if x.text() == "보기 크롭 설정"][0]
     r = m.actionGeometry(ref)
     x_ref = text_left(img, r.left(), r.left() + 260, r.top() + 2, r.bottom() - 1)
     xs = {}
@@ -219,7 +220,7 @@ for label, opener in (("우클릭", None), ("톱니", "gear")):
     x_ref, xs, cbs = res
     chk(not cbs, "G5b %s 메뉴에 위젯 체크박스가 없다(✓ 는 메뉴 체크 칸 하나로)" % label, cbs)
     off = {k: v for k, v in xs.items() if v is None or abs(v - x_ref) > 3}
-    chk(len(xs) >= 6 and not off, "G5b %s 메뉴 항목 글 시작이 모두 '보기 설정' 과 같다(±3px)" % label, (x_ref, xs))
+    chk(len(xs) >= 6 and not off, "G5b %s 메뉴 항목 글 시작이 모두 '보기 크롭 설정' 과 같다(±3px)" % label, (x_ref, xs))
 
 
 # ---- G6 ----
@@ -272,17 +273,7 @@ spin(P.__dict__.get("ZONE_PREVIEW_MS", 1500) / 1000.0 + 0.4)
 chk(getattr(pw, "_zone_preview", None) is None, "G7 마지막 조절 뒤 시간이 지나면 지운다")
 gm.close(); spin(0.1)
 
-# ---- G8 ----
-pc = pw._tb_pcolor
-pw._show_topbar() if hasattr(pw, "_show_topbar") else pw._topbar.show()
-spin(0.2)
-img = pc.parentWidget().grab(pc.geometry()).toImage()    # 부모(띠) 바탕 위 그대로 — 단추만 grab 하면 반투명이 흰 바탕에
-tot = n = 0
-for y in range(2, img.height() - 2, 2):
-    for x in range(2, img.width() - 2, 2):
-        c = img.pixelColor(x, y); tot += (c.red() + c.green() + c.blue()) / 3; n += 1
-mean = tot / max(1, n)
-chk(mean < 120, "G8 '바탕색' 단추가 어둡다(띠 꼴)", round(mean))
+# ---- G8 ---- 261211-40: 띠 '바탕색' 단추를 없앴다(톱니 메뉴 '바탕색 설정') — test_present_bar_order_261211 이 본다
 
 # ---- G9 화면 배율 — 같은 검사를 배율 1.5·1.25 로 다시(자식 프로세스, 이 PC 의 실제 배율에서 숫자칸 줄이 들어갔다) ----
 if not os.environ.get("QT_SCALE_FACTOR"):

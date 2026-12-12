@@ -1,4 +1,4 @@
-"""260905(발표 SOT §4.2): 발표 '보기 설정' — 크롭 4방향·홀짝 좌우 + 미리보기.
+"""260905(발표 SOT §4.2): 발표 '보기 크롭 설정' — 크롭 4방향·홀짝 좌우 + 미리보기.
 
 종전에는 `app.py` 안에서 즉석으로 조립하던 다이얼로그였다. 상·하 크롭 두 개일 때는
 그럴 만했지만 4방향·홀짝·미리보기가 붙으면서 위젯이 열 개를 넘어 별도 모듈로 뺐다.
@@ -173,7 +173,7 @@ class ViewSettingsDialog(QDialog):
         page_crop_of(page0)->(t,b,l,r)|None 은 **저장된** 개별 크롭을 알려 준다(§4.2.3.1).
         261205-72(§4.2.3.3): page_count = 파일 쪽 수(여백 분석·홀짝 쌍), fit = {"w","h","split","overlap"} 발표 화면(2분할 맞춤)."""
         super().__init__(parent)
-        self.setWindowTitle(tr("보기 설정"))
+        self.setWindowTitle(tr("보기 크롭 설정"))      # 261211-40(발표 SOT §6.9): 여는 메뉴 항목과 같은 이름
         self._renderer = renderer
         self._preview_pages = list(preview_pages or [])
         self._page0 = int(page_no) - 1

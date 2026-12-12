@@ -10730,7 +10730,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._save_settings_now()
 
     def _on_present_view_settings(self):
-        """260905(발표 SOT §4.2): '보기 설정' — 크롭 4방향·홀짝 좌우 + 미리보기.
+        """260905(발표 SOT §4.2): '보기 크롭 설정' — 크롭 4방향·홀짝 좌우 + 미리보기.
 
         260611-26 의 '상단 띠 높이' 항목은 삭제했다(§6 — 최소 높이만 강제하는 값이라
         실질 기능이 없었다)."""

@@ -15417,7 +15417,11 @@ msgid "페이지 비율을 무시하고 화면을 꽉 채웁니다. 저장하지
 msgstr ""
 
 #: viewer/widgets/presentation.py viewer/widgets/view_settings_dialog.py
-msgid "보기 설정"
+msgid "보기 크롭 설정"
+msgstr ""
+
+#: viewer/widgets/presentation.py
+msgid "바탕색 설정"
 msgstr ""
 
 #: viewer/widgets/presentation.py

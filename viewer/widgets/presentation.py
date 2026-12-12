@@ -42,7 +42,9 @@ BACK_ZONE_MAX = 50
 BACK_HINT_MS = 800
 # 261211-27·-28(발표 SOT §3.1): 메뉴에서 '뒤로 가기 영역 설정'·'중앙겹침' 숫자를 바꾸는 동안 그 영역을 칠하는 시간(마지막 조절 뒤)
 ZONE_PREVIEW_MS = 1500
-# 261211-27: 메뉴 위젯 줄(숫자칸 줄)의 글 시작 — 보통 항목('보기 설정')의 글 시작과 맞춘다(검사가 화면에서 잰다)
+# 261211-40(발표 SOT §6.1, 사용자 지시 '버튼의 글자 크기를 동일하게'): 띠의 글 있는 단추(링크실행·단어장·우측 패널·읽기) 한 크기
+TB_TEXT_CSS = "font-size:15px;font-weight:bold;"
+# 261211-27: 메뉴 위젯 줄(숫자칸 줄)의 글 시작 — 보통 항목('보기 크롭 설정')의 글 시작과 맞춘다(검사가 화면에서 잰다)
 MENU_TEXT_INDENT = 20
 # 261107-37(발표 SOT §6.2): 단어 위에 이만큼 머물면 뜻 풍선(사용자 결정)
 VOCAB_TIP_DELAY_MS = 400
@@ -437,7 +439,7 @@ _MENU_INDENT_CACHE: dict = {}
 
 
 def _align_menu_rows(menu, ref_action, rows) -> None:
-    """261211-27(발표 SOT §3.1): 숫자칸 위젯 줄의 글 시작을 보통 항목('보기 설정') 글 시작에 맞춘다.
+    """261211-27(발표 SOT §3.1): 숫자칸 위젯 줄의 글 시작을 보통 항목('보기 크롭 설정') 글 시작에 맞춘다.
     글 자리는 OS 스타일·체크 칸마다 달라 상수로 못 박지 않는다 — **실제로 뜬 메뉴**를 그려 재고 기억한다
     (처음 한 번만 잰다, 다음 메뉴는 기억한 값으로 처음부터 맞게 만든다)."""
     try:
@@ -877,8 +879,26 @@ class PresentationWindow(QWidget):
         row1.addWidget(self._tb_erase)
         self._update_tool_buttons()
         # 260609-25(I4)·261205-3: '선 남김'(종전 '본화면 적용') — 261211-30(§6.9) 부터 띠 단추가 아니라 톱니 메뉴의 체크
+        # 260611-85/86: '링크실행' — 페이지의 사진·동영상 링크를 전체화면으로 순서대로
+        #   (미디어 링크 없는 페이지에선 비활성). 261211-40(§6.1, 사용자 지시): '단어장' 왼쪽으로, 글자는 띠 글 단추 한 크기
+        self._tb_linkplay = QPushButton(tr("링크실행"))
+        self._tb_linkplay.setObjectName("pres_linkplay")
+        # 261205-3(디자인 SOT §2.25 R2): 그림 + 글 — 링크 그림 `link`(다크 꼴, 띠는 늘 어두운 바탕)
+        self._tb_linkplay.setIcon(_ti("link", True, 18, dpr=2.0)); self._tb_linkplay.setIconSize(QSize(18, 18))
+        self._tb_linkplay.setStyleSheet(
+            "QPushButton{background:rgba(255,255,255,0.12);color:#fff;border:none;"
+            "border-radius:6px;padding:4px 10px;" + TB_TEXT_CSS + "}"
+            "QPushButton:hover{background:rgba(255,255,255,0.25);}"
+            "QPushButton:disabled{color:#777;background:rgba(255,255,255,0.05);}")
+        self._tb_linkplay.setToolTip(tr("이 페이지의 사진·동영상 링크를 전체화면으로 보기 "
+                                     "(클릭마다 다음 링크)"))
+        self._tb_linkplay.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._tb_linkplay.setEnabled(False)
+        self._tb_linkplay.clicked.connect(lambda: self.linkPlayRequested.emit())
+        row1.addWidget(self._tb_linkplay)
         # 261107-37(§6.2, 사용자 결정): '단어장' — 켜면 단어장 단어 밑줄·뜻 풍선(기본 꺼짐, 기억)
         self._tb_vocab = QPushButton(tr("단어장"))
+        self._tb_vocab.setObjectName("pres_vocab")
         # 261205-3(디자인 SOT §2.25 R2): 그림 + 짧은 글 — 리본 단어장과 같은 `vocab`, 띠는 늘 어두운 바탕이라 다크 꼴(옆 시계·모니터와 같이)
         self._tb_vocab.setIcon(_ti("vocab", True, 18, dpr=2.0)); self._tb_vocab.setIconSize(QSize(18, 18))
         self._tb_vocab.setCheckable(True); self._tb_vocab.setChecked(self._vocab_on)
@@ -899,34 +919,9 @@ class PresentationWindow(QWidget):
         self._tb_side.toggled.connect(self.set_side_panel)
         self._tb_side.setVisible(self._side_available())
         row1.addWidget(self._tb_side)
-        # 261205-33(§6.7, 사용자 지시·결정 '발표 띠에서 따로 고름'): '바탕색' — 자동·흰색·세피아·검은색 메뉴(기본 동작 없음, 디자인 SOT §2.25 R1)
-        from viewer import page_color_ui as _pcui
-        self._tb_pcolor = QPushButton(tr("바탕색"))
-        self._tb_pcolor.setObjectName("pres_page_color")
-        self._tb_pcolor.setIcon(_ti("page_color", True, 18, dpr=2.0)); self._tb_pcolor.setIconSize(QSize(18, 18))
-        self._tb_pcolor.setToolTip(tr("발표 화면의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 본화면 바탕색은 그대로"))
-        self._tb_pcolor.setCursor(Qt.CursorShape.PointingHandCursor)
-        # 261211-29(§6.7): 띠 스타일이 없어 OS 기본(흰 바탕)으로 그려졌다 — 띠의 다른 단추(꺼짐 꼴)와 한 벌
-        self._paint_toggle(self._tb_pcolor, False)
-        self._tb_pcolor.setMenu(_pcui.build_menu(self, lambda: self._pchoice, self.set_page_color, "pres_page_color_menu"))
-        self._tb_pcolor.setVisible(not getattr(self, "_photo", False))
-        row1.addWidget(self._tb_pcolor)
-        # 260611-85/86: '링크실행' — 페이지의 사진·동영상 링크를 전체화면으로 순서대로
-        #   (미디어 링크 없는 페이지에선 비활성)
-        self._tb_linkplay = QPushButton(tr("링크실행"))
-        # 261205-3(디자인 SOT §2.25 R2): 그림 + 글 — 링크 그림 `link`(다크 꼴, 띠는 늘 어두운 바탕)
-        self._tb_linkplay.setIcon(_ti("link", True, 18, dpr=2.0)); self._tb_linkplay.setIconSize(QSize(18, 18))
-        self._tb_linkplay.setStyleSheet(
-            "QPushButton{background:rgba(255,255,255,0.12);color:#fff;border:none;"
-            "border-radius:6px;padding:4px 14px;font-size:16px;font-weight:bold;}"
-            "QPushButton:hover{background:rgba(255,255,255,0.25);}"
-            "QPushButton:disabled{color:#777;background:rgba(255,255,255,0.05);}")
-        self._tb_linkplay.setToolTip(tr("이 페이지의 사진·동영상 링크를 전체화면으로 보기 "
-                                     "(클릭마다 다음 링크)"))
-        self._tb_linkplay.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._tb_linkplay.setEnabled(False)
-        self._tb_linkplay.clicked.connect(lambda: self.linkPlayRequested.emit())
-        row1.addWidget(self._tb_linkplay)
+        # 261205-33(§6.7)·261211-29: 띠 '바탕색' 단추 → 261211-40(§6.9, 사용자 지시 '바탕색 버튼 삭제'): 톱니 메뉴 맨 위 '바탕색 설정'
+        #   (`_build_settings_menu`). 값·기억·다시 그리기는 그대로 `set_page_color`.
+        self._tb_pcolor = None
         # 260611-22: 좌측 버튼과 구분되게 약간 띄움
         _gap_t = QWidget(); _gap_t.setFixedWidth(16); row1.addWidget(_gap_t)
         # 260611-19/20: 발표시간 표시 토글(시계 아이콘).
@@ -3229,7 +3224,7 @@ class PresentationWindow(QWidget):
         self._tb_read = btn
         btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         btn.setStyleSheet("QToolButton{background:rgba(255,255,255,0.12);color:#fff;border:none;border-radius:6px;"
-                          "padding:4px 10px;font-size:15px;font-weight:bold;}"
+                          "padding:4px 10px;" + TB_TEXT_CSS + "}"
                           "QToolButton:hover{background:rgba(255,255,255,0.25);}")
         row = self._tb_row1
         row.insertWidget(row.indexOf(self._tb_side) + 1, btn)
@@ -3473,7 +3468,7 @@ class PresentationWindow(QWidget):
 
     # ===== 261211-31(발표 SOT §6.9): 보기 묶음 — 우클릭 메뉴·띠 톱니 메뉴 한 함수 =====
     def _add_view_items(self, menu) -> None:
-        """상하 2분할 / 중앙겹침 / 좌우 2쪽 / 맞쪽 / 화면 채움 / 보기 설정 / 뒤로 가기 영역 설정 / 발표시간 설정 / 타이머 시작시 녹화시작.
+        """상하 2분할 / 중앙겹침 / 좌우 2쪽 / 맞쪽 / 화면 채움 / 보기 크롭 설정 / 뒤로 가기 영역 설정 / 발표시간 설정 / 타이머 시작시 녹화시작.
         켜고 끄는 항목은 모두 메뉴의 체크 항목(✓ 칸·글 시작이 '선 남김'·'타이머…' 와 한 줄 — 261211-27 보완, 사용자 지시 '체크버튼과 좌측 정렬 통일'),
         숫자칸 줄(중앙겹침·뒤로 가기 영역 설정)만 위젯 줄이며 글 시작을 보통 항목 글에 맞춘다(`_align_menu_rows`).
         동작은 항목 신호에 바로 잇는다(두 메뉴가 따로 놀지 않게). 숫자칸을 바꾸는 동안 그 영역을 칠한다(§3.1, 261211-27·-28)."""
@@ -3518,10 +3513,11 @@ class PresentationWindow(QWidget):
         a_split.toggled.connect(lambda on: on and a_dual.setChecked(False))
         a_dual.toggled.connect(lambda on: on and a_split.setChecked(False))
         menu.addSeparator()
-        # 260611-26: '보기 설정'(상단 띠 높이 + 크롭)
-        act_view_set = menu.addAction(tr("보기 설정"))
+        # 260611-26: '보기 설정'(상단 띠 높이 + 크롭) → 261211-40(§6.9, 사용자 지시): '보기 크롭 설정'
+        act_view_set = menu.addAction(tr("보기 크롭 설정"))
+        act_view_set.setObjectName("pres_view_crop")
         act_view_set.triggered.connect(lambda _=False: self.viewSettingsRequested.emit())
-        # 261025-3(§3.1)·261211-27: '뒤로 가기 영역 설정' — '보기 설정' 아래
+        # 261025-3(§3.1)·261211-27: '뒤로 가기 영역 설정' — '보기 크롭 설정' 아래
         sp_back = QSpinBox(); sp_back.setRange(BACK_ZONE_MIN, BACK_ZONE_MAX); sp_back.setSuffix(" %")
         sp_back.setObjectName("pres_back_zone_spin")
         sp_back.setFixedWidth(72)
@@ -3555,11 +3551,25 @@ class PresentationWindow(QWidget):
         self._timer_cfg["rec_on_start"] = bool(on)
         self.timerConfigChanged.emit(self._timer_cfg)
 
+    def _add_page_color_item(self, menu) -> None:
+        """261211-40(§6.7·§6.9, 사용자 지시 '설정에 바탕색 항목을 제일 위에 추가(바탕색 설정)·바탕색 버튼 삭제'·결정 '우클릭에도 넣어'):
+        톱니 메뉴 맨 위·우클릭 메뉴 보기 묶음 맨 위의 `바탕색 설정 ▸` — 종전 띠 '바탕색 ▾' 단추와 같은 네 값(`page_color_ui`).
+        두 메뉴가 이 함수 하나를 쓴다. 사진 슬라이드쇼에는 없다(종전 단추도 숨김)."""
+        if getattr(self, "_photo", False):
+            return
+        from viewer import page_color_ui as _pcui
+        sub = menu.addMenu(tr("바탕색 설정"))      # 그림 없음 — 메뉴의 다른 항목처럼 체크 자리·글 자리 한 줄(§6.9)
+        sub.menuAction().setObjectName("pres_page_color")
+        sub.setStyleSheet(_MENU_CSS)
+        _pcui.fill_menu(sub, lambda: self._pchoice, self.set_page_color, "pres_page_color_menu")
+        sub.menuAction().setToolTip(tr("발표 화면의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 본화면 바탕색은 그대로"))
+
     def _build_settings_menu(self):
         """261211-30·-31(§6.9): 띠 톱니 메뉴 — 맨 위 '선 남김' 체크, 그 아래 보기 묶음(우클릭과 한 함수)."""
         menu = QMenu(self)
         menu.setObjectName("pres_settings_menu")
         menu.setStyleSheet(_MENU_CSS)
+        self._add_page_color_item(menu)
         act_apply = menu.addAction(tr("선 남김"))
         act_apply.setObjectName("pres_apply_on_exit")
         act_apply.setCheckable(True); act_apply.setChecked(bool(self._apply_on_exit))
@@ -3614,6 +3624,7 @@ class PresentationWindow(QWidget):
         act_clear = menu.addAction(tr("선 지우기"))
         menu.addSeparator()
         # 261211-31(§6.9): 보기 묶음은 띠 톱니 메뉴와 한 함수 — 동작은 항목 신호에 바로 잇는다
+        self._add_page_color_item(menu)      # 261211-40: 보기 묶음 맨 위 '바탕색 설정 ▸'(톱니와 한 함수)
         self._add_view_items(menu)
         menu.addSeparator()
         # 260615-2 / 260905(§4.1.3): ⑧ 표시 모니터 선택만 남긴다.
@@ -3744,7 +3755,7 @@ class PresentationWindow(QWidget):
         hover = "rgba(60,200,110,1.0)" if on else "rgba(255,255,255,0.28)"
         b.setStyleSheet(
             f"QPushButton{{background:{base};color:#fff;border:none;border-radius:6px;"
-            "padding:4px 10px;font-weight:bold;}"
+            "padding:4px 10px;" + TB_TEXT_CSS + "}"      # 261211-40: 띠 글 단추 한 크기
             f"QPushButton:hover{{background:{hover};}}")
         b.style().unpolish(b); b.style().polish(b)
         b.repaint()       # 즉시 갱신(비동기 update 대신)

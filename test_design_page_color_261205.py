@@ -267,9 +267,12 @@ try:
                                page_color=mw._prefs.get("presentation_page_color"))
         w.pageColorChanged.connect(mw._on_present_page_color)
         w.resize(1280, 720); w.show(); spin(0.3); w._render(); spin(0.3)
-        tb = getattr(w, "_tb_pcolor", None)
-        chk(tb is not None and tb.menu() is not None and tb.text() == "바탕색", "S1 발표 띠에 '바탕색' 메뉴 단추",
-            tb.text() if tb is not None else "")
+        # 261211-40(발표 SOT §6.7·§6.9): 띠 '바탕색' 단추 → 톱니 메뉴 맨 위 '바탕색 설정 ▸'
+        _gm = w._build_settings_menu()
+        _first = [a_ for a_ in _gm.actions() if not a_.isSeparator()][:1]
+        tb = _first[0] if _first and _first[0].menu() is not None and _first[0].text() == "바탕색 설정" else None
+        chk(tb is not None, "S1 발표 톱니 메뉴 맨 위 '바탕색 설정' 하위 메뉴",
+            [a_.text() for a_ in _first])
         pm0 = w._render_cropped(96, 0).toImage()
         chk(lum((pm0.pixelColor(5, 5).red(), pm0.pixelColor(5, 5).green(), pm0.pixelColor(5, 5).blue())) > 240,
             "S1 준비 — 처음은 발표 기본 흰색(설정 null)")

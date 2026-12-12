@@ -146,76 +146,87 @@ def apply_app(mode: str, repolish: bool = False) -> bool:
             if _gc_on:
                 _gc.enable()
         _APP_STYLE = _style
-    if not dark:
-        # 260618-16: Qt6.5+ 에서 시스템이 다크면 standardPalette() 가 다크를 반환 →
-        #   '밝게'를 골라도 대부분 검게 보이던 문제. 라이트는 **명시적 라이트 팔레트** 강제.
-        if not auto:                     # 261207-21: '자동' 은 고정하지 않는다 — 고정하면 Windows 모드 바뀜을 못 듣는다
-            try:
-                app.styleHints().setColorScheme(_Qt.ColorScheme.Light)   # Qt6.8+(있으면)
-            except Exception:
-                pass
-        lp = QPalette()
-        win = QColor(240, 240, 240); base = QColor(255, 255, 255)
-        txt = QColor(26, 26, 26); hl = QColor(38, 110, 200)
-        lp.setColor(QPalette.ColorRole.Window, win)
-        lp.setColor(QPalette.ColorRole.WindowText, txt)
-        lp.setColor(QPalette.ColorRole.Base, base)
-        lp.setColor(QPalette.ColorRole.AlternateBase, QColor(245, 245, 245))
-        lp.setColor(QPalette.ColorRole.Text, txt)
-        lp.setColor(QPalette.ColorRole.Button, win)
-        lp.setColor(QPalette.ColorRole.ButtonText, txt)
-        lp.setColor(QPalette.ColorRole.ToolTipBase, QColor(255, 255, 225))
-        lp.setColor(QPalette.ColorRole.ToolTipText, txt)
-        lp.setColor(QPalette.ColorRole.PlaceholderText, QColor(120, 120, 120))
-        lp.setColor(QPalette.ColorRole.Highlight, hl)
-        lp.setColor(QPalette.ColorRole.HighlightedText, QColor(255, 255, 255))
-        lp.setColor(QPalette.ColorRole.Link, QColor(20, 90, 200))
-        dis = QColor(150, 150, 150)
-        for r in (QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText, QPalette.ColorRole.WindowText):
-            lp.setColor(QPalette.ColorGroup.Disabled, r, dis)
-        app.setPalette(lp)
-        app.setStyleSheet("")
-    else:
-        if not auto:
-            try:
-                app.styleHints().setColorScheme(_Qt.ColorScheme.Dark)
-            except Exception:
-                pass
-        p = QPalette()
-        bg = QColor(45, 45, 48); base = QColor(30, 30, 32)
-        txt = QColor(230, 230, 230); hl = QColor(38, 110, 200)
-        p.setColor(QPalette.ColorRole.Window, bg)
-        p.setColor(QPalette.ColorRole.WindowText, txt)
-        p.setColor(QPalette.ColorRole.Base, base)
-        p.setColor(QPalette.ColorRole.AlternateBase, bg)
-        p.setColor(QPalette.ColorRole.Text, txt)
-        p.setColor(QPalette.ColorRole.Button, bg)
-        p.setColor(QPalette.ColorRole.ButtonText, txt)
-        p.setColor(QPalette.ColorRole.ToolTipBase, base)
-        p.setColor(QPalette.ColorRole.ToolTipText, txt)
-        # 261011-6(디자인 SOT §2.5): 안내 글자 — 빠져 있어 Qt 기본값(바탕과 거의 같은 색)이 들어가 안 보였다
-        p.setColor(QPalette.ColorRole.PlaceholderText, QColor(150, 150, 150))
-        p.setColor(QPalette.ColorRole.Highlight, hl)
-        p.setColor(QPalette.ColorRole.HighlightedText, QColor(255, 255, 255))
-        p.setColor(QPalette.ColorRole.Link, QColor(90, 160, 255))
-        dis = QColor(130, 130, 130)
-        for r in (QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText, QPalette.ColorRole.WindowText):
-            p.setColor(QPalette.ColorGroup.Disabled, r, dis)
-        app.setPalette(p)
-    # 261130-7: 팔레트 바뀜(ApplicationPaletteChange → 위젯마다 PaletteChange)은 Qt 가 **미뤄 보낸다** — 종전엔 setStyle 의
-    #   StyleChange 가 이 함수 안에서 다시 칠하기를 돌렸다. 스타일을 다시 걸지 않으므로 여기서 바로 배달해, 이 함수가 끝나면
-    #   (숨은·아직 띄우지 않은 창까지) 다시 칠해져 있다는 종전 약속을 지킨다(뒤이은 `_apply_theme_widgets`·검사가 그것에 기댄다).
-    from PyQt6.QtCore import QCoreApplication as _QCA, QEvent as _QEvent
-    _QCA.sendPostedEvents(None, _QEvent.Type.ApplicationPaletteChange)
-    if repolish:                                    # 260611-10 과 같은 까닭 — 팔레트만으론 일부 위젯이 옛 색으로 남는다
-        for w in app.allWidgets():
-            try:
-                st = w.style()
-                st.unpolish(w)
-                st.polish(w)
-                w.update()
-            except Exception:
-                pass
+    # 261211-60(디자인 SOT §4.1 함정): 팔레트 바뀜 배달도 setStyle 과 같다 — Qt 가 위젯 목록을 복사해 둔 채 위젯마다 PaletteChange 를
+    #   보내는 사이 파이썬 changeEvent 가 돌다 GC 가 순환 참조로 남은 부모 없는 위젯을 지우면 끊어진 포인터를 만져 0xC0000005
+    #   (test_theme_setstyle_gc_261115 가 beta.1 사본에서도 6번 중 2번 잡음). 배달하는 동안만 GC 를 멈춘다 — 전체 GC(collect)는
+    #   부르지 않는다(261130-7 속도, 멈춘 사이 쌓인 것은 켠 뒤 문턱에서 평소대로 거둔다).
+    import gc as _gc_p
+    _gc_p_on = _gc_p.isenabled()
+    _gc_p.disable()
+    try:
+        if not dark:
+            # 260618-16: Qt6.5+ 에서 시스템이 다크면 standardPalette() 가 다크를 반환 →
+            #   '밝게'를 골라도 대부분 검게 보이던 문제. 라이트는 **명시적 라이트 팔레트** 강제.
+            if not auto:                     # 261207-21: '자동' 은 고정하지 않는다 — 고정하면 Windows 모드 바뀜을 못 듣는다
+                try:
+                    app.styleHints().setColorScheme(_Qt.ColorScheme.Light)   # Qt6.8+(있으면)
+                except Exception:
+                    pass
+            lp = QPalette()
+            win = QColor(240, 240, 240); base = QColor(255, 255, 255)
+            txt = QColor(26, 26, 26); hl = QColor(38, 110, 200)
+            lp.setColor(QPalette.ColorRole.Window, win)
+            lp.setColor(QPalette.ColorRole.WindowText, txt)
+            lp.setColor(QPalette.ColorRole.Base, base)
+            lp.setColor(QPalette.ColorRole.AlternateBase, QColor(245, 245, 245))
+            lp.setColor(QPalette.ColorRole.Text, txt)
+            lp.setColor(QPalette.ColorRole.Button, win)
+            lp.setColor(QPalette.ColorRole.ButtonText, txt)
+            lp.setColor(QPalette.ColorRole.ToolTipBase, QColor(255, 255, 225))
+            lp.setColor(QPalette.ColorRole.ToolTipText, txt)
+            lp.setColor(QPalette.ColorRole.PlaceholderText, QColor(120, 120, 120))
+            lp.setColor(QPalette.ColorRole.Highlight, hl)
+            lp.setColor(QPalette.ColorRole.HighlightedText, QColor(255, 255, 255))
+            lp.setColor(QPalette.ColorRole.Link, QColor(20, 90, 200))
+            dis = QColor(150, 150, 150)
+            for r in (QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText, QPalette.ColorRole.WindowText):
+                lp.setColor(QPalette.ColorGroup.Disabled, r, dis)
+            app.setPalette(lp)
+            app.setStyleSheet("")
+        else:
+            if not auto:
+                try:
+                    app.styleHints().setColorScheme(_Qt.ColorScheme.Dark)
+                except Exception:
+                    pass
+            p = QPalette()
+            bg = QColor(45, 45, 48); base = QColor(30, 30, 32)
+            txt = QColor(230, 230, 230); hl = QColor(38, 110, 200)
+            p.setColor(QPalette.ColorRole.Window, bg)
+            p.setColor(QPalette.ColorRole.WindowText, txt)
+            p.setColor(QPalette.ColorRole.Base, base)
+            p.setColor(QPalette.ColorRole.AlternateBase, bg)
+            p.setColor(QPalette.ColorRole.Text, txt)
+            p.setColor(QPalette.ColorRole.Button, bg)
+            p.setColor(QPalette.ColorRole.ButtonText, txt)
+            p.setColor(QPalette.ColorRole.ToolTipBase, base)
+            p.setColor(QPalette.ColorRole.ToolTipText, txt)
+            # 261011-6(디자인 SOT §2.5): 안내 글자 — 빠져 있어 Qt 기본값(바탕과 거의 같은 색)이 들어가 안 보였다
+            p.setColor(QPalette.ColorRole.PlaceholderText, QColor(150, 150, 150))
+            p.setColor(QPalette.ColorRole.Highlight, hl)
+            p.setColor(QPalette.ColorRole.HighlightedText, QColor(255, 255, 255))
+            p.setColor(QPalette.ColorRole.Link, QColor(90, 160, 255))
+            dis = QColor(130, 130, 130)
+            for r in (QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText, QPalette.ColorRole.WindowText):
+                p.setColor(QPalette.ColorGroup.Disabled, r, dis)
+            app.setPalette(p)
+        # 261130-7: 팔레트 바뀜(ApplicationPaletteChange → 위젯마다 PaletteChange)은 Qt 가 **미뤄 보낸다** — 종전엔 setStyle 의
+        #   StyleChange 가 이 함수 안에서 다시 칠하기를 돌렸다. 스타일을 다시 걸지 않으므로 여기서 바로 배달해, 이 함수가 끝나면
+        #   (숨은·아직 띄우지 않은 창까지) 다시 칠해져 있다는 종전 약속을 지킨다(뒤이은 `_apply_theme_widgets`·검사가 그것에 기댄다).
+        from PyQt6.QtCore import QCoreApplication as _QCA, QEvent as _QEvent
+        _QCA.sendPostedEvents(None, _QEvent.Type.ApplicationPaletteChange)
+        if repolish:                                    # 260611-10 과 같은 까닭 — 팔레트만으론 일부 위젯이 옛 색으로 남는다
+            for w in app.allWidgets():
+                try:
+                    st = w.style()
+                    st.unpolish(w)
+                    st.polish(w)
+                    w.update()
+                except Exception:
+                    pass
+    finally:
+        if _gc_p_on:
+            _gc_p.enable()
     return dark
 
 

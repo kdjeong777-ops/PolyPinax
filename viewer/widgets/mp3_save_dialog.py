@@ -204,7 +204,7 @@ class Mp3SaveDialog(QDialog):
         self.lbl_err.setStyleSheet("color:#c0392b;")
         lay.addWidget(self.lbl_err)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-        self.btn_save = bb.addButton(tr("저장…"), QDialogButtonBox.ButtonRole.AcceptRole)
+        self.btn_save = bb.addButton(tr("저장"), QDialogButtonBox.ButtonRole.AcceptRole)
         self.btn_save.setObjectName("mp3_save_ok")
         self.btn_save.setDefault(True)
         bb.accepted.connect(self._accept)

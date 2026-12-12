@@ -1052,7 +1052,7 @@ class StudyMixin:
 
     def _mp3_save_dialog(self, toc, page_count: int):
         """261211-41(영상·음성 SOT §1.17): 읽기 저장 창 — 처음 값은 지난 값(설정 `mp3_save`), 없으면 지금 읽기 설정.
-        [저장…] 이면 고른 값 dict(그리고 범위 뺀 값을 `mp3_save` 에), 취소·번역 모델 없음이면 None."""
+        [저장] 이면 고른 값 dict(그리고 범위 뺀 값을 `mp3_save` 에), 취소·번역 모델 없음이면 None."""
         from viewer.widgets.mp3_save_dialog import Mp3SaveDialog, SRC_ORIG
         from viewer.study import tts_engine as _te
         from viewer.modal_util import run_modal

@@ -29,7 +29,7 @@ QCoreApplication.setApplicationName("polypdf_mp3_ask_%d" % os.getpid())
 import modal_guard
 guard = modal_guard.install(label=lambda: "검사", echo=False)
 
-# 261211-41(영상·음성 SOT §1.17): mp3 단추는 읽기 저장 창을 먼저 띄운다 — 이 검사는 처음 값(원문·문서 전체)으로 [저장…]
+# 261211-41(영상·음성 SOT §1.17): mp3 단추는 읽기 저장 창을 먼저 띄운다 — 이 검사는 처음 값(원문·문서 전체)으로 [저장]
 from viewer.widgets import mp3_save_dialog as _msd
 _msd.Mp3SaveDialog.exec = lambda self: (self._accept(), int(self.result()))[1]
 fails = []

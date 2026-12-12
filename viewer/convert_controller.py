@@ -141,6 +141,7 @@ class ConvertMixin:
         skip = bool(opts.get("skip", True))
         fixes = snapshot_fixes()
         forced_all = getattr(self, "_text_force_ocr", None) or set()
+        left = []                                            # 취소 뒤 지우지 못한 결과(261211-68 K5)
 
         def _do_one(src, progress, _cancelled):
             out_dir = None
@@ -165,7 +166,8 @@ class ConvertMixin:
             try:                                            # 형식 여럿이면 분석을 함께(형식 변환 SOT §1.10)
                 got = convert.run_many(src, todo, None, fixes=fixes, forced_pages=forced, progress=prog, image=image,
                                        out_dir=out_dir, math_ocr=bool(math), translate=translate, table=table)
-            except convert.Cancelled:
+            except convert.Cancelled as e:
+                left.extend(e.left)
                 raise MergeCancelled()
             for _k, out, err in got:
                 if err is None:
@@ -183,7 +185,7 @@ class ConvertMixin:
             return False
         c = folder_batch.counts(res)
         if res.get("cancelled"):
-            self.status.showMessage(tr("변환을 취소했습니다 — 만들던 파일은 지웠습니다.") + "  "
+            self.status.showMessage(self._convert_cancel_text(left) + "  "
                                     + tr('변환 {ok}개 · 건너뜀 {skip}개 · 실패 {bad}개').format(
                                         ok=c["ok"], skip=c["skip"], bad=c["fail"]), 8000)
             return c["ok"] > 0
@@ -205,6 +207,14 @@ class ConvertMixin:
         else:
             QMessageBox.information(self, tr("변환"), msg)
         return c["ok"] > 0
+
+    @staticmethod
+    def _convert_cancel_text(left) -> str:
+        """취소 상태줄 — 보조 프로세스를 강제로 끝내 만들던 파일을 지우지 못했으면 '지웠습니다' 대신 그 파일(형식 변환 SOT §1.10, 261211-68 K5)."""
+        if not left:
+            return tr("변환을 취소했습니다 — 만들던 파일은 지웠습니다.")
+        return tr("변환을 취소했습니다 — 만들던 파일을 지우지 못했습니다: {name}").format(
+            name=", ".join(Path(p).name for p in left[:3]) + (" …" if len(left) > 3 else ""))
 
     def _open_folder_path(self, folder) -> None:
         """폴더 변환의 끝 — 결과 폴더(원본 옆이면 고른 폴더)를 탐색기로 연다."""
@@ -395,7 +405,8 @@ class ConvertMixin:
                             keys=convert.PHOTO_KEYS)
         if run_modal(dlg) != dlg.DialogCode.Accepted:
             return False
-        return self._run_convert(files, dlg.format_key(), None, rots={f: self._photo_rot_for(f) for f in files},
+        # 261211-68(K6): '문서' 는 체크박스 — 체크한 형식 모두(종전 format_key 는 첫째 하나만)
+        return self._run_convert(files, dlg.format_keys(), None, rots={f: self._photo_rot_for(f) for f in files},
                                  crops={f: self._photo_crop_for(f) for f in files})     # 보기 크롭(사진 보기 SOT §4.40)
 
     def _run_convert(self, files, keys, pages, rots=None, crops=None, image=None, math: bool = False, translate=None,
@@ -409,6 +420,7 @@ class ConvertMixin:
         fixes = snapshot_fixes()
         forced_all = getattr(self, "_text_force_ocr", None) or set()
         results = []                                    # (원본, 결과|None, 알림|None)
+        left = []                                       # 취소 뒤 지우지 못한 결과(261211-68 K5)
 
         jobs = [(src, key) for src in files for key in keys]     # 파일마다 고른 형식 차례로
 
@@ -430,7 +442,8 @@ class ConvertMixin:
                     got = convert.run_many(src, keys, pages, fixes=fixes, forced_pages=forced, progress=prog,
                                            photo_rot=int((rots or {}).get(src, 0) or 0), photo_crop=(crops or {}).get(src),
                                            image=image, math_ocr=bool(math), translate=translate, table=table)
-                except convert.Cancelled:
+                except convert.Cancelled as e:
+                    left.extend(e.left)
                     raise MergeCancelled()
                 for _k, out, err in got:
                     if err is None:
@@ -441,7 +454,7 @@ class ConvertMixin:
                         results.append((src, None, str(err)))
         res = self._run_merge_job(_job, tr("변환"), counts=False, lower=True, reads=list(files))
         if res.get("cancelled"):
-            self.status.showMessage(tr("변환을 취소했습니다 — 만들던 파일은 지웠습니다."), 5000)
+            self.status.showMessage(self._convert_cancel_text(left), 8000 if left else 5000)
             return False
         ok = [r for r in results if r[1] is not None]
         bad = [r for r in results if r[1] is None]

@@ -4231,6 +4231,11 @@ msgid "변환할 PDF 가 없습니다."
 msgstr "There are no PDFs to convert."
 
 #: viewer/convert_controller.py
+#, python-brace-format
+msgid "변환을 취소했습니다 — 만들던 파일을 지우지 못했습니다: {name}"
+msgstr "Conversion cancelled — could not delete the partly written file(s): {name}"
+
+#: viewer/convert_controller.py
 msgid "변환할 사진을 먼저 여세요."
 msgstr "Open a photo to convert first."
 

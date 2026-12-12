@@ -42,7 +42,11 @@ def image_opts(raw=None) -> dict:
 
 
 class Cancelled(Exception):
-    pass
+    """취소. `left` — 지우지 못한 만들던 결과(보조 프로세스를 강제로 끝냈는데 파일이 남음, §1.10 '진행·취소', 261211-68)."""
+
+    def __init__(self, *a, left=()):
+        super().__init__(*a)
+        self.left = list(left)
 
 
 class NothingToWrite(Exception):
@@ -189,7 +193,7 @@ def image_out(src, pages, opts, out_dir=None) -> Path:
 
 def fresh_result(src, key: str, image=None, out_dir=None) -> Path | None:
     """폴더 변환의 건너뛰기(§2.5) — 저장 자리에 같은 형식의 결과(겹침 번호 없는 이름)가 있고 원본보다 같거나 늦으면 그 경로.
-    이미지는 `<이름>` 폴더 또는 `<이름>_p0001.<확장자>`(문서 전체를 바꾼 결과)."""
+    방식 꼬리는 모든 언어의 꼬리로 찾는다(`i18n.tr_all`, 261211-68). 이미지는 `<이름>` 폴더 또는 `<이름>_p0001.<확장자>`(문서 전체를 바꾼 결과)."""
     if key in TRANSLATE_KEYS:                                # §2.6 — `_한글`·`_eng` 두 꼬리
         from viewer.convert import translate_doc
         return translate_doc.fresh_result(src, key, out_dir)
@@ -199,7 +203,13 @@ def fresh_result(src, key: str, image=None, out_dir=None) -> Path | None:
         cands = [s.with_name(s.stem), s.with_name(f"{s.stem}_p0001{ext}")]
     else:
         f = fmt(key)
-        cands = [s.with_name(out_stem(s, key) + f.ext) if f.ext else s.with_name(s.stem)]
+        if not f.ext:
+            cands = [s.with_name(s.stem)]
+        elif f.tag:                                          # 261211-68(K7): 어느 언어의 꼬리든 — 화면 언어를 바꾼 뒤에도 건너뛴다
+            from viewer.i18n import tr_all
+            cands = [s.with_name(s.stem + "_" + t + f.ext) for t in tr_all(f.tag)]
+        else:
+            cands = [s.with_name(out_stem(s, key) + f.ext)]
     try:
         t0 = os.stat(src).st_mtime
     except OSError:
@@ -274,10 +284,10 @@ def run(src, key: str, pages=None, *, fixes=None, forced_pages=(), progress=None
                 ps.prepare_ocr(pg, tick, math=math_ocr)     # 글자층 없는 쪽 — 글·수식 함께 읽기(§1.4 2단계, 261202-3)
         if key == "png":
             opts = image_opts(image)
-            dst = image_out(src, pg, opts, out_dir)
+            dst = _claim(key, image_out(src, pg, opts, out_dir))
             write = lambda *a: writers.WRITERS[key](*a, opts=opts)  # noqa: E731
         else:
-            dst = out_path(src, key, out_dir)
+            dst = _claim(key, out_path(src, key, out_dir))
             write = writers.WRITERS[key]
         try:
             write(ps, pg, dst, tick)
@@ -285,6 +295,21 @@ def run(src, key: str, pages=None, *, fixes=None, forced_pages=(), progress=None
             _remove(dst)
             raise
     return dst
+
+
+_CLAIM = None           # 보조 프로세스 안에서만 — 결과 자리를 정하는 즉시 부모에 알린다(`serve_run_many`, 261211-68 K5)
+
+
+def _claim(key: str, dst: Path) -> Path:
+    if _CLAIM is not None:
+        try:
+            _CLAIM(key, dst)
+        except Exception:
+            pass
+    return dst
+
+
+CANCEL_LEFT_WAIT_S = 3.0  # 강제로 끝낸 뒤 남은 결과를 다시 지워 보는 한도(손자 Word 가 아직 쥐고 있을 수 있다)
 
 
 DOCX_CHILD_KEYS = ("docx_shape", "docx_edit")     # pdf2docx 자식 — 여러 형식 한 번에서 다른 형식 쓰기와 동시에(§1.10)
@@ -353,6 +378,7 @@ def _run_in_child(src, keys, slots, pages, progress, put, **kw):
     job["out_dir"] = str(job["out_dir"]) if job.get("out_dir") else None
 
     seen = {}
+    claimed = {}                                      # 형식 → 자식이 알린 결과 자리(261211-68 K5)
     orig_put = put
 
     def put(k, o, e):                                 # 결과가 온 형식을 센다 — 자식이 도중에 끝나면 남은 형식만 오류로
@@ -364,6 +390,8 @@ def _run_in_child(src, keys, slots, pages, progress, put, **kw):
             _i, d, n, label = msg[1:]
             if progress is not None and progress(slots[_i], d, n, label) is False:
                 state["cancel"] = True
+        elif msg[0] == "dst":
+            claimed[msg[1]] = Path(msg[2])
         elif msg[0] == "result":
             k, out, err = msg[1:]
             if err is None:
@@ -381,13 +409,29 @@ def _run_in_child(src, keys, slots, pages, progress, put, **kw):
                 orig_put(k, None, e)
         return True
     if state["cancel"]:
-        raise Cancelled()
+        raise Cancelled(left=_drop_unfinished(claimed, seen))
     if ok is None:
         return None
     for k in keys:
         if k not in seen:
             orig_put(k, None, RuntimeError(tr("변환 프로세스가 결과를 보내지 않았습니다")))
     return True
+
+
+def _drop_unfinished(claimed: dict, seen: dict) -> list:
+    """취소 뒤 — 결과가 오지 않은 형식의 결과 자리를 지운다. 자식이 스스로 지웠으면 이미 없다. 보조 프로세스를 `CANCEL_WAIT_S` 뒤
+    강제로 끝냈으면(HWPX 저장 중·Word 손자 중) 반쯤 쓴 파일이 남는다 — 손자가 쥐고 있을 수 있어 `CANCEL_LEFT_WAIT_S` 동안 다시 해 본다.
+    그래도 남은 경로를 돌려준다(상태줄이 '지웠습니다' 대신 사실대로, 형식 변환 SOT §1.10 '진행·취소', 261211-68 K5)."""
+    import time
+    todo = [p for k, p in claimed.items() if k not in seen]
+    t0 = time.monotonic()
+    while True:
+        for p in todo:
+            _remove(p)
+        todo = [p for p in todo if p.exists()]
+        if not todo or time.monotonic() - t0 > CANCEL_LEFT_WAIT_S:
+            return [str(p) for p in todo]
+        time.sleep(0.2)
 
 
 def serve_run_many(conn, job) -> None:
@@ -415,6 +459,8 @@ def serve_run_many(conn, job) -> None:
             conn.send(("result", k, None, ("nothing", str(err))))
         else:
             conn.send(("result", k, None, ("err", str(err) or type(err).__name__)))
+    global _CLAIM
+    _CLAIM = lambda k, dst: conn.send(("dst", k, str(dst)))       # noqa: E731 — 강제로 끝나도 부모가 지울 수 있게(261211-68)
     try:
         _run_many_here(job["src"], job["keys"], job.get("pages"), progress=progress, result=result,
                        fixes=job.get("fixes"), forced_pages=job.get("forced_pages") or (),
@@ -423,6 +469,8 @@ def serve_run_many(conn, job) -> None:
                        table=job.get("table"))
     except Cancelled:
         return
+    finally:
+        _CLAIM = None
     conn.send(("done",))
 
 
@@ -477,7 +525,7 @@ def _run_many_here(src, keys, pages=None, *, progress=None, result=None, fixes=N
             try:
                 for k in kids:                                # Word 부모 몫 앞(ps) — 자식은 배경 줄에서 차례로
                     _set(k)
-                    dst = outs[k] = out_path(src, k, out_dir)
+                    dst = outs[k] = _claim(k, out_path(src, k, out_dir))
                     try:
                         preps[k] = _prep_docx(ps, pg, dst, _tick_for(keys.index(k)), k)
                     except Cancelled:
@@ -513,7 +561,7 @@ def _run_many_here(src, keys, pages=None, *, progress=None, result=None, fixes=N
                         if k in kids:
                             continue
                         _set(k)
-                        dst = outs[k] = out_path(src, k, out_dir)
+                        dst = outs[k] = _claim(k, out_path(src, k, out_dir))
                         try:
                             writers.WRITERS[k](ps, pg, dst, _tick_for(keys.index(k)))
                             _put(k, dst, None)

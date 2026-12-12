@@ -204,6 +204,29 @@ def tr_noop(text: str) -> str:
     return text
 
 
+def tr_all(text: str) -> list:
+    """`text`(원문)과 고를 수 있는 모든 언어의 번역 — 원문 먼저, 겹침 없이(261211-68).
+    화면 언어로 붙인 파일 이름 조각(형식 변환 꼬리 `_줄잇기` 등)을 **다시 읽을 때만** 쓴다 — 언어를 바꾼 뒤에도 옛 결과를 찾게
+    (SOT §8 의 예외). 지금 언어의 번역도 든다. 언어팩마다 `.mo` 를 한 번 읽어 기억한다."""
+    out = [text]
+    for code, _name, _st in available_languages():
+        if code == KO:
+            continue
+        t = _ALL_TRANS.get(code)
+        if t is None:
+            t = _ALL_TRANS[code] = _translations_for(_chain(code))
+        got = _safe(text, t.gettext(text)) if text else text
+        if got not in out:
+            out.append(got)
+    cur = tr(text)
+    if cur not in out:
+        out.append(cur)
+    return out
+
+
+_ALL_TRANS = {}                 # tr_all 이 읽은 언어팩 — 코드 → 번역 사슬
+
+
 def language() -> str:
     return _lang
 

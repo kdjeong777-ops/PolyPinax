@@ -478,13 +478,13 @@ def font_kind(name: str, flags: int = 0) -> tuple:
 # ---- 쪽 맞춤(형식 변환 SOT §1.2, 261113-3) --------------------------------------------
 FIT_SPACING_MIN = -0.10    # ① 자간으로 줄일 수 있는 너비(원본 너비에 대한 비율)
 FIT_LINE_MIN = 1.0         # ② 줄 간격 하한(글자 크기의 배)
-FIT_SIZE_K = 0.85          # ③ 글자 크기 하한(원본의 비율)
-FIT_SIZE_MIN_PT = 7.0      # ③ 글자 크기 하한(pt) — 원본이 이보다 작으면 줄이지 않는다
+FIT_SIZE_MIN_PT = 7.0      # PowerPoint 글이 숨지 않게 줄일 때의 하한(pt, `pptx_writer._no_overlap_size` §1.3) — 쪽 맞춤은 글자 크기를 줄이지 않는다(§1.9 ④)
 FIT_FILL = 0.95            # 이은 문단의 줄이 평균으로 차는 비율(줄 끝에서 낱말이 넘어가 남는 자리)
 
 
 def fit_plan(width: float, n_rows: int, avail: float, size: float, pitch: float | None = None, indent: float = 0.0) -> dict:
-    """문단 하나를 원본 줄 수(`n_rows`) 안에 넣는 계획 — 자간 → 줄 간격 → 글자 크기(사용자 결정, §1.2).
+    """문단 하나를 원본 줄 수(`n_rows`) 안에 넣는 계획 — 자간 → 줄 간격(사용자 결정, §1.2). 글자 크기는 줄이지 않는다(261211-42 §1.9 ④ —
+    `scale` 은 늘 1, 걸이·쓰기가 읽는 자리만 남김). 둘로 모자라면 그대로 넘친다(글을 버리지 않는다).
 
     `width` = 결과 글꼴로 잰 문단 글 너비(pt, 자간 0 — `measure_fit`), `avail` = 문단 너비, `pitch` = 원본 줄 간격(이은 문단만 —
     끊은 한 줄은 None), `indent` = 첫 줄 들여쓰기(양수) 또는 내어쓰기(음수)의 크기 — 그만큼 어느 한 줄이 짧다.
@@ -513,15 +513,15 @@ def fit_plan(width: float, n_rows: int, avail: float, size: float, pitch: float 
     if w1 <= cap + 1e-6:
         out["rows"] = rows(w1)
         return out
-    smin = 1.0      # 261211-42(§1.9 ④, 사용자 결정 Ⓒ): 글자 크기는 줄이지 않는다 — 종전 ③ 하한 FIT_SIZE_K·FIT_SIZE_MIN_PT
-    if not joined:                                             # 끊은 한 줄 — ③ 만
+    smin = 1.0      # 261211-42(§1.9 ④, 사용자 결정 Ⓒ): 글자 크기는 줄이지 않는다 — 종전 ③ 글자 크기 하한(원본 85 %·7 pt)을 없앴다
+    if not joined:                                             # 끊은 한 줄 — 줄 간격이 없어 그대로
         out["scale"] = max(smin, min(1.0, cap / w1))
         out["rows"] = rows(w1 * out["scale"])
         return out
     floor = size * FIT_LINE_MIN
     total = n * pitch                                          # 원본 문단 높이
     s = 1.0
-    while True:                                                # ② 줄 간격, 모자라면 ③ 글자 크기를 조금씩
+    while True:                                                # ② 줄 간격(smin = 1 이라 글자 크기는 그대로)
         r = rows(w1 * s)
         p = min(pitch, total / r)
         if p >= floor * s - 1e-6 or s <= smin + 1e-9:

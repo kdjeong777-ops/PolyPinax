@@ -364,7 +364,7 @@ class _Styles:
         return None
 
     def cell_para(self) -> str:
-        """표 칸 문단 — 줄 간격은 본문과 같고(`LINE_PCT`), 칸 너비에서 **줄을 꺾는다**(본문의 SQUEEZE 와 다르다, 261014-30)."""
+        """표 칸 문단 — 줄 간격은 본문과 같고(`LINE_PCT`), 칸 너비에서 **줄을 꺾는다**(261014-30 — 261211-42 부터 본문도 BREAK 라 SQUEEZE 는 쓰지 않는다)."""
         return self.para(0, 0, wrap=True)
 
     def para(self, left_pt: float, prev_pt: float, wrap: bool = False, *, right_pt: float = 0.0, intent_pt: float = 0.0,

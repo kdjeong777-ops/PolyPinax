@@ -11,6 +11,7 @@ C. 텍스트 · Word(편집 가능) · Word(모양 그대로) · HWPX(편집 가
 D. 보기 회전 90° — 돈 판으로 구워 글 차례가 맞다
 E. 덮어쓴 사진(낡은 OCR) — 알림만
 F. zip 안 사진 — 알림만, 임시 PDF 는 남지 않는다
+G. 형식을 여럿 체크하면 모두 만든다(261211-68 K6 — 종전 첫째 하나만, 수정 전 코드로 실패)
 """
 import os, sys, tempfile, shutil, time, zipfile, io, glob
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -103,6 +104,9 @@ try:
 
         def format_key(self):
             return pick["key"]
+
+        def format_keys(self):                         # 261211-42 체크박스 — G 는 여럿(261211-68 K6)
+            return list(pick.get("keys") or [pick["key"]])
     convert_dialog.ConvertDialog = FakeDlg
 
     # 변환 창(§4.46) — 창을 띄우는 대신 [Word·HWPX·텍스트로] 를 누른다(실제 단추의 click → _doc → doc_fn)
@@ -185,6 +189,13 @@ try:
     ok, new = conv("txt", c)
     body = (tmp / "c 돌림.txt").read_text(encoding="utf-8") if (tmp / "c 돌림.txt").exists() else ""
     chk(ok and "LEFT RIGHT" in body, "D 보기 회전대로 — 글 차례가 맞다", repr(body[:60]))
+
+    # G — 형식 여럿(261211-68 K6)
+    pick["keys"] = ["docx_edit", "txt"]
+    ok, new = conv("docx_edit", c)
+    pick["keys"] = None
+    chk(ok and any(n.endswith("_줄잇기.docx") for n in new) and any(n.endswith(".txt") for n in new),
+        "G 형식 여럿 체크 — 사진 한 장에서 모두 만든다", str(new))
 
     # E — 덮어쓴 사진
     time.sleep(0.05)

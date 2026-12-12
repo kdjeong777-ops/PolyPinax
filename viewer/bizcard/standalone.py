@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 
@@ -96,19 +97,49 @@ def job_of(argv) -> tuple:
     return "", ""
 
 
+MSG_VERSION = 1                       # 단일 실행 말의 판(릴리스 SOT §2.4 ⑥, 261211-52) — 말 꼴을 바꾸면 올린다
+
+
+def _ver_head() -> bytes:
+    return b"v%d " % MSG_VERSION
+
+
+def show_msg() -> bytes:
+    """단일 실행 통로 말 `v<판> show` — 창을 앞으로."""
+    return _ver_head() + b"show"
+
+
 def add_msg(f, kind: str = "add") -> bytes:
-    """단일 실행 통로 말 `add <목록 파일>` · `mail <목록 파일>` · `card <목록 파일>`."""
-    return kind.encode("ascii") + b" " + str(f).encode("utf-8")
+    """단일 실행 통로 말 `v<판> add <목록 파일>` · `… mail <목록 파일>` · `… card <목록 파일>`."""
+    return _ver_head() + kind.encode("ascii") + b" " + str(f).encode("utf-8")
+
+
+def _ignored(why: str) -> tuple:
+    """모르는 말·더 큰 판의 말 — 무시하고 error.log 에 한 줄(목록 파일 경로는 싣지 않는다, §2.1)."""
+    try:
+        from viewer import settings_store
+        settings_store._log_error("[bizcard] single-instance message ignored: %s" % why)
+    except Exception:                                  # noqa: BLE001 — 기록 실패로 창을 멈추지 않는다
+        pass
+    return "", ""
 
 
 def parse_msg(data) -> tuple:
-    """단일 실행 통로 말 → ('add'|'mail'|'card', 목록 파일) · ('show', '')."""
+    """단일 실행 통로 말 → ('add'|'mail'|'card', 목록 파일) · ('show', '') · 무시할 말이면 ('', '').
+    판 없는 말은 옛 판(판 1 전)이 보낸 것으로 받는다. 더 큰 판·모르는 말은 무시하고 error.log 에만(릴리스 SOT §2.4 ⑥)."""
     b = bytes(data or b"")
+    m = re.match(rb"v(\d+) ", b)
+    if m:
+        if int(m.group(1)) > MSG_VERSION:
+            return _ignored("newer version %d" % int(m.group(1)))
+        b = b[m.end():]
+    if b.strip() == b"show":
+        return "show", ""
     for kind in JOB_ARGS.values():
         k = kind.encode("ascii") + b" "
         if b.startswith(k):
             return kind, b[len(k):].decode("utf-8", "replace").strip()
-    return "show", ""
+    return _ignored("unknown")
 
 
 def _send_job(paths, arg, popen=None):
@@ -241,14 +272,14 @@ class Host(QObject):
             return False
 
 
-def _single_instance(name: str, on_show, msg: bytes = b"show", on_msg=None):
-    """단일 실행 — 첫째면 서버를 열어 돌려주고, 둘째면 첫째에게 `msg`('show' 또는 `add <목록 파일>` — §5.33)를 보내고 None.
+def _single_instance(name: str, on_show, msg: bytes = None, on_msg=None):
+    """단일 실행 — 첫째면 서버를 열어 돌려주고, 둘째면 첫째에게 `msg`(없으면 `show_msg()`, 또는 `add_msg` — §5.33)를 보내고 None.
     첫째는 받은 말을 `on_msg(바이트)` 로(없으면 `on_show()`)."""
     from PyQt6.QtNetwork import QLocalServer, QLocalSocket
     sock = QLocalSocket()
     sock.connectToServer(name)
     if sock.waitForConnected(300):
-        sock.write(msg)
+        sock.write(msg if msg is not None else show_msg())
         sock.flush()
         sock.waitForBytesWritten(300)
         sock.disconnectFromServer()
@@ -289,6 +320,8 @@ def job_handler(get_dlg, show_front=lambda: None):
     def on_msg(data):
         try:
             k, f = parse_msg(data)
+            if not k:                                  # 모르는 말·더 큰 판 — 무시(error.log 는 parse_msg 가, 릴리스 SOT §2.4 ⑥)
+                return
             show_front()
             if k in JOB_ARGS.values():
                 paths = read_add(f) if f else []
@@ -317,7 +350,7 @@ def run(app, server_name: str, add_file: str = "", kind: str = "add") -> int:
             d.activateWindow()
 
     on_msg = job_handler(lambda: box.get("dlg"), show_front)   # 새 명함 추가·주소록에 사진 추가(§5.33)·이메일 보내기(§5.34) — 차례 줄로(§5.27)
-    srv = _single_instance(server_name, show_front, msg=add_msg(add_file, kind or "add") if add_file else b"show", on_msg=on_msg)
+    srv = _single_instance(server_name, show_front, msg=add_msg(add_file, kind or "add") if add_file else show_msg(), on_msg=on_msg)
     if srv is None:
         return 0                                       # 이미 떠 있음 — 그 창을 앞으로(목록이 있으면 첫째가 받음)
     dlg = BizcardFindDialog(None, host=host)

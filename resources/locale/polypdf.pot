@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-12 16:30+0900\n"
+"POT-Creation-Date: 2026-12-12 20:02+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -649,7 +649,8 @@ msgstr ""
 msgid "있는 언어로 진행"
 msgstr ""
 
-#: viewer/app.py viewer/jobs_controller.py viewer/ocr_layer_save.py
+#: viewer/app.py viewer/jobs_controller.py viewer/notes/standalone.py
+#: viewer/notes/sync_sched.py viewer/ocr_layer_save.py
 #: viewer/present_controller.py viewer/read_ocr_offer.py
 #: viewer/share_controller.py viewer/sign_controller.py
 #: viewer/sign_draft_controller.py viewer/study_controller.py
@@ -777,8 +778,8 @@ msgstr ""
 msgid "다단 생성"
 msgstr ""
 
-#: viewer/app.py viewer/study_controller.py viewer/widgets/settings_dialog.py
-#: viewer/widgets/voice_settings.py
+#: viewer/app.py viewer/notes/standalone.py viewer/study_controller.py
+#: viewer/widgets/settings_dialog.py viewer/widgets/voice_settings.py
 msgid "준비 중…"
 msgstr ""
 
@@ -1298,6 +1299,15 @@ msgstr ""
 
 #: viewer/app.py
 msgid "PDF 를 먼저 여세요."
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
+msgid "{name} — 노트를 따로 띄웁니다(날짜·프로젝트·파일별)"
+msgstr ""
+
+#: viewer/app.py
+msgid "노트 프로그램을 띄우지 못했습니다."
 msgstr ""
 
 #: viewer/app.py
@@ -4210,8 +4220,8 @@ msgstr ""
 msgid "쪽 담기"
 msgstr ""
 
-#: viewer/doc_info.py viewer/read_history_controller.py
-#: viewer/widgets/bizcard_roster_dialog.py
+#: viewer/doc_info.py viewer/notes/standalone.py
+#: viewer/read_history_controller.py viewer/widgets/bizcard_roster_dialog.py
 msgid "읽는 중…"
 msgstr ""
 
@@ -4328,8 +4338,9 @@ msgstr ""
 msgid "앱 OCR 과 같음 {n}쪽"
 msgstr ""
 
-#: viewer/doc_info.py viewer/widgets/bizcard_roster_dialog.py
-#: viewer/widgets/sign_dialogs.py viewer/widgets/stamp_dialog.py
+#: viewer/doc_info.py viewer/notes/standalone.py
+#: viewer/widgets/bizcard_roster_dialog.py viewer/widgets/sign_dialogs.py
+#: viewer/widgets/stamp_dialog.py
 msgid "고치기"
 msgstr ""
 
@@ -4869,7 +4880,11 @@ msgstr ""
 msgid "노트 내보내기"
 msgstr ""
 
-#: viewer/notes/export.py viewer/notes/head.py
+#: viewer/notes/export.py
+msgid "차례"
+msgstr ""
+
+#: viewer/notes/export.py viewer/notes/head.py viewer/notes/standalone.py
 msgid "프로젝트"
 msgstr ""
 
@@ -4881,7 +4896,7 @@ msgstr ""
 msgid "노트 전체를 복사했습니다."
 msgstr ""
 
-#: viewer/notes/export.py viewer/notes/pane.py
+#: viewer/notes/export.py viewer/notes/pane.py viewer/notes/standalone.py
 #: viewer/widgets/settings_dialog.py
 msgid "노트"
 msgstr ""
@@ -4894,7 +4909,7 @@ msgstr ""
 msgid "내보내기를 멈췄습니다 — 만들던 파일은 지웠습니다."
 msgstr ""
 
-#: viewer/notes/export.py
+#: viewer/notes/export.py viewer/notes/standalone.py viewer/notes/sync_sched.py
 msgid "내보내지 못했습니다(까닭은 error.log)."
 msgstr ""
 
@@ -4927,11 +4942,11 @@ msgstr ""
 msgid "새 프로젝트…"
 msgstr ""
 
-#: viewer/notes/head.py
+#: viewer/notes/head.py viewer/notes/standalone.py
 msgid "새 프로젝트"
 msgstr ""
 
-#: viewer/notes/head.py
+#: viewer/notes/head.py viewer/notes/standalone.py
 msgid "프로젝트 이름"
 msgstr ""
 
@@ -5074,7 +5089,7 @@ msgid_plural "{n}쪽을 그림으로 넣을까요? 노트가 커집니다."
 msgstr[0] ""
 msgstr[1] ""
 
-#: viewer/notes/insert.py
+#: viewer/notes/insert.py viewer/notes/standalone.py
 #, python-brace-format
 msgid "원본 파일을 찾지 못했습니다: {path}"
 msgstr ""
@@ -5154,16 +5169,16 @@ msgstr ""
 msgid "전체 복사 (APA·본문·원본 링크)"
 msgstr ""
 
-#: viewer/notes/pane.py
+#: viewer/notes/pane.py viewer/notes/standalone.py
 msgid "Word (.docx) 로 저장"
 msgstr ""
 
-#: viewer/notes/pane.py
+#: viewer/notes/pane.py viewer/notes/standalone.py
 msgid "한글 (.hwpx) 로 저장"
 msgstr ""
 
-#: viewer/notes/pane.py viewer/widgets/bizcard_settings_dialog.py
-#: viewer/widgets/help_dialog.py
+#: viewer/notes/pane.py viewer/notes/standalone.py
+#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/help_dialog.py
 msgid "PDF 로 저장"
 msgstr ""
 
@@ -5193,6 +5208,234 @@ msgstr ""
 
 #: viewer/notes/pane.py
 msgid "노트를 저장하지 못했습니다(까닭은 error.log)."
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "노트 찾기 — 본문·APA·파일 이름"
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "새로"
+msgstr ""
+
+#: viewer/notes/standalone.py viewer/sign_draft_controller.py
+#: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/bizcard_settings_dialog.py
+#: viewer/widgets/image_tune_dialog.py viewer/widgets/photo_label_dialog.py
+#: viewer/widgets/sign_dialogs.py viewer/widgets/stamp_dialog.py
+msgid "지우기"
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "가나다 차례"
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "최근 수정 차례"
+msgstr ""
+
+#: viewer/notes/standalone.py viewer/photo_label.py
+#: viewer/sign_draft_controller.py viewer/widgets/sign_dialogs.py
+#: viewer/widgets/stamp_dialog.py viewer/widgets/tag_filter_menu.py
+msgid "날짜"
+msgstr ""
+
+#: viewer/notes/standalone.py viewer/photo_label.py
+msgid "파일명"
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "묶음 내보내기"
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "고른 날·프로젝트(또는 고른 파일들)의 노트를 한 파일로"
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "원본 보기"
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "본 뷰어에서 이 PDF 를 엽니다"
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "다음 파일로 넘어갈까요?"
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "앞 파일로 넘어갈까요?"
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "프로젝트 고치기"
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "주요 내용"
+msgstr ""
+
+#: viewer/notes/standalone.py viewer/widgets/redact_dialog.py
+#: viewer/widgets/settings_dialog.py
+msgid "찾기"
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "프로젝트가 없습니다 — [새로] 로 만듭니다."
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "묶음 내보내기 폴더"
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "본 기록만"
+msgstr ""
+
+#: viewer/notes/standalone.py
+#, python-brace-format
+msgid "찾기: {q} — {n}개"
+msgstr ""
+
+#: viewer/notes/sync.py
+msgid "로그인이 끝났습니다 — 이 창을 닫고 PolyPinax 로 돌아가세요."
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "구글 클라이언트 ID"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "구글 클라우드에서 만든 'OAuth 데스크톱 앱' 클라이언트 ID — 명함 구글 싱크와 같은 값을 함께 씁니다."
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "구글 클라이언트 비밀"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "클라이언트 비밀(있으면 — 이 컴퓨터에 잠가 저장)"
+msgstr ""
+
+#: viewer/notes/sync_sched.py viewer/widgets/bizcard_mail_dialog.py
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "브라우저에서 구글 로그인을 마치세요…"
+msgstr ""
+
+#: viewer/notes/sync_sched.py viewer/widgets/bizcard_settings_dialog.py
+#: viewer/widgets/settings_dialog.py
+msgid "구글 계정 연결"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "잠시만 기다리세요…"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "노트 zip 으로 내보내기"
+msgstr ""
+
+#: viewer/notes/sync_sched.py viewer/widgets/settings_dialog.py
+msgid "노트 zip 불러오기"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "노트 zip"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "노트를 불러왔습니다."
+msgstr ""
+
+#: viewer/notes/sync_sched.py viewer/widgets/settings_dialog.py
+msgid "드라이브의 노트 지우기"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "동기화 중…"
+msgstr ""
+
+#: viewer/notes/sync_sched.py viewer/widgets/settings_dialog.py
+msgid "노트 동기화"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid ""
+"이 컴퓨터는 노트를 동기화한 적이 있는데 드라이브 앱 폴더가 비어 있습니다 — 다른 구글 클라이언트(ID)로 연결된 것 같습니다.\n"
+"예전 앱 폴더의 노트는 이 클라이언트에서 보이지 않습니다. 이 컴퓨터의 노트를 새 앱 폴더에 전부 올릴까요?"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid ""
+"이 컴퓨터의 노트를 zip 의 노트로 바꿉니다. 지금 노트는 노트 폴더의 backup 에 남깁니다.\n"
+"PolyNote 가 떠 있으면 먼저 닫으세요. 계속할까요?"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "불러오지 못했습니다(까닭은 error.log)."
+msgstr ""
+
+#: viewer/notes/sync_sched.py viewer/widgets/settings_dialog.py
+msgid "구글 계정이 연결되지 않았습니다."
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid ""
+"구글 드라이브 앱 폴더의 노트를 모두 지웁니다(다른 PC 에서도 받을 수 없게 됩니다). 이 컴퓨터의 노트는 그대로 남습니다.\n"
+"계속할까요?"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "지우지 못했습니다(까닭은 error.log)."
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "동기화: 구글 계정이 연결되지 않음"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "동기화: 다른 창이 동기화 중"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+#, python-brace-format
+msgid "연결하지 못했습니다: {why}"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+#, python-brace-format
+msgid "노트를 zip 으로 저장했습니다 — 그림 {n}장."
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "새 판에서 만든 zip 이라 불러오지 않습니다 — 앱을 업데이트하세요."
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "노트 zip 이 아닙니다(꼴이 다름)."
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+#, python-brace-format
+msgid "드라이브의 노트 파일 {n}개를 지웠습니다."
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "동기화: 이번 차례 실패(다음 차례에 다시)"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "동기화: 멈춤 — 다른 구글 클라이언트"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+#, python-brace-format
+msgid "동기화: 받기 {down} · 올리기 {up}"
+msgstr ""
+
+#: viewer/notes/sync_sched.py
+msgid "다른 PC 에서 고친 판이 이력에 있습니다 — 하단 이력에서 비교하세요."
 msgstr ""
 
 #: viewer/ocr_batch.py
@@ -6591,16 +6834,6 @@ msgstr ""
 msgid "다음·이전 사진으로 그대로 넘길 수 있습니다."
 msgstr ""
 
-#: viewer/photo_label.py viewer/sign_draft_controller.py
-#: viewer/widgets/sign_dialogs.py viewer/widgets/stamp_dialog.py
-#: viewer/widgets/tag_filter_menu.py
-msgid "날짜"
-msgstr ""
-
-#: viewer/photo_label.py
-msgid "파일명"
-msgstr ""
-
 #: viewer/photo_label.py
 msgid "가로×세로"
 msgstr ""
@@ -7804,14 +8037,6 @@ msgstr ""
 #: viewer/widgets/image_to_pdf_dialog.py viewer/widgets/sign_dialogs.py
 #: viewer/widgets/stamp_dialog.py
 msgid "이름"
-msgstr ""
-
-#: viewer/sign_draft_controller.py viewer/widgets/bizcard_dupe_dialog.py
-#: viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/bizcard_settings_dialog.py
-#: viewer/widgets/image_tune_dialog.py viewer/widgets/photo_label_dialog.py
-#: viewer/widgets/sign_dialogs.py viewer/widgets/stamp_dialog.py
-msgid "지우기"
 msgstr ""
 
 #: viewer/sign_draft_controller.py
@@ -11620,11 +11845,6 @@ msgid "보내는 중…"
 msgstr ""
 
 #: viewer/widgets/bizcard_mail_dialog.py
-#: viewer/widgets/bizcard_settings_dialog.py
-msgid "브라우저에서 구글 로그인을 마치세요…"
-msgstr ""
-
-#: viewer/widgets/bizcard_mail_dialog.py
 msgid "왼쪽에서 고른 사람을 받는 사람에 넣습니다(두 번 눌러도)"
 msgstr ""
 
@@ -12177,11 +12397,7 @@ msgstr ""
 msgid "클라이언트 보안 비밀:"
 msgstr ""
 
-#: viewer/widgets/bizcard_settings_dialog.py
-msgid "구글 계정 연결"
-msgstr ""
-
-#: viewer/widgets/bizcard_settings_dialog.py
+#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/settings_dialog.py
 msgid "연결 끊기"
 msgstr ""
 
@@ -16389,10 +16605,6 @@ msgstr ""
 msgid "정규식"
 msgstr ""
 
-#: viewer/widgets/redact_dialog.py viewer/widgets/settings_dialog.py
-msgid "찾기"
-msgstr ""
-
 #: viewer/widgets/redact_dialog.py
 msgid "고른 것 빼기"
 msgstr ""
@@ -17193,6 +17405,18 @@ msgid "켜면 PDF 에서 DOI 를 찾았을 때 Crossref 에 그 DOI 하나만 �
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
+msgid "구글 드라이브로 노트 동기화 (앱 전용 폴더 — 다른 PC 와 같은 노트)"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "켜면 노트를 내 구글 드라이브의 앱 전용 폴더(이 앱만 보는 곳)에 올리고 받습니다. 양쪽에서 고친 노트는 늦은 판을 노트로, 다른 판은 이력에 남깁니다. 끄면 이 컴퓨터 노트는 그대로입니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "이 PC 노트 zip 으로 내보내기"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
 msgid "PDF 주석"
 msgstr ""
 
@@ -17531,6 +17755,10 @@ msgid "그 파일 폴더 안 '{name}' (기본)"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
+msgid "구글 계정 연결을 끊을까요? 이 컴퓨터의 노트는 그대로입니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
 msgid "단축키 표가 없습니다."
 msgstr ""
 
@@ -17562,6 +17790,11 @@ msgstr ""
 #: viewer/widgets/settings_dialog.py
 #, python-brace-format
 msgid "<span style='color:#c00'>실패: {msg}</span>"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+#, python-brace-format
+msgid "연결됨: {email}"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -20901,231 +21134,3 @@ msgctxt "installer"
 msgid "사용 안내 (API 키)"
 msgstr ""
 
-#: viewer/app.py
-#, python-brace-format
-msgid "{name} — 노트를 따로 띄웁니다(날짜·프로젝트·파일별)"
-msgstr ""
-
-#: viewer/app.py
-msgid "노트 프로그램을 띄우지 못했습니다."
-msgstr ""
-
-#: viewer/notes/export.py
-msgid "차례"
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "노트 찾기 — 본문·APA·파일 이름"
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "새로"
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "가나다 차례"
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "최근 수정 차례"
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "묶음 내보내기"
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "고른 날·프로젝트(또는 고른 파일들)의 노트를 한 파일로"
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "원본 보기"
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "본 뷰어에서 이 PDF 를 엽니다"
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "다음 파일로 넘어갈까요?"
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "앞 파일로 넘어갈까요?"
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "프로젝트 고치기"
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "주요 내용"
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "프로젝트가 없습니다 — [새로] 로 만듭니다."
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "묶음 내보내기 폴더"
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "본 기록만"
-msgstr ""
-
-#: viewer/notes/standalone.py
-#, python-brace-format
-msgid "찾기: {q} — {n}개"
-msgstr ""
-
-#: viewer/notes/sync.py
-msgid "로그인이 끝났습니다 — 이 창을 닫고 PolyPinax 로 돌아가세요."
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "구글 클라이언트 ID"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "구글 클라우드에서 만든 'OAuth 데스크톱 앱' 클라이언트 ID — 명함 구글 싱크와 같은 값을 함께 씁니다."
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "구글 클라이언트 비밀"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "클라이언트 비밀(있으면 — 이 컴퓨터에 잠가 저장)"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "잠시만 기다리세요…"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "노트 zip 으로 내보내기"
-msgstr ""
-
-#: viewer/notes/sync_sched.py viewer/widgets/settings_dialog.py
-msgid "노트 zip 불러오기"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "노트 zip"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "노트를 불러왔습니다."
-msgstr ""
-
-#: viewer/notes/sync_sched.py viewer/widgets/settings_dialog.py
-msgid "드라이브의 노트 지우기"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "동기화 중…"
-msgstr ""
-
-#: viewer/notes/sync_sched.py viewer/widgets/settings_dialog.py
-msgid "노트 동기화"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid ""
-"이 컴퓨터는 노트를 동기화한 적이 있는데 드라이브 앱 폴더가 비어 있습니다 — 다른 구글 클라이언트(ID)로 연결된 것 같습니다.\n"
-"예전 앱 폴더의 노트는 이 클라이언트에서 보이지 않습니다. 이 컴퓨터의 노트를 새 앱 폴더에 전부 올릴까요?"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid ""
-"이 컴퓨터의 노트를 zip 의 노트로 바꿉니다. 지금 노트는 노트 폴더의 backup 에 남깁니다.\n"
-"PolyNote 가 떠 있으면 먼저 닫으세요. 계속할까요?"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "불러오지 못했습니다(까닭은 error.log)."
-msgstr ""
-
-#: viewer/notes/sync_sched.py viewer/widgets/settings_dialog.py
-msgid "구글 계정이 연결되지 않았습니다."
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid ""
-"구글 드라이브 앱 폴더의 노트를 모두 지웁니다(다른 PC 에서도 받을 수 없게 됩니다). 이 컴퓨터의 노트는 그대로 남습니다.\n"
-"계속할까요?"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "지우지 못했습니다(까닭은 error.log)."
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "동기화: 구글 계정이 연결되지 않음"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "동기화: 다른 창이 동기화 중"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-#, python-brace-format
-msgid "연결하지 못했습니다: {why}"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-#, python-brace-format
-msgid "노트를 zip 으로 저장했습니다 — 그림 {n}장."
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "새 판에서 만든 zip 이라 불러오지 않습니다 — 앱을 업데이트하세요."
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "노트 zip 이 아닙니다(꼴이 다름)."
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-#, python-brace-format
-msgid "드라이브의 노트 파일 {n}개를 지웠습니다."
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "동기화: 이번 차례 실패(다음 차례에 다시)"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "동기화: 멈춤 — 다른 구글 클라이언트"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-#, python-brace-format
-msgid "동기화: 받기 {down} · 올리기 {up}"
-msgstr ""
-
-#: viewer/notes/sync_sched.py
-msgid "다른 PC 에서 고친 판이 이력에 있습니다 — 하단 이력에서 비교하세요."
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "구글 드라이브로 노트 동기화 (앱 전용 폴더 — 다른 PC 와 같은 노트)"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "켜면 노트를 내 구글 드라이브의 앱 전용 폴더(이 앱만 보는 곳)에 올리고 받습니다. 양쪽에서 고친 노트는 늦은 판을 노트로, 다른 판은 이력에 남깁니다. 끄면 이 컴퓨터 노트는 그대로입니다."
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "이 PC 노트 zip 으로 내보내기"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "구글 계정 연결을 끊을까요? 이 컴퓨터의 노트는 그대로입니다."
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-#, python-brace-format
-msgid "연결됨: {email}"
-msgstr ""

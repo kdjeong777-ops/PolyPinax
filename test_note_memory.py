@@ -2,7 +2,7 @@
 """노트 메모리 — 노트창 몫(261211-57 P1, 노트 SOT §13.1·응답성 SOT §9.2 '같은 조작을 되풀이해 느는 것도 결함').
 
 두 PDF 의 노트를 번갈아 열고 조금 고치기를 되풀이한다 — 파이썬 객체 수·스레드 수·열린 notes.db 연결이 늘지 않는다.
-(그림 캐시 상한·PolyNote 목록 쪽 단위는 P3·P5 에서 이 검사에 더한다.)
+그림 캐시 상한(P3) · PolyNote 목록은 쪽 단위로만 읽고 열람 이력 DB 연결을 남기지 않음(P5, 노트 SOT §13.1).
 """
 import os, sys, time, gc, shutil, threading, tempfile, sqlite3
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -136,6 +136,35 @@ try:
     texts = [(s.note_for_doc(s.find_doc(p)["doc_id"]) or {}).get("body_text", "") for p in pdfs]
     s.close()
     chk("r58" in texts[0] and "r59" in texts[1], "되풀이한 글이 실제로 저장됨(검사가 헛돌지 않게)", str([x[-20:] for x in texts]))
+
+    # ── P5: PolyNote 목록 — 쪽 단위·열람 이력 연결을 남기지 않음 ──
+    s = NotesStore(tmp / "list" / "notes.db")
+    n = const.NOTE_LIST_PAGE + 15
+    base = time.time() - 86400 * (n + 2)
+    for i in range(n):
+        did = s.ensure_doc(str(tmp / ("x%04d.pdf" % i)), fp="fp%04d" % i)
+        s.save_note(did, "<p>w%d</p>" % i, "w%d" % i, 0, at=base + 86400 * i)
+    first, second = s.noted_docs(), s.noted_docs(offset=const.NOTE_LIST_PAGE)
+    days = s.list_days()
+    chk(len(first) == const.NOTE_LIST_PAGE and len(second) == 15 and len(days) == const.NOTE_LIST_PAGE,
+        "PolyNote 목록 — 한 번에 NOTE_LIST_PAGE 행씩", "%d %d %d" % (len(first), len(second), len(days)))
+    chk(all("body_html" not in r and "body_text" not in r for r in first), "PolyNote 목록 — 본문 없이 머리 칸만")
+    chk(len(s.search("w1")) <= const.NOTE_SEARCH_MAX, "찾기 — NOTE_SEARCH_MAX 이하")
+    s.close()
+    from viewer import read_history
+    cs = read_history.CentralStore()
+    cs.conn.execute("INSERT OR REPLACE INTO files(key, path, fp, pages, last_page, last_at, last_user) VALUES('k1', ?, '', 1, 0, ?, 'u')",
+                    (str(tmp / "seen.pdf"), time.time()))
+    cs.conn.execute("INSERT INTO sessions(uid, key, user, host, opened, closed, start_page, end_page, pages_seen, active_s, deco_pages) "
+                    "VALUES('m1', 'k1', 'u', 'h', ?, ?, 0, 0, 1, 1, 0)", (time.time() - 5, time.time()))
+    cs.conn.commit()
+    cs.close()
+    from viewer.notes import standalone
+    h0 = open_conns()
+    for _ in range(30):
+        d0 = standalone.seen_days(const.NOTE_LIST_PAGE)
+        f0 = standalone.seen_files(d0[0] if d0 else "")
+    chk(d0 and f0 and open_conns() <= h0, "열람 이력 읽기 — 30번 읽어도 연결이 남지 않음", "%d → %d" % (h0, open_conns()))
 finally:
     try:
         mw.close()

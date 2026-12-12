@@ -336,6 +336,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._restore_settings()
         self._photo_init()                   # 261104-2(사진 보기 SOT 4.1·4.10): 보기 종류·모드 토글 — 리본·설정 뒤
         self._bizcard_btn_init()             # 261117-56(명함 SOT §5.27): 모드 토글 오른쪽 명함 아이콘 — 별도 프로그램
+        self._note_btn_init()                # 261211-57(노트 SOT §12.1): 명함 왼쪽 PolyNote 아이콘 — 탭 줄이 생긴 뒤
         # 260628(FIX): API 키 미입력 게이팅을 **시작 시에도** 적용. 종전에는
         #   `_apply_prefs`(설정 확인 시)에서만 불려서, 키가 없어도 프로그램을 새로 켜면
         #   법령·건설기준·특허 버튼이 그대로 보이고 메뉴도 활성 상태였다.
@@ -4570,9 +4571,51 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if self._notes_on():
             self._notes_prefs_changed()
 
+    def _note_btn_init(self):
+        """261211-57(노트 SOT §12.1): 탭 줄 왼쪽 칸 [모드][노트][명함] — PolyNote 아이콘. '노트 사용' 이 꺼져 있으면 숨김(노트 패키지는 들여오지 않음)."""
+        from PyQt6.QtWidgets import QToolButton
+        from PyQt6.QtCore import QSize
+        from viewer.photo_controller import MODE_ICON_PX
+        lay = self._ribbon.left_fill.layout() if getattr(self, "_ribbon", None) is not None else None
+        if lay is None:
+            self._note_btn = None
+            return
+        b = QToolButton(self._ribbon.left_fill)
+        b.setObjectName("noteApp")
+        b.setAutoRaise(True)
+        b.setIconSize(QSize(MODE_ICON_PX, MODE_ICON_PX))
+        b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        tip = tr("{name} — 노트를 따로 띄웁니다(날짜·프로젝트·파일별)").format(name="PolyNote")
+        b.setToolTip(tip)
+        b.setAccessibleName(tip)
+        b.clicked.connect(lambda _c=False: self._note_launch())
+        bz, ph = getattr(self, "_bizcard_btn", None), getattr(self, "_photo_btn", None)
+        i = lay.indexOf(bz) if bz is not None and lay.indexOf(bz) >= 0 else (lay.indexOf(ph) + 1 if ph is not None and lay.indexOf(ph) >= 0 else 0)
+        lay.insertWidget(i, b)
+        self._note_btn = b
+        from viewer.widgets.icons import bind_theme_refresh, note_app_icon
+        bind_theme_refresh(b, lambda: b.setIcon(note_app_icon(size=MODE_ICON_PX)))
+        b.setVisible(self._notes_on() if hasattr(self, "_prefs") else False)
+
+    def _note_launch(self):
+        """[노트] 아이콘 — PolyNote 를 따로(`main.py --note <지금 PDF>`). 이미 떠 있으면 그 창이 그 파일로."""
+        from viewer.notes import standalone
+        path = None
+        try:
+            path = self._rh_pane_pdf(getattr(self, "_active_pane", 0))
+        except Exception:
+            pass
+        if self._notes_ctl is not None:
+            self._notes_ctl.save_now()
+        self._note_proc = standalone.launch(str(path) if path else "")
+        if self._note_proc is None:
+            QMessageBox.warning(self, "PolyNote", tr("노트 프로그램을 띄우지 못했습니다."))
+
     def _notes_prefs_changed(self):
         """켜면 노트 탭(텍스트 왼쪽), 끄면 저장하고 탭을 뺀다(노트는 남음)."""
         on = self._notes_on()
+        if getattr(self, "_note_btn", None) is not None:
+            self._note_btn.setVisible(on)
         c = getattr(self, "_notes_ctl", None)
         if on and c is None:
             from viewer.notes.pane import NotesController
@@ -4581,6 +4624,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         elif not on and c is not None:
             c.detach()
             self._notes_ctl = None
+        elif c is not None:
+            c.sync_prefs()                   # 261211-57 P6(노트 SOT §14.1): 동기화 켜고 끄기
 
     def _notes_doc_changed(self):
         c = getattr(self, "_notes_ctl", None)

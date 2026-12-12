@@ -289,6 +289,7 @@ class NotesStore:
                 self.conn.execute("INSERT OR IGNORE INTO %s(note_id, %s) SELECT ?, %s FROM %s WHERE note_id=?"
                                   % (t, ",".join(rest), ",".join(rest), t), (nid, n["note_id"]))
             self._fts(nid, n["body_text"], n["apa_text"], name)
+            self.mark_dirty("note:" + nid)
         self._trim_docs(nd)
         self.conn.commit()
         return True
@@ -378,6 +379,10 @@ class NotesStore:
         self.conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('device_id', ?)", (d,))
         return d
 
+    def mark_dirty(self, item: str) -> None:
+        """동기화 대기열(§13.1 — DB 의 `sync.dirty` 가 대기열) — 'note:<id>'·'project:<id>'. 커밋은 부르는 쪽."""
+        self.conn.execute("INSERT INTO sync(item, dirty) VALUES(?, 1) ON CONFLICT(item) DO UPDATE SET dirty=1", (item,))
+
     def save_note(self, doc_id, body_html, body_text, base_rev: int, at: float = None, apa_text=None, apa_csl=None) -> dict:
         """§3.3·§6.3·§10 — `rev` 확인 저장. 반환 {"rev", "conflict": bool, "note_id"}.
         - 처음 저장이면 노트를 만든다(빈 노트를 열기만 한 것은 만들지 않는다 — 부르는 쪽이 빈 글이면 부르지 않음).
@@ -414,6 +419,7 @@ class NotesStore:
         self._sync_note_media(nid, body_html)
         row = self.conn.execute("SELECT apa_text, apa_csl FROM notes WHERE note_id=?", (nid,)).fetchone()
         self._fts(nid, body_text, apa_effective(row[0], row[1]), name)   # §7 — 고친 APA 가 없으면 서지에서 만든 꼴로 찾는다
+        self.mark_dirty("note:" + nid)
         self.conn.commit()
         return {"rev": rev, "conflict": conflict, "note_id": nid}
 
@@ -443,6 +449,61 @@ class NotesStore:
         r = self.conn.execute("SELECT path FROM docs WHERE doc_id=?", (doc_id,)).fetchone()
         return r[0] if r else None
 
+    # ── PolyNote 목록 (§12.3·§13.1, 261211-57 P5) — 머리 칸만, 쪽 단위 ──
+    def list_days(self, limit: int = None, offset: int = 0) -> list:
+        """노트를 고친 날(내림차순) — [(day, 노트 수)]."""
+        limit = const.NOTE_LIST_PAGE if limit is None else limit
+        return [(r[0], r[1]) for r in self.conn.execute(
+            "SELECT d.day, COUNT(DISTINCT d.note_id) FROM note_days d JOIN notes n ON n.note_id=d.note_id AND n.deleted=0 "
+            "GROUP BY d.day ORDER BY d.day DESC LIMIT ? OFFSET ?", (limit, offset))]
+
+    def docs_on_day(self, day: str) -> list:
+        """그날 고친 노트의 파일 — 시각 차례. [{"doc_id","path","name","at"}]."""
+        return [dict(r) for r in self.conn.execute(
+            "SELECT o.doc_id, o.path, o.name, d.last_at AS at FROM note_days d JOIN notes n ON n.note_id=d.note_id AND n.deleted=0 "
+            "JOIN docs o ON o.doc_id=n.doc_id WHERE d.day=? ORDER BY d.first_at", (day,))]
+
+    def docs_in_project(self, project_id: str) -> list:
+        return [dict(r) for r in self.conn.execute(
+            "SELECT o.doc_id, o.path, o.name, n.updated_at AS at FROM note_projects p JOIN notes n ON n.note_id=p.note_id AND n.deleted=0 "
+            "JOIN docs o ON o.doc_id=n.doc_id WHERE p.project_id=? ORDER BY o.name COLLATE NOCASE", (project_id,))]
+
+    def noted_docs(self, order: str = "name", limit: int = None, offset: int = 0) -> list:
+        """노트가 있는 파일 — order 'name'(가나다)·'recent'(최근 수정)."""
+        limit = const.NOTE_LIST_PAGE if limit is None else limit
+        ob = "n.updated_at DESC" if order == "recent" else "o.name COLLATE NOCASE"
+        return [dict(r) for r in self.conn.execute(
+            "SELECT o.doc_id, o.path, o.name, n.updated_at AS at FROM notes n JOIN docs o ON o.doc_id=n.doc_id "
+            "WHERE n.deleted=0 AND (n.body_text<>'' OR n.apa_text<>'') ORDER BY %s LIMIT ? OFFSET ?" % ob, (limit, offset))]
+
+    def search(self, q: str, limit: int = None) -> list:
+        """찾기(§12.2 위 찾기 칸) — 본문·APA·이름에서. 낱말마다 앞부분 일치, 결과는 NOTE_SEARCH_MAX 까지."""
+        limit = const.NOTE_SEARCH_MAX if limit is None else limit
+        words = [w.replace('"', '""') for w in (q or "").split() if w.strip()]
+        if not words:
+            return []
+        expr = " ".join('"%s"*' % w for w in words)
+        return [dict(r) for r in self.conn.execute(
+            "SELECT o.doc_id, o.path, o.name, n.updated_at AS at FROM notes_fts f JOIN notes n ON n.note_id=f.note_id AND n.deleted=0 "
+            "JOIN docs o ON o.doc_id=n.doc_id WHERE notes_fts MATCH ? ORDER BY rank LIMIT ?", (expr, limit))]
+
+    def update_project(self, project_id: str, name: str = None, desc_html: str = None) -> None:
+        """[고치기] — 이름(대소문자 무시 고유)·주요 내용."""
+        self._writable()
+        if name is not None:
+            name = " ".join(name.split())
+            if not name:
+                raise ValueError("empty name")
+            r = self.conn.execute("SELECT project_id FROM projects WHERE name=? COLLATE NOCASE AND project_id<>?",
+                                  (name, project_id)).fetchone()
+            if r:
+                raise ValueError("duplicate name")
+            self.conn.execute("UPDATE projects SET name=?, updated_at=? WHERE project_id=?", (name, time.time(), project_id))
+        if desc_html is not None:
+            self.conn.execute("UPDATE projects SET desc_html=?, updated_at=? WHERE project_id=?", (desc_html, time.time(), project_id))
+        self.mark_dirty("project:" + project_id)
+        self.conn.commit()
+
     # ── 프로젝트 (§8.2, 261211-57 P2) ──
     def list_projects(self) -> list:
         return [dict(r) for r in self.conn.execute(
@@ -463,14 +524,19 @@ class NotesStore:
             pid = _uid()
             self.conn.execute("INSERT INTO projects(project_id, name, created_at, updated_at, deleted) VALUES(?,?,?,?,0)",
                               (pid, name, now, now))
+        self.mark_dirty("project:" + pid)
         self.conn.commit()
         return pid
 
     def delete_project(self, project_id: str) -> int:
         """지워도 노트는 남고 연결만 끊는다 — 끊은 노트 수(동기화 때 지움을 알리게 행은 deleted 표시로 남김)."""
         self._writable()
+        nids = [r[0] for r in self.conn.execute("SELECT note_id FROM note_projects WHERE project_id=?", (project_id,))]
         n = self.conn.execute("DELETE FROM note_projects WHERE project_id=?", (project_id,)).rowcount
         self.conn.execute("UPDATE projects SET deleted=1, updated_at=? WHERE project_id=?", (time.time(), project_id))
+        self.mark_dirty("project:" + project_id)
+        for nid in nids:
+            self.mark_dirty("note:" + nid)
         self.conn.commit()
         return n
 
@@ -489,6 +555,7 @@ class NotesStore:
         self.conn.execute("DELETE FROM note_projects WHERE note_id=?", (note_id,))
         self.conn.executemany("INSERT OR IGNORE INTO note_projects(note_id, project_id) VALUES(?,?)",
                               [(note_id, i) for i in dict.fromkeys(ids or [])])
+        self.mark_dirty("note:" + note_id)
         self.conn.commit()
 
 

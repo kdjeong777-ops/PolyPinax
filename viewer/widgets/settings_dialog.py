@@ -886,6 +886,35 @@ class SettingsDialog(QDialog):
         self.chk_notes_cite.setChecked(bool(dict(self._prefs.get("notes") or {}).get("online_cite", False)))
         self.chk_notes_cite.setToolTip(tr("켜면 PDF 에서 DOI 를 찾았을 때 Crossref 에 그 DOI 하나만 보내 서지를 채웁니다(파일 이름·본문·이메일은 보내지 않음). 끄면 이 컴퓨터에서만 찾습니다."))
         ntl.addWidget(self.chk_notes_cite)
+        # 261211-57 P6(노트 SOT §14): 구글 드라이브 동기화(기본 끔) · 계정 연결 · zip 백업
+        self.chk_notes_sync = QCheckBox(tr("구글 드라이브로 노트 동기화 (앱 전용 폴더 — 다른 PC 와 같은 노트)"))
+        self.chk_notes_sync.setObjectName("chk_notes_sync")
+        self.chk_notes_sync.setChecked(bool(dict(self._prefs.get("notes") or {}).get("sync", False)))
+        self.chk_notes_sync.setToolTip(tr("켜면 노트를 내 구글 드라이브의 앱 전용 폴더(이 앱만 보는 곳)에 올리고 받습니다. "
+                                          "양쪽에서 고친 노트는 늦은 판을 노트로, 다른 판은 이력에 남깁니다. 끄면 이 컴퓨터 노트는 그대로입니다."))
+        ntl.addWidget(self.chk_notes_sync)
+        nrow = QHBoxLayout()
+        self.lbl_notes_acct = QLabel("")
+        self.lbl_notes_acct.setObjectName("lbl_notes_acct")
+        self.btn_notes_connect = QPushButton(tr("구글 계정 연결"))
+        self.btn_notes_connect.setObjectName("btn_notes_connect")
+        self.btn_notes_connect.clicked.connect(self._notes_connect)
+        self.btn_notes_wipe = QPushButton(tr("드라이브의 노트 지우기"))
+        self.btn_notes_wipe.clicked.connect(lambda: self._notes_call("wipe_remote_ui"))
+        nrow.addWidget(self.lbl_notes_acct, 1)
+        nrow.addWidget(self.btn_notes_connect)
+        nrow.addWidget(self.btn_notes_wipe)
+        ntl.addLayout(nrow)
+        zrow = QHBoxLayout()
+        self.btn_notes_zip_out = QPushButton(tr("이 PC 노트 zip 으로 내보내기"))
+        self.btn_notes_zip_out.clicked.connect(lambda: self._notes_call("export_zip_ui"))
+        self.btn_notes_zip_in = QPushButton(tr("노트 zip 불러오기"))
+        self.btn_notes_zip_in.clicked.connect(lambda: self._notes_call("import_zip_ui", ctl=True))
+        zrow.addWidget(self.btn_notes_zip_out)
+        zrow.addWidget(self.btn_notes_zip_in)
+        zrow.addStretch(1)
+        ntl.addLayout(zrow)
+        self._notes_acct_refresh()
         layout.addWidget(grp_note)
 
         # 261204-13(책갈피창·저장 SOT §4.7.16 '하이라이트', 사용자 결정): [저장] 이 넣는 하이라이트 주석의 작성자(/T) — 비면 Windows 사용자 이름
@@ -944,6 +973,38 @@ class SettingsDialog(QDialog):
         row_bk.addWidget(b_def)
         bl.addLayout(row_bk)
         layout.addWidget(grp_bk)
+
+    # ── 노트 동기화 단추 (261211-57 P6, 노트 SOT §14) — 실체는 viewer.notes.sync_sched(누를 때만 들여옴) ──
+    def _notes_acct_refresh(self):
+        """연결 상태 한 줄 — 토큰 파일만 본다(네트워크 없음, 동기화 모듈을 들여오지 않음)."""
+        import json as _json
+        from viewer import settings_store as _ss
+        try:
+            d = _json.loads((_ss.settings_dir() / "notes_google.json").read_text(encoding="utf-8")) or {}
+        except Exception:
+            d = {}
+        on = bool(d.get("refresh"))
+        self.lbl_notes_acct.setText(tr("연결됨: {email}").format(email=d.get("email") or "—") if on else tr("구글 계정이 연결되지 않았습니다."))
+        self.btn_notes_connect.setText(tr("연결 끊기") if on else tr("구글 계정 연결"))
+        self.btn_notes_wipe.setEnabled(on)
+
+    def _notes_connect(self):
+        from viewer.notes import sync, sync_sched
+        if sync.auth().connected():
+            if QMessageBox.question(self, tr("노트 동기화"), tr("구글 계정 연결을 끊을까요? 이 컴퓨터의 노트는 그대로입니다.")) \
+                    == QMessageBox.StandardButton.Yes:
+                sync_sched.bg_call(self, tr("연결 끊기"), sync.auth().disconnect)
+        else:
+            sync_sched.connect_account(self)
+        self._notes_acct_refresh()
+
+    def _notes_call(self, name, ctl=False):
+        from viewer.notes import sync_sched
+        fn = getattr(sync_sched, name)
+        if ctl:
+            fn(self, getattr(self._host, "_notes_ctl", None))
+        else:
+            fn(self)
 
     def _build_view(self, layout):
         grp = QGroupBox(tr("넘김"))
@@ -1587,7 +1648,8 @@ class SettingsDialog(QDialog):
             "annot_author": self.ed_annot_author.text().strip(),   # 261204-13
             "read_history": dict(on=self.chk_rh_on.isChecked(), drive=self.chk_rh_drive.isChecked(),   # 261205-54
                                  name=self.ed_rh_name.text().strip()),   # dict(키=) — 허용목록 검사가 안쪽 키를 겉 키로 읽지 않게
-            "notes": dict(dict(self._prefs.get("notes") or {}), on=self.chk_notes_on.isChecked(), online_cite=self.chk_notes_cite.isChecked()),   # 261211-57: 아는 칸만 고침(노트 SOT §15.1)
+            "notes": dict(dict(self._prefs.get("notes") or {}), on=self.chk_notes_on.isChecked(), online_cite=self.chk_notes_cite.isChecked(),
+                          sync=self.chk_notes_sync.isChecked()),   # 261211-57: 아는 칸만 고침(노트 SOT §15.1)
             "restore_screenshots": False,          # 260906-3: 시작은 항상 빈 목록
             "auto_tag_enabled": self.chk_auto_tag.isChecked(),      # 태그 SOT §3.5 — 기본 켬(261113-10 덧붙임)
             "photo_auto_tag": self.chk_photo_tag.isChecked(),       # 261105-6(태그 SOT §5.7): 기본 켬

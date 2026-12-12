@@ -48,6 +48,11 @@ class NotePane(QWidget):
         self.lbl_dates.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         lay.addWidget(self.lbl_name)
         lay.addWidget(self.lbl_dates)
+        self.lbl_sync = QLabel("")                         # 동기화 상태 한 줄 — 켰을 때만 보임(§14.4 의 5, P6)
+        self.lbl_sync.setObjectName("note_sync")
+        self.lbl_sync.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.lbl_sync.setVisible(False)
+        lay.addWidget(self.lbl_sync)
         from viewer.notes.head import ApaBox, TagRow, ProjectRow     # 머리 ②③④(§5.2, P2)
         self.apa = ApaBox(self)
         self.tags = TagRow(tag_store_fn or (lambda: None), self)
@@ -155,6 +160,10 @@ class NotePane(QWidget):
             self.notice(tr("노트 DB 를 새 판으로 옮기지 못했습니다 — 이 판에서는 읽기만 합니다(까닭은 error.log).")
                         if reason == "migrate" else tr("새 판에서 만든 노트입니다 — 이 판에서는 읽기만 합니다."))
 
+    def set_sync_status(self, text: str) -> None:
+        self.lbl_sync.setText(text)
+        self.lbl_sync.setVisible(bool(text))
+
     def notice(self, text: str) -> None:
         self.lbl_notice.setText(text)
         self.lbl_notice.setVisible(bool(text))
@@ -226,11 +235,28 @@ class NotesController:
         self.pane.projects.created.connect(self.new_project)
         self.pane.projects.removed.connect(self.delete_project)
         tabs.currentChanged.connect(self._on_tab)
+        self.sync = None
+        self.sync_prefs()
         self.doc_changed()
+
+    def sync_prefs(self) -> None:
+        """`notes.sync`(§14.1, P6) — 켜면 차례 일꾼을 붙이고, 끄면 멈춘다(끄면 동기화 모듈을 들여오지 않는다 — 네트워크 없음)."""
+        on = bool(dict((getattr(self.win, "_prefs", {}) or {}).get("notes") or {}).get("sync", False))
+        if on and self.sync is None and self.pane is not None:
+            from viewer.notes.sync_sched import SyncScheduler
+            self.sync = SyncScheduler(self)
+        elif not on and self.sync is not None:
+            self.sync.stop()
+            self.sync = None
+            if self.pane is not None:
+                self.pane.set_sync_status("")
 
     def detach(self) -> None:
         if self.pane is None:
             return
+        if getattr(self, "sync", None) is not None:
+            self.sync.stop()
+            self.sync = None
         self.save_now()
         tabs = self.win.search_tabs
         try:
@@ -248,6 +274,8 @@ class NotesController:
         self._loaded_for = None
 
     def shutdown(self) -> None:
+        if getattr(self, "sync", None) is not None:
+            self.sync.stop()
         self.save_now()
         self._close_store()
         if self.queue is not None:
@@ -431,6 +459,8 @@ class NotesController:
         self._rev = int(r.get("rev") or self._rev)
         self._doc_id = r.get("doc_id")
         self.pane.lbl_dates.setText(date_line(r.get("note")))
+        if getattr(self, "sync", None) is not None:
+            self.sync.saved()
         if self.pane.history.expanded():                   # 이력 목록은 펼쳐 있을 때만 다시(§10)
             self.hist.refresh()
         if r.get("conflict"):

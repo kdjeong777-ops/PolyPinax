@@ -201,6 +201,26 @@ def _row(text: str, lv: int) -> dict:
     return r
 
 
+# ── 묶음 (PolyNote §12.5) — 맨 앞 목차, 파일마다 제목·APA·원본 링크가 붙은 장 ──
+def compose_many(bs) -> tuple:
+    """PDF 용 HTML 한 벌 + 그림 자원 합본."""
+    toc = "<h1>%s</h1><ol>%s</ol>" % (escape(tr("차례")), "".join("<li>%s</li>" % escape(b["name"]) for b in bs))
+    parts, imgs = [toc], {}
+    for b in bs:
+        parts.append('<div style="page-break-before:always">%s</div>' % _body(compose_html(b)))
+        imgs.update(b["images"])
+    return "<html><head><meta charset=\"utf-8\"></head><body>%s</body></html>" % "".join(parts), imgs
+
+
+def items_many(bs) -> list:
+    """Word·HWPX 항목 — 목차 줄 다음 파일마다 `to_items`(제목 1단계 = 장마다 새 쪽)."""
+    items = [("text", {"text": tr("차례"), "_level": 1, "_bold": True, "size": 16.0})]
+    items += [("text", {"text": "%d. %s" % (k + 1, b["name"])}) for k, b in enumerate(bs)]
+    for b in bs:
+        items += to_items(b)
+    return items
+
+
 # ── PDF (노트 배경 줄) ──
 def write_pdf(html: str, images: dict, dst, title: str = "") -> None:
     """HTML → A4 PDF — 그림은 문서 자원(note-media:), 링크는 살아 있게. `.part` 에 쓰고 바꿔 단다."""

@@ -3,9 +3,10 @@
 앱 아이콘 `resources/icon.png`(붉은 종이 + 흰 'PDF')와 **같은 꼴**로 색과 안 그림만 바꾼다.
   - PolyPix(사진)    `resources/polypix.png`·`polypix.ico`    — 파랑 바탕 + 흰 산 둘(해 없음)
   - PolyCardex(명함) `resources/polycardex.png`·`polycardex.ico` — 보라 바탕 + 흰 사람(머리·어깨)
+  - PolyNote(노트)   `resources/polynote.png`·`polynote.ico`     — 초록 바탕 + 흰 글 줄 넷(261211-57, 노트 SOT §12.1)
 'PDF' 글자 자리를 좌우 바탕색으로 메우고, **빨강 계열 픽셀만** 색상을 돌린다(흰 종이·옅은 하늘빛 테두리는 그대로).
 그림을 바꾸면 다시 돌려 png·ico 를 커밋한다(빌드는 만들지 않는다 — resources 는 --add-data 로 실린다).
-    python scripts/make_app_icons.py
+    python scripts/make_app_icons.py [이름 …]      (이름을 주면 그것만 — 예: polynote)
 """
 import colorsys
 import os
@@ -24,7 +25,8 @@ RED_REF = (231, 47, 45)                             # 앞장 바탕 빨강(가�
 WHITE = (255, 255, 255, 255)
 # 디자인 SOT §4.7 표 — 바탕 색은 icons.py 토큰과 같은 값(ACCENT["play"] 라이트·FILE_KIND_COLOR["HEIC"] 라이트)
 ICONS = {"polypix": ((0x15, 0x65, 0xc0), "mountains"),
-         "polycardex": ((0x7b, 0x3f, 0xb3), "person")}
+         "polycardex": ((0x7b, 0x3f, 0xb3), "person"),
+         "polynote": ((0x2e, 0x7d, 0x32), "lines")}
 
 
 def _erase_text(im: Image.Image) -> Image.Image:
@@ -96,11 +98,20 @@ def _person(d: ImageDraw.ImageDraw) -> None:
     d.pieslice((cx - sw, top + 2 * r + 10, cx + sw, top + 2 * r + 10 + 2 * sh), 180, 360, fill=WHITE)
 
 
+def _lines(d: ImageDraw.ImageDraw) -> None:
+    x0, x1 = 112, 338
+    for k, y in enumerate((158, 204, 250, 296)):
+        d.rounded_rectangle((x0, y, x1 - (70 if k == 3 else 0), y + 22), radius=11, fill=WHITE)
+
+
+GLYPHS = {"mountains": _mountains, "person": _person, "lines": _lines}
+
+
 def render(name: str) -> Image.Image:
     """icon.png 꼴의 `name` 아이콘(533×468 RGBA)."""
     color, glyph = ICONS[name]
     im = _recolor(_erase_back_text(_erase_text(Image.open(os.path.join(RES, "icon.png")).convert("RGBA"))), color)
-    (_mountains if glyph == "mountains" else _person)(ImageDraw.Draw(im))
+    GLYPHS[glyph](ImageDraw.Draw(im))
     return im
 
 
@@ -113,7 +124,7 @@ def square(im: Image.Image) -> Image.Image:
 
 
 def main() -> int:
-    for name in ICONS:
+    for name in (sys.argv[1:] or ICONS):
         im = square(render(name))
         png = os.path.join(RES, name + ".png")
         im.save(png, "PNG")

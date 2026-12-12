@@ -1910,6 +1910,51 @@ def _bizcard(p, dark: bool):
     p.restore()
 
 
+NOTE_APP_GREEN = {False: "#2e7d32", True: "#66bb6a"}   # PolyNote 띠 — 앱 밖 아이콘 polynote 바탕과 같은 초록(디자인 SOT §4.7)
+
+
+def _note_app(p, dark: bool):
+    """PolyNote 아이콘(261211-57, 노트 SOT §12.1) — 명함과 **같은 TV**, 화면 가득 흰 쪽지(위 초록 띠 + 회색 글 줄 셋)."""
+    d = bool(dark)
+    screen = _tv_body(p, d, -90)
+    s = TV_SCREEN
+    p.save()
+    p.setClipPath(screen)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(BIZCARD_PAPER[d]))
+    page = QRectF(s.x() + 0.7, s.y() + 1.2, s.width() - 1.4, s.height() - 2.4)
+    p.drawRoundedRect(page, 0.8, 0.8)
+    p.setBrush(QColor(NOTE_APP_GREEN[d]))
+    p.drawRoundedRect(QRectF(page.x(), page.y(), page.width(), 1.6), 0.8, 0.8)
+    p.setPen(QPen(QColor(FILE_GRAY[d]), 0.9, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    x0 = page.x() + 1.2
+    for k, x1 in enumerate((page.right() - 1.2, page.right() - 1.2, page.right() - 3.4)):
+        y = page.y() + 3.2 + k * 1.8
+        p.drawLine(QPointF(x0, y), QPointF(x1, y))
+    p.restore()
+
+
+def note_app_icon(dark: bool | None = None, size: int = 16, *, dpr: float = 2.0) -> QIcon:
+    """본 화면 탭 줄의 PolyNote 아이콘 — 명함 아이콘 왼쪽, 같은 TV·같은 크기(노트 SOT §12.1)."""
+    if dark is None:
+        try:
+            from viewer import theme
+            dark = theme.is_dark()
+        except Exception:
+            dark = False
+    pm = QPixmap(int(size * dpr), int(size * dpr))
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    try:
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.scale(size / 16.0, size / 16.0)
+        _note_app(p, bool(dark))
+    finally:
+        p.end()
+    return QIcon(pm)
+
+
 def bizcard_icon(dark: bool | None = None, size: int = 16, *, dpr: float = 2.0) -> QIcon:
     """본 화면 탭 줄의 PolyCardex 아이콘(명함 SOT §5.27) — 모드 토글 오른쪽, 같은 TV·같은 크기."""
     if dark is None:

@@ -650,6 +650,28 @@ def _run_bizcard(app) -> int:
     return standalone.run(app, name, _f, _kind or "add")
 
 
+def _run_note(app) -> int:
+    """261211-57(노트 SOT §12.1): `--note` — 본 창·스플래시·색인 없이 PolyNote 창 하나(viewer.notes.standalone).
+    설정·데이터 폴더·테마·언어는 본 뷰어와 같게, 작업 표시줄 앱 ID('.Note')·크래시 기록(crash_note.log)은 따로."""
+    _set_app_names(app)
+    _install_excepthook()
+    from viewer.notes import standalone
+    _install_crash_log(standalone.CRASH_LOG_NAME)
+    _install_language(app)
+    try:
+        from viewer import settings_store, theme
+        theme.apply_app(str(settings_store.peek_pref("theme") or "auto"))
+        theme.follow_system()
+    except Exception:
+        pass
+    _ico = resource_path("polynote.png") or resource_path("icon.png")   # 바로가기와 같은 자기 아이콘(작업 표시줄은 창 아이콘)
+    if _ico:
+        app.setWindowIcon(QIcon(_ico))
+    import getpass
+    name = app.applicationName() + standalone.SERVER_SUFFIX + "-" + "".join(ch for ch in getpass.getuser() if ch.isalnum())
+    return standalone.run(app, name, standalone.path_of_argv(sys.argv[1:]))
+
+
 def main():
     _st = os.environ.get("POLYPDF_STUDY_SELFTEST")
     if _st:
@@ -667,12 +689,17 @@ def main():
     except Exception:
         pass
     bizcard = "--bizcard" in sys.argv[1:]          # 명함 SOT §5.27(D32): 명함 프로그램 — 따로 묶이는 작업 표시줄 ID
-    _set_app_user_model_id(".Bizcard" if bizcard else "")   # 261016-7: 창(스플래시 포함)을 만들기 전에 — 작업 표시줄이 창 아이콘을 쓰게
+    note = "--note" in sys.argv[1:]                # 261211-57(노트 SOT §12.1): PolyNote — 따로 묶이는 작업 표시줄 ID
+    _set_app_user_model_id(".Bizcard" if bizcard else (".Note" if note else ""))   # 261016-7: 창(스플래시 포함)을 만들기 전에 — 작업 표시줄이 창 아이콘을 쓰게
     app = QApplication(sys.argv)
     _portable_note = _setup_portable()   # 261009-22(마스터 §14.9): 넘기기 통로 이름(open_gather)을 정하기 **전에**
     if bizcard:
         _rc = _run_bizcard(app)
         _close_dbs()                                 # 261122-3: 명함 프로그램도 끝내기 전에 WAL 비움
+        sys.exit(_rc)
+    if note:
+        _rc = _run_note(app)
+        _close_dbs()
         sys.exit(_rc)
 
     # 260915-3(마스터 §4.9, 사용자 지시): 탐색기에서 PDF 여러 개를 골라 열면 Windows 가 파일마다

@@ -23127,3 +23127,237 @@ msgstr "Getting Started"
 #~ msgid "{i}단계 책갈피 기준"
 #~ msgstr "By level-{i} bookmarks"
 
+#: viewer/app.py
+#, python-brace-format
+msgid "{name} — 노트를 따로 띄웁니다(날짜·프로젝트·파일별)"
+msgstr "{name} — opens notes as a separate program (by date, project, file)"
+
+#: viewer/app.py
+msgid "노트 프로그램을 띄우지 못했습니다."
+msgstr "Could not start the notes program."
+
+#: viewer/notes/export.py
+msgid "차례"
+msgstr "Contents"
+
+#: viewer/notes/standalone.py
+msgid "노트 찾기 — 본문·APA·파일 이름"
+msgstr "Find notes — text, APA, file name"
+
+#: viewer/notes/standalone.py
+msgid "새로"
+msgstr "New"
+
+#: viewer/notes/standalone.py
+msgid "가나다 차례"
+msgstr "A–Z order"
+
+#: viewer/notes/standalone.py
+msgid "최근 수정 차례"
+msgstr "Recently edited first"
+
+#: viewer/notes/standalone.py
+msgid "묶음 내보내기"
+msgstr "Export together"
+
+#: viewer/notes/standalone.py
+msgid "고른 날·프로젝트(또는 고른 파일들)의 노트를 한 파일로"
+msgstr "Save the notes of the chosen day or project (or the chosen files) as one file"
+
+#: viewer/notes/standalone.py
+msgid "원본 보기"
+msgstr "View original"
+
+#: viewer/notes/standalone.py
+msgid "본 뷰어에서 이 PDF 를 엽니다"
+msgstr "Opens this PDF in the main viewer"
+
+#: viewer/notes/standalone.py
+msgid "다음 파일로 넘어갈까요?"
+msgstr "Go to the next file?"
+
+#: viewer/notes/standalone.py
+msgid "앞 파일로 넘어갈까요?"
+msgstr "Go to the previous file?"
+
+#: viewer/notes/standalone.py
+msgid "프로젝트 고치기"
+msgstr "Edit project"
+
+#: viewer/notes/standalone.py
+msgid "주요 내용"
+msgstr "Summary"
+
+#: viewer/notes/standalone.py
+msgid "프로젝트가 없습니다 — [새로] 로 만듭니다."
+msgstr "No projects yet — create one with [New]."
+
+#: viewer/notes/standalone.py
+msgid "묶음 내보내기 폴더"
+msgstr "Folder for exporting notes together"
+
+#: viewer/notes/standalone.py
+msgid "본 기록만"
+msgstr "viewed only"
+
+#: viewer/notes/standalone.py
+#, python-brace-format
+msgid "찾기: {q} — {n}개"
+msgstr "Find: {q} — {n} found"
+
+#: viewer/notes/sync.py
+msgid "로그인이 끝났습니다 — 이 창을 닫고 PolyPinax 로 돌아가세요."
+msgstr "Sign-in is complete — close this window and return to PolyPinax."
+
+#: viewer/notes/sync_sched.py
+msgid "구글 클라이언트 ID"
+msgstr "Google client ID"
+
+#: viewer/notes/sync_sched.py
+msgid "구글 클라우드에서 만든 'OAuth 데스크톱 앱' 클라이언트 ID — 명함 구글 싱크와 같은 값을 함께 씁니다."
+msgstr "Client ID of an 'OAuth desktop app' made in Google Cloud — shared with the business card Google sync."
+
+#: viewer/notes/sync_sched.py
+msgid "구글 클라이언트 비밀"
+msgstr "Google client secret"
+
+#: viewer/notes/sync_sched.py
+msgid "클라이언트 비밀(있으면 — 이 컴퓨터에 잠가 저장)"
+msgstr "Client secret (if any — stored locked on this computer)"
+
+#: viewer/notes/sync_sched.py
+msgid "잠시만 기다리세요…"
+msgstr "Please wait…"
+
+#: viewer/notes/sync_sched.py
+msgid "노트 zip 으로 내보내기"
+msgstr "Export notes as zip"
+
+#: viewer/notes/sync_sched.py viewer/widgets/settings_dialog.py
+msgid "노트 zip 불러오기"
+msgstr "Import notes zip"
+
+#: viewer/notes/sync_sched.py
+msgid "노트 zip"
+msgstr "Notes zip"
+
+#: viewer/notes/sync_sched.py
+msgid "노트를 불러왔습니다."
+msgstr "Notes imported."
+
+#: viewer/notes/sync_sched.py viewer/widgets/settings_dialog.py
+msgid "드라이브의 노트 지우기"
+msgstr "Delete notes on Drive"
+
+#: viewer/notes/sync_sched.py
+msgid "동기화 중…"
+msgstr "Syncing…"
+
+#: viewer/notes/sync_sched.py viewer/widgets/settings_dialog.py
+msgid "노트 동기화"
+msgstr "Note sync"
+
+#: viewer/notes/sync_sched.py
+msgid ""
+"이 컴퓨터는 노트를 동기화한 적이 있는데 드라이브 앱 폴더가 비어 있습니다 — 다른 구글 클라이언트(ID)로 연결된 것 같습니다.\n"
+"예전 앱 폴더의 노트는 이 클라이언트에서 보이지 않습니다. 이 컴퓨터의 노트를 새 앱 폴더에 전부 올릴까요?"
+msgstr ""
+"This computer has synced notes before, but the Drive app folder is empty — it seems connected with a different Google client (ID).\n"
+"Notes in the old app folder are not visible to this client. Upload all notes on this computer to the new app folder?"
+
+#: viewer/notes/sync_sched.py
+msgid ""
+"이 컴퓨터의 노트를 zip 의 노트로 바꿉니다. 지금 노트는 노트 폴더의 backup 에 남깁니다.\n"
+"PolyNote 가 떠 있으면 먼저 닫으세요. 계속할까요?"
+msgstr ""
+"Replaces the notes on this computer with the notes in the zip. The current notes are kept in the backup folder of the notes folder.\n"
+"Close PolyNote first if it is open. Continue?"
+
+#: viewer/notes/sync_sched.py
+msgid "불러오지 못했습니다(까닭은 error.log)."
+msgstr "Could not import (see error.log)."
+
+#: viewer/notes/sync_sched.py viewer/widgets/settings_dialog.py
+msgid "구글 계정이 연결되지 않았습니다."
+msgstr "No Google account is connected."
+
+#: viewer/notes/sync_sched.py
+msgid ""
+"구글 드라이브 앱 폴더의 노트를 모두 지웁니다(다른 PC 에서도 받을 수 없게 됩니다). 이 컴퓨터의 노트는 그대로 남습니다.\n"
+"계속할까요?"
+msgstr ""
+"Deletes all notes in the Google Drive app folder (other PCs will no longer receive them). The notes on this computer stay.\n"
+"Continue?"
+
+#: viewer/notes/sync_sched.py
+msgid "지우지 못했습니다(까닭은 error.log)."
+msgstr "Could not delete (see error.log)."
+
+#: viewer/notes/sync_sched.py
+msgid "동기화: 구글 계정이 연결되지 않음"
+msgstr "Sync: no Google account connected"
+
+#: viewer/notes/sync_sched.py
+msgid "동기화: 다른 창이 동기화 중"
+msgstr "Sync: another window is syncing"
+
+#: viewer/notes/sync_sched.py
+#, python-brace-format
+msgid "연결하지 못했습니다: {why}"
+msgstr "Could not connect: {why}"
+
+#: viewer/notes/sync_sched.py
+#, python-brace-format
+msgid "노트를 zip 으로 저장했습니다 — 그림 {n}장."
+msgstr "Notes saved as zip — {n} picture(s)."
+
+#: viewer/notes/sync_sched.py
+msgid "새 판에서 만든 zip 이라 불러오지 않습니다 — 앱을 업데이트하세요."
+msgstr "This zip was made by a newer version — update the app."
+
+#: viewer/notes/sync_sched.py
+msgid "노트 zip 이 아닙니다(꼴이 다름)."
+msgstr "Not a notes zip (unexpected format)."
+
+#: viewer/notes/sync_sched.py
+#, python-brace-format
+msgid "드라이브의 노트 파일 {n}개를 지웠습니다."
+msgstr "Deleted {n} note file(s) on Drive."
+
+#: viewer/notes/sync_sched.py
+msgid "동기화: 이번 차례 실패(다음 차례에 다시)"
+msgstr "Sync: failed this time (will retry next time)"
+
+#: viewer/notes/sync_sched.py
+msgid "동기화: 멈춤 — 다른 구글 클라이언트"
+msgstr "Sync: stopped — different Google client"
+
+#: viewer/notes/sync_sched.py
+#, python-brace-format
+msgid "동기화: 받기 {down} · 올리기 {up}"
+msgstr "Sync: received {down} · sent {up}"
+
+#: viewer/notes/sync_sched.py
+msgid "다른 PC 에서 고친 판이 이력에 있습니다 — 하단 이력에서 비교하세요."
+msgstr "A version edited on another PC is in the history — compare it in the history below."
+
+#: viewer/widgets/settings_dialog.py
+msgid "구글 드라이브로 노트 동기화 (앱 전용 폴더 — 다른 PC 와 같은 노트)"
+msgstr "Sync notes with Google Drive (app-only folder — same notes on other PCs)"
+
+#: viewer/widgets/settings_dialog.py
+msgid "켜면 노트를 내 구글 드라이브의 앱 전용 폴더(이 앱만 보는 곳)에 올리고 받습니다. 양쪽에서 고친 노트는 늦은 판을 노트로, 다른 판은 이력에 남깁니다. 끄면 이 컴퓨터 노트는 그대로입니다."
+msgstr "When on, notes are uploaded to and downloaded from an app-only folder in your Google Drive (only this app sees it). If a note was edited on both sides, the later version becomes the note and the other is kept in the history. Turning it off leaves the notes on this computer as they are."
+
+#: viewer/widgets/settings_dialog.py
+msgid "이 PC 노트 zip 으로 내보내기"
+msgstr "Export this PC's notes as zip"
+
+#: viewer/widgets/settings_dialog.py
+msgid "구글 계정 연결을 끊을까요? 이 컴퓨터의 노트는 그대로입니다."
+msgstr "Disconnect the Google account? The notes on this computer stay."
+
+#: viewer/widgets/settings_dialog.py
+#, python-brace-format
+msgid "연결됨: {email}"
+msgstr "Connected: {email}"

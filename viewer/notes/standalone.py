@@ -1,0 +1,687 @@
+# -*- coding: utf-8 -*-
+"""PolyNote — 부속 노트 프로그램 (노트 SOT §12, 261211-57 P5).
+
+`main.py --note` 가 부른다. 본 창·스플래시·색인 없이 노트 창 하나. 왼쪽 [날짜|프로젝트|파일명] 탭과 찾기 칸, 가운데 그 묶음의 파일,
+오른쪽은 본 뷰어 노트창과 **같은 위젯·같은 컨트롤러**(`NotePane`·`NotesController`)를 `NoteHost` 하나에 붙여 쓴다.
+★ 경계: `viewer.app` 을 import 하지 않는다 — 원본 열기는 본 뷰어 실행 파일에 경로를 넘겨서만(§12.4).
+★ 노트 글·경로는 로그에 싣지 않는다.
+"""
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+from PyQt6.QtCore import Qt, QEvent, QObject, QTimer
+from PyQt6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QSplitter, QTabWidget, QListWidget, QListWidgetItem,
+                             QLineEdit, QPushButton, QToolButton, QComboBox, QLabel, QMenu, QMessageBox, QInputDialog,
+                             QFileDialog, QProgressDialog)
+
+from viewer.i18n import tr
+
+APP_TITLE = "PolyNote"                 # 프로그램 이름 — 제품 이름이라 번역하지 않는다(PolyCardex 와 같은 규칙)
+ARG = "--note"
+SERVER_SUFFIX = "-note"                # 단일 실행 통로 이름 = <앱 이름> + 이것 + -<사용자>
+MSG_VERSION = 1                        # 단일 실행 말의 판(릴리스 SOT §2.4 ⑥) — 말 꼴을 바꾸면 올린다
+CRASH_LOG_NAME = "crash_note.log"
+SEEN_ROLE = Qt.ItemDataRole.UserRole + 1     # 가운데 줄: 열람 이력에서 '본 기록만'
+
+
+def main_cmd(extra=()) -> list:
+    """같은 실행 파일 — 설치본은 exe, 개발판은 python main.py."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable] + list(extra)
+    main = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "main.py")
+    return [sys.executable, main] + list(extra)
+
+
+def _detached(cmd, popen=subprocess.Popen):
+    try:
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        return popen(cmd, close_fds=True, creationflags=flags if sys.platform == "win32" else 0)
+    except Exception:
+        return None
+
+
+def launch(path: str = "", popen=subprocess.Popen):
+    """본 뷰어 [노트] 아이콘 — PolyNote 를 따로 띄운다(떠 있으면 그 창이 앞으로, 경로를 주면 그 파일 노트). 반환 = Popen 또는 None."""
+    return _detached(main_cmd([ARG] + ([str(path)] if path else [])), popen)
+
+
+def open_in_viewer(path: str, popen=subprocess.Popen):
+    """[원본 보기]·노트 속 링크 — 본 뷰어 실행 파일에 경로를 넘긴다(떠 있으면 그 창이 받는 '파일 열기' 길, §12.4)."""
+    return _detached(main_cmd([str(path)]), popen)
+
+
+# ── 단일 실행 말 (릴리스 SOT §2.4 ⑥) ──
+def show_msg() -> bytes:
+    return b"v%d show" % MSG_VERSION
+
+
+def open_msg(path: str) -> bytes:
+    return b"v%d open " % MSG_VERSION + str(path).encode("utf-8")
+
+
+def parse_msg(data) -> tuple:
+    """('show','') · ('open', 경로) · 무시할 말이면 ('',''). 더 큰 판·모르는 말은 무시하고 error.log 에만."""
+    b = bytes(data or b"")
+    m = re.match(rb"v(\d+) ", b)
+    if not m or int(m.group(1)) > MSG_VERSION:
+        _log("single-instance message ignored: %s" % ("newer" if m else "unknown"))
+        return "", ""
+    b = b[m.end():]
+    if b.strip() == b"show":
+        return "show", ""
+    if b.startswith(b"open "):
+        return "open", b[5:].decode("utf-8", "replace").strip()
+    _log("single-instance message ignored: unknown")
+    return "", ""
+
+
+def _log(msg: str) -> None:
+    try:
+        from viewer import settings_store
+        settings_store._log_error("[polynote] " + msg)
+    except Exception:
+        pass
+
+
+def path_of_argv(argv) -> str:
+    """`--note [경로]` 의 경로(PDF 만)."""
+    a = list(argv or [])
+    if ARG in a:
+        rest = a[a.index(ARG) + 1:]
+        for x in rest:
+            if x.lower().endswith(".pdf"):
+                return x
+    return ""
+
+
+# ── 열람 이력 읽기 (§12.3, N5 — 읽기만, 연결을 들고 있지 않음) ──
+def _history_db():
+    try:
+        from viewer import read_history
+        p = read_history.central_path()
+        return p if p.exists() else None
+    except Exception:
+        return None
+
+
+def seen_days(limit: int) -> list:
+    """열람 이력에 본 기록이 있는 날(내림차순). 새 판·없음·못 읽음이면 []."""
+    p = _history_db()
+    if p is None:
+        return []
+    from viewer import dbutil, read_history
+    con = None
+    try:
+        con = dbutil.connect(p, readonly=True)
+        if int(con.execute("PRAGMA user_version").fetchone()[0] or 0) > read_history.DB_VERSION:
+            return []
+        return [r[0] for r in con.execute(
+            "SELECT DISTINCT date(opened, 'unixepoch', 'localtime') AS d FROM sessions WHERE opened>0 ORDER BY d DESC LIMIT ?",
+            (limit,))]
+    except Exception:
+        return []
+    finally:
+        if con is not None:
+            con.close()
+
+
+def seen_files(day: str) -> list:
+    """그날 본 파일 경로(처음 본 차례)."""
+    p = _history_db()
+    if p is None:
+        return []
+    from viewer import dbutil, read_history
+    con = None
+    try:
+        con = dbutil.connect(p, readonly=True)
+        if int(con.execute("PRAGMA user_version").fetchone()[0] or 0) > read_history.DB_VERSION:
+            return []
+        return [r[0] for r in con.execute(
+            "SELECT f.path, MIN(s.opened) AS o FROM sessions s JOIN files f ON f.key=s.key "
+            "WHERE date(s.opened, 'unixepoch', 'localtime')=? AND f.path<>'' GROUP BY f.path ORDER BY o", (day,))]
+    except Exception:
+        return []
+    finally:
+        if con is not None:
+            con.close()
+
+
+# ── 본 뷰어 대신 컨트롤러가 부르는 것 (NotesController 의 win) ──
+class NoteHost(QObject):
+    """`NotesController` 가 쓰는 본 창 속성만 — 오른쪽 노트창은 숨긴 탭 하나에 붙는다."""
+
+    def __init__(self, parent_widget):
+        super().__init__()
+        from viewer import settings_store
+        self.search_tabs = QTabWidget(parent_widget)
+        self.search_tabs.tabBar().hide()
+        self.search_tabs.setDocumentMode(True)
+        self.text_panel = None
+        self.cur_path = None
+        self._active_pane = 0
+        self._mv = []
+        self.main_view = None
+        notes = settings_store.peek_pref("notes")
+        self._prefs = {"notes": dict(notes) if isinstance(notes, dict) else {},
+                       "cross_file_nav": bool(settings_store.peek_pref("cross_file_nav") if
+                                              settings_store.peek_pref("cross_file_nav") is not None else True),
+                       "read_history": settings_store.peek_pref("read_history") or {}}
+        from viewer.tag_store import TagStore
+        self.bookmark_tree = SimpleNamespace(_tags=TagStore(), refresh_tag_labels=lambda paths: None)
+        self._busy = False
+
+    def _rh_pane_pdf(self, _i=0):
+        return self.cur_path
+
+    def _save_settings_now(self):
+        """PolyNote 는 설정 파일을 쓰지 않는다 — 본 뷰어가 쓰는 settings.json 을 덮지 않게(그림 넣기 '다음부터 묻지 않음' 은 이 창이 떠 있는 동안만)."""
+
+    def open_pdf(self, path, page=None):
+        open_in_viewer(str(path))
+
+    def _run_merge_job(self, job, title, cancellable=True, counts=True, lower=False, reads=None):
+        """내보내기(Word·HWPX) 진행 창 — 일은 배경 스레드, 메인은 진행 창만. 반환 {ok, err, cancelled}."""
+        if self._busy:
+            return {"ok": False, "err": None, "cancelled": True, "busy": True}
+        self._busy = True
+        dlg = QProgressDialog(tr("준비 중…"), tr("취소"), 0, 100, None)
+        dlg.setWindowTitle(title)
+        dlg.setWindowModality(Qt.WindowModality.ApplicationModal)
+        dlg.setMinimumDuration(300)
+        box = {"p": (0, 1, "")}
+
+        def progress(done, total, label):
+            box["p"] = (done, total, label)
+            return not dlg.wasCanceled()
+
+        def tick():
+            d, t, lab = box["p"]
+            dlg.setMaximum(max(1, int(t)))
+            dlg.setValue(min(int(d), max(1, int(t))))
+            dlg.setLabelText(str(lab) or tr("준비 중…"))
+        from viewer.notes.sync_sched import run_waiting      # 지역 이벤트 루프로 기다림(processEvents 반복 없이)
+        _r, err = run_waiting(lambda: job(progress), tick=tick)
+        dlg.close()
+        dlg.deleteLater()
+        self._busy = False
+        from viewer.convert import Cancelled
+        cancelled = isinstance(err, Cancelled)
+        if cancelled:
+            err = None
+        box.update(err=err, cancelled=cancelled)
+        return {"ok": not box["err"] and not box["cancelled"], "err": box["err"], "cancelled": box["cancelled"]}
+
+
+class _EdgeNav(QObject):
+    """오른쪽 노트의 끝에서 한 번 더 아래로·처음에서 위로 → 다음·앞 파일(§12.4)."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+
+    def eventFilter(self, obj, ev):
+        ed = self.win.ctl.pane.editor if self.win.ctl.pane is not None else None
+        if ed is None:
+            return False
+        sb = ed.verticalScrollBar()
+        step = 0
+        if ev.type() == QEvent.Type.Wheel and obj is ed.viewport():
+            dy = ev.angleDelta().y()
+            if dy < 0 and sb.value() >= sb.maximum():
+                step = 1
+            elif dy > 0 and sb.value() <= sb.minimum():
+                step = -1
+        elif ev.type() == QEvent.Type.KeyPress and obj is ed and not ev.modifiers():
+            c = ed.textCursor()
+            if ev.key() in (Qt.Key.Key_PageDown, Qt.Key.Key_Down) and c.atEnd() and sb.value() >= sb.maximum():
+                step = 1
+            elif ev.key() in (Qt.Key.Key_PageUp, Qt.Key.Key_Up) and c.atStart() and sb.value() <= sb.minimum():
+                step = -1
+        if step:
+            return self.win.step_file(step)
+        return False
+
+
+class NoteAppWindow(QWidget):
+    """PolyNote 창 — 왼쪽 탭·찾기, 가운데 파일, 오른쪽 노트(본 뷰어와 같은 노트창)."""
+
+    def __init__(self):
+        super().__init__(None)
+        self.setObjectName("polynote")
+        self.setWindowTitle(APP_TITLE)
+        self.resize(1280, 820)
+        self._gen = 0
+        self._day_off = 0
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(6, 6, 6, 6)
+        self.split = QSplitter(Qt.Orientation.Horizontal, self)
+        lay.addWidget(self.split)
+        # 왼쪽
+        left = QWidget(self.split)
+        lv = QVBoxLayout(left)
+        lv.setContentsMargins(0, 0, 0, 0)
+        self.ed_find = QLineEdit(left)
+        self.ed_find.setObjectName("polynote_find")
+        self.ed_find.setPlaceholderText(tr("노트 찾기 — 본문·APA·파일 이름"))
+        self.ed_find.setClearButtonEnabled(True)
+        lv.addWidget(self.ed_find)
+        self.tabs = QTabWidget(left)
+        self.tabs.setObjectName("polynote_tabs")
+        self.lst_days = QListWidget()
+        self.lst_days.setObjectName("polynote_days")
+        self.lst_projects = QListWidget()
+        self.lst_projects.setObjectName("polynote_projects")
+        pw = QWidget()
+        pv = QVBoxLayout(pw)
+        pv.setContentsMargins(0, 0, 0, 0)
+        pv.addWidget(self.lst_projects, 1)
+        pb = QHBoxLayout()
+        self.btn_proj_new = QPushButton(tr("새로"))
+        self.btn_proj_edit = QPushButton(tr("고치기"))
+        self.btn_proj_del = QPushButton(tr("지우기"))
+        for b in (self.btn_proj_new, self.btn_proj_edit, self.btn_proj_del):
+            b.setAutoDefault(False)
+            pb.addWidget(b)
+        pv.addLayout(pb)
+        fw = QWidget()
+        fv = QVBoxLayout(fw)
+        fv.setContentsMargins(0, 0, 0, 0)
+        self.cmb_order = QComboBox()
+        self.cmb_order.addItem(tr("가나다 차례"), "name")
+        self.cmb_order.addItem(tr("최근 수정 차례"), "recent")
+        fv.addWidget(self.cmb_order)
+        self.lst_files = QListWidget()
+        self.lst_files.setObjectName("polynote_files")
+        fv.addWidget(self.lst_files, 1)
+        self.tabs.addTab(self.lst_days, tr("날짜"))
+        self.tabs.addTab(pw, tr("프로젝트"))
+        self.tabs.addTab(fw, tr("파일명"))
+        lv.addWidget(self.tabs, 1)
+        # 가운데
+        mid = QWidget(self.split)
+        mv = QVBoxLayout(mid)
+        mv.setContentsMargins(0, 0, 0, 0)
+        mh = QHBoxLayout()
+        self.lbl_mid = QLabel(mid)
+        self.lbl_mid.setObjectName("polynote_mid_title")
+        mh.addWidget(self.lbl_mid, 1)
+        self.btn_batch = QToolButton(mid)
+        self.btn_batch.setObjectName("polynote_batch")
+        self.btn_batch.setText(tr("묶음 내보내기"))
+        self.btn_batch.setToolTip(tr("고른 날·프로젝트(또는 고른 파일들)의 노트를 한 파일로"))
+        self.btn_batch.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        bm = QMenu(self.btn_batch)
+        bm.addAction(tr("Word (.docx) 로 저장"), lambda: self.batch_export("docx"))
+        bm.addAction(tr("한글 (.hwpx) 로 저장"), lambda: self.batch_export("hwpx"))
+        bm.addAction(tr("PDF 로 저장"), lambda: self.batch_export("pdf"))
+        self.btn_batch.setMenu(bm)
+        mh.addWidget(self.btn_batch)
+        mv.addLayout(mh)
+        self.lst_mid = QListWidget(mid)
+        self.lst_mid.setObjectName("polynote_mid")
+        self.lst_mid.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
+        mv.addWidget(self.lst_mid, 1)
+        self.mid = mid
+        # 오른쪽
+        right = QWidget(self.split)
+        rv = QVBoxLayout(right)
+        rv.setContentsMargins(0, 0, 0, 0)
+        rh = QHBoxLayout()
+        self.btn_open = QPushButton(tr("원본 보기"), right)
+        self.btn_open.setObjectName("polynote_open")
+        self.btn_open.setToolTip(tr("본 뷰어에서 이 PDF 를 엽니다"))
+        self.btn_open.setAutoDefault(False)
+        rh.addStretch(1)
+        rh.addWidget(self.btn_open)
+        rv.addLayout(rh)
+        self.host = NoteHost(right)
+        rv.addWidget(self.host.search_tabs, 1)
+        self.split.setSizes([260, 260, 760])
+        from viewer.notes.pane import NotesController
+        self.ctl = NotesController(self.host)
+        self.ctl.attach()
+        self.host.search_tabs.setCurrentWidget(self.ctl.pane)
+        self.ctl.pane.set_doc(None)
+        self._nav = _EdgeNav(self)
+        self.ctl.pane.editor.installEventFilter(self._nav)
+        self.ctl.pane.editor.viewport().installEventFilter(self._nav)
+        # 신호
+        self.tabs.currentChanged.connect(lambda _i: self.refresh_left())
+        self.lst_days.currentItemChanged.connect(lambda it, _p: self._left_picked(it))
+        self.lst_projects.currentItemChanged.connect(lambda it, _p: self._left_picked(it))
+        self.lst_files.currentItemChanged.connect(lambda it, _p: self._pick_path(it.data(Qt.ItemDataRole.UserRole) if it else None))
+        self.lst_mid.currentItemChanged.connect(lambda it, _p: self._pick_path(it.data(Qt.ItemDataRole.UserRole) if it else None))
+        self.lst_days.verticalScrollBar().valueChanged.connect(self._days_more)
+        self.cmb_order.currentIndexChanged.connect(lambda _i: self.refresh_left())
+        self.btn_open.clicked.connect(self.open_original)
+        self.btn_proj_new.clicked.connect(self.project_new)
+        self.btn_proj_edit.clicked.connect(self.project_edit)
+        self.btn_proj_del.clicked.connect(self.project_delete)
+        self._find_timer = QTimer(self)
+        self._find_timer.setSingleShot(True)
+        self._find_timer.setInterval(250)
+        self._find_timer.timeout.connect(self.run_find)
+        self.ed_find.textChanged.connect(lambda _t: self._find_timer.start())
+        self.lbl_mid.setText(tr("읽는 중…"))
+        self.refresh_left()
+
+    # ── 배경 줄 ──
+    def _bg(self, job, done):
+        gen = self._gen
+
+        def cb(r, g=gen):
+            if g != self._gen or isinstance(r, Exception):
+                if isinstance(r, Exception):
+                    _log("list failed: %s" % type(r).__name__)
+                return
+            done(r)
+        self.ctl.queue.submit(lambda: job(self.ctl._store()), cb)
+
+    def _rh_on(self) -> bool:
+        v = self.host._prefs.get("read_history")
+        return bool(v.get("on")) if isinstance(v, dict) else False
+
+    # ── 왼쪽 ──
+    def refresh_left(self) -> None:
+        self._gen += 1
+        i = self.tabs.currentIndex()
+        self.mid.setVisible(i != 2)
+        if i == 0:
+            self._day_off = 0
+            self.lst_days.clear()
+            self._load_days()
+        elif i == 1:
+            self._bg(lambda st: [(p, len(st.docs_in_project(p["project_id"]))) for p in st.list_projects()], self._got_projects)
+        else:
+            order = self.cmb_order.currentData()
+            self._bg(lambda st: st.noted_docs(order), self._got_files)
+
+    def _load_days(self) -> None:
+        from viewer.notes import const
+        off, rh = self._day_off, self._rh_on()
+
+        def job(st):
+            days = dict(st.list_days(const.NOTE_LIST_PAGE, off))
+            if rh and off == 0:
+                for d in seen_days(const.NOTE_LIST_PAGE):
+                    days.setdefault(d, 0)
+            return sorted(days.items(), reverse=True)
+        self._bg(job, self._got_days)
+
+    def _got_days(self, rows) -> None:
+        from viewer.notes.store import day_of
+        today = day_of(time.time())
+        have = {self.lst_days.item(k).data(Qt.ItemDataRole.UserRole) for k in range(self.lst_days.count())}
+        if self._day_off == 0 and today not in have and not any(d == today for d, _n in rows):
+            rows = [(today, 0)] + list(rows)                # 오늘을 맨 위로(§12.3)
+        for d, n in rows:
+            if d in have:
+                continue
+            it = QListWidgetItem("%s  (%d)" % (d, n) if n else d)
+            it.setData(Qt.ItemDataRole.UserRole, d)
+            self.lst_days.addItem(it)
+        self._day_off += len(rows)
+        if self.lbl_mid.text() == tr("읽는 중…"):
+            self.lbl_mid.setText("")
+        if self.lst_days.currentRow() < 0 and self.lst_days.count():
+            self.lst_days.setCurrentRow(0)
+
+    def _days_more(self, v) -> None:
+        sb = self.lst_days.verticalScrollBar()
+        if v >= sb.maximum() > 0:
+            self._load_days()
+
+    def _got_projects(self, rows) -> None:
+        self.lst_projects.clear()
+        for p, n in rows:
+            first = re.sub(r"<[^>]+>", " ", p.get("desc_html") or "").split()
+            it = QListWidgetItem("%s  (%d)" % (p["name"], n) + ("\n" + " ".join(first)[:60] if first else ""))
+            it.setData(Qt.ItemDataRole.UserRole, p["project_id"])
+            it.setData(Qt.ItemDataRole.UserRole + 2, p)
+            self.lst_projects.addItem(it)
+        if self.lst_projects.count():
+            self.lst_projects.setCurrentRow(0)
+        else:
+            self._fill_mid([], tr("프로젝트가 없습니다 — [새로] 로 만듭니다."))
+
+    def _got_files(self, rows) -> None:
+        self.lst_files.clear()
+        for r in rows:
+            it = QListWidgetItem(r["name"])
+            it.setData(Qt.ItemDataRole.UserRole, r["path"])
+            it.setToolTip(r["path"])
+            self.lst_files.addItem(it)
+        if self.lst_files.count():
+            self.lst_files.setCurrentRow(0)
+
+    def _left_picked(self, it) -> None:
+        if it is None:
+            return
+        key = it.data(Qt.ItemDataRole.UserRole)
+        if self.tabs.currentIndex() == 0:
+            rh = self._rh_on()
+
+            def job(st, d=key):
+                rows = st.docs_on_day(d)
+                seen = []
+                if rh:
+                    have = {os.path.normcase(r["path"]) for r in rows}
+                    seen = [p for p in seen_files(d) if os.path.normcase(p) not in have]
+                return rows, seen
+            self._bg(job, lambda r, d=key: self._fill_mid(r[0], d, r[1]))
+        else:
+            self._bg(lambda st, p=key: st.docs_in_project(p), lambda r, t=it.text().split("\n")[0]: self._fill_mid(r, t))
+
+    def _fill_mid(self, rows, title, seen=()) -> None:
+        self.lbl_mid.setText(str(title or ""))
+        self.lst_mid.clear()
+        for r in rows:
+            it = QListWidgetItem(r["name"])
+            it.setData(Qt.ItemDataRole.UserRole, r["path"])
+            it.setToolTip(r["path"])
+            self.lst_mid.addItem(it)
+        for p in seen:
+            it = QListWidgetItem("%s — %s" % (Path(p).name, tr("본 기록만")))
+            it.setData(Qt.ItemDataRole.UserRole, p)
+            it.setData(SEEN_ROLE, True)
+            it.setToolTip(p)
+            f = it.font(); f.setItalic(True); it.setFont(f)
+            it.setForeground(self.palette().placeholderText())
+            self.lst_mid.addItem(it)
+        if self.lst_mid.count():
+            self.lst_mid.setCurrentRow(0)
+        else:
+            self._pick_path(None)
+
+    # ── 찾기 ──
+    def run_find(self) -> None:
+        q = self.ed_find.text().strip()
+        if not q:
+            self.refresh_left()
+            return
+        self._gen += 1
+        self.mid.setVisible(True)
+        self._bg(lambda st: st.search(q), lambda r: self._fill_mid(r, tr("찾기: {q} — {n}개").format(q=q, n=len(r))))
+
+    # ── 오른쪽 ──
+    def _pick_path(self, path) -> None:
+        self.host.cur_path = str(path) if path else None
+        self.btn_open.setEnabled(bool(path))
+        self.ctl.doc_changed()
+
+    def current_list(self):
+        return self.lst_files if self.tabs.currentIndex() == 2 and not self.ed_find.text().strip() else self.lst_mid
+
+    def step_file(self, step: int) -> bool:
+        """끝·처음에서 한 번 더 → 묻고 다음·앞 파일(§12.4, 입력 장치 SOT §2.4 의 묻는 창 — '다시 묻지 않기' 없음)."""
+        if not self.host._prefs.get("cross_file_nav", True):
+            return False
+        lst = self.current_list()
+        row = lst.currentRow() + step
+        if row < 0 or row >= lst.count():
+            return False
+        q = tr("다음 파일로 넘어갈까요?") if step > 0 else tr("앞 파일로 넘어갈까요?")
+        if QMessageBox.question(self, APP_TITLE, q + "\n" + lst.item(row).text()) != QMessageBox.StandardButton.Yes:
+            return True
+        lst.setCurrentRow(row)
+        return True
+
+    def open_original(self) -> None:
+        p = self.host.cur_path
+        if not p:
+            return
+        if not Path(p).exists():
+            self.ctl.pane.notice(tr("원본 파일을 찾지 못했습니다: {path}").format(path=p))
+            return
+        self.host.open_pdf(p)
+
+    def open_path(self, path: str) -> None:
+        """단일 실행 말 `open <경로>`·`--note <경로>` — 파일명 탭에서 그 파일(없으면 그 파일 노트를 바로)."""
+        if not path:
+            return
+        self.ed_find.blockSignals(True); self.ed_find.clear(); self.ed_find.blockSignals(False)
+        self.tabs.setCurrentIndex(2)
+        for k in range(self.lst_files.count()):
+            if os.path.normcase(self.lst_files.item(k).data(Qt.ItemDataRole.UserRole) or "") == os.path.normcase(path):
+                self.lst_files.setCurrentRow(k)
+                return
+        self._pick_path(path)
+
+    # ── 프로젝트 [새로]·[고치기]·[지우기] ──
+    def _cur_project(self):
+        it = self.lst_projects.currentItem()
+        return it.data(Qt.ItemDataRole.UserRole + 2) if it else None
+
+    def project_new(self) -> None:
+        name, ok = QInputDialog.getText(self, tr("새 프로젝트"), tr("프로젝트 이름"))
+        if ok and name.strip():
+            self._bg(lambda st: st.add_project(name), lambda _r: self.refresh_left())
+
+    def project_edit(self) -> None:
+        p = self._cur_project()
+        if not p:
+            return
+        name, ok = QInputDialog.getText(self, tr("프로젝트 고치기"), tr("프로젝트 이름"), text=p["name"])
+        if not ok:
+            return
+        desc, ok = QInputDialog.getMultiLineText(self, tr("프로젝트 고치기"), tr("주요 내용"),
+                                                 re.sub(r"<[^>]+>", "", p.get("desc_html") or ""))
+        if not ok:
+            return
+        from html import escape
+
+        def job(st):
+            st.update_project(p["project_id"], name=name, desc_html="<p>%s</p>" % escape(desc).replace("\n", "<br>"))
+        self._bg(job, lambda _r: self.refresh_left())
+
+    def project_delete(self) -> None:
+        p = self._cur_project()
+        if not p:
+            return
+        from viewer.notes.head import confirm_delete_project
+
+        def got(n):
+            if confirm_delete_project(self, p["name"], n):
+                self._bg(lambda st: st.delete_project(p["project_id"]), lambda _r: self.refresh_left())
+        self._bg(lambda st: st.project_note_count(p["project_id"]), got)
+
+    # ── 묶음 내보내기 (§12.5) ──
+    def _batch_paths(self) -> list:
+        lst = self.current_list()
+        sel = [it for it in lst.selectedItems() if not it.data(SEEN_ROLE)]
+        if len(sel) < 2:
+            sel = [lst.item(k) for k in range(lst.count()) if not lst.item(k).data(SEEN_ROLE)]
+        return [it.data(Qt.ItemDataRole.UserRole) for it in sel if it is not None]
+
+    def _batch_name(self) -> str:
+        i = self.tabs.currentIndex()
+        if self.ed_find.text().strip():
+            return tr("찾기")
+        if i == 0 and self.lst_days.currentItem():
+            return self.lst_days.currentItem().data(Qt.ItemDataRole.UserRole)
+        if i == 1 and self._cur_project():
+            return self._cur_project()["name"]
+        return tr("노트")
+
+    def batch_export(self, fmt: str, folder: str = None) -> None:
+        paths = self._batch_paths()
+        if not paths:
+            return
+        from viewer.notes import export
+        edir = str((self.host._prefs.get("notes") or {}).get("export_dir") or "")
+        if folder is None:
+            if edir and Path(edir).is_dir():
+                folder = edir
+            else:
+                folder = QFileDialog.getExistingDirectory(self, tr("묶음 내보내기 폴더"))
+                if not folder:
+                    return
+        self.ctl.save_now()
+        name = re.sub(r'[\\/:*?"<>|]+', "_", self._batch_name())
+        tags = {p: list(self.host.bookmark_tree._tags.get(p) or []) for p in paths}
+
+        def job(st):
+            bs = [export.bundle(st, p, tags.get(p)) for p in paths]
+            dst = export.out_path(str(Path(folder) / (name + ".pdf")), fmt, folder)
+            if fmt == "pdf":
+                html, imgs = export.compose_many(bs)
+                export.write_pdf(html, imgs, dst, name)
+                return {"dst": str(dst), "done": True}
+            return {"dst": str(dst), "items": export.items_many(bs)}
+
+        def done(r):
+            if r.get("done"):
+                self.ctl.exp._finished(r["dst"])
+            else:
+                self.ctl.exp._run_child(fmt, r["dst"], r["items"])
+        self.ctl.queue.submit(lambda: job(self.ctl._store()),
+                              lambda r: done(r) if not isinstance(r, Exception) else self.ctl.pane.notice(
+                                  tr("내보내지 못했습니다(까닭은 error.log).")))
+
+    def closeEvent(self, ev) -> None:
+        """업데이트·닫기 — 쓰던 노트를 배경 줄로 저장하고 NOTE_EXIT_FLUSH_S 안에 비운 뒤 끝난다(§12.1)."""
+        try:
+            self.ctl.shutdown()
+        except Exception:
+            _log("shutdown failed")
+        super().closeEvent(ev)
+
+
+def run(app, server_name: str, path: str = "") -> int:
+    """`main.py --note [경로]` — PolyNote 창 하나. 이미 떠 있으면 그 창에 말을 보내고 끝난다."""
+    from viewer.bizcard.standalone import _single_instance      # 같은 틀(QLocalServer) — 말 꼴만 이 모듈 것
+    box = {}
+
+    def show_front():
+        w = box.get("win")
+        if w is not None:
+            if w.isMinimized():
+                w.showNormal()
+            w.show(); w.raise_(); w.activateWindow()
+
+    def on_msg(data):
+        k, p = parse_msg(data)
+        if not k:
+            return
+        show_front()
+        if k == "open" and box.get("win") is not None:
+            box["win"].open_path(p)
+
+    srv = _single_instance(server_name, show_front, msg=open_msg(path) if path else show_msg(), on_msg=on_msg)
+    if srv is None:
+        return 0
+    win = NoteAppWindow()
+    box["win"] = win
+    box["srv"] = srv
+    app.setQuitOnLastWindowClosed(True)
+    win.show()
+    if path:
+        QTimer.singleShot(0, lambda: win.open_path(path))
+    return app.exec()

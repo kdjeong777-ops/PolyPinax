@@ -69,7 +69,9 @@ try:
     b = getattr(mw, "_bizcard_btn", None)
     pb = getattr(mw, "_photo_btn", None)
     lay = mw._ribbon.left_fill.layout()
-    chk(b is not None and pb is not None and lay.indexOf(b) == lay.indexOf(pb) + 1, "A 명함 아이콘은 모드 아이콘 바로 오른쪽(같은 칸)")
+    nb = getattr(mw, "_note_btn", None)            # 261211-57(노트 SOT §12.1·명함 SOT §5.27): [모드][노트][명함]
+    chk(b is not None and pb is not None and nb is not None and lay.indexOf(nb) == lay.indexOf(pb) + 1
+        and lay.indexOf(b) == lay.indexOf(pb) + 2, "A 명함 아이콘은 모드 → 노트 다음(같은 칸)")
     pic = mw._prefs.setdefault("picture", {})
     pic.pop("bizcard_folder", None)
     mw._gate_api_dependent_ui(mw._prefs)

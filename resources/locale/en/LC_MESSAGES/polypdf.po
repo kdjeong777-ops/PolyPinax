@@ -2498,6 +2498,15 @@ msgstr "Failed to save Excel"
 #: viewer/app.py
 #, python-brace-format
 msgid ""
+"검색 결과 {n} 페이지 중 앞 {m} 페이지를 캡처합니까?\n"
+"(캡처창은 {limit}장까지입니다. 시간이 걸릴 수 있습니다.)"
+msgstr ""
+"Capture the first {m} of {n} result pages?\n"
+"(Captures holds up to {limit}. This may take a while.)"
+
+#: viewer/app.py
+#, python-brace-format
+msgid ""
 "검색 결과 {n} 페이지를 모두 캡처합니까?\n"
 "(시간이 걸릴 수 있습니다.)"
 msgstr ""

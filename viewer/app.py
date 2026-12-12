@@ -107,6 +107,12 @@ def _no_checked(slot):
     return lambda _checked=False: slot()
 
 
+def _SHOT_LIMIT() -> int:
+    """캡처창 카드 수 위 한계(261211-55, 스크린샷 SOT §10) — `strip.SHOT_MAX_LIMIT` 한 곳."""
+    from viewer.widgets.strip import SHOT_MAX_LIMIT
+    return SHOT_MAX_LIMIT
+
+
 def _data_dir() -> Path:
     """index.db 등 데이터 폴더 = 설정 폴더(261009-22: 휴대용 모드·자식 프로세스가 같은 곳을 쓰게 한 길로 — 종전에도 같은 경로)."""
     from viewer.settings_store import settings_dir
@@ -9951,7 +9957,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
         v1.6.2 변경:
          - 결과 개수가 `screenshot_max` 한도를 초과하면 한도를 자동으로 확장
-           (현재 보유 카드 + 결과 개수 ≥ 한도가 되도록).
+           (현재 보유 카드 + 결과 개수 ≥ 한도가 되도록) — 261211-55: `SHOT_MAX_LIMIT` 까지, 결과도 앞에서 그만큼만.
          - 직전 메인 push (히스토리) 로직 제거.
         """
         results = self.search_results.get_displayed_results()
@@ -9959,24 +9965,35 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             QMessageBox.information(self, tr("안내"), tr("검색 결과가 없습니다."))
             return
 
-        needed = self.shot_strip.list.count() + len(results)
-        current_max = self.shot_strip.max_items()
-        if needed > current_max:
-            new_max = max(needed, current_max + len(results))
-            self._prefs["screenshot_max"] = int(new_max)
-            self.shot_strip.set_max_items(new_max)
-            self.status.showMessage(
-                tr('캡처 한도를 {current_max} → {new_max} 로 자동 확장').format(current_max=current_max, new_max=new_max), 4000
-            )
-
+        # 261211-55(스크린샷 SOT §6, 사용자 결정 '1000장'·'앞에서 상한까지만'): 위 한계 SHOT_MAX_LIMIT —
+        #   카드마다 약 80KB 라 종전처럼 결과 수만큼 한도를 올리면 상한 없는 캐시가 된다(응답성 SOT §9.2).
+        from viewer.widgets.strip import SHOT_MAX_LIMIT
+        total = len(results)
+        if total > SHOT_MAX_LIMIT:
+            results = results[:SHOT_MAX_LIMIT]
+            text = tr('검색 결과 {n} 페이지 중 앞 {m} 페이지를 캡처합니까?\n(캡처창은 {limit}장까지입니다. 시간이 걸릴 수 있습니다.)').format(
+                n=total, m=len(results), limit=SHOT_MAX_LIMIT)
+        else:
+            text = tr('검색 결과 {n} 페이지를 모두 캡처합니까?\n(시간이 걸릴 수 있습니다.)').format(n=total)
         ret = QMessageBox.question(
             self, tr("일괄 캡처"),             # 261205-3(디자인 SOT §2.25 R4): 표기 '캡처' 하나 — 이 함수의 '캡쳐' 글 모두
-            tr('검색 결과 {n} 페이지를 모두 캡처합니까?\n(시간이 걸릴 수 있습니다.)').format(n=len(results)),
+            text,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
         if ret != QMessageBox.StandardButton.Yes:
-            return
+            return                            # 261211-55: [아니요] 면 한도를 올리지 않는다(종전에는 묻기 전에 올렸다)
+
+        needed = self.shot_strip.list.count() + len(results)
+        current_max = self.shot_strip.max_items()
+        if needed > current_max:
+            new_max = min(SHOT_MAX_LIMIT, max(needed, current_max + len(results)))
+            if new_max > current_max:
+                self._prefs["screenshot_max"] = int(new_max)
+                self.shot_strip.set_max_items(new_max)
+                self.status.showMessage(
+                    tr('캡처 한도를 {current_max} → {new_max} 로 자동 확장').format(current_max=current_max, new_max=new_max), 4000
+                )
 
         # 260906-9(응답성 SOT §6): 종전에는 `BusyCursor` + `processEvents()` 루프였다 —
         #   페이지마다 PDF 를 열고 렌더하므로 수백 장이면 몇 분이고, 그동안 창은
@@ -12316,7 +12333,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "read_history": (lambda v: dict(v) if isinstance(v, dict) else {"on": False, "drive": True, "name": ""})(
                 prefs.get("read_history", old.get("read_history"))),
             "restore_screenshots": False,   # 폐지 키(읽지 않음) — 옛 파일의 true 도 False 로(261205-89, 점검 261205-86 U1)
-            "screenshot_max": int(prefs.get("screenshot_max", 30)),
+            "screenshot_max": max(1, min(_SHOT_LIMIT(), int(prefs.get("screenshot_max", 30)))),   # 261211-55: 전에 1000 넘게 저장된 값도 상한으로
             "pdf_save_show_query": _pdf("pdf_save_show_query"),
             "pdf_save_show_filename": _pdf("pdf_save_show_filename"),
             "pdf_save_show_pageno": _pdf("pdf_save_show_pageno"),

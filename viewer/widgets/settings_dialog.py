@@ -1050,7 +1050,8 @@ class SettingsDialog(QDialog):
         grp = QGroupBox(tr("캡처창"))
         fl = QFormLayout(grp)
         self.spin_screenshot = QSpinBox()
-        self.spin_screenshot.setRange(5, 1000)   # v1.6.2: 일괄 캡쳐 시 자동 확장 대비 상한 ↑
+        from viewer.widgets.strip import SHOT_MAX_LIMIT
+        self.spin_screenshot.setRange(5, SHOT_MAX_LIMIT)   # 261211-55: 위 끝은 캡처창 상한 한 곳(스크린샷 SOT §10)
         self.spin_screenshot.setValue(int(self._prefs.get("screenshot_max", 30)))
         self.spin_screenshot.setSuffix(tr(" 개"))
         fl.addRow(tr("캡처 리스트:"), self.spin_screenshot)

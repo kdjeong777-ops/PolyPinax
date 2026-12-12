@@ -12,6 +12,10 @@ from pathlib import Path
 from viewer.i18n import tr                   # 261008: 화면 문구(다국어 SOT §6)
 from typing import Optional
 
+# 261211-55(스크린샷 SOT §6·§10, 응답성 SOT §9.2): 캡처창 카드 수의 위 한계 — 카드 한 장이 약 80KB(1000장 +80MB 실측).
+#   환경설정 칸 범위·`MiniStrip.set_max_items`·검색 일괄 캡처의 자동 확장이 모두 이 값을 쓴다.
+SHOT_MAX_LIMIT = 1000
+
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
 from PyQt6.QtGui import QIcon, QImage, QPixmap, QAction, QFontMetrics, QColor, QPainter, QPen
 from PyQt6.QtWidgets import (
@@ -628,8 +632,8 @@ class MiniStrip(QWidget):
 
 
     def set_max_items(self, n: int):
-        """v1.5.1: 한도 동적 변경. 줄이면 가장 오래된 쪽부터 제거(261117-64)."""
-        self._max = max(1, int(n))
+        """v1.5.1: 한도 동적 변경. 줄이면 가장 오래된 쪽부터 제거(261117-64). 1~`SHOT_MAX_LIMIT`(261211-55)."""
+        self._max = max(1, min(SHOT_MAX_LIMIT, int(n)))
         self._trim_oldest()
         self._update_count()
         self._renumber()

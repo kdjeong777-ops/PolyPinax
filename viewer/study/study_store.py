@@ -134,13 +134,12 @@ def prepare_pending() -> None:
 def prepare_main_db() -> None:
     """261201-6(응답성 SOT §4.8): 첫 설치 첫 실행 — 본 study.db 도 배경에서 먼저 만든다(보류 준비 **뒤**, 신호는 따로 —
     보류만 기다리는 첫 붙이기를 늦추지 않게). 메인의 첫 `StudyStore()`(기본 경로)는 이 준비를 기다린 뒤 연결하므로 새 파일을 만들지 않는다.
-    이미 있으면 아무것도 하지 않는다."""
+    261211-50(단어학습 SOT §4): 이미 있으면 판만 맞춘다 — 판 올리기(백업이 있는 단계 포함)가 메인에서 돌지 않게. 판이 맞으면 판 숫자 읽기 하나."""
     try:
         p = default_db_path()
-        if p.exists():
-            return
-        s = StudyStore.__new__(StudyStore)                   # 보류를 붙이지 않는 맨 연결 — 표만 만든다
+        s = StudyStore.__new__(StudyStore)                   # 보류를 붙이지 않는 맨 연결 — 표만 만들거나 판만 올린다
         s.db_path = p
+        s.readonly = s.newer = False
         s.conn = _dbutil.connect(p, _dbutil.BUSY_MS_BG)
         try:
             s._init_schema()
@@ -208,6 +207,84 @@ def cleanup_stale_pending() -> int:
     return n
 
 
+# ── 261211-50: study.db 판 (릴리스 SOT §2.4 데이터 판 공통 규칙, 단어학습 SOT §4) ─────────────────
+#   판은 `PRAGMA user_version` 하나, 번호는 이 상수 한 곳. 판 표시가 없는 옛 DB 는 0. 올리기는 `_STEPS` 의 n → n+1 을
+#   한 트랜잭션씩(`executescript` 금지 — 먼저 COMMIT 해 트랜잭션을 깬다). 앱이 아는 판보다 크거나 올리기가 실패하면 **읽기만**.
+STUDY_DB_VERSION = 1
+STUDY_DB_BACKUP_KEEP = 2          # 내용을 바꾸는 단계 직전 백업 `study.db.v<옛 판>.bak` 을 남기는 벌 수
+
+_SCHEMA_V1 = (
+    """CREATE TABLE IF NOT EXISTS ocr_page(
+        file_key TEXT, page INTEGER, text TEXT, dpi INTEGER,
+        engine TEXT, source TEXT, conf REAL, done_at TEXT,
+        PRIMARY KEY(file_key, page))""",
+    """CREATE TABLE IF NOT EXISTS ocr_word(
+        file_key TEXT, page INTEGER, lemma TEXT, surface TEXT, lang TEXT,
+        x0 REAL, y0 REAL, x1 REAL, y1 REAL, conf REAL)""",
+    "CREATE INDEX IF NOT EXISTS ix_word_page  ON ocr_word(file_key, page)",
+    "CREATE INDEX IF NOT EXISTS ix_word_lemma ON ocr_word(file_key, lemma)",
+    """CREATE TABLE IF NOT EXISTS vocab(
+        file_key TEXT, lemma TEXT, lang TEXT, level TEXT,
+        zipf REAL, freq_in_book INTEGER,
+        PRIMARY KEY(file_key, lemma, lang))""",
+    """CREATE TABLE IF NOT EXISTS vocab_page(
+        file_key TEXT, page INTEGER, lemma TEXT, lang TEXT, count INTEGER,
+        pos INTEGER DEFAULT 0,
+        PRIMARY KEY(file_key, page, lemma, lang))""",
+    "CREATE INDEX IF NOT EXISTS ix_vpage ON vocab_page(file_key, page)",
+    """CREATE TABLE IF NOT EXISTS vocab_def(
+        lemma TEXT, lang TEXT, sense INTEGER, definition TEXT, source TEXT,
+        PRIMARY KEY(lemma, lang, sense))""",
+    """CREATE TABLE IF NOT EXISTS vocab_example(
+        lemma TEXT, lang TEXT, example TEXT, source TEXT,
+        PRIMARY KEY(lemma, lang, source, example))""",
+    """CREATE TABLE IF NOT EXISTS study_meta(
+        file_key TEXT PRIMARY KEY, path TEXT, page_count INTEGER,
+        lang TEXT, updated_at TEXT)""",
+)
+
+
+def _step_0_1(c) -> None:
+    """0 → 1: 표·`vocab_page.pos`(260603) 를 없을 때만 더한다 — 있는 내용은 바꾸지 않는다(백업 없음)."""
+    for s in _SCHEMA_V1:
+        c.execute(s)
+    if "pos" not in {r[1] for r in c.execute("PRAGMA table_info(vocab_page)")}:
+        c.execute("ALTER TABLE vocab_page ADD COLUMN pos INTEGER DEFAULT 0")
+
+
+_STEPS = {0: (_step_0_1, False)}  # 옛 판 → (단계 함수, 직전 백업 여부)
+_RO_LOGGED = {"done": False}
+
+
+def _log_readonly(text: str) -> None:
+    """읽기만 까닭을 error.log 에 한 줄 — 프로세스마다 한 번(경로는 싣지 않는다)."""
+    if _RO_LOGGED["done"]:
+        return
+    _RO_LOGGED["done"] = True
+    try:
+        from viewer.settings_store import _log_error
+        _log_error("study.db: " + text)
+    except Exception:
+        pass
+
+
+def _backup_db(db_path: Path, conn, old_v: int) -> None:
+    """판 올리기 직전 백업 한 벌(SQLite 백업 API) — `<이름>.v<옛 판>.bak`, 최근 `STUDY_DB_BACKUP_KEEP` 벌만 남긴다."""
+    db_path = Path(db_path)
+    dst = db_path.with_name(f"{db_path.name}.v{old_v}.bak")
+    b = _dbutil.connect(dst, _dbutil.BUSY_MS_BG, row_factory=False)
+    try:
+        conn.backup(b)
+    finally:
+        b.close()
+    olds = sorted(db_path.parent.glob(db_path.name + ".v*.bak"), key=lambda f: f.stat().st_mtime, reverse=True)
+    for f in olds[STUDY_DB_BACKUP_KEEP:]:
+        try:
+            f.unlink()
+        except OSError:
+            pass
+
+
 def default_db_path() -> Path:
     """기존 settings/index 와 동일 폴더의 study.db."""
     try:
@@ -228,9 +305,10 @@ class StudyStore:
         if db_path is None:
             wait_main_ready()                   # 261201-6: 배경 준비가 본 study.db 도 만든다 — 메인이 첫 실행에 새 파일을 만들지 않게(끝났으면 곧바로)
         self.conn = _dbutil.connect(self.db_path, busy_ms)
+        self.readonly = self.newer = False      # 261211-50: 새 판 DB·판 올리기 실패면 읽기만(단어학습 SOT §4)
         self._init_schema()
         self._pend = False
-        if pending_enabled():
+        if pending_enabled() and not self.readonly:
             try:
                 self._attach_pending()
                 self._pend = True
@@ -298,6 +376,8 @@ class StudyStore:
 
     def commit_pending(self, file_key: str) -> bool:
         """[저장] — 그 파일의 보류 결과를 study.db 로 옮기고 보류에서 지운다. 옮긴 것이 있으면 True."""
+        if not self._writable():                # 261211-50: 새 판·올리기 실패면 읽기만(단어학습 SOT §4)
+            return False
         if not self._pend or file_key not in self.pending_keys():
             return False
         c = self.conn
@@ -327,6 +407,8 @@ class StudyStore:
 
     def discard_pending(self, file_key: str) -> None:
         """저장하지 않음 — 그 파일의 보류 결과를 버린다(저장본은 그대로)."""
+        if not self._writable():                # 261211-50: 새 판·올리기 실패면 읽기만(단어학습 SOT §4)
+            return
         if self._pend:
             with self.conn:
                 self._drop_pending(file_key)
@@ -349,6 +431,8 @@ class StudyStore:
         빈 쪽처럼 OCR 이 없는 곳은 None. `dst_key` 의 쪽 기록은 이것으로 **통째로 바뀐다**(지운 쪽은 버려진다).
         새 이름 저장이면 원본 키의 기록은 그대로 둔다(원본 파일이 그대로다). 저장본·보류 저장소 둘 다 옮긴다 —
         보류는 보류로 남는다(단어학습 SOT §14.21). 어휘(`vocab`)는 끼운 쪽 파일의 것을 더하기만 한다. 바꾼 것이 있으면 True."""
+        if not self._writable():                # 261211-50: 새 판·올리기 실패면 읽기만(단어학습 SOT §4)
+            return False
         pairs = [(i, k, int(p)) for i, s in enumerate(sources or []) if s for k, p in [s]]
         skeys = sorted({k for _i, k, _p in pairs})
         schemas = ["main"] + (["p"] if self._pend else [])
@@ -392,6 +476,8 @@ class StudyStore:
 
         저장본과 보류 저장소(§14.21) **둘 다** — 보류는 보류로 남는다(사본의 보류도 [저장]해야 확정). 새 키에 남아 있던 기록은
         먼저 지운다(그 경로의 옛 파일 것이다). 뜻·예문은 파일과 무관해 그대로. 옮긴 것이 있으면 True."""
+        if not self._writable():                # 261211-50: 새 판·올리기 실패면 읽기만(단어학습 SOT §4)
+            return False
         if not src_key or not dst_key or src_key == dst_key:
             return False
         c = self.conn
@@ -420,50 +506,70 @@ class StudyStore:
             _KEY_PATHS[dst_key] = str(new_path)
         return True
 
+    def _db_version(self) -> int:
+        return int(self.conn.execute("PRAGMA main.user_version").fetchone()[0] or 0)
+
     def _init_schema(self) -> None:
-        self.conn.executescript(
-            """
-            -- OCR 결과(페이지 단위, 1회성 캐시)
-            CREATE TABLE IF NOT EXISTS ocr_page(
-                file_key TEXT, page INTEGER, text TEXT, dpi INTEGER,
-                engine TEXT, source TEXT, conf REAL, done_at TEXT,
-                PRIMARY KEY(file_key, page));
-            -- 단어 좌표(페이지 내 하이라이트·페이지별 단어 조회)
-            CREATE TABLE IF NOT EXISTS ocr_word(
-                file_key TEXT, page INTEGER, lemma TEXT, surface TEXT, lang TEXT,
-                x0 REAL, y0 REAL, x1 REAL, y1 REAL, conf REAL);
-            CREATE INDEX IF NOT EXISTS ix_word_page  ON ocr_word(file_key, page);
-            CREATE INDEX IF NOT EXISTS ix_word_lemma ON ocr_word(file_key, lemma);
-            -- 어휘(표제어 단위, 난이도·빈도) — P2 에서 채움
-            CREATE TABLE IF NOT EXISTS vocab(
-                file_key TEXT, lemma TEXT, lang TEXT, level TEXT,
-                zipf REAL, freq_in_book INTEGER,
-                PRIMARY KEY(file_key, lemma, lang));
-            -- 페이지↔표제어 매핑 (P3 UI: 현재 페이지 단어 조회) — P2
-            CREATE TABLE IF NOT EXISTS vocab_page(
-                file_key TEXT, page INTEGER, lemma TEXT, lang TEXT, count INTEGER,
-                pos INTEGER DEFAULT 0,
-                PRIMARY KEY(file_key, page, lemma, lang));
-            CREATE INDEX IF NOT EXISTS ix_vpage ON vocab_page(file_key, page);
-            -- 뜻·예문(전역 캐시 — 파일 간 공유) — P2
-            CREATE TABLE IF NOT EXISTS vocab_def(
-                lemma TEXT, lang TEXT, sense INTEGER, definition TEXT, source TEXT,
-                PRIMARY KEY(lemma, lang, sense));
-            CREATE TABLE IF NOT EXISTS vocab_example(
-                lemma TEXT, lang TEXT, example TEXT, source TEXT,
-                PRIMARY KEY(lemma, lang, source, example));
-            -- 빌드 메타(진행 상태 요약)
-            CREATE TABLE IF NOT EXISTS study_meta(
-                file_key TEXT PRIMARY KEY, path TEXT, page_count INTEGER,
-                lang TEXT, updated_at TEXT);
-            """
-        )
-        # 260603: 구 study.db 에 vocab_page.pos 컬럼 추가(있으면 무시)
+        """261211-50(단어학습 SOT §4, 릴리스 SOT §2.4): 판을 읽어 — 맞으면 아무것도 하지 않고, 낮으면 한 단계씩 올리고,
+        크면 표를 건드리지 않고 읽기만. 표 꼴은 `_SCHEMA_V1`(종전 이 자리의 스크립트)."""
+        v = self._db_version()
+        if v > STUDY_DB_VERSION:
+            self._go_readonly(v)
+        elif v < STUDY_DB_VERSION:
+            self._migrate(v)
+
+    def _migrate(self, v: int) -> None:
+        c = self.conn
+        if c.in_transaction:
+            c.commit()
+        while v < STUDY_DB_VERSION:
+            step, backup = _STEPS[v]
+            try:
+                if backup:
+                    _backup_db(self.db_path, c, v)
+                c.execute("BEGIN IMMEDIATE")
+                cur = self._db_version()
+                if cur != v:                     # 다른 프로세스가 먼저 올렸다 — 그 판에서 잇는다(§2.4 ⑥)
+                    c.rollback()
+                    if cur > STUDY_DB_VERSION:
+                        self._go_readonly(cur)
+                        return
+                    v = cur
+                    continue
+                step(c)
+                c.execute(f"PRAGMA user_version = {v + 1}")
+                c.commit()
+                v += 1
+            except Exception as e:               # 되돌리고 옛 판 그대로 — 새 코드가 옛 표에 쓰지 않게 읽기만
+                try:
+                    c.rollback()
+                except Exception:
+                    pass
+                self._go_readonly(v, failed=f"{v}->{v + 1} {type(e).__name__}: {str(e)[:200]}")
+                return
+
+    def _go_readonly(self, v: int, failed: str = "") -> None:
+        self.readonly = True
+        self.newer = not failed
         try:
-            self.conn.execute("ALTER TABLE vocab_page ADD COLUMN pos INTEGER DEFAULT 0")
-        except sqlite3.OperationalError:
+            self.conn.execute("PRAGMA query_only = 1")
+        except Exception:
             pass
-        self.conn.commit()
+        _log_readonly(f"판 올리기 실패 {failed} — 읽기만" if failed else
+                      f"새 판 DB(user_version {v} > {STUDY_DB_VERSION}) — 읽기만")
+
+    def _writable(self) -> bool:
+        """쓰기 전에 판을 다시 읽는다(§2.4 ⑥ — 다른 프로세스가 더 큰 판으로 올렸으면 그때부터 읽기만)."""
+        if self.readonly:
+            return False
+        try:
+            v = self._db_version()
+        except Exception:
+            return True
+        if v > STUDY_DB_VERSION:
+            self._go_readonly(v)
+            return False
+        return True
 
     # --- 재개(resume) ------------------------------------------------------
     def is_page_done(self, file_key: str, page: int) -> bool:
@@ -481,6 +587,8 @@ class StudyStore:
                   dpi: int, engine: str, source: str, conf: float,
                   words: Iterable[dict], lang: str) -> None:
         """한 페이지의 OCR 결과(텍스트+단어좌표)를 트랜잭션으로 저장. 재저장 시 교체."""
+        if not self._writable():                # 261211-50: 새 판·올리기 실패면 읽기만(단어학습 SOT §4)
+            return
         cur = self.conn.cursor()
         cur.execute(f"DELETE FROM {self._w('ocr_page')} WHERE file_key=? AND page=?", (file_key, page))
         cur.execute(f"DELETE FROM {self._w('ocr_word')} WHERE file_key=? AND page=?", (file_key, page))
@@ -500,6 +608,8 @@ class StudyStore:
         self.conn.commit()
 
     def set_meta(self, file_key: str, path: str, page_count: int, lang: str) -> None:
+        if not self._writable():                # 261211-50: 새 판·올리기 실패면 읽기만(단어학습 SOT §4)
+            return
         self.conn.execute(
             f"INSERT INTO {self._w('study_meta')}(file_key,path,page_count,lang,updated_at)"
             " VALUES(?,?,?,?,?) ON CONFLICT(file_key) DO UPDATE SET"
@@ -568,6 +678,8 @@ class StudyStore:
 
     # --- 어휘(P2) ----------------------------------------------------------
     def clear_vocab(self, file_key: str) -> None:
+        if not self._writable():                # 261211-50: 새 판·올리기 실패면 읽기만(단어학습 SOT §4)
+            return
         for tbl in ("vocab", "vocab_page"):
             self.conn.execute(f"DELETE FROM {self._w(tbl)} WHERE file_key=?", (file_key,))
         if self._pend:                     # 저장본 어휘는 가린다(저장할 때 바뀐다)
@@ -576,6 +688,8 @@ class StudyStore:
 
     def clear_file(self, file_key: str) -> None:
         """260615-6: 해당 파일의 OCR·어휘 캐시 전체 삭제 → '단어장 다시 만들기'용."""
+        if not self._writable():                # 261211-50: 새 판·올리기 실패면 읽기만(단어학습 SOT §4)
+            return
         for tbl in ("ocr_page", "ocr_word", "vocab", "vocab_page"):
             self.conn.execute(f"DELETE FROM {self._w(tbl)} WHERE file_key=?", (file_key,))
         if self._pend:                     # 저장본은 [저장]할 때 지운다 — 그 전까지는 가리기만
@@ -584,6 +698,8 @@ class StudyStore:
         self.conn.commit()
 
     def save_vocab(self, file_key: str, rows: Iterable[dict]) -> None:
+        if not self._writable():                # 261211-50: 새 판·올리기 실패면 읽기만(단어학습 SOT §4)
+            return
         if self._pend:
             self.conn.execute("INSERT OR IGNORE INTO p.vocab_files(file_key) VALUES(?)", (file_key,))
         self.conn.executemany(
@@ -594,6 +710,8 @@ class StudyStore:
         self.conn.commit()
 
     def save_page_lemmas(self, file_key: str, rows: Iterable[dict]) -> None:
+        if not self._writable():                # 261211-50: 새 판·올리기 실패면 읽기만(단어학습 SOT §4)
+            return
         self.conn.executemany(
             f"INSERT OR REPLACE INTO {self._w('vocab_page')}(file_key,page,lemma,lang,count,pos)"
             " VALUES(?,?,?,?,?,?)",
@@ -602,6 +720,8 @@ class StudyStore:
         self.conn.commit()
 
     def save_defs(self, rows: Iterable[dict]) -> None:
+        if not self._writable():                # 261211-50: 새 판·올리기 실패면 읽기만(단어학습 SOT §4)
+            return
         self.conn.executemany(
             "INSERT OR REPLACE INTO vocab_def(lemma,lang,sense,definition,source)"
             " VALUES(?,?,?,?,?)",
@@ -610,6 +730,8 @@ class StudyStore:
         self.conn.commit()
 
     def save_examples(self, rows: Iterable[dict]) -> None:
+        if not self._writable():                # 261211-50: 새 판·올리기 실패면 읽기만(단어학습 SOT §4)
+            return
         self.conn.executemany(
             "INSERT OR REPLACE INTO vocab_example(lemma,lang,example,source)"
             " VALUES(?,?,?,?)",

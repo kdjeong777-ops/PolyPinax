@@ -33,6 +33,9 @@ class StudyMixin:
         if self._study_store is None:
             from viewer.study.study_store import StudyStore
             self._study_store = StudyStore()      # settings_dir()/study.db
+            if self._study_store.readonly:        # 261211-50(단어학습 SOT §4): 새 판·판 올리기 실패 — 읽기만, 한 줄만(묻는 창 없음)
+                self.status.showMessage(tr("단어학습: 새 판에서 만든 OCR·어휘 자료입니다 — 읽기만 합니다") if self._study_store.newer
+                                        else tr("단어학습: OCR·어휘 자료의 판을 올리지 못했습니다 — 읽기만 합니다(까닭은 error.log)"), 8000)
         return self._study_store
 
     def _study_get_user(self):

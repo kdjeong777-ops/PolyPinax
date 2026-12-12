@@ -8100,6 +8100,14 @@ msgid "'{name}' 의 일괄 OCR 이 끝났습니다."
 msgstr "Batch OCR of '{name}' is finished."
 
 #: viewer/study_controller.py
+msgid "단어학습: 새 판에서 만든 OCR·어휘 자료입니다 — 읽기만 합니다"
+msgstr "Study: these OCR and vocabulary data were made by a newer version — read-only"
+
+#: viewer/study_controller.py
+msgid "단어학습: OCR·어휘 자료의 판을 올리지 못했습니다 — 읽기만 합니다(까닭은 error.log)"
+msgstr "Study: could not upgrade the OCR and vocabulary data — read-only (see error.log)"
+
+#: viewer/study_controller.py
 #, python-brace-format
 msgid "mp3 저장 중단: {saved}개 저장 — '이어서 저장' 으로 남은 것부터 합니다."
 msgstr "mp3 saving stopped: {saved} saved — 'Continue saving' picks up the rest."

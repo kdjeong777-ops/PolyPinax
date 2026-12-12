@@ -402,6 +402,10 @@ def serve(address: str) -> None:
                 raise
             conn.send(("done",))
             return
+        if job.get("kind") == "note_export":            # 261211-57(노트 SOT §11.2): 노트 Word·HWPX — 같은 자식 틀
+            from viewer.notes.export import serve_job
+            serve_job(conn, job)
+            return
         if job.get("kind") == "run_many":              # 261211-44(형식 변환 SOT §1.10): 형식 변환 전체를 이 자식에서
             from viewer.convert import serve_run_many
             serve_run_many(conn, job)

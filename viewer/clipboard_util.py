@@ -317,6 +317,29 @@ def set_text(text: str, on_done=None, extra: dict | None = None):
     _put(lambda: [(CF_UNICODETEXT, text.encode("utf-16-le") + b"\0\0")] + _extra_fmts(extra), qt_fill, on_done)
 
 
+def cf_html(fragment: str) -> bytes:
+    """Windows 'HTML Format'(CF_HTML) — 머리의 바이트 위치 + 조각. 261211-57(노트 SOT §11.1)."""
+    pre, post = "<html><body><!--StartFragment-->", "<!--EndFragment--></body></html>"
+    head = "Version:0.9\r\nStartHTML:%010d\r\nEndHTML:%010d\r\nStartFragment:%010d\r\nEndFragment:%010d\r\n"
+    start = len((head % (0, 0, 0, 0)).encode("ascii"))
+    frag = fragment.encode("utf-8")
+    sf = start + len(pre.encode("ascii"))
+    ef = sf + len(frag)
+    end = ef + len(post.encode("ascii"))
+    return (head % (start, end, sf, ef)).encode("ascii") + pre.encode("ascii") + frag + post.encode("ascii") + b"\0"
+
+
+def set_html(html: str, text: str, on_done=None):
+    """HTML 과 평문을 함께(Word·메일에는 꼴째, 메모장에는 글) — 261211-57(노트 SOT §11.1 전체 복사). `html` 은 body 안 조각."""
+    html, text = str(html or ""), str(text or "")
+
+    def qt_fill(md):
+        md.setHtml(html)
+        md.setText(text)
+    _put(lambda: [(CF_UNICODETEXT, text.encode("utf-16-le") + b"\0\0"), (_reg("HTML Format"), cf_html(html))],
+         qt_fill, on_done)
+
+
 def set_files(paths, on_done=None):
     """파일들을 클립보드에(탐색기·메일·메신저에 붙이면 첨부) — `CF_HDROP` + `Preferred DropEffect`=복사. 261113-6."""
     import os

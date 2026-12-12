@@ -470,7 +470,7 @@ msgstr ""
 msgid "책갈피"
 msgstr ""
 
-#: viewer/app.py viewer/widgets/tag_apply_dialog.py
+#: viewer/app.py viewer/notes/export.py viewer/widgets/tag_apply_dialog.py
 msgid "태그"
 msgstr ""
 
@@ -4363,7 +4363,8 @@ msgstr ""
 msgid "문서 정보"
 msgstr ""
 
-#: viewer/doc_info_controller.py viewer/read_history_controller.py
+#: viewer/doc_info_controller.py viewer/notes/history.py
+#: viewer/read_history_controller.py
 msgid "이력"
 msgstr ""
 
@@ -4860,6 +4861,48 @@ msgstr ""
 msgid "제목 없음"
 msgstr ""
 
+#: viewer/notes/export.py
+msgid "내보낸 파일에는 원본의 이 PC 경로가 링크로 들어갑니다."
+msgstr ""
+
+#: viewer/notes/export.py
+msgid "노트 내보내기"
+msgstr ""
+
+#: viewer/notes/export.py viewer/notes/head.py
+msgid "프로젝트"
+msgstr ""
+
+#: viewer/notes/export.py
+msgid "원본"
+msgstr ""
+
+#: viewer/notes/export.py
+msgid "노트 전체를 복사했습니다."
+msgstr ""
+
+#: viewer/notes/export.py viewer/notes/pane.py
+#: viewer/widgets/settings_dialog.py
+msgid "노트"
+msgstr ""
+
+#: viewer/notes/export.py
+msgid "내보낼 파일을 만들지 못했습니다"
+msgstr ""
+
+#: viewer/notes/export.py
+msgid "내보내기를 멈췄습니다 — 만들던 파일은 지웠습니다."
+msgstr ""
+
+#: viewer/notes/export.py
+msgid "내보내지 못했습니다(까닭은 error.log)."
+msgstr ""
+
+#: viewer/notes/export.py
+#, python-brace-format
+msgid "내보냈습니다: {path}"
+msgstr ""
+
 #: viewer/notes/head.py
 msgid "APA 서지"
 msgstr ""
@@ -4874,10 +4917,6 @@ msgstr ""
 
 #: viewer/notes/head.py
 msgid "태그 더하기 (# 없이 써도 됨, 쉼표로 여럿)"
-msgstr ""
-
-#: viewer/notes/head.py
-msgid "프로젝트"
 msgstr ""
 
 #: viewer/notes/head.py
@@ -4921,6 +4960,67 @@ msgstr ""
 
 #: viewer/notes/head.py
 msgid "태그 빼기"
+msgstr ""
+
+#: viewer/notes/history.py
+msgid "지우기 전"
+msgstr ""
+
+#: viewer/notes/history.py
+msgid "되돌리기 전"
+msgstr ""
+
+#: viewer/notes/history.py
+msgid "넣기 전"
+msgstr ""
+
+#: viewer/notes/history.py
+msgid "충돌 사본"
+msgstr ""
+
+#: viewer/notes/history.py
+msgid "이 판으로 되돌리기"
+msgstr ""
+
+#: viewer/notes/history.py
+msgid "그 판 복사"
+msgstr ""
+
+#: viewer/notes/history.py viewer/photo_controller.py
+msgid "돌아가기"
+msgstr ""
+
+#: viewer/notes/history.py
+msgid "날짜별로 남긴 판 — 눌러 보고 되돌리기"
+msgstr ""
+
+#: viewer/notes/history.py
+msgid "남은 판이 없습니다 — 날마다 첫 저장 때·지우기·넣기 전에 남깁니다."
+msgstr ""
+
+#: viewer/notes/history.py
+msgid "그 판으로 되돌렸습니다 — 되돌리기 전 판은 이력에 남겼습니다."
+msgstr ""
+
+#: viewer/notes/history.py
+#, python-brace-format
+msgid "저장 {n}번"
+msgid_plural "저장 {n}번"
+msgstr[0] ""
+msgstr[1] ""
+
+#: viewer/notes/history.py
+#, python-brace-format
+msgid "글자 +{a}/−{b}"
+msgstr ""
+
+#: viewer/notes/history.py
+msgid "되돌리지 못했습니다(까닭은 error.log)."
+msgstr ""
+
+#: viewer/notes/history.py
+#, python-brace-format
+msgid "판 보기 — {what}"
 msgstr ""
 
 #: viewer/notes/insert.py
@@ -5039,6 +5139,10 @@ msgid "다시 실행 (Ctrl+Y)"
 msgstr ""
 
 #: viewer/notes/pane.py
+msgid "내보내기 — 전체 복사·Word·HWPX·PDF"
+msgstr ""
+
+#: viewer/notes/pane.py
 msgid "노트 내용 모두 지우기"
 msgstr ""
 
@@ -5046,8 +5150,21 @@ msgstr ""
 msgid "PDF 를 열면 그 파일의 노트를 씁니다."
 msgstr ""
 
-#: viewer/notes/pane.py viewer/widgets/settings_dialog.py
-msgid "노트"
+#: viewer/notes/pane.py
+msgid "전체 복사 (APA·본문·원본 링크)"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "Word (.docx) 로 저장"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "한글 (.hwpx) 로 저장"
+msgstr ""
+
+#: viewer/notes/pane.py viewer/widgets/bizcard_settings_dialog.py
+#: viewer/widgets/help_dialog.py
+msgid "PDF 로 저장"
 msgstr ""
 
 #: viewer/notes/pane.py
@@ -5409,10 +5526,6 @@ msgstr ""
 
 #: viewer/photo_controller.py
 msgid "저장 방법·위치를 고르지 않았습니다. 이대로 닫으면 이 창에서 설정한 크롭·모양 펴기가 모두 취소됩니다 — 아직 아무 사진도 저장하지 않았습니다."
-msgstr ""
-
-#: viewer/photo_controller.py
-msgid "돌아가기"
 msgstr ""
 
 #: viewer/photo_controller.py
@@ -12126,10 +12239,6 @@ msgstr ""
 
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "구글 주소록 — 도움말"
-msgstr ""
-
-#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/help_dialog.py
-msgid "PDF 로 저장"
 msgstr ""
 
 #: viewer/widgets/bizcard_settings_dialog.py

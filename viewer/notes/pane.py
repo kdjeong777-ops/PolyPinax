@@ -111,6 +111,10 @@ class NotePane(QWidget):
         btn("undo", "", tr("실행 취소 (Ctrl+Z)"), ed.undo, "undo")
         btn("redo", "", tr("다시 실행 (Ctrl+Y)"), ed.redo, "redo")
         bar.addStretch(1)
+        b_exp = btn("export", "", tr("내보내기 — 전체 복사·Word·HWPX·PDF"), None, "convert")     # §11(P4)
+        b_exp.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.export_menu = QMenu(b_exp)
+        b_exp.setMenu(self.export_menu)
         btn("clear", "", tr("노트 내용 모두 지우기"), None, "trash")
         lay.addLayout(bar)
         lay.addWidget(self.editor, 1)
@@ -119,13 +123,16 @@ class NotePane(QWidget):
         self.lbl_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lbl_empty.setWordWrap(True)
         lay.addWidget(self.lbl_empty, 1)
+        from viewer.notes.history import HistoryBar                   # §10(P4) — 맨 아래 이력
+        self.history = HistoryBar(self)
+        lay.addWidget(self.history)
         self.set_doc(None)
 
     def set_doc(self, path) -> None:
         has = bool(path)
         self.lbl_name.setText(Path(str(path)).name if has else "")
         self.lbl_name.setToolTip(str(path) if has else "")
-        for w in [self.lbl_name, self.lbl_dates, self.editor, self.apa, self.tags, self.projects] + list(self.buttons.values()):
+        for w in [self.lbl_name, self.lbl_dates, self.editor, self.apa, self.tags, self.projects, self.history] + list(self.buttons.values()):
             w.setVisible(has)
         self.lbl_empty.setVisible(not has)
         self.tags.set_path(path)
@@ -140,7 +147,7 @@ class NotePane(QWidget):
     def set_readonly(self, ro: bool, reason: str = "") -> None:
         self.editor.setReadOnly(ro)
         for k, b in self.buttons.items():
-            b.setEnabled(not ro)
+            b.setEnabled(not ro or k == "export")         # 내보내기는 notes.db 에 쓰지 않는다
         self.apa.set_readonly(ro)
         self.tags.set_readonly(ro)
         self.projects.set_readonly(ro)
@@ -200,6 +207,18 @@ class NotesController:
         self.pane.editor.link_clicked.connect(self.ins.follow)
         self.pane.buttons["capture"].clicked.connect(self.ins.capture)
         self.pane.buttons["ai"].clicked.connect(self.ins.pick_summary)
+        from viewer.notes.history import History                     # 이력(§10, P4)
+        from viewer.notes.export import Exporter, PRIVACY_LINE       # 내보내기(§11, P4)
+        self.hist = History(self)
+        self.exp = Exporter(self)
+        m = self.pane.export_menu
+        m.addAction(tr("전체 복사 (APA·본문·원본 링크)"), self.exp.copy_all)
+        m.addSeparator()
+        m.addAction(tr("Word (.docx) 로 저장"), lambda: self.exp.export("docx"))
+        m.addAction(tr("한글 (.hwpx) 로 저장"), lambda: self.exp.export("hwpx"))
+        m.addAction(tr("PDF 로 저장"), lambda: self.exp.export("pdf"))
+        m.addSeparator()
+        m.addAction(tr(PRIVACY_LINE)).setEnabled(False)
         self.pane.apa.edited.connect(self._on_apa_edit)
         self.pane.apa.refill.connect(self.refill_apa)
         self.pane.tags.changed.connect(self._on_tags)
@@ -340,6 +359,7 @@ class NotesController:
         self._readonly = bool(r.get("ro"))
         self.pane.notice("")
         self.pane.set_readonly(self._readonly, r.get("why") or "")
+        self.hist.reset()
 
     def _reload_header(self) -> None:
         path = self._path
@@ -367,6 +387,8 @@ class NotesController:
         force = force or self._force
         self._force = False
         if not (self._dirty or force) or self.pane is None or not self._path or self._readonly:
+            return
+        if getattr(self, "hist", None) is not None and self.hist.viewing is not None:   # 옛 판을 보는 동안은 저장하지 않는다(§10)
             return
         ed = self.pane.editor
         if self._rev == 0 and ed.is_blank() and not force:   # 빈 새 노트는 만들지 않는다(§3.3)
@@ -409,6 +431,8 @@ class NotesController:
         self._rev = int(r.get("rev") or self._rev)
         self._doc_id = r.get("doc_id")
         self.pane.lbl_dates.setText(date_line(r.get("note")))
+        if self.pane.history.expanded():                   # 이력 목록은 펼쳐 있을 때만 다시(§10)
+            self.hist.refresh()
         if r.get("conflict"):
             self.pane.notice(tr("다른 곳에서 먼저 저장한 판이 있어 그 판을 이력에 남기고 지금 글로 저장했습니다."))
 

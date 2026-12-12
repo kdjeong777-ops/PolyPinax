@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import os
+import json
 import time
 import uuid
 import zlib
@@ -116,6 +117,16 @@ def backup_db(conn, path: Path, old_ver: int, keep: int = None) -> Path:
         except Exception:
             pass
     return dst
+
+
+def html_text(html: str) -> str:
+    """노트 HTML → 평문(줄 = 문단) — 이력 비교·되돌린 판의 찾기 글. 메인·배경 어디서나(Qt 없이)."""
+    import re
+    from html import unescape
+    s = re.sub(r"(?is)<(head|style|script)[^>]*>.*?</\1>", "", html or "")
+    s = re.sub(r"(?i)<br\s*/?>|</p>|</li>|</h[1-6]>", "\n", s)
+    s = re.sub(r"<[^>]+>", "", s)
+    return "\n".join(x.rstrip() for x in unescape(s).replace("\u2028", "\n").splitlines()).strip("\n")
 
 
 class NotesStore:
@@ -296,6 +307,8 @@ class NotesStore:
     def add_revision(self, note_id, kind, body_html, apa_text="", at=None, summary="", media="") -> str:
         at = time.time() if at is None else at
         rid = _uid()
+        if not summary:                                   # 하단 목록은 머리만 읽는다(§10) — 글자 수를 남길 때 적어 둔다
+            summary = json.dumps({"chars": len(html_text(body_html))})
         self.conn.execute("INSERT INTO revisions(rev_id, note_id, at, day, kind, body_html, apa_text, summary, media, device) "
                           "VALUES(?,?,?,?,?,?,?,?,?,?)",
                           (rid, note_id, at, day_of(at), kind, zlib.compress((body_html or "").encode("utf-8")),
@@ -317,6 +330,43 @@ class NotesStore:
     def revision_body(self, rev_id) -> str:
         r = self.conn.execute("SELECT body_html FROM revisions WHERE rev_id=?", (rev_id,)).fetchone()
         return zlib.decompress(r[0]).decode("utf-8") if r and r[0] else ""
+
+    # ── 이력 목록·되돌리기 (§10, 261211-57 P4) ──
+    def revision_list(self, note_id) -> list:
+        """하단 이력 목록 — 새 것이 위, **머리만** 읽는다(본문 BLOB 을 풀지 않음, §10).
+        줄마다 {"rev_id","at","day"(그 판 글의 날),"kind","saves","plus","minus"} — 글자 ± 는 바로 다음(더 새) 판과의 글자 수 차이.
+        'day' 판은 어제까지의 마지막 판이므로 그 글의 날 = 그 판보다 앞선 마지막 수정일(note_days)."""
+        if not note_id:
+            return []
+        days = {r[0]: int(r[1] or 0) for r in self.conn.execute("SELECT day, saves FROM note_days WHERE note_id=?", (note_id,))}
+        cur = self.conn.execute("SELECT length(body_text) FROM notes WHERE note_id=?", (note_id,)).fetchone()
+        newer = int((cur[0] if cur else 0) or 0)
+        out = []
+        for rid, at, day, kind, summ in self.conn.execute(
+                "SELECT rev_id, at, day, kind, summary FROM revisions WHERE note_id=? ORDER BY at DESC", (note_id,)):
+            try:
+                chars = int(json.loads(summ or "{}").get("chars"))
+            except (ValueError, TypeError, AttributeError):
+                chars = None
+            shown = day
+            if kind == "day":
+                before = [k for k in days if k < day]
+                shown = max(before) if before else day
+            d = (newer - chars) if (chars is not None and newer is not None) else 0
+            out.append({"rev_id": rid, "at": at, "day": shown, "kind": kind, "saves": days.get(shown, 0),
+                        "plus": max(0, d), "minus": max(0, -d)})
+            newer = chars
+        return out
+
+    def restore_revision(self, doc_id, rev_id, base_rev: int) -> dict:
+        """[이 판으로 되돌리기] — 지금 판을 이력('restore')에 남기고 그 판 글을 지금 판으로 저장. 반환은 `save_note` 와 같다."""
+        self._writable()
+        cur = self.note_for_doc(doc_id)
+        body = self.revision_body(rev_id)
+        if cur is not None and (cur.get("body_html") or "").strip():
+            self.add_revision(cur["note_id"], "restore", cur["body_html"], cur["apa_text"])
+            self.conn.commit()
+        return self.save_note(doc_id, body, html_text(body), base_rev)
 
     def device(self) -> str:
         r = self.conn.execute("SELECT value FROM meta WHERE key='device_id'").fetchone()

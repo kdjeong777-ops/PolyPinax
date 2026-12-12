@@ -469,7 +469,7 @@ msgstr "Enrich with Online Dictionaries"
 msgid "책갈피"
 msgstr "Bookmarks"
 
-#: viewer/app.py viewer/widgets/tag_apply_dialog.py
+#: viewer/app.py viewer/notes/export.py viewer/widgets/tag_apply_dialog.py
 msgid "태그"
 msgstr "Tags"
 
@@ -4491,7 +4491,8 @@ msgstr "There is no open PDF."
 msgid "문서 정보"
 msgstr "Document Info"
 
-#: viewer/doc_info_controller.py viewer/read_history_controller.py
+#: viewer/doc_info_controller.py viewer/notes/history.py
+#: viewer/read_history_controller.py
 msgid "이력"
 msgstr "History"
 
@@ -5010,6 +5011,48 @@ msgstr "{why} Switched to 'Light page turning' so pages turn smoothly — you ca
 msgid "제목 없음"
 msgstr "Untitled"
 
+#: viewer/notes/export.py
+msgid "내보낸 파일에는 원본의 이 PC 경로가 링크로 들어갑니다."
+msgstr "Exported files include this PC's path to the original as a link."
+
+#: viewer/notes/export.py
+msgid "노트 내보내기"
+msgstr "Export note"
+
+#: viewer/notes/export.py viewer/notes/head.py
+msgid "프로젝트"
+msgstr "Projects"
+
+#: viewer/notes/export.py
+msgid "원본"
+msgstr "Original"
+
+#: viewer/notes/export.py
+msgid "노트 전체를 복사했습니다."
+msgstr "Copied the whole note."
+
+#: viewer/notes/export.py viewer/notes/pane.py
+#: viewer/widgets/settings_dialog.py
+msgid "노트"
+msgstr "Notes"
+
+#: viewer/notes/export.py
+msgid "내보낼 파일을 만들지 못했습니다"
+msgstr "Could not create the export file"
+
+#: viewer/notes/export.py
+msgid "내보내기를 멈췄습니다 — 만들던 파일은 지웠습니다."
+msgstr "Export stopped — the partial file was deleted."
+
+#: viewer/notes/export.py
+msgid "내보내지 못했습니다(까닭은 error.log)."
+msgstr "Could not export (see error.log)."
+
+#: viewer/notes/export.py
+#, python-brace-format
+msgid "내보냈습니다: {path}"
+msgstr "Exported: {path}"
+
 #: viewer/notes/head.py
 msgid "APA 서지"
 msgstr "APA citation"
@@ -5025,10 +5068,6 @@ msgstr "Discard your edits and look up the citation from the PDF again"
 #: viewer/notes/head.py
 msgid "태그 더하기 (# 없이 써도 됨, 쉼표로 여럿)"
 msgstr "Add tags (# optional, separate with commas)"
-
-#: viewer/notes/head.py
-msgid "프로젝트"
-msgstr "Projects"
 
 #: viewer/notes/head.py
 msgid "이 노트의 프로젝트 고르기(여러 개)"
@@ -5072,6 +5111,67 @@ msgstr "Automatic tag — once removed it is not added again"
 #: viewer/notes/head.py
 msgid "태그 빼기"
 msgstr "Remove tag"
+
+#: viewer/notes/history.py
+msgid "지우기 전"
+msgstr "before clearing"
+
+#: viewer/notes/history.py
+msgid "되돌리기 전"
+msgstr "before restoring"
+
+#: viewer/notes/history.py
+msgid "넣기 전"
+msgstr "before inserting"
+
+#: viewer/notes/history.py
+msgid "충돌 사본"
+msgstr "conflict copy"
+
+#: viewer/notes/history.py
+msgid "이 판으로 되돌리기"
+msgstr "Restore this version"
+
+#: viewer/notes/history.py
+msgid "그 판 복사"
+msgstr "Copy this version"
+
+#: viewer/notes/history.py viewer/photo_controller.py
+msgid "돌아가기"
+msgstr "Go back"
+
+#: viewer/notes/history.py
+msgid "날짜별로 남긴 판 — 눌러 보고 되돌리기"
+msgstr "Versions kept by date — click to view and restore"
+
+#: viewer/notes/history.py
+msgid "남은 판이 없습니다 — 날마다 첫 저장 때·지우기·넣기 전에 남깁니다."
+msgstr "No versions yet — one is kept at the first save each day and before clearing or inserting."
+
+#: viewer/notes/history.py
+msgid "그 판으로 되돌렸습니다 — 되돌리기 전 판은 이력에 남겼습니다."
+msgstr "Restored that version — the previous version was kept in the history."
+
+#: viewer/notes/history.py
+#, python-brace-format
+msgid "저장 {n}번"
+msgid_plural "저장 {n}번"
+msgstr[0] "{n} save"
+msgstr[1] "{n} saves"
+
+#: viewer/notes/history.py
+#, python-brace-format
+msgid "글자 +{a}/−{b}"
+msgstr "chars +{a}/−{b}"
+
+#: viewer/notes/history.py
+msgid "되돌리지 못했습니다(까닭은 error.log)."
+msgstr "Could not restore (see error.log)."
+
+#: viewer/notes/history.py
+#, python-brace-format
+msgid "판 보기 — {what}"
+msgstr "Viewing version — {what}"
 
 #: viewer/notes/insert.py
 msgid "그림 넣기"
@@ -5189,6 +5289,10 @@ msgid "다시 실행 (Ctrl+Y)"
 msgstr "Redo (Ctrl+Y)"
 
 #: viewer/notes/pane.py
+msgid "내보내기 — 전체 복사·Word·HWPX·PDF"
+msgstr "Export — copy all, Word, HWPX, PDF"
+
+#: viewer/notes/pane.py
 msgid "노트 내용 모두 지우기"
 msgstr "Clear the whole note"
 
@@ -5196,9 +5300,22 @@ msgstr "Clear the whole note"
 msgid "PDF 를 열면 그 파일의 노트를 씁니다."
 msgstr "Open a PDF to write its note."
 
-#: viewer/notes/pane.py viewer/widgets/settings_dialog.py
-msgid "노트"
-msgstr "Notes"
+#: viewer/notes/pane.py
+msgid "전체 복사 (APA·본문·원본 링크)"
+msgstr "Copy all (APA, body, original links)"
+
+#: viewer/notes/pane.py
+msgid "Word (.docx) 로 저장"
+msgstr "Save as Word (.docx)"
+
+#: viewer/notes/pane.py
+msgid "한글 (.hwpx) 로 저장"
+msgstr "Save as Hangul (.hwpx)"
+
+#: viewer/notes/pane.py viewer/widgets/bizcard_settings_dialog.py
+#: viewer/widgets/help_dialog.py
+msgid "PDF 로 저장"
+msgstr "Save as PDF"
 
 #: viewer/notes/pane.py
 msgid "노트를 읽지 못했습니다(까닭은 error.log)."
@@ -5564,10 +5681,6 @@ msgstr "Save to another folder"
 #: viewer/photo_controller.py
 msgid "저장 방법·위치를 고르지 않았습니다. 이대로 닫으면 이 창에서 설정한 크롭·모양 펴기가 모두 취소됩니다 — 아직 아무 사진도 저장하지 않았습니다."
 msgstr "You did not choose how or where to save. If you close now, all crop and straightening settings made in this window are discarded — no photo has been saved yet."
-
-#: viewer/photo_controller.py
-msgid "돌아가기"
-msgstr "Go back"
 
 #: viewer/photo_controller.py
 msgid "설정 취소하고 닫기"
@@ -12426,10 +12539,6 @@ msgstr "When on, card text fields (and the chosen photos) are exchanged only wit
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "구글 주소록 — 도움말"
 msgstr "Google Contacts — Help"
-
-#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/help_dialog.py
-msgid "PDF 로 저장"
-msgstr "Save as PDF"
 
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "이 도움말을 PDF 파일로 저장합니다"

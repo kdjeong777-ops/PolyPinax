@@ -1,0 +1,395 @@
+# -*- coding: utf-8 -*-
+"""노트창 — 우측 탭 줄 맨 왼쪽 '노트' 탭(노트 SOT §5, 261211-57 P1).
+
+- 켰을 때만 만든다(`NotesController.attach` — 탭을 0번에 넣음), 끄면 저장하고 탭을 뺀다(노트는 DB 에 남음).
+- 활성 창의 PDF 를 따른다(2단·사진 모드는 열람 이력과 같은 판정 `_rh_pane_pdf`). 노트 탭이 보일 때만 읽는다.
+- DB 일은 모두 `NotesQueue`(배경 줄) — 메인은 HTML 문자열만 넘긴다(§13). 늦게 온 결과는 세대 번호로 버린다.
+- 저장: 고칠 때마다 `NOTE_SAVE_MS` 지연 + 문서를 바꾸거나 탭을 끄거나 앱을 끝낼 때 바로(§6.3). 빈 새 노트는 만들지 않는다.
+"""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+from PyQt6.QtCore import Qt, QTimer, QDate
+from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QToolButton, QMenu, QWidgetAction,
+                             QCalendarWidget, QMessageBox, QSizePolicy)
+
+from viewer.i18n import tr, trn
+from viewer.notes import const
+from viewer.notes.editor import NoteEditor, HILITE
+
+
+def date_line(note) -> str:
+    """노트 머리 날짜 한 줄(§3.3) — 노트가 없으면 빈 글자."""
+    if not note:
+        return ""
+    f = lambda t: time.strftime("%Y-%m-%d", time.localtime(float(t or 0)))
+    n = int(note.get("edit_days") or 0)
+    return trn("처음 작성 {first} · 마지막 수정 {last} · 수정한 날 {n}일", n).format(
+        first=f(note.get("created_at")), last=f(note.get("updated_at")), n=n)
+
+
+class NotePane(QWidget):
+    """노트창 위젯 — 머리(파일 이름·날짜)·도구 줄·편집기·알림 한 줄."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("note_pane")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(4, 4, 4, 4)
+        lay.setSpacing(4)
+        self.lbl_name = QLabel("")
+        self.lbl_name.setObjectName("note_name")
+        f = self.lbl_name.font(); f.setBold(True); self.lbl_name.setFont(f)
+        self.lbl_name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.lbl_dates = QLabel("")
+        self.lbl_dates.setObjectName("note_dates")
+        self.lbl_dates.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        lay.addWidget(self.lbl_name)
+        lay.addWidget(self.lbl_dates)
+        self.lbl_notice = QLabel("")
+        self.lbl_notice.setObjectName("note_notice")
+        self.lbl_notice.setWordWrap(True)
+        self.lbl_notice.hide()
+        lay.addWidget(self.lbl_notice)
+        bar = QHBoxLayout()
+        bar.setSpacing(2)
+        self.editor = NoteEditor(self)
+        from viewer.widgets.icons import themed_icon
+        self.buttons = {}
+
+        def btn(key, text, tip, fn, icon=None):
+            b = QToolButton(self)
+            b.setObjectName("note_btn_" + key)
+            if icon:
+                b.setIcon(themed_icon(icon, dpr=2.0))
+            else:
+                b.setText(text)
+            b.setToolTip(tip)
+            b.setAutoRaise(True)
+            if fn is not None:
+                b.clicked.connect(fn)
+            bar.addWidget(b)
+            self.buttons[key] = b
+            return b
+
+        ed = self.editor
+        btn("h1", tr("제목1"), tr("제목 1 (Ctrl+1)"), lambda: ed.set_heading(1))
+        btn("h2", tr("제목2"), tr("제목 2 (Ctrl+2)"), lambda: ed.set_heading(2))
+        btn("body", tr("본문"), tr("본문 (Ctrl+0)"), lambda: ed.set_heading(0))
+        btn("todo", "", tr("할 일 — 체크 목록 (Ctrl+Shift+C)"), ed.toggle_todo, "check_box")
+        b_date = btn("date", "", tr("날짜 넣기"), None, "calendar")
+        b_date.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        m = QMenu(b_date)
+        cal = QCalendarWidget(m)
+        cal.setObjectName("note_calendar")
+        cal.clicked.connect(lambda d: (ed.insert_date(d), m.close()))
+        wa = QWidgetAction(m); wa.setDefaultWidget(cal); m.addAction(wa)
+        m.aboutToShow.connect(lambda: cal.setSelectedDate(QDate.currentDate()))
+        b_date.setMenu(m)
+        self.calendar = cal
+        b_hl = btn("hilite", "", tr("바탕색"), None, "brush")
+        b_hl.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        hm = QMenu(b_hl)
+        from PyQt6.QtGui import QPixmap, QColor, QIcon
+        for col in HILITE:
+            pm = QPixmap(14, 14); pm.fill(QColor(col))
+            hm.addAction(QIcon(pm), col, lambda c=col: ed.set_highlight(c))
+        hm.addSeparator()
+        hm.addAction(tr("바탕색 지우기"), lambda: ed.set_highlight(None))
+        b_hl.setMenu(hm)
+        btn("undo", "", tr("실행 취소 (Ctrl+Z)"), ed.undo, "undo")
+        btn("redo", "", tr("다시 실행 (Ctrl+Y)"), ed.redo, "redo")
+        bar.addStretch(1)
+        btn("clear", "", tr("노트 내용 모두 지우기"), None, "trash")
+        lay.addLayout(bar)
+        lay.addWidget(self.editor, 1)
+        self.lbl_empty = QLabel(tr("PDF 를 열면 그 파일의 노트를 씁니다."))
+        self.lbl_empty.setObjectName("note_empty")
+        self.lbl_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_empty.setWordWrap(True)
+        lay.addWidget(self.lbl_empty, 1)
+        self.set_doc(None)
+
+    def set_doc(self, path) -> None:
+        has = bool(path)
+        self.lbl_name.setText(Path(str(path)).name if has else "")
+        self.lbl_name.setToolTip(str(path) if has else "")
+        for w in [self.lbl_name, self.lbl_dates, self.editor] + list(self.buttons.values()):
+            w.setVisible(has)
+        self.lbl_empty.setVisible(not has)
+        if not has:
+            self.editor.load_html("")
+            self.lbl_dates.setText("")
+            self.notice("")
+
+    def set_readonly(self, ro: bool, reason: str = "") -> None:
+        self.editor.setReadOnly(ro)
+        for k, b in self.buttons.items():
+            b.setEnabled(not ro)
+        if ro:
+            self.notice(tr("노트 DB 를 새 판으로 옮기지 못했습니다 — 이 판에서는 읽기만 합니다(까닭은 error.log).")
+                        if reason == "migrate" else tr("새 판에서 만든 노트입니다 — 이 판에서는 읽기만 합니다."))
+
+    def notice(self, text: str) -> None:
+        self.lbl_notice.setText(text)
+        self.lbl_notice.setVisible(bool(text))
+
+
+class NotesController:
+    """MainWindow 와 노트창 사이 — 앱은 `attach`·`detach`·`doc_changed`·`relocated`·`shutdown` 만 부른다."""
+
+    def __init__(self, win):
+        self.win = win
+        self.pane = None
+        self.queue = None
+        self._st = None                    # 배경 줄 안에서만 쓰는 NotesStore
+        self._gen = 0
+        self._path = None                  # 노트창이 보이는 PDF
+        self._loaded_for = None
+        self._doc_id = None
+        self._rev = 0
+        self._dirty = False
+        self._readonly = False
+        self._timer = QTimer()
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(const.NOTE_SAVE_MS)
+        self._timer.timeout.connect(self.save_now)
+
+    # ── 붙이기·떼기 ──
+    def attach(self) -> None:
+        if self.pane is not None:
+            return
+        from viewer.notes.store import NotesQueue
+        self.queue = NotesQueue()
+        self.pane = NotePane()
+        tabs = self.win.search_tabs
+        cur = tabs.currentWidget()
+        tabs.insertTab(0, self.pane, tr("노트"))
+        from viewer.widgets.icons import themed_icon, bind_theme_refresh
+        pane = self.pane
+        bind_theme_refresh(pane, lambda: tabs.indexOf(pane) >= 0
+                           and tabs.setTabIcon(tabs.indexOf(pane), themed_icon("note", dpr=2.0)))
+        if cur is not None:
+            tabs.setCurrentWidget(cur)        # 시작 탭은 그대로(§1.3)
+        self.pane.editor.changed.connect(self._on_edit)
+        self.pane.buttons["clear"].clicked.connect(self.clear_all)
+        tabs.currentChanged.connect(self._on_tab)
+        self.doc_changed()
+
+    def detach(self) -> None:
+        if self.pane is None:
+            return
+        self.save_now()
+        tabs = self.win.search_tabs
+        try:
+            tabs.currentChanged.disconnect(self._on_tab)
+        except Exception:
+            pass
+        i = tabs.indexOf(self.pane)
+        if i >= 0:
+            if tabs.currentIndex() == i:
+                tabs.setCurrentWidget(self.win.text_panel)
+            tabs.removeTab(i)
+        self._close_store()
+        self.pane.deleteLater()
+        self.pane = None
+        self._loaded_for = None
+
+    def shutdown(self) -> None:
+        self.save_now()
+        self._close_store()
+        if self.queue is not None:
+            self.queue.flush(const.NOTE_EXIT_FLUSH_S)
+
+    def _close_store(self) -> None:
+        if self.queue is None:
+            return
+
+        def job():
+            if self._st is not None:
+                self._st.close()
+                self._st = None
+        self.queue.submit(job)
+
+    def _store(self):
+        """배경 줄 안에서만 — 프로세스마다 연결 하나(§13.1)."""
+        if self._st is None:
+            from viewer.notes.store import NotesStore
+            self._st = NotesStore()
+        return self._st
+
+    # ── 문서 따라가기 ──
+    def visible(self) -> bool:
+        return self.pane is not None and self.win.search_tabs.currentWidget() is self.pane
+
+    def current_pdf(self):
+        try:
+            return self.win._rh_pane_pdf(getattr(self.win, "_active_pane", 0))
+        except Exception:
+            return None
+
+    def _on_tab(self, _i) -> None:
+        if self.visible():
+            self.doc_changed()
+        else:
+            self.save_now()
+
+    def doc_changed(self) -> None:
+        """활성 창의 문서가 바뀌었을 수 있다 — 쓰던 노트를 먼저 저장하고, 노트창이 보이면 새 문서의 노트를 읽는다."""
+        if self.pane is None:
+            return
+        path = self.current_pdf()
+        if path != self._path:
+            self.save_now()
+            self._path = path
+            self._loaded_for = None
+            self.pane.set_doc(path)
+        if path and self.visible() and self._loaded_for != path:
+            self._load(path)
+
+    def relocated(self, pairs) -> None:
+        """앱 안 이동 뒤 — 같은 노트를 새 경로로 다시 잇는다(DB 는 carry_records 가 이미 옮김)."""
+        if self.pane is None:
+            return
+        m = {str(a): str(b) for a, b in (pairs or [])}
+        if self._path in m:
+            self._path = m[self._path]
+            self._loaded_for = self._path
+            self.pane.set_doc(self._path)
+            self._reload_header()
+
+    def _load(self, path) -> None:
+        self._gen += 1
+        gen = self._gen
+        self._loaded_for = path
+        self.pane.editor.setReadOnly(True)              # 읽는 동안 쓰지 않게
+
+        def job():
+            st = self._store()
+            d = st.find_doc(path)
+            n = st.note_for_doc(d["doc_id"]) if d else None
+            return {"doc": d, "note": n, "ro": st.readonly, "why": st.reason}
+
+        self.queue.submit(job, lambda r, g=gen, p=path: self._loaded(r, g, p))
+
+    def _loaded(self, r, gen, path) -> None:
+        if gen != self._gen or self.pane is None or path != self._path:
+            return
+        if isinstance(r, Exception):
+            self.pane.notice(tr("노트를 읽지 못했습니다(까닭은 error.log)."))
+            self._readonly = True
+            self.pane.set_readonly(True)
+            self._log("load", r)
+            return
+        n = r.get("note")
+        self._doc_id = (r.get("doc") or {}).get("doc_id")
+        self._rev = int((n or {}).get("rev") or 0)
+        self._dirty = False
+        self.pane.editor.load_html((n or {}).get("body_html") or "")
+        self.pane.lbl_dates.setText(date_line(n))
+        self._readonly = bool(r.get("ro"))
+        self.pane.notice("")
+        self.pane.set_readonly(self._readonly, r.get("why") or "")
+
+    def _reload_header(self) -> None:
+        path = self._path
+        if not path or self.queue is None:
+            return
+
+        def job():
+            st = self._store()
+            d = st.find_doc(path)
+            return st.note_for_doc(d["doc_id"]) if d else None
+        self.queue.submit(job, lambda n, p=path: (self.pane is not None and p == self._path
+                                                   and not isinstance(n, Exception)
+                                                   and self.pane.lbl_dates.setText(date_line(n))))
+
+    # ── 저장 ──
+    def _on_edit(self) -> None:
+        if self._readonly or not self._path:
+            return
+        self._dirty = True
+        self._timer.start()
+
+    def save_now(self) -> None:
+        self._timer.stop()
+        if not self._dirty or self.pane is None or not self._path or self._readonly:
+            return
+        ed = self.pane.editor
+        if self._rev == 0 and ed.is_blank():             # 빈 새 노트는 만들지 않는다(§3.3)
+            self._dirty = False
+            return
+        html, text = ed.toHtml(), ed.toPlainText()
+        path, base = self._path, self._rev
+        self._dirty = False
+        self._rev = base + 1                              # 다음 저장의 기준(결과로 다시 맞춘다)
+
+        def job():
+            st = self._store()
+            did = st.ensure_doc(path)
+            r = st.save_note(did, html, text, base)
+            r["note"] = st.note_for_doc(did)
+            r["doc_id"] = did
+            return r
+
+        self.queue.submit(job, lambda r, p=path: self._saved(r, p))
+
+    def _saved(self, r, path) -> None:
+        if self.pane is None:
+            return
+        if isinstance(r, Exception):
+            from viewer.notes.store import NotesNewer
+            if isinstance(r, NotesNewer):
+                if path == self._path:
+                    self._readonly = True
+                    self.pane.set_readonly(True, str(r))
+                return
+            self._log("save", r)
+            if path == self._path:
+                self.pane.notice(tr("노트를 저장하지 못했습니다(까닭은 error.log)."))
+            return
+        if path != self._path:
+            return
+        self._rev = int(r.get("rev") or self._rev)
+        self._doc_id = r.get("doc_id")
+        self.pane.lbl_dates.setText(date_line(r.get("note")))
+        if r.get("conflict"):
+            self.pane.notice(tr("다른 곳에서 먼저 저장한 판이 있어 그 판을 이력에 남기고 지금 글로 저장했습니다."))
+
+    def clear_all(self) -> None:
+        """전체 삭제 — 비우기 전 판을 이력('clear')에 남기고 비운다(§3.4)."""
+        if self.pane is None or self._readonly or not self._path or self.pane.editor.is_blank():
+            return
+        if QMessageBox.question(self.win, tr("노트 지우기"),
+                                tr("노트 내용을 모두 지울까요? 아래 이력에서 되살릴 수 있습니다.")) != QMessageBox.StandardButton.Yes:
+            return
+        self.save_now()
+        path = self._path
+
+        def job():
+            st = self._store()
+            did = st.ensure_doc(path)
+            n = st.note_for_doc(did)
+            if n is not None:
+                st.add_revision(n["note_id"], "clear", n["body_html"], n["apa_text"])
+                st.conn.commit()
+                r = st.save_note(did, "", "", int(n["rev"] or 0))
+                r["note"] = st.note_for_doc(did)
+                r["doc_id"] = did
+                return r
+            return None
+
+        self._timer.stop()
+        self._dirty = False
+        self.pane.editor.load_html("")
+        self.queue.submit(job, lambda r, p=path: r is not None and self._saved(r, p))
+
+    @staticmethod
+    def _log(what, e) -> None:
+        try:
+            from viewer import settings_store
+            settings_store._log_error("[notes] %s failed: %s" % (what, type(e).__name__))
+        except Exception:
+            pass

@@ -4020,7 +4020,8 @@ msgid "표 내용"
 msgstr ""
 
 #: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
-#: viewer/widgets/content_find_overlay.py viewer/widgets/main_view.py
+#: viewer/notes/pane.py viewer/widgets/content_find_overlay.py
+#: viewer/widgets/main_view.py
 msgid "본문"
 msgstr ""
 
@@ -4855,6 +4856,97 @@ msgstr ""
 msgid "{why} 쪽이 부드럽게 넘어가도록 '가벼운 넘김' 으로 바꿨습니다 — 환경설정 '고급 › 세부 조정' 에서 바꿀 수 있습니다."
 msgstr ""
 
+#: viewer/notes/pane.py
+#, python-brace-format
+msgid "처음 작성 {first} · 마지막 수정 {last} · 수정한 날 {n}일"
+msgid_plural "처음 작성 {first} · 마지막 수정 {last} · 수정한 날 {n}일"
+msgstr[0] ""
+msgstr[1] ""
+
+#: viewer/notes/pane.py
+msgid "제목1"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "제목 1 (Ctrl+1)"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "제목2"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "제목 2 (Ctrl+2)"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "본문 (Ctrl+0)"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "할 일 — 체크 목록 (Ctrl+Shift+C)"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "날짜 넣기"
+msgstr ""
+
+#: viewer/notes/pane.py viewer/page_color_ui.py
+msgid "바탕색"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "바탕색 지우기"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "실행 취소 (Ctrl+Z)"
+msgstr ""
+
+#: viewer/notes/pane.py viewer/widgets/tag_apply_dialog.py
+msgid "다시 실행 (Ctrl+Y)"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "노트 내용 모두 지우기"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "PDF 를 열면 그 파일의 노트를 씁니다."
+msgstr ""
+
+#: viewer/notes/pane.py viewer/widgets/settings_dialog.py
+msgid "노트"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "노트를 읽지 못했습니다(까닭은 error.log)."
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "다른 곳에서 먼저 저장한 판이 있어 그 판을 이력에 남기고 지금 글로 저장했습니다."
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "노트 지우기"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "노트 내용을 모두 지울까요? 아래 이력에서 되살릴 수 있습니다."
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "노트 DB 를 새 판으로 옮기지 못했습니다 — 이 판에서는 읽기만 합니다(까닭은 error.log)."
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "새 판에서 만든 노트입니다 — 이 판에서는 읽기만 합니다."
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "노트를 저장하지 못했습니다(까닭은 error.log)."
+msgstr ""
+
 #: viewer/ocr_batch.py
 msgid "OCR 읽기"
 msgstr ""
@@ -4989,10 +5081,6 @@ msgstr ""
 
 #: viewer/page_color_ui.py
 msgid "검은색"
-msgstr ""
-
-#: viewer/page_color_ui.py
-msgid "바탕색"
 msgstr ""
 
 #: viewer/page_edit_build.py viewer/toc_page.py
@@ -16849,10 +16937,6 @@ msgid "이력 암호를 정하지 않아 외장 드라이브에는 기록하지 
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
-msgid "노트"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
 msgid "노트 사용 (텍스트 탭 왼쪽에 노트 탭 — PDF 마다 노트 하나)"
 msgstr ""
 
@@ -18489,10 +18573,6 @@ msgstr ""
 
 #: viewer/widgets/tag_apply_dialog.py
 msgid "되돌리기 (Ctrl+Z)"
-msgstr ""
-
-#: viewer/widgets/tag_apply_dialog.py
-msgid "다시 실행 (Ctrl+Y)"
 msgstr ""
 
 #: viewer/widgets/tag_apply_dialog.py

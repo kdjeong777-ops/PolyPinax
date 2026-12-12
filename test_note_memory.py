@@ -1,0 +1,133 @@
+# -*- coding: utf-8 -*-
+"""노트 메모리 — 노트창 몫(261211-57 P1, 노트 SOT §13.1·응답성 SOT §9.2 '같은 조작을 되풀이해 느는 것도 결함').
+
+두 PDF 의 노트를 번갈아 열고 조금 고치기를 되풀이한다 — 파이썬 객체 수·스레드 수·열린 notes.db 연결이 늘지 않는다.
+(그림 캐시 상한·PolyNote 목록 쪽 단위는 P3·P5 에서 이 검사에 더한다.)
+"""
+import os, sys, time, gc, shutil, threading, tempfile, sqlite3
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+sys.stdout.reconfigure(encoding="utf-8")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_fixtures as fx
+fx.app_name("note_memory")
+from PyQt6.QtCore import QStandardPaths
+QStandardPaths.setTestModeEnabled(True)
+from PyQt6.QtWidgets import QApplication
+from PyQt6.QtTest import QTest
+from pathlib import Path
+
+app = QApplication.instance() or QApplication(sys.argv[:1])
+import modal_guard
+modal_guard.install(label=lambda: "노트 메모리", echo=False)
+fails = []
+
+
+def chk(cond, msg, extra=""):
+    print(("PASS" if cond else "FAIL"), "-", msg, extra)
+    if not cond:
+        fails.append(msg)
+
+
+def pump(cond=None, timeout=10.0):
+    t = time.monotonic()
+    while time.monotonic() - t < timeout:
+        app.processEvents()
+        if cond is not None and cond():
+            return True
+        if cond is None and time.monotonic() - t > 0.3:
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def open_conns():
+    """열린 sqlite 연결 수(sqlite3.Connection 은 약한 참조를 못 걸어 gc 로 센다)."""
+    gc.collect()
+    return sum(1 for o in gc.get_objects() if isinstance(o, sqlite3.Connection))
+
+
+tmp = Path(tempfile.mkdtemp(prefix="note_mem_"))
+src = Path(fx.text_pdf())
+pdfs = []
+for i in range(2):
+    p = tmp / ("m%d.pdf" % i)
+    shutil.copy(src, p)
+    import fitz
+    d = fitz.open(str(p)); d.set_metadata({"title": "m%d" % i}); d.saveIncr(); d.close()
+    pdfs.append(p)
+
+from viewer.app import MainWindow
+mw = MainWindow()
+mw._skip_save_on_close = True
+mw.resize(1400, 900)
+mw.show()
+try:
+    mw.act_toggle_search.setChecked(True); mw._sync_right_layout()
+    mw._apply_prefs({**mw._prefs, "notes": {"on": True}})
+    c = mw._notes_ctl
+    mw.search_tabs.setCurrentWidget(c.pane)
+    ed = c.pane.editor
+
+    mw.open_pdf(pdfs[0])                     # 2단에 두 문서를 열어 두고 활성 창만 바꾼다 — PDF 를 다시 여는 시간 없이 노트만 번갈아
+    fx.wait_main_open(mw)
+    mw._toggle_split(True)
+    mw._set_active_pane(1)
+    mw.open_pdf(pdfs[1])
+    fx.wait_main_open()
+
+    def round_(i):
+        p = pdfs[i % 2]
+        mw._set_active_pane(i % 2)
+        ok = pump(lambda: c.pane.lbl_name.text() == p.name and not ed.isReadOnly(), 5)
+        if not ok:
+            raise SystemExit("노트창이 %s 를 읽지 못함 — %s" % (p.name, c.pane.lbl_notice.text()))
+        ed.moveCursor(ed.textCursor().MoveOperation.End)
+        QTest.keyClicks(ed, "r%d " % i)
+
+    conn0 = open_conns()
+    for i in range(10):                      # 데우기(처음 들여오는 것·캐시)
+        round_(i)
+    c.save_now(); c.queue.flush()
+    pump(timeout=0.3)
+    gc.collect()
+    obj0, th0 = len(gc.get_objects()), threading.active_count()
+    from PyQt6.QtCore import QTimer, QElapsedTimer
+    gap = {"max": 0, "last": None}
+    clk = QElapsedTimer(); clk.start()
+
+    def _tick():                              # 최장 정지(응답성 SOT §5) — 20ms 타이머 사이 가장 긴 틈
+        now = clk.elapsed()
+        if gap["last"] is not None:
+            gap["max"] = max(gap["max"], now - gap["last"])
+        gap["last"] = now
+    tm = QTimer(); tm.timeout.connect(_tick); tm.start(20)
+    for i in range(10, 60):                  # 50번
+        round_(i)
+    tm.stop()
+    c.save_now(); c.queue.flush()
+    pump(timeout=0.3)
+    gc.collect()
+    obj1, th1 = len(gc.get_objects()), threading.active_count()
+    grow = obj1 - obj0
+    chk(grow < 20000, "노트 50번 번갈아 열기 — 파이썬 객체 수가 늘지 않는다(잡음 상한 2만)", "%d → %d (%+d)" % (obj0, obj1, grow))
+    chk(gap["max"] < 1000, "노트 바꿈·쓰기 동안 최장 정지 < 1초", "%dms" % gap["max"])
+    chk(th1 <= th0, "스레드 수가 늘지 않는다", "%d → %d" % (th0, th1))
+    conn1 = open_conns()
+    chk(conn1 <= conn0 + 1, "sqlite 연결이 늘지 않는다(노트 배경 줄의 하나만 더)", "%d → %d" % (conn0, conn1))
+    from viewer.notes.store import NotesStore
+    s = NotesStore(create=False)               # 시험 설정 폴더의 notes.db
+    texts = [(s.note_for_doc(s.find_doc(p)["doc_id"]) or {}).get("body_text", "") for p in pdfs]
+    s.close()
+    chk("r58" in texts[0] and "r59" in texts[1], "되풀이한 글이 실제로 저장됨(검사가 헛돌지 않게)", str([x[-20:] for x in texts]))
+finally:
+    try:
+        mw.close()
+    except Exception:
+        pass
+
+shutil.rmtree(tmp, ignore_errors=True)
+print("\n결과:", "실패 %d" % len(fails) if fails else "ALL PASS")
+for f in fails:
+    print("  -", f)
+sys.stdout.flush()
+os._exit(1 if fails else 0)

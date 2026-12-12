@@ -506,6 +506,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self.page_nav_host = PageNavHost(self.status, self._mv, self._panes)
         self._doc_info_init()                # 261107-3(디자인 SOT §2.8.6.1): 본문 창 왼쪽 끝 정보 한 줄
         self._rh_init()                      # 261205-54(열람 이력 SOT): 켜져 있을 때만 기록·본 위치
+        self._notes_init()                   # 261211-57(노트 SOT §5.1): 켜져 있을 때만 노트 탭(끄면 노트 패키지를 들여오지 않음)
 
         self.setCentralWidget(central)
         self._central = central
@@ -1192,6 +1193,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             idx = 0
         self._active_pane = idx
         self._sync_fit_combo()                   # 261031-11: 창 아래 맞춤 콤보는 활성 창의 맞춤을 보인다
+        self._notes_doc_changed()                # 261211-57(노트 SOT §5.1 '2단'): 노트창은 활성 창의 문서를 따른다
         dual = self._split_on
         for j, fr in enumerate(self._panes):
             if dual and j == idx:
@@ -1754,8 +1756,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self.search_tabs.addTab(self.search_area, tr("검색"))
         # 261128-10(디자인 SOT §4.8 ①): 탭 그림은 라인 파일·책·돋보기(종전 이모지 📄·📖·🔎) — 테마가 바뀌면 다시
         from viewer.widgets.icons import bind_theme_refresh, themed_icon
-        bind_theme_refresh(self.search_tabs, lambda: [self.search_tabs.setTabIcon(i, themed_icon(n, dpr=2.0))
-                                                      for i, n in enumerate(("file", "vocab", "search"))])   # 261204-51: 단어장 = 사전
+        bind_theme_refresh(self.search_tabs, lambda: [self.search_tabs.setTabIcon(self.search_tabs.indexOf(w), themed_icon(n, dpr=2.0))
+                                                      for w, n in ((self.text_panel, "file"), (self.study_panel, "vocab"),
+                                                                   (self.search_area, "search"))])   # 261204-51: 단어장 = 사전 · 261211-57: 자리 번호 대신 위젯으로(노트 탭이 0번에 들어온다)
 
         self.right_splitter = QSplitter(Qt.Orientation.Vertical)
         self.right_splitter.setHandleWidth(8)      # 261128-35(디자인 SOT §2.4): 2 → 8 — 점 3개가 스크린샷 단추 줄에 붙지 않게(260606-7 의 2)
@@ -4088,6 +4091,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._cold_follow([(o, n) for o, n in pairs if o])   # 261201-26: 데우는 중인 열기도 새 경로로(응답성 SOT §4.9)
         self._pres_view_rehome(pairs)          # 261205-31(발표 SOT §6.6): 파일별 발표 보기 기억도 새 경로로
         self._rh_relocated(pairs)              # 261205-54(열람 이력 SOT §4.2): 열린 세션·본 위치 캐시도 새 경로로
+        self._notes_relocated(pairs)           # 261211-57(노트 SOT §4.3): 열린 노트창도 새 경로로
         # 261008-1(§4.7.14): 이동·이름 변경은 본문이 그대로다 → 색인은 **경로만** 고친다.
         #   종전에는 옛 행을 지우고 새로 색인했다 — 그 사이 검색에서 빠지고, 새 색인 작업이 진행 중인
         #   다른 색인(방금 더한 파일들)을 취소했다(한 번에 하나). 색인에 없던 파일만 새로 색인한다.
@@ -4546,6 +4550,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 tp.set_page("", 0, [], tr("PDF 를 먼저 여세요."))
             except Exception:
                 pass
+        self._notes_doc_changed()        # 261211-57(노트 SOT §5.1): 문서가 없으면 노트창은 안내만
         self._study_pdf = None
         sp = getattr(self, "study_panel", None)
         if sp is not None:
@@ -4554,6 +4559,43 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 sp.set_status("")
             except Exception:
                 pass
+
+    # ── 노트 (노트 SOT §5, 261211-57) — 켰을 때만 viewer.notes 를 들여온다 ──
+    def _notes_on(self) -> bool:
+        v = (getattr(self, "_prefs", {}) or {}).get("notes")
+        return bool(v.get("on")) if isinstance(v, dict) else False
+
+    def _notes_init(self):
+        self._notes_ctl = None
+        if self._notes_on():
+            self._notes_prefs_changed()
+
+    def _notes_prefs_changed(self):
+        """켜면 노트 탭(텍스트 왼쪽), 끄면 저장하고 탭을 뺀다(노트는 남음)."""
+        on = self._notes_on()
+        c = getattr(self, "_notes_ctl", None)
+        if on and c is None:
+            from viewer.notes.pane import NotesController
+            self._notes_ctl = NotesController(self)
+            self._notes_ctl.attach()
+        elif not on and c is not None:
+            c.detach()
+            self._notes_ctl = None
+
+    def _notes_doc_changed(self):
+        c = getattr(self, "_notes_ctl", None)
+        if c is not None:
+            c.doc_changed()
+
+    def _notes_relocated(self, pairs):
+        c = getattr(self, "_notes_ctl", None)
+        if c is not None:
+            c.relocated(pairs)
+
+    def _notes_shutdown(self):
+        c = getattr(self, "_notes_ctl", None)
+        if c is not None:
+            c.shutdown()
 
     def _text_panel_shown(self):
         """텍스트 창이 지금 보이는가(오른쪽 창이 열려 있고 텍스트 탭) — 아니면 None."""
@@ -10302,6 +10344,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                     pass
                 self._study_pdf = path           # 단어장 컨텍스트
                 self._rh_opened(self._active_pane, path, item)   # 261205-54(열람 이력 SOT §2): 세션 시작·이어 가기
+                self._notes_doc_changed()        # 261211-57(노트 SOT §5.1): 노트창은 연 문서의 노트로
                 # 261103-12(응답성 SOT §4.4): 단어장 창이 보일 때만 — 숨은 창 때문에 메인이 사전·NLTK 를
                 #   읽지 않는다(빌드 측정 9.35초 정지). 보이게 되면 shownChanged 가 그 쪽으로 다시 그린다.
                 if self.study_panel.isVisible() and not quick:   # 261114-5: 표지 먼저면 멈춘 뒤(`_lite_follow` → 단어장)
@@ -13610,6 +13653,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
         try:
             self._rh_shutdown()                  # 261205-54(열람 이력 SOT §10): 열린 세션 마무리·배경 줄 비우기(상한)
+        except Exception:
+            pass
+        try:
+            self._notes_shutdown()               # 261211-57(노트 SOT §6.3): 쓰던 노트 바로 저장·배경 줄 비우기(NOTE_EXIT_FLUSH_S)
         except Exception:
             pass
         # 260611-91: 설정 초기화 재시작 중이면 옛 메모리 상태로 settings.json 을 덮어쓰지 않음

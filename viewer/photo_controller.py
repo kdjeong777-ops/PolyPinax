@@ -218,6 +218,8 @@ class PhotoMixin:
             self.bookmark_tree._root_dir = None          # (set_photo_mode 는 뿌리가 없으면 목록만 비운다)
         self._photo_refresh_button()
         self._photo_on_mode_changed(on)
+        if hasattr(self, "_notes_doc_changed"):
+            self._notes_doc_changed()                    # 261211-57(노트 SOT §5.1): 사진 모드면 노트창은 안내만
         if load_last:
             if self._photo_swap_folder(plan):            # 그 모드의 마지막 폴더(6.1, 261105-24)
                 self._photo_swap_document(on, prev)

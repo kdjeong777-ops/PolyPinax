@@ -840,6 +840,30 @@ def _leader(p, c):
     p.drawLine(QPointF(14.2, 14.2), QPointF(10.2, 14.2))
 
 
+def _note(p, c):
+    """261211-57(노트 SOT §5.1, 디자인 SOT §4.8 ①): 노트 탭 — 왼쪽 묶음 고리가 있는 공책과 글 줄 셋."""
+    p.setPen(QPen(c, 1.5))
+    p.drawRoundedRect(QRectF(3.6, 1.8, 9.6, 12.4), 1.2, 1.2)
+    for y in (4.6, 8.0, 11.4):
+        p.drawLine(QPointF(2.0, y), QPointF(5.0, y))
+    p.setPen(QPen(c, 1.2))
+    for y in (5.6, 8.0, 10.4):
+        p.drawLine(QPointF(7.0, y), QPointF(11.2, y))
+
+
+def _calendar(p, c):
+    """261211-57(노트 SOT §6.1): 노트 도구 줄 '날짜' — 고리 둘 달린 달력."""
+    p.setPen(QPen(c, 1.5))
+    p.drawRoundedRect(QRectF(2.0, 3.4, 12.0, 10.8), 1.2, 1.2)
+    p.drawLine(QPointF(2.0, 6.6), QPointF(14.0, 6.6))
+    p.drawLine(QPointF(5.4, 1.6), QPointF(5.4, 4.6))
+    p.drawLine(QPointF(10.6, 1.6), QPointF(10.6, 4.6))
+    p.setPen(QPen(c, 1.8))
+    for x in (5.2, 8.0, 10.8):
+        p.drawPoint(QPointF(x, 9.4))
+    p.drawPoint(QPointF(5.2, 12.0))
+
+
 _DRAW = {
     "search": _search, "globe": _globe, "close": _close,
     "chevron_up": _chevron_up, "chevron_down": _chevron_down,
@@ -868,6 +892,7 @@ _DRAW = {
     # 261205-3(디자인 SOT §2.25): 글리프·글만 단추 대신
     "plus": _plus, "user": _user, "zoom_in": _zoom_in, "zoom_out": _zoom_out, "zoom_reset": _zoom_reset,
     "line_free": _line_free, "text_box": _text_box, "leader": _leader,
+    "note": _note, "calendar": _calendar,        # 261211-57(노트 SOT §5·§6): 노트 탭·날짜 도구
 }
 
 

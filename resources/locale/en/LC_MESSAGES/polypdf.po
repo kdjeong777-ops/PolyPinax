@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-12 21:23+0900\n"
+"POT-Creation-Date: 2026-12-12 22:31+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -4223,6 +4223,10 @@ msgid "Word 가 이 PDF 의 글을 그림으로만 바꿨습니다 — 'Word (�
 msgstr "Word turned the text of this PDF into pictures only — use 'Word (Joined lines)' or 'Word (Original layout)'"
 
 #: viewer/convert_controller.py
+msgid "변환을 취소했습니다 — 만들던 파일은 지웠습니다."
+msgstr "Conversion cancelled — the partly written file was removed."
+
+#: viewer/convert_controller.py
 msgid "변환할 PDF 를 먼저 여세요."
 msgstr "Open a PDF to convert first."
 
@@ -4246,10 +4250,6 @@ msgstr "Open a photo to tune first."
 #: viewer/convert_controller.py
 msgid "zip·휴대 장치 사진은 'PC 로 복사' 한 뒤 변환하세요."
 msgstr "For photos in a zip or on a portable device, use 'Copy to PC' first, then convert."
-
-#: viewer/convert_controller.py
-msgid "변환을 취소했습니다 — 만들던 파일은 지웠습니다."
-msgstr "Conversion cancelled — the partly written file was removed."
 
 #: viewer/convert_controller.py
 msgid "암호 PDF 입니다 — 새 파일이 암호 없이 저장되므로 만들지 않습니다."
@@ -5210,6 +5210,10 @@ msgid "AI 요약 넣기"
 msgstr "Insert AI summary"
 
 #: viewer/notes/insert.py
+msgid "노트가 큽니다 — 더 넣으면 열고 저장하는 데 오래 걸릴 수 있습니다. 새 노트로 나누어 보세요."
+msgstr "This note is large — adding more may make opening and saving slow. Try splitting it into a new note."
+
+#: viewer/notes/insert.py
 msgid "쪽 넣기"
 msgstr "Insert pages"
 
@@ -5361,6 +5365,11 @@ msgstr "These notes were made by a newer version — read-only in this version."
 msgid "노트를 저장하지 못했습니다(까닭은 error.log)."
 msgstr "Could not save the note (see error.log)."
 
+#: viewer/notes/pane.py
+#, python-brace-format
+msgid "새 판에서 만든 노트입니다 — 이 판에서는 읽기만 합니다. 쓰던 글은 {path} 에 남겼습니다."
+msgstr "These notes were made by a newer version — read-only in this version. Your unsaved text was kept in {path}."
+
 #: viewer/notes/standalone.py
 msgid "노트 찾기 — 본문·APA·파일 이름"
 msgstr "Find notes — text, APA, file name"
@@ -5385,6 +5394,10 @@ msgstr "A–Z order"
 msgid "최근 수정 차례"
 msgstr "Recently edited first"
 
+#: viewer/notes/standalone.py viewer/widgets/bizcard_history_dialog.py
+msgid "되살리기"
+msgstr "Restore"
+
 #: viewer/notes/standalone.py viewer/photo_label.py
 #: viewer/sign_draft_controller.py viewer/widgets/sign_dialogs.py
 #: viewer/widgets/stamp_dialog.py viewer/widgets/tag_filter_menu.py
@@ -5394,6 +5407,10 @@ msgstr "Date"
 #: viewer/notes/standalone.py viewer/photo_label.py
 msgid "파일명"
 msgstr "File name"
+
+#: viewer/notes/standalone.py
+msgid "지운 노트"
+msgstr "Deleted notes"
 
 #: viewer/notes/standalone.py
 msgid "묶음 내보내기"
@@ -5410,6 +5427,18 @@ msgstr "View original"
 #: viewer/notes/standalone.py
 msgid "본 뷰어에서 이 PDF 를 엽니다"
 msgstr "Opens this PDF in the main viewer"
+
+#: viewer/notes/standalone.py
+msgid "원본 다시 잇기"
+msgstr "Relink original"
+
+#: viewer/notes/standalone.py
+msgid "옮기거나 이름을 바꾼 원본 PDF 를 골라 이 노트에 다시 잇습니다"
+msgstr "Choose the moved or renamed original PDF to relink it to this note"
+
+#: viewer/notes/standalone.py
+msgid "노트 삭제"
+msgstr "Delete note"
 
 #: viewer/notes/standalone.py
 msgid "보기 배율 — Ctrl+휠·Ctrl++·Ctrl+- 로 바꾸고, 누르면 100%"
@@ -5445,8 +5474,29 @@ msgid "프로젝트가 없습니다 — [새로] 로 만듭니다."
 msgstr "No projects yet — create one with [New]."
 
 #: viewer/notes/standalone.py
+msgid "더 보기"
+msgstr "More"
+
+#: viewer/notes/standalone.py
+msgid "고른 파일에 이미 다른 노트가 있어 잇지 못했습니다."
+msgstr "The chosen file already has another note, so it could not be linked."
+
+#: viewer/notes/standalone.py
+#, python-brace-format
+msgid "지운 노트는 {n}일 동안 여기서 되살릴 수 있습니다."
+msgstr "Deleted notes can be restored here for {n} days."
+
+#: viewer/notes/standalone.py
+msgid "이 파일에 다른 노트가 있어 되살리지 못했습니다."
+msgstr "This file already has another note, so the note could not be restored."
+
+#: viewer/notes/standalone.py
 msgid "묶음 내보내기 폴더"
 msgstr "Folder for exporting notes together"
+
+#: viewer/notes/standalone.py
+msgid "원본 없음"
+msgstr "No original"
 
 #: viewer/notes/standalone.py
 msgid "본 기록만"
@@ -5454,20 +5504,34 @@ msgstr "viewed only"
 
 #: viewer/notes/standalone.py
 #, python-brace-format
+msgid "찾기: {q} — {n}개 넘음"
+msgstr "Find: {q} — more than {n}"
+
+#: viewer/notes/standalone.py
+#, python-brace-format
 msgid "찾기: {q} — {n}개"
 msgstr "Find: {q} — {n} found"
+
+#: viewer/notes/standalone.py
+#, python-brace-format
+msgid "이 노트를 지울까요? {n}일 동안 '지운 노트' 에서 되살릴 수 있습니다."
+msgstr "Delete this note? You can restore it from 'Deleted notes' for {n} days."
+
+#: viewer/notes/standalone.py
+msgid "내용이 다른 파일입니다. 그래도 이을까요?"
+msgstr "This file has different content. Link it anyway?"
 
 #: viewer/notes/sync.py
 msgid "로그인이 끝났습니다 — 이 창을 닫고 PolyPinax 로 돌아가세요."
 msgstr "Sign-in is complete — close this window and return to PolyPinax."
 
 #: viewer/notes/sync_sched.py
-msgid "구글 클라이언트 ID"
-msgstr "Google client ID"
+msgid "드라이브의 앱 폴더는 구글 클라이언트 ID 마다 따로입니다 — ID 를 바꾸면 전에 올린 노트가 보이지 않으니, 바꾸기 전에 [이 PC 노트 zip 으로 내보내기] 로 백업하세요."
+msgstr "The app folder on Drive is separate for each Google client ID — after changing the ID, notes uploaded earlier are no longer visible, so back up first with [Export this PC's notes as zip]."
 
 #: viewer/notes/sync_sched.py
-msgid "구글 클라우드에서 만든 'OAuth 데스크톱 앱' 클라이언트 ID — 명함 구글 싱크와 같은 값을 함께 씁니다."
-msgstr "Client ID of an 'OAuth desktop app' made in Google Cloud — shared with the business card Google sync."
+msgid "구글 클라이언트 ID"
+msgstr "Google client ID"
 
 #: viewer/notes/sync_sched.py
 msgid "구글 클라이언트 비밀"
@@ -5476,11 +5540,6 @@ msgstr "Google client secret"
 #: viewer/notes/sync_sched.py
 msgid "클라이언트 비밀(있으면 — 이 컴퓨터에 잠가 저장)"
 msgstr "Client secret (if any — stored locked on this computer)"
-
-#: viewer/notes/sync_sched.py viewer/widgets/bizcard_mail_dialog.py
-#: viewer/widgets/bizcard_settings_dialog.py
-msgid "브라우저에서 구글 로그인을 마치세요…"
-msgstr "Finish signing in to Google in the browser…"
 
 #: viewer/notes/sync_sched.py viewer/widgets/bizcard_settings_dialog.py
 #: viewer/widgets/settings_dialog.py
@@ -5558,6 +5617,15 @@ msgstr "Could not delete (see error.log)."
 #: viewer/notes/sync_sched.py
 msgid "동기화: 구글 계정이 연결되지 않음"
 msgstr "Sync: no Google account connected"
+
+#: viewer/notes/sync_sched.py
+msgid "구글 클라우드에서 만든 'OAuth 데스크톱 앱' 클라이언트 ID — 명함 구글 싱크와 같은 값을 함께 씁니다."
+msgstr "Client ID of an 'OAuth desktop app' made in Google Cloud — shared with the business card Google sync."
+
+#: viewer/notes/sync_sched.py viewer/widgets/bizcard_mail_dialog.py
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "브라우저에서 구글 로그인을 마치세요…"
+msgstr "Finish signing in to Google in the browser…"
 
 #: viewer/notes/sync_sched.py
 msgid "동기화: 다른 창이 동기화 중"
@@ -7848,6 +7916,14 @@ msgstr "Extracted {n} PDF(s): {dest}"
 msgid "풀 폴더"
 msgstr "Extract to folder"
 
+#: viewer/share_controller.py viewer/study_controller.py
+msgid "단어학습: 새 판에서 만든 OCR·어휘 자료입니다 — 읽기만 합니다"
+msgstr "Study: these OCR and vocabulary data were made by a newer version — read-only"
+
+#: viewer/share_controller.py viewer/study_controller.py
+msgid "단어학습: OCR·어휘 자료의 판을 올리지 못했습니다 — 읽기만 합니다(까닭은 error.log)"
+msgstr "Study: could not upgrade the OCR and vocabulary data — read-only (see error.log)"
+
 #: viewer/share_controller.py
 #, python-brace-format
 msgid ""
@@ -8716,6 +8792,14 @@ msgstr "Bookmark creation was stopped."
 msgid "읽은 OCR 결과도 아직 저장하지 않았습니다."
 msgstr "The OCR results are not saved yet either."
 
+#: viewer/study_controller.py viewer/widgets/dict_manager_dialog.py
+msgid "단어장: 새 판에서 만든 사전입니다 — 읽기만 합니다"
+msgstr "Vocabulary: this dictionary was made by a newer version — read-only"
+
+#: viewer/study_controller.py viewer/widgets/dict_manager_dialog.py
+msgid "단어장: 사전 판을 올리지 못했습니다 — 읽기만 합니다(까닭은 error.log)"
+msgstr "Vocabulary: could not upgrade the dictionary — read-only (see error.log)"
+
 #: viewer/study_controller.py
 #, python-brace-format
 msgid "mp3 저장 — {name}"
@@ -8757,22 +8841,6 @@ msgstr "No bookmarks were found."
 #, python-brace-format
 msgid "'{name}' 의 일괄 OCR 이 끝났습니다."
 msgstr "Batch OCR of '{name}' is finished."
-
-#: viewer/study_controller.py
-msgid "단어학습: 새 판에서 만든 OCR·어휘 자료입니다 — 읽기만 합니다"
-msgstr "Study: these OCR and vocabulary data were made by a newer version — read-only"
-
-#: viewer/study_controller.py
-msgid "단어학습: OCR·어휘 자료의 판을 올리지 못했습니다 — 읽기만 합니다(까닭은 error.log)"
-msgstr "Study: could not upgrade the OCR and vocabulary data — read-only (see error.log)"
-
-#: viewer/study_controller.py
-msgid "단어장: 새 판에서 만든 사전입니다 — 읽기만 합니다"
-msgstr "Vocabulary: this dictionary was made by a newer version — read-only"
-
-#: viewer/study_controller.py
-msgid "단어장: 사전 판을 올리지 못했습니다 — 읽기만 합니다(까닭은 error.log)"
-msgstr "Vocabulary: could not upgrade the dictionary — read-only (see error.log)"
 
 #: viewer/study_controller.py
 #, python-brace-format
@@ -11629,10 +11697,6 @@ msgstr "Sync"
 #: viewer/widgets/bizcard_history_dialog.py
 msgid "번호 종류"
 msgstr "Number type"
-
-#: viewer/widgets/bizcard_history_dialog.py
-msgid "되살리기"
-msgstr "Restore"
 
 #: viewer/widgets/bizcard_history_dialog.py
 msgid "# 빼기"
@@ -17787,12 +17851,20 @@ msgid "노트 사용 (텍스트 탭 왼쪽에 노트 탭 — PDF 마다 노트 �
 msgstr "Use notes (a Notes tab left of the Text tab — one note per PDF)"
 
 #: viewer/widgets/settings_dialog.py
+msgid "켜면 PDF 를 열 때 그 파일의 노트를 씁니다. 노트는 이 컴퓨터에만 저장하고, 끄면 노트 탭을 뺍니다(노트는 남습니다)."
+msgstr "When on, opening a PDF shows that file's notes. Notes are stored only on this computer; turning this off removes the Notes tab (the notes are kept)."
+
+#: viewer/widgets/settings_dialog.py
 msgid "온라인 서지 조회 (노트 APA — DOI 로 Crossref 에 묻기)"
 msgstr "Online citation lookup (note APA — ask Crossref by DOI)"
 
 #: viewer/widgets/settings_dialog.py
 msgid "켜면 PDF 에서 DOI 를 찾았을 때 Crossref 에 그 DOI 하나만 보내 서지를 채웁니다(파일 이름·본문·이메일은 보내지 않음). 끄면 이 컴퓨터에서만 찾습니다."
 msgstr "When on and a DOI is found in the PDF, only that DOI is sent to Crossref to fill in the citation (no file name, text or email). When off, the citation is found on this computer only."
+
+#: viewer/widgets/settings_dialog.py
+msgid "비우면 원본 PDF 가 있는 폴더"
+msgstr "Leave empty to use the folder of the original PDF"
 
 #: viewer/widgets/settings_dialog.py
 msgid "구글 드라이브로 노트 동기화 (앱 전용 폴더 — 다른 PC 와 같은 노트)"
@@ -18070,6 +18142,10 @@ msgstr "PolyPinax startup mode:"
 #: viewer/widgets/settings_dialog.py
 msgid "이력에 쓸 이름:"
 msgstr "Name for history:"
+
+#: viewer/widgets/settings_dialog.py
+msgid "노트 내보내기 폴더"
+msgstr "Note export folder"
 
 #: viewer/widgets/settings_dialog.py
 msgid "원본 백업 폴더 (사진·PDF):"
@@ -23374,78 +23450,3 @@ msgstr "Getting Started"
 #~ msgid "새 프로젝트…"
 #~ msgstr "New project…"
 
-#: viewer/notes/insert.py
-msgid "노트가 큽니다 — 더 넣으면 열고 저장하는 데 오래 걸릴 수 있습니다. 새 노트로 나누어 보세요."
-msgstr "This note is large — adding more may make opening and saving slow. Try splitting it into a new note."
-
-#: viewer/notes/pane.py
-#, python-brace-format
-msgid "새 판에서 만든 노트입니다 — 이 판에서는 읽기만 합니다. 쓰던 글은 {path} 에 남겼습니다."
-msgstr "These notes were made by a newer version — read-only in this version. Your unsaved text was kept in {path}."
-
-#: viewer/notes/standalone.py
-msgid "지운 노트"
-msgstr "Deleted notes"
-
-#: viewer/notes/standalone.py
-msgid "원본 다시 잇기"
-msgstr "Relink original"
-
-#: viewer/notes/standalone.py
-msgid "옮기거나 이름을 바꾼 원본 PDF 를 골라 이 노트에 다시 잇습니다"
-msgstr "Choose the moved or renamed original PDF to relink it to this note"
-
-#: viewer/notes/standalone.py
-msgid "노트 삭제"
-msgstr "Delete note"
-
-#: viewer/notes/standalone.py
-msgid "더 보기"
-msgstr "More"
-
-#: viewer/notes/standalone.py
-msgid "고른 파일에 이미 다른 노트가 있어 잇지 못했습니다."
-msgstr "The chosen file already has another note, so it could not be linked."
-
-#: viewer/notes/standalone.py
-#, python-brace-format
-msgid "지운 노트는 {n}일 동안 여기서 되살릴 수 있습니다."
-msgstr "Deleted notes can be restored here for {n} days."
-
-#: viewer/notes/standalone.py
-msgid "이 파일에 다른 노트가 있어 되살리지 못했습니다."
-msgstr "This file already has another note, so the note could not be restored."
-
-#: viewer/notes/standalone.py
-msgid "원본 없음"
-msgstr "No original"
-
-#: viewer/notes/standalone.py
-#, python-brace-format
-msgid "찾기: {q} — {n}개 넘음"
-msgstr "Find: {q} — more than {n}"
-
-#: viewer/notes/standalone.py
-#, python-brace-format
-msgid "이 노트를 지울까요? {n}일 동안 '지운 노트' 에서 되살릴 수 있습니다."
-msgstr "Delete this note? You can restore it from 'Deleted notes' for {n} days."
-
-#: viewer/notes/standalone.py
-msgid "내용이 다른 파일입니다. 그래도 이을까요?"
-msgstr "This file has different content. Link it anyway?"
-
-#: viewer/notes/sync_sched.py
-msgid "드라이브의 앱 폴더는 구글 클라이언트 ID 마다 따로입니다 — ID 를 바꾸면 전에 올린 노트가 보이지 않으니, 바꾸기 전에 [이 PC 노트 zip 으로 내보내기] 로 백업하세요."
-msgstr "The app folder on Drive is separate for each Google client ID — after changing the ID, notes uploaded earlier are no longer visible, so back up first with [Export this PC's notes as zip]."
-
-#: viewer/widgets/settings_dialog.py
-msgid "켜면 PDF 를 열 때 그 파일의 노트를 씁니다. 노트는 이 컴퓨터에만 저장하고, 끄면 노트 탭을 뺍니다(노트는 남습니다)."
-msgstr "When on, opening a PDF shows that file's notes. Notes are stored only on this computer; turning this off removes the Notes tab (the notes are kept)."
-
-#: viewer/widgets/settings_dialog.py
-msgid "비우면 원본 PDF 가 있는 폴더"
-msgstr "Leave empty to use the folder of the original PDF"
-
-#: viewer/widgets/settings_dialog.py
-msgid "노트 내보내기 폴더"
-msgstr "Note export folder"

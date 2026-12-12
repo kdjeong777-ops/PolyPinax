@@ -18694,6 +18694,10 @@ msgid "자동 부여 중…"
 msgstr "Auto-tagging…"
 
 #: viewer/widgets/tag_apply_dialog.py
+msgid "새 판에서 만든 태그 자료입니다 — 읽기만 합니다"
+msgstr "Tag data was made by a newer version — read-only"
+
+#: viewer/widgets/tag_apply_dialog.py
 msgid "되돌리기 (Ctrl+Z)"
 msgstr "Undo (Ctrl+Z)"
 

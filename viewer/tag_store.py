@@ -38,6 +38,9 @@ from pathlib import Path
 from viewer import bg_write
 
 
+FILE_VERSION = 2           # §6.2(261211-51, 릴리스 SOT §2.4 ①) — 파일 맨 위 `_meta.v`. 판 번호는 여기 한 곳(2 = §6 의 v2 기록 꼴)
+_HEAD_CHARS = 400          # §6.2 의 2 — 쓰기 전 머리에서 쓴 표(`_meta.w`)만 본다
+_W_RE = re.compile(r'"_meta"\s*:\s*\{[^}]*?"w"\s*:\s*"([^"]*)"')
 MAX_KEYWORDS = 10          # §9.1 — 파일당 키워드 상한
 AUTO_FIELDS = ("auto", "auto_conf", "auto_at", "auto_src", "auto_parts")   # 자동 칸 — 지울 때 함께(§6, auto_parts 는 §5.7)
 AUTO_PART_ORDER = ("meta", "kind", "people", "ocr")   # §5.7 사진 — `auto` 합집합의 차례(촬영일·지역·장비 → 종류 → 인물 → 확정 OCR 형식, 261122-19)
@@ -159,14 +162,91 @@ class TagStore:
         self._data = {}          # key(절대경로 소문자) -> list(v1) | dict(v2)
         self._bulk_depth = 0
         self._dirty = False
+        self.newer = False       # §6.2 의 4 — 파일 판이 FILE_VERSION 보다 크면 읽기만(쓰지 않는다)
+        self._seen_w = None      # §6.2 의 2 — 내가 마지막으로 읽었거나 쓴 표
+        self._sync_text = None   # §6.2 의 3 — 그때의 글(합칠 때만 풀어 기준으로)
         self._load()
 
     # ── 로드/저장 ─────────────────────────────────────────────────────────
     def _load(self):
+        text = None
         try:
-            self._data = json.loads(bg_write.read_text(self._path)) or {}     # 261108-15: 맡겨 둔 쓰기가 있으면 그 글
+            text = bg_write.read_text(self._path)                             # 261108-15: 맡겨 둔 쓰기가 있으면 그 글
+            d = json.loads(text) or {}
         except Exception:
-            self._data = {}
+            d = {}
+        if not isinstance(d, dict):
+            d = {}
+        meta = d.pop("_meta", None)                                           # 261211-51(§6.2 의 1): 판 칸은 메모리 기록에 넣지 않는다
+        self._data = d
+        self._sync_text = text
+        self._seen_w = meta.get("w") if isinstance(meta, dict) else None
+        self._note_version(meta)
+
+    def _note_version(self, meta):
+        """§6.2 의 4 — 더 큰 판이면 `newer` 를 켜고 error.log 에 한 줄(한 번만)."""
+        try:
+            v = int((meta or {}).get("v") or 0) if isinstance(meta, dict) else 0
+        except Exception:
+            v = 0
+        if v > FILE_VERSION and not self.__dict__.get("newer"):
+            self.newer = True
+            try:
+                from viewer import settings_store
+                settings_store._log_error("[태그] %s 판 %d > %d — 새 판에서 만든 자료라 읽기만" % (self._path, v, FILE_VERSION))
+            except Exception:
+                pass
+
+    def _disk_head(self):
+        """(머리 글, 전체 글을 얻는 함수) — 같은 프로세스의 맡겨 둔 글이 먼저, 없으면 디스크 머리만 읽는다."""
+        pt = bg_write.pending_text(self._path)
+        if pt is not None:
+            return pt[:_HEAD_CHARS], (lambda: pt)
+        try:
+            with open(self._path, encoding="utf-8") as f:
+                head = f.read(_HEAD_CHARS)
+        except Exception:
+            return None, (lambda: None)
+        return head, (lambda: Path(self._path).read_text(encoding="utf-8"))
+
+    def _sync_with_disk(self):
+        """§6.2 의 2·3 — 남이 썼으면(머리의 쓴 표가 내 것과 다르면) 디스크 값 위에 내가 바꾼 기록만 덮어 합친다."""
+        head, full = self._disk_head()
+        if head is None:
+            return
+        m = _W_RE.search(head)
+        w = m.group(1) if m else None
+        if w == self._seen_w:
+            return
+        try:
+            d = json.loads(full() or "{}") or {}
+        except Exception:
+            return                                   # 깨진 글 — 내 값으로 쓴다(종전과 같음)
+        if not isinstance(d, dict):
+            return
+        meta = d.pop("_meta", None)
+        self._note_version(meta)
+        if self.newer:
+            return
+        base = {}
+        if self._sync_text:
+            try:
+                base = json.loads(self._sync_text) or {}
+                if isinstance(base, dict):
+                    base.pop("_meta", None)
+                else:
+                    base = {}
+            except Exception:
+                base = {}
+        for k in set(base) | set(self._data):
+            mine = self._data.get(k)
+            if mine != base.get(k):
+                if mine is None:
+                    d.pop(k, None)
+                else:
+                    d[k] = mine
+        self._data = d
+        self._seen_w = w
 
     _gen = 0                     # 고친 세대 — 쓰기는 모두 _save 를 지난다(일괄이면 끝날 때). 전체 태그 목록 캐시 열쇠(§8.7)
 
@@ -207,9 +287,21 @@ class TagStore:
         if self._bulk_depth > 0:
             self._dirty = True
             return
+        if self.__dict__.get("newer"):               # 261211-51(§6.2 의 4): 새 판 파일은 쓰지 않는다(판도 덮지 않는다)
+            self._dirty = False
+            return
         try:
+            self._sync_with_disk()                   # 261211-51(§6.2 의 2·3): 남이 썼으면 합치고 쓴다
+            if self.newer:
+                self._dirty = False
+                return
+            w = os.urandom(6).hex()
+            out = {"_meta": {"v": FILE_VERSION, "w": w}}
+            out.update(self._data)
+            text = json.dumps(out, ensure_ascii=False, indent=0)
             # 261108-15(응답성 SOT §6): 쓰기는 배경 줄(`bg_write` — tmp·os.replace·실패 알림), 메인은 직렬화만
-            bg_write.submit(self._path, json.dumps(self._data, ensure_ascii=False, indent=0))
+            bg_write.submit(self._path, text)
+            self._sync_text, self._seen_w = text, w
             self._dirty = False
         except Exception:
             pass
@@ -241,6 +333,7 @@ class TagStore:
                 return False
             d = json.loads(bg_write.read_text(self._bak_path())) or {}
             self._data = d if isinstance(d, dict) else {}
+            self._data.pop("_meta", None)        # 261211-51: 판 칸은 메모리 기록에 넣지 않는다
             self._save()                         # 261108-15: 배경 줄로(종전 copy2)
             return True
         except Exception:

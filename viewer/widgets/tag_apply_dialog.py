@@ -223,6 +223,8 @@ class TagApplyDialog(QDialog):
             busy = parent.autotag_busy_text() if parent is not None and hasattr(parent, "autotag_busy_text") else ""
         except Exception:
             busy = ""
+        if getattr(store, "newer", False):            # 261211-51(태그 SOT §6.2 의 4): 새 판 태그 파일 — 읽기만
+            busy = tr("새 판에서 만든 태그 자료입니다 — 읽기만 합니다") + ((" · " + busy) if busy else "")
         self.lbl_busy = QLabel(busy)
         self.lbl_busy.setObjectName("tag_busy")
         self.lbl_busy.setStyleSheet("color:#888;")

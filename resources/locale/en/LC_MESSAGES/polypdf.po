@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-07 22:48+0900\n"
+"POT-Creation-Date: 2026-12-12 16:30+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -239,61 +239,6 @@ msgstr "Tag calculation"
 msgid "읽기 저장 — 이 창의 PDF를 mp3(+가사)로: 원문·번역문, 범위·책갈피, 나누기, 음성을 고른다"
 msgstr "Save reading — this pane's PDF to mp3 (+lyrics): choose original/translation, range/bookmarks, split and voice"
 
-#: viewer/study_controller.py viewer/widgets/mp3_save_dialog.py
-msgid "읽기 저장"
-msgstr "Save Reading"
-
-#: viewer/widgets/mp3_save_dialog.py
-msgid "원문+번역문"
-msgstr "Original + Translation"
-
-#: viewer/widgets/mp3_save_dialog.py
-msgid "읽을 글"
-msgstr "Text to read"
-
-#: viewer/widgets/mp3_save_dialog.py
-msgid "책갈피 고르기"
-msgstr "Pick bookmarks"
-
-#: viewer/widgets/mp3_save_dialog.py
-msgid "책갈피 단계마다 한 파일"
-msgstr "One file per bookmark level"
-
-#: viewer/widgets/mp3_save_dialog.py
-msgid "한 파일로"
-msgstr "One file"
-
-#: viewer/widgets/mp3_save_dialog.py
-msgid "음성"
-msgstr "Voice"
-
-#: viewer/widgets/mp3_save_dialog.py
-msgid "Windows 음성"
-msgstr "Windows voice"
-
-#: viewer/widgets/mp3_save_dialog.py
-msgid "자연 음성"
-msgstr "Natural voice"
-
-#: viewer/widgets/mp3_save_dialog.py
-msgid "책갈피를 하나 이상 고르세요."
-msgstr "Pick at least one bookmark."
-
-#: viewer/widgets/mp3_save_dialog.py
-#, python-brace-format
-msgid "{a}~{b}쪽"
-msgstr "pp. {a}–{b}"
-
-#: viewer/widgets/mp3_save_dialog.py
-#, python-brace-format
-msgid "{i}단계"
-msgstr "Level {i}"
-
-#: viewer/workers.py
-#, python-brace-format
-msgid "번역 중 {i}/{n}쪽"
-msgstr "Translating page {i}/{n}"
-
 #: viewer/app.py
 msgid "영역 캡처"
 msgstr "Region capture"
@@ -388,7 +333,7 @@ msgstr "&File"
 msgid "새 창"
 msgstr "New Window"
 
-#: viewer/app.py viewer/print_controller.py
+#: viewer/app.py viewer/present_controller.py viewer/print_controller.py
 #: viewer/widgets/bizcard_find_dialog.py viewer/widgets/settings_dialog.py
 msgid "폴더 열기"
 msgstr "Open Folder"
@@ -417,7 +362,7 @@ msgstr "Save bookmarks, annotations and page edits to a new file — choose the 
 #: viewer/widgets/bizcard_todo_panel.py viewer/widgets/bookmark_tree.py
 #: viewer/widgets/ctx_menu.py viewer/widgets/encrypt_dialog.py
 #: viewer/widgets/line_text_settings_dialog.py viewer/widgets/merge_preview.py
-#: viewer/widgets/twoup_dialog.py
+#: viewer/widgets/mp3_save_dialog.py viewer/widgets/twoup_dialog.py
 msgid "저장"
 msgstr "Save"
 
@@ -640,10 +585,10 @@ msgid "책갈피 생성 중단"
 msgstr "Bookmark Generation Stopped"
 
 #: viewer/app.py viewer/compare_controller.py viewer/jobs_controller.py
-#: viewer/photo_controller.py viewer/print_controller.py
-#: viewer/update_controller.py viewer/widgets/bizcard_add_wizard.py
-#: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
-#: viewer/widgets/bizcard_gsync_dialog.py
+#: viewer/photo_controller.py viewer/present_controller.py
+#: viewer/print_controller.py viewer/update_controller.py
+#: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_dupe_dialog.py
+#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_gsync_dialog.py
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_import_dialog.py
 #: viewer/widgets/bizcard_mail_dialog.py
@@ -1456,9 +1401,10 @@ msgstr "Stopped saving into the PDF — the original is unchanged."
 msgid "{head}{v}쪽"
 msgstr "{head}{v}"
 
-#: viewer/app.py viewer/edit_controller.py viewer/sign_controller.py
-#: viewer/toc_page_flow.py viewer/vprinter_controller.py
-#: viewer/widgets/bizcard_find_dialog.py viewer/workers.py
+#: viewer/app.py viewer/edit_controller.py viewer/rotate_files_flow.py
+#: viewer/sign_controller.py viewer/toc_page_flow.py
+#: viewer/vprinter_controller.py viewer/widgets/bizcard_find_dialog.py
+#: viewer/workers.py
 msgid "완료"
 msgstr "Done"
 
@@ -2207,8 +2153,8 @@ msgid "책갈피 {n}개 추가 — 책갈피창 편집(✏)에서 저장(💾)�
 msgstr "{n} bookmarks added — save (💾) in the bookmarks panel edit mode (✏) to put them in the PDF."
 
 #: viewer/app.py viewer/widgets/convert_dialog.py
-#: viewer/widgets/ocr_options_dialog.py viewer/widgets/sign_dialogs.py
-#: viewer/widgets/text_panel.py
+#: viewer/widgets/mp3_save_dialog.py viewer/widgets/ocr_options_dialog.py
+#: viewer/widgets/sign_dialogs.py viewer/widgets/text_panel.py
 msgid "쪽 범위"
 msgstr "Page Range"
 
@@ -2216,7 +2162,8 @@ msgstr "Page Range"
 msgid "원문만 저장할까요?"
 msgstr "Save the original text only?"
 
-#: viewer/app.py viewer/edit_controller.py viewer/toc_page_flow.py
+#: viewer/app.py viewer/edit_controller.py viewer/rotate_files_flow.py
+#: viewer/toc_page_flow.py
 msgid "알 수 없는 오류"
 msgstr "Unknown error"
 
@@ -2563,7 +2510,8 @@ msgstr "Failed to save PDF"
 msgid "불러오기 실패"
 msgstr "Failed to load"
 
-#: viewer/app.py viewer/edit_controller.py viewer/widgets/bookmark_tree.py
+#: viewer/app.py viewer/edit_controller.py viewer/rotate_files_flow.py
+#: viewer/widgets/bookmark_tree.py
 msgid "저장 실패"
 msgstr "Save failed"
 
@@ -2732,10 +2680,12 @@ msgid "기본 크기"
 msgstr "Default Size"
 
 #: viewer/app.py viewer/photo_controller.py viewer/widgets/bookmark_tree.py
+#: viewer/widgets/main_view.py
 msgid "왼쪽 90° 회전"
 msgstr "Rotate 90° left"
 
 #: viewer/app.py viewer/photo_controller.py viewer/widgets/bookmark_tree.py
+#: viewer/widgets/main_view.py
 msgid "오른쪽 90° 회전"
 msgstr "Rotate 90° right"
 
@@ -2940,8 +2890,8 @@ msgstr "{unwritten} lines could not be rewritten because there was not enough ro
 msgid "저장한 파일: {name}"
 msgstr "Saved file: {name}"
 
-#: viewer/app.py viewer/convert/translate_doc.py viewer/text_word.py
-#: viewer/widgets/translate_pane.py
+#: viewer/app.py viewer/convert/translate_doc.py viewer/study_controller.py
+#: viewer/text_word.py viewer/widgets/translate_pane.py
 msgid "번역 모델이 없습니다 — 도구 › 구성요소 설치에서 번역 모델을 받을 수 있습니다"
 msgstr "The translation model is not installed — get it from Tools › Install components."
 
@@ -3287,11 +3237,6 @@ msgid "엑셀 저장: {out}"
 msgstr "Excel saved: {out}"
 
 #: viewer/app.py
-#, python-brace-format
-msgid "캡처 한도를 {current_max} → {new_max} 로 자동 확장"
-msgstr "Capture limit expanded automatically: {current_max} → {new_max}"
-
-#: viewer/app.py
 msgid "암호 입력이 취소되었습니다."
 msgstr "Password entry was canceled."
 
@@ -3567,6 +3512,11 @@ msgstr "Search within results: there were no current results, so everything was 
 #, python-brace-format
 msgid "검색 완료: {n}개 페이지"
 msgstr "Search complete: {n} pages"
+
+#: viewer/app.py
+#, python-brace-format
+msgid "캡처 한도를 {current_max} → {new_max} 로 자동 확장"
+msgstr "Capture limit expanded automatically: {current_max} → {new_max}"
 
 #: viewer/app.py
 #, python-brace-format
@@ -4181,6 +4131,10 @@ msgstr "Format conversion"
 msgid "변환 프로세스가 결과를 보내지 않았습니다"
 msgstr "The conversion process sent no result"
 
+#: viewer/convert/__init__.py viewer/convert/proc.py
+msgid "Word 파일을 만들지 못했습니다"
+msgstr "Could not create the Word file"
+
 #: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
 msgid "표 캡션"
 msgstr "Table Caption"
@@ -4193,6 +4147,16 @@ msgstr "Figure Caption"
 msgid "표 내용"
 msgstr "Table Text"
 
+#: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
+#: viewer/widgets/content_find_overlay.py viewer/widgets/main_view.py
+msgid "본문"
+msgstr "Body"
+
+#: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
+#, python-brace-format
+msgid "본문 {n}"
+msgstr "Body {n}"
+
 #: viewer/convert/hwpx_writer.py
 msgid "수식입니다."
 msgstr "This is an equation."
@@ -4200,10 +4164,6 @@ msgstr "This is an equation."
 #: viewer/convert/proc.py
 msgid "변환 프로세스를 띄우지 못했습니다"
 msgstr "Could not start the conversion process"
-
-#: viewer/convert/proc.py
-msgid "Word 파일을 만들지 못했습니다"
-msgstr "Could not create the Word file"
 
 #: viewer/convert/translate_doc.py
 msgid "영문 자료는 한글로, 한글 자료는 영문으로 번역합니다."
@@ -4360,22 +4320,22 @@ msgstr "{name}: {why}"
 
 #: viewer/convert_controller.py
 #, python-brace-format
-msgid "변환 {ok}개 · 실패 {bad}개"
-msgstr "Converted {ok} · failed {bad}"
-
-#: viewer/convert_controller.py
-#, python-brace-format
 msgid "원본의 서명 {n}개는 고른 쪽만 담은 새 파일에서 맞지 않아 뺐습니다."
 msgstr "{n} signature(s) from the original were removed — they are not valid in a new file with only the chosen pages."
-
-#: viewer/convert_controller.py
-msgid "쪽 담기"
-msgstr "Adding page"
 
 #: viewer/convert_controller.py
 #, python-brace-format
 msgid "결과가 이미 있습니다: {name}"
 msgstr "Result already exists: {name}"
+
+#: viewer/convert_controller.py
+#, python-brace-format
+msgid "변환 {ok}개 · 실패 {bad}개"
+msgstr "Converted {ok} · failed {bad}"
+
+#: viewer/convert_controller.py
+msgid "쪽 담기"
+msgstr "Adding page"
 
 #: viewer/doc_info.py viewer/read_history_controller.py
 #: viewer/widgets/bizcard_roster_dialog.py
@@ -5007,6 +4967,10 @@ msgstr "No PDF is open to add bookmarks to."
 msgid "링크를 넣을 PDF 가 열려 있지 않습니다."
 msgstr "No PDF is open to add links to."
 
+#: viewer/key_actions.py
+msgid "돌릴 PDF 파일을 책갈피창에서 고르세요."
+msgstr "Select the PDF files to rotate in the bookmark pane."
+
 #: viewer/lite_controller.py
 #, python-brace-format
 msgid "{why} '{what}' 은(는) 평소보다 오래 걸릴 수 있습니다 — Windows 전원 모드를 '균형' 이상으로 바꾸면 빨라집니다."
@@ -5179,7 +5143,7 @@ msgstr "Sepia"
 msgid "검은색"
 msgstr "Black"
 
-#: viewer/page_color_ui.py viewer/widgets/presentation.py
+#: viewer/page_color_ui.py
 msgid "바탕색"
 msgstr "Background color"
 
@@ -5238,6 +5202,7 @@ msgid "좌우 뒤집힘"
 msgstr "Flipped horizontally"
 
 #: viewer/photo_controller.py viewer/widgets/bookmark_tree.py
+#: viewer/widgets/main_view.py
 msgid "180° 회전"
 msgstr "Rotate 180°"
 
@@ -6558,6 +6523,10 @@ msgid "녹화 전환 중… (이전 파일 마무리)"
 msgstr "Switching recording… (finalizing previous file)"
 
 #: viewer/present_controller.py
+msgid "녹화 저장"
+msgstr "Recording saved"
+
+#: viewer/present_controller.py
 msgid "녹화 확인"
 msgstr "Recording Check"
 
@@ -6584,6 +6553,14 @@ msgstr "Recording settings saved"
 #: viewer/present_controller.py
 msgid "녹화 준비 중…"
 msgstr "Preparing recording…"
+
+#: viewer/present_controller.py
+msgid "녹화 저장 실패"
+msgstr "Recording not saved"
+
+#: viewer/present_controller.py
+msgid "저장한 폴더를 열까요?"
+msgstr "Open the folder where it was saved?"
 
 #: viewer/present_controller.py
 msgid "녹화 불가"
@@ -6623,8 +6600,23 @@ msgstr "Recording started: {name}"
 
 #: viewer/present_controller.py
 #, python-brace-format
+msgid "녹화 마무리 실패: {e}"
+msgstr "Failed to finish recording: {e}"
+
+#: viewer/present_controller.py
+#, python-brace-format
 msgid "녹화 저장: {name}"
 msgstr "Recording saved: {name}"
+
+#: viewer/present_controller.py
+#, python-brace-format
+msgid "녹화 파일을 저장했습니다: {name}"
+msgstr "Recording saved: {name}"
+
+#: viewer/present_controller.py
+#, python-brace-format
+msgid "녹화 파일 {n}개를 저장했습니다. 마지막: {name}"
+msgstr "Saved {n} recordings. Last: {name}"
 
 #: viewer/print_controller.py
 msgid "다단 PDF 생성"
@@ -6935,15 +6927,6 @@ msgid "지금 쪽 OCR 이 끝나면 읽기 시작하고, 나머지 쪽은 읽는
 msgstr "Reading starts when this page is done; the remaining pages are OCR'd while reading."
 
 #: viewer/recorder.py
-msgid "ffmpeg 를 찾을 수 없습니다. (구성요소 설치 또는 설정에서 경로 지정)"
-msgstr "ffmpeg not found. (Install the component or set its path in Settings.)"
-
-#: viewer/recorder.py
-#, python-format
-msgid "녹화 파일이 생성되지 않았습니다 (ffmpeg 종료코드 %s)."
-msgstr "No recording file was created (ffmpeg exit code %s)."
-
-#: viewer/recorder.py
 msgid ""
 "\n"
 "\n"
@@ -6952,6 +6935,15 @@ msgstr ""
 "\n"
 "\n"
 "ffmpeg produced no output — antivirus (Windows Defender) may have blocked ffmpeg. Add ffmpeg.exe in the install folder to the security exclusions and try again."
+
+#: viewer/recorder.py
+msgid "ffmpeg 를 찾을 수 없습니다. (구성요소 설치 또는 설정에서 경로 지정)"
+msgstr "ffmpeg not found. (Install the component or set its path in Settings.)"
+
+#: viewer/recorder.py
+#, python-format
+msgid "녹화 파일이 생성되지 않았습니다 (ffmpeg 종료코드 %s)."
+msgstr "No recording file was created (ffmpeg exit code %s)."
 
 #: viewer/recorder.py
 msgid ""
@@ -6974,6 +6966,11 @@ msgid "녹화 시작"
 msgstr "Recording started"
 
 #: viewer/recorder.py
+#, python-brace-format
+msgid "녹화 파일이 만들어지지 않았습니다: {p}"
+msgstr "The recording file was not created: {p}"
+
+#: viewer/recorder.py
 msgid ""
 "ffmpeg 실행 파일이 없습니다(백신이 삭제·격리했을 수 있음).\n"
 "Windows 보안에서 ffmpeg.exe 를 허용/복원하거나 다시 설치하세요."
@@ -6991,15 +6988,6 @@ msgid "테스트 성공 — 화면{v} 정상 녹화됩니다."
 msgstr "Test passed — screen{v} recording works."
 
 #: viewer/recorder.py
-#, python-format
-msgid ""
-"ffmpeg 을 실행할 수 없습니다(백신 차단 의심): %s\n"
-"설치 폴더의 ffmpeg.exe 를 Windows 보안 예외에 추가하세요."
-msgstr ""
-"Cannot run ffmpeg (possibly blocked by antivirus): %s\n"
-"Add ffmpeg.exe in the install folder to the Windows Security exclusions."
-
-#: viewer/recorder.py
 #, python-brace-format
 msgid ""
 "\n"
@@ -7013,8 +7001,27 @@ msgstr ""
 "{tail}"
 
 #: viewer/recorder.py
+#, python-format
+msgid ""
+"ffmpeg 을 실행할 수 없습니다(백신 차단 의심): %s\n"
+"설치 폴더의 ffmpeg.exe 를 Windows 보안 예외에 추가하세요."
+msgstr ""
+"Cannot run ffmpeg (possibly blocked by antivirus): %s\n"
+"Add ffmpeg.exe in the install folder to the Windows Security exclusions."
+
+#: viewer/recorder.py
 msgid "·소리 모두"
 msgstr " and audio"
+
+#: viewer/recorder.py
+#, python-brace-format
+msgid "{a} 에 쓸 수 없어 {b} 에 저장합니다"
+msgstr "Cannot write to {a} — saving to {b}"
+
+#: viewer/recorder.py
+#, python-brace-format
+msgid "녹화 파일을 저장할 폴더에 쓸 수 없습니다: {d}"
+msgstr "Cannot write to the folder for the recording: {d}"
 
 #: viewer/redact.py
 msgid "영역"
@@ -7077,6 +7084,73 @@ msgstr "{n} places redacted — new file: {name}"
 #: viewer/redact_controller.py
 msgid "주의: 아래 자리에 글이 남았습니다 — 새 파일을 확인하세요."
 msgstr "Warning: text remains in the places below — check the new file."
+
+#: viewer/rotate_files_flow.py
+msgid "회전"
+msgstr "Rotate"
+
+#: viewer/rotate_files_flow.py
+msgid "[저장] 을 따로 누르지 않아도 원본 파일이 바뀝니다. 처음 덮어쓰는 파일은 원본 백업이 남아 '원본으로 되돌리기' 로 돌아갈 수 있습니다."
+msgstr "The original files change without pressing [Save]. Files overwritten for the first time keep an original backup, so you can go back with 'Restore original'."
+
+#: viewer/rotate_files_flow.py
+msgid "회전 후 저장"
+msgstr "Rotate and Save"
+
+#: viewer/rotate_files_flow.py
+#, python-brace-format
+msgid "'{title}' 이 읽는 중"
+msgstr "'{title}' is reading it"
+
+#: viewer/rotate_files_flow.py
+#, python-brace-format
+msgid "{n}개 파일을 {dir} 돌려 저장했습니다."
+msgstr "Rotated {n} files {dir} and saved them."
+
+#: viewer/rotate_files_flow.py
+msgid "오른쪽 90°"
+msgstr "90° right"
+
+#: viewer/rotate_files_flow.py
+msgid "왼쪽 90°"
+msgstr "90° left"
+
+#: viewer/rotate_files_flow.py
+msgid "180°"
+msgstr "180°"
+
+#: viewer/rotate_files_flow.py
+#, python-brace-format
+msgid "고른 PDF {n}개의 모든 쪽을 {dir} 돌린 뒤 바로 파일에 저장합니다."
+msgstr "All pages of the {n} selected PDFs will be rotated {dir} and saved to the files right away."
+
+#: viewer/rotate_files_flow.py
+msgid "저장하지 않은 편집"
+msgstr "unsaved edits"
+
+#: viewer/rotate_files_flow.py
+#, python-brace-format
+msgid "건너뜀 {k}개: {names}"
+msgstr "Skipped {k}: {names}"
+
+#: viewer/rotate_files_flow.py
+#, python-brace-format
+msgid "회전 중: {name}"
+msgstr "Rotating: {name}"
+
+#: viewer/rotate_files_flow.py
+#, python-brace-format
+msgid "… 외 {k}개"
+msgstr "… and {k} more"
+
+#: viewer/rotate_files_flow.py
+msgid "암호 PDF"
+msgstr "encrypted PDF"
+
+#: viewer/rotate_files_flow.py
+#, python-brace-format
+msgid "건너뛴 파일 {k}개:"
+msgstr "Skipped files ({k}):"
 
 #: viewer/scroll_capture.py
 msgid "캡처할 곳을 누르세요 — PolyPinax 화면의 스크롤되는 곳을 자동으로 내리며 한 장으로 찍습니다 · Esc = 취소"
@@ -8074,6 +8148,10 @@ msgstr "The OCR results are not saved yet either."
 #, python-brace-format
 msgid "mp3 저장 — {name}"
 msgstr "Save mp3 — {name}"
+
+#: viewer/study_controller.py viewer/widgets/mp3_save_dialog.py
+msgid "읽기 저장"
+msgstr "Save Reading"
 
 #: viewer/study_controller.py
 #, python-brace-format
@@ -9434,6 +9512,7 @@ msgstr "This is a portrait photo."
 #: viewer/widgets/bizcard_import_dialog.py
 #: viewer/widgets/bizcard_multi_dialog.py
 #: viewer/widgets/bizcard_roster_dialog.py viewer/widgets/crop_dialog.py
+#: viewer/widgets/mp3_save_dialog.py
 msgid "나누기"
 msgstr "Split"
 
@@ -13384,11 +13463,6 @@ msgstr "Previous match"
 msgid "다음 일치"
 msgstr "Next match"
 
-#: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
-#: viewer/widgets/content_find_overlay.py viewer/widgets/main_view.py
-msgid "본문"
-msgstr "Body"
-
 #: viewer/widgets/content_find_overlay.py
 #, python-brace-format
 msgid "{lbl} 내용 검색"
@@ -13418,15 +13492,16 @@ msgstr "Also translate text in tables"
 msgid "표 넣기"
 msgstr "Insert tables"
 
-#: viewer/widgets/convert_dialog.py
+#: viewer/widgets/convert_dialog.py viewer/widgets/mp3_save_dialog.py
 msgid "범위"
 msgstr "Range"
 
-#: viewer/widgets/convert_dialog.py viewer/widgets/text_panel.py
+#: viewer/widgets/convert_dialog.py viewer/widgets/mp3_save_dialog.py
+#: viewer/widgets/text_panel.py
 msgid "문서 전체"
 msgstr "Whole document"
 
-#: viewer/widgets/convert_dialog.py
+#: viewer/widgets/convert_dialog.py viewer/widgets/mp3_save_dialog.py
 msgid "예: 3-12 또는 1,4,7-9"
 msgstr "e.g. 3-12 or 1,4,7-9"
 
@@ -13474,7 +13549,7 @@ msgstr "Selected pages ({n})"
 msgid "대상: 폴더 {name}"
 msgstr "Target: folder {name}"
 
-#: viewer/widgets/convert_dialog.py
+#: viewer/widgets/convert_dialog.py viewer/widgets/mp3_save_dialog.py
 #, python-brace-format
 msgid "쪽 범위는 1~{n} 안에서 3-12 처럼 적어 주세요."
 msgstr "Enter a page range within 1–{n}, such as 3-12."
@@ -14551,7 +14626,8 @@ msgstr "<b>Indexing</b>{v}"
 msgid "{done} / {total} 파일"
 msgstr "{done} / {total} files"
 
-#: viewer/widgets/kipo_search_dialog.py viewer/widgets/read_aloud.py
+#: viewer/widgets/kipo_search_dialog.py viewer/widgets/mp3_save_dialog.py
+#: viewer/widgets/read_aloud.py
 msgid "원문"
 msgstr "Original"
 
@@ -14845,6 +14921,10 @@ msgstr "Select objects (move · resize · delete images)"
 #: viewer/widgets/main_view.py
 msgid "청소(현재 페이지 선긋기 지움)"
 msgstr "Clear (erase lines on current page)"
+
+#: viewer/widgets/main_view.py
+msgid "회전 — 누르기 직전 고른 것을 돌립니다: 책갈피창 파일(모든 쪽)·썸네일 쪽·본문 지금 쪽, ▾: 방향"
+msgstr "Rotate — rotates what was selected just before: bookmark pane files (all pages), thumbnail pages, or the current page; ▾: direction"
 
 #: viewer/widgets/main_view.py
 msgid "이 파일의 암호 기억 (이 PC·계정에서만)"
@@ -15190,6 +15270,74 @@ msgstr "Delete style '{name}'?"
 #, python-brace-format
 msgid "'{name}' 스타일이 이미 있습니다. 기존 내용을 업데이트할까요?"
 msgstr "Style '{name}' already exists. Update it?"
+
+#: viewer/widgets/mp3_save_dialog.py viewer/widgets/read_aloud.py
+msgid "번역문"
+msgstr "Translation"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "원문+번역문"
+msgstr "Original + Translation"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "읽을 글"
+msgstr "Text to read"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "책갈피 고르기"
+msgstr "Pick bookmarks"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "책갈피 단계마다 한 파일"
+msgstr "One file per bookmark level"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "한 파일로"
+msgstr "One file"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "음성"
+msgstr "Voice"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "Windows 음성"
+msgstr "Windows voice"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "자연 음성"
+msgstr "Natural voice"
+
+#: viewer/widgets/mp3_save_dialog.py viewer/widgets/voice_settings.py
+msgid "엔진"
+msgstr "Engine"
+
+#: viewer/widgets/mp3_save_dialog.py viewer/widgets/voice_settings.py
+msgid "목소리"
+msgstr "Voice"
+
+#: viewer/widgets/mp3_save_dialog.py viewer/widgets/read_aloud.py
+#: viewer/widgets/study_panel.py
+msgid "빠르기"
+msgstr "Speed"
+
+#: viewer/widgets/mp3_save_dialog.py viewer/widgets/read_aloud.py
+#: viewer/widgets/study_panel.py
+msgid "자동(언어별)"
+msgstr "Automatic (by language)"
+
+#: viewer/widgets/mp3_save_dialog.py
+msgid "책갈피를 하나 이상 고르세요."
+msgstr "Pick at least one bookmark."
+
+#: viewer/widgets/mp3_save_dialog.py
+#, python-brace-format
+msgid "{a}~{b}쪽"
+msgstr "pp. {a}–{b}"
+
+#: viewer/widgets/mp3_save_dialog.py
+#, python-brace-format
+msgid "{i}단계"
+msgstr "Level {i}"
 
 #: viewer/widgets/nup_preset.py
 msgid "(기본 설정)"
@@ -15804,8 +15952,12 @@ msgid "청소 — 현재 페이지의 선 모두 지우기"
 msgstr "Clear — erase all lines on this page"
 
 #: viewer/widgets/presentation.py
-msgid "선 남김"
-msgstr "Keep strokes"
+msgid "링크실행"
+msgstr "Open Links"
+
+#: viewer/widgets/presentation.py
+msgid "이 페이지의 사진·동영상 링크를 전체화면으로 보기 (클릭마다 다음 링크)"
+msgstr "View this page's photo/video links in full screen (each click opens the next link)"
 
 #: viewer/widgets/presentation.py
 msgid "켜면 이 쪽의 단어장 단어에 밑줄을 긋고, 단어 위에 마우스를 올리면 뜻을 풍선으로 보입니다."
@@ -15820,18 +15972,6 @@ msgid "켜면 마우스를 화면 오른쪽 끝으로 가져갈 때 번역·텍�
 msgstr "When on, the Translation, Text and Vocabulary panel opens when you move the mouse to the right edge of the screen. Clicking text in the panel moves the presentation to that spot."
 
 #: viewer/widgets/presentation.py
-msgid "발표 화면의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 본화면 바탕색은 그대로"
-msgstr "Background color of the presentation — Auto (black when the app is dark) · White · Sepia · Black. Photos and images keep their colors; the main view's background color is unchanged"
-
-#: viewer/widgets/presentation.py
-msgid "링크실행"
-msgstr "Open Links"
-
-#: viewer/widgets/presentation.py
-msgid "이 페이지의 사진·동영상 링크를 전체화면으로 보기 (클릭마다 다음 링크)"
-msgstr "View this page's photo/video links in full screen (each click opens the next link)"
-
-#: viewer/widgets/presentation.py
 msgid "발표시간 표시 (켜면 준비내용 → 다음 페이지에서 시간 시작)"
 msgstr "Show presentation timer (when on: standby content → timer starts on next page)"
 
@@ -15840,36 +15980,20 @@ msgid "시계 중지/재개"
 msgstr "Pause/Resume Clock"
 
 #: viewer/widgets/presentation.py
+msgid "설정"
+msgstr "Settings"
+
+#: viewer/widgets/presentation.py
 msgid "전체화면 보기 종료"
 msgstr "Exit Full Screen"
-
-#: viewer/widgets/presentation.py
-msgid "포인터"
-msgstr "Pointer"
-
-#: viewer/widgets/presentation.py
-msgid "포인터 설정"
-msgstr "Pointer Settings"
-
-#: viewer/widgets/presentation.py
-msgid "선(펜)"
-msgstr "Line (Pen)"
-
-#: viewer/widgets/presentation.py
-msgid "선 설정"
-msgstr "Line Settings"
-
-#: viewer/widgets/presentation.py
-msgid "선 지우기"
-msgstr "Clear Lines"
 
 #: viewer/widgets/presentation.py
 msgid "상하 2분할 보기"
 msgstr "Top/Bottom Split View"
 
 #: viewer/widgets/presentation.py
-msgid "화면 왼쪽에서 이 폭 안을 누르면 이전 쪽으로 갑니다(창 폭의 %)."
-msgstr "Clicking within this width from the left edge goes to the previous page (% of the window width)."
+msgid "중앙겹침"
+msgstr "Center Overlap"
 
 #: viewer/widgets/presentation.py
 msgid "좌우 2쪽 보기"
@@ -15896,8 +16020,12 @@ msgid "보기 크롭 설정"
 msgstr "View Crop Settings"
 
 #: viewer/widgets/presentation.py
-msgid "바탕색 설정"
-msgstr "Background Color"
+msgid "화면 왼쪽에서 이 폭 안을 누르면 이전 쪽으로 갑니다(창 폭의 %)."
+msgstr "Clicking within this width from the left edge goes to the previous page (% of the window width)."
+
+#: viewer/widgets/presentation.py
+msgid "뒤로 가기 영역 설정"
+msgstr "Back zone setting"
 
 #: viewer/widgets/presentation.py
 msgid "시계 숨기기"
@@ -15912,12 +16040,44 @@ msgid "타이머 시작시 녹화시작"
 msgstr "Start Recording with Timer"
 
 #: viewer/widgets/presentation.py
-msgid "전체화면 보기 취소"
-msgstr "Cancel Full Screen"
+msgid "바탕색 설정"
+msgstr "Background Color"
+
+#: viewer/widgets/presentation.py
+msgid "발표 화면의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 본화면 바탕색은 그대로"
+msgstr "Background color of the presentation — Auto (black when the app is dark) · White · Sepia · Black. Photos and images keep their colors; the main view's background color is unchanged"
+
+#: viewer/widgets/presentation.py
+msgid "선 남김"
+msgstr "Keep strokes"
 
 #: viewer/widgets/presentation.py
 msgid "켜면 전체화면 종료 시 그린 선을 본화면/PDF에 적용할지 확인"
 msgstr "When on, asks on exiting full screen whether to apply drawn lines to the main view/PDF"
+
+#: viewer/widgets/presentation.py
+msgid "포인터"
+msgstr "Pointer"
+
+#: viewer/widgets/presentation.py
+msgid "포인터 설정"
+msgstr "Pointer Settings"
+
+#: viewer/widgets/presentation.py
+msgid "선(펜)"
+msgstr "Line (Pen)"
+
+#: viewer/widgets/presentation.py
+msgid "선 설정"
+msgstr "Line Settings"
+
+#: viewer/widgets/presentation.py
+msgid "선 지우기"
+msgstr "Clear Lines"
+
+#: viewer/widgets/presentation.py
+msgid "전체화면 보기 취소"
+msgstr "Cancel Full Screen"
 
 #: viewer/widgets/presentation.py
 msgid "본화면으로"
@@ -15928,21 +16088,9 @@ msgid "화면2로"
 msgstr "To Screen 2"
 
 #: viewer/widgets/presentation.py
-msgid "중앙겹침"
-msgstr "Center Overlap"
-
-#: viewer/widgets/presentation.py
-msgid "뒤로 가기 영역"
-msgstr "Back zone"
-
-#: viewer/widgets/presentation.py
 #, python-brace-format
 msgid "발표 — {name}"
 msgstr "Presentation — {name}"
-
-#: viewer/widgets/presentation.py
-msgid "본화면 적용"
-msgstr "Apply to Main View"
 
 #: viewer/widgets/presentation.py
 #, python-brace-format
@@ -16217,24 +16365,12 @@ msgid "전체연속"
 msgstr "Full, continuous"
 
 #: viewer/widgets/read_aloud.py
-msgid "번역문"
-msgstr "Translation"
-
-#: viewer/widgets/read_aloud.py viewer/widgets/study_panel.py
-msgid "빠르기"
-msgstr "Speed"
-
-#: viewer/widgets/read_aloud.py
 msgid "번역이 오지 않습니다"
 msgstr "the translation did not arrive"
 
 #: viewer/widgets/read_aloud.py viewer/widgets/study_panel.py
 msgid "재생 구간 / 빠르기 / 성우"
 msgstr "Range / speed / voice"
-
-#: viewer/widgets/read_aloud.py viewer/widgets/study_panel.py
-msgid "자동(언어별)"
-msgstr "Automatic (by language)"
 
 #: viewer/widgets/read_aloud.py
 msgid "음성(SAPI)을 사용할 수 없습니다."
@@ -20425,14 +20561,6 @@ msgid "중앙 겹침 {p}%"
 msgstr "Center overlap {p}%"
 
 #: viewer/widgets/voice_settings.py
-msgid "엔진"
-msgstr "Engine"
-
-#: viewer/widgets/voice_settings.py
-msgid "목소리"
-msgstr "Voice"
-
-#: viewer/widgets/voice_settings.py
 msgid "빠름 (기본)"
 msgstr "Fast (default)"
 
@@ -20689,6 +20817,11 @@ msgstr "Online dictionary lookup {idx}/{total}"
 #: viewer/workers.py
 msgid "Word 저장 중..."
 msgstr "Saving Word..."
+
+#: viewer/workers.py
+#, python-brace-format
+msgid "번역 중 {i}/{n}쪽"
+msgstr "Translating page {i}/{n}"
 
 #: viewer/workers.py
 msgid "읽을 본문을 찾지 못했습니다."
@@ -22633,126 +22766,24 @@ msgstr "Getting Started"
 #~ msgid "문서 {n}개를 넣지 못했습니다({detail})."
 #~ msgstr "Could not add {n} document(s) ({detail})."
 
-#: viewer/present_controller.py
-msgid "녹화 저장 실패"
-msgstr "Recording not saved"
+#~ msgid "시스템 소리를 받을 장치(스테레오 믹스 등)가 없어 시스템 소리는 녹음되지 않습니다."
+#~ msgstr "No device can capture system sound (such as Stereo Mix), so system sound will not be recorded."
 
-#: viewer/present_controller.py
-#, python-brace-format
-msgid "녹화 마무리 실패: {e}"
-msgstr "Failed to finish recording: {e}"
+#~ msgid "시스템 소리 장치를 '{d}' 로 받습니다(설정의 시스템 장치가 비었거나 마이크와 같았습니다)."
+#~ msgstr "Recording system sound from '{d}' (the system device in settings was empty or the same as the microphone)."
 
-#: viewer/recorder.py
-#, python-brace-format
-msgid "녹화 파일이 만들어지지 않았습니다: {p}"
-msgstr "The recording file was not created: {p}"
+#~ msgid "본화면 적용"
+#~ msgstr "Apply to Main View"
 
-#: viewer/recorder.py
-#, python-brace-format
-msgid "{a} 에 쓸 수 없어 {b} 에 저장합니다"
-msgstr "Cannot write to {a} — saving to {b}"
+#~ msgid "이 창의 PDF를 책갈피 기준으로 나눠 mp3(+가사)로 저장"
+#~ msgstr "Split this window's PDF by bookmarks and save as mp3 (+lyrics)"
 
-#: viewer/recorder.py
-#, python-brace-format
-msgid "녹화 파일을 저장할 폴더에 쓸 수 없습니다: {d}"
-msgstr "Cannot write to the folder for the recording: {d}"
+#~ msgid "mp3 분할 기준"
+#~ msgstr "mp3 Split By"
 
-#: viewer/key_actions.py
-msgid "돌릴 PDF 파일을 책갈피창에서 고르세요."
-msgstr "Select the PDF files to rotate in the bookmark pane."
+#~ msgid "어느 위계의 책갈피로 나눌까요?"
+#~ msgstr "Which bookmark level should the mp3 be split by?"
 
-#: viewer/rotate_files_flow.py
-msgid "회전"
-msgstr "Rotate"
+#~ msgid "{i}단계 책갈피 기준"
+#~ msgstr "By level-{i} bookmarks"
 
-#: viewer/rotate_files_flow.py
-msgid "[저장] 을 따로 누르지 않아도 원본 파일이 바뀝니다. 처음 덮어쓰는 파일은 원본 백업이 남아 '원본으로 되돌리기' 로 돌아갈 수 있습니다."
-msgstr "The original files change without pressing [Save]. Files overwritten for the first time keep an original backup, so you can go back with 'Restore original'."
-
-#: viewer/rotate_files_flow.py
-msgid "회전 후 저장"
-msgstr "Rotate and Save"
-
-#: viewer/rotate_files_flow.py
-msgid "{n}개 파일을 {dir} 돌려 저장했습니다."
-msgstr "Rotated {n} files {dir} and saved them."
-
-#: viewer/rotate_files_flow.py
-msgid "오른쪽 90°"
-msgstr "90° right"
-
-#: viewer/rotate_files_flow.py
-msgid "왼쪽 90°"
-msgstr "90° left"
-
-#: viewer/rotate_files_flow.py
-msgid "180°"
-msgstr "180°"
-
-#: viewer/rotate_files_flow.py
-msgid "고른 PDF {n}개의 모든 쪽을 {dir} 돌린 뒤 바로 파일에 저장합니다."
-msgstr "All pages of the {n} selected PDFs will be rotated {dir} and saved to the files right away."
-
-#: viewer/rotate_files_flow.py
-msgid "저장하지 않은 편집"
-msgstr "unsaved edits"
-
-#: viewer/rotate_files_flow.py
-msgid "건너뜀 {k}개: {names}"
-msgstr "Skipped {k}: {names}"
-
-#: viewer/rotate_files_flow.py
-msgid "회전 중: {name}"
-msgstr "Rotating: {name}"
-
-#: viewer/rotate_files_flow.py
-msgid "암호 PDF"
-msgstr "encrypted PDF"
-
-#: viewer/widgets/main_view.py
-msgid "회전 — 누르기 직전 고른 것을 돌립니다: 책갈피창 파일(모든 쪽)·썸네일 쪽·본문 지금 쪽, ▾: 방향"
-msgstr "Rotate — rotates what was selected just before: bookmark pane files (all pages), thumbnail pages, or the current page; ▾: direction"
-
-#: viewer/rotate_files_flow.py
-msgid "'{title}' 이 읽는 중"
-msgstr "'{title}' is reading it"
-
-#: viewer/rotate_files_flow.py
-msgid "… 외 {k}개"
-msgstr "… and {k} more"
-
-#: viewer/rotate_files_flow.py
-msgid "건너뛴 파일 {k}개:"
-msgstr "Skipped files ({k}):"
-
-#: viewer/present_controller.py
-msgid "녹화 저장"
-msgstr "Recording saved"
-
-#: viewer/present_controller.py
-msgid "저장한 폴더를 열까요?"
-msgstr "Open the folder where it was saved?"
-
-#: viewer/present_controller.py
-#, python-brace-format
-msgid "녹화 파일을 저장했습니다: {name}"
-msgstr "Recording saved: {name}"
-
-#: viewer/present_controller.py
-#, python-brace-format
-msgid "녹화 파일 {n}개를 저장했습니다. 마지막: {name}"
-msgstr "Saved {n} recordings. Last: {name}"
-
-#: viewer/widgets/presentation.py
-msgid "뒤로 가기 영역 설정"
-msgstr "Back zone setting"
-
-#: viewer/widgets/presentation.py
-msgid "설정"
-msgstr "Settings"
-
-
-#: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
-#, python-brace-format
-msgid "본문 {n}"
-msgstr "Body {n}"

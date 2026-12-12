@@ -2198,6 +2198,10 @@ msgid "저장을 취소했습니다 — 서명한 원본은 그대로입니다."
 msgstr "Save cancelled — the signed original is unchanged."
 
 #: viewer/app.py
+msgid "지금 열려 있는 PDF 에는 캡처 PDF 를 저장할 수 없습니다 — 다른 이름을 고르세요."
+msgstr "You can't save the capture PDF over a PDF that is open now — choose another name."
+
+#: viewer/app.py
 msgid "다른 PolyPinax 창 확인 중…"
 msgstr "Checking other PolyPinax windows…"
 

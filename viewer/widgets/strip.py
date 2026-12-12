@@ -335,6 +335,8 @@ class MiniStrip(QWidget):
         self.list.setIconSize(QSize(self.CARD_W, self.CARD_H))
         self.list.setViewMode(QListWidget.ViewMode.IconMode)
         self.list.setUniformItemSizes(True)
+        # 261211-71(스크린샷 SOT §4): 펼침 모드에서 폭·높이가 바뀌면 다시 흐른다(기본 Fixed 는 처음 배치 그대로)
+        self.list.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.list.setSpacing(4)
         self.list.setHorizontalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -502,6 +504,12 @@ class MiniStrip(QWidget):
             self.list.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
             self.list.setMinimumHeight(0)
             self.list.setFixedHeight(self.CARD_H + 22 + 16)
+        # 261211-71(디자인 SOT §2.8.2, 사용자 지시): 펼침이면 늘어나는 자리를 목록으로 — 끝의 addStretch(§2.8.1)가 남는 높이를
+        #   다 가져가 목록이 한 줄(188px)에 머물고 아래가 비었다(실측 칸 900px·목록 192px). 접히면 되돌린다.
+        lay = self.layout()
+        i_list = lay.indexOf(self.list)
+        lay.setStretch(i_list, 1 if on else 0)
+        lay.setStretch(lay.count() - 1, 0 if on else 1)
         self._fit_height(on)
 
     def _fit_height(self, expanded: bool):

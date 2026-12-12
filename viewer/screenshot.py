@@ -196,7 +196,8 @@ def export_pdf_from_meta(meta_list: Iterable[dict], out_pdf: str | Path,
                          show_query: bool = False,
                          show_filename: bool = False,
                          show_pageno: bool = False,
-                         render_dpi: int = 200) -> Path:
+                         render_dpi: int = 200,
+                         progress=None) -> Path:
     """v1.6.2: 카드 메타 리스트로부터 PDF 저장. v1.6.4: 옵션 추가.
 
     각 dict 항목 키:
@@ -214,6 +215,8 @@ def export_pdf_from_meta(meta_list: Iterable[dict], out_pdf: str | Path,
       - show_filename: 각 페이지 상단에 카드 파일명(stem) 오버레이.
       - show_pageno: 각 페이지 하단에 `i / N` (리스트 순번) 오버레이.
       - src_pdf 없는 항목은 PNG 폴백 (예전과 동일).
+      - progress(i, n, label) — 쪽마다(261211-74, 스크린샷 SOT §7). False 를 돌려주면 `InterruptedError` 로 멈춘다
+        (쓰다 만 파일은 부르는 쪽이 지운다 — 앱은 `.part` 에 쓰고 다 쓴 뒤 바꿔 넣는다).
     """
     out = Path(out_pdf)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -223,6 +226,8 @@ def export_pdf_from_meta(meta_list: Iterable[dict], out_pdf: str | Path,
     opened: dict = {}                       # 같은 PDF 재오픈 방지 캐시
     try:
         for i, meta in enumerate(metas, start=1):
+            if progress is not None and progress(i - 1, total + 1, "") is False:
+                raise InterruptedError()
             src_pdf = meta.get("src_pdf")
             src_page = meta.get("src_page")
             src_query = meta.get("src_query")
@@ -292,6 +297,8 @@ def export_pdf_from_meta(meta_list: Iterable[dict], out_pdf: str | Path,
         # 260913-7(마스터 §4.5.10): 넣은 글꼴은 쓴 글자만, 겹친 개체는 정리해 저장.
         from viewer.pdf_font import subset_fonts_safely
         subset_fonts_safely(new_doc)
+        if progress is not None and progress(total, total + 1, "") is False:
+            raise InterruptedError()
         new_doc.save(out, garbage=4, deflate=True)
     finally:
         new_doc.close()

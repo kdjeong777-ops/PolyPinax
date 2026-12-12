@@ -11780,20 +11780,58 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                         baked[sp] = sp
                 m["src_name"] = sp                     # 머리말 파일 이름은 원래 이름으로
                 m["src_pdf"] = baked[sp]
-        try:
-            saved = ss.export_pdf_from_meta(
-                meta, out,
+        # 261211-74(스크린샷 SOT §7, 점검 261211-72 K18): 열린 파일은 대상으로 받지 않고, 배경에서 `.part` 에 쓴 뒤 바꿔 넣는다 —
+        #   종전에는 메인 스레드가 고른 자리에 바로 써(취소 없음) 실패하면 옛 파일이 반쯤 쓴 파일이 됐고, 지금 연 원본을 고르면
+        #   `_finalize_save` 를 거치지 않고 덮어썼다.
+        out = Path(out)
+        srcs = [str(m[k]) for m in meta for k in ("src_name", "src_pdf") if m.get(k)]
+        if self._shot_pdf_target_busy(out, srcs):
+            QMessageBox.information(self, tr("캡처 PDF 저장"),
+                                    tr("지금 열려 있는 PDF 에는 캡처 PDF 를 저장할 수 없습니다 — 다른 이름을 고르세요."))
+            return False
+        part = out.with_name(out.name + ".part")
+        label = tr("캡처 PDF 저장")
+
+        def _job(progress):
+            ss.export_pdf_from_meta(
+                meta, part,
                 show_query=opts["show_query"],
                 show_filename=opts["show_filename"],
                 show_pageno=opts["show_pageno"],
+                progress=lambda d, t, _l: progress(d, t, label),
             )
-            self.status.showMessage(tr('PDF 저장: {saved}').format(saved=saved), 4000)
-        except Exception as e:
-            QMessageBox.warning(self, tr("PDF 저장 실패"), str(e))
+        res = self._run_merge_job(_job, label, lower=bool(ask_open), reads=sorted(set(srcs)))
+        err = None
+        if res.get("ok"):
+            err = self._file_op_bg(lambda: os.replace(str(part), str(out)), tr('새 이름으로 저장 중: {name}').format(name=out.name))
+        if not res.get("ok") or err is not None:
+            try:
+                part.unlink(missing_ok=True)                 # 실패·취소 — 쓰다 만 것만 지우고 그 자리의 옛 파일은 그대로
+            except OSError:
+                pass
+            if err is not None or res.get("err"):
+                QMessageBox.warning(self, tr("PDF 저장 실패"), str(err or res.get("err")))
             return False
+        saved = out
+        self.status.showMessage(tr('PDF 저장: {saved}').format(saved=saved), 4000)
         if ask_open:
             self._offer_open_saved_shot_pdf(str(saved))
         return True                          # 260906-3: 종료 시 확인이 결과를 본다
+
+    def _shot_pdf_target_busy(self, out, srcs) -> bool:
+        """261211-74(스크린샷 SOT §7, K18): 캡처 PDF 를 쓸 수 없는 자리인가 — 이 창이 연 PDF(본문·2분할)·카드의 원본·
+        내린 일이 읽는 파일·다른 PolyPinax 창이 연 파일. 원본 덮어쓰기는 `_finalize_save` 한 길만 한다."""
+        from viewer.instance_link import same_file
+        here = [mv.current_file() for mv in getattr(self, "_mv", []) if mv.current_file()]
+        if any(same_file(p, out) for p in here + list(srcs or [])):
+            return True
+        if self._lowered_reader(out):
+            return True
+        link = getattr(self, "_instance_link", None)
+        if link is not None and Path(out).exists():
+            if self._peer_bg(lambda: link.holders(out), tr("다른 PolyPinax 창 확인 중…")):
+                return True
+        return False
 
     def _offer_open_saved_shot_pdf(self, path: str):
         """261008-1(스크린샷 SOT §7): 저장한 스크린샷 PDF 를 이 창에 불러올지 묻고, 그러면 연다.

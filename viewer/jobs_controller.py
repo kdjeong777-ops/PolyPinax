@@ -50,6 +50,7 @@ class JobsDialog(QDialog):
     def __init__(self, owner, parent=None):
         super().__init__(parent)
         self._owner = owner
+        self._labels = {}                    # 작업 → (글 칸, 이름) — `set_msg`
         self.setWindowTitle(tr("작업"))
         self.setMinimumWidth(460)
         self._lay = QVBoxLayout(self)
@@ -77,19 +78,43 @@ class JobsDialog(QDialog):
         super().showEvent(ev)
         self.btn_continue.setFocus()
 
+    def set_msg(self, jid, msg) -> bool:
+        """진행 글만 바뀌면 그 줄의 글만 고친다 — 줄을 다시 만들지 않는다(261211-44 응답성 SOT §4.6: 진행이 올 때마다 줄·단추를 지우고
+        새로 만들어, 누르려던 [펼치기]·[취소] 가 손 밑에서 사라지고 메인이 일을 쌓았다). 그 줄이 없으면 False(부른 쪽이 `refresh`)."""
+        lab = self._labels.get(jid)
+        if lab is None:
+            return False
+        try:
+            lab[0].setText(f"<b>{lab[1]}</b><br><small>{msg or ''}</small>")
+        except RuntimeError:
+            return False
+        return True
+
     def refresh(self):
+        """줄을 맞춘다. 작업·단추 상태(멈추는 중·있는 단추)가 그대로면 글만 고친다 — 줄·단추를 다시 만들지 않는다(261211-44:
+        다른 작업이 오르내릴 때마다 모든 줄을 지우고 새로 만들어, 누르려던 단추가 손 밑에서 바뀌었다)."""
+        jobs = self._owner._jobs_list()
+        sig = [(jid, j.get("stopping"), bool(j.get("restore")), bool(j.get("cancel")), bool(j.get("discard")), j["label"])
+               for jid, j in jobs]
+        if sig == getattr(self, "_sig", None):
+            for jid, j in jobs:
+                self.set_msg(jid, j.get("msg") or "")
+            return
+        self._sig = sig
+        self._labels = {}
         while self._rows.count():
             it = self._rows.takeAt(0)
             w = it.widget()
             if w is not None:
                 w.deleteLater()
-        jobs = self._owner._jobs_list()
         self._empty.setVisible(not jobs)
         for jid, j in jobs:
             row = QWidget()
             h = QHBoxLayout(row); h.setContentsMargins(0, 2, 0, 2)
             lab = QLabel(f"<b>{j['label']}</b><br><small>{j.get('msg') or ''}</small>")
             lab.setWordWrap(True)
+            lab.setObjectName(f"job_msg_{jid}")
+            self._labels[jid] = (lab, j["label"])
             h.addWidget(lab, 1)
             busy = j.get("stopping")
             if j.get("restore"):
@@ -178,6 +203,12 @@ class JobsMixin:
         if j is not None:
             j["msg"] = str(msg or "")
             if self._jobs_dlg is not None and self._jobs_dlg.isVisible():
+                try:
+                    if self._jobs_dlg.set_msg(jid, j["msg"]):      # 글만 — 줄·단추는 그대로(261211-44)
+                        return
+                except RuntimeError:
+                    self._jobs_dlg = None
+                    return
                 self._jobs_refresh()
 
     def job_done(self, jid: str) -> bool:

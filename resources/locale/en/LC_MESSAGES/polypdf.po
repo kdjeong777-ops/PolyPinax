@@ -4164,6 +4164,14 @@ msgstr "Real table"
 msgid "캡처"
 msgstr "Capture"
 
+#: viewer/convert/__init__.py
+msgid "형식 변환"
+msgstr "Format conversion"
+
+#: viewer/convert/__init__.py
+msgid "변환 프로세스가 결과를 보내지 않았습니다"
+msgstr "The conversion process sent no result"
+
 #: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
 msgid "표 캡션"
 msgstr "Table Caption"

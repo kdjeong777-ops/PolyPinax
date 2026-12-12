@@ -83,12 +83,13 @@ def _over_memory() -> bool:
 
 
 def run_job(job: dict, on_progress, should_cancel, *, server_arg: str = SERVER_ARG, key_env: str = KEY_ENV,
-            what: str = None):
+            what: str = None, on_message=None):
     """일감 하나를 자식에서. 끝나면 True, 자식을 못 띄우면 None, 자식이 오류를 보내면 RuntimeError.
 
     job = {"db": str, "folder": str|None, "files": [str]|None, "verify": bool, "settings_dir": str}
     261014-13(형식 변환 SOT §4.1): 같은 틀을 형식 변환 자식(`--convert-server`)도 쓴다 — `server_arg`·`key_env`·`what`(오류 문구의
-    일 이름)만 바꾼다. 기본값은 색인 그대로다.
+    일 이름)만 바꾼다. 기본값은 색인 그대로다. `on_message(메시지)` — 이 틀이 모르는 종류의 메시지(형식 변환 SOT §1.10 의
+    형식마다 진행·결과, 261211-44)를 부른 쪽에 넘긴다.
     261014-25: 자식이 메모리 상한으로 '갈아타기' 를 보내면 새 자식으로 같은 일감을 잇는다(`MAX_RECYCLE` 까지)."""
     if not ENABLED and server_arg == SERVER_ARG:
         return None
@@ -101,7 +102,8 @@ def run_job(job: dict, on_progress, should_cancel, *, server_arg: str = SERVER_A
     except Exception:
         pass
     for _n in range(MAX_RECYCLE + 1):
-        r = _run_once(job, on_progress, should_cancel, server_arg=server_arg, key_env=key_env, what=what)
+        r = _run_once(job, on_progress, should_cancel, server_arg=server_arg, key_env=key_env, what=what,
+                      on_message=on_message)
         if r != "recycle":
             return r
         if should_cancel():
@@ -109,7 +111,7 @@ def run_job(job: dict, on_progress, should_cancel, *, server_arg: str = SERVER_A
     raise RuntimeError(tr("색인 프로세스가 메모리 상한을 계속 넘습니다."))
 
 
-def _run_once(job: dict, on_progress, should_cancel, *, server_arg: str, key_env: str, what: str):
+def _run_once(job: dict, on_progress, should_cancel, *, server_arg: str, key_env: str, what: str, on_message=None):
     try:
         from multiprocessing.connection import Listener
         key = os.urandom(16)
@@ -170,6 +172,8 @@ def _run_once(job: dict, on_progress, should_cancel, *, server_arg: str, key_env
                     return "recycle"
                 elif kind == "error":
                     raise RuntimeError(msg[1])
+                elif on_message is not None:
+                    on_message(msg)
             elif proc.poll() is not None:
                 if server_arg == SERVER_ARG:
                     raise RuntimeError(tr("색인 프로세스가 예기치 않게 끝났습니다(코드 {code}).").format(code=proc.returncode))

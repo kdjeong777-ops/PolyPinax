@@ -290,8 +290,144 @@ def run(src, key: str, pages=None, *, fixes=None, forced_pages=(), progress=None
 DOCX_CHILD_KEYS = ("docx_shape", "docx_edit")     # pdf2docx 자식 — 여러 형식 한 번에서 다른 형식 쓰기와 동시에(§1.10)
 
 
+PARENT_KEYS = TRANSLATE_KEYS + ("docx_word",)    # 보조 프로세스로 보내지 않는 형식 — 번역(엔진·API 열쇠)·MS Word(COM)(§1.10, 261211-44)
+CHILD = True             # 형식 변환을 보조 프로세스에서(§1.10 — 검사가 이 프로세스 길을 볼 때만 끈다)
+
+
 def run_many(src, keys, pages=None, *, progress=None, result=None, fixes=None, forced_pages=(), photo_rot: int = 0,
              photo_crop=None, image=None, out_dir=None, math_ocr: bool = False, translate=None, table=None) -> list:
+    """한 파일을 여러 형식으로(형식 변환 SOT §1.10). **보조 프로세스**(`--convert-server`)에서 쓴다 — HWPX 저장(python-hwpx 의
+    머리 파일 직렬화)·PyMuPDF 처럼 GIL 을 쥔 C 한 번이 1~2초 걸려 배경 스레드여도 메인이 섰다(261211-44, 응답성 SOT §4 ③).
+    번역·MS Word 는 이 프로세스에서. 자식을 띄우지 못하면 이 프로세스에서(종전). 인자·돌려주는 것은 `_run_many_here` 와 같다."""
+    keys = list(keys)
+    kid = [k for k in keys if k not in PARENT_KEYS]
+    if not CHILD or not kid:
+        return _run_many_here(src, keys, pages, progress=progress, result=result, fixes=fixes, forced_pages=forced_pages,
+                              photo_rot=photo_rot, photo_crop=photo_crop, image=image, out_dir=out_dir,
+                              math_ocr=math_ocr, translate=translate, table=table)
+    done = {}
+
+    def _put(key, out, err):
+        done[key] = (out, err)
+        if result is not None:
+            result(key, out, err)
+    got = _run_in_child(src, kid, [keys.index(k) for k in kid], pages, progress, _put, fixes=fixes,
+                        forced_pages=forced_pages, photo_rot=photo_rot, photo_crop=photo_crop, image=image,
+                        out_dir=out_dir, math_ocr=math_ocr, table=table)
+    if got is None:                                   # 자식을 못 띄움 — 이 프로세스에서
+        return _run_many_here(src, keys, pages, progress=progress, result=result, fixes=fixes, forced_pages=forced_pages,
+                              photo_rot=photo_rot, photo_crop=photo_crop, image=image, out_dir=out_dir,
+                              math_ocr=math_ocr, translate=translate, table=table)
+    for i, k in enumerate(keys):                      # 번역·MS Word
+        if k in done:
+            continue
+        tick = (lambda d, n, label="", _i=i: _tick(progress, _i, d, n, label))
+        try:
+            out = run(src, k, pages, fixes=fixes, forced_pages=forced_pages, progress=tick, photo_rot=photo_rot,
+                      photo_crop=photo_crop, image=image, out_dir=out_dir, math_ocr=math_ocr, translate=translate,
+                      table=table)
+            _put(k, out, None)
+        except Cancelled:
+            raise
+        except Exception as e:                       # noqa: BLE001
+            _put(k, None, e)
+    return [(k,) + done[k] for k in keys]
+
+
+def _tick(progress, i, d, n, label):
+    if progress is not None and progress(i, d, n, label) is False:
+        raise Cancelled()
+
+
+def _run_in_child(src, keys, slots, pages, progress, put, **kw):
+    """`keys` 를 보조 프로세스에서 `_run_many_here` 로. 자식이 보내는 형식 차례(`keys` 안)는 `slots` 로 부른 쪽 차례로 바꾼다.
+    자식을 못 띄우면 None. 취소면 `Cancelled`. 자식이 도중에 끝나면 결과가 없는 형식은 그 오류로."""
+    from viewer import index_proc, settings_store, i18n
+    from viewer.convert import proc
+    state = {"cancel": False}
+    job = {"kind": "run_many", "src": str(src), "keys": list(keys), "pages": list(pages) if pages else None,
+           "settings_dir": str(settings_store.settings_dir()),
+           "local_dir": str(settings_store._LOCAL_DIR_OVERRIDE) if settings_store._LOCAL_DIR_OVERRIDE else None,
+           "lang": i18n.language(),
+           "fixes": kw.pop("fixes", None), **{k: (list(v) if isinstance(v, (set, tuple)) else v) for k, v in kw.items()}}
+    job["out_dir"] = str(job["out_dir"]) if job.get("out_dir") else None
+
+    seen = {}
+    orig_put = put
+
+    def put(k, o, e):                                 # 결과가 온 형식을 센다 — 자식이 도중에 끝나면 남은 형식만 오류로
+        seen[k] = 1
+        orig_put(k, o, e)
+
+    def on_message(msg):
+        if msg[0] == "kprogress":
+            _i, d, n, label = msg[1:]
+            if progress is not None and progress(slots[_i], d, n, label) is False:
+                state["cancel"] = True
+        elif msg[0] == "result":
+            k, out, err = msg[1:]
+            if err is None:
+                put(k, Path(out), None)
+            elif err[0] == "nothing":
+                put(k, None, NothingToWrite(err[1]))
+            else:
+                put(k, None, RuntimeError(err[1]))
+    try:
+        ok = index_proc.run_job(job, lambda *_a: None, lambda: state["cancel"], server_arg=proc.SERVER_ARG,
+                                key_env=proc.KEY_ENV, what=tr("형식 변환"), on_message=on_message)
+    except RuntimeError as e:                         # 자식이 도중에 끝남 — 남은 형식은 그 오류로
+        for k in keys:
+            if k not in seen:
+                orig_put(k, None, e)
+        return True
+    if state["cancel"]:
+        raise Cancelled()
+    if ok is None:
+        return None
+    for k in keys:
+        if k not in seen:
+            orig_put(k, None, RuntimeError(tr("변환 프로세스가 결과를 보내지 않았습니다")))
+    return True
+
+
+def serve_run_many(conn, job) -> None:
+    """자식 쪽(`proc.serve` 가 부른다) — 부모의 설정 폴더·언어로 `_run_many_here`, 형식마다 진행·결과를 보낸다.
+    부모가 보낸 아무 말 = 취소(`Cancelled` → 만들던 파일을 지우고 끝난다)."""
+    from viewer import settings_store, i18n
+    settings_store._DIR_OVERRIDE = job.get("settings_dir")
+    if job.get("local_dir"):
+        settings_store._LOCAL_DIR_OVERRIDE = job["local_dir"]
+    try:
+        i18n.install(None, code=job.get("lang") or None)
+    except Exception:
+        pass
+
+    def progress(i, d, n, label):
+        if conn.poll(0):
+            return False
+        conn.send(("kprogress", int(i), int(d), int(n), str(label)))
+        return True
+
+    def result(k, out, err):
+        if err is None:
+            conn.send(("result", k, str(out), None))
+        elif isinstance(err, NothingToWrite):
+            conn.send(("result", k, None, ("nothing", str(err))))
+        else:
+            conn.send(("result", k, None, ("err", str(err) or type(err).__name__)))
+    try:
+        _run_many_here(job["src"], job["keys"], job.get("pages"), progress=progress, result=result,
+                       fixes=job.get("fixes"), forced_pages=job.get("forced_pages") or (),
+                       photo_rot=int(job.get("photo_rot") or 0), photo_crop=job.get("photo_crop"),
+                       image=job.get("image"), out_dir=job.get("out_dir"), math_ocr=bool(job.get("math_ocr")),
+                       table=job.get("table"))
+    except Cancelled:
+        return
+    conn.send(("done",))
+
+
+def _run_many_here(src, keys, pages=None, *, progress=None, result=None, fixes=None, forced_pages=(), photo_rot: int = 0,
+                   photo_crop=None, image=None, out_dir=None, math_ocr: bool = False, translate=None, table=None) -> list:
     """한 파일을 여러 형식으로(형식 변환 SOT §1.10, 261211-43) — 문서를 한 번 열어 OCR·수식 사본·글 줄·여백 판정을 함께 쓰고,
     Word(pdf2docx 자식)는 다른 형식 쓰기와 동시에. 결과는 형식마다 따로 변환할 때와 같다.
     `progress(형식 차례, 했음, 전체, 글)` 이 False 면 취소(`Cancelled`). `result(형식, 결과 경로|None, 예외|None)` — 형식 하나가 끝날 때마다.

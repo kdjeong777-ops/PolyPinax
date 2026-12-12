@@ -94,6 +94,16 @@ try:
             seen_thread.append(threading.current_thread() is threading.main_thread())
             return _r(*aa, **kk)
         writers.WRITERS[k] = spy
+    # 261211-44(형식 변환 SOT §1.10): 앱의 변환은 보조 프로세스(일감 run_many)에서 쓴다 — 그 일감을 보내는 스레드도 본다
+    from viewer import index_proc
+    child_thread = []
+    _real_job = index_proc.run_job
+
+    def job_spy(job, *aa, **kk):
+        if job.get("kind") == "run_many":
+            child_thread.append(threading.current_thread() is threading.main_thread())
+        return _real_job(job, *aa, **kk)
+    index_proc.run_job = job_spy
 
     # ── A. Excel ──────────────────────────────────────────────────
     ok = mw.action_convert(fmt="xlsx"); spin(3)
@@ -160,8 +170,10 @@ try:
         "F 표가 없으면 Excel 을 만들지 않고 알린다", str(infos[-1:]))
 
     # ── G ────────────────────────────────────────────────────────
-    app_calls = seen_thread[:n_thread] + seen_thread[n_thread + 1:]
-    chk(app_calls and not any(app_calls), "G 앱의 변환은 메인이 아닌 스레드에서 돈다", str(seen_thread))
+    app_calls = seen_thread[:n_thread] + seen_thread[n_thread + 1:] + child_thread
+    chk(app_calls and not any(app_calls), "G 앱의 변환은 메인이 아닌 스레드에서 돈다(보조 프로세스 일감을 보내는 것도)",
+        str((seen_thread, child_thread)))
+    chk(len(child_thread) >= 5, "G 앱의 변환은 보조 프로세스에서 쓴다(261211-44)", str(child_thread))
 
     # ── H. 일괄 ──────────────────────────────────────────────────
     mw.bookmark_tree.convertFilesRequested.emit([str(a), str(b)], "txt"); spin(5)

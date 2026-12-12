@@ -127,7 +127,7 @@ def check_same_and_once(src, tmp):
         sep_out[k] = str(in_thread(lambda k=k: convert.run(src, k, None, out_dir=sep)))
     n_sep = (cl.n, co.n, cm.n, ce.n)
     cl.n = co.n = cm.n = ce.n = 0
-    got = in_thread(lambda: convert.run_many(src, KEYS, None, out_dir=one))
+    got = in_thread(lambda: convert._run_many_here(src, KEYS, None, out_dir=one))
     n_one = (cl.n, co.n, cm.n, ce.n)
     for c in (cl, co, cm, ce):
         c.undo()
@@ -214,7 +214,7 @@ def check_parallel(src, tmp):
     proc.run_child, writers.WRITERS["hwpx_shape"] = child, hw
     try:
         out = os.path.join(tmp, "par")
-        got = in_thread(lambda: convert.run_many(src, ["docx_shape", "hwpx_shape"], None, out_dir=out))
+        got = in_thread(lambda: convert._run_many_here(src, ["docx_shape", "hwpx_shape"], None, out_dir=out))
     finally:
         proc.run_child, writers.WRITERS["hwpx_shape"] = orig_child, orig_h
     ok = all(e is None for _k, _o, e in got)
@@ -241,7 +241,7 @@ def check_cancel(src, tmp):
         return not (["docx_shape", "hwpx_shape", "pptx_shape"][i] == "hwpx_shape" and d >= 1)
     err = None
     try:
-        in_thread(lambda: convert.run_many(src, ["docx_shape", "hwpx_shape", "pptx_shape"], None, out_dir=out, progress=prog))
+        in_thread(lambda: convert._run_many_here(src, ["docx_shape", "hwpx_shape", "pptx_shape"], None, out_dir=out, progress=prog))
     except convert.Cancelled as e:
         err = e
     finally:
@@ -265,7 +265,7 @@ def check_one_fails(src, tmp):
     writers.WRITERS["hwpx_edit"] = boom
     try:
         out = os.path.join(tmp, "fail")
-        got = in_thread(lambda: convert.run_many(src, ["hwpx_edit", "hwpx_shape", "pptx_shape"], None, out_dir=out))
+        got = in_thread(lambda: convert._run_many_here(src, ["hwpx_edit", "hwpx_shape", "pptx_shape"], None, out_dir=out))
     finally:
         writers.WRITERS["hwpx_edit"] = orig
     d = {k: (o, e) for k, o, e in got}
@@ -274,8 +274,56 @@ def check_one_fails(src, tmp):
     chk(not glob.glob(os.path.join(out, "*_줄잇기.hwpx")), "F 실패한 형식 파일은 지운다", repr(os.listdir(out)))
 
 
+def check_child(src, tmp):
+    """G(261211-44): `run_many` 는 보조 프로세스에서 쓴다 — 이 프로세스의 쓰기 함수는 돌지 않고, 형식마다 진행·결과가 오며,
+    결과는 이 프로세스에서 쓴 것과 같다. 취소는 자식에게 전해져 결과가 남지 않는다. 번역·MS Word 는 이 프로세스에서."""
+    from viewer import index_proc
+    from viewer.convert import writers
+    calls, jobs = [], []
+    saved = dict(writers.WRITERS)
+    for k, f in saved.items():
+        writers.WRITERS[k] = (lambda *a, _f=f, _k=k, **kw: (calls.append(_k), _f(*a, **kw))[1])
+    orig_job = index_proc.run_job
+
+    def rj(job, *a, **kw):
+        jobs.append(job.get("kind") or "word")
+        return orig_job(job, *a, **kw)
+    index_proc.run_job = rj
+    seen = []
+    try:
+        out = os.path.join(tmp, "child")
+        keys = ["hwpx_edit", "pptx_shape", "txt"]
+        got = in_thread(lambda: convert.run_many(src, keys, None, out_dir=out,
+                                                 progress=lambda i, d, n, l: seen.append((i, l)) or True))
+        here = os.path.join(tmp, "child_here")
+        ref = {k: o for k, o, _e in in_thread(lambda: convert._run_many_here(src, keys, None, out_dir=here))}
+    finally:
+        writers.WRITERS.clear(); writers.WRITERS.update(saved)
+        index_proc.run_job = orig_job
+    chk(jobs[:1] == ["run_many"], "G run_many 는 보조 프로세스 일감(run_many)으로", repr(jobs))
+    chk(not [c for c in calls[:0]] and all(e is None for _k, _o, e in got), "G 형식마다 결과가 온다", repr(got))
+    n_here = len(calls)
+    chk(n_here == len(keys), "G 이 프로세스의 쓰기 함수는 자식 일감 동안 돌지 않는다(비교용 이 프로세스 실행만 셈)", repr(calls))
+    chk({i for i, _l in seen} == {0, 1, 2}, "G 형식마다 진행이 온다(형식 차례)", repr(sorted({i for i, _l in seen})))
+    for k, o, _e in got:
+        if o is None:
+            continue
+        a, b = parts(str(o)), parts(str(ref[k]))
+        diff = [n for n in sorted(set(a) | set(b)) if a.get(n) != b.get(n)]
+        chk(a and not diff, "G %s 자식 결과가 이 프로세스 결과와 같다" % k, repr(diff[:4]))
+    out2 = os.path.join(tmp, "child_cancel")
+    err = None
+    try:
+        in_thread(lambda: convert.run_many(src, ["hwpx_shape", "pptx_shape"], None, out_dir=out2,
+                                           progress=lambda i, d, n, l: not (i == 0 and d >= 1)))
+    except convert.Cancelled as e:
+        err = e
+    left = os.listdir(out2) if os.path.isdir(out2) else []
+    chk(err is not None and not left, "G 취소는 자식에게 전해지고 결과가 남지 않는다", repr((err, left)))
+
+
 def main():
-    if not hasattr(convert, "run_many"):
+    if not hasattr(convert, "_run_many_here"):
         chk(False, "A~F convert.run_many 가 있다")
         print("RESULT: %d FAIL" % len(fails))
         return 1
@@ -288,6 +336,7 @@ def main():
     check_parallel(src, tmp)
     check_cancel(src, tmp)
     check_one_fails(src, tmp)
+    check_child(src, tmp)
     left = set(glob.glob(os.path.join(tempfile.gettempdir(), "polypdf_conv_*"))) - before
     chk(not left, "E Word 사본 임시 폴더가 남지 않는다(전체)", repr(sorted(left)))
     print("RESULT:", "ALL PASS" if not fails else "%d FAIL" % len(fails))

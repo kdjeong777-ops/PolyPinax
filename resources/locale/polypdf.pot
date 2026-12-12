@@ -4038,6 +4038,14 @@ msgstr ""
 msgid "캡처"
 msgstr ""
 
+#: viewer/convert/__init__.py
+msgid "형식 변환"
+msgstr ""
+
+#: viewer/convert/__init__.py
+msgid "변환 프로세스가 결과를 보내지 않았습니다"
+msgstr ""
+
 #: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
 msgid "표 캡션"
 msgstr ""

@@ -882,6 +882,10 @@ class SettingsDialog(QDialog):
         self.chk_notes_on.setChecked(bool(dict(self._prefs.get("notes") or {}).get("on", False)))
         self.chk_notes_on.setToolTip(tr("켜면 PDF 를 열 때 그 파일의 노트를 씁니다. 노트는 이 컴퓨터에만 저장하고, 끄면 탭만 숨습니다(노트는 남습니다)."))
         ntl.addWidget(self.chk_notes_on)
+        self.chk_notes_cite = QCheckBox(tr("온라인 서지 조회 (노트 APA — DOI 로 Crossref 에 묻기)"))   # 261211-57 P2(노트 SOT §7.3)
+        self.chk_notes_cite.setChecked(bool(dict(self._prefs.get("notes") or {}).get("online_cite", False)))
+        self.chk_notes_cite.setToolTip(tr("켜면 PDF 에서 DOI 를 찾았을 때 Crossref 에 그 DOI 하나만 보내 서지를 채웁니다(파일 이름·본문·이메일은 보내지 않음). 끄면 이 컴퓨터에서만 찾습니다."))
+        ntl.addWidget(self.chk_notes_cite)
         layout.addWidget(grp_note)
 
         # 261204-13(책갈피창·저장 SOT §4.7.16 '하이라이트', 사용자 결정): [저장] 이 넣는 하이라이트 주석의 작성자(/T) — 비면 Windows 사용자 이름
@@ -1583,7 +1587,7 @@ class SettingsDialog(QDialog):
             "annot_author": self.ed_annot_author.text().strip(),   # 261204-13
             "read_history": dict(on=self.chk_rh_on.isChecked(), drive=self.chk_rh_drive.isChecked(),   # 261205-54
                                  name=self.ed_rh_name.text().strip()),   # dict(키=) — 허용목록 검사가 안쪽 키를 겉 키로 읽지 않게
-            "notes": dict(dict(self._prefs.get("notes") or {}), on=self.chk_notes_on.isChecked()),   # 261211-57: 아는 칸만 고침(노트 SOT §15.1)
+            "notes": dict(dict(self._prefs.get("notes") or {}), on=self.chk_notes_on.isChecked(), online_cite=self.chk_notes_cite.isChecked()),   # 261211-57: 아는 칸만 고침(노트 SOT §15.1)
             "restore_screenshots": False,          # 260906-3: 시작은 항상 빈 목록
             "auto_tag_enabled": self.chk_auto_tag.isChecked(),      # 태그 SOT §3.5 — 기본 켬(261113-10 덧붙임)
             "photo_auto_tag": self.chk_photo_tag.isChecked(),       # 261105-6(태그 SOT §5.7): 기본 켬

@@ -242,7 +242,7 @@ try:
     chk(not sd.chk_notes_on.isChecked(), "H. 환경설정 '노트 사용' 기본 끔")
     sd.chk_notes_on.setChecked(True)
     rp = sd.result_prefs()
-    chk(rp.get("notes") == {"on": True, "future_key": 7}, "H. 결과는 아는 칸만 고친다(모르는 안쪽 칸 남음)", str(rp.get("notes")))
+    chk(rp.get("notes") == {"on": True, "future_key": 7, "online_cite": False}, "H. 결과는 아는 칸만 고친다(모르는 안쪽 칸 남음)", str(rp.get("notes")))
     sd.deleteLater()
     mw._apply_prefs({**mw._prefs, "notes": {"on": True}})
     chk(mw._prefs.get("notes") == {"on": True, "future_key": 7}, "H. 허용목록이 옛 값의 모르는 안쪽 칸을 지우지 않는다", str(mw._prefs.get("notes")))

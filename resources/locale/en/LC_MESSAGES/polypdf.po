@@ -5006,6 +5006,73 @@ msgstr "To keep page turning smooth, the page-turn animation is off, pages in be
 msgid "{why} 쪽이 부드럽게 넘어가도록 '가벼운 넘김' 으로 바꿨습니다 — 환경설정 '고급 › 세부 조정' 에서 바꿀 수 있습니다."
 msgstr "{why} Switched to 'Light page turning' so pages turn smoothly — you can change this in Settings under 'Advanced › Fine-tuning'."
 
+#: viewer/notes/cite.py
+msgid "제목 없음"
+msgstr "Untitled"
+
+#: viewer/notes/head.py
+msgid "APA 서지"
+msgstr "APA citation"
+
+#: viewer/notes/head.py
+msgid "다시 채우기"
+msgstr "Refill"
+
+#: viewer/notes/head.py
+msgid "고친 서지를 버리고 PDF 에서 다시 찾습니다"
+msgstr "Discard your edits and look up the citation from the PDF again"
+
+#: viewer/notes/head.py
+msgid "태그 더하기 (# 없이 써도 됨, 쉼표로 여럿)"
+msgstr "Add tags (# optional, separate with commas)"
+
+#: viewer/notes/head.py
+msgid "프로젝트"
+msgstr "Projects"
+
+#: viewer/notes/head.py
+msgid "이 노트의 프로젝트 고르기(여러 개)"
+msgstr "Choose projects for this note (several allowed)"
+
+#: viewer/notes/head.py
+msgid "새 프로젝트…"
+msgstr "New project…"
+
+#: viewer/notes/head.py
+msgid "새 프로젝트"
+msgstr "New project"
+
+#: viewer/notes/head.py
+msgid "프로젝트 이름"
+msgstr "Project name"
+
+#: viewer/notes/head.py
+#, python-brace-format
+msgid "프로젝트 '{name}' 을 지울까요? 연결된 노트 {n}개는 남고 연결만 끊깁니다."
+msgid_plural "프로젝트 '{name}' 을 지울까요? 연결된 노트 {n}개는 남고 연결만 끊깁니다."
+msgstr[0] "Delete project '{name}'? The {n} linked note stays; only the link is removed."
+msgstr[1] "Delete project '{name}'? The {n} linked notes stay; only the links are removed."
+
+#: viewer/notes/head.py
+msgid "프로젝트 지우기"
+msgstr "Delete project"
+
+#: viewer/notes/head.py
+msgid "온라인 조회 실패 — 이 컴퓨터에서 찾은 것만"
+msgstr "Online lookup failed — showing what was found on this computer"
+
+#: viewer/notes/head.py
+msgid "이 노트에서 프로젝트 빼기"
+msgstr "Remove the project from this note"
+
+#: viewer/notes/head.py
+msgid "자동 태그 — 빼면 다시 붙지 않습니다"
+msgstr "Automatic tag — once removed it is not added again"
+
+#: viewer/notes/head.py
+msgid "태그 빼기"
+msgstr "Remove tag"
+
 #: viewer/notes/pane.py
 #, python-brace-format
 msgid "처음 작성 {first} · 마지막 수정 {last} · 수정한 날 {n}일"
@@ -17322,6 +17389,14 @@ msgstr "Use notes (a Notes tab left of the Text tab — one note per PDF)"
 #: viewer/widgets/settings_dialog.py
 msgid "켜면 PDF 를 열 때 그 파일의 노트를 씁니다. 노트는 이 컴퓨터에만 저장하고, 끄면 탭만 숨습니다(노트는 남습니다)."
 msgstr "When on, you can write a note for each PDF you open. Notes are stored only on this computer; turning this off just hides the tab (your notes are kept)."
+
+#: viewer/widgets/settings_dialog.py
+msgid "온라인 서지 조회 (노트 APA — DOI 로 Crossref 에 묻기)"
+msgstr "Online citation lookup (note APA — ask Crossref by DOI)"
+
+#: viewer/widgets/settings_dialog.py
+msgid "켜면 PDF 에서 DOI 를 찾았을 때 Crossref 에 그 DOI 하나만 보내 서지를 채웁니다(파일 이름·본문·이메일은 보내지 않음). 끄면 이 컴퓨터에서만 찾습니다."
+msgstr "When on and a DOI is found in the PDF, only that DOI is sent to Crossref to fill in the citation (no file name, text or email). When off, the citation is found on this computer only."
 
 #: viewer/widgets/settings_dialog.py
 msgid "PDF 주석"

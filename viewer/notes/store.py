@@ -328,7 +328,7 @@ class NotesStore:
         self.conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('device_id', ?)", (d,))
         return d
 
-    def save_note(self, doc_id, body_html, body_text, base_rev: int, at: float = None, apa_text=None) -> dict:
+    def save_note(self, doc_id, body_html, body_text, base_rev: int, at: float = None, apa_text=None, apa_csl=None) -> dict:
         """§3.3·§6.3·§10 — `rev` 확인 저장. 반환 {"rev", "conflict": bool, "note_id"}.
         - 처음 저장이면 노트를 만든다(빈 노트를 열기만 한 것은 만들지 않는다 — 부르는 쪽이 빈 글이면 부르지 않음).
         - 그날 첫 저장이면 직전 판을 이력 'day' 로.
@@ -342,9 +342,9 @@ class NotesStore:
         if cur is None:
             nid = _uid()
             self.conn.execute(
-                "INSERT INTO notes(note_id, doc_id, body_html, body_text, apa_text, created_at, updated_at, edit_days, rev, device, deleted) "
-                "VALUES(?,?,?,?,?,?,?,0,1,?,0)",
-                (nid, doc_id, body_html, body_text, apa_text or "", at, at, self.device()))
+                "INSERT INTO notes(note_id, doc_id, body_html, body_text, apa_text, apa_csl, created_at, updated_at, edit_days, rev, device, deleted) "
+                "VALUES(?,?,?,?,?,?,?,?,0,1,?,0)",
+                (nid, doc_id, body_html, body_text, apa_text or "", apa_csl or "", at, at, self.device()))
             rev = 1
         else:
             nid = cur["note_id"]
@@ -354,16 +354,75 @@ class NotesStore:
             elif day_of(float(cur["updated_at"] or at)) != day and cur["body_html"]:
                 self.add_revision(nid, "day", cur["body_html"], cur["apa_text"], at)
             rev = int(cur["rev"] or 0) + 1
-            self.conn.execute("UPDATE notes SET body_html=?, body_text=?, apa_text=COALESCE(?, apa_text), updated_at=?, rev=?, device=? "
-                              "WHERE note_id=?", (body_html, body_text, apa_text, at, rev, self.device(), nid))
+            self.conn.execute("UPDATE notes SET body_html=?, body_text=?, apa_text=COALESCE(?, apa_text), apa_csl=COALESCE(?, apa_csl), "
+                              "updated_at=?, rev=?, device=? WHERE note_id=?",
+                              (body_html, body_text, apa_text, apa_csl, at, rev, self.device(), nid))
         self.conn.execute("INSERT INTO note_days(note_id, day, first_at, last_at, saves) VALUES(?,?,?,?,1) "
                           "ON CONFLICT(note_id, day) DO UPDATE SET last_at=excluded.last_at, saves=saves+1", (nid, day, at, at))
         nd = self.conn.execute("SELECT COUNT(*) FROM note_days WHERE note_id=?", (nid,)).fetchone()[0]
         self.conn.execute("UPDATE notes SET edit_days=? WHERE note_id=?", (nd, nid))
-        apa = apa_text if apa_text is not None else (cur["apa_text"] if cur else "")
-        self._fts(nid, body_text, apa, name)
+        row = self.conn.execute("SELECT apa_text, apa_csl FROM notes WHERE note_id=?", (nid,)).fetchone()
+        self._fts(nid, body_text, apa_effective(row[0], row[1]), name)   # §7 — 고친 APA 가 없으면 서지에서 만든 꼴로 찾는다
         self.conn.commit()
         return {"rev": rev, "conflict": conflict, "note_id": nid}
+
+    # ── 프로젝트 (§8.2, 261211-57 P2) ──
+    def list_projects(self) -> list:
+        return [dict(r) for r in self.conn.execute(
+            "SELECT project_id, name, desc_html FROM projects WHERE deleted=0 ORDER BY name COLLATE NOCASE")]
+
+    def add_project(self, name: str) -> str:
+        """이름은 대소문자 무시 고유 — 있으면 그 id(지운 것이면 되살림)."""
+        name = " ".join((name or "").split())
+        if not name:
+            raise ValueError("empty name")
+        self._writable()
+        r = self.conn.execute("SELECT project_id FROM projects WHERE name=? COLLATE NOCASE", (name,)).fetchone()
+        now = time.time()
+        if r:
+            self.conn.execute("UPDATE projects SET deleted=0, updated_at=? WHERE project_id=?", (now, r[0]))
+            pid = r[0]
+        else:
+            pid = _uid()
+            self.conn.execute("INSERT INTO projects(project_id, name, created_at, updated_at, deleted) VALUES(?,?,?,?,0)",
+                              (pid, name, now, now))
+        self.conn.commit()
+        return pid
+
+    def delete_project(self, project_id: str) -> int:
+        """지워도 노트는 남고 연결만 끊는다 — 끊은 노트 수(동기화 때 지움을 알리게 행은 deleted 표시로 남김)."""
+        self._writable()
+        n = self.conn.execute("DELETE FROM note_projects WHERE project_id=?", (project_id,)).rowcount
+        self.conn.execute("UPDATE projects SET deleted=1, updated_at=? WHERE project_id=?", (time.time(), project_id))
+        self.conn.commit()
+        return n
+
+    def project_note_count(self, project_id: str) -> int:
+        return self.conn.execute("SELECT COUNT(*) FROM note_projects WHERE project_id=?", (project_id,)).fetchone()[0]
+
+    def note_projects(self, note_id: str) -> list:
+        if not note_id:
+            return []
+        return [r[0] for r in self.conn.execute(
+            "SELECT np.project_id FROM note_projects np JOIN projects p ON p.project_id=np.project_id "
+            "WHERE np.note_id=? AND p.deleted=0 ORDER BY p.name COLLATE NOCASE", (note_id,))]
+
+    def set_note_projects(self, note_id: str, ids) -> None:
+        self._writable()
+        self.conn.execute("DELETE FROM note_projects WHERE note_id=?", (note_id,))
+        self.conn.executemany("INSERT OR IGNORE INTO note_projects(note_id, project_id) VALUES(?,?)",
+                              [(note_id, i) for i in dict.fromkeys(ids or [])])
+        self.conn.commit()
+
+
+def apa_effective(apa_text, apa_csl) -> str:
+    """보이는 APA — 사용자가 고친 글(`apa_text`)이 있으면 그것, 없으면 서지(`apa_csl`)로 만든 꼴(§7.1)."""
+    if (apa_text or "").strip():
+        return apa_text
+    if not (apa_csl or "").strip():
+        return ""
+    from viewer.notes import cite
+    return cite.format_apa(cite.loads(apa_csl))
 
 
 def carry_notes(pairs, copy: bool = False, path=None) -> int:

@@ -33,7 +33,7 @@ def date_line(note) -> str:
 class NotePane(QWidget):
     """노트창 위젯 — 머리(파일 이름·날짜)·도구 줄·편집기·알림 한 줄."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, tag_store_fn=None):
         super().__init__(parent)
         self.setObjectName("note_pane")
         lay = QVBoxLayout(self)
@@ -48,6 +48,13 @@ class NotePane(QWidget):
         self.lbl_dates.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         lay.addWidget(self.lbl_name)
         lay.addWidget(self.lbl_dates)
+        from viewer.notes.head import ApaBox, TagRow, ProjectRow     # 머리 ②③④(§5.2, P2)
+        self.apa = ApaBox(self)
+        self.tags = TagRow(tag_store_fn or (lambda: None), self)
+        self.projects = ProjectRow(self)
+        lay.addWidget(self.apa)
+        lay.addWidget(self.tags)
+        lay.addWidget(self.projects)
         self.lbl_notice = QLabel("")
         self.lbl_notice.setObjectName("note_notice")
         self.lbl_notice.setWordWrap(True)
@@ -116,18 +123,24 @@ class NotePane(QWidget):
         has = bool(path)
         self.lbl_name.setText(Path(str(path)).name if has else "")
         self.lbl_name.setToolTip(str(path) if has else "")
-        for w in [self.lbl_name, self.lbl_dates, self.editor] + list(self.buttons.values()):
+        for w in [self.lbl_name, self.lbl_dates, self.editor, self.apa, self.tags, self.projects] + list(self.buttons.values()):
             w.setVisible(has)
         self.lbl_empty.setVisible(not has)
+        self.tags.set_path(path)
         if not has:
             self.editor.load_html("")
             self.lbl_dates.setText("")
+            self.apa.set_value("")
+            self.projects.set_projects([], [])
             self.notice("")
 
     def set_readonly(self, ro: bool, reason: str = "") -> None:
         self.editor.setReadOnly(ro)
         for k, b in self.buttons.items():
             b.setEnabled(not ro)
+        self.apa.set_readonly(ro)
+        self.tags.set_readonly(ro)
+        self.projects.set_readonly(ro)
         if ro:
             self.notice(tr("노트 DB 를 새 판으로 옮기지 못했습니다 — 이 판에서는 읽기만 합니다(까닭은 error.log).")
                         if reason == "migrate" else tr("새 판에서 만든 노트입니다 — 이 판에서는 읽기만 합니다."))
@@ -152,6 +165,9 @@ class NotesController:
         self._rev = 0
         self._dirty = False
         self._readonly = False
+        self._csl = None                   # 이 노트의 서지(CSL dict) — 저장 전이면 메모리에만(§7.1)
+        self._apa_user = ""                # 사용자가 고친 APA(빈 글 = 고친 것 없음)
+        self._force = False
         self._timer = QTimer()
         self._timer.setSingleShot(True)
         self._timer.setInterval(const.NOTE_SAVE_MS)
@@ -163,7 +179,7 @@ class NotesController:
             return
         from viewer.notes.store import NotesQueue
         self.queue = NotesQueue()
-        self.pane = NotePane()
+        self.pane = NotePane(tag_store_fn=lambda: getattr(getattr(self.win, "bookmark_tree", None), "_tags", None))
         tabs = self.win.search_tabs
         cur = tabs.currentWidget()
         tabs.insertTab(0, self.pane, tr("노트"))
@@ -175,6 +191,12 @@ class NotesController:
             tabs.setCurrentWidget(cur)        # 시작 탭은 그대로(§1.3)
         self.pane.editor.changed.connect(self._on_edit)
         self.pane.buttons["clear"].clicked.connect(self.clear_all)
+        self.pane.apa.edited.connect(self._on_apa_edit)
+        self.pane.apa.refill.connect(self.refill_apa)
+        self.pane.tags.changed.connect(self._on_tags)
+        self.pane.projects.picked.connect(self.pick_projects)
+        self.pane.projects.created.connect(self.new_project)
+        self.pane.projects.removed.connect(self.delete_project)
         tabs.currentChanged.connect(self._on_tab)
         self.doc_changed()
 
@@ -266,11 +288,20 @@ class NotesController:
         self._loaded_for = path
         self.pane.editor.setReadOnly(True)              # 읽는 동안 쓰지 않게
 
+        online = self._online()
+
         def job():
             st = self._store()
             d = st.find_doc(path)
             n = st.note_for_doc(d["doc_id"]) if d else None
-            return {"doc": d, "note": n, "ro": st.readonly, "why": st.reason}
+            out = {"doc": d, "note": n, "ro": st.readonly, "why": st.reason,
+                   "projects": st.list_projects(), "picked": st.note_projects((n or {}).get("note_id"))}
+            from viewer.notes import cite
+            csl = cite.loads((n or {}).get("apa_csl") or "")
+            if not csl and not ((n or {}).get("apa_text") or "").strip():
+                csl = cite.build_csl(path, online)    # §7.1 — 서지가 없을 때만 채운다(배경), 저장은 무엇이든 쓸 때 함께
+            out["csl"] = csl
+            return out
 
         self.queue.submit(job, lambda r, g=gen, p=path: self._loaded(r, g, p))
 
@@ -289,6 +320,11 @@ class NotesController:
         self._dirty = False
         self.pane.editor.load_html((n or {}).get("body_html") or "")
         self.pane.lbl_dates.setText(date_line(n))
+        self._csl = r.get("csl") or {}
+        self._apa_user = ((n or {}).get("apa_text") or "").strip()
+        self._show_apa()
+        self.pane.projects.set_projects(r.get("projects"), r.get("picked"))
+        self.pane.tags.refresh()
         self._readonly = bool(r.get("ro"))
         self.pane.notice("")
         self.pane.set_readonly(self._readonly, r.get("why") or "")
@@ -313,23 +349,29 @@ class NotesController:
         self._dirty = True
         self._timer.start()
 
-    def save_now(self) -> None:
+    def save_now(self, force: bool = False) -> None:
+        """`force` — 본문이 비어도 노트를 만든다(APA 를 고치거나 프로젝트를 고를 때 — 그것도 '쓴 것')."""
         self._timer.stop()
-        if not self._dirty or self.pane is None or not self._path or self._readonly:
+        force = force or self._force
+        self._force = False
+        if not (self._dirty or force) or self.pane is None or not self._path or self._readonly:
             return
         ed = self.pane.editor
-        if self._rev == 0 and ed.is_blank():             # 빈 새 노트는 만들지 않는다(§3.3)
+        if self._rev == 0 and ed.is_blank() and not force:   # 빈 새 노트는 만들지 않는다(§3.3)
             self._dirty = False
             return
+        from viewer.notes import cite
         html, text = ed.toHtml(), ed.toPlainText()
         path, base = self._path, self._rev
+        apa_text, apa_csl = self._apa_user, (cite.dumps({k: v for k, v in self._csl.items() if not k.startswith("_")})
+                                             if self._csl else None)
         self._dirty = False
         self._rev = base + 1                              # 다음 저장의 기준(결과로 다시 맞춘다)
 
         def job():
             st = self._store()
             did = st.ensure_doc(path)
-            r = st.save_note(did, html, text, base)
+            r = st.save_note(did, html, text, base, apa_text=apa_text, apa_csl=apa_csl)
             r["note"] = st.note_for_doc(did)
             r["doc_id"] = did
             return r
@@ -357,6 +399,111 @@ class NotesController:
         self.pane.lbl_dates.setText(date_line(r.get("note")))
         if r.get("conflict"):
             self.pane.notice(tr("다른 곳에서 먼저 저장한 판이 있어 그 판을 이력에 남기고 지금 글로 저장했습니다."))
+
+    # ── 머리 ②③④ (P2) ──
+    def _online(self) -> bool:
+        v = (getattr(self.win, "_prefs", {}) or {}).get("notes")
+        return bool(v.get("online_cite")) if isinstance(v, dict) else False
+
+    def _show_apa(self) -> None:
+        from viewer.notes import cite
+        csl = self._csl or {}
+        self.pane.apa.set_value(cite.format_apa(csl) if csl else "", self._apa_user, csl.get("_online") or "")
+
+    def _on_apa_edit(self, text: str) -> None:
+        if self._readonly or not self._path:
+            return
+        self._apa_user = text
+        self._dirty = True
+        self._force = True                               # APA 를 고친 것도 '쓴 것' — 본문이 비어도 노트를 만든다
+        self._timer.start()
+
+    def refill_apa(self) -> None:
+        """[다시 채우기] — 고친 APA 를 버리고 PDF(켰으면 Crossref)에서 다시 찾는다. 노트가 있으면 저장."""
+        if self._readonly or not self._path:
+            return
+        path, online, gen = self._path, self._online(), self._gen
+
+        def job():
+            from viewer.notes import cite
+            return cite.build_csl(path, online)
+
+        def done(csl, p=path, g=gen):
+            if isinstance(csl, Exception) or self.pane is None or p != self._path or g != self._gen:
+                return
+            self._csl, self._apa_user = csl, ""
+            self._show_apa()
+            if self._rev > 0:
+                self._dirty = True
+                self.save_now()
+        self.queue.submit(job, done)
+
+    def _on_tags(self, path) -> None:
+        """태그는 TagStore 가 이미 저장 — 책갈피창의 그 파일 줄 태그 글만 다시(태그 SOT §8.5 같은 길)."""
+        try:
+            self.win.bookmark_tree.refresh_tag_labels([path])
+        except Exception:
+            pass
+
+    def pick_projects(self, ids) -> None:
+        if self._readonly or not self._path:
+            return
+        self.save_now(force=True)                        # 노트가 없으면 만든다 — 같은 배경 줄이라 차례대로
+        path = self._path
+        ids = list(ids)
+
+        def job():
+            st = self._store()
+            n = st.note_for_doc(st.ensure_doc(path))
+            if n is None:
+                return None
+            st.set_note_projects(n["note_id"], ids)
+            return {"projects": st.list_projects(), "picked": st.note_projects(n["note_id"])}
+        self.queue.submit(job, lambda r, p=path: self._projects_done(r, p))
+
+    def new_project(self, name: str) -> None:
+        if self._readonly or not self._path:
+            return
+        cur = self.pane.projects.selected()
+        path = self._path
+        self.save_now(force=True)
+
+        def job():
+            st = self._store()
+            pid = st.add_project(name)
+            n = st.note_for_doc(st.ensure_doc(path))
+            if n is not None:
+                st.set_note_projects(n["note_id"], cur + [pid])
+            return {"projects": st.list_projects(), "picked": st.note_projects((n or {}).get("note_id"))}
+        self.queue.submit(job, lambda r, p=path: self._projects_done(r, p))
+
+    def delete_project(self, pid: str) -> None:
+        if self._readonly:
+            return
+        name = next((p["name"] for p in self.pane.projects._all if p["project_id"] == pid), "")
+        # 연결된 노트 수는 배경에서 세고, 확인 창은 결과가 온 뒤 메인에서(메인은 DB 를 기다리지 않는다)
+        self.queue.submit(lambda: self._store().project_note_count(pid),
+                          lambda cnt, n=name: (not isinstance(cnt, Exception)) and self._confirm_delete(pid, n, int(cnt or 0)))
+
+    def _confirm_delete(self, pid: str, name: str, cnt: int) -> None:
+        from viewer.notes.head import confirm_delete_project
+        if self.pane is None or not confirm_delete_project(self.win, name, cnt):
+            return
+        path = self._path
+
+        def job():
+            st = self._store()
+            st.delete_project(pid)
+            n = st.note_for_doc(st.ensure_doc(path)) if path else None
+            return {"projects": st.list_projects(), "picked": st.note_projects((n or {}).get("note_id"))}
+        self.queue.submit(job, lambda res, p=path: self._projects_done(res, p))
+
+    def _projects_done(self, r, path) -> None:
+        if self.pane is None or path != self._path or not r or isinstance(r, Exception):
+            if isinstance(r, Exception):
+                self._log("projects", r)
+            return
+        self.pane.projects.set_projects(r.get("projects"), r.get("picked"))
 
     def clear_all(self) -> None:
         """전체 삭제 — 비우기 전 판을 이력('clear')에 남기고 비운다(§3.4)."""

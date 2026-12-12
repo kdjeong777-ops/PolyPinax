@@ -16,7 +16,7 @@ import sqlite3
 from pathlib import Path
 
 DB_NAME = "photo_index.db"
-SCHEMA = 4                       # 2: `ocr` 칸(261104-10 P4-c) · 3: `at_ver`·`kind` 칸(자동 태그 판정 표시, 태그 SOT §5.7, 261105-6) · 4: `people` 칸(인물, 261122-15)
+SCHEMA = 4                       # 2: `ocr` 칸(261104-10 P4-c) · 3: `at_ver`·`kind` 칸(자동 태그 판정 표시, 태그 SOT §5.7, 261105-6) · 4: `people` 칸(인물, 261122-15) — `PRAGMA user_version`(261211-53)
 
 
 def db_path() -> Path:
@@ -73,19 +73,61 @@ def _init(con) -> None:
         CREATE VIRTUAL TABLE IF NOT EXISTS photo_fts USING fts5(key UNINDEXED, body, tokenize='unicode61');
         CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
         """)
+    # 261211-53(릴리스 SOT §2.4): 판은 `PRAGMA user_version` 하나 — 옛 판(1.1.2-beta.1 이전)이 쓴 meta 'schema' 는 user_version 이 0 일 때만 읽는다.
+    #   더 큰 판(새 앱이 만든 색인)이면 판을 덮어쓰지 않는다(④ — 종전에는 옛 앱이 meta 를 자기 판으로 되썼다). 열은 더하기만 하므로
+    #   옛 앱도 아는 열로 읽고 쓴다. 판 올리기는 열 더하기와 **한 트랜잭션**(⑤), 캐시라 백업 대신 손상 때 다시 만든다(§4.24).
+    stored = stored_version(con)
     cols = {r[1] for r in con.execute("PRAGMA table_info(photos)")}
-    if "ocr" not in cols:
-        con.execute("ALTER TABLE photos ADD COLUMN ocr TEXT")
-    if "at_ver" not in cols:                 # 사진 머리 자동 태그(meta)를 만든 규칙 판 — 다르면 다시(태그 SOT §5.7)
-        con.execute("ALTER TABLE photos ADD COLUMN at_ver INTEGER")
-    if "kind" not in cols:                   # 종류 판정 '판:태그'('1:영수증'·'1:') — NULL 이면 아직(태그 SOT §5.7)
-        con.execute("ALTER TABLE photos ADD COLUMN kind TEXT")
-    if "people" not in cols:                 # 인물 판정 '판:태그 태그'('1:인물 인물1'·'1:') — NULL 이면 아직(태그 SOT §5.7, 261122-15)
-        con.execute("ALTER TABLE photos ADD COLUMN people TEXT")
-    row = con.execute("SELECT v FROM meta WHERE k='schema'").fetchone()
-    if not row or row[0] != str(SCHEMA):             # 같으면 쓰지 않는다 — 열 때마다 쓰면 그 연결이 쓰기 잠금을 쥔 채 남는다(261105-10)
-        con.execute("INSERT OR REPLACE INTO meta(k, v) VALUES('schema', ?)", (str(SCHEMA),))
+    missing = [c for c in _COLS if c[0] not in cols]
+    uv = int(con.execute("PRAGMA user_version").fetchone()[0])
+    if stored > SCHEMA:
+        _log_newer(stored)
+    if not missing and (uv == SCHEMA or stored > SCHEMA):
+        return                                       # 같으면 쓰지 않는다 — 열 때마다 쓰면 그 연결이 쓰기 잠금을 쥔 채 남는다(261105-10)
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        for name, typ in missing:
+            con.execute("ALTER TABLE photos ADD COLUMN %s %s" % (name, typ))
+        if stored <= SCHEMA:
+            con.execute("PRAGMA user_version = %d" % SCHEMA)
         con.commit()
+    except Exception:
+        con.rollback()
+        raise
+
+
+# 더한 열(이름, 꼴) — 차례대로. 새 열은 끝에 더하고 `SCHEMA` 를 올린다.
+_COLS = (
+    ("ocr", "TEXT"),        # 2: 확정한 OCR 글(§4.36)
+    ("at_ver", "INTEGER"),  # 3: 사진 머리 자동 태그(meta)를 만든 규칙 판 — 다르면 다시(태그 SOT §5.7)
+    ("kind", "TEXT"),       # 3: 종류 판정 '판:태그'('1:영수증'·'1:') — NULL 이면 아직(태그 SOT §5.7)
+    ("people", "TEXT"),     # 4: 인물 판정 '판:태그 태그'('1:인물 인물1'·'1:') — NULL 이면 아직(태그 SOT §5.7, 261122-15)
+)
+_NEWER_LOGGED = set()
+
+
+def stored_version(con) -> int:
+    """색인의 판 — `user_version`, 0 이면 옛 판이 쓴 meta 'schema'(없으면 0)."""
+    uv = int(con.execute("PRAGMA user_version").fetchone()[0])
+    if uv:
+        return uv
+    try:
+        row = con.execute("SELECT v FROM meta WHERE k='schema'").fetchone()
+        return int(row[0]) if row else 0
+    except (sqlite3.Error, TypeError, ValueError):
+        return 0
+
+
+def _log_newer(stored: int) -> None:
+    """새 판 색인 — error.log 에 한 번만(프로세스마다). 묻는 창은 없다(캐시라 아는 열로 계속 쓴다)."""
+    if stored in _NEWER_LOGGED:
+        return
+    _NEWER_LOGGED.add(stored)
+    try:
+        from viewer import settings_store
+        settings_store._log_error("[photo_index] newer schema %d > %d — kept as is" % (stored, SCHEMA))
+    except Exception:
+        pass
 
 
 def norm_folder(folder) -> str:

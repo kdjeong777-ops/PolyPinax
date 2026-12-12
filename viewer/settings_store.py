@@ -587,6 +587,7 @@ def load(name: str = "settings.json") -> dict:
             "fit_mode": "page",
             "screenshots_meta": [],
         }
+    _remember_newer(name, d)
     # 260611-90: 프로그램 업데이트로 스키마가 올라가면, 마이그레이션 전 원본을 1회 백업.
     #   (혹시 모를 마이그레이션 결함으로부터 즐겨찾기·스타일 등 사용자 설정 보호)
     try:
@@ -614,7 +615,7 @@ def save(data: dict, name: str = "settings.json") -> None:
     data.setdefault("schema_version", CURRENT_SCHEMA)
     # 260628(보안): 비밀 값은 DPAPI 로 감싸 저장. ★ 사본에만 적용(원본을 바꾸면
     #   메모리의 키가 암호문이 되어 API 호출이 깨진다). SOT §8.2.0.
-    payload = _encrypt_secrets(data)
+    payload = _keep_newer(name, _encrypt_secrets(data))
     try:
         text = json.dumps(payload, ensure_ascii=False, indent=2)
     except Exception:
@@ -623,6 +624,50 @@ def save(data: dict, name: str = "settings.json") -> None:
     #   (종전 `_write_atomic` 을 메인에서 60곳이 불렀다). 앱 종료 전 `bg_write.flush()`(main.py).
     from viewer import bg_write
     bg_write.submit(p, text, fsync=True)
+
+
+# ── 새 판 앱이 쓴 설정 파일 (261211-53, 릴리스 SOT §2.4 ③④ · 마스터 §8.2) ──
+#   베타를 깔았다 옛 판으로 되돌리면 옛 앱이 새 판 파일을 읽는다. 옛 앱의 저장 페이로드는 새로 만든 dict 이고(`_build_settings_payload`)
+#   preferences 는 허용 목록(`_apply_prefs`)이라, 그대로 저장하면 새 판이 넣은 키가 사라지고 판이 `CURRENT_SCHEMA` 로 낮아졌다.
+#   읽을 때 그 파일의 원문 dict 를 기억해 두고, 저장할 때 **이 앱이 넣지 않은 키**(맨 위·preferences 한 단계)를 원문 값 그대로 되살리고
+#   판은 그 파일의 판으로 둔다. 이 앱이 아는 키는 이 앱 값이 이긴다. 같은 판·옛 판 파일에는 하지 않는다 — 옮기기(`_migrate`)가 지운 키를 되살리지 않게.
+_NEWER: dict = {}
+
+
+def _schema_of(d) -> int:
+    try:
+        return int(d.get("schema_version", 1))
+    except (TypeError, ValueError, AttributeError):
+        return 1
+
+
+def _remember_newer(name: str, d: dict) -> None:
+    v = _schema_of(d)
+    if v > CURRENT_SCHEMA:
+        if name not in _NEWER:
+            _log_error("[settings] newer schema %d > %d — unknown keys kept" % (v, CURRENT_SCHEMA))
+        _NEWER[name] = json.loads(json.dumps(d))     # 깊은 사본 — 읽은 쪽이 고쳐도 원문은 그대로
+    else:
+        _NEWER.pop(name, None)
+
+
+def _keep_newer(name: str, payload: dict) -> dict:
+    src = _NEWER.get(name)
+    if not src:
+        return payload
+    out = dict(payload)
+    for k, v in src.items():
+        if k not in out:
+            out[k] = v
+    sp, op = src.get("preferences"), out.get("preferences")
+    if isinstance(sp, dict) and isinstance(op, dict):
+        op = dict(op)
+        for k, v in sp.items():
+            if k not in op:
+                op[k] = v
+        out["preferences"] = op
+    out["schema_version"] = max(_schema_of(src), _schema_of(out))
+    return out
 
 
 # ── 명함 창과 본 뷰어가 함께 바꾸는 값 (명함찾기 SOT §5.24.9, 261120-17) ──

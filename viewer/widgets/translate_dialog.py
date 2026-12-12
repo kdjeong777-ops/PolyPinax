@@ -31,7 +31,7 @@ class _CountWorker(QThread):
 
 
 class _TransWorker(QThread):
-    done = pyqtSignal(str, list, str, str, list)   # full_text, dbg, docx_path, pdf_path, glossary
+    done = pyqtSignal(str, list, str, str, list, str)   # full_text, dbg, docx_path, pdf_path, glossary, 저장 실패 글(261211-75)
     stage = pyqtSignal(str)                   # 진행 단계 안내
 
     def __init__(self, key, text, model, auth="api", source_path=""):
@@ -85,7 +85,7 @@ class _TransWorker(QThread):
         translation, dbg = tapi.translate_text_debug(
             self._key, self._text, model=self._model, glossary=glossary, auth=self._auth)
         if not translation:
-            self.done.emit("", dbg, "", "", glossary)
+            self.done.emit("", dbg, "", "", glossary, "")
             return
         # P3: 요약 + 서지(APA) → 산출물 순서로 조립(서지 → 요약 → 전문)
         self.stage.emit(tr("요약·서지 생성 중…"))
@@ -95,7 +95,7 @@ class _TransWorker(QThread):
         summary, _s = sm.summarize_debug(self._key, self._text, self._model, self._auth)
         full = sm.assemble(citation, summary, translation)
         # P4: Word/PDF 산출물(논문 폴더, 책갈피) — 그림/표는 run() 앞부분에서 추출 완료
-        docx_path = pdf_path = ""
+        docx_path = pdf_path = save_err = ""
         if self._source_path:
             try:
                 self.stage.emit(tr("Word/PDF 문서 생성 중…"))
@@ -104,9 +104,10 @@ class _TransWorker(QThread):
                     folder, name, citation=citation, summary=summary,
                     translation=translation, glossary=glossary,
                     figures=figs, tables=tabs, equations=equations)
-            except Exception:
+            except Exception as e:                # 261211-75(SOT §9.2): 삼키지 않고 알린다 — 임시 파일은 export_translation 이 지운다
                 docx_path = pdf_path = ""
-        self.done.emit(full, dbg, docx_path, pdf_path, glossary)
+                save_err = f"{type(e).__name__}: {str(e)[:80]}"
+        self.done.emit(full, dbg, docx_path, pdf_path, glossary, save_err)
 
     def _build_assets(self, folder, name):
         """(figures, tables) — 그림/표 추출 + 캡션 일괄 번역 + 표 비전 그리드 재구성(최대 12)."""
@@ -285,7 +286,7 @@ class TranslatePocDialog(QDialog):
         w.finished.connect(lambda w=w: self._drop(w))
         w.start()
 
-    def _on_trans(self, out, dbg, docx_path="", pdf_path="", glossary=None):
+    def _on_trans(self, out, dbg, docx_path="", pdf_path="", glossary=None, save_err=""):
         self.btn_run.setEnabled(True)
         self._glossary = list(glossary or [])
         self._fill_glossary_table(self._glossary)
@@ -298,6 +299,8 @@ class TranslatePocDialog(QDialog):
             saved = tr(' · 저장: {basename} (+docx)').format(basename=os.path.basename(pdf_path))
         elif docx_path:
             saved = tr(' · 저장: {basename} (PDF 변환 실패 — Word 필요)').format(basename=os.path.basename(docx_path))
+        elif save_err:
+            saved = tr(' · 저장 실패: {e}').format(e=save_err)
         self.info.setText(tr('완료{saved}').format(saved=saved))
         # 저장된 PDF 를 뷰어로 열기
         if pdf_path:

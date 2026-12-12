@@ -20157,6 +20157,11 @@ msgstr ""
 msgid "표 번역 중… ({n}/{min})"
 msgstr ""
 
+#: viewer/widgets/translate_dialog.py
+#, python-brace-format
+msgid " · 저장 실패: {e}"
+msgstr ""
+
 #: viewer/widgets/translate_files_dialog.py
 msgid "수정일순"
 msgstr ""

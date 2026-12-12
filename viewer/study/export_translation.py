@@ -292,8 +292,22 @@ def build_docx(out_path, *, title="", citation="", summary="", translation="",
             c[1].text = g.get("ko", "")
             c[2].text = g.get("source", "")
 
-    doc.save(out_path)
+    _save_atomic(doc.save, out_path, out_path + ".part")
     return out_path
+
+
+def _save_atomic(write, out_path, tmp):
+    """261211-75(PDF 번역·요약 SOT §9.2 '반쯤 쓴 파일을 남기지 않는다'): 임시 파일에 다 쓴 뒤 바꿔 넣는다 — 실패하면 임시 파일을 지우고 예외를 올린다."""
+    try:
+        write(tmp)
+        os.replace(tmp, out_path)
+    except BaseException:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def docx_to_pdf(docx_path, pdf_path):
@@ -307,10 +321,14 @@ def docx_to_pdf(docx_path, pdf_path):
         word = win32com.client.Dispatch("Word.Application")
         word.Visible = False
         d = word.Documents.Open(os.path.abspath(docx_path))
-        # 17=wdExportFormatPDF, CreateBookmarks=1=wdExportCreateHeadingBookmarks
-        d.ExportAsFixedFormat(OutputFileName=os.path.abspath(pdf_path),
-                              ExportFormat=17, CreateBookmarks=1)
-        d.Close(False)
+
+        def _export(tmp):
+            # 17=wdExportFormatPDF, CreateBookmarks=1=wdExportCreateHeadingBookmarks
+            try:
+                d.ExportAsFixedFormat(OutputFileName=os.path.abspath(tmp), ExportFormat=17, CreateBookmarks=1)
+            finally:
+                d.Close(False)
+        _save_atomic(_export, pdf_path, os.path.splitext(pdf_path)[0] + ".part.pdf")   # 261211-75
         return True, ""
     except Exception as e:
         return False, f"{type(e).__name__}: {str(e)[:100]}"

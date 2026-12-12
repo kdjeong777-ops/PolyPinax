@@ -169,7 +169,7 @@ try:
             convert.run(str(b2), "docx_word")
         except RuntimeError as ex:
             err = str(ex)
-        chk(err and "그림으로만" in err and not (root / "B.docx").exists(),
+        chk(err and "그림으로만" in err and not (root / "B_MSWord.docx").exists(),
             "G Word 결과에 글이 없으면 지우고 다른 방식을 알린다", str(err))
     finally:
         word_com.convert_word = _real
@@ -198,7 +198,8 @@ try:
         except Exception as ex:
             print("   ", k, repr(ex)[:120])
     import docx as _dx
-    dt = " ".join(x.text for x in _dx.Document(str(root / "I.docx")).paragraphs) if (root / "I.docx").exists() else ""
+    i_out = root / "I_줄잇기.docx"                 # 261211-42(형식 변환 SOT §2.3): 방식 꼬리
+    dt = " ".join(x.text for x in _dx.Document(str(i_out)).paragraphs) if i_out.exists() else ""
     chk(len(okk) == 4 and "25" + chr(0xFFFD) + "30" in dt, "I 제어 문자가 든 글자층도 변환된다(알 수 없는 글자 표시로)", f"{okk} {dt!r}")
 
     # ── J. 줄 상자보다 큰 글자 크기(스캔 표지의 OCR 잡음)는 상자 높이로 — 줄 높이가 아래 줄을 밀어 쪽이 늘었다 ─────

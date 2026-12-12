@@ -60,7 +60,7 @@ def _no_overlap_size(bands, k, x0, x1, y0, size) -> float:
     return max(floor, gap / PPT_LINE_K)
 
 
-def _text_box(slide, place, text, x0, y0, width, height, size, bold, serif) -> None:
+def _text_box(slide, place, text, x0, y0, width, height, size, bold, serif, color: int = 0) -> None:
     from pptx.enum.text import MSO_AUTO_SIZE
     from pptx.util import Emu, Pt
     left, top, scale = place
@@ -77,6 +77,9 @@ def _text_box(slide, place, text, x0, y0, width, height, size, bold, serif) -> N
     r.text = text
     r.font.size = Pt(round(size * scale * 2) / 2)
     r.font.bold = bool(bold)
+    if color:                                          # §1.9 ⑥ 원본 글 색(검정에 가까우면 기본 검정 — `layout.norm_color`)
+        from pptx.dml.color import RGBColor
+        r.font.color.rgb = RGBColor((color >> 16) & 255, (color >> 8) & 255, color & 255)
     face = layout.SERIF_FACE if serif else layout.SANS_FACE
     r.font.name = face
     _ea_font(r, face)
@@ -167,13 +170,13 @@ def write_pptx_shape(ps, pages, dst: Path, tick) -> None:
         lines = [b for b in blocks if b["kind"] == "line" and b.get("rect")]
         for e in edges:                                   # 머리말·꼬리말도 그 자리에 글상자로(§1.1)
             lines.append({"kind": "line", "rect": tuple(e["rect"]), "text": e["text"], "size": e["size"],
-                          "bold": e.get("bold", False), "serif": e.get("serif", True)})
+                          "bold": e.get("bold", False), "serif": e.get("serif", True), "color": e.get("color", 0)})
         bands = layout.bands(lines)
         for k, band in enumerate(bands):
             text, x0, width, size, bold, serif = layout.band_text(band)
             y0 = min(q["rect"][1] for q in band)
             y1 = max(q["rect"][3] for q in band)
             size = _no_overlap_size(bands, k, x0, x0 + width, y0, size)
-            _text_box(slide, place, text, x0, y0, width, y1 - y0, size, bold, serif)
+            _text_box(slide, place, text, x0, y0, width, y1 - y0, size, bold, serif, int(band[0].get("color", 0) or 0))
     tick(len(pages), len(pages), step_text("save"))
     prs.save(str(dst))

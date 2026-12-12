@@ -4001,6 +4001,18 @@ msgid "압축한 파일: {n}개"
 msgstr "Compressed files: {n}"
 
 #: viewer/convert/__init__.py
+msgid "원본모양"
+msgstr "Original"
+
+#: viewer/convert/__init__.py
+msgid "줄잇기"
+msgstr "Joined"
+
+#: viewer/convert/__init__.py
+msgid "MSWord"
+msgstr "MSWord"
+
+#: viewer/convert/__init__.py
 msgid "Microsoft Word 가 설치된 PC 에서만 작동합니다."
 msgstr "Works only on a PC with Microsoft Word installed."
 
@@ -4096,6 +4108,18 @@ msgstr "Real table"
 #: viewer/convert/__init__.py viewer/split_kind_controller.py
 msgid "캡처"
 msgstr "Capture"
+
+#: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
+msgid "표 캡션"
+msgstr "Table Caption"
+
+#: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
+msgid "그림 캡션"
+msgstr "Figure Caption"
+
+#: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
+msgid "표 내용"
+msgstr "Table Text"
 
 #: viewer/convert/hwpx_writer.py
 msgid "수식입니다."
@@ -13285,6 +13309,7 @@ msgstr "Previous match"
 msgid "다음 일치"
 msgstr "Next match"
 
+#: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
 #: viewer/widgets/content_find_overlay.py viewer/widgets/main_view.py
 msgid "본문"
 msgstr "Body"
@@ -22646,3 +22671,9 @@ msgstr "Back zone setting"
 #: viewer/widgets/presentation.py
 msgid "설정"
 msgstr "Settings"
+
+
+#: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
+#, python-brace-format
+msgid "본문 {n}"
+msgstr "Body {n}"

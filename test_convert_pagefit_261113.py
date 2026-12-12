@@ -55,16 +55,17 @@ def part_ab():
     chk(p["shrink"] == layout.FIT_SPACING_MIN and p["rows"] == 3 and abs(p["pitch"] - 12.0) < 0.01 and p["scale"] == 1.0,
         "A 자간 하한 뒤 줄 간격 — 어림 줄 수 × 줄 간격 = 원본 높이", str(p))
     p = layout.fit_plan(1500, 2, 450, 12, 18)
-    chk(p["scale"] < 1.0 and p["scale"] >= layout.FIT_SIZE_K - 1e-9 and p["pitch"] >= 12 * p["scale"] * layout.FIT_LINE_MIN - 1e-6,
-        "A 그래도 넘치면 글자 크기(하한 85 %), 줄 간격은 글자 크기 아래로 가지 않는다", str(p))
+    # 261211-42(형식 변환 SOT §1.9 ④, 사용자 결정 Ⓒ): 글자 크기는 줄이지 않는다 — 종전 ③ 단계(하한 85 %)를 없앴다
+    chk(p["scale"] == 1.0 and p["pitch"] >= 12 * layout.FIT_LINE_MIN - 1e-6 and p["rows"] > 2,
+        "A 그래도 넘치면 글자 크기는 그대로 — 줄 간격은 글자 크기 아래로 가지 않고 줄 수가 는다(§1.9 ④)", str(p))
     p = layout.fit_plan(9000, 2, 450, 12, 18)
-    chk(abs(p["scale"] - layout.FIT_SIZE_K) < 1e-9, "A 하한에 닿으면 넘친다(글을 버리지 않는다)", str(p))
+    chk(p["scale"] == 1.0 and p["rows"] > 2, "A 자간·줄 간격 하한에 닿으면 넘친다(글을 버리지 않고 크기도 그대로)", str(p))
     p = layout.fit_plan(9000, 2, 450, 7.5, 12)
     chk(p["scale"] * 7.5 >= layout.FIT_SIZE_MIN_PT - 1e-6, "A 글자 크기는 7 pt 아래로 줄이지 않는다", str(p))
     p = layout.fit_plan(470, 1, 450, 12)
     chk(p["pitch"] is None and p["shrink"] < 0 and p["scale"] == 1.0, "A 끊은 한 줄 — 자간으로 한 줄에", str(p))
     p = layout.fit_plan(600, 1, 450, 12)
-    chk(p["shrink"] == layout.FIT_SPACING_MIN and p["scale"] < 1.0, "A 끊은 한 줄 — 자간 하한 뒤 글자 크기", str(p))
+    chk(p["shrink"] == layout.FIT_SPACING_MIN and p["scale"] == 1.0, "A 끊은 한 줄 — 자간 하한 뒤에도 글자 크기는 그대로(§1.9 ④)", str(p))
     a0 = layout.fit_plan(850, 2, 450, 12, 18)
     a1 = layout.fit_plan(850, 2, 450, 12, 18, indent=-25)
     chk(a1["shrink"] < a0["shrink"] or a1["rows"] > a0["rows"] or a1["pitch"] < a0["pitch"], "A 내어쓰기만큼 짧은 줄을 셈한다",

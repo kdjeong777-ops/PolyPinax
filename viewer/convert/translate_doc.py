@@ -246,7 +246,7 @@ def _items(ps, per_page, src_pages=None, heads=None, grids=None):
                     items.append(["fig", got, None, o])
                     continue
             if str(r.get("text", "")).strip():
-                if heads and r.get("kind") not in FIG_KINDS:
+                if heads is not None and heads.by_page and r.get("kind") not in FIG_KINDS:   # 책갈피 제목만(번호 제목 §1.9 는 변환에만)
                     r = dict(r, _level=heads.level(pg, o.get("text", "")) or 0)
                 items.append(["text", r, None, o])
         for b in pics:                                # 텍스트 창이 그림으로 인식하지 않은 그림(§1.8) — 자리 줄과 겹치지 않는 것

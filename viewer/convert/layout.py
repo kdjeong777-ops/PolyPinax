@@ -160,11 +160,13 @@ def _images(ps, page, figs) -> list:
         return out
     # 261202-3: 쪽 그림을 조각(타일) 여럿으로 나눈 스캔 — 조각 하나하나는 작아 아래 바탕 규칙에 안 걸리고 OCR 글·수식을 덮었다.
     #   글자층 없는 쪽에서 그림들이 함께 쪽의 BG_MIN_AREA 이상을 덮으면 모두 바탕(§1 '바탕 그림은 넣지 않는다')
+    ocr_page = False                                   # 그 쪽 글을 OCR 로 내는가(글자층 없음 + OCR 글 있음)
     try:
         from viewer.text_extract2 import has_text_layer
         tot = sum(_area(tuple(fitz.Rect(i.get("bbox") or (0, 0, 0, 0)) & prect)) for i in infos)
-        if (tot >= BG_MIN_AREA * parea and not has_text_layer(getattr(ps, "judge_doc", ps.doc), int(page.number))
-                and (ps.ocr_words(int(page.number))[0] or ps.ocr_text(int(page.number)).strip())):
+        ocr_page = (not has_text_layer(getattr(ps, "judge_doc", ps.doc), int(page.number))
+                    and bool(ps.ocr_words(int(page.number))[0] or ps.ocr_text(int(page.number)).strip()))
+        if tot >= BG_MIN_AREA * parea and ocr_page:
             return out                                 # 그 쪽 글을 OCR 로 낼 때만 — OCR 글 없는 그림 쪽(가상 프린터·사진→PDF)은 그림이 전부다
     except Exception:
         pass
@@ -181,7 +183,12 @@ def _images(ps, page, figs) -> list:
         if key in seen:
             continue
         seen.add(key)
-        if (r[2] - r[0]) < IMG_MIN_PT or (r[3] - r[1]) < IMG_MIN_PT or _area(r) >= BG_MIN_AREA * parea:
+        if (r[2] - r[0]) < IMG_MIN_PT or (r[3] - r[1]) < IMG_MIN_PT:
+            continue
+        # 261211-42(§1.9 ⑦, 사용자 결정 Ⓓ): 쪽을 덮는 큰 그림(책 표지 등)은 OCR 글을 내는 스캔 쪽이 아니면 본문 그림 — 글 뒤로.
+        #   되풀이 그림은 아래 `_is_bg` 가 배경으로 뺀다. 종전에는 늘 뺐다(표지 그림이 사라지거나 머리글 배경이 되었다)
+        behind = _area(r) >= BG_MIN_AREA * parea
+        if behind and ocr_page:
             continue
         if any(_inside(r, f) for f in figs):
             continue
@@ -203,7 +210,7 @@ def _images(ps, page, figs) -> list:
                 data = _render(page, r)
             except Exception:
                 continue
-        out.append({"kind": "image", "rect": r, "data": data, "fmt": fmt})
+        out.append({"kind": "image", "rect": r, "data": data, "fmt": fmt, "behind": behind})
     return out
 
 
@@ -346,7 +353,7 @@ def page_blocks(ps, pg, *, join: bool, edges=None, regions=None) -> list:
     `regions` 에 list 를 주면 쪽 구역(다단 §1.5 — 쪽 전체를 덮게 채운 것, 다단이 없으면 빈 채로)을 채우고, 블록마다 `sect`·`col` 을 단다."""
     page = ps.doc.load_page(int(pg))
     raw_edges = [] if edges is not None else None
-    rows = ps.lines(pg, tables="omit", join=join, edges=raw_edges)
+    rows = _lines_once(ps, pg, join, raw_edges)
     regs = cover(ps.columns(pg) if hasattr(ps, "columns") else [], page.rect.width, page.rect.height)
     if regions is not None:
         regions.extend(regs)
@@ -355,9 +362,11 @@ def page_blocks(ps, pg, *, join: bool, edges=None, regions=None) -> list:
     serif_n = sum(k for _b, _bo, se, k, _t in spans if se)
     all_n = sum(k for _b, _bo, _se, k, _t in spans)
     default_serif = (serif_n * 2 >= all_n) if all_n else True
+    colors = _span_colors(page)                     # 261211-42(§1.9 ⑥): 줄 글자 색
     for e in raw_edges or ():
         e = dict(e)
         e["bold"], e["serif"] = _style_of([tuple(e["rect"])], spans, default_serif)
+        e["color"] = color_of([tuple(e["rect"])], colors)
         e["pw"], e["ph"] = float(page.rect.width), float(page.rect.height)
         edges.append(e)
     lines = []
@@ -372,7 +381,7 @@ def page_blocks(ps, pg, *, join: bool, edges=None, regions=None) -> list:
             rects = [prect] if prect and len(pieces) > 1 else                 [tuple(x) for x in (r.get("rects") or ([rect] if rect else []))]
             bold, serif = _style_of(rects, spans, default_serif)
             lines.append({"kind": "line", "rect": prect, "rects": rects, "text": ptext, "style": r.get("style", "body"),
-                          "size": max(4.0, size), "bold": bold, "serif": serif})
+                          "size": max(4.0, size), "bold": bold, "serif": serif, "color": color_of(rects, colors)})
     figs = _no_col_seps(page, regs, _figures(page, tables, lines, _chart_boxes(ps, pg)))
     if figs:
         lines = [ln for ln in lines if not (ln["rect"] and any(_inside(ln["rect"], f) for f in figs))]
@@ -504,7 +513,7 @@ def fit_plan(width: float, n_rows: int, avail: float, size: float, pitch: float 
     if w1 <= cap + 1e-6:
         out["rows"] = rows(w1)
         return out
-    smin = 1.0 if size <= FIT_SIZE_MIN_PT else max(FIT_SIZE_K, FIT_SIZE_MIN_PT / size)
+    smin = 1.0      # 261211-42(§1.9 ④, 사용자 결정 Ⓒ): 글자 크기는 줄이지 않는다 — 종전 ③ 하한 FIT_SIZE_K·FIT_SIZE_MIN_PT
     if not joined:                                             # 끊은 한 줄 — ③ 만
         out["scale"] = max(smin, min(1.0, cap / w1))
         out["rows"] = rows(w1 * out["scale"])
@@ -753,7 +762,7 @@ def backgrounds(ps, pages) -> dict:
     out, fmt = {}, {}
     for pg, items in per.items():
         for key, rect, big in items:
-            if not (big or len(seen.get(key, ())) >= need):
+            if len(seen.get(key, ())) < need:          # 261211-42(§1.9 ⑦): 되풀이 그림만 배경 — 안 되풀이 큰 그림은 본문 그림(`_images`)
                 continue
             if key[0] not in fmt:                       # 꺼낼 수 있나 한 번 본다 — 바이트는 쥐지 않는다(261204-4)
                 got = bg_image(ps, {"xref": key[0]})
@@ -940,3 +949,181 @@ def band_text(band):
         text += " " * max(1, min(GAP_SPACES_MAX, int(round(gap / max(0.5, sp))))) + q["text"]
     bold = sum(len(q["text"]) for q in band if q["bold"]) * 2 >= sum(len(q["text"]) for q in band)
     return text, band[0]["rect"][0], band[-1]["rect"][2] - band[0]["rect"][0], size, bold, serif
+
+
+# ---- 261211-42(§1.9) 편집 쉽게 — 색·크기 맞춤·문서 여백·본문 스타일 -----------------------
+COLOR_BLACK_TOL = 0x30        # ⑥ 각 채널이 이만큼 안이면 검정(인쇄 검정 #231F20 등)
+SIZE_SNAP_PT = 0.3            # ④ 가장 흔한 크기와 이만큼 안이면 그 크기로
+STYLE_MIN_CHARS = 20          # ⑤ 본문 스타일로 둘 무리의 글자 수 하한(더 적으면 가장 가까운 무리)
+
+
+def _span_colors(page) -> list:
+    """`[(자리, 색 0xRRGGBB, 글자 수)]` — 줄 글자 색(§1.9 ⑥)."""
+    out = []
+    try:
+        from viewer.text_extract2 import text_dict
+        d = text_dict(page, raw=False)
+    except Exception:
+        return out
+    for b in d.get("blocks", []):
+        for ln in b.get("lines", []) or []:
+            for sp in ln.get("spans", []) or []:
+                t = (sp.get("text") or "").strip()
+                if t and not _TOKEN_RE.fullmatch(t):
+                    out.append((tuple(sp.get("bbox", (0, 0, 0, 0))), int(sp.get("color", 0) or 0) & 0xFFFFFF, len(t)))
+    return out
+
+
+def norm_color(c) -> int:
+    """검정에 가까운 색은 검정(0) — 아니면 그대로."""
+    c = int(c or 0) & 0xFFFFFF
+    r, g, b = c >> 16, (c >> 8) & 0xFF, c & 0xFF
+    return 0 if max(r, g, b) <= COLOR_BLACK_TOL else c
+
+
+def color_of(rects, colors) -> int:
+    """자리들(줄 상자)에 든 글자 조각 가운데 글자 수가 가장 많은 색(검정에 가까우면 검정)."""
+    cnt = {}
+    for r in rects or ():
+        if not r:
+            continue
+        for bb, c, k in colors:
+            if bb[1] >= r[3] or bb[3] <= r[1] or bb[0] >= r[2] or bb[2] <= r[0]:
+                continue
+            c = norm_color(c)
+            cnt[c] = cnt.get(c, 0) + k
+    return max(cnt.items(), key=lambda kv: kv[1])[0] if cnt else 0
+
+
+def hex_color(c) -> str:
+    return "#%06X" % (int(c or 0) & 0xFFFFFF)
+
+
+class SizeMap:
+    """④ 크기 맞춤 — 문서에서 글자 수로 센 크기들. 가장 흔한 크기와 `SIZE_SNAP_PT` 안이면 그 크기로, 반올림 0.5 pt."""
+
+    def __init__(self, counts: dict | None = None):
+        self.counts = dict(counts or {})
+        self._top = sorted(self.counts.items(), key=lambda kv: -kv[1])
+
+    def add(self, size, n: int = 1) -> None:
+        k = round(float(size), 2)
+        self.counts[k] = self.counts.get(k, 0) + int(n)
+        self._top = sorted(self.counts.items(), key=lambda kv: -kv[1])
+
+    def __call__(self, size) -> float:
+        s = float(size or 0)
+        for big, _n in self._top:                    # 흔한 크기부터 — 가까운 흔한 크기로 붙인다
+            if abs(big - s) <= SIZE_SNAP_PT:
+                s = big
+                break
+        return round(s * 2) / 2
+
+
+def size_map(ps, pages) -> SizeMap:
+    """범위 쪽의 글자 조각 크기를 글자 수로 센 `SizeMap`(결과는 `ps._sizes` 에 — 한 문서 한 번)."""
+    got = getattr(ps, "_sizes", None)
+    if got is not None:
+        return got
+    m = SizeMap()
+    for pg in pages:
+        try:
+            from viewer.text_extract2 import text_dict
+            d = text_dict(ps.doc.load_page(int(pg)), raw=False)
+        except Exception:
+            continue
+        for b in d.get("blocks", []):
+            for ln in b.get("lines", []) or []:
+                for sp in ln.get("spans", []) or []:
+                    t = (sp.get("text") or "").strip()
+                    if t and not _TOKEN_RE.fullmatch(t):
+                        m.add(float(sp.get("size", 0) or 0), len(t))
+    try:
+        ps._sizes = m
+    except Exception:
+        pass
+    return m
+
+
+def _median(vals, default=0.0) -> float:
+    v = sorted(float(x) for x in vals)
+    if not v:
+        return float(default)
+    k = len(v) // 2
+    return v[k] if len(v) % 2 else (v[k - 1] + v[k]) / 2
+
+
+def doc_margins(ps, pages) -> dict:
+    """①·② 문서 여백 — 쪽마다 본문 글 줄 영역의 위·아래·좌·우 여백과 머리말·꼬리말 자리의 **가운데값**(결과는 `ps._margins`).
+    `{"left","right","top","bottom"}`(본문 글 줄 영역 밖, pt) + `"head_top"`·`"foot_bottom"`(머리말 위끝·꼬리말 아래끝의 쪽 끝까지 거리, 없으면 None)."""
+    got = getattr(ps, "_margins", None)
+    if got is not None:
+        return got
+    L, R, T, B, HT, FB = [], [], [], [], [], []
+    for pg in pages:
+        try:
+            page = ps.doc.load_page(int(pg))
+            w, h = page.rect.width, page.rect.height
+            edges = []
+            rows = ps.lines(pg, tables="omit", join=False, edges=edges)
+        except Exception:
+            continue
+        try:                                          # 쪽 블록(`page_blocks`)이 한 번 다시 쓴다 — 줄 읽기를 두 번 하지 않게
+            ps.__dict__.setdefault("_lines_pre", {})[int(pg)] = (rows, edges)
+        except Exception:
+            pass
+        rs = [tuple(r["rect"]) for r in rows if r.get("rect") and r.get("kind", "text") == "text" and str(r.get("text", "")).strip()]
+        if rs:
+            ext = (min(r[0] for r in rs), w - max(r[2] for r in rs), min(r[1] for r in rs), h - max(r[3] for r in rs))
+            L.append(ext[0]); R.append(ext[1]); T.append(ext[2]); B.append(ext[3])
+            try:                                      # 쪽마다 본문 글이 닿은 자리(좌·우·위·아래 여백) — Word 쪽 여백(고침 14)
+                ps.__dict__.setdefault("_page_ext", {})[int(pg)] = ext
+            except Exception:
+                pass
+        hs = [e for e in edges if e.get("where") == "head" and e.get("rect")]
+        fs = [e for e in edges if e.get("where") == "foot" and e.get("rect")]
+        if hs:
+            HT.append(min(e["rect"][1] for e in hs))
+        if fs:
+            FB.append(h - max(e["rect"][3] for e in fs))
+    # 왼쪽·위는 가운데값. 오른쪽·아래는 글이 짧은 쪽(마지막 쪽·장 끝·짧은 줄만 있는 쪽)이 키우므로 가장 많이 찬 쪽들의 값(아래 사분위)과
+    # 왼쪽·위의 `SIDE_CAP_K` 배 중 작은 값 — 2쪽 표본에서 오른쪽 424 pt·아래 335 pt 가 나와 Word 글이 좁게 꺾였다(261211-42 실측)
+    left, top = max(0.0, _median(L)), max(0.0, _median(T))
+    right = min(_quantile(R, 0.25), left * SIDE_CAP_K) if R else 0.0
+    bottom = min(_quantile(B, 0.25), top * SIDE_CAP_K) if B else 0.0
+    out = {"left": left, "right": max(0.0, right), "top": top, "bottom": max(0.0, bottom),
+           "head_top": _median(HT) if HT else None, "foot_bottom": _median(FB) if FB else None}
+    try:
+        ps._margins = out
+    except Exception:
+        pass
+    return out
+
+
+SIDE_CAP_K = 1.5      # 오른쪽·아래 문서 여백 상한 = 왼쪽·위 × 이 값(§1.9 ① — 글이 짧은 쪽이 여백을 키우지 않게)
+
+
+def _quantile(vals, q: float) -> float:
+    v = sorted(float(x) for x in vals)
+    if not v:
+        return 0.0
+    return v[min(len(v) - 1, max(0, int(q * (len(v) - 1) + 0.5)))]
+
+
+def _lines_once(ps, pg, join, raw_edges):
+    """`ps.lines(pg, tables="omit", join=…)` — `doc_margins` 가 미리 읽은 원본 줄(join=False)이 있으면 한 번 그것을 쓴다."""
+    pre = (getattr(ps, "__dict__", {}).get("_lines_pre") or {}).pop(int(pg), None) if not join else None
+    if pre is not None:                               # 꺼내면 지운다(한 번만) — 고쳐 써도 다른 곳이 같은 것을 보지 않는다
+        rows, edges = pre
+        if raw_edges is not None:
+            raw_edges.extend(edges)
+        return rows
+    return ps.lines(pg, tables="omit", join=join, edges=raw_edges)
+
+
+def page_margin(doc_m: dict, side: str, here: float) -> float:
+    """쪽마다 여백 = min(문서 여백, 그 쪽 글이 닿은 자리) — 글이 여백 밖으로 밀리지 않게(§1.9 ①)."""
+    d = doc_m.get(side)
+    if d is None:
+        return max(0.0, float(here))
+    return max(0.0, min(float(d), float(here)))

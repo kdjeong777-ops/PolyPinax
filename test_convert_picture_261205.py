@@ -193,6 +193,8 @@ def check_dialog(src):
         return
     for key, shown, on in (("xlsx", False, False), ("txt", False, False), ("docx_word", True, False), ("hwpx_edit", True, True)):
         b = dlg._fmt_btn[key]
+        for b_ in dlg._fmt_btn.values():         # 261211-42: 형식은 체크박스 — 그 형식 하나만 체크
+            b_.setChecked(False)
         b.setEnabled(True); b.setChecked(True); app.processEvents()
         chk(row.isVisible() == shown and row.isEnabled() == on, "E %s — 표 줄 보임 %s·쓸 수 %s" % (key, shown, on),
             str((row.isVisible(), row.isEnabled())))

@@ -9,11 +9,12 @@ Word·HWPX 원본 모양·줄잇기 + 문서 번역.
 그림에서 먼 제목 꼴 본문 줄 `Figure 1 shows …`.
   A  판정 한 곳(structure) — parse_caption(장 번호·번호 자리·caption_at 의 조사 거름), Numberer(첫·장·건너뜀·겹침), Headings(책갈피·꺾인 제목), attach
   B  Word 원본 모양·줄잇기 — 제목 1·2 스타일, 캡션 스타일 7개가 표 바로 위·그림 바로 아래, SEQ(장 바뀜 \\r 1·겹친 번호 `(3)`),
-     먼 본문 줄은 캡션 아님, 스타일 정의는 모양을 비우고 개요 수준만
+     먼 본문 줄은 캡션 아님, 제목 스타일 정의는 개요 수준 + 제목 줄 글자 모양(261211-42 §1.9 ⑤ — 종전 '모양 비움'),
+     캡션 스타일은 표 캡션·그림 캡션(`TableCaption`·`FigureCaption`, 바탕 `Caption`)
   C  HWPX 원본 모양·줄잇기 — 개체 캡션 7개(표 TOP·그림 BOTTOM), 자동 번호 TABLE/PICTURE·새 번호는 개체 앞 본문 런, 제목 줄은 본문에 없음,
-     '개요 1'·'개요 2' 스타일, 본문은 바탕글(앞 문단 스타일을 물려받지 않음), 먼 본문 줄은 본문
+     '개요 1'·'개요 2' 스타일, 본문은 '본문' 스타일(앞 문단의 개요 스타일을 물려받지 않음), 먼 본문 줄은 본문
   D  문서 번역 Word·HWPX(내부 엔진 대역) — 번역문 제목 줄이 그림 곁 캡션, 책갈피 제목 스타일
-  E  책갈피가 없으면 제목 스타일 없음(캡션은 그대로)
+  E  책갈피가 없으면 번호 제목(`1 `·`1.1 ` + 본문보다 큼, 261211-42 §1.9 — 종전 '제목 스타일 없음')(캡션은 그대로)
 **수정 전 코드로 A~E 실패.**
 """
 import os, re, shutil, sys, tempfile, threading, zipfile
@@ -43,6 +44,7 @@ CAPS = ["Table 1. Test results", "Figure 1. Overall structure", "Table 2.1 Mix d
 HEAD1 = ["1 Introduction", "2 Materials", "3 Results"]
 HEAD2 = ["1.1 Scope of the work"]
 STRAY = "Figure 1 shows the layout"
+CAP_STYLES = ("Caption", "TableCaption", "FigureCaption")     # 261211-42 §1.9 ⑤ — 표 캡션·그림 캡션 스타일(바탕 Caption)
 
 
 def check_a():
@@ -73,7 +75,11 @@ def check_a():
     chk(h.level(0, "1 Introduction") is None, "A 책갈피 하나는 한 번만")
     h2 = S.Headings(d, [0])
     chk(h2.level(0, "1.1 Scope of") == 2 and h2.level(0, "the work") == 2, "A 두 줄로 꺾인 제목의 다음 줄도")
-    chk(not S.Headings(fitz.open(), None), "A 책갈피가 없으면 거짓")
+    h0 = S.Headings(fitz.open(), None)
+    h0.body_size = 10.0
+    chk(not h0.by_page and h0.level(0, "1 Introduction", size=16) == 1 and h0.level(0, "1 Introduction", size=10) is None
+        and h0.level(0, "1.1 Scope", size=10, bold=True) == 2 and h0.level(0, "3 개월간 측정했다.", size=16) is None,
+        "A 책갈피가 없으면 번호 제목 — 본문보다 크거나 굵은 짧은 번호 줄만(문장 아님)")   # 261211-42 §1.9
     objs = [((197, 300, 397, 410), "image"), ((80, 160, 515, 226), "table")]
     chk(S.attach((210, 418, 330, 430), "figure", objs)[:2] == (0, "BOTTOM"), "A 그림 아래 제목 → 아래 캡션")
     chk(S.attach((80, 141, 170, 152), "table", objs)[:2] == (1, "TOP"), "A 표 위 제목 → 위 캡션")
@@ -103,7 +109,7 @@ def body_seq(path):
 
 def check_word(dst, tag, *, headings=True):
     seq = body_seq(dst)
-    caps = [(k, t, ins) for k, (_kd, s, t, ins) in enumerate(seq) if s == "Caption"]
+    caps = [(k, t, ins) for k, (_kd, s, t, ins) in enumerate(seq) if s in CAP_STYLES]
     chk([t.strip() for _k, t, _i in caps] == CAPS, f"{tag} 캡션 스타일 문단 7개(번호 글 = 자동 번호 결과)", str([t for _k, t, _i in caps]))
     ok = True
     for k, t, _i in caps:
@@ -120,17 +126,17 @@ def check_word(dst, tag, *, headings=True):
     chk("\\r 3" in ins.get("Figure 3. Trend of strength", "") and "SEQ Figure" in ins.get("Figure 4 (3). Trend of stiffness", ""),
         f"{tag} 'Figure 3' 은 원문 3 부터, 겹친 번호는 자동 4 + (3)", str(ins))
     stray = [s for _kd, s, t, _i in seq if t.startswith(STRAY)]
-    chk(stray and stray[0] != "Caption", f"{tag} 그림에서 먼 '{STRAY} …' 는 캡션 아님", str(stray))
+    chk(stray and stray[0] not in CAP_STYLES, f"{tag} 그림에서 먼 '{STRAY} …' 는 캡션 아님", str(stray))
     h1 = [t.strip() for _kd, s, t, _i in seq if s == "Heading1"]
     h2 = [t.strip() for _kd, s, t, _i in seq if s == "Heading2"]
     if headings:
         chk(h1 == HEAD1 and h2 == HEAD2, f"{tag} 책갈피 깊이대로 제목 1·2(제목 줄만 — 본문 줄과 나눔)", str((h1, h2)))
         st = zipfile.ZipFile(dst).read("word/styles.xml").decode("utf-8")
         m = re.search(r'<w:style [^>]*w:styleId="Heading1".*?</w:style>', st, re.S)
-        chk(m and "outlineLvl" in m.group(0) and "<w:color" not in m.group(0) and "<w:sz " not in m.group(0),
-            f"{tag} 제목 1 스타일 정의는 개요 수준만(모양은 원본 그대로)", m.group(0)[:300] if m else "없음")
+        chk(m and "outlineLvl" in m.group(0) and '<w:sz w:val="32"/>' in m.group(0),
+            f"{tag} 제목 1 스타일 정의는 개요 수준 + 제목 줄 글자 크기 16 pt(§1.9 ⑤)", m.group(0)[:300] if m else "없음")
     else:
-        chk(not h1 and not h2, f"{tag} 책갈피가 없으면 제목 스타일 없음", str((h1, h2)))
+        chk(h1 == HEAD1 and h2 == HEAD2, f"{tag} 책갈피가 없으면 번호 제목(§1.9)", str((h1, h2)))
 
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
@@ -191,10 +197,12 @@ def check_hwpx(dst, tag, *, headings=True):
     h2 = [t for s, t in body if s == o2]
     if headings:
         chk([t.strip() for t in h1] == HEAD1 and [t.strip() for t in h2] == HEAD2, f"{tag} 책갈피 깊이대로 '개요 1'·'개요 2'", str((h1, h2)))
-        chk(all(s in ("0", o1, o2) for s, _t in body) and sum(1 for s, _t in body if s == "0") >= 8,
-            f"{tag} 제목 아닌 본문은 바탕글(앞 문단 스타일을 물려받지 않음)", str(body[:6]))
+        plain = [s for s, _t in body if s not in (o1, o2)]
+        chk(sum(1 for s in plain if s == ids.get("Body")) >= 8 and all(s in ("0", ids.get("Body"), ids.get("Table Text")) for s in plain),
+            f"{tag} 제목 아닌 본문은 '본문' 스타일(앞 문단의 개요 스타일을 물려받지 않음, §1.9 ⑤)", str(body[:6]))
     else:
-        chk(not h1 and not h2, f"{tag} 책갈피가 없으면 개요 스타일 없음", str((h1, h2)))
+        chk([t.strip() for t in h1] == HEAD1 and [t.strip() for t in h2] == HEAD2, f"{tag} 책갈피가 없으면 번호 제목 '개요 1'·'개요 2'(§1.9)",
+            str((h1, h2)))
 
 
 def in_thread(fn):

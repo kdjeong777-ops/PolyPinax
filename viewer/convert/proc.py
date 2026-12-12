@@ -89,6 +89,26 @@ def convert_docx(ps, pages, dst: Path, tick, mode: str = "shape") -> None:
             plan.setdefault("regions", {})[int(pg)] = regs
         if mode == "edit":
             plan["pages"][int(pg)] = word_fit.page_plan(ps, pg)
+    try:                                            # §1.9 ①·④(261211-42) — 문서 여백·흔한 크기를 pdf2docx 걸이로(고침 14)
+        dm = layout.doc_margins(ps, pages)
+        ext = getattr(ps, "_page_ext", {}) or {}
+        plan["margins"] = {int(pg): [layout.page_margin(dm, side, ext[int(pg)][k]) for k, side in
+                                     enumerate(("left", "right", "top", "bottom"))]
+                           for pg in pages if int(pg) in ext}
+        for pg, regs in (plan.get("regions") or {}).items():     # 다단 구역(§1.5)의 단·위아래 끝도 글 영역 — 여백이 구역을 자르지 않게
+            m = plan["margins"].get(int(pg))
+            regs = [g for g in regs or () if len(g["cols"]) > 1 or g.get("head")]   # 채움 구역(쪽 전폭 1단)은 빼고
+            if not m or not regs:
+                continue
+            pw, ph = tuple(ps.doc.load_page(int(pg)).rect)[2:]
+            m[0] = min(m[0], min(g["cols"][0][0] for g in regs))
+            m[1] = min(m[1], max(0.0, pw - max(g["cols"][-1][1] for g in regs)))
+            m[2] = min(m[2], min(g["y0"] for g in regs))
+            m[3] = min(m[3], max(0.0, ph - max(g["y1"] for g in regs)))
+        plan["sizes"] = {str(k): int(v) for k, v in layout.size_map(ps, pages).counts.items()}
+    except Exception:                               # 판정을 못 하면 종전대로(pdf2docx 판정)
+        pass
+    ps.__dict__.pop("_lines_pre", None)             # 미리 읽은 줄(HWPX 쪽 블록용)은 Word 에선 쓰지 않는다 — 메모리를 놓는다
     bgs = layout.backgrounds(ps, pages)            # 배경 그림(§1.6) — 사본에서 빼고 머리글에 '글 뒤로'
     if any(per_page.values()) or bgs or flat:
         src = _without_edges(src, ps.path, per_page, base=_src(ps), bgs=bgs, flat=flat)
@@ -270,9 +290,6 @@ def _put_header_footer(dst, plan, per_page, bgs=None, image=None) -> None:
     out.save(str(dst))
 
 
-BOTTOM_FLOOR_PT = 20.0      # 꼬리말 없는 쪽의 아래 여백 하한(§1.2 — 본문 아래에 남기는 여유)
-
-
 def _blank_para(p) -> None:
     from docx.enum.text import WD_LINE_SPACING
     from docx.shared import Pt
@@ -283,7 +300,7 @@ def _blank_para(p) -> None:
 
 
 def _bottom_slack(sec, edges, has_foot) -> None:
-    """아래 여백을 꼬리말 위(없으면 `BOTTOM_FLOOR_PT`)까지 낮춘다 — 본문 자리는 위에서부터 정해져 아무것도 움직이지 않고,
+    """아래 여백을 꼬리말 위까지 낮춘다(꼬리말이 없으면 그대로 — §1.9 ①) — 본문 자리는 위에서부터 정해져 아무것도 움직이지 않고,
     마지막 줄이 몇 pt 넘쳐 한 쪽이 더 생기던 것만 막는다(§1.2, 261113-3)."""
     from docx.shared import Pt
     try:
@@ -293,7 +310,8 @@ def _bottom_slack(sec, edges, has_foot) -> None:
             top = min(e["rect"][1] for e in edges if e["where"] == "foot")
             want = ph * (1.0 - top / float(edges[0].get("ph") or ph)) + 2.0
         else:
-            want = BOTTOM_FLOOR_PT
+            # 261211-42(§1.9 ①): 꼬리말이 없으면 아래 여백은 문서 여백 그대로(고침 14) — 종전 20 pt 로 내려 여백이 거의 없었다
+            return
         if want < cur:
             sec.bottom_margin = Pt(max(0.0, want))
     except Exception:

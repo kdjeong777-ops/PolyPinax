@@ -3875,6 +3875,18 @@ msgid "압축한 파일: {n}개"
 msgstr ""
 
 #: viewer/convert/__init__.py
+msgid "원본모양"
+msgstr ""
+
+#: viewer/convert/__init__.py
+msgid "줄잇기"
+msgstr ""
+
+#: viewer/convert/__init__.py
+msgid "MSWord"
+msgstr ""
+
+#: viewer/convert/__init__.py
 msgid "Microsoft Word 가 설치된 PC 에서만 작동합니다."
 msgstr ""
 
@@ -3969,6 +3981,18 @@ msgstr ""
 
 #: viewer/convert/__init__.py viewer/split_kind_controller.py
 msgid "캡처"
+msgstr ""
+
+#: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
+msgid "표 캡션"
+msgstr ""
+
+#: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
+msgid "그림 캡션"
+msgstr ""
+
+#: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
+msgid "표 내용"
 msgstr ""
 
 #: viewer/convert/hwpx_writer.py
@@ -12935,6 +12959,7 @@ msgstr ""
 msgid "다음 일치"
 msgstr ""
 
+#: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
 #: viewer/widgets/content_find_overlay.py viewer/widgets/main_view.py
 msgid "본문"
 msgstr ""
@@ -20442,4 +20467,10 @@ msgstr ""
 
 #: viewer/widgets/presentation.py
 msgid "설정"
+msgstr ""
+
+
+#: viewer/convert/docx_writer.py viewer/convert/hwpx_writer.py
+#, python-brace-format
+msgid "본문 {n}"
 msgstr ""

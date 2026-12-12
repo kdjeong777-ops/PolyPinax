@@ -268,8 +268,8 @@ class _Styles:
     def __init__(self, doc):
         self.doc = doc
         self.hdr = doc.parts.headers[0]
-        # 바탕 문단 속성: 왼쪽 맞춤, 줄 간격 LINE_PCT, 격자 맞춤 끔, 줄 나눔 없음(넘치면 자간을 줄여 한 줄 — SQUEEZE).
-        # next=1 은 기본 서식과 똑같아져 그것을 고쳐 버리지 않게 하는 표시(0.01 pt)
+        # 바탕 문단 속성: 왼쪽 맞춤, 줄 간격 LINE_PCT, 격자 맞춤 끔, 줄 나눔 BREAK(261211-42 §1.9 ③ — 종전 SQUEEZE = 한글 '한 줄로 입력'.
+        # 줄은 자간으로 원본 너비에 맞추고, 그래도 넘치면 한글이 꺾는다). next=1 은 기본 서식과 똑같아져 그것을 고쳐 버리지 않게 하는 표시(0.01 pt)
         self.base = self.hdr.ensure_paragraph_format(
             alignment="LEFT", line_spacing_percent=LINE_PCT,
             margins={"intent": 0, "left": 0, "right": 0, "prev": 0, "next": 1})
@@ -278,9 +278,14 @@ class _Styles:
             el.set("snapToGrid", "0")
             for e in el.iter():
                 if e.tag.endswith("}breakSetting"):
-                    e.set("lineWrap", "SQUEEZE")
+                    e.set("lineWrap", "BREAK")
                     e.set("widowOrphan", "0")
         self._base_el = el
+        self.sizes = None              # 261211-42 §1.9 ④ 크기 맞춤(`layout.SizeMap`)
+        self._bstyles, self._bcount = {}, {}     # ⑤ 본문 스타일 무리 → 스타일 id·글자 수
+        self._hcount = {}              # ⑤ 제목 깊이 → {무리: 글자 수}
+        self._cstyles = {}             # ⑤ 표 캡션·그림 캡션 스타일 id
+        self._tstyle = None            # ⑤ 표 내용 스타일 id
         self._parent = self.hdr._para_properties_element(create=True)
         self._next = 1 + max((int(e.get("id")) for e in self._parent if str(e.get("id", "")).isdigit()), default=0)
         self._seen = len(self._parent)
@@ -335,15 +340,98 @@ class _Styles:
 
     def finish(self) -> None:
         self.hdr._update_item_count(self._parent, self._base_el.tag)
+        par = self._styles_parent()
+        if par is not None:
+            by_id = {e.get("id"): e for e in par}
+            order = sorted(self._bstyles, key=lambda k: -self._bcount.get(k, 0))     # ⑤ 글자 수 많은 차례로 `본문`·`본문 2`…
+            for n, k in enumerate(order, 1):
+                e = by_id.get(self._bstyles[k])
+                if e is not None:
+                    e.set("name", tr("본문") if n == 1 else tr("본문 {n}").format(n=n))
+                    e.set("engName", "Body" if n == 1 else "Body %d" % n)
+            for lv, cnt in self._hcount.items():                 # 제목 n 스타일에 그 깊이 제목 줄의 가장 흔한 모양
+                k = max(cnt.items(), key=lambda kv: kv[1])[0]
+                sid = heading_style(self.doc, lv)
+                if sid is not None and by_id.get(sid) is not None:
+                    by_id[sid].set("charPrIDRef", str(self.run(k[1], 0, k[2], k[0], k[3])))
         self.hdr.mark_dirty()
 
-    def run(self, size: float, spacing: int, bold: bool, serif: bool) -> str:
-        key = (round(size * 2) / 2, int(spacing), bool(bold), bool(serif))
+    def snap(self, size: float) -> float:
+        """§1.9 ④ 크기 맞춤 — 문서에서 흔한 크기와 0.3 pt 안이면 그 크기(반올림 0.5 pt)."""
+        return self.sizes(size) if self.sizes is not None and size > ANCHOR_PT else round(float(size) * 2) / 2
+
+    def run(self, size: float, spacing: int, bold: bool, serif: bool, color: int = 0) -> str:
+        key = (self.snap(size), int(spacing), bool(bold), bool(serif), int(color or 0))
         if key not in self._run:
             self._run[key] = self.doc.styles.ensure_run(
-                size=key[0], letter_spacing=key[1], bold=key[2],
+                size=key[0], letter_spacing=key[1], bold=key[2], color=layout.hex_color(key[4]),   # §1.9 ⑥ 원본 색
                 font=layout.SERIF_FACE if key[3] else layout.SANS_FACE)
         return self._run[key]
+
+    # ---- §1.9 ⑤ 스타일 — 실제 모양을 든 문서 스타일, 문단은 styleIDRef 로 ----
+    def _styles_parent(self):
+        for e in self.hdr.element.iter():
+            if e.tag.endswith("}styles"):
+                return e
+        return None
+
+    def new_style(self, name: str, eng: str, char_pr, para_pr=None, like: str = "0") -> str | None:
+        """스타일 하나를 더한다(`like` 스타일을 복제 — 문단 모양은 `para_pr`, 없으면 그 스타일 것). id."""
+        from copy import deepcopy
+        par = self._styles_parent()
+        if par is None:
+            return None
+        base = next((e for e in par if e.get("id") == str(like)), None)
+        if base is None:
+            base = next(iter(par), None)
+        if base is None:
+            return None
+        el = deepcopy(base)
+        sid = str(1 + max((int(e.get("id")) for e in par if str(e.get("id", "")).isdigit()), default=0))
+        el.set("id", sid)
+        el.set("name", name)
+        el.set("engName", eng)
+        el.set("charPrIDRef", str(char_pr))
+        if para_pr is not None:
+            el.set("paraPrIDRef", str(para_pr))
+        el.set("nextStyleIDRef", sid)
+        par.append(el)
+        par.set("itemCnt", str(len(par)))
+        self.hdr.mark_dirty()
+        return sid
+
+    def _key(self, size, bold, serif, color):
+        return (bool(serif), self.snap(size), bool(bold), int(color or 0))
+
+    def body_style(self, size, bold, serif, color, nchar: int) -> str | None:
+        """본문 스타일 — 글꼴 갈래·크기·굵기·색 무리마다 하나(이름은 끝에 글자 수 차례로 `본문`·`본문 2`…)."""
+        key = self._key(size, bold, serif, color)
+        sid = self._bstyles.get(key)
+        if sid is None:
+            sid = self.new_style(tr("본문"), "Body %d" % (len(self._bstyles) + 1),
+                                 self.run(key[1], 0, key[2], key[0], key[3]), self.base)
+            self._bstyles[key] = sid
+        self._bcount[key] = self._bcount.get(key, 0) + int(nchar)
+        return sid
+
+    def note_heading(self, lv: int, size, bold, serif, color, nchar: int) -> None:
+        d = self._hcount.setdefault(int(lv), {})
+        k = self._key(size, bold, serif, color)
+        d[k] = d.get(k, 0) + int(nchar)
+
+    def caption_style(self, kind: str, char_pr) -> str | None:
+        """표 캡션·그림 캡션 스타일(§1.9 ⑤ — §1.7 의 '캡션' 을 둘로). 글자 모양은 처음 쓴 캡션의 것."""
+        k = "table" if kind == "table" else "image"
+        if k not in self._cstyles:
+            cap = style_id(self.doc, "Caption") or "0"
+            self._cstyles[k] = self.new_style(tr("표 캡션") if k == "table" else tr("그림 캡션"),
+                                              "Table Caption" if k == "table" else "Figure Caption", char_pr, like=cap)
+        return self._cstyles[k]
+
+    def table_style(self, char_pr, para_pr) -> str | None:
+        if self._tstyle is None:
+            self._tstyle = self.new_style(tr("표 내용"), "Table Text", char_pr, para_pr)
+        return self._tstyle
 
 
 def _edge_zone_lines(blocks, heads, foots, pw, ph) -> list:
@@ -384,7 +472,7 @@ BODY_SAFETY_PT = 2.0       # 본문 영역 아래 끝에서 남기는 여유(pt)
 CELL_PAD_PT = 1.0         # 모양 그대로 표 칸 안 여백(좌우) — 기본(1.8 mm)이면 칸이 넓어지고 줄이 더 꺾여 표가 길어졌다
 
 
-def _shape_cells(t, char_pr, para_pr=None) -> None:
+def _shape_cells(t, char_pr, para_pr=None, style=None) -> None:
     """모양 그대로 표 — 칸 글을 원본 크기로, 줄 간격을 본문과 같게(`LINE_PCT`, 기본 문단 서식은 160%), 칸 여백을 작게
     (261014-30 표본 시험: 큰 표가 원본보다 길어져 쪽을 넘었다)."""
     pad = _u0(CELL_PAD_PT)
@@ -405,6 +493,8 @@ def _shape_cells(t, char_pr, para_pr=None) -> None:
             for p in cell.paragraphs:
                 if para_pr is not None:
                     p.element.set("paraPrIDRef", str(para_pr))
+                if style is not None:
+                    p.element.set("styleIDRef", str(style))
                 for r in p.element:
                     if r.tag.endswith("}run"):
                         r.set("charPrIDRef", str(char_pr))
@@ -584,14 +674,21 @@ def heading_style(doc, level: int):
     return style_id(doc, "Outline %d" % min(int(level), HWPX_HEADING_MAX))
 
 
-def _mark_heading(st, text, p) -> None:
-    """책갈피 제목 줄이면 문단 스타일을 '개요 n'으로 — 스타일 id 만(문단·글자 모양은 원본 맞춤 그대로라 개요 번호가 붙지 않는다)."""
-    heads = getattr(st, "heads", None)
-    if not heads or p is None:
+def _mark_heading(st, text, p, lines=None) -> None:
+    """문단 스타일 — 제목 줄(책갈피, 없으면 번호 — §1.9)이면 '개요 n', 아니면 그 줄 모양의 본문 스타일(§1.9 ⑤).
+    문단·글자 모양은 원본 맞춤 그대로라 개요 번호는 붙지 않는다. `lines` = 그 문단의 줄 블록(모양을 읽는다)."""
+    if p is None:
         return
-    lv = heads.level(st.pg, text)
+    heads = getattr(st, "heads", None)
+    q = (lines or [{}])[0]
+    size, bold, serif, color = float(q.get("size") or 10.0), bool(q.get("bold")), bool(q.get("serif", True)), int(q.get("color", 0) or 0)
+    lv = heads.level(st.pg, text, size=st.snap(size), bold=bold, title=q.get("style") == "title") if heads is not None else None
     sid = heading_style(st.doc, lv) if lv else None
-    # 제목이 아니면 '바탕글'(0) — python-hwpx `add_paragraph` 는 앞 문단의 스타일을 물려받는다(제목 뒤 본문이 '개요'가 되었다)
+    if sid is not None:
+        st.note_heading(lv, size, bold, serif, color, len(str(text)))
+    elif lines:
+        sid = st.body_style(size, bold, serif, color, len(str(text)))
+    # 제목이 아니면 본문 스타일(없으면 '바탕글' 0) — python-hwpx `add_paragraph` 는 앞 문단의 스타일을 물려받는다(제목 뒤 본문이 '개요'가 되었다)
     (p.element if hasattr(p, "element") else p).set("styleIDRef", str(sid) if sid is not None else "0")
 
 
@@ -604,7 +701,7 @@ def cap_num_type(owner, cap):
 
 
 def caption_el(doc, owner, side: str, width_pt: float, gap_pt: float, cap: dict, value, note: str, restart: bool,
-               para_pr, char_pr, tail: str = ""):
+               para_pr, char_pr, tail: str = "", style=None):
     """그림·표 개체(`owner` 요소)에 한글 캡션(`hp:caption`) — 문단 하나: 앞 글 · 자동 번호 · 덧붙임 + 뒤 글.
     번호가 없으면(`value` None) 글 그대로. `restart` 면 개체를 든 런 바로 앞에 '새 번호로 시작'(`hp:newNum`) — 캡션 안에 두면
     한글이 **다음** 캡션부터 적용했다(한글 2022 대조: `Table 2.1` 이 2.2 로). 개체 종류와 캡션 종류가 다르면(`cap_num_type` None) 번호를 글로.
@@ -619,7 +716,7 @@ def caption_el(doc, owner, side: str, width_pt: float, gap_pt: float, cap: dict,
                                                 "gap": str(_u0(gap_pt)), "lastWidth": str(_u(width_pt))})
     sub = el(capel, "subList", id="", textDirection="HORIZONTAL", lineWrap="BREAK", vertAlign="TOP",
              linkListIDRef=0, linkListNextIDRef=0, textWidth=0, textHeight=0, hasTextRef=0, hasNumRef=0)
-    p = el(sub, "p", id="0", paraPrIDRef=para_pr, styleIDRef=style_id(doc, "Caption") or "0",
+    p = el(sub, "p", id="0", paraPrIDRef=para_pr, styleIDRef=style or style_id(doc, "Caption") or "0",
            pageBreak=0, columnBreak=0, merged=0)
 
     def text_run(t):
@@ -659,7 +756,39 @@ def _caption_style(st, info, obj_rect):
     ox = (obj_rect[0] + obj_rect[2]) / 2.0
     centered = abs(cx - ox) <= max(6.0, 0.05 * (obj_rect[2] - obj_rect[0])) and b["rect"][0] > obj_rect[0] + 3
     return (st.para(0, 0, wrap=True, align="CENTER" if centered else "LEFT"),
-            st.run(float(b.get("size") or 10.0), 0, bool(b.get("bold")), bool(b.get("serif", True))))
+            st.run(float(b.get("size") or 10.0), 0, bool(b.get("bold")), bool(b.get("serif", True)), b.get("color", 0)))
+
+
+def _recolor(p, grp, char_of) -> None:
+    """§1.9 ⑥ — 이은 문단 안에서 색이 다른 줄은 그 글만 그 색 런으로 나눈다(문단 런은 첫 줄 색). 런이 글 하나만 들었을 때만."""
+    from copy import deepcopy
+    if p is None or len({int(q.get("color", 0) or 0) for q in grp}) < 2:
+        return
+    el = p.element if hasattr(p, "element") else p
+    run = next((r for r in el if r.tag.endswith("}run") and len(r) == 1 and r[0].tag.endswith("}t")), None)
+    if run is None:
+        return
+    full = run[0].text or ""
+    pieces, pos = [], 0
+    for q in grp:                                   # 줄 글을 차례로 찾아 [시작, 색]
+        t = str(q.get("text", "")).strip()
+        i = full.find(t, pos) if t else -1
+        if i < 0:
+            continue
+        c = int(q.get("color", 0) or 0)
+        if not pieces or pieces[-1][1] != c:
+            pieces.append([i if pieces else 0, c])
+        pos = i + len(t)
+    if len(pieces) < 2:
+        return
+    at = list(el).index(run)
+    el.remove(run)
+    for k, (i, c) in enumerate(pieces):
+        j = pieces[k + 1][0] if k + 1 < len(pieces) else len(full)
+        r = deepcopy(run)
+        r.set("charPrIDRef", str(char_of(c)))
+        r[0].text = full[i:j]
+        el.insert(at + k, r)
 
 
 def _write_flow(doc, sec, st, lines, joins, eqs, cur, body_bottom, x_base, x_end, add) -> float:
@@ -692,9 +821,11 @@ def _write_flow(doc, sec, st, lines, joins, eqs, cur, body_bottom, x_base, x_end
             lpct = max(LINE_PCT, int(round(pitch / max(1.0, fsize) * 100)))
             spacing = int(max(SPACING_MIN, min(0, round(plan["shrink"] * 100))))
             # 왼쪽 여백 = 줄들의 가장 왼쪽. 들여쓰기(양수)면 첫 줄이 더 들어가고, 내어쓰기(음수)면 둘째 줄부터 |intent| 들어간다
-            _mark_heading(st, jtext, add(jtext, st.para(max(0.0, jx0 - x_base), prev, wrap=True, right_pt=max(0.0, x_end - jx1 - 0.5),
-                                                         intent_pt=intent, line_pct=lpct),
-                                         st.run(fsize, spacing, bold, serif)))
+            jp = add(jtext, st.para(max(0.0, jx0 - x_base), prev, wrap=True, right_pt=max(0.0, x_end - jx1 - 0.5),
+                                    intent_pt=intent, line_pct=lpct),
+                     st.run(fsize, spacing, bold, serif, grp[0].get("color", 0)))
+            _recolor(jp, grp, lambda c: st.run(fsize, spacing, bold, serif, c))
+            _mark_heading(st, jtext, jp, grp)
             continue
         text, x0, width, size, bold, serif = layout.band_text(band)
         lh = size * LINE_PCT / 100.0
@@ -706,7 +837,7 @@ def _write_flow(doc, sec, st, lines, joins, eqs, cur, body_bottom, x_base, x_end
         cur = max(cur, top) + lh
         ptext, pwidth = _plain(text, width, eqs)          # 수식 표지·너비는 빼고 잰다(§1.4)
         _mark_heading(st, text, add(text, st.para(max(0.0, x0 - x_base), prev),
-                                    st.run(size, _spacing(ptext, pwidth, size, serif), bold, serif)))
+                                    st.run(size, _spacing(ptext, pwidth, st.snap(size), serif), bold, serif, band[0].get("color", 0))), band)
     return cur
 
 
@@ -737,7 +868,8 @@ def _put_cap(doc, st, owner, b, cap_of, cap_num, cap_cnt) -> float:
     restart = value is not None and nt is not None and cap_cnt.restart(nt, value)
     tail = "".join(" " + str(q.get("text", "")).strip() for q in info["lines"][1:])
     pid, cid = _caption_style(st, info, b["rect"])
-    caption_el(doc, owner, info["side"], b["rect"][2] - b["rect"][0], info["gap"], cap, value, note, restart, pid, cid, tail)
+    caption_el(doc, owner, info["side"], b["rect"][2] - b["rect"][0], info["gap"], cap, value, note, restart, pid, cid, tail,
+               style=st.caption_style(cap.get("kind"), cid))          # §1.9 ⑤ 표 캡션·그림 캡션
     if info["side"] == "TOP":
         y = min(y, min(q["rect"][1] for q in info["lines"]))
     return y
@@ -756,7 +888,10 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
     no_border = None                                  # 머리 상자 표의 테두리 없음 id(§1.5) — 처음 쓸 때 만든다
     from viewer.convert import structure
     st.doc = doc
-    st.heads = structure.Headings(ps.doc, pages)      # 책갈피 제목 → '개요 n'(§1.7) — 책갈피가 없으면 주지 않는다
+    st.heads = structure.Headings(ps.doc, pages)      # 책갈피 제목 → '개요 n'(§1.7), 책갈피가 없으면 번호 제목(§1.9)
+    st.sizes = layout.size_map(ps, pages)             # §1.9 ④ 크기 맞춤
+    st.heads.body_size = st.sizes(max(st.sizes.counts.items(), key=lambda kv: kv[1])[0]) if st.sizes.counts else 0.0
+    dm = layout.doc_margins(ps, pages)                # §1.9 ①·② 문서 여백(쪽들의 가운데값)
     cap_num, cap_cnt = structure.Numberer(), structure.Counter()     # 캡션 자동 번호(§1.7) — 문서 전체로 센다
     for i, pg in enumerate(pages):
         st.pg = int(pg)
@@ -768,25 +903,40 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
         edges = []
         regs = []
         blocks = layout.page_blocks(ps, pg, join=False, edges=edges, regions=regs)
-        # 쪽 여백 = 원본 글 영역(§1.1). 머리말·꼬리말이 있으면 그 자리가 머리말·꼬리말 영역이다
-        xs = [b["rect"] for b in blocks if b["kind"] == "line" and b.get("rect")] + [e["rect"] for e in edges]
-        # 다단 구역의 단 바깥 끝도 글 영역 — 단 글이 짧아도 단 너비·자리는 원본대로(§1.5)
-        xs += [(g["cols"][0][0], g["y0"], min(w, g["cols"][-1][1]), g["y1"]) for g in regs if layout.multi(g)]
-        left = max(0.0, min((r[0] for r in xs), default=0.0) - 1)
-        right = max(0.0, w - max((r[2] for r in xs), default=w) - 1)
         heads = [e for e in edges if e["where"] == "head"]
         foots = [e for e in edges if e["where"] == "foot"]
         blocks = _edge_zone_lines(blocks, heads, foots, w, h)
+        # 쪽 여백(§1.9 ①, 261211-42) = min(문서 여백, 이 쪽 본문 글이 닿은 자리) — 종전 '이 쪽 글·머리말이 닿은 자리' 는
+        #   넓은 머리말·가장자리 글 하나에 여백이 0 이 되었다. 다단 구역의 단 바깥 끝도 글 영역(§1.5)
+        xs = [b["rect"] for b in blocks if b["kind"] == "line" and b.get("rect")]
+        xs += [(g["cols"][0][0], g["y0"], min(w, g["cols"][-1][1]), g["y1"]) for g in regs if layout.multi(g)]
+        left = layout.page_margin(dm, "left", min((r[0] for r in xs), default=w) - 1)
+        right = layout.page_margin(dm, "right", w - max((r[2] for r in xs), default=0.0) - 1)
+        body_first = min((r[1] for r in xs), default=h)
+        body_last = max((r[3] for r in xs), default=0.0)
         # 캡션(§1.7) — 곁의 표·그림에 붙일 제목 줄은 본문에서 빼고 그 개체의 한글 캡션으로
         objs = [b for b in blocks if b["kind"] in ("image", "table")]
         caps = structure.caption_lines([b for b in blocks if b["kind"] == "line"], objs, kind_of=layout.obj_kind)   # 그림으로 넣은 표는 표(§1.8)
         cap_of = {id(objs[k]): v for k, v in caps.items()}
         gone = {id(q) for v in caps.values() for q in v["lines"]}
         blocks = [b for b in blocks if id(b) not in gone]
-        top = max(0.0, min((e["rect"][1] for e in heads), default=0.0) - 1)
-        hlen = (max(e["rect"][3] for e in heads) - top + 1) if heads else 0.0
-        bottom = max(0.0, h - max((e["rect"][3] for e in foots), default=h) - 1)
-        flen = (max(e["rect"][3] for e in foots) - min(e["rect"][1] for e in foots) + 2) if foots else 0.0
+        # 위·아래(§1.9 ②): 머리말이 있으면 위 여백 = 머리말 위끝, 머리말 길이 = 본문 첫 줄까지(머리말과 본문 사이 간격 포함).
+        #   없으면 위 여백 = 본문 위끝(종전 0 — 본문이 쪽 맨 위부터 위 간격으로 놓였다). 꼬리말도 같게
+        body_top = layout.page_margin(dm, "top", body_first) if xs else dm.get("top", 0.0)
+        body_end = h - layout.page_margin(dm, "bottom", h - body_last) if xs else h - dm.get("bottom", 0.0)
+        if heads:
+            hy0 = min(e["rect"][1] for e in heads)
+            top = max(0.0, (min(dm["head_top"], hy0) if dm.get("head_top") is not None else hy0) - 1)
+            hlen = max(max(e["rect"][3] for e in heads) - top + 1, body_top - top)
+        else:
+            top, hlen = max(0.0, body_top - 1), 0.0
+        if foots:
+            fy1 = max(e["rect"][3] for e in foots)
+            fb = h - fy1
+            bottom = max(0.0, (min(dm["foot_bottom"], fb) if dm.get("foot_bottom") is not None else fb) - 1)
+            flen = max(fy1 - min(e["rect"][1] for e in foots) + 2, (h - bottom) - body_end)
+        else:
+            bottom, flen = max(0.0, h - body_end - 1), 0.0
         doc.page.set_margins(left=_u0(left), right=_u0(right), top=_u0(top), bottom=_u0(bottom),
                              header=_u0(hlen), footer=_u0(flen), gutter=0, section=sec)
         body_bottom = h - bottom - flen - BODY_SAFETY_PT      # 본문 영역 아래 끝 — 넘는 줄은 한글이 새 쪽으로 보낸다
@@ -830,9 +980,11 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
                     continue
                 data, fmt, bw, bh = got
                 bid = spill.add(doc, data, fmt)                  # 바이트는 문서 밖에(§1.6 '메모리', 261204-5)
+                # §1.9 ⑦: 쪽을 덮는 큰 그림(책 표지 등)은 글 뒤로 — 위의 글을 고칠 수 있게
                 obj = head.add_picture(bid, width=_u(bw), height=_u(bh), treat_as_char=False,
-                                       text_wrap="IN_FRONT_OF_TEXT", char_pr_id_ref=anchor_run)
-                _float(obj.element, b["rect"][0], _put_cap(doc, st, obj.element, b, cap_of, cap_num, cap_cnt))
+                                       text_wrap="BEHIND_TEXT" if b.get("behind") else "IN_FRONT_OF_TEXT", char_pr_id_ref=anchor_run)
+                _float(obj.element, b["rect"][0], _put_cap(doc, st, obj.element, b, cap_of, cap_num, cap_cnt),
+                       wrap="BEHIND_TEXT" if b.get("behind") else "IN_FRONT_OF_TEXT")
             elif b["kind"] == "table":
                 rows = b["rows"]
                 x0, y0, x1, y1 = b["rect"]
@@ -856,7 +1008,8 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
                         t.merge_cells(ri, c0, ri, c1)
                     except Exception:
                         pass
-                _shape_cells(t, st.run(float(b.get("size") or layout.TABLE_PT_DEFAULT), 0, False, True), st.cell_para())
+                trun, tpara = st.run(float(b.get("size") or layout.TABLE_PT_DEFAULT), 0, False, True), st.cell_para()
+                _shape_cells(t, trun, tpara, st.table_style(trun, tpara))       # §1.9 ⑤ '표 내용' 스타일
                 _float(t.element, x0, _put_cap(doc, st, t.element, b, cap_of, cap_num, cap_cnt))
         line_blocks = [b for b in blocks if b["kind"] == "line"]
         joins = layout.join_groups(ps, pg, line_blocks) if join else []

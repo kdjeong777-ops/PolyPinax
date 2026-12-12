@@ -414,12 +414,13 @@ class TextSpan(Element):
         # font size
         # NOTE: only x.0 and x.5 is accepted in docx, so set character scaling accordingly
         # if the font size doesn't meet this condition.
-        font_size = round(self.size*2)/2.0
+        from ..polypdf_fit import font_size as _pp_size     # POLYPDF 고침 14: 문서에서 흔한 크기로 맞춤(장평 없이)
+        font_size, snapped = _pp_size(self.size)
         docx_run.font.size = Pt(font_size)
 
         # adjust by set scaling
         scale = self.size / (font_size or self.size or 1)
-        if abs(scale-1.0)>=0.01:
+        if abs(scale-1.0)>=0.01 and not snapped:
             docx.set_char_scaling(docx_run, scale)
 
         # font style parsed from PDF rectangles:

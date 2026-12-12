@@ -23,7 +23,7 @@ class ConvertDialog(QDialog):
     def __init__(self, parent=None, *, files=(), page_count: int = 0, preset: str | None = None,
                  picked_pages=None, keys=None, prefs: dict | None = None, folder=None,
                  folder_prefs: dict | None = None, math: bool | None = None, ext_ai: tuple | None = None,
-                 table_prefs: dict | None = None):
+                 table_prefs: dict | None = None, fmt_prefs: dict | None = None):
         super().__init__(parent)
         self.setWindowTitle(tr("변환"))
         self.setMinimumWidth(420)
@@ -32,6 +32,7 @@ class ConvertDialog(QDialog):
         self._prefs = prefs
         self._fprefs = folder_prefs
         self._tprefs = table_prefs
+        self._fmtprefs = fmt_prefs        # 261211-42(§5): '문서' 에서 체크한 형식들 기억 — settings.json `convert_formats` {"keys": […]}
         self._folder = None
         files = list(files)
         self._files = files
@@ -73,19 +74,17 @@ class ConvertDialog(QDialog):
         body.addWidget(self.stack, 1)
         lay.addLayout(body)
 
-        # ── 문서 쪽 ──
+        # ── 문서 쪽 — 261211-42(§5, 사용자 지시): 형식은 체크박스, 여러 형식을 한 번에 ──
         from viewer.widgets.icons import file_kind_icon   # 대화상자는 모달이라 열린 동안 테마가 바뀌지 않는다 — 만들 때 한 번
-        self.fmt_group = QButtonGroup(self)
         self._fmt_btn = {}
         g_fmt = QGroupBox(tr("형식"))
         fl = QVBoxLayout(g_fmt)
         for f in shown:
             if f.group != "doc":
                 continue
-            b = QRadioButton(tr(f.label))
+            b = QCheckBox(tr(f.label))
             b.setObjectName("fmt_" + f.key)
             b.setIcon(file_kind_icon(f.ext))          # 261128-10(디자인 SOT §4.8 ④): 형식 배지 — 단어장·텍스트 창 [Word] 와 같은 꼴
-            self.fmt_group.addButton(b)
             help_html = convert.help_text(f.key)
             if help_html:                         # 261113-3(형식 변환 SOT §5): '?' 설명 — 지금은 'MS Word 모듈 적용' 만
                 from viewer.widgets.help_button import HelpButton
@@ -195,9 +194,13 @@ class ConvertDialog(QDialog):
                 self._tr_btn[first_tr].setChecked(True)
 
         usable = [k for k, b in self._fmt_btn.items() if b.isEnabled()]
-        first = preset if preset in usable else next(iter(usable), None)
-        if first:
-            self._fmt_btn[first].setChecked(True)
+        if preset in usable:                              # 메뉴에서 형식을 정해 왔으면 그 형식 하나
+            picked = [preset]
+        else:                                             # 261211-42: 지난번에 체크한 형식들(쓸 수 있는 것만), 없으면 맨 위
+            keep = (fmt_prefs or {}).get("keys") if isinstance(fmt_prefs, dict) else None
+            picked = [k for k in (keep if isinstance(keep, list) else []) if k in usable] or usable[:1]
+        for k in picked:
+            self._fmt_btn[k].setChecked(True)
         start = "image" if (preset is not None and preset == self._image_key) else (self._groups[0] if self._groups else None)
         if preset in convert.TRANSLATE_KEYS and "translate" in self._groups:
             start = "translate"
@@ -339,9 +342,9 @@ class ConvertDialog(QDialog):
         번역의 '표 안 글도 번역' 은 표 = 그림이면 흐리게."""
         if not hasattr(self, "row_table"):
             return
-        key = self.format_key()
-        self.row_table.setVisible(key in convert.TABLE_KEYS or key in convert.TABLE_FIXED_KEYS)
-        self.row_table.setEnabled(key in convert.TABLE_KEYS)
+        keys = self.format_keys()                       # 261211-42: 여러 형식이면 하나라도 표를 고를 수 있으면 보인다
+        self.row_table.setVisible(any(k in convert.TABLE_KEYS or k in convert.TABLE_FIXED_KEYS for k in keys))
+        self.row_table.setEnabled(any(k in convert.TABLE_KEYS for k in keys))
         self.chk_tr_table.setEnabled(self.table_options()["mode"] == "table")
 
     def table_options(self) -> dict:
@@ -367,15 +370,19 @@ class ConvertDialog(QDialog):
         ext = self.rb_tr_external.isEnabled() and self.rb_tr_external.isChecked()
         return {"engine": "external" if ext else "internal"}
 
-    def format_key(self) -> str | None:
+    def format_keys(self) -> list:
+        """고른 형식들 — '문서' 는 체크한 것 모두(`convert.FORMATS` 차례, 261211-42), '이미지'·'문서 번역' 은 하나."""
         if self.group() == "image":
-            return self._image_key
+            return [self._image_key] if self._image_key else []
         if self.group() == "translate":
-            return next((k for k, b in self._tr_btn.items() if b.isChecked()), None)
-        for k, b in self._fmt_btn.items():
-            if b.isChecked():
-                return k
-        return None
+            k = next((k for k, b in self._tr_btn.items() if b.isChecked()), None)
+            return [k] if k else []
+        return [k for k, b in self._fmt_btn.items() if b.isChecked() and b.isEnabled()]
+
+    def format_key(self) -> str | None:
+        """고른 형식 하나(첫째) — 하나만 받는 길(사진 변환)과 옛 호출용."""
+        keys = self.format_keys()
+        return keys[0] if keys else None
 
     def image_options(self) -> dict:
         """이미지 형식·화질·크기 — {"fmt", "quality", "dpi"}(§2.3.1)."""
@@ -406,7 +413,10 @@ class ConvertDialog(QDialog):
             self._fprefs.update({"sub": self.chk_sub.isChecked(), "skip": self.chk_skip.isChecked(),
                                  "dest": "dir" if self.rb_dest_dir.isChecked() else "src",
                                  "dest_dir": self.ed_dest.text().strip()})
-        if isinstance(self._tprefs, dict) and self.format_key() in convert.TABLE_KEYS:   # settings.json `convert_table`(§1.8)
+        if isinstance(self._fmtprefs, dict) and self.group() == "doc":    # 261211-42: 다음 창의 처음 체크
+            self._fmtprefs.clear()
+            self._fmtprefs["keys"] = self.format_keys()
+        if isinstance(self._tprefs, dict) and any(k in convert.TABLE_KEYS for k in self.format_keys()):   # settings.json `convert_table`(§1.8)
             self._tprefs.clear()
             self._tprefs.update(self.table_options())
         if self.group() == "image" and self._prefs is not None:

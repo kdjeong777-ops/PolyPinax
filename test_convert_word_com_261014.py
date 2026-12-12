@@ -104,7 +104,7 @@ try:
         t0 = time.perf_counter()
         ok = mw.action_convert(fmt="docx_word"); QTest.qWait(300)
         took = time.perf_counter() - t0
-        out = root / "W.docx"
+        out = root / "W_MSWord.docx"             # 261211-42(형식 변환 SOT §2.3): 방식 꼬리
         from docx import Document
         txt = "\n".join(p.text for p in Document(str(out)).paragraphs) if out.exists() else ""
         chk(ok and "Word page 2 sentence" in txt and took < 120, "B 실제 처리기로 Word 변환(안내 창에 막히지 않는다)",

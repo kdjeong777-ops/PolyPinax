@@ -92,17 +92,18 @@ class ConvertMixin:
                             prefs=self._prefs.setdefault("convert_image", {}),      # 261117-5(§2.3.1) 이미지 고른 값 기억
                             folder_prefs=self._prefs.setdefault("convert_folder", {}),
                             table_prefs=self._prefs.setdefault("convert_table", {}),     # 261205-49(§1.8) 표/그림 기억
+                            fmt_prefs=self._prefs.setdefault("convert_formats", {}),     # 261211-42(§5) 체크한 형식들 기억
                             math=_math_on(self._prefs), ext_ai=self._convert_ext_ai())
         if run_modal(dlg) != dlg.DialogCode.Accepted:
             return False
-        key = dlg.format_key()
+        keys = dlg.format_keys()                            # 261211-42(§2.1·§5): 여러 형식을 한 번에
         self._prefs[_MK] = dlg.math_ocr()                   # 261202-4(단어학습 SOT §14.26): OCR 창과 한 값
-        trans = self._convert_translate_opts(dlg) if key in convert.TRANSLATE_KEYS else None
+        trans = self._convert_translate_opts(dlg) if any(k in convert.TRANSLATE_KEYS for k in keys) else None
         if dlg.folder():                                    # [폴더 고르기] 로 폴더를 골랐다(§2.5)
-            return self._run_convert_folder(dlg.folder(), key, dlg.image_options(), dlg.folder_options(),
+            return self._run_convert_folder(dlg.folder(), keys, dlg.image_options(), dlg.folder_options(),
                                             math=dlg.math_ocr(), translate=trans, table=dlg.table_options())
         sel = dlg.pages() if len(files) == 1 else None
-        return self._run_convert(files, key, sel, image=dlg.image_options(), math=dlg.math_ocr(), translate=trans,
+        return self._run_convert(files, keys, sel, image=dlg.image_options(), math=dlg.math_ocr(), translate=trans,
                                  table=dlg.table_options())
 
     def action_convert_folder(self, folder, fmt: str | None = None) -> bool:
@@ -117,18 +118,21 @@ class ConvertMixin:
                             prefs=self._prefs.setdefault("convert_image", {}),
                             folder_prefs=self._prefs.setdefault("convert_folder", {}),
                             table_prefs=self._prefs.setdefault("convert_table", {}),     # 261205-49(§1.8) 표/그림 기억
+                            fmt_prefs=self._prefs.setdefault("convert_formats", {}),     # 261211-42(§5)
                             math=_math_on(self._prefs), ext_ai=self._convert_ext_ai())
         if run_modal(dlg) != dlg.DialogCode.Accepted:
             return False
         self._prefs[_MK] = dlg.math_ocr()
         from viewer import convert
-        key = dlg.format_key()
-        trans = self._convert_translate_opts(dlg) if key in convert.TRANSLATE_KEYS else None
-        return self._run_convert_folder(dlg.folder() or folder, key, dlg.image_options(), dlg.folder_options(),
+        keys = dlg.format_keys()
+        trans = self._convert_translate_opts(dlg) if any(k in convert.TRANSLATE_KEYS for k in keys) else None
+        return self._run_convert_folder(dlg.folder() or folder, keys, dlg.image_options(), dlg.folder_options(),
                                         math=dlg.math_ocr(), translate=trans, table=dlg.table_options())
 
-    def _run_convert_folder(self, root, key, image, opts, math: bool = False, translate=None, table=None) -> bool:
-        """폴더 안 PDF 를 `folder_batch.run_queue` 로 하나씩(응답성 SOT §4.10) — 저장 위치·건너뛰기는 §2.5."""
+    def _run_convert_folder(self, root, keys, image, opts, math: bool = False, translate=None, table=None) -> bool:
+        """폴더 안 PDF 를 `folder_batch.run_queue` 로 하나씩(응답성 SOT §4.10) — 저장 위치·건너뛰기는 §2.5.
+        `keys` — 형식 하나(글) 또는 여럿(261211-42: 파일마다 고른 형식을 차례로, 형식마다 건너뛰기를 따로 본다)."""
+        keys = [keys] if isinstance(keys, str) else list(keys)
         from viewer import convert, folder_batch
         from viewer.text_word import snapshot_fixes
         from viewer.twoup import MergeCancelled
@@ -143,19 +147,32 @@ class ConvertMixin:
             if dest:                                         # 고른 폴더 — 원본 폴더 아래 하위 구조 그대로
                 rel = os.path.relpath(os.path.dirname(src), root)
                 out_dir = os.path.normpath(os.path.join(dest, rel)) if rel != "." else dest
-            if skip:
-                old = convert.fresh_result(src, key, image, out_dir)
-                if old is not None:
-                    return folder_batch.SKIP, tr("결과가 이미 있습니다: {name}").format(name=old.name), str(old)
+            todo, old = [], None
+            for key in keys:
+                o = convert.fresh_result(src, key, image, out_dir) if skip else None
+                if o is None:
+                    todo.append(key)
+                else:
+                    old = old or o
+            if not todo:
+                return folder_batch.SKIP, tr("결과가 이미 있습니다: {name}").format(name=old.name), str(old)
             forced = {int(p) for (f, p) in forced_all if str(f) == str(src)}
-            try:
-                out = convert.run(src, key, None, fixes=fixes, forced_pages=forced, progress=progress,
-                                  image=image, out_dir=out_dir, math_ocr=bool(math), translate=translate, table=table)
-            except convert.Cancelled:
-                raise MergeCancelled()
-            except convert.NothingToWrite:
-                return folder_batch.FAIL, tr("표가 없습니다"), None
-            return folder_batch.OK, None, str(out)
+            outs, why = [], None
+            for j, key in enumerate(todo):
+                def prog(done, total, label, _j=j):        # 형식 여럿이면 파일 칸을 형식마다 나눈다(막대만)
+                    total = max(1, int(total))
+                    return progress(_j * 1000 + int(1000 * done / total), len(todo) * 1000, label)
+                try:
+                    outs.append(str(convert.run(src, key, None, fixes=fixes, forced_pages=forced, progress=prog,
+                                                image=image, out_dir=out_dir, math_ocr=bool(math), translate=translate,
+                                                table=table)))
+                except convert.Cancelled:
+                    raise MergeCancelled()
+                except convert.NothingToWrite:
+                    why = tr("표가 없습니다")
+            if not outs:
+                return folder_batch.FAIL, why, None
+            return folder_batch.OK, None, outs[0]
 
         res = folder_batch.run_queue(self, _do_one, title=tr("변환"), root=root, subfolders=bool(opts.get("sub", True)), lower=True)
         if res.get("busy"):
@@ -377,8 +394,10 @@ class ConvertMixin:
         return self._run_convert(files, dlg.format_key(), None, rots={f: self._photo_rot_for(f) for f in files},
                                  crops={f: self._photo_crop_for(f) for f in files})     # 보기 크롭(사진 보기 SOT §4.40)
 
-    def _run_convert(self, files, key, pages, rots=None, crops=None, image=None, math: bool = False, translate=None,
+    def _run_convert(self, files, keys, pages, rots=None, crops=None, image=None, math: bool = False, translate=None,
                      table=None) -> bool:
+        """`keys` — 형식 하나(글) 또는 여럿(261211-42 §2.1: 파일마다 고른 형식을 차례로, 한 진행 창·한 번의 취소)."""
+        keys = [keys] if isinstance(keys, str) else [k for k in keys if k]
         from viewer import convert
         from viewer.text_word import snapshot_fixes
         from viewer.twoup import MergeCancelled
@@ -387,17 +406,20 @@ class ConvertMixin:
         forced_all = getattr(self, "_text_force_ocr", None) or set()
         results = []                                    # (원본, 결과|None, 알림|None)
 
+        jobs = [(src, key) for src in files for key in keys]     # 파일마다 고른 형식 차례로
+
         def _job(progress):
-            for i, src in enumerate(files):
+            for i, (src, key) in enumerate(jobs):
                 name = Path(src).name
                 forced = {int(p) for (f, p) in forced_all if str(f) == str(src)}
-
-                head = file_head(i, len(files), name)
+                if len(keys) > 1:                      # 형식이 여럿이면 1줄에 어느 형식인지(형식 변환 SOT §5)
+                    name = "%s · %s" % (name, tr(convert.fmt(key).label))
+                head = file_head(i, len(jobs), name)
 
                 def prog(done, total, label, _i=i, _head=head):
-                    # 여러 파일이면 파일 단위로 나눈 칸 안에서 나아간다 — 이 척도는 막대에만(형식 변환 SOT §5, 261026-2)
+                    # 여러 일감이면 일감 단위로 나눈 칸 안에서 나아간다 — 이 척도는 막대에만(형식 변환 SOT §5, 261026-2)
                     total = max(1, int(total))
-                    return progress(_i * 1000 + int(1000 * done / total), len(files) * 1000,
+                    return progress(_i * 1000 + int(1000 * done / total), len(jobs) * 1000,
                                     f"{_head}\n{label}" if label else _head)
                 try:
                     out = convert.run(src, key, pages, fixes=fixes, forced_pages=forced, progress=prog,
@@ -421,12 +443,16 @@ class ConvertMixin:
             return False
         if ok:
             self.status.showMessage(tr('변환: {path}').format(path=ok[0][1]), 8000)
-        if len(files) == 1 and bad:
+        if len(jobs) == 1 and bad:
             QMessageBox.information(self, tr("변환"), tr('{name}: {why}').format(name=Path(bad[0][0]).name, why=bad[0][2]))
             return False
-        msg = (tr('변환했습니다: {name}').format(name=Path(ok[0][1]).name) if len(files) == 1
-               else tr('변환 {ok}개 · 실패 {bad}개').format(ok=len(ok), bad=len(bad))
-               + ("".join("\n· %s — %s" % (Path(s).name, w) for s, _o, w in bad[:10])))
+        if len(jobs) == 1:
+            msg = tr('변환했습니다: {name}').format(name=Path(ok[0][1]).name)
+        elif len(files) == 1 and not bad:              # 261211-42: 한 파일을 여러 형식으로 — 만든 파일 이름을 모두
+            msg = tr('변환했습니다: {name}').format(name=", ".join(Path(o).name for _s, o, _w in ok))
+        else:
+            msg = (tr('변환 {ok}개 · 실패 {bad}개').format(ok=len(ok), bad=len(bad))
+                   + ("".join("\n· %s — %s" % (Path(s).name, w) for s, _o, w in bad[:10])))
         from viewer.convert import untranslated          # 형식 변환 SOT §2.6.1(261205-50): 미번역 단어 엑셀 한 줄
         msg = untranslated.with_note(msg, [o for _s, o, _w in ok])
         if ok and QMessageBox.question(self, tr("변환"), msg + "\n\n" + tr("폴더를 열까요?")) == QMessageBox.StandardButton.Yes:

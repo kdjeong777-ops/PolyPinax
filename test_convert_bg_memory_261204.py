@@ -4,8 +4,9 @@
 종전 `layout.backgrounds` 는 대상 쪽 전체의 배경 그림 바이트를 쓰기 전에 한꺼번에 올렸다 — 쪽마다 다른 바탕 그림(번역본 등,
 글자층 있는 쪽의 `BG_MIN_AREA` 이상 그림)이면 쪽 수만큼 늘었다(실측 30쪽 20 MB).
   A  `backgrounds` 결과에 그림 바이트가 없고, 부른 뒤 쥔 메모리 < 그림 총량의 40%(`BG_IMG_CACHE` 개만 기억, 종전 ≈ 100%)
-  B  `bg_image` 가 항목마다 바이트를 돌려주고, 기억은 `BG_IMG_CACHE` 개를 넘지 않는다
-  C  Word·HWPX 변환에 배경이 쪽마다 그대로 — Word 머리글 '글 뒤로' 그림·HWPX 바탕쪽 그림이 쪽 수만큼
+     — 261211-42(§1.9 ⑦, 사용자 결정 Ⓓ): 쪽마다 **다른** 바탕 그림은 되풀이가 아니라 배경이 아니다(결과 비어 있음)
+  B  `bg_image` 가 항목마다 바이트를 돌려주고, 기억은 `BG_IMG_CACHE` 개를 넘지 않는다(쪽 그림 xref 로 직접)
+  C  Word·HWPX 변환에 바탕 그림이 쪽마다 그대로 — 261211-42 부터 본문 그림으로 글 뒤에: Word 본문 `behindDoc`·HWPX 본문 `BEHIND_TEXT` 그림이 쪽 수만큼
 **수정 전 코드로 A·B 실패.**
 """
 import os, re, shutil, sys, tempfile, tracemalloc, zipfile
@@ -63,7 +64,8 @@ def main():
             held, _peak = tracemalloc.get_traced_memory()
             tracemalloc.stop()
             items = [b for v in bg.values() for b in v]
-            chk(len(bg) == N, "A 쪽마다 바탕 그림이 배경으로", str(len(bg)))
+            chk(len(bg) == 0, "A 쪽마다 다른 바탕 그림은 배경이 아니다(§1.9 ⑦ — 본문 그림)", str(len(bg)))
+            items = [{"xref": int(it[0])} for k in range(N) for it in ps.doc.load_page(k).get_images(full=True)]
             chk(not any("data" in b for b in items), "A 결과에 그림 바이트가 없다(쓰는 때 꺼낸다)")
             chk(held < total * 0.4, "A 부른 뒤 쥔 메모리 < 그림 총량의 40%(종전 ≈ 100%)",
                 "%.1f MB / %.1f MB" % (held / 1e6, total / 1e6))
@@ -78,17 +80,16 @@ def main():
         # C. 변환 결과에 배경이 쪽마다
         dst = convert.run(pdf, "docx_shape")
         z = zipfile.ZipFile(dst)
-        heads = [z.read(n).decode("utf-8") for n in z.namelist() if re.match(r"word/header\d*\.xml$", n)]
-        n_behind = sum(x.count('behindDoc="1"') for x in heads)
+        n_behind = z.read("word/document.xml").decode("utf-8").count('behindDoc="1"')
         z.close()
-        chk(n_behind >= N, "C Word 머리글 '글 뒤로' 배경 그림이 쪽마다", "%d / %d" % (n_behind, N))
+        chk(n_behind >= N, "C Word 본문 '글 뒤로' 바탕 그림이 쪽마다(§1.9 ⑦)", "%d / %d" % (n_behind, N))
         os.remove(dst)
         dst = convert.run(pdf, "hwpx_shape")
         z = zipfile.ZipFile(dst)
-        masters = [z.read(n).decode("utf-8") for n in z.namelist() if "masterpage" in n.lower() and n.endswith(".xml")]
+        secs = [z.read(n).decode("utf-8") for n in z.namelist() if re.match(r"Contents/section\d+\.xml$", n)]
         z.close()
-        n_pic = sum(m.count("<hp:pic") for m in masters)
-        chk(n_pic >= N, "C HWPX 바탕쪽 배경 그림이 쪽마다", "%d / %d" % (n_pic, N))
+        n_pic = sum(len(re.findall(r'<hp:pic [^>]*textWrap="BEHIND_TEXT"', m)) for m in secs)
+        chk(n_pic >= N, "C HWPX 본문 '글 뒤로' 바탕 그림이 쪽마다(§1.9 ⑦)", "%d / %d" % (n_pic, N))
         os.remove(dst)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

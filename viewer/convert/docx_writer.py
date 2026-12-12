@@ -545,6 +545,25 @@ def _br_lines(p) -> list:
     return out
 
 
+def _br_shapes(p) -> list:
+    """줄(`_br_lines` 와 같은 차례)마다 `{"size","bold"}` — 그 줄 런들의 가장 흔한 모양(번호 제목 판정 §1.9)."""
+    cnts = [{}]
+    for r in p:
+        if r.tag != _q("r"):
+            continue
+        k = _run_key(r)
+        for c in r:
+            if c.tag == _q("br"):
+                cnts.append({})
+            elif c.tag == _q("t") and k is not None and (c.text or "").strip():
+                cnts[-1][k] = cnts[-1].get(k, 0) + len(c.text)
+    out = []
+    for cnt in cnts:
+        k = max(cnt.items(), key=lambda kv: kv[1])[0] if cnt else None
+        out.append({"size": int(k[1]) / 2.0 if k and k[1] else None, "bold": bool(k and k[2])})
+    return out
+
+
 def _split_at_br(p) -> list:
     """줄 바꿈마다 문단을 나눈다(문단 서식 복사, 뒤 문단 위 간격 0) — 책갈피 제목 줄만 제목 스타일을 받게(§1.7).
     런 안에 줄 바꿈과 글이 섞였으면 나누지 않는다(문단 하나 그대로)."""
@@ -595,9 +614,20 @@ def put_structure(path, pages, headings, *, plain_styles: bool = True) -> dict:
         else:
             paras += [(p, pg) for p in el.iter(_q("p"))]
     if headings:
+        if not getattr(headings, "body_size", 0):          # 번호 제목(§1.9)의 '본문보다 큼' 기준 = 가장 흔한 글자 크기
+            cnt = {}
+            for p, _pg in paras:
+                k = _para_key(p)
+                if k and k[1]:
+                    cnt[k[1]] = cnt.get(k[1], 0) + len(para_text(p))
+            if cnt:
+                headings.body_size = int(max(cnt.items(), key=lambda kv: kv[1])[0]) / 2.0
         for p, pg in paras:
             segs = _br_lines(p)
-            lvs = [headings.level(pg, t) for t in segs]
+            if not headings.by_page and any(a.tag == _q("tc") for a in p.iterancestors()):
+                continue                                   # 번호 제목(§1.9)은 표 칸 안 글에서 찾지 않는다
+            shapes = _br_shapes(p)
+            lvs = [headings.level(pg, t, **sh) for t, sh in zip(segs, shapes)]
             if not any(lvs):
                 continue
             parts = _split_at_br(p) if len(segs) > 1 else [p]
@@ -641,9 +671,171 @@ def put_structure(path, pages, headings, *, plain_styles: bool = True) -> dict:
         n["caption"] += 1
     if caps:
         used.add("Caption")
-    if not (n["heading"] or n["caption"]):
-        return n
     if plain_styles:
-        plain_structure_styles(doc, used)
+        if n["heading"] or n["caption"]:
+            plain_structure_styles(doc, used)
+        n["styles"] = put_text_styles(doc, {id(p): cap["kind"] for p, cap in caps})     # §1.9 ⑤(261211-42)
+    elif not (n["heading"] or n["caption"]):
+        return n
     doc.save(str(path))
     return n
+
+
+# ---- §1.9 ⑤ 스타일 — 실제 모양을 든 문서 스타일, 같은 직접 서식은 걷는다(261211-42) -----------------------
+_RPR_KEYS = ("rFonts", "b", "bCs", "color", "sz", "szCs")
+
+
+def _run_key(r):
+    """런의 (글꼴, 크기 반 pt, 굵음, 색) — 직접 서식에서."""
+    rpr = r.find(_q("rPr"))
+    if rpr is None:
+        return None
+    f = rpr.find(_q("rFonts"))
+    font = (f.get(_q("eastAsia")) or f.get(_q("ascii")) or "") if f is not None else ""
+    sz = rpr.find(_q("sz"))
+    b = rpr.find(_q("b"))
+    c = rpr.find(_q("color"))
+    return (font, sz.get(_q("val")) if sz is not None else "",
+            b is not None and b.get(_q("val"), "1") not in ("0", "false"),
+            (c.get(_q("val")) or "").upper() if c is not None else "")
+
+
+def _runs_text(p):
+    for r in p.iter(_q("r")):
+        t = "".join(x.text or "" for x in r.iter(_q("t")))
+        if t.strip():
+            yield r, len(t)
+
+
+def _para_key(p):
+    cnt = {}
+    for r, n in _runs_text(p):
+        k = _run_key(r)
+        if k is not None:
+            cnt[k] = cnt.get(k, 0) + n
+    return max(cnt.items(), key=lambda kv: kv[1])[0] if cnt else None
+
+
+def _rpr_el(key):
+    from lxml import etree
+    rpr = etree.Element(_q("rPr"))
+    font, sz, bold, color = key
+    if font:
+        f = etree.SubElement(rpr, _q("rFonts"))
+        for a in ("ascii", "hAnsi", "eastAsia", "cs"):
+            f.set(_q(a), font)
+    if bold:
+        etree.SubElement(rpr, _q("b"))
+        etree.SubElement(rpr, _q("bCs"))
+    if color:
+        etree.SubElement(rpr, _q("color")).set(_q("val"), color)
+    if sz:
+        etree.SubElement(rpr, _q("sz")).set(_q("val"), sz)
+        etree.SubElement(rpr, _q("szCs")).set(_q("val"), sz)
+    return rpr
+
+
+def _set_style(doc, sid: str, name: str, key, based: str | None = None):
+    """문단 스타일 `sid` 를 만들거나(있으면 글자 서식만 바꿔) 글자 서식 = `key`."""
+    from lxml import etree
+    root = doc.styles.element
+    st = next((e for e in root.iter(_q("style")) if e.get(_q("styleId")) == sid), None)
+    if st is None:
+        st = etree.SubElement(root, _q("style"))
+        st.set(_q("type"), "paragraph")
+        st.set(_q("customStyle"), "1")
+        st.set(_q("styleId"), sid)
+        etree.SubElement(st, _q("name")).set(_q("val"), name)
+        etree.SubElement(st, _q("basedOn")).set(_q("val"), based or "Normal")
+        etree.SubElement(st, _q("qFormat"))
+    old = st.find(_q("rPr"))
+    if old is not None:
+        st.remove(old)
+    st.append(_rpr_el(key))
+
+
+def _strip_same(p, key) -> int:
+    """문단 런의 직접 서식 중 스타일(`key`)과 같은 것만 걷는다 — 다른 것(굵은 낱말·다른 색)은 그대로."""
+    n = 0
+    for r in p.iter(_q("r")):
+        k = _run_key(r)
+        rpr = r.find(_q("rPr"))
+        if k is None or rpr is None:
+            continue
+        same = {"rFonts": k[0] == key[0], "b": k[2] == key[2], "bCs": k[2] == key[2], "color": k[3] == key[3],
+                "sz": k[1] == key[1], "szCs": k[1] == key[1]}
+        for tag in _RPR_KEYS:
+            el = rpr.find(_q(tag))
+            if el is not None and same[tag]:
+                rpr.remove(el)
+                n += 1
+    return n
+
+
+def put_text_styles(doc, cap_kind: dict) -> dict:
+    """§1.9 ⑤ — 문서 전체에 스타일: 본문(글꼴·크기·굵기·색 무리마다 `본문`·`본문 2`…, 글자 수 많은 차례), 제목 n(그 깊이 제목 줄의
+    가장 흔한 모양), 표 캡션·그림 캡션, 표 내용. 문단은 그 스타일을 쓰고, 런의 직접 서식 중 스타일과 같은 것은 걷는다 —
+    사용자가 스타일을 고치면 문서 전체가 따라 바뀐다. 반환 `{스타일 id: 문단 수}`."""
+    from viewer.convert.layout import STYLE_MIN_CHARS
+    groups = {}                              # 역할 → [(문단, 키, 글자 수)]
+    for p in doc.element.body.iter(_q("p")):
+        key = _para_key(p)
+        if key is None:
+            continue
+        ppr = p.find(_q("pPr"))
+        ps = ppr.find(_q("pStyle")) if ppr is not None else None
+        sid = ps.get(_q("val")) if ps is not None else ""
+        if sid.startswith("Heading"):
+            role = sid
+        elif id(p) in cap_kind or sid == "Caption":
+            role = "TableCaption" if cap_kind.get(id(p)) == "table" else "FigureCaption"
+        elif any(a.tag == _q("tc") for a in p.iterancestors()):
+            role = "TableText"
+        else:
+            role = "body"
+        n = sum(k for _r, k in _runs_text(p))
+        groups.setdefault(role, []).append((p, key, n))
+    from viewer.i18n import tr
+    out = {}
+    names = {"TableCaption": (tr("표 캡션"), "Caption"), "FigureCaption": (tr("그림 캡션"), "Caption"),
+             "TableText": (tr("표 내용"), "Normal")}
+    for role, items in groups.items():
+        cnt = {}
+        for _p, k, n in items:
+            cnt[k] = cnt.get(k, 0) + n
+        order = sorted(cnt.items(), key=lambda kv: -kv[1])
+        if role != "body":
+            order = order[:1]
+        else:
+            order = [kv for kv in order if kv[1] >= STYLE_MIN_CHARS] or order[:1]
+        sids = []
+        for i, (k, _n) in enumerate(order):
+            if role == "body":
+                sid = "PolyBody" if i == 0 else "PolyBody%d" % (i + 1)
+                _set_style(doc, sid, tr("본문") if i == 0 else tr("본문 {n}").format(n=i + 1), k)
+            elif role.startswith("Heading"):
+                sid = role
+                _set_style(doc, sid, role, k)
+            else:
+                sid = role
+                _set_style(doc, sid, names[role][0], k, names[role][1])
+            sids.append((sid, k))
+        for p, k, _n in items:
+            sid, sk = next(((s, kk) for s, kk in sids if kk == k), _nearest(k, sids))
+            if role != sid or role == "body" or role.startswith("Table") or role.startswith("Figure"):
+                set_pstyle(p, sid)
+            _strip_same(p, sk)
+            out[sid] = out.get(sid, 0) + 1
+    return out
+
+
+def _nearest(key, sids):
+    """같은 무리가 없으면 글꼴·굵기 같은 것 가운데 크기 차가 가장 작은 스타일(직접 서식은 남는다)."""
+    def d(kv):
+        k = kv[1]
+        try:
+            ds = abs(int(k[1] or 0) - int(key[1] or 0))
+        except ValueError:
+            ds = 99
+        return (k[0] != key[0]) * 1000 + (k[2] != key[2]) * 500 + ds
+    return min(sids, key=d)

@@ -52,11 +52,16 @@ class Headings:
         self._used = set()
         self._pending = None          # (쪽, 깊이, 남은 글) — 두 줄로 꺾인 제목의 다음 줄
 
-    def __bool__(self) -> bool:
-        return bool(self.by_page)
+    body_size = 0.0          # 261211-42(§1.9 '번호 제목'): 본문 크기(쓰는 쪽이 `layout.size_map` 의 가장 흔한 크기로 채운다)
 
-    def level(self, pg, text):
-        """이 줄이 책갈피 제목이면 그 깊이(1~), 아니면 None. 문서 차례로 부른다(책갈피 하나는 한 번만)."""
+    def __bool__(self) -> bool:
+        return True              # 261211-42: 책갈피가 없어도 번호 제목(`number_level`)을 본다 — 종전 결정 ③ 을 바꿈
+
+    def level(self, pg, text, *, size=None, bold=None, title=False):
+        """이 줄이 제목이면 그 깊이(1~), 아니면 None. 문서 차례로 부른다(책갈피 하나는 한 번만).
+        책갈피가 있으면 책갈피로만, 없으면 번호(`1`·`1.1`·`1.1.1`)로(§1.9 — `size`·`bold`·`title` 은 그 줄 모양)."""
+        if not self.by_page:
+            return number_level(text, size=size, bold=bold, title=title, body=self.body_size)
         n = norm(text)
         if not n:
             return None
@@ -79,6 +84,28 @@ class Headings:
                 self._pending = (pg, lv, tn[len(n):])
                 return lv
         return None
+
+
+HEAD_MAX_CHARS = 60      # 번호 제목 줄의 글자 수 상한(§1.9)
+_NUM_HEAD_RX = re.compile(r"^\s*(\d{1,2})((?:\.\d{1,2}){0,2})\.?\s+(\S.*)$")
+
+
+def number_level(text, *, size=None, bold=None, title=False, body=0.0):
+    """261211-42(§1.9 '번호 제목'): 책갈피 없는 문서의 제목 — `1 `·`1. `·`1.1 `·`1.1.1 ` 로 시작하는 짧은 줄로, 문장 끝이 아니고
+    본문보다 크거나 굵은(또는 텍스트 창 `title`) 줄이면 마디 수(1~3). 모양 정보(`size`·`bold`)를 주지 않으면 글로만 본다.
+    목록(`1)`·`①`)·쪽 번호(숫자뿐)·숫자로 시작하는 문장(`3 개월간 …다.`)은 아니다."""
+    t = str(text or "").strip()
+    m = _NUM_HEAD_RX.match(t)
+    if not m or len(t) > HEAD_MAX_CHARS:
+        return None
+    rest = m.group(3).strip()
+    if not re.search(r"[A-Za-z가-힣]", rest) or re.search(r"(다|요|음|함)\.?$|[.。:;]$", rest):
+        return None
+    if size is not None or bold is not None or title:
+        big = size is not None and body and float(size) >= float(body) + 0.5
+        if not (title or bold or big):
+            return None
+    return 1 + m.group(2).count(".")
 
 
 # ---- 캡션 판정 -----------------------------------------------------------------

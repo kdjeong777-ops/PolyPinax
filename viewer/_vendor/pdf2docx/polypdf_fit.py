@@ -46,6 +46,39 @@ def regions():
     return (CUR or {}).get('regions') or None
 
 
+def margin(raw_page, default):
+    '''POLYPDF 고침 14 — 쪽 여백을 앱 계획(`margin` = 좌·우·위·아래, 본문 글 줄 기준 — 형식 변환 SOT §1.9 ①)으로.
+    선·도형(쪽 테두리 등)은 넣지 않고 1인치 상한도 없다. 쪽의 글 블록이 그 여백 밖에 있으면 그 자리까지 줄인다
+    (글이 여백 밖으로 밀리지 않게). 계획이 없으면 원본 판정(`default`) 그대로.'''
+    m = (CUR or {}).get('margin')
+    if not m:
+        return default
+    left, right, top, bottom = (float(v) for v in m)
+    try:
+        x0, y0, x1, y1 = raw_page.bbox
+        area = max(1.0, (x1 - x0) * (y1 - y0))
+        for b in raw_page.blocks:
+            if not getattr(b, 'is_text_block', False):   # 글 블록만 — 그림(쪽을 덮는 표지·띄운 그림)은 여백을 정하지 않는다
+                continue
+            u0, v0, u1, v1 = b.bbox
+            if (u1 - u0) * (v1 - v0) >= 0.5 * area:
+                continue
+            left, right = min(left, max(0.0, u0 - x0)), min(right, max(0.0, x1 - u1 - 0.5))
+            top, bottom = min(top, max(0.0, v0 - y0)), min(bottom, max(0.0, y1 - v1))
+    except Exception:
+        pass
+    return tuple(round(max(0.0, v), 1) for v in (left, right, top, bottom))
+
+
+def font_size(size):
+    '''POLYPDF 고침 14 — Word 글자 크기 `(크기, 맞췄나)`. 걸이에 `size` 가 있으면 문서에서 흔한 크기로 맞춘 값(형식 변환 SOT §1.9 ④ —
+    원본에서 같은 크기인 글이 조각마다 0.1~0.3 pt 달라 Word 에서 크기가 들쭉날쭉했다), 장평은 넣지 않는다. 없으면 원본(0.5 pt 반올림 + 장평).'''
+    fn = getattr(HOOK, 'size', None) if HOOK is not None else None
+    if fn is None:
+        return round(size * 2) / 2.0, False
+    return float(fn(size)), True
+
+
 def fix_raw(raw):
     '''POLYPDF 고침 9 — `RawPageFitz._preprocess_text`: 글자층 사전을 앱이 손본다(형식 변환 SOT §1.4 — 수식 표지 조각을 제 줄에).
     걸이가 없거나 그 걸이에 `fix_raw` 가 없으면 그대로.'''

@@ -123,7 +123,7 @@ try:
     shot.update(labels=[], cancel_when=None)
     want["range"] = "11-20"
     ok2 = mw.action_convert(fmt="docx_shape"); spin(5)
-    out = root / "R.docx"
+    out = root / "R_원본모양.docx"                 # 261211-42(형식 변환 SOT §2.3): 방식 꼬리
     marks = []
     if out.exists():
         from docx import Document

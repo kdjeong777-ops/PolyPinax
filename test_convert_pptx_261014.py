@@ -113,7 +113,9 @@ try:
     pics = [s for s in s0.shapes if s.shape_type == MSO_SHAPE_TYPE.PICTURE]
     chk(len(pics) == 2 and "axislabel" not in tb, "C 그림 둘(선 그림 + 박힌 그림), 선 그림 안 글은 그림 안에", str(len(pics)))
     s1 = prs.slides[1]
-    chk(not [s for s in s1.shapes if s.shape_type == MSO_SHAPE_TYPE.PICTURE], "C 바탕 그림은 뺀다")
+    # 261211-42(형식 변환 SOT §1.9 ⑦, 사용자 결정 Ⓓ): 한 쪽뿐인 바탕 그림은 본문 그림 — 글상자보다 먼저(뒤에) 놓인다
+    s1_pics = [k for k, s in enumerate(s1.shapes) if s.shape_type == MSO_SHAPE_TYPE.PICTURE]
+    chk(s1_pics == [0], "C 한 쪽뿐인 바탕 그림은 맨 뒤 그림 하나로(§1.9 ⑦)", str(s1_pics))
     tables = [s for s in s0.shapes if s.has_table]
     if tables:
         tblx = tables[0].table

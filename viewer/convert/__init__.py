@@ -56,17 +56,23 @@ class Format:
     ext: str            # 확장자 — 이미지는 고른 형식·장 수로 정한다(`image_out`)
     ready: bool
     group: str = "doc"  # 변환 창 왼쪽 분류 — "doc" 문서 · "image" 이미지(261117-5, §5) · "translate" 문서 번역(261205-10, §2.6)
+    tag: str = ""       # 261211-42(§2.3, 사용자 결정 '늘 꼬리'): 방식이 있는 형식의 이름 꼬리(tr_noop) — `<이름>_줄잇기.docx`
 
+
+# 261211-42(§2.3): 방식 꼬리 — 결과물 언어는 화면 언어(다국어 SOT §8)
+TAG_SHAPE = tr_noop("원본모양")
+TAG_EDIT = tr_noop("줄잇기")
+TAG_WORD = tr_noop("MSWord")
 
 # 261026-2(§2.1, 사용자 지시): 형식마다 '모양 그대로' 가 위 — 맨 위가 변환 창의 처음 고른 형식
 FORMATS = (
     # 261113-3(§1·§2.1, 사용자 지시): 방식 이름 '모양 그대로' → '원본 모양', '편집 가능' → '줄잇기',
     #   'Microsoft Word 사용' → 'MS Word 모듈 적용'(내부 키는 그대로). Word 셋은 원본 모양 → 줄잇기 → MS Word(261017-12 를 고침)
-    Format("docx_shape", tr_noop("Word (원본 모양)"), ".docx", True),
-    Format("docx_edit", tr_noop("Word (줄잇기)"), ".docx", True),
-    Format("docx_word", tr_noop("Word (MS Word 모듈 적용)"), ".docx", True),    # §4.4 — Word 가 없으면 흐리게(`available`)
-    Format("hwpx_shape", tr_noop("한글 HWPX (원본 모양)"), ".hwpx", True),
-    Format("hwpx_edit", tr_noop("한글 HWPX (줄잇기)"), ".hwpx", True),
+    Format("docx_shape", tr_noop("Word (원본 모양)"), ".docx", True, tag=TAG_SHAPE),
+    Format("docx_edit", tr_noop("Word (줄잇기)"), ".docx", True, tag=TAG_EDIT),
+    Format("docx_word", tr_noop("Word (MS Word 모듈 적용)"), ".docx", True, tag=TAG_WORD),    # §4.4 — Word 가 없으면 흐리게(`available`)
+    Format("hwpx_shape", tr_noop("한글 HWPX (원본 모양)"), ".hwpx", True, tag=TAG_SHAPE),
+    Format("hwpx_edit", tr_noop("한글 HWPX (줄잇기)"), ".hwpx", True, tag=TAG_EDIT),
     Format("pptx_shape", tr_noop("PowerPoint (원본 모양)"), ".pptx", True),     # 261014-19(§1)
     Format("xlsx", tr_noop("Excel (표)"), ".xlsx", True),
     Format("txt", tr_noop("텍스트"), ".txt", True),
@@ -154,12 +160,18 @@ def _base(src, out_dir=None) -> Path:
     return Path(out_dir) / s.name if out_dir else s
 
 
+def out_stem(src, key: str) -> str:
+    """결과 이름(확장자 앞) — 원본 이름 + 방식 꼬리(`_원본모양`·`_줄잇기`·`_MSWord`, 261211-42 §2.3). 꼬리 없는 형식은 원본 이름."""
+    f = fmt(key)
+    return Path(src).stem + ("_" + tr(f.tag) if f.tag else "")
+
+
 def out_path(src, key: str, out_dir=None) -> Path:
-    """같은 폴더·같은 이름 — 이미 있으면 ` (2)`, ` (3)` …(형식 변환 SOT §2.3). 이미지는 폴더(장 수에 따른 자리는 `image_out`)."""
+    """같은 폴더·같은 이름(+ 방식 꼬리) — 이미 있으면 ` (2)`, ` (3)` …(형식 변환 SOT §2.3). 이미지는 폴더(장 수에 따른 자리는 `image_out`)."""
     from viewer.pathutil import unique_path
     s = _base(src, out_dir)
     f = fmt(key)
-    return unique_path(s.with_name(s.stem + f.ext) if f.ext else s.with_name(s.stem), first=2)
+    return unique_path(s.with_name(out_stem(s, key) + f.ext) if f.ext else s.with_name(s.stem), first=2)
 
 
 def image_ext(fmt_key: str) -> str:
@@ -187,7 +199,7 @@ def fresh_result(src, key: str, image=None, out_dir=None) -> Path | None:
         cands = [s.with_name(s.stem), s.with_name(f"{s.stem}_p0001{ext}")]
     else:
         f = fmt(key)
-        cands = [s.with_name(s.stem + f.ext) if f.ext else s.with_name(s.stem)]
+        cands = [s.with_name(out_stem(s, key) + f.ext) if f.ext else s.with_name(s.stem)]
     try:
         t0 = os.stat(src).st_mtime
     except OSError:

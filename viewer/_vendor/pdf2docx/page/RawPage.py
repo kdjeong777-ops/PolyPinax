@@ -138,11 +138,13 @@ class RawPage(BasePage, ABC):
         bottom *= settings['page_margin_factor_bottom']
 
         # use normal margin if calculated margin is large enough
-        return (
+        out = (
             min(constants.ITP, round(left, 1)),
             min(constants.ITP, round(right, 1)),
             min(constants.ITP, round(top, 1)),
             min(constants.ITP, round(bottom, 1)))
+        from .. import polypdf_fit          # POLYPDF 고침 14: 앱의 여백(본문 글 기준, 1인치 상한 없음)
+        return polypdf_fit.margin(self, out)
 
 
     def parse_section(self, **settings):

@@ -7,7 +7,7 @@ A. Word 편집 가능 — 261113-3 부터 모양 그대로(pdf2docx) 기반: 쪽
 B. HWPX 편집 가능(실제 처리기 `action_convert`) — 261113-3 부터 모양 그대로 배치 쓰기 기반: 쪽마다 구역·원본 쪽 크기, 문단, 표, 그림,
    표 자리 표시 줄이 글로 새지 않는다
 C. HWPX 모양 그대로 — 쪽마다 구역(쪽 크기 = PDF 쪽), 원본 줄마다 문단, 왼쪽 여백 = 줄의 x, 위 간격, 글자 크기·굵기, 자간,
-   나란한 줄은 한 문단에 빈칸으로, 그림·표는 종이 기준 원본 자리에 띄움, 바탕 그림은 본문에서 빼고 바탕쪽으로(261203-2)
+   나란한 줄은 한 문단에 빈칸으로, 그림·표는 종이 기준 원본 자리에 띄움, 되풀이 바탕 그림만 바탕쪽, 한 쪽뿐인 바탕 그림은 글 뒤 본문 그림(261203-2 → 261211-42 §1.9 ⑦)
 D. 만든 HWPX 를 python-hwpx 로 다시 열 수 있다(한글에서 여는 확인은 사용자 PC — 형식 변환 SOT §7)
 E. 머리말·꼬리말(261014-15, §1.1) — Word·HWPX 의 머리말·꼬리말 기능으로, 쪽 번호는 필드(원본 번호부터), 자리는 원본대로,
    본문에는 남지 않는다. Word 모양 그대로(pdf2docx)도.
@@ -117,8 +117,8 @@ try:
     mw._load_main(HistoryItem(str(src), 0, "", "bookmark")); spin(10)
     __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     ok = mw.action_convert(fmt="hwpx_edit"); spin(3)
-    out_b = root / "H.hwpx"
-    chk(ok and out_b.exists(), "B HWPX 가 같은 폴더·같은 이름으로", str(infos[-1:]))
+    out_b = root / "H_줄잇기.hwpx"                 # 261211-42(형식 변환 SOT §2.3): 방식 꼬리
+    chk(ok and out_b.exists(), "B HWPX 가 같은 폴더·같은 이름(+ 방식 꼬리)으로", str(infos[-1:]))
     if out_b.exists():
         xs_b = section_xml(out_b)
         x = "".join(xs_b)
@@ -131,7 +131,9 @@ try:
         # 261113-3: 편집 가능 = 모양 그대로 배치 쓰기 + 이은 문단 — 쪽마다 구역·원본 쪽 크기, 그림·표는 원본 자리에 띄움
         chk(len(xs_b) == 2 and re.findall(r'<hp:pagePr[^>]*width="(\d+)"', x) == ["59500", "84200"],
             "B 쪽마다 구역·원본 쪽 크기(모양 그대로 기반)", str(len(xs_b)))
-        chk(x.count("<hp:pic") == 2, "B 그림 둘(바탕 그림은 뺌)", str(x.count("<hp:pic")))
+        # 261211-42(§1.9 ⑦, 사용자 결정 Ⓓ): 되풀이 안 되는 쪽 바탕 그림은 본문 그림으로 글 뒤에 — 그림 셋(하나는 BEHIND_TEXT)
+        chk(x.count("<hp:pic") == 3 and len(re.findall(r'<hp:pic [^>]*textWrap="BEHIND_TEXT"', x)) == 1,
+            "B 그림 셋 — 바탕 그림은 글 뒤 본문 그림(§1.9 ⑦)", str(x.count("<hp:pic")))
         # 261205-48(§1.7): 그림 제목 줄은 그 그림의 한글 캡션(글 + 자동 번호) — 글로 남아 고칠 수 있다
         chk(re.search(r"<hp:caption [^>]*>.*?Figure .*?<hp:autoNum [^>]*numType=\"PICTURE\".*?\. Vector chart caption.*?</hp:caption>", x, re.S)
             and "axislabel" not in x, "B 그림 제목은 그림 캡션(글), 선 그림 안 글은 그림 안에")
@@ -154,10 +156,12 @@ try:
     # 261203-2: 바탕 그림은 본문에서 빼고 바탕쪽(배경 기능)으로 — 형식 변환 SOT §1.6. 본문 그림은 둘 그대로.
     body_pics = sum(re.sub(r"<hp:(header|footer)\b.*?</hp:\1>", "", s, flags=re.S).count("<hp:pic") for s in xs)
     masters = [z.read(n).decode("utf-8") for n in z.namelist() if "masterpage" in n.lower() and n.endswith(".xml")]
-    chk(body_pics == 2 and z.namelist().count("BinData/BIN0001.png") == 1,
-        "C 본문 그림 둘(선 그림 + 박힌 그림) — 바탕 그림은 본문에 없다, 쪽 그림 한 장이 아니다",
-        f"{body_pics} {[n for n in z.namelist() if n.startswith('BinData/')]}")
-    chk(any("<hp:pic" in m and "BEHIND_TEXT" in m for m in masters), "C 바탕 그림은 바탕쪽 그림(글 뒤)으로",
+    # 261211-42(§1.9 ⑦, 사용자 결정 Ⓓ): 이 바탕 그림은 한 쪽에만 있다(되풀이 아님) — 바탕쪽이 아니라 본문 그림으로 글 뒤에
+    behind = sum(len(re.findall(r'<hp:pic [^>]*textWrap="BEHIND_TEXT"', s)) for s in xs)
+    chk(body_pics == 3 and behind == 1 and z.namelist().count("BinData/BIN0001.png") == 1,
+        "C 본문 그림 셋(선 그림 + 박힌 그림 + 글 뒤 바탕 그림) — 쪽 그림 한 장이 아니다",
+        f"{body_pics} {behind} {[n for n in z.namelist() if n.startswith('BinData/')]}")
+    chk(not any("<hp:pic" in m for m in masters), "C 되풀이 안 되는 바탕 그림은 바탕쪽에 두지 않는다(§1.9 ⑦)",
         str(len(masters)))
 
     def para_of(text):
@@ -193,7 +197,9 @@ try:
         "C 쪽 왼쪽 여백 + 문단 왼쪽 여백 = 원본 줄의 x(들여쓰기)", f"{page_left} {xi} {xb}")
     t_prev = margin(pp.get("Mixture Design Title", ""), "prev") or 0
     a_prev = margin(pp.get("Body text after the table.", ""), "prev") or 0
-    chk(5000 < t_prev < 7000 and a_prev > 4000, "C 위 간격 = 원본 줄 자리(표가 띄워져도 표 높이만큼 비운다)", f"{t_prev} {a_prev}")
+    page_top = int(re.search(r'<hp:margin [^>]*top="(\d+)"', xs[0]).group(1))         # 261211-42(§1.9 ②): 위 여백 = 본문 위끝
+    chk(5000 < page_top + t_prev < 7000 and t_prev < 1000 and a_prev > 4000,
+        "C 위 여백 + 위 간격 = 원본 줄 자리(첫 줄은 위 여백에서 바로, 표가 띄워져도 표 높이만큼 비운다)", f"{page_top} {t_prev} {a_prev}")
     chk('height="2000"' in cp.get("Mixture Design Title", "") and "<hh:bold" in cp.get("Mixture Design Title", "")
         and 'height="1100"' in cp.get("Body text before the table.", "")
         and "<hh:bold" not in cp.get("Body text before the table.", ""),
@@ -206,8 +212,8 @@ try:
     chk(lr and "Right column" in lr and re.search(r"Left column {10,}Right column", lr),
         "C 나란한 줄은 한 문단에 빈칸으로 벌린다", lr[-200:])
     poss = re.findall(r'<hp:pos [^>]*treatAsChar="0"[^>]*>', full)
-    chk(len(poss) == 3 and all('vertRelTo="PAPER"' in p and 'horzRelTo="PAPER"' in p for p in poss),
-        "C 그림 둘·표 하나를 종이 기준 자리에 띄운다", str(len(poss)))
+    chk(len(poss) == 4 and all('vertRelTo="PAPER"' in p and 'horzRelTo="PAPER"' in p for p in poss),
+        "C 그림 셋(글 뒤 바탕 그림 포함)·표 하나를 종이 기준 자리에 띄운다", str(len(poss)))
     tbl = re.search(r'<hp:tbl [^>]*>.*?<hp:pos [^>]*>', full, re.S)
     chk(tbl and 'vertOffset="16000"' in tbl.group(0) and 'horzOffset="7200"' in tbl.group(0)
         and "R2C2" in full, "C 표는 원본 자리(72, 160 pt)에 진짜 표로")

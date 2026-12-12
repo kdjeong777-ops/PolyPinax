@@ -74,13 +74,13 @@ class Pages(BaseCollection):
         # ---------------------------------------------
         # parse sections
         for page, raw_page in zip(pages, raw_pages):
+            from .. import polypdf_fit      # POLYPDF 고침 10·14: 이 쪽의 계획(다단 구역·여백)을 여백·구역 판정 전에
+            polypdf_fit.begin_page(page.id)
             # page margin
             margin = raw_page.calculate_margin(**settings)
             raw_page.margin = page.margin = margin
 
             # page section
-            from .. import polypdf_fit      # POLYPDF 고침 10: 이 쪽의 계획(다단 구역)을 구역 판정 전에
-            polypdf_fit.begin_page(page.id)
             sections = raw_page.parse_section(**settings)
             page.sections.extend(sections)
     

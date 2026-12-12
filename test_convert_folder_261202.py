@@ -107,8 +107,9 @@ try:
 
     def opts(sub=True, skip=True, dest=None, key="txt"):
         def fn(dlg):
-            if key in dlg._fmt_btn:
-                dlg._fmt_btn[key].setChecked(True)
+            if key in dlg._fmt_btn:                   # 261211-42: 형식은 체크박스 — 그 형식 하나만 체크
+                for k_, b_ in dlg._fmt_btn.items():
+                    b_.setChecked(k_ == key)
             dlg.chk_sub.setChecked(sub); dlg.chk_skip.setChecked(skip)
             if dest:
                 dlg.ed_dest.setText(str(dest)); dlg.rb_dest_dir.setChecked(True)

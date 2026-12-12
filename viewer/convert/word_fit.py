@@ -112,9 +112,17 @@ class Hook:
         self.mode = plan.get("mode", "shape")
         self.pages = {int(k): v for k, v in (plan.get("pages") or {}).items()}
         self.regions = {int(k): v for k, v in (plan.get("regions") or {}).items()}   # 다단 구역(§1.5, 고침 10)
+        self.margins = {int(k): v for k, v in (plan.get("margins") or {}).items()}   # 쪽 여백(§1.9 ①, 고침 14)
+        sizes = plan.get("sizes")
+        self._sizes = layout.SizeMap({float(k): int(v) for k, v in sizes.items()}) if sizes else None   # §1.9 ④
 
     def plan(self, pid: int) -> dict:
-        return {"mode": self.mode, "cont": self.pages.get(int(pid), []), "regions": self.regions.get(int(pid))}
+        return {"mode": self.mode, "cont": self.pages.get(int(pid), []), "regions": self.regions.get(int(pid)),
+                "margin": self.margins.get(int(pid))}
+
+    def size(self, size: float) -> float:
+        """고침 14 — 흔한 크기로 맞춘 Word 글자 크기(§1.9 ④). 계획에 크기 표가 없으면 0.5 pt 반올림만."""
+        return self._sizes(size) if self._sizes is not None else round(float(size) * 2) / 2
 
     def font(self, name: str, flags: int = 0) -> tuple:
         return resolve_font(name, flags)

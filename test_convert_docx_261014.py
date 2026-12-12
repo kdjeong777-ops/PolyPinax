@@ -99,8 +99,8 @@ try:
     __import__("test_fixtures").wait_main_open()   # 261201-27: 본문 열기(배경 데우기) 끝까지 — 검사 작성 SOT §14.7.2 의 28
     tmp_before = {p.name for p in Path(tempfile.gettempdir()).glob("polypdf_conv_*")}
     ok = mw.action_convert(fmt="docx_shape"); spin(3)
-    out = root / "W.docx"
-    chk(ok and out.exists(), "준비 — Word 파일이 같은 폴더·같은 이름으로", str(infos[-1:]))
+    out = root / "W_원본모양.docx"                 # 261211-42(형식 변환 SOT §2.3): 방식 꼬리
+    chk(ok and out.exists(), "준비 — Word 파일이 같은 폴더·같은 이름(+ 방식 꼬리)으로", str(infos[-1:]))
     if out.exists():
         from docx import Document
         doc = Document(str(out))
@@ -131,7 +131,7 @@ try:
         cancelled = False
     except convert.Cancelled:
         cancelled = True
-    chk(cancelled and not (root / "W (2).docx").exists(), "F 취소하면 docx 를 지운다", str(seen[:3]))
+    chk(cancelled and not (root / "W_원본모양 (2).docx").exists(), "F 취소하면 docx 를 지운다", str(seen[:3]))
 
     # ── G. 큰 표 — 칸 목록을 표마다 한 번(고침 6) ─────────────────────────
     big = root / "T.pdf"

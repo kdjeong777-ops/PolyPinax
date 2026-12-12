@@ -292,7 +292,8 @@ FOCUS = [   # (경로 앞부분, 볼 것, 측정 대상) — 상시 점검 목�
      "데이터 위치 — 끝난 뒤 실제 설정 폴더를 탐색기로, 휴대용 경로를 바꿨으면 zip 을 풀어 실행(마스터 §14.9)", None),
     (("viewer/child_job.py",), "자식 프로세스 — 모든 대상 '도우미 남음' 0", None),
     (("installer/", "build_ci.bat", "scripts/i18n.py"),
-     "설치 결과 — 종료 코드·버전·언어 유지(다국어 SOT §10.5), 작업 표시줄 아이콘은 사용자에게 확인", None),
+     "설치 결과 — 종료 코드·버전·언어 유지(다국어 SOT §10.5), 사람이 볼 것: 시작 메뉴 바로가기 셋(PolyPinax·PolyNote --note·PolyCardex --bizcard)이 "
+     "각자 아이콘·작업 표시줄 묶음으로 업그레이드 뒤 그대로·제거 뒤 없음(release_test install 은 .lnk 를 보지 않는다, 릴리스 SOT U18)", None),
     (("viewer/updater.py", "viewer/update_controller.py"), "앱 안 업데이트 — 이 시험으로는 못 본다. "
      "scripts\\update_check.py portable·installed --from <낮은 태그> 로 실제 릴리스에서 올려 본다(U12, 못 돌리면 못 한 것으로 적는다)", None),
     ((".github/workflows/release.yml",), "릴리스 자산 — 태그 뒤 자산 목록·설치 프로그램·휴대용 zip", None),

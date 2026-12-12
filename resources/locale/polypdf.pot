@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-12 20:02+0900\n"
+"POT-Creation-Date: 2026-12-12 21:23+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -5257,6 +5257,10 @@ msgid "본 뷰어에서 이 PDF 를 엽니다"
 msgstr ""
 
 #: viewer/notes/standalone.py
+msgid "보기 배율 — Ctrl+휠·Ctrl++·Ctrl+- 로 바꾸고, 누르면 100%"
+msgstr ""
+
+#: viewer/notes/standalone.py
 msgid "다음 파일로 넘어갈까요?"
 msgstr ""
 
@@ -5275,6 +5279,10 @@ msgstr ""
 #: viewer/notes/standalone.py viewer/widgets/redact_dialog.py
 #: viewer/widgets/settings_dialog.py
 msgid "찾기"
+msgstr ""
+
+#: viewer/notes/standalone.py
+msgid "F5 전체 화면"
 msgstr ""
 
 #: viewer/notes/standalone.py
@@ -21130,10 +21138,3 @@ msgctxt "installer"
 msgid "사용 안내 (API 키)"
 msgstr ""
 
-#: viewer/notes/standalone.py
-msgid "보기 배율 — Ctrl+휠·Ctrl++·Ctrl+- 로 바꾸고, 누르면 100%"
-msgstr ""
-
-#: viewer/notes/standalone.py
-msgid "F5 전체 화면"
-msgstr ""

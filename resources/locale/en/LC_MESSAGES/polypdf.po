@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-12 20:02+0900\n"
+"POT-Creation-Date: 2026-12-12 21:23+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -5407,6 +5407,10 @@ msgid "본 뷰어에서 이 PDF 를 엽니다"
 msgstr "Opens this PDF in the main viewer"
 
 #: viewer/notes/standalone.py
+msgid "보기 배율 — Ctrl+휠·Ctrl++·Ctrl+- 로 바꾸고, 누르면 100%"
+msgstr "View zoom — change with Ctrl+wheel, Ctrl++ or Ctrl+-; click for 100%"
+
+#: viewer/notes/standalone.py
 msgid "다음 파일로 넘어갈까요?"
 msgstr "Go to the next file?"
 
@@ -5426,6 +5430,10 @@ msgstr "Summary"
 #: viewer/widgets/settings_dialog.py
 msgid "찾기"
 msgstr "Find"
+
+#: viewer/notes/standalone.py
+msgid "F5 전체 화면"
+msgstr "F5 full screen"
 
 #: viewer/notes/standalone.py
 msgid "프로젝트가 없습니다 — [새로] 로 만듭니다."
@@ -23362,10 +23370,6 @@ msgstr "Getting Started"
 #~ msgid "{i}단계 책갈피 기준"
 #~ msgstr "By level-{i} bookmarks"
 
-#: viewer/notes/standalone.py
-msgid "보기 배율 — Ctrl+휠·Ctrl++·Ctrl+- 로 바꾸고, 누르면 100%"
-msgstr "View zoom — change with Ctrl+wheel, Ctrl++ or Ctrl+-; click for 100%"
+#~ msgid "새 프로젝트…"
+#~ msgstr "New project…"
 
-#: viewer/notes/standalone.py
-msgid "F5 전체 화면"
-msgstr "F5 full screen"

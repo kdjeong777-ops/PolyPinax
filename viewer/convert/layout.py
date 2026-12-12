@@ -576,6 +576,50 @@ def page_edges(ps, pg) -> list:
     return out
 
 
+# ---- 표·그림의 글 피하기(형식 변환 SOT §1.11, 261211-45) -----------------------------------------
+FULL_WIDTH_SHARE = 0.6     # 본문 폭의 이 비율 이상인 표·그림은 '자리차지'(위아래로만 글), 그보다 좁으면 '어울림'(옆에도 글) — 사용자 결정
+
+
+def chapter_start(ps, pg, heads) -> bool:
+    """줄잇기의 새 장(§1.11, 사용자 결정 '맨 윗 단계 제목') — 그 쪽 본문의 첫 두 줄 가운데 맨 윗 단계 제목이 있으면.
+    HWPX·Word 줄잇기가 같이 쓴다(`structure.Headings.chapter` — 책갈피, 없으면 번호 제목 1단계)."""
+    if heads is None:
+        return False
+    try:
+        rows = [r for r in ps.lines(pg, tables="omit") if r.get("rect") and r.get("kind", "text") == "text"]
+    except Exception:
+        return False
+    rows.sort(key=lambda r: (r["rect"][1], r["rect"][0]))
+    for r in rows[:2]:
+        if heads.chapter(pg, str(r.get("text", "")), size=r.get("size"), bold=r.get("bold"), title=r.get("style") == "title"):
+            return True
+    return False
+
+
+def carry_text(ps, prev_pg, pg):
+    """앞 쪽 마지막 줄에서 이어지는 다음 쪽 첫 줄이면 `(앞 줄 글, 이은 글, 다음 쪽 첫 줄 글)`, 아니면 None —
+    판정은 텍스트 창 SOT §3.7.12 `page_carry` 그대로(Word 저장·단어장 글과 한 규칙, §1.11). HWPX·Word 줄잇기가 같이 쓴다."""
+    import copy
+    from viewer.text_extract2 import page_carry
+    try:
+        a = [dict(r) for r in ps.lines(prev_pg, tables="omit", join=True)]
+        b = [dict(r) for r in ps.lines(pg, tables="omit", join=True)]
+    except Exception:
+        return None
+    if not a or not b:
+        return None
+    ta, tb = str(a[-1].get("text") or ""), str(b[0].get("text") or "")
+    aa, bb = copy.deepcopy(a), copy.deepcopy(b)
+    if not page_carry(aa, bb):
+        return None
+    return ta, str(aa[-1].get("text") or ""), tb
+
+
+def wrap_of(obj_w: float, body_w: float) -> str:
+    """표·그림의 글 피하기 — `TOP_AND_BOTTOM`(자리차지) 또는 `SQUARE`(어울림). 한글 `textWrap` 이름 그대로, Word 는 `wrapTopAndBottom`·`wrapSquare`."""
+    return "TOP_AND_BOTTOM" if body_w <= 0 or obj_w >= FULL_WIDTH_SHARE * body_w else "SQUARE"
+
+
 NUM_TOKEN = "\x00#\x00"        # 틀 안의 쪽 번호 자리(쓰기에서 쪽 번호 필드로 바꾼다)
 
 
@@ -635,7 +679,7 @@ def edge_plan(per_page: dict) -> dict:
     votes = Counter()
     for pg, lines in per_page.items():
         for ln in lines:
-            for n in set(re.findall(r"\d+", ln["text"])):
+            for n in set(re.findall(r"(?<!\w)\d+(?!\w)", ln["text"])):      # 낱말에 붙은 수(`제1장`)는 쪽 번호가 아니다(261211-45)
                 if len(n) <= 5:
                     votes[int(n) - int(pg)] += 1
     off = None
@@ -651,7 +695,7 @@ def edge_plan(per_page: dict) -> dict:
         pieces = []
         for x0, x1, t in ln["pieces"]:
             if off is not None:
-                t = re.sub(r"(?<!\d)%d(?!\d)" % (int(pg) + off), NUM_TOKEN, t, count=1)
+                t = re.sub(r"(?<!\w)%d(?!\w)" % (int(pg) + off), NUM_TOKEN, t, count=1)
             pieces.append((x0, x1, t))
         return dict(ln, pieces=pieces)
 

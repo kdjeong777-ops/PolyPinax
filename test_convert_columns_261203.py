@@ -132,7 +132,9 @@ def main():
             s0 = secs[0] if secs else ""
             defs = re.findall(r"<hp:colPr\b[^>]*>", s0)
             chk(any('colCount="2"' in d for d in defs), f"B {key} 단 정의 colCount=2", str(defs))
-            sz = [(int(a), int(b)) for a, b in re.findall(r'<hp:colSz width="(\d+)" gap="(\d+)"', s0)]
+            # 첫 2단 정의의 단 너비 — 줄잇기는 쪽을 이어 흘러 한 구역에 쪽마다 단 정의가 있다(§1.11, 261211-45)
+            d2 = re.search(r'<hp:colPr\b[^>]*colCount="2".*?</hp:colPr>', s0, re.S)
+            sz = [(int(a), int(b)) for a, b in re.findall(r'<hp:colSz width="(\d+)" gap="(\d+)"', d2.group(0) if d2 else "")]
             chk(len(sz) == 2 and sum(a + b for a, b in sz) == 32768, f"B {key} 단마다 너비(몫의 합 32768)", str(sz))
             if len(sz) == 2:
                 ratio = sz[0][0] / float(sum(a + b for a, b in sz))

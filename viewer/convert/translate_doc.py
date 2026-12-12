@@ -509,34 +509,9 @@ def _hwpx_cols(doc, p, n: int, gap: int) -> None:
 
 
 def _hwpx_edges(doc, sec, plan, fmt) -> None:
-    """번역한 머리말·꼬리말(§2.6.2) — 첫 구역의 머리말·꼬리말, 쪽 번호뿐인 줄은 한글 '쪽 번호 매기기'.
-    글 섞인 줄의 쪽 번호 자리는 HWPX 에서 뺀다(머리말 글 안에 쪽 번호 필드를 넣을 길이 없다)."""
-    from viewer.convert import layout
-    from viewer.convert.hwpx_writer import _hf_content_at, _page_num_ctrl
-    left, right = fmt["left"], fmt["w"] - fmt["right"]
-    head_p = sec.paragraphs[0]
-    done_num = False
-    for where in ("head", "foot"):
-        for kind, lines in plan[where].items():
-            nums = [ln for ln in lines if len(ln["pieces"]) == 1 and layout.number_only(ln["pieces"][0][2], layout.NUM_TOKEN) is not None]
-            if nums and not done_num:
-                ln = nums[0]
-                _t, align, _i = layout.compose(dict(ln, pw=fmt["w"]), fmt["w"], left, right)
-                _page_num_ctrl(head_p, ("TOP_" if where == "head" else "BOTTOM_") + align,
-                               layout.number_only(ln["pieces"][0][2], layout.NUM_TOKEN))
-                done_num = True
-            rest = [dict(ln, pw=fmt["w"], pieces=[(a, b, t.replace(layout.NUM_TOKEN, "")) for a, b, t in ln["pieces"]])
-                    for ln in lines if ln not in nums]
-            content = _hf_content_at(rest, left, right)
-            if content:
-                (doc.page.set_header if where == "head" else doc.page.set_footer)(
-                    content=content, page_type=kind, section=sec)
-    start = plan.get("start")
-    if start and int(start) > 1:
-        try:
-            doc.page.restart_page_number(head_p, number=int(start))
-        except Exception:
-            pass
+    """번역한 머리말·꼬리말(§2.6.2) — 줄잇기(§1.11)와 같은 `hwpx_writer.put_edge_plan`(홀·짝·쪽 번호 매기기)."""
+    from viewer.convert.hwpx_writer import put_edge_plan
+    put_edge_plan(doc, sec, plan, fmt["w"], fmt["left"], fmt["w"] - fmt["right"])
 
 
 def write_hwpx(pages_items, dst, fmt=None, lang: str = "ko") -> None:

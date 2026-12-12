@@ -161,8 +161,29 @@ def finish_docx(ps, prep: dict) -> None:
     """부모 몫 뒤 — 머리글·바닥글·수식·스타일(`ps` 를 쓴다, 이 스레드)."""
     dst, pages, per_page, bgs = Path(prep["job"]["dst"]), prep["pages"], prep["per_page"], prep["bgs"]
     from viewer.convert import layout
+    flow = prep["job"]["plan"].get("mode") == "edit"
+    plan_for = starts = None
+    if flow:                                   # 줄잇기(§1.11, 261211-45) — 장마다 머리글 틀(홀·짝), 장이 아닌 쪽은 이어 흐른다
+        from viewer.convert.structure import Headings
+        heads = Headings(ps.doc, pages)
+        starts = {int(pg) for k, pg in enumerate(pages) if k == 0 or layout.chapter_start(ps, pg, heads)}
+        plans, group = {}, []
+        for pg in list(pages) + [None]:
+            if pg is None or (int(pg) in starts and group):
+                pl = layout.edge_plan({g: per_page.get(g) or [] for g in group})
+                plans.update({g: pl for g in group})
+                group = []
+            if pg is not None:
+                group.append(int(pg))
+        plan_for = plans.get
     if any(per_page.values()) or bgs:
-        _put_header_footer(dst, layout.edge_plan(per_page), per_page, bgs, image=lambda b: layout.bg_image(ps, b))
+        _put_header_footer(dst, layout.edge_plan(per_page), per_page, bgs, image=lambda b: layout.bg_image(ps, b),
+                           plan_for=plan_for)
+    if flow:
+        from viewer.convert.docx_writer import flow_sections
+        carries = [c for a, b in zip(pages, pages[1:]) if int(b) not in starts
+                   for c in [layout.carry_text(ps, a, b)] if c]
+        flow_sections(dst, [int(p) for p in pages], starts, carries)
     from viewer.convert.docx_writer import no_hidden, put_math
     no_hidden(dst)                             # 글이 숨지 않게 — 줄 간격·표 행 '최소'(§1.3, 261116-30)
     put_math(dst, getattr(ps, "math", None))                     # 수식 표지 → Word 수식(§1.4)
@@ -271,11 +292,12 @@ def _blank_part(part) -> None:
             r.font.size = Pt(1)
 
 
-def _put_header_footer(dst, plan, per_page, bgs=None, image=None) -> None:
+def _put_header_footer(dst, plan, per_page, bgs=None, image=None, plan_for=None) -> None:
     """pdf2docx 가 만든 docx 에 머리글·바닥글 — **원본에 머리말·꼬리말이 있던 쪽의 구역에만**, 자리는 그 쪽의 자리로(§1.1·§1.2).
     pdf2docx 는 쪽마다 새 쪽 구역 하나 + 단 나눔용 이어지는 구역을 만든다 — 새 쪽 구역의 차례 = 변환한 쪽의 차례.
     261113-3: 종전에는 첫 구역 틀을 모든 구역이 따라, 머리말 없던 표지·목차 쪽(위 여백 22 pt)에도 머리글(거리 63 pt)이 들어가
-    Word 가 본문을 밀었고 쪽마다 한 쪽씩 넘쳤다(별첨4 37 → 71쪽)."""
+    Word 가 본문을 밀었고 쪽마다 한 쪽씩 넘쳤다(별첨4 37 → 71쪽).
+    `plan_for(쪽)` = 그 쪽의 틀(줄잇기 — 장마다, §1.11). 한 장이라도 홀·짝이 다르면 Word 는 문서 전체가 홀·짝이라 홀·짝이 같은 장도 둘 다 쓴다."""
     from docx import Document
     from docx.enum.section import WD_SECTION
     from docx.shared import Pt
@@ -285,6 +307,15 @@ def _put_header_footer(dst, plan, per_page, bgs=None, image=None) -> None:
     if not secs:
         return
     pages = sorted(int(p) for p in per_page)
+    if plan_for is not None:
+        mine = [plan_for(pg) or plan for pg in pages]
+        parity = any(k in pl[w] for pl in mine for w in ("head", "foot") for k in ("ODD", "EVEN"))
+
+        def _both(pl):
+            if not parity:
+                return pl
+            return dict(pl, **{w: ({"ODD": pl[w]["BOTH"], "EVEN": pl[w]["BOTH"]} if "BOTH" in pl[w] else pl[w])
+                               for w in ("head", "foot")})
     k = -1
     for i, s in enumerate(secs):
         new_page = i == 0 or s.start_type not in (WD_SECTION.CONTINUOUS, WD_SECTION.NEW_COLUMN)   # 단 나눔 구역은 같은 쪽(§1.5)
@@ -293,7 +324,8 @@ def _put_header_footer(dst, plan, per_page, bgs=None, image=None) -> None:
         pg = pages[min(k, len(pages) - 1)] if pages else None
         edges = per_page.get(pg) or []
         has = {w: any(e["where"] == w for e in edges) for w in ("head", "foot")}
-        sub = {"head": plan["head"] if has["head"] else {}, "foot": plan["foot"] if has["foot"] else {},
+        pl = _both(plan_for(pg) or plan) if plan_for is not None and pg is not None else plan
+        sub = {"head": pl["head"] if has["head"] else {}, "foot": pl["foot"] if has["foot"] else {},
                "start": plan.get("start") if i == 0 else None}
         _header_footer(out, s, sub)
         for where, parts in (("head", (s.header, s.even_page_header)), ("foot", (s.footer, s.even_page_footer))):

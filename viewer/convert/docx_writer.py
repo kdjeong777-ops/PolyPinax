@@ -13,6 +13,55 @@ _WPS = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
 _V = "urn:schemas-microsoft-com:vml"
 
 
+def flow_sections(path, pages, starts, carries) -> dict:
+    """Word 줄잇기(형식 변환 SOT §1.11, 261211-45) — pdf2docx 의 쪽마다 새 쪽 구역을 **새 장의 쪽만** 남기고 나머지는 이어지는 구역으로
+    (구역은 그대로라 다단·머리글·여백은 남는다), 쪽을 넘어간 문장(`carries` = `[(앞 줄 글, 이은 글, 다음 쪽 첫 줄 글)]`)은 앞 문단에 잇는다.
+    `starts` = 새 장으로 시작하는 쪽(첫 쪽 포함). 반환 `{"continuous": n, "carried": n}`."""
+    from docx import Document
+    from docx.enum.section import WD_SECTION
+    out = Document(str(path))
+    got = {"continuous": 0, "carried": 0}
+    k = -1
+    for i, s in enumerate(out.sections):
+        new_page = i == 0 or s.start_type not in (WD_SECTION.CONTINUOUS, WD_SECTION.NEW_COLUMN)
+        if not new_page:
+            continue
+        k += 1
+        pg = pages[min(k, len(pages) - 1)] if pages else None
+        if i > 0 and pg is not None and pg not in starts:
+            s.start_type = WD_SECTION.CONTINUOUS
+            got["continuous"] += 1
+    if carries:
+        paras = [p for p in out.paragraphs]
+        norm = lambda t: "".join(str(t).split())
+        for ta, joined, tb in carries:
+            na, nb = norm(ta), norm(tb)
+            if not na or not nb or not joined.startswith(ta.rstrip()):
+                continue
+            for j, p in enumerate(paras):
+                if not norm(p.text).endswith(na):
+                    continue
+                nxt = next((q for q in paras[j + 1:] if norm(q.text)), None)
+                if nxt is None or not norm(nxt.text).startswith(nb):
+                    break
+                # 사이에 표·그림 문단이 없어야 — 빈 문단(구역 끝)만
+                between = paras[j + 1:paras.index(nxt)]
+                if any(norm(q.text) for q in between):
+                    break
+                sep = joined[len(ta.rstrip()):len(joined) - len(tb.lstrip())] if joined.endswith(tb.lstrip()) else ""
+                if sep:
+                    p.add_run(sep)
+                for r in list(nxt._p):
+                    if r.tag.endswith("}r") or r.tag.endswith("}hyperlink"):
+                        p._p.append(r)
+                nxt._p.getparent().remove(nxt._p)
+                paras.remove(nxt)
+                got["carried"] += 1
+                break
+    out.save(str(path))
+    return got
+
+
 def no_hidden(path) -> dict:
     """글이 숨지 않게(형식 변환 SOT §1.3, 261116-30) — 만든 docx 를 마지막에 한 번 훑는다. Word 변환 길(pdf2docx·MS Word 모듈)이 모두 부른다.
 

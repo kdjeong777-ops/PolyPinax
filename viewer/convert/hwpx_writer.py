@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 """한글 HWPX 쓰기 (형식 변환 SOT §1, 261014-14) — python-hwpx(Apache-2.0, 고정 판 의존성 §4.2).
 
-- 편집 가능(261113-3): 모양 그대로 배치 쓰기 + 텍스트 창이 이은 문장 줄만 한 문단으로(줄을 꺾는다, 쪽 맞춤 §1.2).
-- 모양 그대로(배치 쓰기): 쪽마다 구역 하나(쪽 크기 = PDF 쪽, 여백 0). 원본 줄마다 문단 — 왼쪽 여백·위 간격·글자 크기·굵기·
-  자간을 원본에 맞춘다. 그림·표는 쪽에 띄워 원본 자리에(글의 흐름을 밀지 않는다).
+- 줄잇기(261113-3·261211-45): 원본 모양 배치 쓰기 + 텍스트 창이 이은 문장 줄만 한 문단으로(줄을 꺾는다). 쪽은 이어 흐르고
+  새 장에서만 새 구역, 쪽을 넘어간 문장은 앞 문단에, 표·그림은 그 자리 문단에 붙들고, 머리말은 장마다 홀·짝(§1.11).
+- 원본 모양(배치 쓰기): 쪽마다 구역 하나(쪽 크기 = PDF 쪽). 원본 줄마다 문단 — 왼쪽 여백·위 간격·글자 크기·굵기·
+  자간을 원본에 맞춘다. 그림·표는 쪽 기준 원본 자리에 자리차지·어울림(§1.11).
 단위는 HWPUNIT(1 pt = 100).
 """
 from __future__ import annotations
@@ -165,6 +166,70 @@ def _hf_content_at(lines, left: float, right: float) -> list:
             out.append({"align": align, "children": [{"type": "run", "text": text, "size": round(ln["size"] * 2) / 2,
                                                        "bold": bool(ln["bold"]), "font": face}]})
     return out
+
+
+def put_edge_plan(doc, sec, plan, w: float, left: float, right: float) -> None:
+    """머리말·꼬리말 틀(`layout.edge_plan` — 홀·짝이 다르면 `ODD`·`EVEN`, 같으면 `BOTH`)을 구역 `sec` 에(§1.1·§1.11).
+    쪽 번호뿐인 줄은 한글 '쪽 번호 매기기'(구역의 첫 문단에), 시작 번호 = 그 구역 첫 쪽의 인쇄 번호. 글 섞인 줄의 번호 자리(`p.12`)는
+    그 자리에 쪽 번호 필드(`hp:autoNum numType="PAGE"`, 261211-45 — 종전엔 뺐다). `left`·`right` = 글 영역 왼쪽·오른쪽 끝(pt).
+    문서 번역(§2.6.2)과 줄잇기가 같이 쓴다."""
+    head_p = sec.paragraphs[0]
+    done_num = False
+    for where in ("head", "foot"):
+        for kind, lines in plan[where].items():
+            nums = [ln for ln in lines if len(ln["pieces"]) == 1 and layout.number_only(ln["pieces"][0][2], layout.NUM_TOKEN) is not None]
+            if nums and not done_num:
+                ln = nums[0]
+                _t, align, _i = layout.compose(dict(ln, pw=w), w, left, right)
+                _page_num_ctrl(head_p, ("TOP_" if where == "head" else "BOTTOM_") + align,
+                               layout.number_only(ln["pieces"][0][2], layout.NUM_TOKEN))
+                done_num = True
+            rest = [dict(ln, pw=w, pieces=[(a, b, t.replace(layout.NUM_TOKEN, _NUM_MARK)) for a, b, t in ln["pieces"]])
+                    for ln in lines if ln not in nums]
+            content = _hf_content_at(rest, left, right)
+            if content:
+                hf = (doc.page.set_header if where == "head" else doc.page.set_footer)(content=content, page_type=kind, section=sec)
+                _num_fields(getattr(hf, "element", None))
+    start = plan.get("start")
+    if start and int(start) > 1:
+        try:
+            doc.page.restart_page_number(head_p, number=int(start))
+        except Exception:
+            pass
+
+
+_NUM_MARK = "\ue0ff"           # 머리말 글 안 쪽 번호 자리(쓴 뒤 `_num_fields` 가 필드로 바꾼다)
+
+
+def _num_fields(root) -> int:
+    """머리말·꼬리말 글의 `_NUM_MARK` → 한글 쪽 번호 필드(`hp:ctrl/hp:autoNum numType="PAGE"` — 한글 문서를 옮긴 꼴 그대로). 바꾼 수."""
+    if root is None:
+        return 0
+    n = 0
+    for t in list(root.iter(_HP + "t")):
+        if _NUM_MARK not in (t.text or ""):
+            continue
+        bits = t.text.split(_NUM_MARK)
+        t.text = bits[0]
+        host = t.getparent()
+        at = list(host).index(t)
+        for bit in bits[1:]:
+            ctrl = host.makeelement(_HP + "ctrl", {})
+            an = ctrl.makeelement(_HP + "autoNum", {"num": "1", "numType": "PAGE"})
+            an.append(an.makeelement(_HP + "autoNumFormat", {"type": "DIGIT", "userChar": "", "prefixChar": "",
+                                                             "suffixChar": "", "supscript": "0"}))
+            ctrl.append(an)
+            nt = host.makeelement(_HP + "t", {})
+            nt.text = bit
+            host.insert(at + 1, ctrl)
+            host.insert(at + 2, nt)
+            at += 2
+            n += 1
+    return n
+
+
+def _norm(t: str) -> str:
+    return "".join(str(t).split())
 
 
 _HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
@@ -531,17 +596,22 @@ def _master_bg(doc, sec, head, bgs, cache, char_pr, ps, spill) -> None:
     sec.properties.add_master_page_reference(cache[key])
 
 
-def _float(el, x_pt: float, y_pt: float, wrap: str = "IN_FRONT_OF_TEXT") -> None:
-    """그림·표를 쪽(종이) 기준 자리에 띄운다 — 글 앞으로(배경은 `BEHIND_TEXT`), 글의 흐름을 밀지 않는다."""
+def _float(el, x_pt: float, y_pt: float, wrap: str = "IN_FRONT_OF_TEXT", rel: str = "PAPER") -> None:
+    """그림·표를 띄운다. `rel="PAPER"` = 쪽(종이) 기준 자리(원본 모양), `"PARA"` = 붙든 문단 기준(줄잇기 — 세로는 문단에서 `y_pt`,
+    가로는 단 왼쪽에서 `x_pt`, 글과 함께 흐른다). `wrap` = 글 피하기 — 자리차지 `TOP_AND_BOTTOM`·어울림 `SQUARE`
+    (§1.11, 261211-45 — 종전 글 앞으로 `IN_FRONT_OF_TEXT` 라 글을 고치면 겹쳤다), 배경은 `BEHIND_TEXT`."""
     el.set("textWrap", wrap)
+    if wrap == "SQUARE":
+        el.set("textFlow", "BOTH_SIDES")
+    para = rel == "PARA"
     for e in el:
         if e.tag.endswith("}pos"):
             e.set("treatAsChar", "0")
             e.set("affectLSpacing", "0")
-            e.set("flowWithText", "0")
-            e.set("allowOverlap", "1")
-            e.set("vertRelTo", "PAPER")
-            e.set("horzRelTo", "PAPER")
+            e.set("flowWithText", "1" if para else "0")
+            e.set("allowOverlap", "1" if wrap in ("IN_FRONT_OF_TEXT", "BEHIND_TEXT") else "0")
+            e.set("vertRelTo", "PARA" if para else "PAPER")
+            e.set("horzRelTo", "COLUMN" if para else "PAPER")
             e.set("vertAlign", "TOP")
             e.set("horzAlign", "LEFT")
             e.set("vertOffset", str(_u0(y_pt)))
@@ -606,7 +676,7 @@ def _no_border_fill(doc) -> str:
     return str(fn(active_borders=[]))
 
 
-def _head_box(doc, st, anchor, anchor_run, lines, joins, eqs, x0, x1, bf) -> None:
+def _head_box(doc, st, anchor, anchor_run, lines, joins, eqs, x0, x1, bf, rel="PAPER", x_base=0.0) -> None:
     """머리 상자(§1.5, 261204-21) — 원본의 테두리 숨긴 전폭 1칸 표: 테두리 없는 1×1 표(칸 여백 0, 너비 = 글 영역 폭)를
     원본 자리에 띄우고(다른 표와 같이 쪽 기준·글 앞) 칸 안에 그 줄들을 본문 흐름과 같은 길로(위 간격·왼쪽 여백은 칸 기준)."""
     y0 = min(b["rect"][1] for b in lines) - 1.0
@@ -627,7 +697,10 @@ def _head_box(doc, st, anchor, anchor_run, lines, joins, eqs, x0, x1, bf) -> Non
     _write_flow(doc, None, st, lines, joins, eqs, y0, 1e9, x0, x1, _add)
     if added and first is not None and first.getparent() is not None:      # 칸의 빈 첫 문단
         first.getparent().remove(first)
-    _float(t.element, x0, y0)
+    if rel == "PARA":                                # 줄잇기 — 붙든 문단 기준·자리차지(§1.11)
+        _float(t.element, x0 - x_base, 0.0, wrap="TOP_AND_BOTTOM", rel="PARA")
+    else:
+        _float(t.element, x0, y0, wrap="TOP_AND_BOTTOM")
     try:
         t.mark_dirty()
     except Exception:
@@ -791,9 +864,150 @@ def _recolor(p, grp, char_of) -> None:
         el.insert(at + k, r)
 
 
-def _write_flow(doc, sec, st, lines, joins, eqs, cur, body_bottom, x_base, x_end, add) -> float:
+def _make_table(st, holder, b, anchor_run):
+    """진짜 표(§1 — 열 너비·행 높이·합친 칸·칸 글 크기를 원본에)를 `holder` 문단에 만든다."""
+    rows = b["rows"]
+    x0, y0, x1, y1 = b["rect"]
+    t = holder.add_table(len(rows), max(len(r) for r in rows), width=_u(x1 - x0), height=_u(y1 - y0),
+                         char_pr_id_ref=anchor_run)
+    _fill_table(t, rows)
+    if b.get("cols") and len(b["cols"]) == t.column_count:
+        try:
+            t.set_column_widths([_u(c) for c in b["cols"]])      # 원본 열 너비(261014-30)
+        except Exception:
+            pass
+    if b.get("heights") and len(b["heights"]) == t.row_count:   # 원본 행 높이(261014-30) — 한글이 내용만큼 늘린다
+        for ri, rh in enumerate(b["heights"]):
+            for ci in range(t.column_count):
+                try:
+                    t.cell(ri, ci).set_size(height=_u(rh))
+                except Exception:
+                    pass
+    for ri, c0, c1 in layout.h_spans(rows):             # 합친 칸(261014-30)
+        try:
+            t.merge_cells(ri, c0, ri, c1)
+        except Exception:
+            pass
+    trun, tpara = st.run(float(b.get("size") or layout.TABLE_PT_DEFAULT), 0, False, True), st.cell_para()
+    _shape_cells(t, trun, tpara, st.table_style(trun, tpara))       # §1.9 ⑤ '표 내용' 스타일
+    return t
+
+
+def _obj_span(b, cap_of) -> tuple:
+    """개체(+캡션)의 위끝·아래끝."""
+    y0, y1 = b["rect"][1], b["rect"][3]
+    info = cap_of.get(id(b))
+    if info:
+        y0 = min(y0, min(q["rect"][1] for q in info["lines"]))
+        y1 = max(y1, max(q["rect"][3] for q in info["lines"]))
+    return y0, y1
+
+
+def _flow_obj(doc, st, b, cap_of, cap_num, cap_cnt, spill, anchor_run, body_w):
+    """줄잇기의 표·그림(§1.11) → `(위끝, 가운데 x, 쓰기(cur, add, x_base) → cur)` — 그 자리에 작은 문단을 넣어 붙들고, 문단 기준으로 띄운다.
+    본문 폭의 `FULL_WIDTH_SHARE` 이상이면 자리차지(아래 줄은 개체 밑에서), 아니면 어울림(옆에 글이 흐른다). 쪽을 덮는 그림은 글 뒤."""
+    y0, y1 = _obj_span(b, cap_of)
+    x0, x1 = b["rect"][0], b["rect"][2]
+
+    def write(cur, add, x_base):
+        prev = max(0.0, y0 - cur)
+        p = add("", st.para(0, prev), anchor_run)
+        p.element.set("styleIDRef", "0")         # add_paragraph 는 앞 문단 스타일(제목)을 물려받는다 — 붙든 문단은 바탕글
+        keep = st.last
+        if b["kind"] == "image":
+            got = _pic(doc, b)
+            if got is None:
+                return max(cur, y0)
+            data, fmt, bw, bh = got
+            wrap = "BEHIND_TEXT" if b.get("behind") else layout.wrap_of(bw, body_w)
+            el = p.add_picture(spill.add(doc, data, fmt), width=_u(bw), height=_u(bh), treat_as_char=False,
+                               text_wrap=wrap, char_pr_id_ref=anchor_run).element
+        else:
+            t = _make_table(st, p, b, anchor_run)
+            wrap = layout.wrap_of(x1 - x0, body_w)
+            el = t.element
+        yc = _put_cap(doc, st, el, b, cap_of, cap_num, cap_cnt)
+        _float(el, max(0.0, x0 - x_base), max(0.0, b["rect"][1] - yc) if yc < b["rect"][1] else 0.0, wrap=wrap, rel="PARA")
+        st.last = keep
+        base = max(cur, y0) + ANCHOR_PT * LINE_PCT / 100.0
+        return max(base, y1) if wrap == "TOP_AND_BOTTOM" else base
+    return y0, (x0 + x1) / 2, write
+
+
+def _flow_box(doc, st, box, joins, eqs, x0, x1, bf, anchor_run):
+    """줄잇기의 머리 상자(§1.5·§1.11) — 그 자리 문단에 붙든 자리차지 1칸 표."""
+    y0 = min(b["rect"][1] for b in box) - 1.0
+    y1 = max(b["rect"][3] for b in box) + 1.0
+
+    def write(cur, add, x_base):
+        p = add("", st.para(0, max(0.0, y0 - cur)), anchor_run)
+        p.element.set("styleIDRef", "0")
+        keep = st.last
+        _head_box(doc, st, p, anchor_run, box, joins, eqs, x0, x1, bf, rel="PARA", x_base=x_base)
+        st.last = keep
+        return max(max(cur, y0) + ANCHOR_PT * LINE_PCT / 100.0, y1)
+    return y0, (x0 + x1) / 2, write
+
+
+def _objs_for(objs, region, spans, ci, x_base, last) -> list:
+    """이 흐름(구역·단)에 끼울 개체 — 구역의 세로 범위 안이고 그 단 가로 범위에 가운데가 든 것. 마지막 흐름은 남은 것 모두.
+    고른 것은 `objs` 에서 뺀다."""
+    out = []
+    for o in list(objs):
+        y, cx, _fn = o
+        inside = region is None or (region.get("y0", -1e9) - 1 <= y <= region.get("y1", 1e9) + 1)
+        sx0, sx1 = spans[min(ci, len(spans) - 1)]
+        in_col = len(spans) == 1 or sx0 - 1 <= cx <= sx1 + 1
+        if (inside and in_col) or last:
+            out.append(o)
+            objs.remove(o)
+    return out
+
+
+def _carrier(st, info):
+    """쪽을 넘어간 문장(§1.11) — 이 쪽 첫 문단 글이 판정한 다음 쪽 첫 줄이면 앞 쪽 마지막 문단에 이어 붙인다.
+    앞 문단이 한 줄(줄 안 꺾음)이었으면 꺾는 문단으로 바꾼다. 붙인 글의 모양 = 그 줄."""
+    ta, joined, tb = info
+
+    def carry(text, grp, _top, _bottom):
+        last = st.last
+        if last is None or _norm(text) != _norm(tb) or not joined.startswith(ta.rstrip()):
+            return False
+        p, ptext, pargs, wrapped = last
+        if _norm(ptext)[-len(_norm(ta)):] != _norm(ta):
+            return False
+        add_text = joined[len(ta.rstrip()):]
+        q = grp[0]
+        el = p.element if hasattr(p, "element") else p
+        if not wrapped:
+            el.set("paraPrIDRef", str(st.para(pargs[0], pargs[1], wrap=True, right_pt=pargs[2], intent_pt=pargs[3],
+                                                 line_pct=pargs[4])))
+        p.add_run(add_text, char_pr_id_ref=st.run(float(q.get("size") or 10.0), 0, bool(q.get("bold")),
+                                                  bool(q.get("serif", True)), int(q.get("color", 0) or 0)))
+        st.last = (p, ptext + add_text, pargs, True)
+        return True
+    return carry
+
+
+def _write_flow(doc, sec, st, lines, joins, eqs, cur, body_bottom, x_base, x_end, add, objs=None, carry=None) -> float:
     """한 흐름(쪽, 또는 다단 구역의 단 하나)의 줄을 문단으로 — 왼쪽 여백은 `x_base`(그 단 왼쪽 끝) 기준,
-    위 간격은 `cur`(그 흐름에서 지금까지 쓴 높이)부터. 이은 문단(줄잇기)은 이 흐름 안의 줄만 잇는다. 쓴 뒤의 `cur` 를 돌려준다."""
+    위 간격은 `cur`(그 흐름에서 지금까지 쓴 높이)부터. 이은 문단(줄잇기)은 이 흐름 안의 줄만 잇는다. 쓴 뒤의 `cur` 를 돌려준다.
+    줄잇기(§1.11, 261211-45): `objs` = `[(위끝, 쓰기(cur) → cur)]`(위끝 차례) — 그 자리의 줄 앞에 표·그림을 붙든 문단으로 끼운다.
+    `carry(글, 줄들, 위끝, 아래끝)` = 앞 쪽에서 넘어온 문장이면 앞 문단에 이어 붙이고 True — 이 흐름의 첫 문단에만 묻는다."""
+    objs = list(objs or [])
+    asked = [carry is None]
+
+    def _objs_before(y, cur):
+        while objs and objs[0][0] <= y:
+            cur = objs.pop(0)[1](cur)
+            asked[0] = True                     # 개체가 먼저 오면 앞 문장에 잇지 않는다
+        return cur
+
+    def _carried(text, grp, top, bottom):
+        if asked[0]:
+            return False
+        asked[0] = True
+        return bool(carry(text, grp, top, bottom))
     all_bands = layout.bands(lines)
     first_of, skip = {}, set()
     if joins:                    # 편집 가능 — 텍스트 창이 이은 줄 묶음 중 줄마다 홀로 선 것(옆 줄과 나란하지 않은 것)만
@@ -816,14 +1030,19 @@ def _write_flow(doc, sec, st, lines, joins, eqs, cur, body_bottom, x_base, x_end
             pitch = max(plan["pitch"] * 1.0, fsize * LINE_PCT / 100.0)
             rows = max(1, int(plan["rows"]))
             top = min(cy0 - pitch / 2, body_bottom - pitch * rows)
+            cur = _objs_before(top + pitch / 2, cur)
+            if _carried(jtext, grp, top, top + pitch * rows):
+                cur = max(cur, top) + pitch * rows
+                continue
             prev = max(0.0, top - cur)
             cur = max(cur, top) + pitch * rows
             lpct = max(LINE_PCT, int(round(pitch / max(1.0, fsize) * 100)))
             spacing = int(max(SPACING_MIN, min(0, round(plan["shrink"] * 100))))
             # 왼쪽 여백 = 줄들의 가장 왼쪽. 들여쓰기(양수)면 첫 줄이 더 들어가고, 내어쓰기(음수)면 둘째 줄부터 |intent| 들어간다
-            jp = add(jtext, st.para(max(0.0, jx0 - x_base), prev, wrap=True, right_pt=max(0.0, x_end - jx1 - 0.5),
-                                    intent_pt=intent, line_pct=lpct),
+            pargs = (max(0.0, jx0 - x_base), prev, max(0.0, x_end - jx1 - 0.5), intent, lpct)
+            jp = add(jtext, st.para(pargs[0], prev, wrap=True, right_pt=pargs[2], intent_pt=intent, line_pct=lpct),
                      st.run(fsize, spacing, bold, serif, grp[0].get("color", 0)))
+            st.last = (jp, jtext, pargs, True)
             _recolor(jp, grp, lambda c: st.run(fsize, spacing, bold, serif, c))
             _mark_heading(st, jtext, jp, grp)
             continue
@@ -833,11 +1052,19 @@ def _write_flow(doc, sec, st, lines, joins, eqs, cur, body_bottom, x_base, x_end
         top = cy - lh / 2
         # 본문 영역 아래 끝을 넘지 않게 — 꼬리말 바로 위 줄이 반올림·첫 문단 높이로 1~2 pt 넘쳐 쪽이 늘었다(261014-30 표본 시험)
         top = min(top, body_bottom - lh)
+        cur = _objs_before(cy, cur)
+        if _carried(text, band, top, top + lh):
+            cur = max(cur, top) + lh
+            continue
         prev = max(0.0, top - cur)
         cur = max(cur, top) + lh
         ptext, pwidth = _plain(text, width, eqs)          # 수식 표지·너비는 빼고 잰다(§1.4)
-        _mark_heading(st, text, add(text, st.para(max(0.0, x0 - x_base), prev),
-                                    st.run(size, _spacing(ptext, pwidth, st.snap(size), serif), bold, serif, band[0].get("color", 0))), band)
+        p1 = add(text, st.para(max(0.0, x0 - x_base), prev),
+                 st.run(size, _spacing(ptext, pwidth, st.snap(size), serif), bold, serif, band[0].get("color", 0)))
+        st.last = (p1, text, (max(0.0, x0 - x_base), prev, max(0.0, x_end - x0 - width - 0.5), 0.0, LINE_PCT), False)
+        _mark_heading(st, text, p1, band)
+    for _y, fn in objs:                         # 줄보다 아래의 개체
+        cur = fn(cur)
     return cur
 
 
@@ -893,13 +1120,25 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
     st.heads.body_size = st.sizes(max(st.sizes.counts.items(), key=lambda kv: kv[1])[0]) if st.sizes.counts else 0.0
     dm = layout.doc_margins(ps, pages)                # §1.9 ①·② 문서 여백(쪽들의 가운데값)
     cap_num, cap_cnt = structure.Numberer(), structure.Counter()     # 캡션 자동 번호(§1.7) — 문서 전체로 센다
+    # 줄잇기(§1.11, 261211-45): 쪽을 이어 흐른다 — 새 구역(새 쪽)은 첫 쪽과 새 장(맨 윗 단계 제목으로 시작하는 쪽)에서만.
+    #   구역마다 그 장 쪽들의 머리말·꼬리말 틀(홀·짝), 쪽을 넘어간 문장은 앞 문단에 잇는다, 표·그림은 그 자리 문단에 붙든다
+    sec = geo = None
+    sec_edges = {}
+    multi_on = started = False
+    st.last = None
+    prev_pg = None
+
+    def _close_sec():
+        if join and sec is not None and sec_edges:
+            try:
+                put_edge_plan(doc, sec, layout.edge_plan(sec_edges), geo["w"], geo["left"], geo["w"] - geo["right"])
+            except Exception:
+                pass
     for i, pg in enumerate(pages):
         st.pg = int(pg)
         tick(i, len(pages), page_step(ps, pages, i))
         page = ps.doc.load_page(int(pg))
         w, h = page.rect.width, page.rect.height
-        sec = doc.sections[0] if i == 0 else doc.add_section()
-        doc.page.set_size(width=_u(w), height=_u(h), section=sec)
         edges = []
         regs = []
         blocks = layout.page_blocks(ps, pg, join=False, edges=edges, regions=regs)
@@ -937,10 +1176,23 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
             flen = max(fy1 - min(e["rect"][1] for e in foots) + 2, (h - bottom) - body_end)
         else:
             bottom, flen = max(0.0, h - body_end - 1), 0.0
-        doc.page.set_margins(left=_u0(left), right=_u0(right), top=_u0(top), bottom=_u0(bottom),
-                             header=_u0(hlen), footer=_u0(flen), gutter=0, section=sec)
+        new_sec = not join or i == 0 or layout.chapter_start(ps, pg, st.heads)
+        if new_sec:
+            _close_sec()
+            sec_edges = {}
+            sec = doc.sections[0] if i == 0 else doc.add_section()
+            doc.page.set_size(width=_u(w), height=_u(h), section=sec)
+            doc.page.set_margins(left=_u0(left), right=_u0(right), top=_u0(top), bottom=_u0(bottom),
+                                 header=_u0(hlen), footer=_u0(flen), gutter=0, section=sec)
+            geo = {"w": w, "left": left, "right": right, "top": top, "hlen": hlen, "bottom": bottom, "flen": flen}
+            multi_on = started = False
+            st.last = None
+        else:                                             # 줄잇기의 이어지는 쪽 — 구역(장 첫 쪽)의 여백 기준
+            left, right, top, hlen, bottom, flen = (geo[k] for k in ("left", "right", "top", "hlen", "bottom", "flen"))
         body_bottom = h - bottom - flen - BODY_SAFETY_PT      # 본문 영역 아래 끝 — 넘는 줄은 한글이 새 쪽으로 보낸다
-        for kind, lines in (("head", heads), ("foot", foots)):
+        if join:                                          # 머리말·꼬리말은 구역을 닫을 때 그 장의 틀로(§1.11)
+            sec_edges[int(pg)] = [dict(e, pw=w) for e in heads + foots]
+        for kind, lines in (() if join else (("head", heads), ("foot", foots))):
             # 쪽 번호뿐인 줄 → 한글 '쪽 번호 매기기' + 그 쪽 번호로 새 번호(§1.1). 나머지는 그 쪽 글 그대로
             nums = [ln for ln in lines if len(ln["pieces"]) == 1 and layout.number_only(ln["pieces"][0][2]) is not None]
             if nums:
@@ -963,17 +1215,28 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
                 (doc.page.set_header if kind == "head" else doc.page.set_footer)(content=content, section=sec)
         # 구역의 첫 문단(구역 설정을 든 것)이 그림·표를 붙든다 — 글자를 아주 작게 해 줄 높이를 거의 차지하지 않게
         head = sec.paragraphs[0]
-        head.element.set("paraPrIDRef", str(anchor_para))
-        for r in head.element:
-            if r.tag.endswith("}run"):
-                r.set("charPrIDRef", str(anchor_run))
-        if bg_all.get(int(pg)):                    # 배경(§1.6) — 바탕쪽
-            try:
-                _master_bg(doc, sec, head, bg_all[int(pg)], bg_cache, anchor_run, ps, spill)
-            except Exception:
-                pass
-        cur = top + hlen + ANCHOR_PT * LINE_PCT / 100.0       # 본문은 위 여백 + 머리말 아래에서 시작한다
+        if new_sec:
+            head.element.set("paraPrIDRef", str(anchor_para))
+            for r in head.element:
+                if r.tag.endswith("}run"):
+                    r.set("charPrIDRef", str(anchor_run))
+            if bg_all.get(int(pg)):                # 배경(§1.6) — 바탕쪽(줄잇기는 장 첫 쪽의 것이 그 장 전체에)
+                try:
+                    _master_bg(doc, sec, head, bg_all[int(pg)], bg_cache, anchor_run, ps, spill)
+                except Exception:
+                    pass
+            cur = top + hlen + ANCHOR_PT * LINE_PCT / 100.0   # 본문은 위 여백 + 머리말 아래에서 시작한다
+        else:                                      # 이어지는 쪽 — 앞 쪽 끝에 바로 잇는다(첫 줄 위 간격 0)
+            tops = [b["rect"][1] for b in blocks if b.get("rect")]
+            cur = min(tops) if tops else top + hlen
+        body_w = max(1.0, w - left - right)
+        flow_objs = []                             # 줄잇기 — (위끝, 가운데 x, 쓰기)
+        carry_info = layout.carry_text(ps, prev_pg, pg) if (join and not new_sec and prev_pg is not None and st.last) else None
+        prev_pg = int(pg)
         for b in blocks:
+            if join and b["kind"] in ("image", "table"):
+                flow_objs.append(_flow_obj(doc, st, b, cap_of, cap_num, cap_cnt, spill, anchor_run, body_w))
+                continue
             if b["kind"] == "image":
                 got = _pic(doc, b)
                 if got is None:
@@ -981,36 +1244,14 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
                 data, fmt, bw, bh = got
                 bid = spill.add(doc, data, fmt)                  # 바이트는 문서 밖에(§1.6 '메모리', 261204-5)
                 # §1.9 ⑦: 쪽을 덮는 큰 그림(책 표지 등)은 글 뒤로 — 위의 글을 고칠 수 있게
+                wrap = "BEHIND_TEXT" if b.get("behind") else layout.wrap_of(bw, body_w)     # §1.11 자리차지·어울림
                 obj = head.add_picture(bid, width=_u(bw), height=_u(bh), treat_as_char=False,
-                                       text_wrap="BEHIND_TEXT" if b.get("behind") else "IN_FRONT_OF_TEXT", char_pr_id_ref=anchor_run)
-                _float(obj.element, b["rect"][0], _put_cap(doc, st, obj.element, b, cap_of, cap_num, cap_cnt),
-                       wrap="BEHIND_TEXT" if b.get("behind") else "IN_FRONT_OF_TEXT")
+                                       text_wrap=wrap, char_pr_id_ref=anchor_run)
+                _float(obj.element, b["rect"][0], _put_cap(doc, st, obj.element, b, cap_of, cap_num, cap_cnt), wrap=wrap)
             elif b["kind"] == "table":
-                rows = b["rows"]
                 x0, y0, x1, y1 = b["rect"]
-                t = head.add_table(len(rows), max(len(r) for r in rows), width=_u(x1 - x0), height=_u(y1 - y0),
-                                   char_pr_id_ref=anchor_run)
-                _fill_table(t, rows)
-                if b.get("cols") and len(b["cols"]) == t.column_count:
-                    try:
-                        t.set_column_widths([_u(c) for c in b["cols"]])      # 원본 열 너비(261014-30)
-                    except Exception:
-                        pass
-                if b.get("heights") and len(b["heights"]) == t.row_count:   # 원본 행 높이(261014-30) — 한글이 내용만큼 늘린다
-                    for ri, rh in enumerate(b["heights"]):
-                        for ci in range(t.column_count):
-                            try:
-                                t.cell(ri, ci).set_size(height=_u(rh))
-                            except Exception:
-                                pass
-                for ri, c0, c1 in layout.h_spans(rows):             # 합친 칸(261014-30)
-                    try:
-                        t.merge_cells(ri, c0, ri, c1)
-                    except Exception:
-                        pass
-                trun, tpara = st.run(float(b.get("size") or layout.TABLE_PT_DEFAULT), 0, False, True), st.cell_para()
-                _shape_cells(t, trun, tpara, st.table_style(trun, tpara))       # §1.9 ⑤ '표 내용' 스타일
-                _float(t.element, x0, _put_cap(doc, st, t.element, b, cap_of, cap_num, cap_cnt))
+                t = _make_table(st, head, b, anchor_run)
+                _float(t.element, x0, _put_cap(doc, st, t.element, b, cap_of, cap_num, cap_cnt), wrap=layout.wrap_of(x1 - x0, body_w))
         line_blocks = [b for b in blocks if b["kind"] == "line"]
         joins = layout.join_groups(ps, pg, line_blocks) if join else []
         for si, g in enumerate(regs):             # 머리 상자(§1.5) — 테두리 숨긴 1칸 표
@@ -1018,10 +1259,20 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
             if box:
                 if no_border is None:
                     no_border = _no_border_fill(doc)
-                _head_box(doc, st, head, anchor_run, box, joins, eqs, left, w - right, no_border)
+                if join:                          # 줄잇기 — 그 자리 문단에 붙든다(§1.11)
+                    flow_objs.append(_flow_box(doc, st, box, joins, eqs, left, w - right, no_border, anchor_run))
+                else:
+                    keep = st.last
+                    _head_box(doc, st, head, anchor_run, box, joins, eqs, left, w - right, no_border)
+                    st.last = keep
         # 261203-2(§1.5): 다단 구역은 단마다 따로 — 구역 차례, 구역 안은 왼쪽 단 끝까지 → 다음 단. 구역이 없으면 쪽 하나(종전과 같다)
         flows = _flows(line_blocks, regs)
-        multi_on = started = False
+        if not join:
+            multi_on = started = False
+        elif not flows and flow_objs:            # 줄이 없는 쪽(그림만) — 개체만 흐름에
+            flows = [(-1, None, [[]])]
+        flow_objs.sort(key=lambda o: o[0])
+        carry = _carrier(st, carry_info) if carry_info else None
         for _si, region, cols in flows:
             spans = layout.col_spans(region, left, w - right) if region and layout.multi(region) else [(left, w - right)]
             is_multi = len(spans) > 1
@@ -1035,10 +1286,12 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
                 multi_on = is_multi
             started = True
             region_top, region_end = cur, cur
+            last_flow = (_si, region) == flows[-1][:2]
             for ci, col_lines in enumerate(cols):
                 cur = region_top
                 x_base, x_end = spans[min(ci, len(spans) - 1)]
                 first = [True]
+                mine = _objs_for(flow_objs, region, spans, ci, x_base, last_flow and ci == len(cols) - 1)
 
                 def _add(text, pid, cid):
                     p = doc.add_paragraph(text, section=sec, para_pr_id_ref=pid, char_pr_id_ref=cid)
@@ -1046,7 +1299,10 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
                         p.column_break = True               # 앞 단 끝 → 이 단으로(§1.5)
                     first[0] = False
                     return p
-                cur = _write_flow(doc, sec, st, col_lines, joins, eqs, cur, body_bottom, x_base, x_end, _add)
+                cur = _write_flow(doc, sec, st, col_lines, joins, eqs, cur, body_bottom, x_base, x_end, _add,
+                                  objs=[(y, (lambda c, _f=fn, _a=_add, _x=x_base: _f(c, _a, _x))) for y, _cx, fn in mine],
+                                  carry=carry)
+                carry = None                             # 쪽의 첫 흐름에서만
                 if ci > 0 and first[0]:                     # 빈 단 — 단 나누기만
                     _add("", st.para(0, 0), anchor_run)
                 region_end = max(region_end, cur)
@@ -1055,6 +1311,7 @@ def _write_hwpx_shape(ps, pages, dst, tick, join, spill) -> None:
             if b["kind"] == "line" and not b.get("rect"):
                 doc.add_paragraph(b["text"], section=sec, para_pr_id_ref=st.para(0, 0),
                                   char_pr_id_ref=st.run(b["size"], 0, b["bold"], b["serif"]))
+    _close_sec()
     st.finish()
     tick(len(pages), len(pages), step_text("save"))
     _put_math(doc, eqs)                         # 수식 표지 → 한글 수식 개체(§1.4)

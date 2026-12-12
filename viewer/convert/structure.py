@@ -86,6 +86,22 @@ class Headings:
         return None
 
 
+    def chapter(self, pg, text, *, size=None, bold=None, title=False) -> bool:
+        """이 줄이 **새 장**(맨 윗 단계 제목)인가 — 줄잇기의 쪽 나눔(형식 변환 SOT §1.11, 261211-45). 문서 차례를 건드리지 않는다
+        (`level` 처럼 책갈피를 쓰지 않음). 책갈피가 있으면 그 쪽의 맨 윗 단계 책갈피와, 없으면 번호 제목 1단계."""
+        if not self.by_page:
+            if CHAPTER_RX.match(str(text)) and len(str(text).strip()) <= HEAD_MAX_CHARS:      # `제3장 …`·`Chapter 3 …`
+                return True
+            return number_level(text, size=size, bold=bold, title=title, body=self.body_size) == 1
+        n = norm(text)
+        if not n:
+            return False
+        top = min(lv for v in self.by_page.values() for lv, _t in v)
+        return any(lv == top and (n == tn or (tn.startswith(n) and len(n) * 2 >= len(tn)))
+                   for lv, tn in self.by_page.get(int(pg), ()))
+
+
+CHAPTER_RX = re.compile(r"^\s*(제\s*\d{1,3}\s*장|chapter\s+\d{1,3})(?=\s|[.:]|$)", re.I)   # 책갈피 없는 문서의 장 제목(§1.11)
 HEAD_MAX_CHARS = 60      # 번호 제목 줄의 글자 수 상한(§1.9)
 _NUM_HEAD_RX = re.compile(r"^\s*(\d{1,2})((?:\.\d{1,2}){0,2})\.?\s+(\S.*)$")
 

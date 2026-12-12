@@ -94,7 +94,9 @@ try:
     texts = [p.text for p in dd.paragraphs]
     alltext = "\n".join(texts)
     newpage = [s for i, s in enumerate(dd.sections) if i == 0 or s.start_type != WD_SECTION.CONTINUOUS]
-    chk(len(newpage) == 2, "A 쪽마다 구역(모양 그대로 기반 — 종전 A4 흐르는 문서 아님)", str(len(newpage)))
+    # 261211-45(§1.11): 줄잇기는 이어 흐르고 새 장에서만 새 쪽 — 장 없는 2쪽 문서는 새 쪽 구역 하나(나머지는 이어지는 구역)
+    chk(len(newpage) == 1 and len(dd.sections) >= 2, "A 줄잇기는 이어 흐른다(장 없으면 새 쪽 구역 하나) — pdf2docx 구역은 남는다",
+        "%d/%d" % (len(newpage), len(dd.sections)))
     chk("Body text before the table." in alltext and "Landscape page text" in alltext, "A 문단 글")
     cells = [c.text for t in dd.tables for row in t.rows for c in row.cells]
     chk("R1C1" in cells and "R2C2" in cells, "A 표는 Word 표로", str(cells[:9]))
@@ -128,9 +130,9 @@ try:
         body_txt = re.sub(r"<hp:tbl .*?</hp:tbl>", "", x, flags=re.S)
         chk("R1C1" not in body_txt, "B 표 글이 문단으로 겹쳐 나오지 않는다(표 글은 표로만)")
         chk("[표" not in x, "B 표 자리 표시 줄이 글로 새지 않는다")
-        # 261113-3: 편집 가능 = 모양 그대로 배치 쓰기 + 이은 문단 — 쪽마다 구역·원본 쪽 크기, 그림·표는 원본 자리에 띄움
-        chk(len(xs_b) == 2 and re.findall(r'<hp:pagePr[^>]*width="(\d+)"', x) == ["59500", "84200"],
-            "B 쪽마다 구역·원본 쪽 크기(모양 그대로 기반)", str(len(xs_b)))
+        # 261211-45(§1.11): 줄잇기는 장마다 구역(장 없는 문서는 하나)·원본 쪽 크기
+        chk(len(xs_b) == 1 and re.findall(r'<hp:pagePr[^>]*width="(\d+)"', x) == ["59500"],
+            "B 줄잇기 — 장마다 구역(장 없으면 하나)·원본 쪽 크기", str(len(xs_b)))
         # 261211-42(§1.9 ⑦, 사용자 결정 Ⓓ): 되풀이 안 되는 쪽 바탕 그림은 본문 그림으로 글 뒤에 — 그림 셋(하나는 BEHIND_TEXT)
         chk(x.count("<hp:pic") == 3 and len(re.findall(r'<hp:pic [^>]*textWrap="BEHIND_TEXT"', x)) == 1,
             "B 그림 셋 — 바탕 그림은 글 뒤 본문 그림(§1.9 ⑦)", str(x.count("<hp:pic")))
@@ -265,12 +267,13 @@ try:
     # 261113-3(§1.2): 머리글은 원본에 머리말이 있던 쪽의 구역마다 따로(없던 쪽은 비운다) — 이 문서는 모든 쪽에 있다
     chk(all("Asphalt Design Guide" in "".join(p.text for p in s.header.paragraphs) for s in wd2.sections),
         "E 머리말이 있던 쪽의 구역마다 머리글")
-    # HWPX 편집 가능 — 261113-3: 모양 그대로 기반이라 머리말·꼬리말도 모양 그대로와 같다(쪽마다 그 쪽 글, 번호뿐인 줄은 '쪽 번호 매기기')
+    # HWPX 줄잇기 — 261211-45(§1.11): 장마다 구역, 머리말은 그 장의 틀(글 안 번호는 쪽 번호 필드), 번호뿐인 줄은 '쪽 번호 매기기'
     eh = convert.run(str(hf), "hwpx_edit")
     xe = section_xml(eh)
-    chk(len(xe) == 4 and all(f"Asphalt Design Guide p.{i + 11}" in re.search(r"<hp:header .*?</hp:header>", xe[i], re.S).group(0)
-                             for i in range(4) if re.search(r"<hp:header .*?</hp:header>", xe[i], re.S)),
-        "E HWPX 편집 가능 — 쪽마다 그 쪽 머리말 글(머리말 기능)")
+    hx = re.search(r"<hp:header .*?</hp:header>", xe[0], re.S) if xe else None
+    chk(len(xe) == 1 and hx and "Asphalt Design Guide p." in hx.group(0) and 'numType="PAGE"' in hx.group(0)
+        and '<hp:newNum num="11"' in xe[0], "E HWPX 줄잇기 — 머리말 틀(글 안 번호 = 쪽 번호 필드)·원본 번호(11)부터",
+        str((len(xe), hx.group(0)[-300:] if hx else None)))
     chk(all(re.search(r'<hp:pageNum [^>]*pos="BOTTOM_CENTER"[^>]*sideChar="-"', xe[i]) for i in range(len(xe))),
         "E HWPX 편집 가능 — 번호뿐인 꼬리말(- 12 -)은 한글 '쪽 번호 매기기'(아래 가운데, 줄표)로")
     chk('<hp:newNum num="11" numType="PAGE"' in xe[0], "E HWPX 편집 가능 — 쪽 번호는 원본 번호(11)부터")

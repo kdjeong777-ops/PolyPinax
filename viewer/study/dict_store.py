@@ -23,7 +23,9 @@ import time
 from pathlib import Path
 from typing import Iterable, Optional
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 7                    # dict.db 판 — `PRAGMA main.user_version`(261211-49, 릴리스 SOT §2.4 ①)
+USER_SCHEMA_VERSION = 1               # user_dict.db 판 — `PRAGMA u.user_version`(261211-49 부터 표시, 0 = 옛 파일)
+BAK_KEEP = 2                          # 판 올리기 직전 백업 `<이름>.v<옛 판>.bak` 을 남기는 벌 수(릴리스 SOT §2.4 ⑤)
 USER_SOURCE_ID = "user"
 USER_ID_BASE = 1_000_000_000          # 261019-5: user_dict.db 항목 번호의 시작(dict.db 번호와 겹치지 않게)
 _ENTRY_COLS = ("entry_id,source_id,term_ko,term_en,norm_ko,norm_en,def_ko,def_en,examples,"
@@ -31,6 +33,7 @@ _ENTRY_COLS = ("entry_id,source_id,term_ko,term_en,norm_ko,norm_en,def_ko,def_en
 ONLINE_SOURCE_ID = "online"
 
 _NORM_RE = re.compile(r"[^0-9a-z가-힣]")
+_RO_LOGGED = False                    # 261211-49: '읽기만' error.log 줄은 프로세스마다 한 번(스레드마다 DictStore 를 연다)
 
 
 def normalize_key(s: str) -> str:
@@ -61,7 +64,19 @@ class DictStore:
         #   UI 스레드에서 바로 쓰는 곳은 `busy_ms=_dbutil.BUSY_MS_UI` 를 준다.
         self.db_path = Path(db_path) if db_path else default_db_path()
         self.conn = _dbutil.connect(self.db_path, busy_ms)
-        self._init_schema()
+        # 261211-49(단어장 SOT §3.2, 릴리스 SOT §2.4): 판부터 본다 — 종전에는 옛 앱이 새 판 사전의 판 칸을 자기 판으로
+        #   덮어쓰고(판 낮춤) 백업 없이 옮겼다. 새 판이면 **읽기만**(아무것도 쓰지 않음), 옮기기는 백업 뒤 한 트랜잭션.
+        self.newer = False                   # 이 앱보다 새 판이 만든 사전
+        self.read_only = False               # 새 판이거나 옮기기에 실패 — 쓰지 않는다
+        self._attach_u()
+        old_v, old_u = self._stored_versions()
+        if old_v > SCHEMA_VERSION or old_u > USER_SCHEMA_VERSION:
+            self.newer = True
+            self._go_read_only("새 판에서 만든 사전(dict.db 판 %d·user_dict.db 판 %d, 이 앱 %d·%d)"
+                               % (old_v, old_u, SCHEMA_VERSION, USER_SCHEMA_VERSION))
+            return
+        if not self._upgrade(old_v, old_u):
+            return                           # 실패 — 되돌렸고 읽기만(_go_read_only 가 남김)
         self._attach_user()                  # 261019-5: 사용자 항목은 user_dict.db
         self._ensure_default_sources()
         self._migrate_user_words()
@@ -92,8 +107,10 @@ class DictStore:
 
     # --- 스키마 ------------------------------------------------------------
     def _init_schema(self) -> None:
+        """표·열을 없을 때만 만든다 — **`_upgrade` 의 트랜잭션 안에서**(BEGIN 으로 시작, 확정은 `_upgrade`). 261211-49."""
         self.conn.executescript(
             """
+            BEGIN;
             CREATE TABLE IF NOT EXISTS dict_meta(
                 key TEXT PRIMARY KEY, value TEXT);
             -- 출처(사전/용어집)
@@ -151,33 +168,18 @@ class DictStore:
                 self.conn.execute(ddl)
             except sqlite3.OperationalError:
                 pass
-        self.conn.execute(
-            "INSERT OR IGNORE INTO dict_meta(key,value) VALUES('schema_version',?)",
-            (str(SCHEMA_VERSION),))
-        self._meta_set_silent("schema_version", str(SCHEMA_VERSION))
-        self.conn.commit()
 
-    # --- 261019-5: 사용자 항목 = user_dict.db ----------------------------------
-    @property
-    def user_db_path(self) -> Path:
-        return self.db_path.parent / "user_dict.db"
-
-    def _attach_user(self) -> None:
-        self.conn.execute("ATTACH DATABASE ? AS u", (str(self.user_db_path),))
-        try:
-            self.conn.execute("PRAGMA u.journal_mode = WAL")
-        except Exception:
-            pass
-        _dbutil.register_wal(self.user_db_path)        # 261122-3: 끝낼 때 WAL 비움(dbutil.checkpoint_all)
-        self.conn.executescript("""
-            CREATE TABLE IF NOT EXISTS u.dict_entry(
+    def _init_user_schema(self) -> None:
+        """user_dict.db 표·열 — `_upgrade` 의 트랜잭션 안에서(261211-49)."""
+        for ddl in (
+                """CREATE TABLE IF NOT EXISTS u.dict_entry(
                 entry_id   INTEGER PRIMARY KEY AUTOINCREMENT,
                 source_id  TEXT, term_ko TEXT, term_en TEXT, norm_ko TEXT, norm_en TEXT,
                 def_ko TEXT, def_en TEXT, examples TEXT, reference TEXT, level TEXT, hanja TEXT,
-                image TEXT DEFAULT '', image_ref TEXT DEFAULT '', enabled INTEGER DEFAULT 1, updated_at TEXT);
-            CREATE INDEX IF NOT EXISTS u.ix_uentry_normko ON dict_entry(norm_ko);
-            CREATE INDEX IF NOT EXISTS u.ix_uentry_normen ON dict_entry(norm_en);
-            """)
+                image TEXT DEFAULT '', image_ref TEXT DEFAULT '', enabled INTEGER DEFAULT 1, updated_at TEXT)""",
+                "CREATE INDEX IF NOT EXISTS u.ix_uentry_normko ON dict_entry(norm_ko)",
+                "CREATE INDEX IF NOT EXISTS u.ix_uentry_normen ON dict_entry(norm_en)"):
+            self.conn.execute(ddl)
         # 261205-50(단어장 SOT §3.1): 사용자 표에만 추가일 — 옛 파일(백업 복원 포함)은 칸을 더하고 수정일로 채운다
         try:
             self.conn.execute("ALTER TABLE u.dict_entry ADD COLUMN created_at TEXT")
@@ -185,6 +187,110 @@ class DictStore:
             pass
         if not self.conn.execute("SELECT 1 FROM u.sqlite_sequence WHERE name='dict_entry'").fetchone():
             self.conn.execute("INSERT INTO u.sqlite_sequence(name, seq) VALUES('dict_entry', ?)", (USER_ID_BASE,))
+
+    # --- 261211-49: 판(릴리스 SOT §2.4) ----------------------------------------
+    def _stored_versions(self) -> tuple[int, int]:
+        """(dict.db 판, user_dict.db 판). dict.db 는 `user_version` 과 옛 `dict_meta.schema_version` 가운데 큰 것
+        (옛 판 앱은 meta 칸만 자기 판으로 덮어쓰고 `user_version` 은 건드리지 않는다). 새 파일은 (0, 0)."""
+        v = int(self.conn.execute("PRAGMA main.user_version").fetchone()[0] or 0)
+        try:
+            r = self.conn.execute("SELECT value FROM main.dict_meta WHERE key='schema_version'").fetchone()
+            v = max(v, int(str(r[0]).strip())) if r else v
+        except (sqlite3.OperationalError, ValueError, TypeError):
+            pass                                         # 표 없음(새 파일)·글자가 숫자가 아님
+        u = int(self.conn.execute("PRAGMA u.user_version").fetchone()[0] or 0)
+        return v, u
+
+    def _backup_before(self, schema: str, path: Path, old: int) -> None:
+        """판 올리기 직전 한 벌 — `<이름>.v<옛 판>.bak`(SQLite 백업 API, 같은 폴더), 최근 `BAK_KEEP` 벌만 남긴다."""
+        bak = path.with_name(f"{path.name}.v{old}.bak")
+        dst = _dbutil.connect(bak, _dbutil.BUSY_MS_BG)   # 표준 연결(응답성 SOT §4 ⑤) — dict_backup._copy_db 와 같게
+        try:
+            self.conn.backup(dst, name=schema)
+        finally:
+            dst.close()
+        try:
+            olds = sorted(path.parent.glob(f"{path.name}.v*.bak"), key=lambda p: p.stat().st_mtime, reverse=True)
+            for p in olds[BAK_KEEP:]:
+                p.unlink()
+        except OSError:
+            pass
+
+    def _upgrade(self, old_v: int, old_u: int) -> bool:
+        """표·열을 맞추고 판을 올린다 — 올릴 때만 판을 쓰고(낮추지 않음), 그 직전 백업, **한 트랜잭션**.
+        실패하면 되돌리고 읽기만(앱은 계속). 반환 = 성공."""
+        try:
+            if 0 < old_v < SCHEMA_VERSION:
+                self._backup_before("main", self.db_path, old_v)
+            u_has = bool(self.conn.execute(
+                "SELECT 1 FROM u.sqlite_master WHERE type='table' AND name='dict_entry'").fetchone())
+            if u_has and old_u < USER_SCHEMA_VERSION:
+                self._backup_before("u", self.user_db_path, old_u)
+        except Exception as e:                           # noqa: BLE001 — 백업을 못 하면 옮기지 않는다
+            self._go_read_only(f"판 올리기 전 백업 실패 {type(e).__name__}: {e}")
+            return False
+        try:
+            self._init_schema()                          # BEGIN
+            self._init_user_schema()
+            self._set_versions(old_v, old_u)
+            self.conn.commit()
+            return True
+        except Exception as e:                           # noqa: BLE001
+            try:
+                self.conn.rollback()
+            except Exception:
+                pass
+            self._go_read_only(f"판 올리기 실패(되돌림) {type(e).__name__}: {e}")
+            return False
+
+    def _set_versions(self, old_v: int, old_u: int) -> None:
+        """판 칸 — 올릴 때만 쓴다(릴리스 SOT §2.4 ④). 옛 meta 칸도 같은 값으로(읽는 곳은 `_stored_versions`)."""
+        if old_v < SCHEMA_VERSION or not int(self.conn.execute("PRAGMA main.user_version").fetchone()[0] or 0):
+            self.conn.execute(f"PRAGMA main.user_version = {int(SCHEMA_VERSION)}")
+            self._meta_set_silent("schema_version", str(SCHEMA_VERSION))
+        if old_u < USER_SCHEMA_VERSION:
+            self.conn.execute(f"PRAGMA u.user_version = {int(USER_SCHEMA_VERSION)}")
+
+    def _go_read_only(self, why: str) -> None:
+        """쓰지 않는 사전 — 있는 표를 겹쳐 보이는 TEMP VIEW 만 만들고 `query_only`. error.log 에 한 줄(프로세스마다 한 번)."""
+        self.read_only = True
+        try:
+            self.conn.rollback()
+        except Exception:
+            pass
+        has = {(s, n) for s in ("main", "u") for (n,) in self.conn.execute(
+            f"SELECT name FROM {s}.sqlite_master WHERE type='table' AND name='dict_entry'")}
+        parts = [f"SELECT {_ENTRY_COLS} FROM {s}.dict_entry" for s in ("main", "u") if (s, "dict_entry") in has]
+        try:
+            if parts:
+                self.conn.execute("CREATE TEMP VIEW IF NOT EXISTS dict_entry AS " + " UNION ALL ".join(parts))
+        except sqlite3.OperationalError:
+            pass                                         # 새 판이 칸을 바꿨으면 보기 없이(읽는 곳이 빈 결과·예외를 받는다)
+        self.conn.execute("PRAGMA query_only = ON")
+        global _RO_LOGGED
+        if not _RO_LOGGED:
+            _RO_LOGGED = True
+            try:
+                from viewer.settings_store import _log_error
+                _log_error(f"[단어장] {why} — 읽기만 합니다")
+            except Exception:
+                pass
+
+    # --- 261019-5: 사용자 항목 = user_dict.db ----------------------------------
+    @property
+    def user_db_path(self) -> Path:
+        return self.db_path.parent / "user_dict.db"
+
+    def _attach_u(self) -> None:
+        self.conn.execute("ATTACH DATABASE ? AS u", (str(self.user_db_path),))
+        try:
+            self.conn.execute("PRAGMA u.journal_mode = WAL")
+        except Exception:
+            pass
+        _dbutil.register_wal(self.user_db_path)        # 261122-3: 끝낼 때 WAL 비움(dbutil.checkpoint_all)
+
+    def _attach_user(self) -> None:
+        """표는 `_upgrade` 가 맞췄다 — 여기서는 옛 dict.db 사용자 항목 옮기기·추가일 채우기·겹쳐 보기."""
         # 한 번만: dict.db 에 있던 사용자 항목을 옮긴다(번호는 새로 — 항목 번호를 밖에 적어 두는 곳은 없다)
         if self.conn.execute("SELECT 1 FROM main.dict_entry WHERE source_id=? LIMIT 1", (USER_SOURCE_ID,)).fetchone():
             cols = _ENTRY_COLS.replace("entry_id,", "")

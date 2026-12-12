@@ -155,6 +155,9 @@ def start_dict_prep() -> None:
             from viewer.study.dict_store import DictStore
             ds = DictStore()
             try:
+                if ds.read_only:                     # 261211-49(단어장 SOT §3.2): 새 판 사전·옮기기 실패 — 아무것도 넣지 않는다
+                    _PREP["seeded"], _PREP["synced"] = [], True
+                    return
                 _PREP["seeded"] = load_bundled_glossaries(ds)
                 try:                                 # 단어장 폴더 → 출처 동기화도 여기서(바뀐 파일이 있으면 큰 일괄 쓰기)
                     from viewer import settings_store

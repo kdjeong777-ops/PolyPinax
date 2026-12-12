@@ -7904,6 +7904,14 @@ msgid "단어학습: OCR·어휘 자료의 판을 올리지 못했습니다 — 
 msgstr ""
 
 #: viewer/study_controller.py
+msgid "단어장: 새 판에서 만든 사전입니다 — 읽기만 합니다"
+msgstr ""
+
+#: viewer/study_controller.py
+msgid "단어장: 사전 판을 올리지 못했습니다 — 읽기만 합니다(까닭은 error.log)"
+msgstr ""
+
+#: viewer/study_controller.py
 #, python-brace-format
 msgid "mp3 저장 중단: {saved}개 저장 — '이어서 저장' 으로 남은 것부터 합니다."
 msgstr ""

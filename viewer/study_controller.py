@@ -52,6 +52,11 @@ class StudyMixin:
             from viewer.study import glossary_import as _gi
             prep = _gi.dict_prep_result()         # 261108-16(단어장 SOT §5): 시작 때 배경이 dict.db·동봉 용어집을 준비했으면 그 결과
             self._dict_store = DictStore()        # settings_dir()/dict.db
+            if self._dict_store.read_only:        # 261211-49(단어장 SOT §3.2): 새 판 사전 — 읽기만, 넣기·동기화 없이 한 줄만(묻는 창 없음)
+                self.status.showMessage(tr("단어장: 새 판에서 만든 사전입니다 — 읽기만 합니다") if self._dict_store.newer
+                                        else tr("단어장: 사전 판을 올리지 못했습니다 — 읽기만 합니다(까닭은 error.log)"), 8000)
+                self._sync_dict_file_sel()
+                return self._dict_store
             try:
                 seeded = prep if prep is not None else _gi.load_bundled_glossaries(self._dict_store)
                 if seeded:

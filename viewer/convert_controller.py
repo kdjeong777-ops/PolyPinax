@@ -158,18 +158,22 @@ class ConvertMixin:
                 return folder_batch.SKIP, tr("결과가 이미 있습니다: {name}").format(name=old.name), str(old)
             forced = {int(p) for (f, p) in forced_all if str(f) == str(src)}
             outs, why = [], None
-            for j, key in enumerate(todo):
-                def prog(done, total, label, _j=j):        # 형식 여럿이면 파일 칸을 형식마다 나눈다(막대만)
-                    total = max(1, int(total))
-                    return progress(_j * 1000 + int(1000 * done / total), len(todo) * 1000, label)
-                try:
-                    outs.append(str(convert.run(src, key, None, fixes=fixes, forced_pages=forced, progress=prog,
-                                                image=image, out_dir=out_dir, math_ocr=bool(math), translate=translate,
-                                                table=table)))
-                except convert.Cancelled:
-                    raise MergeCancelled()
-                except convert.NothingToWrite:
+
+            def prog(j, done, total, label):               # 형식 여럿이면 파일 칸을 형식마다 나눈다(막대만)
+                total = max(1, int(total))
+                return progress(j * 1000 + int(1000 * done / total), len(todo) * 1000, label)
+            try:                                            # 형식 여럿이면 분석을 함께(형식 변환 SOT §1.10)
+                got = convert.run_many(src, todo, None, fixes=fixes, forced_pages=forced, progress=prog, image=image,
+                                       out_dir=out_dir, math_ocr=bool(math), translate=translate, table=table)
+            except convert.Cancelled:
+                raise MergeCancelled()
+            for _k, out, err in got:
+                if err is None:
+                    outs.append(str(out))
+                elif isinstance(err, convert.NothingToWrite):
                     why = tr("표가 없습니다")
+                else:                                       # 종전처럼 형식 실패는 이 파일 실패로 올린다(folder_batch 가 받는다)
+                    raise err
             if not outs:
                 return folder_batch.FAIL, why, None
             return folder_batch.OK, None, outs[0]
@@ -409,29 +413,32 @@ class ConvertMixin:
         jobs = [(src, key) for src in files for key in keys]     # 파일마다 고른 형식 차례로
 
         def _job(progress):
-            for i, (src, key) in enumerate(jobs):
-                name = Path(src).name
+            for fi, src in enumerate(files):
                 forced = {int(p) for (f, p) in forced_all if str(f) == str(src)}
-                if len(keys) > 1:                      # 형식이 여럿이면 1줄에 어느 형식인지(형식 변환 SOT §5)
-                    name = "%s · %s" % (name, tr(convert.fmt(key).label))
-                head = file_head(i, len(jobs), name)
 
-                def prog(done, total, label, _i=i, _head=head):
+                def prog(ki, done, total, label, _fi=fi, _src=src):
+                    i = _fi * len(keys) + ki
+                    name = Path(_src).name
+                    if len(keys) > 1:                  # 형식이 여럿이면 1줄에 어느 형식인지(형식 변환 SOT §5)
+                        name = "%s · %s" % (name, tr(convert.fmt(keys[ki]).label))
+                    head = file_head(i, len(jobs), name)
                     # 여러 일감이면 일감 단위로 나눈 칸 안에서 나아간다 — 이 척도는 막대에만(형식 변환 SOT §5, 261026-2)
                     total = max(1, int(total))
-                    return progress(_i * 1000 + int(1000 * done / total), len(jobs) * 1000,
-                                    f"{_head}\n{label}" if label else _head)
-                try:
-                    out = convert.run(src, key, pages, fixes=fixes, forced_pages=forced, progress=prog,
-                                      photo_rot=int((rots or {}).get(src, 0) or 0), photo_crop=(crops or {}).get(src),
-                                      image=image, math_ocr=bool(math), translate=translate, table=table)
-                    results.append((src, out, None))
+                    return progress(i * 1000 + int(1000 * done / total), len(jobs) * 1000,
+                                    f"{head}\n{label}" if label else head)
+                try:                                    # 형식 여럿이면 문서를 한 번 열어 분석을 함께(형식 변환 SOT §1.10, 261211-43)
+                    got = convert.run_many(src, keys, pages, fixes=fixes, forced_pages=forced, progress=prog,
+                                           photo_rot=int((rots or {}).get(src, 0) or 0), photo_crop=(crops or {}).get(src),
+                                           image=image, math_ocr=bool(math), translate=translate, table=table)
                 except convert.Cancelled:
                     raise MergeCancelled()
-                except convert.NothingToWrite:
-                    results.append((src, None, tr("표가 없습니다")))
-                except Exception as e:                 # noqa: BLE001 — 한 파일 실패가 일괄을 멈추지 않게
-                    results.append((src, None, str(e)))
+                for _k, out, err in got:
+                    if err is None:
+                        results.append((src, out, None))
+                    elif isinstance(err, convert.NothingToWrite):
+                        results.append((src, None, tr("표가 없습니다")))
+                    else:                              # 한 파일·형식 실패가 일괄을 멈추지 않게
+                        results.append((src, None, str(err)))
         res = self._run_merge_job(_job, tr("변환"), counts=False, lower=True, reads=list(files))
         if res.get("cancelled"):
             self.status.showMessage(tr("변환을 취소했습니다 — 만들던 파일은 지웠습니다."), 5000)

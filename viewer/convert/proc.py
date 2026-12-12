@@ -59,9 +59,26 @@ def _layered_copy(ps, pages, tick) -> str | None:
 
 def convert_docx(ps, pages, dst: Path, tick, mode: str = "shape") -> None:
     """부모 쪽 — 배경 스레드에서 부른다. `tick` 이 `Cancelled` 를 던지면 자식을 멈추고 결과를 지운다(부르는 쪽이).
-    `mode` — "shape"(모양 그대로: 원본 줄마다 끊음) / "edit"(편집 가능: 텍스트 창이 이은 줄만 잇는다) — §1·§4.1 고침 8(261113-3)."""
-    from viewer import index_proc
-    from viewer.convert import Cancelled, step_text
+    `mode` — "shape"(모양 그대로: 원본 줄마다 끊음) / "edit"(편집 가능: 텍스트 창이 이은 줄만 잇는다) — §1·§4.1 고침 8(261113-3).
+    세 몫(`prepare_docx` → `run_child` → `finish_docx`)을 잇달아 — 여러 형식 한 번에는 자식을 다른 형식 쓰기와 동시에(§1.10, 261211-43)."""
+    from viewer.convert import Cancelled
+    job = prepare_docx(ps, pages, dst, tick, mode)
+    state = {"cancel": False}
+
+    def on_progress(done, total, label):
+        try:
+            tick(int(done), max(1, int(total)), _child_step(done, total, label, ps.page_count))
+        except Cancelled:
+            state["cancel"] = True
+    run_child(job, on_progress, lambda: state["cancel"])
+    if state["cancel"]:
+        raise Cancelled()
+    finish_docx(ps, job)
+
+
+def prepare_docx(ps, pages, dst: Path, tick, mode: str = "shape") -> dict:
+    """부모 몫 앞 — 쪽 분석·계획·사본(`ps` 를 쓴다, 이 스레드). 자식에 넘길 일감 + 마무리에 쓸 것."""
+    from viewer.convert import step_text
     from viewer.convert import word_fit
     src = _layered_copy(ps, pages, tick) or _src(ps)      # 수식 표지 사본(§1.4)은 PageSource 가 지운다
     # 머리말·꼬리말(§1.1): 사본에서 그 글을 지우고 변환한 뒤 Word 머리글·바닥글 기능으로 다시 넣는다
@@ -112,26 +129,38 @@ def convert_docx(ps, pages, dst: Path, tick, mode: str = "shape") -> None:
     bgs = layout.backgrounds(ps, pages)            # 배경 그림(§1.6) — 사본에서 빼고 머리글에 '글 뒤로'
     if any(per_page.values()) or bgs or flat:
         src = _without_edges(src, ps.path, per_page, base=_src(ps), bgs=bgs, flat=flat)
-    state = {"cancel": False, "err": None}
-
-    def on_progress(done, total, label):
-        try:
-            tick(int(done), max(1, int(total)), _child_step(done, total, label, ps.page_count))
-        except Cancelled:
-            state["cancel"] = True
     job = {"src": str(src), "dst": str(dst), "pages": [int(p) for p in pages],
            "plan": plan, "settings": dict(word_fit.MARGIN_SETTINGS)}
+    return {"job": job, "base": _src(ps), "pages": list(pages), "per_page": per_page, "bgs": bgs}
+
+
+def run_child(prep: dict, on_progress, should_cancel) -> None:
+    """pdf2docx 자식(§4.1) — `ps`·문서를 만지지 않는다(다른 스레드에서 불러도 된다, §1.10). 끝나면 사본을 지운다.
+    취소면 조용히 돌아온다(부르는 쪽이 `should_cancel` 로 안다). 자식을 못 띄우거나 결과가 없으면 RuntimeError."""
+    from viewer import index_proc
+    job = prep["job"]
     try:
-        ok = index_proc.run_job(job, on_progress, lambda: state["cancel"],
+        ok = index_proc.run_job(job, on_progress, should_cancel,
                                 server_arg=SERVER_ARG, key_env=KEY_ENV, what="Word")
     finally:
-        remove_copy(src, _src(ps))
-    if state["cancel"]:
-        raise Cancelled()
+        remove_copy(job["src"], prep["base"])
+    if should_cancel():
+        return
     if ok is None:
         raise RuntimeError(tr("변환 프로세스를 띄우지 못했습니다"))
-    if not Path(dst).exists():
+    if not Path(job["dst"]).exists():
         raise RuntimeError(tr("Word 파일을 만들지 못했습니다"))
+
+
+def drop_copy(prep: dict) -> None:
+    """자식을 돌리지 않고 끝낼 때(앞 형식에서 취소) — 만든 사본을 지운다."""
+    remove_copy(prep["job"]["src"], prep["base"])
+
+
+def finish_docx(ps, prep: dict) -> None:
+    """부모 몫 뒤 — 머리글·바닥글·수식·스타일(`ps` 를 쓴다, 이 스레드)."""
+    dst, pages, per_page, bgs = Path(prep["job"]["dst"]), prep["pages"], prep["per_page"], prep["bgs"]
+    from viewer.convert import layout
     if any(per_page.values()) or bgs:
         _put_header_footer(dst, layout.edge_plan(per_page), per_page, bgs, image=lambda b: layout.bg_image(ps, b))
     from viewer.convert.docx_writer import no_hidden, put_math

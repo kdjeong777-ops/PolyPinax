@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import copy
 import re
 
 
@@ -25,6 +26,7 @@ PHOTO_TMP_PREFIX = "polypdf_photosrc_"
 # 261202-3(형식 변환 SOT §1.4 2단계): 변환 중에 읽은 쪽의 OCR 을 쓰는 조건 — 신뢰도 CONV_OCR_MIN_CONF 이상 낱말이 CONV_OCR_MIN_WORDS 개 이상
 #   (또는 수식 낱말이 있음). 모자라면 그 쪽은 그림 쪽 그대로(사진만 있는 쪽이 잡글로 사진을 잃지 않게)
 CONV_OCR_MIN_WORDS = 8
+LINES_MEMO_MAX = 600       # 글 줄 기억 항목 상한(형식 변환 SOT §1.10) — 쪽 × (표 방식·잇기·머리말 받기) 몇 가지
 CONV_OCR_MIN_CONF = 0.6     # 낱말 `conf` 는 0~1(ocr.py 가 Tesseract 값을 100 으로 나눔) — 60 으로 두어 일반 스캔 쪽 OCR 이 늘 버려졌다(261203-2)
 
 
@@ -142,6 +144,7 @@ class PageSource:
         self._conv_ocr = {}         # 변환 중에 읽은 쪽 {쪽: (낱말, dpi, 글)} — 저장하지 않는다(형식 변환 SOT §1.4 2단계)
         self._ocr_tok = {}          # 쪽마다 수식 낱말을 표지로 바꾼 결과(번호가 바뀌지 않게)
         self._cols = {}             # 쪽마다 텍스트 창이 판정한 구역(다단, 형식 변환 SOT §1.5) — `columns`
+        self._lines_memo = {}       # 글 줄 기억(형식 변환 SOT §1.10) — `lines`, 상한 `LINES_MEMO_MAX`
 
     # ---- 열고 닫기 ------------------------------------------------------
     def __enter__(self):
@@ -294,6 +297,7 @@ class PageSource:
         doc.polypdf_text_fix = math_eq.merge_token_lines     # 표지 조각을 제 줄에(텍스트 창 추출 `text_dict` 이 부른다)
         self._orig_doc, self.doc = self.doc, doc
         self.conv_path, self.math, self.math_mode = path, eqs, mode
+        self._lines_memo.clear()                     # §1.10 — 글이 사본에서 나온다
         return True
 
     @property
@@ -437,6 +441,8 @@ class PageSource:
                 if isinstance(_sys.exc_info()[1], Cancelled):
                     raise
                 continue
+        if n:
+            self._lines_memo.clear()                 # §1.10 — 새로 읽은 OCR 이 글 줄에 든다
         return n
 
     def fix_rows(self, pg, rows):
@@ -461,7 +467,22 @@ class PageSource:
     def lines(self, pg, *, tables: str | None = None, join: bool = True, edges=None) -> list:
         """쪽 줄 목록(고침 반영) — 텍스트 창이 보이는 것과 같다. `join=False` 는 원본 줄(형식 변환 '모양 그대로').
         `edges` 에 list 를 주면 텍스트 창이 버리는 머리말·꼬리말 줄을 채운다(텍스트 창 SOT §3.5.2, 형식 변환 SOT §1.1).
-        텍스트 창이 판정한 쪽 구역(다단)은 함께 받아 두고 `columns` 가 돌려준다."""
+        텍스트 창이 판정한 쪽 구역(다단)은 함께 받아 두고 `columns` 가 돌려준다.
+        결과는 기억한다(형식 변환 SOT §1.10 — 열쇠: 쪽·표 방식·잇기·수식 방식·머리말 받기)."""
+        mk = (int(pg), tables or self.tables_mode, bool(join), self.math_mode, edges is not None)
+        got_m = self._lines_memo.get(mk)
+        if got_m is not None:                        # §1.10 — 같은 쪽을 다시 읽지 않는다. 사본을 준다(부르는 쪽이 고쳐도 기억은 그대로)
+            rows_m, edges_m = copy.deepcopy(got_m)
+            if edges is not None:
+                edges.extend(edges_m)
+            return rows_m
+        e0 = len(edges) if edges is not None else 0
+        rows = self._lines_raw(pg, tables=tables, join=join, edges=edges)
+        if len(self._lines_memo) < LINES_MEMO_MAX:   # 가득 차면 더 넣지 않는다 — 앞쪽 기억을 다음 형식이 쓴다(오래된 것 버리기는 쪽 차례 도는 형식에 0)
+            self._lines_memo[mk] = copy.deepcopy((rows, list(edges[e0:]) if edges is not None else []))
+        return rows
+
+    def _lines_raw(self, pg, *, tables, join, edges) -> list:
         from viewer import text_extract2 as tx
         ocr = "" if tx.has_text_layer(self.judge_doc, int(pg)) else self.ocr_text(pg)
         ws, dpi = self.ocr_words(pg)

@@ -287,6 +287,161 @@ def run(src, key: str, pages=None, *, fixes=None, forced_pages=(), progress=None
     return dst
 
 
+DOCX_CHILD_KEYS = ("docx_shape", "docx_edit")     # pdf2docx 자식 — 여러 형식 한 번에서 다른 형식 쓰기와 동시에(§1.10)
+
+
+def run_many(src, keys, pages=None, *, progress=None, result=None, fixes=None, forced_pages=(), photo_rot: int = 0,
+             photo_crop=None, image=None, out_dir=None, math_ocr: bool = False, translate=None, table=None) -> list:
+    """한 파일을 여러 형식으로(형식 변환 SOT §1.10, 261211-43) — 문서를 한 번 열어 OCR·수식 사본·글 줄·여백 판정을 함께 쓰고,
+    Word(pdf2docx 자식)는 다른 형식 쓰기와 동시에. 결과는 형식마다 따로 변환할 때와 같다.
+    `progress(형식 차례, 했음, 전체, 글)` 이 False 면 취소(`Cancelled`). `result(형식, 결과 경로|None, 예외|None)` — 형식 하나가 끝날 때마다.
+    돌려주는 것 `[(형식, 결과 경로|None, 예외|None)]`(keys 차례). 이미지·문서 번역은 수식 사본을 쓰지 않아 함께 열지 않고 `run` 으로."""
+    import threading
+    from viewer.convert import writers
+    from viewer.convert.source import PageSource
+    keys = list(keys)
+    done = {}
+
+    def _put(key, out, err):
+        done[key] = (out, err)
+        if result is not None:
+            result(key, out, err)
+
+    def _tick_for(i):
+        def tick(d, n, label=""):
+            if progress is not None and progress(i, d, n, label) is False:
+                raise Cancelled()
+        return tick
+    shared = [k for k in keys if k in MATH_KEYS]
+    if len(shared) < 2:
+        shared = []
+    if out_dir:
+        os.makedirs(str(out_dir), exist_ok=True)
+    if shared:
+        topts = table_opts(table)
+        first = keys.index(shared[0])
+        with PageSource(src, fixes=fixes, forced_pages=forced_pages, photo_rot=photo_rot, photo_crop=photo_crop) as ps:
+            pg = list(pages) if pages else list(range(ps.page_count))
+            tick0 = _tick_for(first)
+            for k in shared:
+                if not available(k):
+                    _put(k, None, RuntimeError(tr(WORD_REQUIRED)))
+            todo = [k for k in shared if k not in done]
+            if todo:
+                ps.use_math(pg, tick0, mode=MATH_KEYS[todo[0]])     # 사본은 방식과 무관 — 방식은 글을 꺼낼 때(`math_mode`)
+                if any(k != "xlsx" for k in todo):
+                    ps.prepare_ocr(pg, tick0, math=math_ocr)
+            kids = [k for k in todo if k in DOCX_CHILD_KEYS]
+            preps, outs = {}, {}
+            preps_live = False                                # 자식 줄이 사본을 맡았나(아니면 여기서 지운다)
+
+            def _set(k):
+                ps.table_mode = topts["mode"] if k in TABLE_KEYS else "table"
+                ps.math_mode = MATH_KEYS[k]
+            try:
+                for k in kids:                                # Word 부모 몫 앞(ps) — 자식은 배경 줄에서 차례로
+                    _set(k)
+                    dst = outs[k] = out_path(src, k, out_dir)
+                    try:
+                        preps[k] = _prep_docx(ps, pg, dst, _tick_for(keys.index(k)), k)
+                    except Cancelled:
+                        raise
+                    except BaseException as e:               # noqa: BLE001
+                        _remove(dst)
+                        _put(k, None, e)
+                cancel = threading.Event()
+                live = {}                                     # 형식 → (했음, 전체, 글) — 기다릴 때 진행 창에
+
+                def _kids():
+                    from viewer.convert import proc
+                    for k in kids:
+                        if k not in preps:
+                            continue
+                        if cancel.is_set():
+                            proc.drop_copy(preps[k])
+                            continue
+
+                        def on_prog(d, n, label, _k=k):
+                            live[_k] = (int(d), max(1, int(n)), proc._child_step(d, n, label, ps_pages))
+                        try:
+                            proc.run_child(preps[k], on_prog, cancel.is_set)
+                            live[k] = "ok"
+                        except BaseException as e:           # noqa: BLE001
+                            live[k] = e
+                ps_pages = ps.page_count
+                th = threading.Thread(target=_kids, name="convert-docx-child", daemon=True)
+                th.start()
+                preps_live = True
+                try:
+                    for k in todo:                            # 나머지 형식은 이 스레드에서(ps 는 이 스레드만)
+                        if k in kids:
+                            continue
+                        _set(k)
+                        dst = outs[k] = out_path(src, k, out_dir)
+                        try:
+                            writers.WRITERS[k](ps, pg, dst, _tick_for(keys.index(k)))
+                            _put(k, dst, None)
+                        except Cancelled:
+                            _remove(dst)
+                            raise
+                        except BaseException as e:           # noqa: BLE001
+                            _remove(dst)
+                            _put(k, None, e)
+                    while th.is_alive():                      # Word 자식을 기다리며 그 글을
+                        th.join(0.2)
+                        for k in kids:
+                            v = live.get(k)
+                            if isinstance(v, tuple):
+                                _tick_for(keys.index(k))(*v)
+                except BaseException:
+                    cancel.set()
+                    th.join()
+                    raise
+                for k in kids:                                # Word 마무리(ps)
+                    if k not in preps:
+                        continue
+                    v = live.get(k)
+                    if v != "ok":
+                        _remove(outs[k])
+                        _put(k, None, v if isinstance(v, BaseException) else RuntimeError(tr("Word 파일을 만들지 못했습니다")))
+                        continue
+                    _set(k)
+                    try:
+                        from viewer.convert import proc
+                        proc.finish_docx(ps, preps[k])
+                        _put(k, outs[k], None)
+                    except BaseException as e:               # noqa: BLE001
+                        _remove(outs[k])
+                        _put(k, None, e)
+            except BaseException:
+                if not preps_live:
+                    from viewer.convert import proc
+                    for p in preps.values():
+                        proc.drop_copy(p)
+                for k, dst in outs.items():                   # 끝내지 못한 결과만 지운다(끝낸 형식의 파일은 남는다)
+                    if k not in done:
+                        _remove(dst)
+                raise
+    for i, k in enumerate(keys):                              # 함께 열지 않는 형식(이미지·번역·하나뿐)
+        if k in done:
+            continue
+        try:
+            out = run(src, k, pages, fixes=fixes, forced_pages=forced_pages, progress=_tick_for(i), photo_rot=photo_rot,
+                      photo_crop=photo_crop, image=image, out_dir=out_dir, math_ocr=math_ocr, translate=translate,
+                      table=table)
+            _put(k, out, None)
+        except Cancelled:
+            raise
+        except BaseException as e:                           # noqa: BLE001
+            _put(k, None, e)
+    return [(k,) + done[k] for k in keys]
+
+
+def _prep_docx(ps, pages, dst, tick, key):
+    from viewer.convert import proc
+    return proc.prepare_docx(ps, pages, dst, tick, mode="shape" if key == "docx_shape" else "edit")
+
+
 def _remove(p: Path) -> None:
     """만들다 만 결과를 지운다(취소·실패). 이미지 폴더는 통째로."""
     import shutil

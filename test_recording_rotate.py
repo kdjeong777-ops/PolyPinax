@@ -38,7 +38,7 @@ class FakeRec:
     def __init__(self, name): self.name = name; self._on = True
     def is_recording(self): return self._on
     def is_paused(self): return False
-    def stop(self): self._on = False; events.append(("stop", self.name))
+    def stop(self, mix=True): self._on = False; events.append(("stop", self.name))   # 261211-59: 261211-8 부터 stop(mix=False) — 옛 가짜는 TypeError → 알림 부모가 가짜라 PyQt 강제 종료
     def start(self): events.append(("start", self.name)); return True, "ok"
 old = FakeRec("old")
 mw._rec = old

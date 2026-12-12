@@ -1365,8 +1365,10 @@ class ReadAloud(QObject):
         req = (str(cur), int(page), kw)
         run = self._rows_running
         if run is not None:
-            if run[:2] == req[:2]:
-                return                              # 그 쪽을 이미 뽑는 중
+            if run[:2] == req[:2] and (len(run) < 4 or run[3] == kw):
+                return                              # 그 쪽을 같은 인자로 이미 뽑는 중
+            # 261211-59: 같은 쪽이라도 인자가 바뀌었으면(그새 OCR 결과가 와 `ocr_text` 가 달라짐) 끝난 뒤 다시 뽑는다 —
+            #   종전에는 버려, 낡은 결과가 캐시에 맞지 않아 그 쪽에서 기다림이 풀리지 않았다(전체 읽기가 거기서 멈춤)
             self._rows_pending = req
             return
         self._rows_start(req)
@@ -1389,7 +1391,7 @@ class ReadAloud(QObject):
         w.done.connect(_ok)
         w.error.connect(_bad)
         w.finished.connect(self._rows_next)
-        self._rows_running = (cur, page, w)
+        self._rows_running = (cur, page, w, kw)
         _wk.run_in_thread(w, _ROWS_KEEP)
 
     def _rows_next(self) -> None:
@@ -1408,8 +1410,8 @@ class ReadAloud(QObject):
 
     def _rows_prefetch(self) -> None:
         """한 쪽을 읽기 시작했다 — 다음 쪽 줄을 미리 뽑아 둔다(창이 그 쪽을 보이고 있으면 할 일 없음)."""
-        if self._pi + 1 >= len(self._pages):
-            return
+        if self._pi + 1 >= len(self._pages) or int(self._pages[self._pi + 1]) in self._ocr_wait:
+            return                                  # 261211-59: OCR 을 기다리는 쪽은 결과가 온 뒤에 뽑는다(인자가 바뀐다)
         try:
             cur = self._v.current_file()
             if cur:

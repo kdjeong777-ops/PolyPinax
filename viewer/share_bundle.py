@@ -259,9 +259,36 @@ def extract(zip_path, dest_dir, progress=None) -> list:
     return out
 
 
+def _put_ocr(c, key, p, o: dict) -> None:
+    """받은 OCR·낱말·어휘를 그 경로 키로 한 트랜잭션에(판 확인은 부르는 쪽 — `StudyStore._writable`)."""
+    with c:
+        for t in ("ocr_page", "ocr_word", "vocab", "vocab_page", "study_meta"):
+            c.execute(f"DELETE FROM main.{t} WHERE file_key=?", (key,))
+        c.executemany("INSERT OR REPLACE INTO main.ocr_page(file_key,page,text,dpi,engine,source,conf,done_at)"
+                      " VALUES(?,?,?,?,?,?,?,?)",
+                      [(key, int(r[0]), str(r[1] or ""), int(r[2] or 0), str(r[3] or ""), str(r[4] or ""),
+                        float(r[5] or 0), time.strftime("%Y-%m-%dT%H:%M:%S")) for r in o["pages"] if len(r) >= 6])
+        c.executemany("INSERT INTO main.ocr_word(file_key,page,lemma,surface,lang,x0,y0,x1,y1,conf)"
+                      " VALUES(?,?,?,?,?,?,?,?,?,?)",
+                      [(key, int(r[0]), str(r[1] or ""), str(r[2] or ""), str(r[3] or ""),
+                        float(r[4]), float(r[5]), float(r[6]), float(r[7]), float(r[8] or 0))
+                       for r in (o.get("words") or []) if len(r) >= 9])
+        c.executemany("INSERT OR REPLACE INTO main.vocab(file_key,lemma,lang,level,zipf,freq_in_book) VALUES(?,?,?,?,?,?)",
+                      [(key, str(r[0]), str(r[1]), str(r[2] or ""), r[3], int(r[4] or 0))
+                       for r in (o.get("vocab") or []) if len(r) >= 5])
+        c.executemany("INSERT OR REPLACE INTO main.vocab_page(file_key,page,lemma,lang,count,pos) VALUES(?,?,?,?,?,?)",
+                      [(key, int(r[0]), str(r[1]), str(r[2]), int(r[3] or 1), int(r[4] or 0))
+                       for r in (o.get("vocab_page") or []) if len(r) >= 5])
+        m = o.get("meta") or [len(o["pages"]), ""]
+        c.execute("INSERT OR REPLACE INTO main.study_meta(file_key,path,page_count,lang,updated_at) VALUES(?,?,?,?,?)",
+                  (key, str(p), int(m[0] or 0), str(m[1] or ""), time.strftime("%Y-%m-%dT%H:%M:%S")))
+
+
 def apply_records(new_path, rec: dict, *, study_db=None, user_db=None, fix_store=None) -> list:
     """푼 PDF 의 자료를 그 경로 키로 — OCR(저장본으로: 받기는 사용자가 고른 일이다)·고른 낱말·고친 글. 넣은 자료 이름 목록.
-    꾸밈·링크·태그는 Qt 쪽 저장소라 앱이 넣는다(`rec['page_meta']` 등)."""
+    꾸밈·링크·태그는 Qt 쪽 저장소라 앱이 넣는다(`rec['page_meta']` 등).
+    study.db 가 읽기만(새 판·판 올리기 실패)이면 OCR 은 넣지 않고 목록에 `ocr_newer`·`ocr_readonly` 를 담는다 — 나머지 자료는 그대로
+    (261211-66, 단어학습 SOT §4 ③·점검 261211-65 K1: 종전에는 판 확인 없이 `st.conn` 에 써 OperationalError 로 뒤 자료까지 빠졌다)."""
     from viewer.study.study_store import StudyStore, UserStore, file_key_for
     from viewer import dbutil
     p = Path(new_path)
@@ -271,29 +298,11 @@ def apply_records(new_path, rec: dict, *, study_db=None, user_db=None, fix_store
     if o.get("pages"):
         st = StudyStore(study_db, busy_ms=dbutil.BUSY_MS_BG)
         try:
-            c = st.conn
-            with c:
-                for t in ("ocr_page", "ocr_word", "vocab", "vocab_page", "study_meta"):
-                    c.execute(f"DELETE FROM main.{t} WHERE file_key=?", (key,))
-                c.executemany("INSERT OR REPLACE INTO main.ocr_page(file_key,page,text,dpi,engine,source,conf,done_at)"
-                              " VALUES(?,?,?,?,?,?,?,?)",
-                              [(key, int(r[0]), str(r[1] or ""), int(r[2] or 0), str(r[3] or ""), str(r[4] or ""),
-                                float(r[5] or 0), time.strftime("%Y-%m-%dT%H:%M:%S")) for r in o["pages"] if len(r) >= 6])
-                c.executemany("INSERT INTO main.ocr_word(file_key,page,lemma,surface,lang,x0,y0,x1,y1,conf)"
-                              " VALUES(?,?,?,?,?,?,?,?,?,?)",
-                              [(key, int(r[0]), str(r[1] or ""), str(r[2] or ""), str(r[3] or ""),
-                                float(r[4]), float(r[5]), float(r[6]), float(r[7]), float(r[8] or 0))
-                               for r in (o.get("words") or []) if len(r) >= 9])
-                c.executemany("INSERT OR REPLACE INTO main.vocab(file_key,lemma,lang,level,zipf,freq_in_book) VALUES(?,?,?,?,?,?)",
-                              [(key, str(r[0]), str(r[1]), str(r[2] or ""), r[3], int(r[4] or 0))
-                               for r in (o.get("vocab") or []) if len(r) >= 5])
-                c.executemany("INSERT OR REPLACE INTO main.vocab_page(file_key,page,lemma,lang,count,pos) VALUES(?,?,?,?,?,?)",
-                              [(key, int(r[0]), str(r[1]), str(r[2]), int(r[3] or 1), int(r[4] or 0))
-                               for r in (o.get("vocab_page") or []) if len(r) >= 5])
-                m = o.get("meta") or [len(o["pages"]), ""]
-                c.execute("INSERT OR REPLACE INTO main.study_meta(file_key,path,page_count,lang,updated_at) VALUES(?,?,?,?,?)",
-                          (key, str(p), int(m[0] or 0), str(m[1] or ""), time.strftime("%Y-%m-%dT%H:%M:%S")))
-            done.append("ocr")
+            if not st._writable():               # 261211-66(K1): 새 판·판 올리기 실패 — 판을 다시 읽고 읽기만이면 OCR 만 건너뛴다
+                done.append("ocr_newer" if st.newer else "ocr_readonly")
+            else:
+                _put_ocr(st.conn, key, p, o)
+                done.append("ocr")
         finally:
             st.close()
     if rec.get("sel"):

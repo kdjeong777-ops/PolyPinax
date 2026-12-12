@@ -186,9 +186,11 @@ class ShareMixin:
         bad = [p.name for p, _r, ok in got if not ok]
         good = [(p, r) for p, r, ok in got if ok]
 
+        ro = set()                              # 261211-66(K1, 단어학습 SOT §4 ③): study.db 가 읽기만이면 OCR 만 건너뛰고 끝 창에 한 줄
+
         def _apply():
             for p, r in good:
-                share_bundle.apply_records(p, r)
+                ro.update(x for x in share_bundle.apply_records(p, r) if x in ("ocr_newer", "ocr_readonly"))
         e = self._file_op_bg(_apply, tr("받은 자료 넣는 중…"))
         self._share_apply_qt(dest, good)
         paths = [str(p) for p, _r, _ok in got]
@@ -201,6 +203,9 @@ class ShareMixin:
         msg = tr('PDF {n}개를 풀었습니다: {dest}').format(n=len(paths), dest=dest)
         if bad:
             msg += "\n\n" + tr('내용이 목록과 달라(손상·바뀜) 자료를 넣지 않은 파일: {names}').format(names=", ".join(bad))
+        if ro:
+            msg += "\n\n" + (tr("단어학습: 새 판에서 만든 OCR·어휘 자료입니다 — 읽기만 합니다") if "ocr_newer" in ro
+                             else tr("단어학습: OCR·어휘 자료의 판을 올리지 못했습니다 — 읽기만 합니다(까닭은 error.log)"))
         if e is not None:
             msg += "\n\n" + tr('자료를 넣다가 실패: {e}').format(e=e)
         QMessageBox.information(self, tr("전달 묶음 열기"), msg)

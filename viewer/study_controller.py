@@ -108,8 +108,9 @@ class StudyMixin:
         key = self._dict_file_key()
         sel = dict(self._prefs.get("dict_file_off") or {})
         if as_default or not key:
-            for sid in live:
-                dic.set_source_enabled(sid, sid in active)
+            if not dic.read_only:               # 261211-66(단어장 SOT §3.2): 읽기만 사전 — 기본 선택(dict.db)은 쓰지 않는다
+                for sid in live:
+                    dic.set_source_enabled(sid, sid in active)
             sel.pop(key, None)
         else:
             sel[key] = [sid for sid in live if sid not in active]
@@ -177,6 +178,10 @@ class StudyMixin:
             except Exception:
                 pass
             return res
+        if dic.read_only:                       # 261211-66(단어장 SOT §3.2, 점검 261211-65 K4): 읽기만 사전 — 한 줄만(묻는 창 없음)
+            self.status.showMessage(tr("단어장: 새 판에서 만든 사전입니다 — 읽기만 합니다") if dic.newer
+                                    else tr("단어장: 사전 판을 올리지 못했습니다 — 읽기만 합니다(까닭은 error.log)"), 8000)
+            return
         UserTermsDialog(dic, _edit, parent=self).exec()
         # 261019-5(점검): 목록 창의 [삭제] 도 단어장 패널에 보이게 — 닫을 때 한 번 다시 그린다
         self._spot_terms_cache = None
@@ -204,6 +209,8 @@ class StudyMixin:
     def _apply_dict_default(self, use_ids, order_ids) -> None:
         """환경설정 [적용] — 기본 선택(`enabled`)·우선순위(`priority`)를 dict.db 에. 이 PDF 의 선택(`dict_file_off`)은 그대로."""
         dic = self._study_get_dict()
+        if dic.read_only:                       # 261211-66(K4): 읽기만 사전 — 쓰지 않는다(종전 OperationalError 가 [적용] 의 뒤 설정까지 끊었다)
+            return
         srcs = dic.list_sources()
         live = [s["source_id"] for s in srcs]
         order = [x for x in order_ids if x in live] + [x for x in live if x not in order_ids]

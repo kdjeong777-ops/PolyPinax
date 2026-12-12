@@ -52,6 +52,10 @@ class DictManagerPanel(QWidget):
 
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
+        self.lbl_ro = QLabel("")                 # 261211-66(K4, 단어장 SOT §3.2): 읽기만 사전이면 한 줄(묻는 창 없음)
+        self.lbl_ro.setWordWrap(True)
+        self.lbl_ro.setVisible(False)
+        v.addWidget(self.lbl_ro)
         grp = QGroupBox("기본 사전 (모든 PDF)" if is_def else "이 PDF 에 쓸 사전")
         gv = QVBoxLayout(grp)
         intro = QLabel(
@@ -138,6 +142,27 @@ class DictManagerPanel(QWidget):
         self._use: set = set()
         self._load(initial=True)
         self._reload_styles()
+        self._apply_read_only()
+
+    def _apply_read_only(self):
+        """261211-66(단어장 SOT §3.2, 릴리스 SOT §2.4 ③ · 점검 261211-65 K4): 새 판·판 올리기 실패 사전 — 한 줄을 보이고
+        dict.db 에 쓰는 단추를 끈다(종전에는 눌러야 `query_only` 의 OperationalError 로 막혔다). 읽기·파일만 쓰는 단추와
+        settings 에만 남는 스타일·이 PDF 의 선택은 그대로."""
+        ro = bool(getattr(self._store, "read_only", False))
+        if ro:
+            self.lbl_ro.setText(tr("단어장: 새 판에서 만든 사전입니다 — 읽기만 합니다") if getattr(self._store, "newer", False)
+                                else tr("단어장: 사전 판을 올리지 못했습니다 — 읽기만 합니다(까닭은 error.log)"))
+        self.lbl_ro.setVisible(ro)
+        writes = []
+        if self.mode == "default":               # 이 PDF 판의 옮기기는 settings(`dict_file_off`)에만 — 그대로 둔다
+            writes += [self.btn_add, self.btn_remove, self.btn_add_all, self.btn_remove_all, self.btn_up, self.btn_dn]
+        if self.grp_run is not None:
+            writes += [self.btn_import, self.btn_wikt, self.btn_adv, self.btn_delete, self.btn_restore,
+                       self.btn_refresh, self.btn_user]
+        for w in writes:
+            if ro:
+                w.setEnabled(False)
+        self.read_only = ro
 
     # ── 바로 실행 묶음(기본 판만) ──
     def _build_run_now(self, v):
@@ -189,6 +214,8 @@ class DictManagerPanel(QWidget):
                              ("새로고침", self._refresh_folder, "단어장 폴더의 CSV 를 다시 읽습니다"),
                              ("양식 CSV", self._write_sample, "양식 예제 CSV 를 단어장 폴더에 만들고 폴더를 엽니다")):
             b = QPushButton(txt); b.setToolTip(tip); b.clicked.connect(fn); r1.addWidget(b)
+            if fn == self._refresh_folder:
+                self.btn_refresh = b             # 261211-66: 읽기만 사전이면 끈다(폴더 CSV 를 dict.db 에 쓴다)
         self.btn_user = QPushButton("사용자 뜻 편집")          # 261019-5
         self.btn_user.setToolTip("내가 고치거나 더한 뜻만 불러 고칩니다")
         self.btn_user.clicked.connect(self._user_terms)
@@ -271,19 +298,29 @@ class DictManagerPanel(QWidget):
     def _changed(self):
         self.changed.emit()
 
+    def _ro_move(self) -> bool:
+        """기본 판의 옮기기·차례는 [적용] 때 dict.db 에 쓴다 — 읽기만 사전이면 하지 않는다(261211-66)."""
+        return self.mode == "default" and getattr(self, "read_only", False)
+
     def _add(self):
+        if self._ro_move():
+            return
         moved = set(self._ids(self.lst_wait))
         self._use |= moved
         self._render(moved)
         self._changed()
 
     def _remove(self):
+        if self._ro_move():
+            return
         moved = set(self._ids(self.lst_use))
         self._use -= moved
         self._render(moved)
         self._changed()
 
     def _move_all(self, to_use: bool):
+        if self._ro_move():
+            return
         self._use = {s["source_id"] for s in self._srcs} if to_use else set()
         self._render()
         self._changed()
@@ -291,7 +328,7 @@ class DictManagerPanel(QWidget):
     def _move(self, direction: int):
         """오른쪽 목록에서 고른 사전을 한 칸 — 판 안의 우선순위 차례만 바꾼다([적용] 때 저장)."""
         cur = self.lst_use.currentItem()
-        if cur is None:
+        if cur is None or self._ro_move():
             return
         sid = cur.data(Qt.ItemDataRole.UserRole)
         right = self.use_ids()
@@ -398,6 +435,7 @@ class DictManagerPanel(QWidget):
     # ----- 바로 실행 — 누르면 바로 dict.db 에 쓴다 -----
     def _files_changed(self, reset: bool = False):
         self._load(initial=reset)
+        self._apply_read_only()
         self._changed()
         if self._host is not None and hasattr(self._host, "_after_dict_list_changed"):
             try:
@@ -586,6 +624,8 @@ class DictFileDialog(QDialog):
         self.btn_make_default.setToolTip("오른쪽 목록을 모든 PDF 의 기본 사전으로 바꿉니다 — 따로 고르지 않은 PDF 가 이 조합을 씁니다.")
         self.btn_make_default.clicked.connect(self._make_default)
         row.addWidget(self.btn_make_default)
+        if getattr(store, "read_only", False):   # 261211-66(단어장 SOT §3.2): 기본 선택은 dict.db 에 — 읽기만 사전이면 끈다
+            self.btn_make_default.setEnabled(False)
         self.btn_follow = QPushButton("기본 선택 따르기")
         self.btn_follow.setToolTip("이 PDF 만의 선택을 지웁니다 — 환경설정 › 고급 › 사전의 기본 선택을 씁니다.")
         self.btn_follow.clicked.connect(self._follow_default)

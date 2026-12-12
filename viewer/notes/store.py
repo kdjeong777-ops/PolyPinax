@@ -361,10 +361,37 @@ class NotesStore:
                           "ON CONFLICT(note_id, day) DO UPDATE SET last_at=excluded.last_at, saves=saves+1", (nid, day, at, at))
         nd = self.conn.execute("SELECT COUNT(*) FROM note_days WHERE note_id=?", (nid,)).fetchone()[0]
         self.conn.execute("UPDATE notes SET edit_days=? WHERE note_id=?", (nd, nid))
+        self._sync_note_media(nid, body_html)
         row = self.conn.execute("SELECT apa_text, apa_csl FROM notes WHERE note_id=?", (nid,)).fetchone()
         self._fts(nid, body_text, apa_effective(row[0], row[1]), name)   # §7 — 고친 APA 가 없으면 서지에서 만든 꼴로 찾는다
         self.conn.commit()
         return {"rev": rev, "conflict": conflict, "note_id": nid}
+
+    # ── 그림 (§3.1·§9, 261211-57 P3) ──
+    def media_dir(self) -> Path:
+        return self.path.parent / "media"
+
+    def put_media(self, img) -> dict:
+        """QImage → 줄여 굽고 내용 해시 이름 파일로(같은 그림은 한 번만). 반환 {"sha","w","h","ext"}. 배경 줄에서만."""
+        from viewer.notes import media
+        data, ext, w, h, sha = media.encode(img)
+        media.write_media(self.media_dir(), data, ext, sha)
+        if not self.readonly:
+            self.conn.execute("INSERT OR IGNORE INTO media(sha, ext, bytes, w, h, added_at) VALUES(?,?,?,?,?,?)",
+                              (sha, ext, len(data), w, h, time.time()))
+            self.conn.commit()
+        return {"sha": sha, "w": w, "h": h, "ext": ext}
+
+    def _sync_note_media(self, note_id, html) -> None:
+        """본문이 쓰는 그림 목록(note_media) — 지금 판 기준. 옛 판(이력)의 그림 파일은 지우지 않는다(§10)."""
+        from viewer.notes import media
+        self.conn.execute("DELETE FROM note_media WHERE note_id=?", (note_id,))
+        self.conn.executemany("INSERT OR IGNORE INTO note_media(note_id, sha) VALUES(?,?)",
+                              [(note_id, s) for s in media.shas_in(html)])
+
+    def doc_path(self, doc_id):
+        r = self.conn.execute("SELECT path FROM docs WHERE doc_id=?", (doc_id,)).fetchone()
+        return r[0] if r else None
 
     # ── 프로젝트 (§8.2, 261211-57 P2) ──
     def list_projects(self) -> list:

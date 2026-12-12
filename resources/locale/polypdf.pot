@@ -4923,6 +4923,62 @@ msgstr ""
 msgid "태그 빼기"
 msgstr ""
 
+#: viewer/notes/insert.py
+msgid "그림 넣기"
+msgstr ""
+
+#: viewer/notes/insert.py
+msgid "그림으로 넣기"
+msgstr ""
+
+#: viewer/notes/insert.py
+msgid "링크로 넣기"
+msgstr ""
+
+#: viewer/notes/insert.py
+msgid "다음부터 묻지 않음"
+msgstr ""
+
+#: viewer/notes/insert.py
+msgid "AI 요약 넣기"
+msgstr ""
+
+#: viewer/notes/insert.py
+msgid "쪽 넣기"
+msgstr ""
+
+#: viewer/notes/insert.py
+msgid "요약 파일"
+msgstr ""
+
+#: viewer/notes/insert.py
+msgid "넣지 못했습니다(까닭은 error.log)."
+msgstr ""
+
+#: viewer/notes/insert.py
+#, python-brace-format
+msgid "그림 {n}개를 어떻게 넣을까요?"
+msgid_plural "그림 {n}개를 어떻게 넣을까요?"
+msgstr[0] ""
+msgstr[1] ""
+
+#: viewer/notes/insert.py
+#, python-brace-format
+msgid "AI 요약 — {name}"
+msgstr ""
+
+#: viewer/notes/insert.py
+#, python-brace-format
+msgid "{n}쪽을 그림으로 넣을까요? 노트가 커집니다."
+msgid_plural "{n}쪽을 그림으로 넣을까요? 노트가 커집니다."
+msgstr[0] ""
+msgstr[1] ""
+
+#: viewer/notes/insert.py
+#, python-brace-format
+msgid "원본 파일을 찾지 못했습니다: {path}"
+msgstr ""
+
 #: viewer/notes/pane.py
 #, python-brace-format
 msgid "처음 작성 {first} · 마지막 수정 {last} · 수정한 날 {n}일"
@@ -4964,6 +5020,14 @@ msgstr ""
 
 #: viewer/notes/pane.py
 msgid "바탕색 지우기"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "캡처해 넣기 — 화면 영역을 골라 그림으로"
+msgstr ""
+
+#: viewer/notes/pane.py
+msgid "AI 요약 넣기 — 요약 파일(txt·md·html·docx·pdf)"
 msgstr ""
 
 #: viewer/notes/pane.py

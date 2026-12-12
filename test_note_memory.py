@@ -114,6 +114,23 @@ try:
     chk(th1 <= th0, "스레드 수가 늘지 않는다", "%d → %d" % (th0, th1))
     conn1 = open_conns()
     chk(conn1 <= conn0 + 1, "sqlite 연결이 늘지 않는다(노트 배경 줄의 하나만 더)", "%d → %d" % (conn0, conn1))
+    # 그림 캐시 상한(§13.1, P3) — 노트를 열 때 미리 읽는 그림 합이 NOTE_IMG_CACHE_MAX_BYTES 를 넘지 않는다
+    from viewer.notes import media, const
+    from PyQt6.QtGui import QImage, QColor
+    mdir = tmp / "media_cap"
+    shas = []
+    for k in range(8):
+        im = QImage(1600, 1600, QImage.Format.Format_ARGB32); im.fill(QColor(k * 30, 10, 10))
+        data, ext, w, h, sha = media.encode(im)
+        media.write_media(mdir, data, ext, sha)
+        shas.append(sha)
+    cap = 3 * 1600 * 1600 * 4 + 10
+    got = media.load_media(mdir, shas, cap=cap)
+    used = sum(i.sizeInBytes() for i in got.values())
+    chk(used <= cap and 0 < len(got) < len(shas), "그림 캐시 — 상한을 넘으면 거기서 멈춤(나머지는 자리표시)", "%d장 %dB / 상한 %dB" % (len(got), used, cap))
+    chk(const.NOTE_IMG_CACHE_MAX_BYTES <= 64 * 1024 * 1024, "그림 캐시 상한 값은 응답성 SOT §9.2 안(64MB 이하)")
+    c.pane.set_doc(None)
+    chk(not c.pane.editor._media, "문서를 닫으면 그림 캐시를 놓는다")
     from viewer.notes.store import NotesStore
     s = NotesStore(create=False)               # 시험 설정 폴더의 notes.db
     texts = [(s.note_for_doc(s.find_doc(p)["doc_id"]) or {}).get("body_text", "") for p in pdfs]

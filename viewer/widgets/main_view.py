@@ -2045,6 +2045,9 @@ def install_space_pan_filter():
     return _SPACE_FILTER
 
 
+COPY_SRC_MIME = "application/x-polypdf-text-src"   # 261211-57(노트 SOT §9 의 9.1): 복사 글의 출처 — viewer/notes/media.SRC_MIME 과 같은 값(노트 패키지를 들여오지 않게 여기 따로)
+
+
 class MainView(QWidget):
     """1:1 직접 렌더링 메인 뷰어 (v1.4.2)."""
     pageChanged = pyqtSignal(int)
@@ -2800,9 +2803,20 @@ class MainView(QWidget):
         n = len((txt or "").strip())
         if n:
             from viewer import clipboard_util    # 261113-6(스크린샷 SOT §8.4): 즉시 데이터 한 길
-            clipboard_util.set_text(txt)
+            clipboard_util.set_text(txt, extra=self._copy_src_extra())   # 261211-57(노트 SOT §9 의 9.1): 출처(파일·쪽)를 함께
         self.textCopied.emit(n)
         return n
+
+    def _copy_src_extra(self) -> dict:
+        """261211-57(노트 SOT §9 의 9.1): 복사한 글의 출처 — 노트창에 붙이면 끝에 '(p. N)' 원본 링크. 다른 프로그램은 모르는 형식이라 무시한다."""
+        try:
+            import json
+            cur = self.current_file()
+            if not cur:
+                return {}
+            return {COPY_SRC_MIME: json.dumps({"file": str(cur), "page": int(self._current_page)}).encode("utf-8")}
+        except Exception:
+            return {}
 
     def _apply_text_fixes(self, txt: str) -> str:
         """260908-2(텍스트 창 SOT §5.3): 복사한 글에 **텍스트 창에서 고친 내용**을 얹는다.
@@ -2833,7 +2847,7 @@ class MainView(QWidget):
         n = len((txt or "").strip())
         if n:
             from viewer import clipboard_util    # 261113-6(스크린샷 SOT §8.4): 즉시 데이터 한 길
-            clipboard_util.set_text(txt)
+            clipboard_util.set_text(txt, extra=self._copy_src_extra())   # 261211-57(노트 SOT §9 의 9.1): 출처(파일·쪽)를 함께
         self.textCopied.emit(n)
         return n
 
@@ -2854,7 +2868,7 @@ class MainView(QWidget):
         n = len((txt or "").strip())
         if n:
             from viewer import clipboard_util    # 261113-6(스크린샷 SOT §8.4): 즉시 데이터 한 길
-            clipboard_util.set_text(txt)
+            clipboard_util.set_text(txt, extra=self._copy_src_extra())   # 261211-57(노트 SOT §9 의 9.1): 출처(파일·쪽)를 함께
         self.textCopied.emit(n)
         return n
 

@@ -106,6 +106,8 @@ class NotePane(QWidget):
         hm.addSeparator()
         hm.addAction(tr("바탕색 지우기"), lambda: ed.set_highlight(None))
         b_hl.setMenu(hm)
+        btn("capture", "", tr("캡처해 넣기 — 화면 영역을 골라 그림으로"), None, "crop")
+        btn("ai", "", tr("AI 요약 넣기 — 요약 파일(txt·md·html·docx·pdf)"), None, "file")
         btn("undo", "", tr("실행 취소 (Ctrl+Z)"), ed.undo, "undo")
         btn("redo", "", tr("다시 실행 (Ctrl+Y)"), ed.redo, "redo")
         bar.addStretch(1)
@@ -128,6 +130,7 @@ class NotePane(QWidget):
         self.lbl_empty.setVisible(not has)
         self.tags.set_path(path)
         if not has:
+            self.editor.set_media({})                    # 그림 캐시를 놓는다(§13.1)
             self.editor.load_html("")
             self.lbl_dates.setText("")
             self.apa.set_value("")
@@ -191,6 +194,12 @@ class NotesController:
             tabs.setCurrentWidget(cur)        # 시작 탭은 그대로(§1.3)
         self.pane.editor.changed.connect(self._on_edit)
         self.pane.buttons["clear"].clicked.connect(self.clear_all)
+        from viewer.notes.insert import Inserter                    # 넣기(§9, P3)
+        self.ins = Inserter(self)
+        self.pane.editor.drop_handler = self.ins.handle
+        self.pane.editor.link_clicked.connect(self.ins.follow)
+        self.pane.buttons["capture"].clicked.connect(self.ins.capture)
+        self.pane.buttons["ai"].clicked.connect(self.ins.pick_summary)
         self.pane.apa.edited.connect(self._on_apa_edit)
         self.pane.apa.refill.connect(self.refill_apa)
         self.pane.tags.changed.connect(self._on_tags)
@@ -301,6 +310,8 @@ class NotesController:
             if not csl and not ((n or {}).get("apa_text") or "").strip():
                 csl = cite.build_csl(path, online)    # §7.1 — 서지가 없을 때만 채운다(배경), 저장은 무엇이든 쓸 때 함께
             out["csl"] = csl
+            from viewer.notes import media
+            out["media"] = media.load_media(st.media_dir(), media.shas_in((n or {}).get("body_html") or ""))   # §13.1 상한 안에서 미리
             return out
 
         self.queue.submit(job, lambda r, g=gen, p=path: self._loaded(r, g, p))
@@ -318,6 +329,7 @@ class NotesController:
         self._doc_id = (r.get("doc") or {}).get("doc_id")
         self._rev = int((n or {}).get("rev") or 0)
         self._dirty = False
+        self.pane.editor.set_media(r.get("media") or {})
         self.pane.editor.load_html((n or {}).get("body_html") or "")
         self.pane.lbl_dates.setText(date_line(n))
         self._csl = r.get("csl") or {}

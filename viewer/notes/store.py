@@ -1,0 +1,410 @@
+# -*- coding: utf-8 -*-
+"""notes.db — 노트 저장소(노트 SOT §3·§4, 261211-57 P0).
+
+- 자리: `local_data_dir()\\notes\\notes.db`(검사 모드면 설정 폴더 아래 — 실제 자료를 건드리지 않게).
+- 판(릴리스 SOT §2.4, 노트 SOT §3.5): `user_version` = `NOTES_DB_VERSION`. 더 크면 **읽기만**(판·표를 고치지 않음),
+  작으면 옮기기 전 백업 → 판마다 옮기기 함수(`MIGRATIONS[n]` = n→n+1)를 한 트랜잭션으로 → 실패하면 되돌리고 읽기만.
+  쓰기마다 먼저 판을 다시 읽는다(다른 프로세스가 올렸으면 그 쓰기는 하지 않고 읽기만으로).
+- 메인 스레드는 이 모듈의 DB 를 열지 않는다 — `NotesQueue`(배경 줄 하나)로만(§13).
+"""
+from __future__ import annotations
+
+import os
+import time
+import uuid
+import zlib
+from pathlib import Path
+
+from viewer.notes import const
+
+DB_NAME = "notes.db"
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS docs(
+    doc_id TEXT PRIMARY KEY, key TEXT UNIQUE, path TEXT, fp TEXT, name TEXT,
+    pages INTEGER DEFAULT 0, missing INTEGER DEFAULT 0, seen_at REAL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS docs_fp ON docs(fp);
+CREATE TABLE IF NOT EXISTS notes(
+    note_id TEXT PRIMARY KEY, doc_id TEXT, body_html TEXT DEFAULT '', body_text TEXT DEFAULT '',
+    apa_csl TEXT DEFAULT '', apa_text TEXT DEFAULT '', created_at REAL, updated_at REAL,
+    edit_days INTEGER DEFAULT 0, rev INTEGER DEFAULT 0, device TEXT DEFAULT '', deleted INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS notes_doc ON notes(doc_id);
+CREATE TABLE IF NOT EXISTS note_days(
+    note_id TEXT, day TEXT, first_at REAL, last_at REAL, saves INTEGER DEFAULT 0,
+    PRIMARY KEY(note_id, day));
+CREATE TABLE IF NOT EXISTS revisions(
+    rev_id TEXT PRIMARY KEY, note_id TEXT, at REAL, day TEXT, kind TEXT, body_html BLOB,
+    apa_text TEXT DEFAULT '', summary TEXT DEFAULT '', media TEXT DEFAULT '', device TEXT DEFAULT '');
+CREATE INDEX IF NOT EXISTS revisions_note ON revisions(note_id, at);
+CREATE TABLE IF NOT EXISTS projects(
+    project_id TEXT PRIMARY KEY, name TEXT, desc_html TEXT DEFAULT '', created_at REAL, updated_at REAL,
+    deleted INTEGER DEFAULT 0);
+CREATE UNIQUE INDEX IF NOT EXISTS projects_name ON projects(name COLLATE NOCASE);
+CREATE TABLE IF NOT EXISTS note_projects(note_id TEXT, project_id TEXT, PRIMARY KEY(note_id, project_id));
+CREATE TABLE IF NOT EXISTS media(sha TEXT PRIMARY KEY, ext TEXT, bytes INTEGER, w INTEGER, h INTEGER, added_at REAL);
+CREATE TABLE IF NOT EXISTS note_media(note_id TEXT, sha TEXT, PRIMARY KEY(note_id, sha));
+CREATE TABLE IF NOT EXISTS sync(
+    item TEXT PRIMARY KEY, remote_id TEXT, remote_ver TEXT, base_rev INTEGER, base_hash TEXT, dirty INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(note_id UNINDEXED, body, apa, name);
+"""
+
+# 판 n → n+1 옮기기 함수(conn 을 받아 표를 고친다, 같은 단계를 두 번 돌려도 같게) — 판을 올릴 때 여기에 하나씩
+MIGRATIONS: dict = {}
+
+
+class NotesNewer(Exception):
+    """새 판 PolyPinax 가 만든 notes.db(또는 옮기기 실패) — 읽기만 한다(릴리스 SOT §2.4 ③)."""
+
+
+def _log(msg: str) -> None:
+    try:
+        from viewer import settings_store
+        settings_store._log_error("[notes] " + msg)          # 경로·노트 내용은 싣지 않는다(§2)
+    except Exception:
+        pass
+
+
+def notes_dir() -> Path:
+    from viewer import settings_store
+    try:
+        from PyQt6.QtCore import QStandardPaths              # PyQt6 에는 isTestModeEnabled 가 없다 — 시험 폴더 이름(qttest)으로 안다
+        loc = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
+        if "qttest" in str(loc).replace("\\", "/").lower().split("/"):   # 검사 — 실제 %LOCALAPPDATA% 를 쓰지 않는다(§14.7.2)
+            return Path(settings_store.settings_dir()) / "notes"
+    except Exception:
+        pass
+    return Path(settings_store.local_data_dir()) / "notes"
+
+
+def db_path() -> Path:
+    return notes_dir() / DB_NAME
+
+
+def norm(p) -> str:
+    from viewer.pathutil import norm_key
+    return norm_key(str(p))
+
+
+def day_of(at: float) -> str:
+    return time.strftime("%Y-%m-%d", time.localtime(at))
+
+
+def _uid() -> str:
+    return uuid.uuid4().hex
+
+
+def backup_db(conn, path: Path, old_ver: int, keep: int = None) -> Path:
+    """판을 올리기 직전 `backup\\notes.v<옛 판>.bak`(SQLite 백업 API) — 최근 `keep` 벌만."""
+    keep = const.NOTE_BAK_KEEP if keep is None else keep
+    bdir = Path(path).parent / "backup"
+    bdir.mkdir(parents=True, exist_ok=True)
+    dst = bdir / ("notes.v%d.bak" % old_ver)
+    tmp = dst.with_suffix(".tmp")
+    from viewer import dbutil
+    b = dbutil.connect(tmp, busy_ms=dbutil.BUSY_MS_BG, row_factory=False)
+    try:
+        conn.backup(b)
+        b.execute("PRAGMA journal_mode=DELETE")              # 백업 파일 하나로(-wal 없이)
+    finally:
+        b.close()
+    os.replace(tmp, dst)
+    olds = sorted(bdir.glob("notes.v*.bak"), key=lambda p: p.stat().st_mtime, reverse=True)
+    for p in olds[keep:]:
+        try:
+            p.unlink()
+        except Exception:
+            pass
+    return dst
+
+
+class NotesStore:
+    """배경 줄에서만 연다. `readonly` 면 읽기만(새 판·옮기기 실패)."""
+
+    def __init__(self, path=None, create: bool = True):
+        from viewer import dbutil
+        self.path = Path(path) if path else db_path()
+        if not create and not self.path.exists():
+            raise FileNotFoundError(str(self.path))
+        self.conn = dbutil.connect(self.path, busy_ms=dbutil.BUSY_MS_BG)
+        self.readonly = False
+        self.reason = ""                                     # 'newer' | 'migrate'
+        try:
+            self._open_version()
+        except Exception:
+            self.close()
+            raise
+
+    def _uv(self) -> int:
+        return int(self.conn.execute("PRAGMA user_version").fetchone()[0] or 0)
+
+    def _open_version(self) -> None:
+        ver = const.NOTES_DB_VERSION
+        uv = self._uv()
+        if uv > ver:                                         # 새 판 — 표를 만들거나 고치지 않는다
+            self.readonly, self.reason = True, "newer"
+            _log("newer db %d > %d — read only" % (uv, ver))
+            return
+        if uv == ver:
+            return
+        fresh = uv == 0 and not self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='notes'").fetchone()
+        if fresh:
+            self.conn.executescript(_SCHEMA)
+            self.conn.execute("PRAGMA user_version=%d" % ver)
+            self.conn.commit()
+            return
+        try:                                                 # 옛 판 — 백업 뒤 한 트랜잭션으로 한 단계씩
+            backup_db(self.conn, self.path, uv)
+            self.conn.isolation_level = None
+            self.conn.execute("BEGIN IMMEDIATE")
+            try:
+                if self._uv() != uv:                         # 그사이 다른 프로세스가 옮겼다
+                    self.conn.execute("ROLLBACK")
+                else:
+                    for n in range(uv, ver):
+                        MIGRATIONS[n](self.conn)
+                    self.conn.execute("PRAGMA user_version=%d" % ver)
+                    self.conn.execute("COMMIT")
+            except Exception:
+                self.conn.execute("ROLLBACK")
+                raise
+            finally:
+                self.conn.isolation_level = ""
+        except Exception as e:
+            self.readonly, self.reason = True, "migrate"
+            _log("migrate %d -> %d failed: %s — read only" % (uv, ver, type(e).__name__))
+
+    def close(self) -> None:
+        try:
+            self.conn.close()
+        except Exception:
+            pass
+
+    def _writable(self) -> None:
+        """쓰기 직전 — 판을 다시 읽어 다른 프로세스가 올렸으면 읽기만으로 바꾸고 이 쓰기는 하지 않는다(§3.5 '두 프로세스')."""
+        if self.readonly:
+            raise NotesNewer(self.reason)
+        uv = self._uv()
+        if uv > const.NOTES_DB_VERSION:
+            self.readonly, self.reason = True, "newer"
+            _log("db became %d while open — read only" % uv)
+            raise NotesNewer("newer")
+
+    # ── 원본(docs) ──
+    def doc_by_key(self, key):
+        r = self.conn.execute("SELECT * FROM docs WHERE key=?", (key,)).fetchone()
+        return dict(r) if r else None
+
+    def find_doc(self, path, fp=None):
+        """§4.2 — 경로 키 → 지문(옛 파일 없으면 이동, 있으면 복사). 읽기만이면 지문 결과를 고치지 않고 돌려만 준다."""
+        key = norm(path)
+        d = self.doc_by_key(key)
+        if d is not None:
+            return d
+        if fp is None:
+            from viewer.file_fp import fingerprint
+            fp = fingerprint(path)
+        if not fp:
+            return None
+        cands = [dict(r) for r in self.conn.execute(
+            "SELECT * FROM docs WHERE fp=? AND key<>? ORDER BY seen_at DESC", (fp, key))]
+        if not cands:
+            return None
+        gone = [r for r in cands if not (r["path"] and os.path.exists(r["path"]))]
+        r = gone[0] if gone else cands[0]
+        if self.readonly:
+            return r
+        self.carry(r["key"], key, str(path), copy=not gone)
+        return self.doc_by_key(key)
+
+    def ensure_doc(self, path, fp=None, pages: int = 0, at: float = None) -> str:
+        self._writable()
+        at = time.time() if at is None else at
+        d = self.find_doc(path, fp)
+        if d is not None:
+            self.conn.execute("UPDATE docs SET seen_at=?, missing=0, pages=CASE WHEN ?>0 THEN ? ELSE pages END WHERE doc_id=?",
+                              (at, pages, pages, d["doc_id"]))
+            self.conn.commit()
+            return d["doc_id"]
+        if fp is None:
+            from viewer.file_fp import fingerprint
+            fp = fingerprint(path)
+        did = _uid()
+        self.conn.execute("INSERT INTO docs(doc_id, key, path, fp, name, pages, missing, seen_at) VALUES(?,?,?,?,?,?,0,?)",
+                          (did, norm(path), str(path), fp or "", Path(str(path)).name, int(pages or 0), at))
+        self._trim_docs(did)
+        self.conn.commit()
+        return did
+
+    def _trim_docs(self, keep_id) -> None:
+        """노트 없는 docs 행이 NOTE_MAX_DOCS 를 넘으면 오래 안 본 것부터(노트 있는 행은 지우지 않음, §3.2)."""
+        q = "FROM docs WHERE doc_id<>? AND doc_id NOT IN (SELECT doc_id FROM notes)"
+        n = self.conn.execute("SELECT COUNT(*) FROM docs WHERE doc_id NOT IN (SELECT doc_id FROM notes)").fetchone()[0]
+        if n > const.NOTE_MAX_DOCS:                          # 세는 것은 새 행 포함, 지우는 것은 새 행 빼고
+            self.conn.execute("DELETE FROM docs WHERE doc_id IN (SELECT doc_id " + q + " ORDER BY seen_at ASC LIMIT ?)",
+                              (keep_id, n - const.NOTE_MAX_DOCS))
+
+    def carry(self, old_key, new_key, new_path, copy: bool) -> bool:
+        """앱 안 이동(키를 새 경로로)·복사(노트 한 벌 더) — §4.3. 커밋까지."""
+        self._writable()
+        if old_key == new_key:
+            return False
+        r = self.doc_by_key(old_key)
+        if r is None:
+            return False
+        name = Path(str(new_path)).name
+        if not copy:
+            self.conn.execute("DELETE FROM docs WHERE key=? AND doc_id<>?", (new_key, r["doc_id"]))
+            self.conn.execute("UPDATE docs SET key=?, path=?, name=?, missing=0 WHERE doc_id=?",
+                              (new_key, str(new_path), name, r["doc_id"]))
+            self.conn.commit()
+            return True
+        if self.doc_by_key(new_key) is not None:            # 이미 노트가 있는 자리 — 덮어쓰지 않는다
+            return False
+        nd = _uid()
+        self.conn.execute("INSERT INTO docs(doc_id, key, path, fp, name, pages, missing, seen_at) VALUES(?,?,?,?,?,?,0,?)",
+                          (nd, new_key, str(new_path), r["fp"], name, r["pages"], time.time()))
+        for n in self.conn.execute("SELECT * FROM notes WHERE doc_id=? AND deleted=0", (r["doc_id"],)).fetchall():
+            nid = _uid()
+            self.conn.execute(
+                "INSERT INTO notes(note_id, doc_id, body_html, body_text, apa_csl, apa_text, created_at, updated_at, "
+                "edit_days, rev, device, deleted) VALUES(?,?,?,?,?,?,?,?,?,?,?,0)",
+                (nid, nd, n["body_html"], n["body_text"], n["apa_csl"], n["apa_text"], n["created_at"], n["updated_at"],
+                 n["edit_days"], 0, n["device"]))
+            for t in ("note_days", "note_projects", "note_media"):
+                cols = [c[1] for c in self.conn.execute("PRAGMA table_info(%s)" % t)]
+                rest = [c for c in cols if c != "note_id"]
+                self.conn.execute("INSERT OR IGNORE INTO %s(note_id, %s) SELECT ?, %s FROM %s WHERE note_id=?"
+                                  % (t, ",".join(rest), ",".join(rest), t), (nid, n["note_id"]))
+            self._fts(nid, n["body_text"], n["apa_text"], name)
+        self._trim_docs(nd)
+        self.conn.commit()
+        return True
+
+    # ── 노트 ──
+    def note_for_doc(self, doc_id):
+        r = self.conn.execute("SELECT * FROM notes WHERE doc_id=? AND deleted=0 ORDER BY created_at LIMIT 1",
+                              (doc_id,)).fetchone()
+        return dict(r) if r else None
+
+    def _fts(self, note_id, text, apa, name) -> None:
+        self.conn.execute("DELETE FROM notes_fts WHERE note_id=?", (note_id,))
+        self.conn.execute("INSERT INTO notes_fts(note_id, body, apa, name) VALUES(?,?,?,?)",
+                          (note_id, text or "", apa or "", name or ""))
+
+    def add_revision(self, note_id, kind, body_html, apa_text="", at=None, summary="", media="") -> str:
+        at = time.time() if at is None else at
+        rid = _uid()
+        self.conn.execute("INSERT INTO revisions(rev_id, note_id, at, day, kind, body_html, apa_text, summary, media, device) "
+                          "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                          (rid, note_id, at, day_of(at), kind, zlib.compress((body_html or "").encode("utf-8")),
+                           apa_text or "", summary, media, self.device()))
+        self._trim_revs(note_id, at)
+        return rid
+
+    def _trim_revs(self, note_id, now) -> None:
+        """노트마다 NOTE_MAX_REVS — 오래된 'day' 판부터, conflict·clear 는 NOTE_TRASH_DAYS 전에는 남김(§10)."""
+        n = self.conn.execute("SELECT COUNT(*) FROM revisions WHERE note_id=?", (note_id,)).fetchone()[0]
+        over = n - const.NOTE_MAX_REVS
+        if over <= 0:
+            return
+        keep_after = now - const.NOTE_TRASH_DAYS * 86400
+        self.conn.execute(
+            "DELETE FROM revisions WHERE rev_id IN (SELECT rev_id FROM revisions WHERE note_id=? AND "
+            "(kind NOT IN ('conflict','clear') OR at < ?) ORDER BY at ASC LIMIT ?)", (note_id, keep_after, over))
+
+    def revision_body(self, rev_id) -> str:
+        r = self.conn.execute("SELECT body_html FROM revisions WHERE rev_id=?", (rev_id,)).fetchone()
+        return zlib.decompress(r[0]).decode("utf-8") if r and r[0] else ""
+
+    def device(self) -> str:
+        r = self.conn.execute("SELECT value FROM meta WHERE key='device_id'").fetchone()
+        if r:
+            return r[0]
+        if self.readonly:
+            return ""
+        d = _uid()[:12]
+        self.conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('device_id', ?)", (d,))
+        return d
+
+    def save_note(self, doc_id, body_html, body_text, base_rev: int, at: float = None, apa_text=None) -> dict:
+        """§3.3·§6.3·§10 — `rev` 확인 저장. 반환 {"rev", "conflict": bool, "note_id"}.
+        - 처음 저장이면 노트를 만든다(빈 노트를 열기만 한 것은 만들지 않는다 — 부르는 쪽이 빈 글이면 부르지 않음).
+        - 그날 첫 저장이면 직전 판을 이력 'day' 로.
+        - `rev` 가 다르면(다른 편집기가 먼저 저장) 지금 판을 그대로 쓰되 DB 의 판을 이력 'conflict' 로 남긴다 — 잃지 않는다(N3)."""
+        self._writable()
+        at = time.time() if at is None else at
+        day = day_of(at)
+        cur = self.note_for_doc(doc_id)
+        name = (self.conn.execute("SELECT name FROM docs WHERE doc_id=?", (doc_id,)).fetchone() or [""])[0]
+        conflict = False
+        if cur is None:
+            nid = _uid()
+            self.conn.execute(
+                "INSERT INTO notes(note_id, doc_id, body_html, body_text, apa_text, created_at, updated_at, edit_days, rev, device, deleted) "
+                "VALUES(?,?,?,?,?,?,?,0,1,?,0)",
+                (nid, doc_id, body_html, body_text, apa_text or "", at, at, self.device()))
+            rev = 1
+        else:
+            nid = cur["note_id"]
+            if int(cur["rev"] or 0) != int(base_rev or 0):
+                conflict = True
+                self.add_revision(nid, "conflict", cur["body_html"], cur["apa_text"], at)
+            elif day_of(float(cur["updated_at"] or at)) != day and cur["body_html"]:
+                self.add_revision(nid, "day", cur["body_html"], cur["apa_text"], at)
+            rev = int(cur["rev"] or 0) + 1
+            self.conn.execute("UPDATE notes SET body_html=?, body_text=?, apa_text=COALESCE(?, apa_text), updated_at=?, rev=?, device=? "
+                              "WHERE note_id=?", (body_html, body_text, apa_text, at, rev, self.device(), nid))
+        self.conn.execute("INSERT INTO note_days(note_id, day, first_at, last_at, saves) VALUES(?,?,?,?,1) "
+                          "ON CONFLICT(note_id, day) DO UPDATE SET last_at=excluded.last_at, saves=saves+1", (nid, day, at, at))
+        nd = self.conn.execute("SELECT COUNT(*) FROM note_days WHERE note_id=?", (nid,)).fetchone()[0]
+        self.conn.execute("UPDATE notes SET edit_days=? WHERE note_id=?", (nd, nid))
+        apa = apa_text if apa_text is not None else (cur["apa_text"] if cur else "")
+        self._fts(nid, body_text, apa, name)
+        self.conn.commit()
+        return {"rev": rev, "conflict": conflict, "note_id": nid}
+
+
+def carry_notes(pairs, copy: bool = False, path=None) -> int:
+    """`file_carry.carry_records` 가 부른다(배경) — notes.db 가 없으면 만들지 않고 넘어간다(§4.3)."""
+    pairs = [(str(a), str(b)) for a, b in (pairs or []) if a and b]
+    p = Path(path) if path else db_path()
+    if not pairs or not p.exists():
+        return 0
+    st = NotesStore(p, create=False)
+    n = 0
+    try:
+        if st.readonly:
+            return 0
+        for a, b in pairs:
+            try:
+                if st.carry(norm(a), norm(b), b, copy):
+                    n += 1
+            except NotesNewer:
+                break
+            except Exception:
+                pass
+    finally:
+        st.close()
+    return n
+
+
+try:
+    from viewer.read_history import HistoryQueue
+except Exception:                                            # pragma: no cover — Qt 없는 자식 프로세스
+    HistoryQueue = None
+
+if HistoryQueue is not None:
+    class NotesQueue(HistoryQueue):
+        """노트 배경 줄 하나 — 열람 이력 `HistoryQueue` 와 같은 꼴(`submit(fn, cb)`, cb 는 메인). 응답성 SOT §4.4 감사표 한 행."""
+
+        def __init__(self, parent=None):
+            super().__init__(parent)
+            try:
+                self._th.name = "notes"
+            except Exception:
+                pass
+
+        def flush(self, timeout: float = const.NOTE_EXIT_FLUSH_S) -> bool:
+            return super().flush(timeout)

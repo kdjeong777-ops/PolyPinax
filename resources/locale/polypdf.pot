@@ -16849,6 +16849,18 @@ msgid "이력 암호를 정하지 않아 외장 드라이브에는 기록하지 
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
+msgid "노트"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "노트 사용 (텍스트 탭 왼쪽에 노트 탭 — PDF 마다 노트 하나)"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "켜면 PDF 를 열 때 그 파일의 노트를 씁니다. 노트는 이 컴퓨터에만 저장하고, 끄면 탭만 숨습니다(노트는 남습니다)."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
 msgid "PDF 주석"
 msgstr ""
 

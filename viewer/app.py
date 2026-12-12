@@ -317,6 +317,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "draw_highlight_alpha": 35,          # 하이라이트 불투명도(%)
             "annot_author": "",                  # 261204-13(책갈피창·저장 SOT §4.7.16): 하이라이트 주석 작성자 — 비면 Windows 사용자 이름
             "read_history": {"on": False, "drive": True, "name": ""},   # 261205-54(열람 이력 SOT §8): 기본 끔
+            "notes": {"on": False, "sync": False, "online_cite": False, "export_dir": "", "img_drop": "ask"},   # 261211-57(노트 SOT §15.1): 기본 끔
             "capture_global": False,             # 260611-3(6): 화면 캡처 전역 단축키 사용
             # 260609-17(F4): 녹화
             "recording_dir": "",
@@ -12332,6 +12333,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # 261205-54(열람 이력 SOT §8): {on(기본 끔), drive, name} — 허용목록에 빠지면 조용히 사라진다
             "read_history": (lambda v: dict(v) if isinstance(v, dict) else {"on": False, "drive": True, "name": ""})(
                 prefs.get("read_history", old.get("read_history"))),
+            # 261211-57(노트 SOT §15.1): {on(기본 끔), sync, online_cite, export_dir, img_drop} — 모르는 안쪽 칸도 지우지 않는다(릴리스 SOT §2.4 ④)
+            "notes": {**(old.get("notes") if isinstance(old.get("notes"), dict) else {}),
+                      **(prefs.get("notes") if isinstance(prefs.get("notes"), dict) else {})},
             "restore_screenshots": False,   # 폐지 키(읽지 않음) — 옛 파일의 true 도 False 로(261205-89, 점검 261205-86 U1)
             "screenshot_max": max(1, min(_SHOT_LIMIT(), int(prefs.get("screenshot_max", 30)))),   # 261211-55: 전에 1000 넘게 저장된 값도 상한으로
             "pdf_save_show_query": _pdf("pdf_save_show_query"),
@@ -12522,6 +12526,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             pass
         if _chg("read_history"):
             self._rh_prefs_changed()              # 261205-54(열람 이력 SOT §1): 켜면 시작, 끄면 마무리
+        if _chg("notes") and hasattr(self, "_notes_prefs_changed"):
+            self._notes_prefs_changed()           # 261211-57(노트 SOT §5.1): 켜면 노트 탭, 끄면 숨김
         # 260621-P3: API 키 미입력 기능 게이팅 — 키·번역 인증·명함 폴더가 바뀌었을 때만(즐겨찾기 메뉴를 다시 만든다)
         def _bz(d):
             pic = d.get("picture") if isinstance(d.get("picture"), dict) else {}

@@ -79,19 +79,7 @@ def new_uid() -> str:
 
 # ---- 지문 ------------------------------------------------------------------------------------
 
-def fingerprint(path) -> str:
-    """`크기:sha1(앞 FP_CHUNK + 뒤 FP_CHUNK)` — 못 읽으면 ''."""
-    try:
-        size = os.path.getsize(path)
-        h = hashlib.sha1()
-        with open(path, "rb") as f:
-            h.update(f.read(FP_CHUNK))
-            if size > FP_CHUNK:
-                f.seek(max(FP_CHUNK, size - FP_CHUNK))
-                h.update(f.read(FP_CHUNK))
-        return "%d:%s" % (size, h.hexdigest())
-    except Exception:
-        return ""
+from viewer.file_fp import fingerprint   # noqa: E402 — 261211-57(노트 SOT §4.1): 열람 이력·노트 공용 한 함수
 
 
 def norm(p) -> str:

@@ -119,7 +119,9 @@ chk([r["style"] for r in out] == ["body", "body"] and rows[0]["style"] == "title
     "⑥ `as_body` — 창에 보낼 줄은 모두 본문, 원래 줄은 건드리지 않는다")
 import inspect
 from viewer import workers
-chk("as_body(" in inspect.getsource(workers.TextPageWorker.run), "⑥ 텍스트 창(TextPageWorker)은 본문 글꼴 하나")
+# 261211-46: 261211-3 부터 창에 보내는 줄은 `tx.panel_rows` 하나(텍스트 창 일꾼·본문 읽기 공용, SOT §3.4) — `as_body` 는 그 안에
+chk("panel_rows(" in inspect.getsource(workers.TextPageWorker.run) and "as_body(" in inspect.getsource(tx.panel_rows),
+    "⑥ 텍스트 창(TextPageWorker → panel_rows)은 본문 글꼴 하나")
 
 
 # ── ⑦ 왼쪽 정렬 단의 줄 잇기(§3.7.14) — 오른쪽이 들쭉날쭉해도 문단은 잇는다 ─────────────────────

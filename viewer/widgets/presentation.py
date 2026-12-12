@@ -512,7 +512,7 @@ class PresentationWindow(QWidget):
     timerConfigChanged = pyqtSignal(object)     # 260611-19: 발표시간 설정 변경(cfg dict)
     fileChanged = pyqtSignal(str)               # 260611-23: 발표 중 파일 전환(새 파일 경로)
     viewStateLeft = pyqtSignal(str, object)     # 261205-31(§6.6): 이 파일을 떠난다 — (경로, view_state())
-    viewSettingsRequested = pyqtSignal()        # 260611-25: '보기 설정…'(상단띠+크롭)
+    viewSettingsRequested = pyqtSignal()        # 260611-25 '보기 설정…' → 261211-40: '보기 크롭 설정'(§4.2)
     overlapChanged = pyqtSignal(int)            # 260611-26: 중앙겹침(%) 변경(메뉴 입력박스)
     otherScreenChanged = pyqtSignal(bool)       # 261021-3(발표 SOT §6.1): 본화면(거짓)/다른 화면(참) — 영속
     backZoneChanged = pyqtSignal(int)           # 261025-3(발표 SOT §3.1): 뒤로 가기 영역 폭(%) — 영속
@@ -1853,7 +1853,7 @@ class PresentationWindow(QWidget):
             return vis[idx] if (idx is not None and 0 <= idx < len(vis)) else None
         return (_at(li), _at(ri))
 
-    # --- 260905(§4.2.3): 보기 설정 미리보기가 쓰는 쪽 계산 ---
+    # --- 260905(§4.2.3): 보기 크롭 설정 미리보기가 쓰는 쪽 계산 ---
     #   다이얼로그가 짝 규칙을 따로 구현하면 §4.1.1 과 갈라진다 → 여기 것을 그대로 쓴다.
     def preview_pages_for(self, page0):
         """미리보기에 늘어놓을 쪽 목록. 좌우 2쪽이면 [좌, 우](빈 칸은 None), 아니면 [쪽]."""
@@ -3565,7 +3565,7 @@ class PresentationWindow(QWidget):
         sub.menuAction().setToolTip(tr("발표 화면의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 본화면 바탕색은 그대로"))
 
     def _build_settings_menu(self):
-        """261211-30·-31(§6.9): 띠 톱니 메뉴 — 맨 위 '선 남김' 체크, 그 아래 보기 묶음(우클릭과 한 함수)."""
+        """261211-30·-31·-40(§6.9): 띠 톱니 메뉴 — 맨 위 '바탕색 설정 ▸', 그 아래 '선 남김' 체크, 그 아래 보기 묶음(우클릭과 한 함수)."""
         menu = QMenu(self)
         menu.setObjectName("pres_settings_menu")
         menu.setStyleSheet(_MENU_CSS)

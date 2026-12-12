@@ -73,7 +73,7 @@ class CropCanvas(QWidget):
         self._drag = None
         self._note = ""
         self._split = ("none", 50.0, 50.0)
-        # 261205-72(발표 SOT §4.2.3): 한 변 최대 % — None 이면 page_crop.CROP_MAX(95). 발표 '보기 설정' 은 45
+        # 261205-72(발표 SOT §4.2.3): 한 변 최대 % — None 이면 page_crop.CROP_MAX(95). 발표 '보기 크롭 설정' 은 45
         self.max_pct = None
 
     def _cap(self, m) -> list:

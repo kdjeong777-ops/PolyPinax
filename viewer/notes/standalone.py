@@ -29,6 +29,10 @@ SERVER_SUFFIX = "-note"                # 단일 실행 통로 이름 = <앱 이�
 MSG_VERSION = 1                        # 단일 실행 말의 판(릴리스 SOT §2.4 ⑥) — 말 꼴을 바꾸면 올린다
 CRASH_LOG_NAME = "crash_note.log"
 SEEN_ROLE = Qt.ItemDataRole.UserRole + 1     # 가운데 줄: 열람 이력에서 '본 기록만'
+MISSING_ROLE = Qt.ItemDataRole.UserRole + 3  # 원본 없음(docs.missing, §3.4 — 261211-67 K10)
+MORE_ROLE = Qt.ItemDataRole.UserRole + 4     # 찾기 '더 보기' 줄(§13.1)
+DOC_ROLE = Qt.ItemDataRole.UserRole + 5      # doc_id
+NOTE_ROLE = Qt.ItemDataRole.UserRole + 6     # 지운 노트 줄의 note_id
 
 
 def main_cmd(extra=()) -> list:
@@ -157,6 +161,11 @@ def seen_files(day: str) -> list:
 ZOOM_STEP = 1.15                       # Ctrl+휠 한 칸·Ctrl++ 한 번(입력 장치 SOT §2.3 규칙 7 과 같은 값)
 ZOOM_FILE = "polynote.json"            # 전체 화면 배율 기억(§12.4) — settings.json 은 쓰지 않는다(§12.1)
 ZOOM_FILE_V = 1
+
+
+def _trash_days() -> int:
+    from viewer.notes import const
+    return int(const.NOTE_TRASH_DAYS)
 
 
 def load_full_zoom() -> float:
@@ -295,7 +304,11 @@ class NoteAppWindow(QWidget):
         self.setWindowTitle(APP_TITLE)
         self.resize(1280, 820)
         self._gen = 0
-        self._day_off = 0
+        self._day_off = 0                                # 날짜 탭 — DB 쪽 날만 센다(오늘·열람 이력 날은 세지 않음, K11)
+        self._day_end = False
+        self._file_off = 0                               # 파일명 탭 쪽 단위(K11)
+        self._file_end = False
+        self._find_lim = 0                               # 찾기 결과 상한(넘으면 '더 보기', §13.1)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(6, 6, 6, 6)
         self.split = QSplitter(Qt.Orientation.Horizontal, self)
@@ -337,9 +350,23 @@ class NoteAppWindow(QWidget):
         self.lst_files = QListWidget()
         self.lst_files.setObjectName("polynote_files")
         fv.addWidget(self.lst_files, 1)
+        tw = QWidget()                                   # 지운 노트(§3.4, 261211-67 K10)
+        tv = QVBoxLayout(tw)
+        tv.setContentsMargins(0, 0, 0, 0)
+        self.lst_trash = QListWidget()
+        self.lst_trash.setObjectName("polynote_trash")
+        tv.addWidget(self.lst_trash, 1)
+        self.lbl_trash = QLabel(tr("지운 노트는 {n}일 동안 여기서 되살릴 수 있습니다.").format(n=_trash_days()))
+        self.lbl_trash.setWordWrap(True)
+        tv.addWidget(self.lbl_trash)
+        self.btn_restore = QPushButton(tr("되살리기"))
+        self.btn_restore.setObjectName("polynote_restore")
+        self.btn_restore.setAutoDefault(False)
+        tv.addWidget(self.btn_restore)
         self.tabs.addTab(self.lst_days, tr("날짜"))
         self.tabs.addTab(pw, tr("프로젝트"))
         self.tabs.addTab(fw, tr("파일명"))
+        self.tabs.addTab(tw, tr("지운 노트"))
         lv.addWidget(self.tabs, 1)
         # 가운데
         mid = QWidget(self.split)
@@ -375,7 +402,18 @@ class NoteAppWindow(QWidget):
         self.btn_open.setObjectName("polynote_open")
         self.btn_open.setToolTip(tr("본 뷰어에서 이 PDF 를 엽니다"))
         self.btn_open.setAutoDefault(False)
+        self.btn_relink = QPushButton(tr("원본 다시 잇기"), right)     # §4.4 — 원본 없음 노트에서만 보임(K10)
+        self.btn_relink.setObjectName("polynote_relink")
+        self.btn_relink.setToolTip(tr("옮기거나 이름을 바꾼 원본 PDF 를 골라 이 노트에 다시 잇습니다"))
+        self.btn_relink.setAutoDefault(False)
+        self.btn_relink.hide()
+        self.btn_delete = QPushButton(tr("노트 삭제"), right)        # §3.4 — 지운 노트에서 되살림(K10)
+        self.btn_delete.setObjectName("polynote_delete")
+        self.btn_delete.setAutoDefault(False)
+        self.btn_delete.setEnabled(False)
         rh.addStretch(1)
+        rh.addWidget(self.btn_relink)
+        rh.addWidget(self.btn_delete)
         rh.addWidget(self.btn_open)
         self.head = QWidget(right)                       # 머리 줄 — 전체 화면에서 숨김(§12.4)
         self.head.setLayout(rh)
@@ -397,8 +435,13 @@ class NoteAppWindow(QWidget):
         self.lst_days.currentItemChanged.connect(lambda it, _p: self._left_picked(it))
         self.lst_projects.currentItemChanged.connect(lambda it, _p: self._left_picked(it))
         self.lst_files.currentItemChanged.connect(lambda it, _p: self._pick_path(it.data(Qt.ItemDataRole.UserRole) if it else None))
-        self.lst_mid.currentItemChanged.connect(lambda it, _p: self._pick_path(it.data(Qt.ItemDataRole.UserRole) if it else None))
+        self.lst_mid.currentItemChanged.connect(lambda it, _p: self._mid_picked(it))
         self.lst_days.verticalScrollBar().valueChanged.connect(self._days_more)
+        self.lst_files.verticalScrollBar().valueChanged.connect(self._files_more)
+        self.lst_trash.currentItemChanged.connect(lambda it, _p: self._pick_path(None))
+        self.btn_restore.clicked.connect(self.restore_note)
+        self.btn_delete.clicked.connect(self.delete_note)
+        self.btn_relink.clicked.connect(self.relink)
         self.cmb_order.currentIndexChanged.connect(lambda _i: self.refresh_left())
         self.btn_open.clicked.connect(self.open_original)
         self.btn_proj_new.clicked.connect(self.project_new)
@@ -460,31 +503,41 @@ class NoteAppWindow(QWidget):
     def refresh_left(self) -> None:
         self._gen += 1
         i = self.tabs.currentIndex()
-        self.mid.setVisible(i != 2)
+        self.mid.setVisible(i not in (2, 3))
         if i == 0:
-            self._day_off = 0
+            self._day_off, self._day_end = 0, False
             self.lst_days.clear()
             self._load_days()
         elif i == 1:
             self._bg(lambda st: [(p, len(st.docs_in_project(p["project_id"]))) for p in st.list_projects()], self._got_projects)
+        elif i == 2:
+            self._file_off, self._file_end = 0, False
+            self.lst_files.clear()
+            self._load_files()
         else:
-            order = self.cmb_order.currentData()
-            self._bg(lambda st: st.noted_docs(order), self._got_files)
+            self._bg(lambda st: st.mark_missing(st.trash()), self._got_trash)
 
     def _load_days(self) -> None:
         from viewer.notes import const
+        if self._day_end:
+            return
         off, rh = self._day_off, self._rh_on()
 
         def job(st):
-            days = dict(st.list_days(const.NOTE_LIST_PAGE, off))
+            got = st.list_days(const.NOTE_LIST_PAGE, off)
+            days = dict(got)
             if rh and off == 0:
                 for d in seen_days(const.NOTE_LIST_PAGE):
                     days.setdefault(d, 0)
-            return sorted(days.items(), reverse=True)
-        self._bg(job, self._got_days)
+            return sorted(days.items(), reverse=True), len(got)
+        self._bg(job, lambda r: self._got_days(r[0], r[1]))
 
-    def _got_days(self, rows) -> None:
+    def _got_days(self, rows, n_db=None) -> None:
+        """`n_db` = 이번 쪽에서 DB 가 준 날 수 — 다음 쪽 OFFSET 은 이것만 더한다(K11: 오늘·열람 이력 날을 섞어 세어 날을 건너뛰었다)."""
+        from viewer.notes import const
         from viewer.notes.store import day_of
+        if n_db is None:
+            n_db = len(rows)
         today = day_of(time.time())
         have = {self.lst_days.item(k).data(Qt.ItemDataRole.UserRole) for k in range(self.lst_days.count())}
         if self._day_off == 0 and today not in have and not any(d == today for d, _n in rows):
@@ -495,7 +548,8 @@ class NoteAppWindow(QWidget):
             it = QListWidgetItem("%s  (%d)" % (d, n) if n else d)
             it.setData(Qt.ItemDataRole.UserRole, d)
             self.lst_days.addItem(it)
-        self._day_off += len(rows)
+        self._day_off += n_db
+        self._day_end = n_db < const.NOTE_LIST_PAGE
         if self.lbl_mid.text() == tr("읽는 중…"):
             self.lbl_mid.setText("")
         if self.lst_days.currentRow() < 0 and self.lst_days.count():
@@ -519,15 +573,55 @@ class NoteAppWindow(QWidget):
         else:
             self._fill_mid([], tr("프로젝트가 없습니다 — [새로] 로 만듭니다."))
 
+    def _load_files(self) -> None:
+        from viewer.notes import const
+        if self._file_end:
+            return
+        order, off = self.cmb_order.currentData(), self._file_off
+        self._bg(lambda st: st.mark_missing(st.noted_docs(order, const.NOTE_LIST_PAGE, off)), self._got_files)
+
+    def _files_more(self, v) -> None:
+        sb = self.lst_files.verticalScrollBar()
+        if v >= sb.maximum() > 0:
+            self._load_files()
+
     def _got_files(self, rows) -> None:
-        self.lst_files.clear()
+        """파일명 탭 — 쪽마다 덧붙인다(K11: 종전엔 첫 쪽 NOTE_LIST_PAGE 개만 읽었다)."""
+        from viewer.notes import const
+        first = self._file_off == 0
+        if first:
+            self.lst_files.clear()
         for r in rows:
-            it = QListWidgetItem(r["name"])
-            it.setData(Qt.ItemDataRole.UserRole, r["path"])
-            it.setToolTip(r["path"])
-            self.lst_files.addItem(it)
-        if self.lst_files.count():
+            self.lst_files.addItem(self._doc_item(r))
+        self._file_off += len(rows)
+        self._file_end = len(rows) < const.NOTE_LIST_PAGE
+        if first and self.lst_files.count():
             self.lst_files.setCurrentRow(0)
+
+    def _doc_item(self, r) -> QListWidgetItem:
+        """목록 한 줄 — 원본이 없으면 '원본 없음' 을 붙이고 흐리게(§3.4)."""
+        miss = bool(r.get("missing"))
+        it = QListWidgetItem("%s — %s" % (r["name"], tr("원본 없음")) if miss else r["name"])
+        it.setData(Qt.ItemDataRole.UserRole, r["path"])
+        it.setData(MISSING_ROLE, miss)
+        it.setData(DOC_ROLE, r.get("doc_id"))
+        it.setToolTip(r["path"])
+        if miss:
+            it.setForeground(self.palette().placeholderText())
+        return it
+
+    def _got_trash(self, rows) -> None:
+        self.lst_trash.clear()
+        for r in rows:
+            day = time.strftime("%Y-%m-%d", time.localtime(float(r.get("at") or 0)))
+            it = QListWidgetItem("%s  (%s)" % (r["name"], day))
+            it.setData(Qt.ItemDataRole.UserRole, r["path"])
+            it.setData(NOTE_ROLE, r["note_id"])
+            it.setToolTip(r["path"])
+            self.lst_trash.addItem(it)
+        self.btn_restore.setEnabled(self.lst_trash.count() > 0)
+        if self.lst_trash.count():
+            self.lst_trash.setCurrentRow(0)
 
     def _left_picked(self, it) -> None:
         if it is None:
@@ -537,7 +631,7 @@ class NoteAppWindow(QWidget):
             rh = self._rh_on()
 
             def job(st, d=key):
-                rows = st.docs_on_day(d)
+                rows = st.mark_missing(st.docs_on_day(d))
                 seen = []
                 if rh:
                     have = {os.path.normcase(r["path"]) for r in rows}
@@ -545,16 +639,13 @@ class NoteAppWindow(QWidget):
                 return rows, seen
             self._bg(job, lambda r, d=key: self._fill_mid(r[0], d, r[1]))
         else:
-            self._bg(lambda st, p=key: st.docs_in_project(p), lambda r, t=it.text().split("\n")[0]: self._fill_mid(r, t))
+            self._bg(lambda st, p=key: st.mark_missing(st.docs_in_project(p)), lambda r, t=it.text().split("\n")[0]: self._fill_mid(r, t))
 
-    def _fill_mid(self, rows, title, seen=()) -> None:
+    def _fill_mid(self, rows, title, seen=(), more=False) -> None:
         self.lbl_mid.setText(str(title or ""))
         self.lst_mid.clear()
         for r in rows:
-            it = QListWidgetItem(r["name"])
-            it.setData(Qt.ItemDataRole.UserRole, r["path"])
-            it.setToolTip(r["path"])
-            self.lst_mid.addItem(it)
+            self.lst_mid.addItem(self._doc_item(r))
         for p in seen:
             it = QListWidgetItem("%s — %s" % (Path(p).name, tr("본 기록만")))
             it.setData(Qt.ItemDataRole.UserRole, p)
@@ -563,10 +654,21 @@ class NoteAppWindow(QWidget):
             f = it.font(); f.setItalic(True); it.setFont(f)
             it.setForeground(self.palette().placeholderText())
             self.lst_mid.addItem(it)
-        if self.lst_mid.count():
+        if more:                                          # §13.1 — 결과가 NOTE_SEARCH_MAX 를 넘음
+            it = QListWidgetItem(tr("더 보기"))
+            it.setData(MORE_ROLE, True)
+            f = it.font(); f.setBold(True); it.setFont(f)
+            self.lst_mid.addItem(it)
+        if self.lst_mid.count() and not self.lst_mid.item(0).data(MORE_ROLE):
             self.lst_mid.setCurrentRow(0)
         else:
             self._pick_path(None)
+
+    def _mid_picked(self, it) -> None:
+        if it is not None and it.data(MORE_ROLE):
+            self.find_more()
+            return
+        self._pick_path(it.data(Qt.ItemDataRole.UserRole) if it else None)
 
     # ── 찾기 ──
     def run_find(self) -> None:
@@ -574,18 +676,45 @@ class NoteAppWindow(QWidget):
         if not q:
             self.refresh_left()
             return
+        from viewer.notes import const
         self._gen += 1
         self.mid.setVisible(True)
-        self._bg(lambda st: st.search(q), lambda r: self._fill_mid(r, tr("찾기: {q} — {n}개").format(q=q, n=len(r))))
+        if not getattr(self, "_find_keep", False):
+            self._find_lim = const.NOTE_SEARCH_MAX
+        self._find_keep = False
+        lim = self._find_lim
+
+        def done(r, q=q, lim=lim):
+            more = len(r) > lim
+            r = r[:lim]
+            title = (tr("찾기: {q} — {n}개 넘음").format(q=q, n=len(r)) if more
+                     else tr("찾기: {q} — {n}개").format(q=q, n=len(r)))
+            self._fill_mid(r, title, more=more)
+        self._bg(lambda st: st.mark_missing(st.search(q, lim + 1)), done)
+
+    def find_more(self) -> None:
+        """찾기 '더 보기' — 상한을 NOTE_SEARCH_MAX 만큼 늘려 다시 찾는다(§13.1, 261211-67 K10)."""
+        from viewer.notes import const
+        self._find_lim += const.NOTE_SEARCH_MAX
+        self._find_keep = True
+        QTimer.singleShot(0, self.run_find)               # 목록을 지우는 일은 지금 신호 밖에서
 
     # ── 오른쪽 ──
     def _pick_path(self, path) -> None:
         self.host.cur_path = str(path) if path else None
         self.btn_open.setEnabled(bool(path))
+        it = self.current_list().currentItem() if path else None
+        miss = bool(it is not None and it.data(MISSING_ROLE) and
+                    os.path.normcase(str(it.data(Qt.ItemDataRole.UserRole) or "")) == os.path.normcase(str(path)))
+        self._cur_doc = it.data(DOC_ROLE) if (it is not None and miss) else None
+        self.btn_relink.setVisible(miss)
+        self.btn_delete.setEnabled(bool(path))
         self.ctl.doc_changed()
 
     def current_list(self):
-        return self.lst_files if self.tabs.currentIndex() == 2 and not self.ed_find.text().strip() else self.lst_mid
+        if self.ed_find.text().strip():
+            return self.lst_mid
+        return {2: self.lst_files, 3: self.lst_trash}.get(self.tabs.currentIndex(), self.lst_mid)
 
     def step_file(self, step: int) -> bool:
         """끝·처음에서 한 번 더 → 묻고 다음·앞 파일(§12.4, 입력 장치 SOT §2.4 의 묻는 창 — '다시 묻지 않기' 없음)."""
@@ -620,6 +749,76 @@ class NoteAppWindow(QWidget):
             if os.path.normcase(self.lst_files.item(k).data(Qt.ItemDataRole.UserRole) or "") == os.path.normcase(path):
                 self.lst_files.setCurrentRow(k)
                 return
+        self._pick_path(path)
+
+    # ── 노트 지우기·되살리기 (§3.4, 261211-67 K10) ──
+    def delete_note(self) -> None:
+        path = self.host.cur_path
+        if not path:
+            return
+        if QMessageBox.question(self, tr("노트 삭제"),
+                                tr("이 노트를 지울까요? {n}일 동안 '지운 노트' 에서 되살릴 수 있습니다.").format(n=_trash_days())
+                                + "\n" + Path(path).name) != QMessageBox.StandardButton.Yes:
+            return
+        self.ctl.save_now()                              # 같은 배경 줄 — 저장 다음에 지운다
+
+        def job(st, p=path):
+            d = st.find_doc(p)
+            n = st.note_for_doc(d["doc_id"]) if d else None
+            if n is None:
+                return False
+            st.delete_note(n["note_id"])
+            return True
+        self._bg(job, self._after_trash)
+
+    def restore_note(self) -> None:
+        it = self.lst_trash.currentItem()
+        if it is None:
+            return
+        nid = it.data(NOTE_ROLE)
+
+        def done(ok):
+            if not ok:
+                QMessageBox.information(self, tr("되살리기"), tr("이 파일에 다른 노트가 있어 되살리지 못했습니다."))
+            self.refresh_left()
+        self._bg(lambda st: st.restore_note(nid), done)
+
+    def _after_trash(self, ok) -> None:
+        self.ctl._dirty = False
+        self.ctl._loaded_for = None
+        self.ctl.pane.editor.load_html("")
+        self.refresh_left()
+
+    # ── 원본 다시 잇기 (§4.4, 261211-67 K10) ──
+    def relink(self) -> None:
+        old, did = self.host.cur_path, getattr(self, "_cur_doc", None)
+        if not old or not did:
+            return
+        f, _ = QFileDialog.getOpenFileName(self, tr("원본 다시 잇기"), str(Path(old).parent) if Path(old).parent.exists() else "",
+                                           "PDF (*.pdf)")
+        if not f:
+            return
+
+        def check(st):
+            from viewer.file_fp import fingerprint
+            fp = fingerprint(f)
+            return {"fp": fp, "same": bool(fp) and fp == st.doc_fp(did)}
+
+        def got(r):
+            if not r["same"] and QMessageBox.question(
+                    self, tr("원본 다시 잇기"), tr("내용이 다른 파일입니다. 그래도 이을까요?") + "\n" + Path(f).name) \
+                    != QMessageBox.StandardButton.Yes:
+                return
+            self.ctl.save_now()
+            self._bg(lambda st: st.relink_doc(did, f, r["fp"]), lambda ok: self._relinked(ok, f))
+        self._bg(check, got)
+
+    def _relinked(self, ok, path) -> None:
+        if not ok:
+            QMessageBox.information(self, tr("원본 다시 잇기"), tr("고른 파일에 이미 다른 노트가 있어 잇지 못했습니다."))
+            return
+        self.refresh_left()
+        self.btn_relink.hide()
         self._pick_path(path)
 
     # ── 프로젝트 [새로]·[고치기]·[지우기] ──
@@ -666,7 +865,8 @@ class NoteAppWindow(QWidget):
         sel = [it for it in lst.selectedItems() if not it.data(SEEN_ROLE)]
         if len(sel) < 2:
             sel = [lst.item(k) for k in range(lst.count()) if not lst.item(k).data(SEEN_ROLE)]
-        return [it.data(Qt.ItemDataRole.UserRole) for it in sel if it is not None]
+        return [it.data(Qt.ItemDataRole.UserRole) for it in sel
+                if it is not None and not it.data(MORE_ROLE) and it.data(Qt.ItemDataRole.UserRole)]
 
     def _batch_name(self) -> str:
         i = self.tabs.currentIndex()

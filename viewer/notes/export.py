@@ -171,12 +171,11 @@ def to_items(b: dict) -> list:
                 sha = name.split(":", 1)[1] if name.startswith("note-media:") else ""
                 p = b["images"].get(sha)
                 if p and os.path.exists(p):
-                    from PyQt6.QtGui import QImage
-                    q = QImage(p)
-                    data = Path(p).read_bytes()
-                    w = float(cf.toImageFormat().width() or q.width()) * FIG_PX_PT
-                    h = float(cf.toImageFormat().height() or q.height()) * FIG_PX_PT
-                    items.append(("fig", (data, w, h, Path(p).suffix.lstrip(".").lower() or "png"), None))
+                    from PyQt6.QtGui import QImageReader
+                    sz = QImageReader(p).size()                    # 크기만 읽는다 — 바이트는 보조 프로세스가 쓸 때(K9)
+                    w = float(cf.toImageFormat().width() or sz.width()) * FIG_PX_PT
+                    h = float(cf.toImageFormat().height() or sz.height()) * FIG_PX_PT
+                    items.append(("fig", ({"file": str(p)}, w, h, Path(p).suffix.lstrip(".").lower() or "png"), None))
             elif cf.isAnchor() and cf.anchorHref():
                 href = cf.anchorHref()
                 t = _link_target(href, b["docs"]) if href.startswith("polynote:") else None
@@ -252,6 +251,7 @@ def serve_job(conn, job: dict) -> None:
     dst = job["dst"]
     conn.send(("progress", 0, 1, os.path.basename(dst)))
     part = dst + ".part"
+    _read_figs(job["items"])
     try:
         if job["fmt"] == "hwpx":
             translate_doc.write_hwpx([(0, job["items"])], part, lang="ko")
@@ -268,6 +268,20 @@ def serve_job(conn, job: dict) -> None:
             pass
         raise
     conn.send(("done",))
+
+
+def _read_figs(items) -> None:
+    """그림 항목의 {"file": 경로} 를 바이트로 — 보조 프로세스 안에서만(메인·배경 줄이 묶음 그림 바이트를 모아 들고 있지 않게,
+    261211-67 K9). 읽지 못한 그림은 뺀다."""
+    for k in range(len(items) - 1, -1, -1):
+        it = items[k]
+        if it and it[0] == "fig" and isinstance(it[1][0], dict):
+            try:
+                data = Path(it[1][0]["file"]).read_bytes()
+            except OSError:
+                del items[k]
+                continue
+            items[k] = (it[0], (data,) + tuple(it[1][1:])) + tuple(it[2:])
 
 
 # ── 클립보드 ──

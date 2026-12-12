@@ -154,6 +154,12 @@ def run_waiting(fn, tick=None, tick_ms: int = 50):
 
 
 # ── 환경설정 단추 (§14.1·§14.6) — 대화상자 쪽에서 부른다 ──
+def client_notice() -> str:
+    """§14.2 ★ 위험 — 연결 창의 한 줄(261211-67 K13): 앱 폴더는 클라이언트마다 따로, 바꾸기 전에 zip 백업."""
+    return tr("드라이브의 앱 폴더는 구글 클라이언트 ID 마다 따로입니다 — ID 를 바꾸면 전에 올린 노트가 보이지 않으니, "
+              "바꾸기 전에 [이 PC 노트 zip 으로 내보내기] 로 백업하세요.")
+
+
 def ask_client(parent) -> bool:
     """클라이언트 ID 가 없으면 묻는다(명함과 함께 보는 자리 — gauth.set_shared_client). 반환 = 쓸 ID 가 있는지."""
     from PyQt6.QtWidgets import QInputDialog, QLineEdit
@@ -162,7 +168,7 @@ def ask_client(parent) -> bool:
     if cid:
         return True
     cid, ok = QInputDialog.getText(parent, tr("구글 클라이언트 ID"), tr(
-        "구글 클라우드에서 만든 'OAuth 데스크톱 앱' 클라이언트 ID — 명함 구글 싱크와 같은 값을 함께 씁니다."))
+        "구글 클라우드에서 만든 'OAuth 데스크톱 앱' 클라이언트 ID — 명함 구글 싱크와 같은 값을 함께 씁니다.") + "\n" + client_notice())
     if not ok or not cid.strip():
         return False
     sec, ok = QInputDialog.getText(parent, tr("구글 클라이언트 비밀"), tr("클라이언트 비밀(있으면 — 이 컴퓨터에 잠가 저장)"),
@@ -179,7 +185,7 @@ def connect_account(parent) -> str:
     if not ask_client(parent):
         return ""
     cid, sec = gauth.shared_client()
-    dlg = ProgressDialog(tr("브라우저에서 구글 로그인을 마치세요…"), tr("취소"), 0, 0, parent)
+    dlg = ProgressDialog(tr("브라우저에서 구글 로그인을 마치세요…") + "\n\n" + client_notice(), tr("취소"), 0, 0, parent)
     dlg.setWindowTitle(tr("구글 계정 연결"))
     dlg.setMinimumDuration(0)
     canceled = {"v": False}

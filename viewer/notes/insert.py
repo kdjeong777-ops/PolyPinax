@@ -110,10 +110,19 @@ class Inserter:
             cap = _a(open_link(did, page), "%s p.%d" % (Path(src).name, int(page) + 1) if page is not None else Path(src).name)
         return ("img", r["sha"], shown if not shown.isNull() else img, cap)
 
+    def warn_big(self) -> bool:
+        """본문 HTML 이 `NOTE_BIG_HTML_BYTES` 를 넘으면 넣기 전에 '노트가 큽니다' 한 줄(§13.1, 261211-67 K9 — 막지는 않는다)."""
+        if len(self.ed.toHtml().encode("utf-8")) <= const.NOTE_BIG_HTML_BYTES:
+            return False
+        if self.ctl.pane is not None:
+            self.ctl.pane.notice(tr("노트가 큽니다 — 더 넣으면 열고 저장하는 데 오래 걸릴 수 있습니다. 새 노트로 나누어 보세요."))
+        return True
+
     # ── 끌어 놓기·붙여넣기 한 곳 ──
     def handle(self, md, pos) -> bool:
         if self.ctl._readonly or not self.ctl._path:
             return False
+        self.warn_big()
         from viewer.widgets.thumbs_list import pages_from_mime
         pg = pages_from_mime(md)
         if pg:
@@ -261,6 +270,7 @@ class Inserter:
         fs, _ = QFileDialog.getOpenFileNames(self.ctl.win, tr("AI 요약 넣기"), "",
                                              tr("요약 파일") + " (*.txt *.md *.markdown *.html *.htm *.docx *.pdf)")
         if fs:
+            self.warn_big()
             self.files(fs, self.ed.textCursor().position())
 
     def _insert_summary(self, kind, content, title, pos) -> int:

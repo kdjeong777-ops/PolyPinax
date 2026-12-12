@@ -101,20 +101,28 @@ def find_media(folder: Path, sha: str):
     return None
 
 
-def load_media(folder: Path, shas, cap: int = NOTE_IMG_CACHE_MAX_BYTES) -> dict:
-    """노트를 열 때 그 노트의 그림을 미리 읽는다 — 합이 `cap` 을 넘으면 거기서 멈춘다(나머지는 자리표시, §13.1).
-    반환 {sha: QImage}."""
+def fit_img(img: QImage, max_w: int) -> QImage:
+    """화면 폭에 맞춘 줄인 그림(§13.1 — 원본 바이트를 들고 있지 않음). `max_w` 0 이면 그대로."""
+    if max_w and img.width() > max_w:
+        return img.scaledToWidth(int(max_w), Qt.TransformationMode.SmoothTransformation)
+    return img
+
+
+def load_media(folder: Path, shas, cap: int = NOTE_IMG_CACHE_MAX_BYTES, max_w: int = 0) -> dict:
+    """노트를 열 때 그 노트의 그림을 미리 읽는다 — 화면 폭(`max_w`)에 맞춰 줄이고, 합이 `cap` 을 넘는 그림은 건너뛴다
+    (나머지는 자리표시, §13.1 — 261211-67 K9: 종전엔 상한에서 읽기를 멈췄다). 반환 {sha: QImage}."""
     out, used = {}, 0
-    for sha in shas:
+    for sha in dict.fromkeys(shas):
         p = find_media(folder, sha)
         if p is None:
             continue
         img = QImage(str(p))
         if img.isNull():
             continue
+        img = fit_img(img, max_w)
         b = img.sizeInBytes()
         if used + b > cap:
-            break
+            continue
         out[sha] = img
         used += b
     return out

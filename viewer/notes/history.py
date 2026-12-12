@@ -156,12 +156,13 @@ class History:
         if self.viewing is None:
             ctl.save_now()
         path, gen = ctl._path, ctl._gen
+        max_w = ctl.pane.editor.media_max_w()
 
         def job():
             st = ctl._store()
             from viewer.notes import media
             html = st.revision_body(rev_id)
-            return {"html": html, "media": media.load_media(st.media_dir(), media.shas_in(html))}
+            return {"html": html, "media": media.load_media(st.media_dir(), media.shas_in(html), max_w=max_w)}
 
         def done(r, p=path, g=gen):
             if ctl.pane is None or p != ctl._path or g != ctl._gen or isinstance(r, Exception):

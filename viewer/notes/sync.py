@@ -384,17 +384,33 @@ class Syncer:
              cur["base_hash"] if base_hash is None else base_hash, cur["dirty"] if dirty is None else int(dirty)))
 
     # ── 차례 ──
-    def run(self) -> dict:
-        if self.st.readonly:
+    def _w(self) -> None:
+        """쓰기 묶음마다 처음에 판을 다시 읽는다(노트 SOT §3.5 '두 프로세스'·릴리스 SOT §2.4 ⑥, 261211-67 K2) —
+        다른 프로세스가 판을 올렸으면 이 쓰기를 하지 않고 차례를 멈춘다(새 판 앱이 다시 맞춘다)."""
+        from viewer.notes.store import NotesNewer
+        try:
+            self.st._writable()
+        except NotesNewer:
             raise SyncError("readonly")
-        self._manifest()
-        self.pull()
-        for _ in range(2):
-            if self.push():
-                break
-            self.pull()                                   # 올리기 직전 드라이브 판이 바뀜 — 받고 다시
-        self._set_meta(META_DONE, "1")
-        self.st.conn.commit()
+
+    def run(self) -> dict:
+        try:
+            self._w()
+            self._manifest()
+            self.pull()
+            for _ in range(2):
+                if self.push():
+                    break
+                self.pull()                               # 올리기 직전 드라이브 판이 바뀜 — 받고 다시
+            self._w()
+            self._set_meta(META_DONE, "1")
+            self.st.conn.commit()
+        except SyncError:
+            try:
+                self.st.conn.rollback()
+            except Exception:
+                pass
+            raise
         return dict(self.stats)
 
     def _manifest(self) -> None:
@@ -415,6 +431,7 @@ class Syncer:
             return
         if self._meta(META_DONE) == "1":
             raise ClientChanged("no manifest")
+        self._w()
         from viewer import __version__
         body = json.dumps({"fmt": const.NOTE_SYNC_FMT, "app": __version__, "client": self.client_fp}).encode("utf-8")
         f = self.tr.create(MANIFEST, body)
@@ -429,6 +446,7 @@ class Syncer:
             items = [dict(f, removed=False) for f in self.tr.list_all()]
         else:
             items, new_tok = self.tr.changes(tok)
+        self._w()
         media = {}
         for f in items:
             m = _MEDIA_RE.match(f.get("name") or "")
@@ -444,7 +462,9 @@ class Syncer:
             if _NOTE_RE.match(name) and not f.get("removed"):
                 self._recv_note(f)
             elif f.get("removed"):
+                self._w()
                 self._forget(f["id"])
+        self._w()
         self._set_meta(META_TOKEN, new_tok)
         self.st.conn.commit()
 
@@ -473,6 +493,8 @@ class Syncer:
         if s and s.get("remote_ver") == f["version"]:
             return
         rec = self._load(f)
+        if rec is not None:
+            self._w()
         if rec is None:
             return
         loc = project_record(self.st, pid)
@@ -572,6 +594,7 @@ class Syncer:
         rec = self._load(f)
         if rec is None:
             return
+        self._w()
         rec.setdefault("body_html", "")
         loc = note_record(self.st, rid)
         if loc is None:
@@ -678,6 +701,7 @@ class Syncer:
             "SELECT item FROM sync WHERE dirty=1 AND (item LIKE 'project:%' OR item LIKE 'note:%') "
             "ORDER BY CASE WHEN item LIKE 'project:%' THEN 0 ELSE 1 END LIMIT ?", (const.NOTE_SYNC_BATCH,))]
         for item in rows:
+            self._w()
             kind, xid = item.split(":", 1)
             rec = project_record(self.st, xid) if kind == "project" else note_record(self.st, xid)
             if rec is None:
@@ -714,6 +738,7 @@ class Syncer:
             p = media.find_media(mdir, sha)
             if not p:
                 continue
+            self._w()
             f = self.tr.create("media-%s%s" % (sha, Path(p).suffix.lower()), Path(p).read_bytes())   # 한 장씩(긴 변 NOTE_IMG_MAX_PX 로 줄인 그림)
             self._set_srow("media:" + sha, f["id"], f["version"], "", 0)
             self.st.conn.commit()

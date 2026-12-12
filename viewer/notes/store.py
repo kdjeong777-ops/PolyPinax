@@ -119,6 +119,31 @@ def backup_db(conn, path: Path, old_ver: int, keep: int = None) -> Path:
     return dst
 
 
+UNSAVED_DIR = "unsaved"
+
+
+def save_unsaved(path, html: str, folder: Path = None) -> Path:
+    """새 판 DB 라 쓰지 못한 글을 버리지 않는다(§3.5 '그 쓰기를 버리지 않고 남긴 채 읽기만', 261211-67 K12) —
+    DB 를 건드리지 않고 `notes\\unsaved\\<파일 이름>-<시각>.html` 파일로. 배경 줄에서."""
+    d = Path(folder) if folder else notes_dir() / UNSAVED_DIR
+    d.mkdir(parents=True, exist_ok=True)
+    stem = "".join(c for c in Path(str(path or "note")).stem if c not in '<>:"/\\|?*')[:60] or "note"
+    p = d / ("%s-%s.html" % (stem, time.strftime("%Y%m%d-%H%M%S")))
+    k = 2
+    while p.exists():
+        p = d / ("%s-%s-%d.html" % (stem, time.strftime("%Y%m%d-%H%M%S"), k))
+        k += 1
+    p.write_text(html or "", encoding="utf-8")
+    return p
+
+
+def _rev_html(blob) -> str:
+    try:
+        return zlib.decompress(blob).decode("utf-8") if blob else ""
+    except Exception:
+        return ""
+
+
 def html_text(html: str) -> str:
     """노트 HTML → 평문(줄 = 문단) — 이력 비교·되돌린 판의 찾기 글. 메인·배경 어디서나(Qt 없이)."""
     import re
@@ -158,12 +183,10 @@ class NotesStore:
             return
         if uv == ver:
             return
-        fresh = uv == 0 and not self.conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='notes'").fetchone()
-        if fresh:
-            self.conn.executescript(_SCHEMA)
-            self.conn.execute("PRAGMA user_version=%d" % ver)
-            self.conn.commit()
+        if uv == 0:
+            # 처음 만들기(판 0 = 만들기를 끝내지 못한 DB 도 — 표는 IF NOT EXISTS 라 다시 돌려도 같다) — 표와 판을 **한 트랜잭션**으로
+            # (261211-67 K3: executescript 는 앞서 커밋하고 문장마다 따로라 끊기면 판 0 인 반쪽 DB 가 남아 영구 읽기만이 됐다)
+            self._create(ver)
             return
         try:                                                 # 옛 판 — 백업 뒤 한 트랜잭션으로 한 단계씩
             backup_db(self.conn, self.path, uv)
@@ -185,6 +208,24 @@ class NotesStore:
         except Exception as e:
             self.readonly, self.reason = True, "migrate"
             _log("migrate %d -> %d failed: %s — read only" % (uv, ver, type(e).__name__))
+
+    def _create(self, ver: int) -> None:
+        stmts = [s.strip() for s in _SCHEMA.split(";") if s.strip()]
+        iso = self.conn.isolation_level
+        self.conn.isolation_level = None
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            try:
+                if self._uv() == 0:                          # 그사이 다른 프로세스가 만들었으면 그대로
+                    for s in stmts:
+                        self.conn.execute(s)
+                    self.conn.execute("PRAGMA user_version=%d" % ver)
+                self.conn.execute("COMMIT")
+            except Exception:
+                self.conn.execute("ROLLBACK")
+                raise
+        finally:
+            self.conn.isolation_level = iso
 
     def close(self) -> None:
         try:
@@ -445,6 +486,140 @@ class NotesStore:
         self.conn.executemany("INSERT OR IGNORE INTO note_media(note_id, sha) VALUES(?,?)",
                               [(note_id, s) for s in media.shas_in(html)])
 
+    def cleanup_media(self) -> int:
+        """§3.4 '그림 정리 기준' — 어느 노트의 `note_media` 에도, 남은 어느 이력 판에도 없는 그림만 지운다(파일·행).
+        배경 줄에서 앱 시작 뒤 한 번(261211-67 K9). 반환 = 지운 그림 수. 읽기만이면 아무것도 지우지 않는다."""
+        from viewer.notes import media
+        if self.readonly:
+            return 0
+        self._writable()
+        used = {r[0] for r in self.conn.execute("SELECT sha FROM note_media")}
+        for (h,) in self.conn.execute("SELECT body_html FROM notes"):
+            used.update(media.shas_in(h or ""))
+        for body, m in self.conn.execute("SELECT body_html, media FROM revisions"):
+            used.update(media.shas_in(_rev_html(body)))
+            used.update(s for s in (m or "").split(",") if s)
+        folder = self.media_dir()
+        fresh = time.time() - 3600                             # 방금 넣고 아직 저장 전인 그림(다른 프로세스 편집기)은 남긴다
+        gone = set()
+        for sha, added in self.conn.execute("SELECT sha, added_at FROM media").fetchall():
+            if sha not in used and float(added or 0) < fresh:
+                gone.add(sha)
+        if folder.is_dir():
+            for f in folder.iterdir():
+                sha = f.stem
+                try:
+                    old = f.stat().st_mtime < fresh
+                except OSError:
+                    continue
+                if f.is_file() and f.suffix.lower() in (".png", ".jpg") and len(sha) >= 16 and sha not in used and old:
+                    gone.add(sha)
+        n = 0
+        for sha in gone:
+            for ext in ("png", "jpg"):
+                f = folder / ("%s.%s" % (sha, ext))
+                try:
+                    if f.exists():
+                        f.unlink()
+                except OSError:
+                    continue
+            self.conn.execute("DELETE FROM media WHERE sha=?", (sha,))
+            n += 1
+        self.conn.commit()
+        return n
+
+    # ── 지운 노트 (§3.4, 261211-67 K10) ──
+    def delete_note(self, note_id: str, at: float = None) -> None:
+        """PolyNote [노트 지우기] — `deleted=1` + 동기화에 지움 표시. `NOTE_TRASH_DAYS` 동안 '지운 노트' 에서 되살린다."""
+        self._writable()
+        at = time.time() if at is None else at
+        self.conn.execute("UPDATE notes SET deleted=1, updated_at=?, rev=rev+1 WHERE note_id=?", (at, note_id))
+        self.conn.execute("DELETE FROM notes_fts WHERE note_id=?", (note_id,))
+        self.mark_dirty("note:" + note_id)
+        self.conn.commit()
+
+    def trash(self) -> list:
+        """지운 노트 — 지운 차례(최근 먼저). [{"note_id","doc_id","path","name","at"}]."""
+        return [dict(r) for r in self.conn.execute(
+            "SELECT n.note_id, o.doc_id, o.path, o.name, n.updated_at AS at FROM notes n JOIN docs o ON o.doc_id=n.doc_id "
+            "WHERE n.deleted=1 ORDER BY n.updated_at DESC LIMIT ?", (const.NOTE_SEARCH_MAX,))]
+
+    def restore_note(self, note_id: str) -> bool:
+        """되살리기 — 그 파일에 이미 다른 노트가 있으면 되살리지 않는다(False, 두 노트가 한 파일에 붙지 않게)."""
+        self._writable()
+        r = self.conn.execute("SELECT doc_id, body_text, apa_text, apa_csl FROM notes WHERE note_id=? AND deleted=1",
+                              (note_id,)).fetchone()
+        if r is None or self.note_for_doc(r["doc_id"]) is not None:
+            return False
+        self.conn.execute("UPDATE notes SET deleted=0, updated_at=?, rev=rev+1 WHERE note_id=?", (time.time(), note_id))
+        name = (self.conn.execute("SELECT name FROM docs WHERE doc_id=?", (r["doc_id"],)).fetchone() or [""])[0]
+        self._fts(note_id, r["body_text"], apa_effective(r["apa_text"], r["apa_csl"]), name)
+        self.mark_dirty("note:" + note_id)
+        self.conn.commit()
+        return True
+
+    def purge_trash(self, now: float = None) -> int:
+        """`NOTE_TRASH_DAYS` 가 지난 지운 노트의 행을 정리한다(그림은 뒤이은 `cleanup_media` 가 기준대로). 반환 = 정리한 노트 수."""
+        if self.readonly:
+            return 0
+        self._writable()
+        now = time.time() if now is None else now
+        old = [r[0] for r in self.conn.execute("SELECT note_id FROM notes WHERE deleted=1 AND updated_at<?",
+                                               (now - const.NOTE_TRASH_DAYS * 86400,))]
+        for nid in old:
+            for t in ("note_days", "note_projects", "note_media", "revisions", "notes_fts"):
+                self.conn.execute("DELETE FROM %s WHERE note_id=?" % t, (nid,))
+            self.conn.execute("DELETE FROM notes WHERE note_id=?", (nid,))
+        self.conn.commit()
+        return len(old)
+
+    def housekeep(self) -> dict:
+        """앱 시작 뒤 한 번(배경 줄) — 지운 노트 정리 → 그림 정리(§3.4)."""
+        return {"trash": self.purge_trash(), "media": self.cleanup_media()}
+
+    # ── 원본 없음·다시 잇기 (§3.4·§4.4, 261211-67 K10) ──
+    def mark_missing(self, rows) -> list:
+        """목록 행마다 원본이 있는지 보고 `docs.missing` 을 맞춘다(배경 줄). 행에 `missing` 칸을 붙여 돌려준다."""
+        ch = []
+        for r in rows:
+            miss = 0 if (r.get("path") and os.path.exists(r["path"])) else 1
+            if int(r.get("missing") or 0) != miss:
+                ch.append((miss, r["doc_id"]))
+            r["missing"] = miss
+        if ch and not self.readonly:
+            try:
+                self._writable()
+                self.conn.executemany("UPDATE docs SET missing=? WHERE doc_id=?", ch)
+                self.conn.commit()
+            except NotesNewer:
+                pass
+        return rows
+
+    def relink_doc(self, doc_id: str, new_path, fp: str = None) -> bool:
+        """[원본 다시 잇기] — 경로를 새 파일로(지문 비교·묻기는 부르는 쪽). 새 자리에 이미 노트가 있으면 False."""
+        self._writable()
+        if fp is None:
+            from viewer.file_fp import fingerprint
+            fp = fingerprint(new_path)
+        key = norm(new_path)
+        other = self.doc_by_key(key)
+        if other is not None and other["doc_id"] != doc_id:
+            if self.note_for_doc(other["doc_id"]) is not None:
+                return False
+            self.conn.execute("DELETE FROM docs WHERE doc_id=?", (other["doc_id"],))
+        name = Path(str(new_path)).name
+        self.conn.execute("UPDATE docs SET key=?, path=?, name=?, fp=?, missing=0, seen_at=? WHERE doc_id=?",
+                          (key, str(new_path), name, fp or "", time.time(), doc_id))
+        for (nid,) in self.conn.execute("SELECT note_id FROM notes WHERE doc_id=?", (doc_id,)).fetchall():
+            self.conn.execute("UPDATE notes_fts SET name=? WHERE note_id=?", (name, nid))
+            self.mark_dirty("note:" + nid)
+        self.conn.commit()
+        return True
+
+    def doc_fp(self, doc_id) -> str:
+        r = self.conn.execute("SELECT fp FROM docs WHERE doc_id=?", (doc_id,)).fetchone()
+        return (r[0] if r else "") or ""
+
     def doc_path(self, doc_id):
         r = self.conn.execute("SELECT path FROM docs WHERE doc_id=?", (doc_id,)).fetchone()
         return r[0] if r else None
@@ -460,12 +635,12 @@ class NotesStore:
     def docs_on_day(self, day: str) -> list:
         """그날 고친 노트의 파일 — 시각 차례. [{"doc_id","path","name","at"}]."""
         return [dict(r) for r in self.conn.execute(
-            "SELECT o.doc_id, o.path, o.name, d.last_at AS at FROM note_days d JOIN notes n ON n.note_id=d.note_id AND n.deleted=0 "
+            "SELECT o.doc_id, o.path, o.name, o.missing, d.last_at AS at FROM note_days d JOIN notes n ON n.note_id=d.note_id AND n.deleted=0 "
             "JOIN docs o ON o.doc_id=n.doc_id WHERE d.day=? ORDER BY d.first_at", (day,))]
 
     def docs_in_project(self, project_id: str) -> list:
         return [dict(r) for r in self.conn.execute(
-            "SELECT o.doc_id, o.path, o.name, n.updated_at AS at FROM note_projects p JOIN notes n ON n.note_id=p.note_id AND n.deleted=0 "
+            "SELECT o.doc_id, o.path, o.name, o.missing, n.updated_at AS at FROM note_projects p JOIN notes n ON n.note_id=p.note_id AND n.deleted=0 "
             "JOIN docs o ON o.doc_id=n.doc_id WHERE p.project_id=? ORDER BY o.name COLLATE NOCASE", (project_id,))]
 
     def noted_docs(self, order: str = "name", limit: int = None, offset: int = 0) -> list:
@@ -473,7 +648,7 @@ class NotesStore:
         limit = const.NOTE_LIST_PAGE if limit is None else limit
         ob = "n.updated_at DESC" if order == "recent" else "o.name COLLATE NOCASE"
         return [dict(r) for r in self.conn.execute(
-            "SELECT o.doc_id, o.path, o.name, n.updated_at AS at FROM notes n JOIN docs o ON o.doc_id=n.doc_id "
+            "SELECT o.doc_id, o.path, o.name, o.missing, n.updated_at AS at FROM notes n JOIN docs o ON o.doc_id=n.doc_id "
             "WHERE n.deleted=0 AND (n.body_text<>'' OR n.apa_text<>'') ORDER BY %s LIMIT ? OFFSET ?" % ob, (limit, offset))]
 
     def search(self, q: str, limit: int = None) -> list:
@@ -484,7 +659,7 @@ class NotesStore:
             return []
         expr = " ".join('"%s"*' % w for w in words)
         return [dict(r) for r in self.conn.execute(
-            "SELECT o.doc_id, o.path, o.name, n.updated_at AS at FROM notes_fts f JOIN notes n ON n.note_id=f.note_id AND n.deleted=0 "
+            "SELECT o.doc_id, o.path, o.name, o.missing, n.updated_at AS at FROM notes_fts f JOIN notes n ON n.note_id=f.note_id AND n.deleted=0 "
             "JOIN docs o ON o.doc_id=n.doc_id WHERE notes_fts MATCH ? ORDER BY rank LIMIT ?", (expr, limit))]
 
     def update_project(self, project_id: str, name: str = None, desc_html: str = None) -> None:

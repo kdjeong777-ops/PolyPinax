@@ -171,7 +171,7 @@ class NotePane(QWidget):
         self.apa.set_readonly(ro)
         self.tags.set_readonly(ro)
         self.projects.set_readonly(ro)
-        if ro:
+        if ro and reason in ("migrate", "newer"):          # 261211-67 K12: 다른 까닭(읽기 실패)의 알림을 덮지 않는다
             self.notice(tr("노트 DB 를 새 판으로 옮기지 못했습니다 — 이 판에서는 읽기만 합니다(까닭은 error.log).")
                         if reason == "migrate" else tr("새 판에서 만든 노트입니다 — 이 판에서는 읽기만 합니다."))
 
@@ -182,6 +182,9 @@ class NotePane(QWidget):
     def notice(self, text: str) -> None:
         self.lbl_notice.setText(text)
         self.lbl_notice.setVisible(bool(text))
+
+
+_HOUSEKEPT = [False]                        # 프로세스마다 한 번(§3.4 '앱 시작 뒤 한 번')
 
 
 class NotesController:
@@ -212,7 +215,11 @@ class NotesController:
         if self.pane is not None:
             return
         from viewer.notes.store import NotesQueue
-        self.queue = NotesQueue()
+        if self.queue is None:                            # 261211-67 K8: 끄고 켤 때마다 새 줄(스레드)이 샜다 — 줄은 하나를 다시 쓴다
+            self.queue = NotesQueue()
+        if not _HOUSEKEPT[0]:                             # 지운 노트·안 쓰는 그림 정리 — 배경 줄 맨 앞에서 한 번(§3.4, K9·K10)
+            _HOUSEKEPT[0] = True
+            self.queue.submit(self._housekeep, lambda r: isinstance(r, Exception) and self._log("housekeep", r))
         self.pane = NotePane(tag_store_fn=lambda: getattr(getattr(self.win, "bookmark_tree", None), "_tags", None))
         tabs = self.win.search_tabs
         cur = tabs.currentWidget()
@@ -224,6 +231,7 @@ class NotesController:
         if cur is not None:
             tabs.setCurrentWidget(cur)        # 시작 탭은 그대로(§1.3)
         self.pane.editor.changed.connect(self._on_edit)
+        self.pane.editor.focused.connect(self.recheck_rev)
         self.pane.buttons["clear"].clicked.connect(self.clear_all)
         from viewer.notes.insert import Inserter                    # 넣기(§9, P3)
         self.ins = Inserter(self)
@@ -296,6 +304,13 @@ class NotesController:
         if self.queue is not None:
             self.queue.flush(const.NOTE_EXIT_FLUSH_S)
 
+    def _housekeep(self):
+        """배경 줄 — notes.db 가 이미 있을 때만(켜기만 해서는 DB 를 만들지 않는다, §5.1)."""
+        from viewer.notes.store import db_path
+        if self._st is None and not db_path().exists():
+            return None
+        return self._store().housekeep()
+
     def _close_store(self) -> None:
         if self.queue is None:
             return
@@ -360,6 +375,7 @@ class NotesController:
         self.pane.editor.setReadOnly(True)              # 읽는 동안 쓰지 않게
 
         online = self._online()
+        max_w = self.pane.editor.media_max_w()
 
         def job():
             st = self._store()
@@ -373,7 +389,8 @@ class NotesController:
                 csl = cite.build_csl(path, online)    # §7.1 — 서지가 없을 때만 채운다(배경), 저장은 무엇이든 쓸 때 함께
             out["csl"] = csl
             from viewer.notes import media
-            out["media"] = media.load_media(st.media_dir(), media.shas_in((n or {}).get("body_html") or ""))   # §13.1 상한 안에서 미리
+            out["media"] = media.load_media(st.media_dir(), media.shas_in((n or {}).get("body_html") or ""),
+                                            max_w=max_w)                      # §13.1 화면 폭으로 줄여 상한 안에서 미리
             return out
 
         self.queue.submit(job, lambda r, g=gen, p=path: self._loaded(r, g, p))
@@ -382,9 +399,9 @@ class NotesController:
         if gen != self._gen or self.pane is None or path != self._path:
             return
         if isinstance(r, Exception):
-            self.pane.notice(tr("노트를 읽지 못했습니다(까닭은 error.log)."))
             self._readonly = True
-            self.pane.set_readonly(True)
+            self.pane.set_readonly(True, "error")
+            self.pane.notice(tr("노트를 읽지 못했습니다(까닭은 error.log)."))
             self._log("load", r)
             return
         n = r.get("note")
@@ -403,6 +420,29 @@ class NotesController:
         self.pane.notice("")
         self.pane.set_readonly(self._readonly, r.get("why") or "")
         self.hist.reset()
+
+    def recheck_rev(self) -> None:
+        """편집기가 포커스를 받을 때 — 다른 편집기(노트창·PolyNote)가 그사이 저장해 `rev` 가 바뀌었고 이쪽에 고친 것이 없으면
+        새로 읽는다(§6.3, 261211-67 K10). 고친 것이 있으면 읽지 않는다(저장 때 rev 확인이 충돌 판을 이력에 남긴다)."""
+        if self.pane is None or self.queue is None or not self._path or self._loaded_for != self._path:
+            return
+        if self._dirty or (getattr(self, "hist", None) is not None and self.hist.viewing is not None):
+            return
+        path, gen = self._path, self._gen
+
+        def job():
+            from viewer.notes.store import norm
+            st = self._store()
+            d = st.doc_by_key(norm(path))
+            n = st.note_for_doc(d["doc_id"]) if d else None
+            return int((n or {}).get("rev") or 0)
+
+        def done(rev, p=path, g=gen):
+            if isinstance(rev, Exception) or self.pane is None or p != self._path or g != self._gen or self._dirty:
+                return
+            if rev != self._rev and not self._timer.isActive():
+                self._load(p)
+        self.queue.submit(job, done)
 
     def _reload_header(self) -> None:
         path = self._path
@@ -446,9 +486,17 @@ class NotesController:
         self._rev = base + 1                              # 다음 저장의 기준(결과로 다시 맞춘다)
 
         def job():
+            from viewer.notes.store import NotesNewer, save_unsaved
             st = self._store()
-            did = st.ensure_doc(path)
-            r = st.save_note(did, html, text, base, apa_text=apa_text, apa_csl=apa_csl)
+            try:
+                did = st.ensure_doc(path)
+                r = st.save_note(did, html, text, base, apa_text=apa_text, apa_csl=apa_csl)
+            except NotesNewer as e:                       # §3.5 — 그 쓰기를 버리지 않고 파일로 남긴다(K12)
+                try:
+                    e.saved_to = str(save_unsaved(path, html))
+                except Exception:
+                    e.saved_to = ""
+                raise
             r["note"] = st.note_for_doc(did)
             r["doc_id"] = did
             return r
@@ -464,6 +512,10 @@ class NotesController:
                 if path == self._path:
                     self._readonly = True
                     self.pane.set_readonly(True, str(r))
+                saved = getattr(r, "saved_to", "")
+                if saved:
+                    self.pane.notice(tr("새 판에서 만든 노트입니다 — 이 판에서는 읽기만 합니다. 쓰던 글은 {path} 에 남겼습니다.")
+                                     .format(path=saved))
                 return
             self._log("save", r)
             if path == self._path:

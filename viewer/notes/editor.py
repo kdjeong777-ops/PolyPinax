@@ -2,7 +2,8 @@
 """NoteEditor — 노트 본문 편집기(노트 SOT §6, 261211-57 P1).
 
 쓰기 도구: 제목1·제목2·본문(`headingLevel` 1·2·0 + 글자 크기)·할 일(체크 목록 — 체크 표시를 누르면 바뀜)·날짜(달력에서 고른 날)·
-바탕색(몇 색 + 지움)·실행 취소·다시 실행. 단축키는 편집기에 포커스가 있을 때만(`WidgetWithChildrenShortcut`).
+바탕색(몇 색 + 지움)·실행 취소·다시 실행. 단축키는 편집기에 포커스가 있을 때만(`event` 의 ShortcutOverride 로 먼저 받아 `keyPressEvent` 에서 —
+창 전체 단축키보다 먼저).
 붙여 넣는 HTML 은 꼴(글꼴·크기·색)을 걷어 낸 글로 — 노트마다 모양이 달라지지 않게(§6.2).
 넣기(P3, §9): 끌어 놓기·붙여넣기는 `insertFromMimeData` 한 곳에서 `drop_handler`(컨트롤러)에 먼저 묻는다.
 그림은 `note-media:<sha>` 자원 — 배경에서 미리 읽어 둔 것만 보이고(`set_media`), 없는 것은 자리표시(메인이 파일을 읽지 않음).
@@ -23,6 +24,7 @@ class NoteEditor(QTextEdit):
     """노트 편집기. `changed` — 사용자가 고쳤다(불러오기는 내지 않음)."""
     changed = pyqtSignal()
     link_clicked = pyqtSignal(str)
+    focused = pyqtSignal()                  # 포커스를 받음 — 컨트롤러가 다른 편집기가 저장한 판인지 본다(§6.3, 261211-67 K10)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -52,6 +54,10 @@ class NoteEditor(QTextEdit):
             e.accept()
             return True
         return super().event(e)
+
+    def focusInEvent(self, e):
+        super().focusInEvent(e)
+        self.focused.emit()
 
     def keyPressEvent(self, e):
         fn = self._key_fn(e)
@@ -214,26 +220,65 @@ class NoteEditor(QTextEdit):
             c.endEditBlock()
 
     # ── 그림 자원 (§6.2) ──
+    @staticmethod
+    def media_max_w() -> int:
+        """줄인 그림의 폭 상한 — 가장 넓은 화면 폭(물리 화소, §13.1 '화면 폭에 맞춘'). 메인에서 불러 배경 일에 넘긴다."""
+        from PyQt6.QtGui import QGuiApplication
+        from viewer.notes.const import NOTE_IMG_MAX_PX
+        w = 0
+        for s in QGuiApplication.screens():
+            w = max(w, int(s.geometry().width() * s.devicePixelRatio()))
+        return min(w, NOTE_IMG_MAX_PX) if w else NOTE_IMG_MAX_PX
+
+    @staticmethod
+    def _placeholder() -> QImage:
+        ph = QImage(48, 36, QImage.Format.Format_RGB32)               # 아직 안 읽은 그림·캐시 상한을 넘은 그림(§13.1)
+        ph.fill(QColor("#d0d0d0"))
+        return ph
+
+    def media_bytes(self) -> int:
+        return sum(i.sizeInBytes() for i in self._media.values())
+
+    def _put(self, sha: str, img: QImage) -> None:
+        self._media.pop(sha, None)
+        self._media[sha] = img                                       # 맨 뒤 = 가장 최근
+        self.document().addResource(QTextDocument.ResourceType.ImageResource.value, QUrl("note-media:" + sha), img)
+
+    def _evict(self, keep: str = "") -> None:
+        """`NOTE_IMG_CACHE_MAX_BYTES` 를 넘으면 오래 안 쓴 것부터 버린다(그 자리는 자리표시, 261211-67 K9)."""
+        from viewer.notes.const import NOTE_IMG_CACHE_MAX_BYTES
+        used = self.media_bytes()
+        for sha in list(self._media):
+            if used <= NOTE_IMG_CACHE_MAX_BYTES:
+                break
+            if sha == keep:
+                continue
+            used -= self._media.pop(sha).sizeInBytes()
+            self.document().addResource(QTextDocument.ResourceType.ImageResource.value, QUrl("note-media:" + sha),
+                                        self._placeholder())
+
     def set_media(self, images: dict) -> None:
-        """sha → QImage. 문서 자원에도 올린다(불러오기 전에 부른다)."""
-        self._media = dict(images or {})
-        doc = self.document()
-        for sha, img in self._media.items():
-            doc.addResource(QTextDocument.ResourceType.ImageResource.value, QUrl("note-media:" + sha), img)
+        """sha → QImage(배경에서 줄인 것). 문서 자원에도 올린다(불러오기 전에 부른다) — 노트를 바꾸면 그 노트 것만 남는다."""
+        self._media = {}
+        for sha, img in (images or {}).items():
+            self._put(sha, img)
+        self._evict()
 
     def add_media(self, sha: str, img: QImage) -> None:
-        self._media[sha] = img
-        self.document().addResource(QTextDocument.ResourceType.ImageResource.value, QUrl("note-media:" + sha), img)
+        """방금 넣은 그림 — 화면 폭으로 줄여 들고, 상한을 넘으면 오래 안 쓴 것부터 버린다(K9: 종전엔 상한이 없었다)."""
+        from viewer.notes import media
+        self._put(sha, media.fit_img(img, self.media_max_w()))
+        self._evict(keep=sha)
 
     def loadResource(self, rtype, url):
         s = url.toString()
         if s.startswith("note-media:"):
-            img = self._media.get(s.split(":", 1)[1])
+            sha = s.split(":", 1)[1]
+            img = self._media.pop(sha, None)
             if img is not None:
+                self._media[sha] = img                               # 쓴 차례를 맨 뒤로(LRU)
                 return img
-            ph = QImage(48, 36, QImage.Format.Format_RGB32)            # 아직 안 읽은 그림·캐시 상한을 넘은 그림(§13.1)
-            ph.fill(QColor("#d0d0d0"))
-            return ph
+            return self._placeholder()
         return super().loadResource(rtype, url)
 
     def fit_width(self, w: int) -> int:

@@ -880,12 +880,24 @@ class SettingsDialog(QDialog):
         ntl = QVBoxLayout(grp_note)
         self.chk_notes_on = QCheckBox(tr("노트 사용 (텍스트 탭 왼쪽에 노트 탭 — PDF 마다 노트 하나)"))
         self.chk_notes_on.setChecked(bool(dict(self._prefs.get("notes") or {}).get("on", False)))
-        self.chk_notes_on.setToolTip(tr("켜면 PDF 를 열 때 그 파일의 노트를 씁니다. 노트는 이 컴퓨터에만 저장하고, 끄면 탭만 숨습니다(노트는 남습니다)."))
+        self.chk_notes_on.setToolTip(tr("켜면 PDF 를 열 때 그 파일의 노트를 씁니다. 노트는 이 컴퓨터에만 저장하고, 끄면 노트 탭을 뺍니다(노트는 남습니다)."))
         ntl.addWidget(self.chk_notes_on)
         self.chk_notes_cite = QCheckBox(tr("온라인 서지 조회 (노트 APA — DOI 로 Crossref 에 묻기)"))   # 261211-57 P2(노트 SOT §7.3)
         self.chk_notes_cite.setChecked(bool(dict(self._prefs.get("notes") or {}).get("online_cite", False)))
         self.chk_notes_cite.setToolTip(tr("켜면 PDF 에서 DOI 를 찾았을 때 Crossref 에 그 DOI 하나만 보내 서지를 채웁니다(파일 이름·본문·이메일은 보내지 않음). 끄면 이 컴퓨터에서만 찾습니다."))
         ntl.addWidget(self.chk_notes_cite)
+        # 261211-67 K10(노트 SOT §11.3): 노트 내보내기 폴더 — 비우면 원본 PDF 가 있는 폴더(묶음은 묻기)
+        erow = QHBoxLayout()
+        erow.addWidget(QLabel(tr("노트 내보내기 폴더")))
+        self.ed_notes_export = QLineEdit(str(dict(self._prefs.get("notes") or {}).get("export_dir") or ""))
+        self.ed_notes_export.setObjectName("ed_notes_export")
+        self.ed_notes_export.setPlaceholderText(tr("비우면 원본 PDF 가 있는 폴더"))
+        self.ed_notes_export.setClearButtonEnabled(True)
+        erow.addWidget(self.ed_notes_export, 1)
+        btn_ne = QPushButton(tr("찾아보기"))
+        btn_ne.clicked.connect(lambda: self._pick_dir_into(self.ed_notes_export, tr("노트 내보내기 폴더")))
+        erow.addWidget(btn_ne)
+        ntl.addLayout(erow)
         # 261211-57 P6(노트 SOT §14): 구글 드라이브 동기화(기본 끔) · 계정 연결 · zip 백업
         self.chk_notes_sync = QCheckBox(tr("구글 드라이브로 노트 동기화 (앱 전용 폴더 — 다른 PC 와 같은 노트)"))
         self.chk_notes_sync.setObjectName("chk_notes_sync")
@@ -973,6 +985,11 @@ class SettingsDialog(QDialog):
         row_bk.addWidget(b_def)
         bl.addLayout(row_bk)
         layout.addWidget(grp_bk)
+
+    def _pick_dir_into(self, ed, title):
+        d = QFileDialog.getExistingDirectory(self, title, ed.text().strip())
+        if d:
+            ed.setText(d)
 
     # ── 노트 동기화 단추 (261211-57 P6, 노트 SOT §14) — 실체는 viewer.notes.sync_sched(누를 때만 들여옴) ──
     def _notes_acct_refresh(self):
@@ -1649,7 +1666,8 @@ class SettingsDialog(QDialog):
             "read_history": dict(on=self.chk_rh_on.isChecked(), drive=self.chk_rh_drive.isChecked(),   # 261205-54
                                  name=self.ed_rh_name.text().strip()),   # dict(키=) — 허용목록 검사가 안쪽 키를 겉 키로 읽지 않게
             "notes": dict(dict(self._prefs.get("notes") or {}), on=self.chk_notes_on.isChecked(), online_cite=self.chk_notes_cite.isChecked(),
-                          sync=self.chk_notes_sync.isChecked()),   # 261211-57: 아는 칸만 고침(노트 SOT §15.1)
+                          sync=self.chk_notes_sync.isChecked(),
+                          export_dir=self.ed_notes_export.text().strip()),   # 261211-57: 아는 칸만 고침(노트 SOT §15.1), export_dir 261211-67
             "restore_screenshots": False,          # 260906-3: 시작은 항상 빈 목록
             "auto_tag_enabled": self.chk_auto_tag.isChecked(),      # 태그 SOT §3.5 — 기본 켬(261113-10 덧붙임)
             "photo_auto_tag": self.chk_photo_tag.isChecked(),       # 261105-6(태그 SOT §5.7): 기본 켬

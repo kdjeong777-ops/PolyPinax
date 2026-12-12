@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from viewer.convert import layout
+from viewer.i18n import tr
 
 _W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 _A = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -844,7 +845,6 @@ def put_text_styles(doc, cap_kind: dict) -> dict:
             role = "body"
         n = sum(k for _r, k in _runs_text(p))
         groups.setdefault(role, []).append((p, key, n))
-    from viewer.i18n import tr
     out = {}
     names = {"TableCaption": (tr("표 캡션"), "Caption"), "FigureCaption": (tr("그림 캡션"), "Caption"),
              "TableText": (tr("표 내용"), "Normal")}

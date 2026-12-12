@@ -139,7 +139,7 @@ try:
     chk(tune_seen and tune_seen[-1] == ["doc"], "A 변환 창에 '문서로' 단추", str(tune_seen[-1:]))
     chk(notes and "먼저" in notes[-1] and not list(tmp.glob("b 안읽음.*[!g]")), "B 읽지 않은 사진 — 알림만", str(notes[-1:]))
 
-    # C
+    # C — 261211-42(형식 변환 SOT §2.3, 늘 꼬리): 방식이 있는 형식은 `<이름>_줄잇기`·`_원본모양` (종전 `.docx`·` (2).docx`)
     def conv(key, path=a):
         pick["key"] = key
         before = set(os.listdir(tmp))
@@ -156,19 +156,19 @@ try:
     ok, new = conv("docx_edit")
     import docx
     dtext = "\n".join(p.text for p in docx.Document(str(tmp / new[0])).paragraphs) if ok and new else ""
-    chk(ok and new == ["a 영수증.docx"] and "4821" in dtext, "C Word(편집 가능)", f"{new} {dtext[:80]!r}")
+    chk(ok and new == ["a 영수증_줄잇기.docx"] and "4821" in dtext, "C Word(편집 가능)", f"{new} {dtext[:80]!r}")
     ok, new = conv("docx_shape")
     dtext = ""
     if ok and new:
         d = docx.Document(str(tmp / new[0]))
         dtext = "\n".join(p.text for p in d.paragraphs) + "".join(c.text for t in d.tables for r in t.rows for c in r.cells)
-    chk(ok and new == ["a 영수증 (2).docx"] and "4821" in dtext, "C Word(모양 그대로)", f"{new} {dtext[:80]!r} {notes[-1:]}")
+    chk(ok and new == ["a 영수증_원본모양.docx"] and "4821" in dtext, "C Word(모양 그대로)", f"{new} {dtext[:80]!r} {notes[-1:]}")
     ok, new = conv("hwpx_edit")
     htext = ""
     if ok and new:
         with zipfile.ZipFile(tmp / new[0]) as z:
             htext = "".join(z.read(n).decode("utf-8", "ignore") for n in z.namelist() if n.endswith(".xml"))
-    chk(ok and new == ["a 영수증.hwpx"] and "4821" in htext, "C HWPX(편집 가능)", str(new))
+    chk(ok and new == ["a 영수증_줄잇기.hwpx"] and "4821" in htext, "C HWPX(편집 가능)", f"{new} {('4821' in htext)}")
 
     # D — 보기 회전 90°
     c = tmp / "c 돌림.jpg"

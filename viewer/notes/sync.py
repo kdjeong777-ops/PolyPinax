@@ -23,6 +23,7 @@ import uuid
 import zipfile
 from pathlib import Path
 
+from viewer.i18n import tr
 from viewer.notes import const
 
 SCOPE_APPDATA = "https://www.googleapis.com/auth/drive.appdata"   # 앱 폴더만(비민감 범위, §14.1)
@@ -282,7 +283,6 @@ def auth():
     global _CLIENT
     if _CLIENT is None:
         from viewer import gauth
-        from viewer.i18n import tr
         _CLIENT = gauth.Client(_conf, (SCOPE_APPDATA,), lambda: tr("로그인이 끝났습니다 — 이 창을 닫고 PolyPinax 로 돌아가세요."))
     return _CLIENT
 

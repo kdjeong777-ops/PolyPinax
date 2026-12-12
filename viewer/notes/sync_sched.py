@@ -173,13 +173,13 @@ def ask_client(parent) -> bool:
 
 def connect_account(parent) -> str:
     """[구글 계정 연결] — 루프백 로그인(배경)과 진행 창. 반환 = 연결한 계정 메일('' = 못 함·취소)."""
-    from PyQt6.QtWidgets import QProgressDialog
+    from viewer.widgets.progress_dialog import ProgressDialog
     from viewer import gauth
     from viewer.notes import sync
     if not ask_client(parent):
         return ""
     cid, sec = gauth.shared_client()
-    dlg = QProgressDialog(tr("브라우저에서 구글 로그인을 마치세요…"), tr("취소"), 0, 0, parent)
+    dlg = ProgressDialog(tr("브라우저에서 구글 로그인을 마치세요…"), tr("취소"), 0, 0, parent)
     dlg.setWindowTitle(tr("구글 계정 연결"))
     dlg.setMinimumDuration(0)
     canceled = {"v": False}
@@ -195,8 +195,8 @@ def connect_account(parent) -> str:
 
 def bg_call(parent, title: str, fn):
     """배경 스레드로 fn() — 진행 창(취소 없음)만 메인에. 반환 (결과, 예외)."""
-    from PyQt6.QtWidgets import QProgressDialog
-    dlg = QProgressDialog(tr("잠시만 기다리세요…"), None, 0, 0, parent)
+    from viewer.widgets.progress_dialog import ProgressDialog
+    dlg = ProgressDialog(tr("잠시만 기다리세요…"), None, 0, 0, parent)
     dlg.setWindowTitle(title)
     dlg.setMinimumDuration(400)
     r, e = run_waiting(fn)

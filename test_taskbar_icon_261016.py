@@ -51,7 +51,8 @@ try:
     iss = open(os.path.join(HERE, "installer", "PolyPDF.iss"), encoding="utf-8").read()
     icons = iss[iss.index("\n[Icons]"):iss.index("\n[Registry]")]      # 줄 머리의 섹션(주석 속 '[Icons]' 글자가 아니라)
     app_lines = [ln for ln in icons.splitlines() if "{#MyAppExe}" in ln and not ln.lstrip().startswith(";")
-                 and "--bizcard" not in ln]          # 261120-5: 명함 프로그램 바로가기는 자기 ID — test_bizcard_shortcut_261120 이 본다
+                 and "--bizcard" not in ln and "--note" not in ln]   # 261120-5: 명함 프로그램 바로가기는 자기 ID — test_bizcard_shortcut_261120 이 본다
+    # 261211-63: PolyNote(--note) 바로가기도 자기 ID '.Note'(노트 SOT §12.1·릴리스 SOT) — test_note_app J2 가 본다
     # 261114-8: 설치 프로그램은 `LocalTools.{#MyAppId}` — MyAppId 는 이사 스위치가 꺼져 있으면 PolyPDF(앱의 branding.AUMID 와 같다)
     from viewer import branding as _br
     want = 'AppUserModelID: "LocalTools.{#MyAppId}"'

@@ -240,7 +240,7 @@ class ProjectRow(QWidget):
             a.toggled.connect(lambda on, pid=p["project_id"]: self._toggle(pid, on))
         if self._all:
             self.menu.addSeparator()
-        self.menu.addAction(tr("새 프로젝트…"), self._new)
+        self.menu.addAction(tr("새 프로젝트"), self._new)
         if self._all:
             dm = self.menu.addMenu(tr("프로젝트 지우기"))
             for p in self._all:

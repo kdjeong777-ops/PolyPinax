@@ -19,7 +19,7 @@ from types import SimpleNamespace
 from PyQt6.QtCore import Qt, QEvent, QObject, QTimer
 from PyQt6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QSplitter, QTabWidget, QListWidget, QListWidgetItem,
                              QLineEdit, QPushButton, QToolButton, QComboBox, QLabel, QMenu, QMessageBox, QInputDialog,
-                             QFileDialog, QProgressDialog)
+                             QFileDialog)
 
 from viewer.i18n import tr
 
@@ -221,7 +221,8 @@ class NoteHost(QObject):
         if self._busy:
             return {"ok": False, "err": None, "cancelled": True, "busy": True}
         self._busy = True
-        dlg = QProgressDialog(tr("준비 중…"), tr("취소"), 0, 100, None)
+        from viewer.widgets.progress_dialog import ProgressDialog
+        dlg = ProgressDialog(tr("준비 중…"), tr("취소"), 0, 100, None)
         dlg.setWindowTitle(title)
         dlg.setWindowModality(Qt.WindowModality.ApplicationModal)
         dlg.setMinimumDuration(300)

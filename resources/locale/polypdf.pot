@@ -4938,10 +4938,6 @@ msgstr ""
 msgid "이 노트의 프로젝트 고르기(여러 개)"
 msgstr ""
 
-#: viewer/notes/head.py
-msgid "새 프로젝트…"
-msgstr ""
-
 #: viewer/notes/head.py viewer/notes/standalone.py
 msgid "새 프로젝트"
 msgstr ""

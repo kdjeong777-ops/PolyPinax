@@ -15,6 +15,7 @@ import re
 import urllib.parse
 import urllib.request
 
+from viewer.i18n import tr
 from viewer.notes.const import CITE_TIMEOUT_S
 
 DOI_RE = re.compile(r"\b(10\.\d{4,9}/[^\s\"'<>]+)", re.I)
@@ -156,7 +157,6 @@ def format_apa(csl: dict, html: bool = False) -> str:
         out.append(src + ".")
     else:
         if not title:
-            from viewer.i18n import tr
             title = "[%s]" % tr("제목 없음")          # 오프라인 찾기가 파일 이름까지 넣으니 드묾 — 화면 언어로
         ttl = title
         tag = " [PDF]" if kind not in ("book", "report") else ""
@@ -215,7 +215,8 @@ def _unxml(s: str) -> str:
 def _title_from_page(page) -> str:
     """첫 쪽에서 가장 큰 글자 줄 — 머리말 띠(위 6%)는 빼고, 너무 짧거나 숫자뿐인 줄은 넘긴다."""
     try:
-        d = page.get_text("dict")
+        from viewer.text_extract2 import text_dict
+        d = text_dict(page, raw=False)              # 그림을 풀지 않는다(응답성 SOT §6, 261107-19)
     except Exception:
         return ""
     h = float(page.rect.height or 1)

@@ -6,7 +6,9 @@
   A 읽는 중 처음 보는 PDF 를 연다(데우기 길) → 여는 그 순간 읽기가 멈춘다(데우는 동안 읽던 소리가 이어지지 않는다), 열린 뒤에도 멈춘 채
   B 같은 파일을 다시 연다(저장 뒤 다시 열기와 같은 길) → 멈추지 않는다
   C 다시 읽다가 다른 PDF 를 곧바로 연다(sync) → 멈춘다
-수정 전 코드로 A 실패(데우는 동안 계속 읽었다 — 종전 멈춤은 데운 뒤 `_load_main_now` 에서 단어장 파일과만 견줬다)."""
+수정 전 코드로 A 실패(데우는 동안 계속 읽었다 — 종전 멈춤은 데운 뒤 `_load_main_now` 에서 단어장 파일과만 견줬다).
+261211-64: 읽기 시작은 첫 소리까지 조건으로 기다린다(300ms 고정 대기는 배경 줄 뽑기가 늦으면 '준비' 가 흔들렸다 —
+줄 뽑기 일꾼에 1초 지연을 넣으면 종전 검사는 실패, 이 검사는 통과)."""
 import os, sys, tempfile, shutil, time
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -92,7 +94,13 @@ try:
         QTest.qWait(200)
 
     def start():
-        mw.btn_read.click(); app.processEvents(); QTest.qWait(300)
+        # 261211-64: 첫 소리까지 조건으로 기다린다 — 줄 뽑기가 배경 일꾼이라(261211-35) 병렬 부하에서 300ms 고정 대기를 넘겼다
+        #   (검사 작성 SOT '고정 대기' — 조건을 기다린다, 상한은 넉넉히)
+        n0 = len(sapi.said)
+        mw.btn_read.click(); app.processEvents()
+        t0 = time.time()
+        while time.time() - t0 < 10 and len(sapi.said) <= n0:
+            QTest.qWait(30)
 
     open_(A, sync=True)
     start()

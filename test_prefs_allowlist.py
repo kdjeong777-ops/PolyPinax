@@ -57,10 +57,19 @@ try:
 
     # ── ① 허용목록 통과 ──────────────────────────────────────────────────
     #   현재 값과 **다른 값**을 넣어 통과 여부를 본다(같으면 유실을 못 잡는다).
+    # 261211-95·K45: 정해진 값만 받는 키 — '_x' 를 붙인 값은 기본값으로 되돌아가므로 지금과 다른 **유효한** 값을 넣는다
+    from viewer.widgets import mode_mark as _mm
+    CHOICES = {"mode_mark": _mm.SHAPES}
+
+    def _choice(k, cur):
+        return next(v for v in CHOICES[k] if v != cur)
+
     probe = {}
     for k in KEYS:
         cur = mw._prefs.get(k)
-        if isinstance(cur, list):
+        if k in CHOICES:
+            probe[k] = _choice(k, cur)
+        elif isinstance(cur, list):
             probe[k] = ["_probe1", "_probe2"]     # 목록형은 목록으로(형 변환 주의)
         elif isinstance(cur, dict):
             probe[k] = {**cur, "_probe": 1}       # 261104-2: 사전형(사진 묶음 picture)은 사전으로
@@ -110,7 +119,9 @@ try:
     probe4 = {}
     for k in sorted(own):
         cur = mw._prefs.get(k)                          # 값 모양은 지금 값을 따른다(①과 같게 — 형 변환하는 키가 있다)
-        if cur is None or isinstance(cur, dict):
+        if k in CHOICES:
+            probe4[k] = _choice(k, cur)
+        elif cur is None or isinstance(cur, dict):
             probe4[k] = {"_probe": k}
         elif isinstance(cur, list):
             probe4[k] = ["_probe"]

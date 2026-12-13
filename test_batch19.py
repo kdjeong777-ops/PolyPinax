@@ -26,9 +26,13 @@ ck("수동 맞춤", mv.FIT_LABELS[mv.FIT_NONE] == "수동 맞춤", mv.FIT_LABELS
 ck("캡쳐 단추 아이콘 + 모드 글자·폭은 내용에 맞춤", mw.btn_capture.text() != "" and not mw.btn_capture.icon().isNull()
    and mw.btn_capture.maximumWidth() > 1000)
 ck("읽기 단추 폭은 글자에 맞춤(261017-1 — 고정 아님)", mw.btn_read.maximumWidth() > 1000)
-from viewer.widgets.capture_settings import CaptureSizesDialog
-_dn = CaptureSizesDialog([]).result_sizes()[0]["name"]
-ck("사용자 명칭 단축(기본)", _dn == "사용자1", _dn)
+from viewer.widgets.capture_settings import CaptureSizesDialog, size_name
+# 261211-87(스크린샷 SOT §3.1): 기본 이름은 빈 이름으로 저장하고 보일 때 화면 언어로 — 창 칸·메뉴는 '사용자 크기1'
+_dlg = CaptureSizesDialog([])
+_sz = _dlg.result_sizes()[0]
+ck("사용자 크기 기본 이름 — 저장은 빈 이름·보일 때 '사용자 크기1'",
+   _sz["name"] == "" and size_name(_sz, 0) == "사용자 크기1" and _dlg._rows[0][0].text() == "사용자 크기1",
+   (_sz, size_name(_sz, 0), _dlg._rows[0][0].text()))
 # 콤보 항목 텍스트
 items = [mw.cmb_fit.itemText(i) for i in range(mw.cmb_fit.count())]   # 261031-11: 맞춤 콤보는 창 아래(MainWindow)
 ck("콤보에 2장 맞춤·수동 맞춤", "2장 맞춤" in items and "수동 맞춤" in items, f"{items}")

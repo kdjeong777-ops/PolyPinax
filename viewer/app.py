@@ -11858,7 +11858,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 m["src_pdf"] = baked[sp]
         # 261211-74(스크린샷 SOT §7, 점검 261211-72 K18): 열린 파일은 대상으로 받지 않고, 배경에서 `.part` 에 쓴 뒤 바꿔 넣는다 —
         #   종전에는 메인 스레드가 고른 자리에 바로 써(취소 없음) 실패하면 옛 파일이 반쯤 쓴 파일이 됐고, 지금 연 원본을 고르면
-        #   `_finalize_save` 를 거치지 않고 덮어썼다.
+        #   (덮어쓰지는 못하고 — 열린 파일이라) 알림 없이 저장 오류 창으로 끝났다(실측). 원본 덮어쓰기는 `_finalize_save` 한 길만.
         out = Path(out)
         srcs = [str(m[k]) for m in meta for k in ("src_name", "src_pdf") if m.get(k)]
         if self._shot_pdf_target_busy(out, srcs):

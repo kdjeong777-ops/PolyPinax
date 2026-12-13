@@ -2617,11 +2617,6 @@ msgstr ""
 msgid "즐겨찾기에 추가했습니다: {name} — {where}"
 msgstr "Added to favorites: {name} — {where}"
 
-#: viewer/app.py viewer/widgets/capture_settings.py
-#, python-brace-format
-msgid "사용자{i}"
-msgstr "Custom{i}"
-
 #: viewer/app.py
 #, python-brace-format
 msgid "{n}개 페이지 캡처"
@@ -14201,6 +14196,16 @@ msgstr "<b>Could not load the pdf_bookmarker library.</b><br><small>{get_status}
 #, python-brace-format
 msgid "이 PDF에는 이미 책갈피 <b>{n}개</b>가 있습니다. 어떻게 할지 고르세요."
 msgstr "This PDF already has <b>{n} bookmarks</b>. Choose what to do."
+
+#: viewer/widgets/capture_settings.py
+#, python-brace-format
+msgid "사용자 크기{i}"
+msgstr "Custom size {i}"
+
+#: viewer/widgets/capture_settings.py
+#, python-brace-format
+msgid "사용자{i}"
+msgstr "Custom{i}"
 
 #: viewer/widgets/capture_settings.py
 msgid "캡처 박스의 사용자 크기 5개 (이름·가로·세로 픽셀)"

@@ -437,8 +437,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 260606-17: 캡쳐 모드 상태(전체화면/지정/사용자크기1~5 + 복사크기)
         self._cap_mode = "full"
         self._cap_copy = "visible"
-        self._cap_sizes = [{"name": tr('사용자{i}').format(i=i + 1), "w": 300, "h": 200}
-                           for i in range(5)]
+        from viewer.widgets.capture_settings import normalized as _cap_norm   # 261211-87: 기본 이름은 빈 이름(언어 따라감)
+        self._cap_sizes = _cap_norm([])
         self._cap_btns = []       # 261025-10: 두 창의 캡쳐 단추 — 테마를 바꾸면 카메라를 다시 그린다(261108-24: 모드 메뉴도 이 단추)
         from viewer.widgets.read_aloud import ReadAloud
         self.read_aloud = ReadAloud(self)
@@ -760,7 +760,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return tr("스크롤 캡처")        # 261115-14(스크린샷 SOT §3.2)
         if m.startswith("user"):
             i = int(m[4:])
-            return self._cap_sizes[i]["name"] if 0 <= i < len(self._cap_sizes) else tr("전체")
+            from viewer.widgets.capture_settings import size_name
+            return size_name(self._cap_sizes[i], i) if 0 <= i < len(self._cap_sizes) else tr("전체")
         return tr("전체")
 
     def _rebuild_capture_menu(self, dd):
@@ -777,8 +778,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         addmode("full", tr("전체"))
         addmode("region", tr("영역 캡처"))
         addmode("scroll", tr("스크롤 캡처"))       # 261115-14(스크린샷 SOT §3.2): 영역 캡처 바로 아래
-        for i in range(5):
-            addmode(f"user{i}", self._cap_sizes[i]["name"])
+        # 261211-87(스크린샷 SOT §3.1, 사용자 지시): 1번은 늘, 2~5 는 바꾼 것만·지금 고른 번호는 늘 — 이름은 화면 언어로
+        from viewer.widgets.capture_settings import size_name, visible_indices
+        for i in visible_indices(self._cap_sizes, self._cap_mode):
+            addmode(f"user{i}", size_name(self._cap_sizes[i], i))
         m.addSeparator()
         cm = m.addMenu(tr("캡처 화질 설정"))           # 261205-3(디자인 SOT §2.25 R4): 표기 '캡처' 하나
         cg = QActionGroup(cm); cg.setExclusive(True)
@@ -12266,12 +12269,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self._cap_copy = str(data.get("capture_copy", "visible"))
             cs = data.get("capture_sizes")
             if isinstance(cs, list) and cs:
-                norm = []
-                for i in range(5):
-                    s = cs[i] if i < len(cs) else {}
-                    norm.append({"name": str(s.get("name") or tr("사용자{i}").format(i=i + 1)),
-                                 "w": int(s.get("w", 300)), "h": int(s.get("h", 200))})
-                self._cap_sizes = norm
+                from viewer.widgets.capture_settings import normalized   # 261211-87: 옛 판의 언어 글자 기본 이름 → 빈 이름
+                self._cap_sizes = normalized(cs)
             self._refresh_capture_labels()
         except Exception:
             pass

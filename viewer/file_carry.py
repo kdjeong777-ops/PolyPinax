@@ -20,8 +20,9 @@ from __future__ import annotations
 from pathlib import Path
 
 
-def carry_records(pairs, copy: bool = False, study_db=None, user_db=None, fix_store=None) -> int:
-    """pairs = [(옛 경로, 새 경로), ...]. 옮긴(복사한) 파일 수. 한 기록이 실패해도 나머지는 한다."""
+def carry_records(pairs, copy: bool = False, study_db=None, user_db=None, fix_store=None, problems=None) -> int:
+    """pairs = [(옛 경로, 새 경로), ...]. 옮긴(복사한) 파일 수. 한 기록이 실패해도 나머지는 한다.
+    `problems` 에 list 를 주면 옮기지 못한 관련자료 폴더 이름을 담는다(261211-81 K29 — 부른 쪽이 알린다)."""
     from viewer.study.study_store import StudyStore, UserStore, file_key_for
     from viewer import dbutil
     pairs = [(str(a), str(b)) for a, b in (pairs or []) if a and b]
@@ -75,7 +76,7 @@ def carry_records(pairs, copy: bool = False, study_db=None, user_db=None, fix_st
         pass
     try:                                    # 261211-79(노트 SOT §9.7): 관련자료 폴더도 새 이름·자리로(복사는 그대로)
         from viewer.notes.related import carry_related
-        if carry_related(pairs, copy=copy):
+        if carry_related(pairs, copy=copy, problems=problems):
             hit.update(pairs)
     except Exception:
         pass

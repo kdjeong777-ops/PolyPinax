@@ -189,6 +189,9 @@ def save_full_zoom(z: float) -> None:
         text = json.dumps({"v": ZOOM_FILE_V, "full_zoom": round(float(z), 4)})
 
         def write():
+            from viewer.notes.styles import _newer_file
+            if _newer_file(p, ZOOM_FILE_V):              # 261211-82 K34(릴리스 SOT §2.4 ④): 더 새 판의 파일은 덮지 않는다
+                return
             tmp = p.with_suffix(".tmp")
             tmp.write_text(text, encoding="utf-8")
             os.replace(tmp, p)
@@ -242,6 +245,17 @@ class NoteHost(QObject):
         from viewer.instance_link import send_open_right
         from viewer.notes.sync_sched import run_waiting
         r, err = run_waiting(lambda: send_open_right(str(path)))
+        ok = bool(r) and err is None
+        if not ok:
+            open_in_viewer(str(path))
+        return ok
+
+    def open_in_photo_mode(self, path):
+        """261211-79(노트 SOT §9.7, 사용자 결정): 관련자료의 사진 — 떠 있는 PolyPinax 창의 사진 모드로 넘긴다, 없으면 본 뷰어를 띄워 연다
+        (사진 인자는 본 뷰어가 사진 모드로 연다). 기다림은 `open_in_right_pane` 과 같다."""
+        from viewer.instance_link import send_open_photo
+        from viewer.notes.sync_sched import run_waiting
+        r, err = run_waiting(lambda: send_open_photo(str(path)))
         ok = bool(r) and err is None
         if not ok:
             open_in_viewer(str(path))

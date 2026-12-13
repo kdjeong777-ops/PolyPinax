@@ -427,16 +427,29 @@ SWAP_V15 = dict([(sid, ("Ctrl+Shift+%d" % i, "Ctrl+%d" % i)) for i, sid in enume
     + [("draw_pen_%d" % i, ("Ctrl+%d" % i, "Ctrl+Shift+%d" % i)) for i in range(1, 6)])
 
 
+def _apply_key_moves(sc: dict, move: dict, exclude=()) -> None:
+    """261211-82 K31(입력 SOT §3.2.1): 키를 옮기는 판(v15·v18·v20) 공용 — `move` = {id: 새 키}(값이 정확히 옛 기본값인 id 만).
+    새 키가 남는 키(옮기지 않는 id 의 키)와 같으면 그 id 는 옛 키에 남고, **그 옛 키도 남는 키가 된다** — 바뀜이 없을 때까지
+    다시 판정한다. 종전엔 옮길 id 를 모두 판정에서 빼, 뒤 id 가 막혀 남아도 앞 id 가 그 키로 옮겨 가 겹쳤다. `exclude` 는 판정에서 뺄 id(새 id)."""
+    pending = dict(move)
+    while True:
+        kept = {_key_norm(v) for k, v in sc.items() if k not in pending and k not in exclude and v}
+        blocked = [sid for sid, new in pending.items() if _key_norm(new) in kept]
+        if not blocked:
+            break
+        for sid in blocked:
+            pending.pop(sid)
+    for sid, new in pending.items():
+        sc[sid] = new
+
+
 def _migrate_v14_to_v15(d: dict) -> dict:
     """261128-14: 보기 탭 키와 선 1~5 키를 맞바꾼다 — 단축키 창은 [확인] 때 모든 키를 저장하므로 값이 **정확히 옛 기본값**인
     id 만 새 기본값으로. 새 키가 맞바꾸지 않는 다른 id 에 사용자가 둔 키와 같으면 그 id 는 그대로 둔다(사용자 키를 빼앗지 않는다). idempotent."""
     sc = (d.get("preferences") or {}).get("shortcuts")
     if isinstance(sc, dict):
         move = {sid: new for sid, (old, new) in SWAP_V15.items() if _key_norm(sc.get(sid)) == _key_norm(old)}
-        kept = {_key_norm(v) for k, v in sc.items() if k not in move and v}
-        for sid, new in move.items():
-            if _key_norm(new) not in kept:
-                sc[sid] = new
+        _apply_key_moves(sc, move)                   # 261211-82 K31
     d["schema_version"] = 15
     return d
 
@@ -481,10 +494,7 @@ def _migrate_v17_to_v18(d: dict) -> dict:
     sc = (d.get("preferences") or {}).get("shortcuts")
     if isinstance(sc, dict):
         move = {sid: new for sid, (old, new) in SWAP_V18.items() if _key_norm(sc.get(sid)) == _key_norm(old)}
-        kept = {_key_norm(v) for k, v in sc.items() if k not in move and k not in NEW_KEYS_V18 and v}
-        for sid, new in move.items():
-            if _key_norm(new) not in kept:
-                sc[sid] = new
+        _apply_key_moves(sc, move, exclude=NEW_KEYS_V18)   # 261211-82 K31
         used = {_key_norm(v) for k, v in sc.items() if k not in NEW_KEYS_V18 and v}
         for sid, key in NEW_KEYS_V18.items():
             if sid not in sc and _key_norm(key) in used:
@@ -520,10 +530,7 @@ def _migrate_v19_to_v20(d: dict) -> dict:
         if _key_norm(sc.get("view_shot")) == _key_norm("Ctrl+6"):
             sc["view_shot"] = ""
         move = {sid: new for sid, (old, new) in SHIFT_V20.items() if _key_norm(sc.get(sid)) == _key_norm(old)}
-        kept = {_key_norm(v) for k, v in sc.items() if k not in move and v}
-        for sid, new in move.items():
-            if _key_norm(new) not in kept:
-                sc[sid] = new
+        _apply_key_moves(sc, move)                   # 261211-82 K31: 뒤 id 가 막히면 앞 id 도 남는다(겹침 없음)
         used = {_key_norm(v) for k, v in sc.items() if k not in NEW_KEYS_V20 and v}
         for sid, key in NEW_KEYS_V20.items():
             if sid not in sc and _key_norm(key) in used:

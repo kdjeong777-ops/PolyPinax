@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-13 09:42+0900\n"
+"POT-Creation-Date: 2026-12-13 10:23+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -2134,6 +2134,11 @@ msgid "{v}옛 고침 {unmatched}개가 지금 줄과 맞지 않습니다"
 msgstr "{v}{unmatched} old corrections do not match the current lines"
 
 #: viewer/app.py
+#, python-brace-format
+msgid "노트 단축키 {key} 는 다른 일에 쓰이고 있어 비웠습니다 — 환경설정 › 단축키에서 정할 수 있습니다."
+msgstr "The note shortcut {key} is used by another command, so it was cleared — you can set one in Settings › Shortcuts."
+
+#: viewer/app.py
 msgid "여기에는 지울 하이라이트가 없습니다(다른 프로그램이 PDF 에 넣은 하이라이트는 지우지 않습니다)."
 msgstr "There is no highlight to remove here (highlights added to the PDF by other programs are not removed)."
 
@@ -2860,6 +2865,14 @@ msgid "목록 조사 {done} / {total}{v}"
 msgstr "Checking list {done} / {total}{v}"
 
 #: viewer/app.py
+msgid "작업 결과 복사"
+msgstr "Copy work results"
+
+#: viewer/app.py
+msgid "작업 결과 옮기기"
+msgstr "Move work results"
+
+#: viewer/app.py
 #, python-brace-format
 msgid "OCR·작업 결과를 새 파일로 옮기지 못했습니다: {e}"
 msgstr "Could not carry OCR and work results to the new file: {e}"
@@ -3384,6 +3397,11 @@ msgstr "[Label] {name}"
 #, python-brace-format
 msgid "인덱싱 오류: {e}"
 msgstr "Indexing error: {e}"
+
+#: viewer/app.py
+#, python-brace-format
+msgid "관련자료 폴더를 옮기지 못했습니다: {names}"
+msgstr "Couldn't move the related-files folder: {names}"
 
 #: viewer/app.py
 #, python-brace-format
@@ -5372,8 +5390,8 @@ msgid "관련자료 첨부 — 동영상·음성·문서 등을 이 PDF 의 관�
 msgstr "Attach related file — copies videos, audio, documents and more to this PDF's related-files folder"
 
 #: viewer/notes/pane.py
-msgid "관련자료 — PDF 는 2창, 사진은 사진 앱, 그 밖은 폴더 열기"
-msgstr "Related files — PDFs open in pane 2, photos in the photo app, others in their folder"
+msgid "관련자료 — PDF 는 2창, 사진은 사진 모드, 그 밖은 폴더 열기"
+msgstr "Related files — PDFs open in pane 2, photos in photo mode, others in their folder"
 
 #: viewer/notes/pane.py
 msgid "실행 취소 (Ctrl+Z)"
@@ -5476,6 +5494,16 @@ msgstr "All tags removed."
 #, python-brace-format
 msgid "프로젝트: {names}"
 msgstr "Projects: {names}"
+
+#: viewer/notes/pane.py
+#, python-brace-format
+msgid "앞 노트({name})를 저장하지 못해 쓰던 글을 {path} 에 남겼습니다."
+msgstr "Couldn't save the previous note ({name}); your text was kept in {path}."
+
+#: viewer/notes/pane.py
+#, python-brace-format
+msgid "앞 노트({name})를 저장하지 못했습니다(까닭은 error.log)."
+msgstr "Couldn't save the previous note ({name}) (see error.log)."
 
 #: viewer/notes/pane.py
 #, python-brace-format

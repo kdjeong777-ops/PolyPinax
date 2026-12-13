@@ -113,9 +113,19 @@ def safe_name(s: str, fallback: str = "", maxlen: int = 80) -> str:
 # 261211-79(노트 SOT §9.7): 노트 관련자료 폴더 이름 — 번역하지 않는다. 목록·색인이 이 이름으로 뺀다.
 # 노트 패키지 밖에 둔다(노트를 끈 상태에서 목록·색인이 노트 패키지를 들여오지 않게 — 노트 SOT §3).
 NOTE_RELATED_DIRNAME = "관련자료"
+# 261211-81(K27): 앱이 만든 관련자료 폴더에만 두는 숨김 표식 — 이 표식이 있는 `관련자료` 만 뺀다.
+#   사용자가 원래 쓰던 같은 이름 폴더(1.1.1·beta.1)는 표식이 없어 종전대로 목록·색인에 나온다.
+NOTE_RELATED_MARKER = ".polypdf-related"
 
 
-def iter_pdfs(folder, should_cancel=None, stats=None, exts=(".pdf",), keep=None):
+def is_note_related_dir(path) -> bool:
+    """`path` 가 앱이 만든 노트 관련자료 폴더인가 — 이름이 `관련자료` 이고 표식 파일이 있다."""
+    p = str(path)
+    return (os.path.normcase(os.path.basename(p.rstrip("\\/"))) == os.path.normcase(NOTE_RELATED_DIRNAME)
+            and os.path.isfile(os.path.join(p, NOTE_RELATED_MARKER)))
+
+
+def iter_pdfs(folder, should_cancel=None, stats=None, exts=(".pdf",), keep=None, skip_related=True):
     """260906-1: `folder` 하위의 PDF 를 하나씩 내놓는 제너레이터 (`rglob("*.pdf")` 대체).
 
     `Path.rglob` 은 **끝까지 돌아야** 첫 결과를 쓸 수 있고 중간에 멈출 수도 없어,
@@ -138,7 +148,8 @@ def iter_pdfs(folder, should_cancel=None, stats=None, exts=(".pdf",), keep=None)
       PDF 목록·색인(자식 프로세스 포함)·사진 목록이 모두 이 함수라 백업이 한 곳에서 숨는다.
     """
     from viewer.photo_backup import BACKUP_DIRNAME
-    skip = {os.path.normcase(BACKUP_DIRNAME), os.path.normcase(NOTE_RELATED_DIRNAME)}   # 261211-79: 노트 관련자료도 같은 길로 숨긴다
+    skip = os.path.normcase(BACKUP_DIRNAME)
+    rel = os.path.normcase(NOTE_RELATED_DIRNAME)     # 261211-79·-81(K27): 표식이 있는 노트 관련자료만 숨긴다(skip_related)
     stack = [str(folder)]
     while stack:
         if should_cancel is not None and should_cancel():
@@ -149,7 +160,8 @@ def iter_pdfs(folder, should_cancel=None, stats=None, exts=(".pdf",), keep=None)
                 for entry in it:
                     try:
                         if entry.is_dir(follow_symlinks=False):
-                            if os.path.normcase(entry.name) not in skip:
+                            nm = os.path.normcase(entry.name)
+                            if nm != skip and not (skip_related and nm == rel and is_note_related_dir(entry.path)):
                                 stack.append(entry.path)
                         elif entry.name.lower().endswith(exts):
                             if keep is not None and not keep(entry.path):

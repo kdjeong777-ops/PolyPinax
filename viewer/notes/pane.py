@@ -116,7 +116,7 @@ class NotePane(QWidget):
         btn("capture", "", tr("캡처해 넣기 — 화면 영역을 골라 그림으로"), None, "crop")
         btn("ai", "", tr("요약 파일 넣기 — 요약 파일(txt·md·html·docx·pdf)의 내용을 노트에, 원본은 관련자료 폴더에"), None, "summary_file")
         btn("attach", "", tr("관련자료 첨부 — 동영상·음성·문서 등을 이 PDF 의 관련자료 폴더에 복사"), None, "attach")
-        b_rel = btn("related", "", tr("관련자료 — PDF 는 2창, 사진은 사진 앱, 그 밖은 폴더 열기"), None, "related")
+        b_rel = btn("related", "", tr("관련자료 — PDF 는 2창, 사진은 사진 모드, 그 밖은 폴더 열기"), None, "related")
         b_rel.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.related_menu = QMenu(b_rel)                  # 261211-79(노트 SOT §9.7) — 줄은 컨트롤러가 채운다
         b_rel.setMenu(self.related_menu)
@@ -462,7 +462,7 @@ class NotesController:
                         lambda: self.open_related(self._related_files[0], folder=True))
 
     def open_related(self, path, folder: bool = False) -> None:
-        """PDF 는 2창(§11.4 와 같은 길), 사진은 OS 사진 앱, 그 밖은 탐색기에서 그 파일을 짚어 폴더 열기."""
+        """PDF 는 2창(§11.4 와 같은 길), 사진은 사진 모드(PolyPix — 그 폴더·그 사진, 261211-79 사용자 결정), 그 밖은 탐색기에서 그 파일을 짚어 폴더 열기."""
         from viewer.notes import related, media
         p = str(path)
         if not folder and p.lower().endswith(".pdf"):
@@ -471,6 +471,10 @@ class NotesController:
                 fn(p)
                 return
         if not folder and media.is_image(p):
+            fn = getattr(self.win, "open_in_photo_mode", None)
+            if fn is not None:
+                fn(p)
+                return
             from PyQt6.QtGui import QDesktopServices
             from PyQt6.QtCore import QUrl
             QDesktopServices.openUrl(QUrl.fromLocalFile(p))
@@ -533,7 +537,10 @@ class NotesController:
         self.pane.set_related(bool(self._related_files))
         self.pane.tags.refresh()
         self._readonly = bool(r.get("ro"))
-        self.pane.notice("")
+        if getattr(self, "_keep_lost", False):           # 261211-82: 앞 노트를 잃을 뻔한 알림은 남긴다
+            self._keep_lost = False
+        else:
+            self.pane.notice("")
         self.pane.set_readonly(self._readonly, r.get("why") or "")
         self.hist.reset()
 
@@ -613,11 +620,39 @@ class NotesController:
                 except Exception:
                     e.saved_to = ""
                 raise
+            except Exception as e:                        # 261211-82(§3.5): 이미 다른 문서로 옮겼으면 다시 쓸 기회가 없다 — 파일로 남긴다
+                e.html = html
+                if path != self._path:
+                    try:
+                        e.saved_to = str(save_unsaved(path, html))
+                    except Exception:
+                        e.saved_to = ""
+                raise
             r["note"] = st.note_for_doc(did)
             r["doc_id"] = did
             return r
 
         self.queue.submit(job, lambda r, p=path, b=base: self._saved(r, p, b))
+
+    def _lost_save(self, path, err) -> None:
+        """다른 문서로 옮긴 뒤 앞 노트 저장이 실패 — 배경 줄이 남긴 파일(없으면 지금 배경에서 남김)을 알린다(노트 SOT §3.5)."""
+        name = Path(str(path)).name
+        saved = getattr(err, "saved_to", None)
+        html = getattr(err, "html", None)
+
+        def tell(where):
+            if self.pane is None:
+                return
+            self._keep_lost = True                       # 새 문서를 다 읽을 때 알림 줄을 비우지 않게(_loaded)
+            if where and not isinstance(where, Exception):
+                self.pane.notice(tr("앞 노트({name})를 저장하지 못해 쓰던 글을 {path} 에 남겼습니다.").format(name=name, path=where), keep=True)
+            else:
+                self.pane.notice(tr("앞 노트({name})를 저장하지 못했습니다(까닭은 error.log).").format(name=name), keep=True)
+        if saved is None and html is not None:            # 옮기기 전에 실패해 아직 남기지 않았다
+            from viewer.notes.store import save_unsaved
+            self.queue.submit(lambda: str(save_unsaved(path, html)), tell)
+            return
+        tell(saved)
 
     def _saved(self, r, path, base=None) -> None:
         if self.pane is None:
@@ -634,6 +669,9 @@ class NotesController:
                                      .format(path=saved), keep=True)
                 return
             self._log("save", r)
+            if path != self._path:                        # 261211-82(§3.5): 앞 노트 — 쓴 글을 unsaved 파일로 남기고 알린다
+                self._lost_save(path, r)
+                return
             if path == self._path:
                 # 261211-73 K16: 잠김 등으로 못 썼다 — 고친 것이 남았다고 되돌려 다음 저장(타이머·문서 바꿈·끝낼 때)에 다시 쓴다
                 if base is not None and self._rev == base + 1:

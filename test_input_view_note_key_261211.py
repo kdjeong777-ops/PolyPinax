@@ -128,7 +128,9 @@ try:
     mine = {"schema_version": 19, "preferences": {"shortcuts": {
         "view_text": "F9", "view_study": "Ctrl+4", "view_search": "Ctrl+5", "print": "Ctrl+6", "zoom_x": "Ctrl+3"}}}
     sc = ss._migrate(mine)["preferences"]["shortcuts"]
-    chk(sc["view_text"] == "F9" and sc["view_study"] == "Ctrl+5", "E3 바꾼 키는 그대로, 옛 기본값만 옮김", str(sc))
+    # 261211-82 K31: 검색(Ctrl+5→6)이 사용자 키(print Ctrl+6)에 막혀 Ctrl+5 에 남으면 단어장(Ctrl+4→5)도 남는다 — 종전 기대(단어장 Ctrl+5)는 검색과 겹쳤다
+    chk(sc["view_text"] == "F9" and sc["view_study"] == "Ctrl+4" and sc["view_search"] == "Ctrl+5" and sc["print"] == "Ctrl+6",
+        "E3 바꾼 키는 그대로, 막힌 뒤 id 가 남으면 앞 id 도 남음(겹침 없음)", str(sc))
     chk(sc["view_search"] == "Ctrl+5" and sc["print"] == "Ctrl+6", "E4 새 키가 사용자 키면 빼앗지 않는다", str(sc))
     chk(sc.get("view_note") == "", "E5 Ctrl+3 을 사용자가 다른 일에 두었으면 노트 키는 빈 키", str(sc))
     again = ss._migrate({"schema_version": 19, "preferences": {"shortcuts": dict(sc)}})["preferences"]["shortcuts"]

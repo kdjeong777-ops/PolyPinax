@@ -96,8 +96,9 @@ class ShortcutsPanel(QWidget):
             meta = self._defs.get(sid)
             if seq:
                 out[sid] = seq
-            elif meta and meta[1]:
+            elif meta:
                 out[sid] = ""          # 261107-4: 지운 키는 빈 값으로 남긴다 — 빼면 다음 실행에 기본 키가 되살아난다
+                #   261211-82 K32: 기본 키가 없는 id(view_shot)도 — 빼면 옛 판으로 되돌릴 때 그 판 기본 키(Ctrl+6)가 살아나 겹친다
         return out
 
     def result_capture_global(self) -> bool:

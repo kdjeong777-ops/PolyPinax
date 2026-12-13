@@ -2915,6 +2915,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.notes.pane import NotePane
         self.status.showMessage(str(text), NotePane.STATUS_MS)
 
+    def open_in_photo_mode(self, path: str) -> bool:
+        """261211-79(노트 SOT §9.7, 사용자 결정): 관련자료의 사진 — 사진 모드(PolyPix)로 그 폴더를 열고 그 사진을 고른다.
+        기본 사진 앱으로 두 번 누른 사진과 같은 길(`_photo_open_arg`, 사진 보기 SOT §4.45)."""
+        return bool(self._photo_open_arg(str(path)))
+
     def open_in_right_pane(self, path: str) -> None:
         """261211-77(노트 SOT §11.4): 내보낸 PDF 를 2창(오른쪽 창)에 — 2단을 켜고 오른쪽 창에 연다."""
         if not path or not Path(path).exists():
@@ -4265,13 +4270,17 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return
         from viewer import file_carry
         e = None
+        problems = []
         try:
-            e = self._file_op_bg(lambda: file_carry.carry_records(pairs, copy=copy),
-                                 tr("OCR·작업 결과 복사 중…") if copy else tr("OCR·작업 결과 옮기는 중…"))
+            e = self._file_op_bg(lambda: file_carry.carry_records(pairs, copy=copy, problems=problems),
+                                 tr("OCR·작업 결과 복사 중…") if copy else tr("OCR·작업 결과 옮기는 중…"),
+                                 title=tr("작업 결과 복사") if copy else tr("작업 결과 옮기기"))   # 261211-81 K29: 종전 기본 제목 '원본에 저장'
         except Exception as ex:                        # noqa: BLE001
             e = ex
         if e is not None:
             self.status.showMessage(tr('OCR·작업 결과를 새 파일로 옮기지 못했습니다: {e}').format(e=e), 8000)
+        elif problems:                                 # 261211-81 K29(노트 SOT §9.7): 건너뛰거나 못 옮긴 관련자료 폴더
+            self.status.showMessage(tr("관련자료 폴더를 옮기지 못했습니다: {names}").format(names=", ".join(problems)), 8000)
         forced = getattr(self, "_text_force_ocr", None)
         if forced:
             for o, n in pairs:
@@ -4667,6 +4676,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         va = (getattr(self, "_view_acts", {}) or {}).get("note")
         if va is not None:
             va.setVisible(on)                # 261211-70: 보기 탭 `노트` — 끄면 숨어 Ctrl+3 도 아무 일 없음
+        if on:
+            self._note_key_clash()           # 261211-82 K33: 끈 동안 그 키를 다른 일에 줬으면 살리지 않는다
         self._note_key_enable(on)
         c = getattr(self, "_notes_ctl", None)
         # 261211-70(노트 SOT §5.1·§13): 컨트롤러는 한 번 만들어 다시 쓴다 — 끄고 켤 때마다 새로 만들면 배경 줄이 늘었다(K8)
@@ -4680,6 +4691,26 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             c.detach()
         elif on:
             c.sync_prefs()                   # 261211-57 P6(노트 SOT §14.1): 동기화 켜고 끄기
+
+    def _note_key_clash(self) -> bool:
+        """261211-82 K33(노트 SOT §5.1): 노트를 켤 때 `view_note` 의 키가 다른 단축키에 쓰이면 `view_note` 를 빈 키로 저장하고 알린다.
+        끈 동안은 단축키 창에 노트 줄이 없어 겹침이 보이지 않는다 — 한 누름에 둘이 걸려 둘 다 먹통이 되지 않게."""
+        defs = getattr(self, "_sc_defs", {}) or {}
+        if "view_note" not in defs or not isinstance(getattr(self, "_prefs", None), dict):
+            return False
+        sc = self._prefs.setdefault("shortcuts", {})
+        key = sc.get("view_note", defs["view_note"][1])
+        if not key or not self._sc_key_taken("view_note", key):
+            return False
+        sc["view_note"] = ""
+        try:
+            self._apply_shortcuts(sc)
+            self._save_settings_now()
+        except Exception:
+            pass
+        self.status.showMessage(tr("노트 단축키 {key} 는 다른 일에 쓰이고 있어 비웠습니다 — 환경설정 › 단축키에서 정할 수 있습니다.")
+                                .format(key=QKeySequence(key).toString(QKeySequence.SequenceFormat.NativeText)), 10000)
+        return True
 
     def _note_key_enable(self, on=None):
         """261211-70(입력 SOT §3.2.1): 노트 끔이면 `view_note` 단축키를 끈다 — 꺼진 QShortcut 은 겹침 판정에서 빠져,
@@ -5903,6 +5934,19 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return self._vprinter_peer_show(path)
         if op == "photo":                              # 261112-10: 기본 사진 앱으로 두 번 누른 사진 — 사진 모드인 창만 받는다(사진 보기 SOT §4.45)
             return self._photo_peer_open(path)
+        if op == "open_photo":                         # 261211-79(노트 SOT §9.7): PolyNote 관련자료의 사진 — 사진 모드로
+            from PyQt6.QtCore import QTimer
+            if not path or not Path(path).is_file():
+                return {"ok": False}
+
+            def _go_photo():
+                if self.isMinimized():
+                    self.showNormal()
+                self.raise_()
+                self.activateWindow()
+                self.open_in_photo_mode(str(path))
+            QTimer.singleShot(0, _go_photo)            # 응답을 먼저 보내고 연다
+            return {"ok": True}
         if op == "open_right":                         # 261211-77(노트 SOT §11.4): PolyNote 가 내보낸 PDF — 2창에
             from PyQt6.QtCore import QTimer
             if not path or not Path(path).exists():

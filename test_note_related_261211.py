@@ -3,7 +3,7 @@
 
 실제 `MainWindow`(노트 켬)·`NotesController`·`Inserter` 를 오프스크린으로, 시험 설정 폴더.
 A. 요약 파일 넣기 → 내용은 본문, 원본은 `관련자료\\doc79\\`(같은 이름은 ' (2)') · [관련자료] 처음엔 꺼짐 → 넣은 뒤 켜짐
-B. [관련자료 첨부] → 동영상을 관련자료에 복사만 · 차림표 줄 · PDF 는 2창 · 그 밖은 폴더 열기(탐색기)
+B. [관련자료 첨부] → 동영상을 관련자료에 복사만 · 차림표 줄 · PDF 는 2창 · 사진은 사진 모드 · 그 밖은 폴더 열기(탐색기)
 C. 원문 폴더에 못 쓰면 노트 자료 폴더 `related\\<해시>` · [관련자료] 가 그 자리도 본다
 D. 앱 안 이름 변경(`_on_files_relocated` → carry, 배경) 뒤 관련자료 폴더가 새 이름으로 · 옛 `관련자료` 는 지움 · 복사는 옮기지 않음
 E. `iter_pdfs`(색인·책갈피창·사진 목록)·`scan_subfolders` 가 `관련자료` 를 뺀다
@@ -101,9 +101,12 @@ try:
         vid.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64)
         sub_pdf = tmp / "src" / "ref79.pdf"
         shutil.copy(fx.text_pdf(), sub_pdf)
+        pic = tmp / "src" / "pic79.png"
+        from PyQt6.QtGui import QImage, QColor
+        im = QImage(40, 30, QImage.Format.Format_RGB32); im.fill(QColor("#3366aa")); im.save(str(pic))
         body0 = pane.editor.toPlainText()
-        ctl.ins.attach_files([str(vid), str(sub_pdf)])
-        pump(lambda: (rdir / "clip79.mp4").exists() and (rdir / "ref79.pdf").exists() and len(ctl._related_files) >= 4, 8)
+        ctl.ins.attach_files([str(vid), str(sub_pdf), str(pic)])
+        pump(lambda: (rdir / "pic79.png").exists() and len(ctl._related_files) >= 5, 8)
         chk((rdir / "clip79.mp4").read_bytes() == vid.read_bytes() and pane.editor.toPlainText() == body0,
             "B1 첨부 → 관련자료에 복사만(본문 그대로)")
         chk("관련자료" in pane.last_notice, "B2 한 일 알림(상태 줄)", repr(pane.last_notice))
@@ -122,6 +125,14 @@ try:
         finally:
             related.reveal = _rv
             del mw.open_in_right_pane
+        # 사진 — 실제 사진 모드 길(그 폴더·그 사진, 사용자 결정 '사진은 PolyPDF 사진 모드로 열어')
+        for a in pane.related_menu.actions():
+            if a.text() == "pic79.png":
+                a.trigger()
+        pump(lambda: getattr(mw, "_photo_mode", False) and str(getattr(mw.main_view, "_path", "") or mw.main_view.current_file() or "").endswith("pic79.png"), 10)
+        cur = str(mw.main_view.current_file() or "")
+        chk(getattr(mw, "_photo_mode", False) and cur.endswith("pic79.png"), "B6 사진은 PolyPDF 사진 모드로 그 사진", repr((getattr(mw, "_photo_mode", None), cur)))
+        mw._set_photo_mode(False, load_last=False); pump(timeout=0.3)
         chk(opened == [str(rdir / "ref79.pdf")], "B4 PDF 는 2창(open_in_right_pane)", str(opened))
         chk(shown == [str(rdir / "clip79.mp4")], "B5 동영상은 탐색기에서 그 파일 짚기(폴더 열기)", str(shown))
     except Exception:

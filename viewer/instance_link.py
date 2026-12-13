@@ -151,6 +151,15 @@ def send_photo(path) -> bool:
 
 def send_open_right(path) -> bool:
     """261211-77(노트 SOT §11.4): PolyNote 가 내보낸 PDF 를 떠 있는 PolyPinax 창의 2창(오른쪽 창)에 — 받은 창이 있으면 True."""
+    return _send_open(path, "open_right")
+
+
+def send_open_photo(path) -> bool:
+    """261211-79(노트 SOT §9.7): PolyNote 관련자료의 사진을 떠 있는 PolyPinax 창의 사진 모드로 — 받은 창이 있으면 True."""
+    return _send_open(path, "open_photo")
+
+
+def _send_open(path, op) -> bool:
     peers = _peer_entries()
     if not peers:
         return False
@@ -161,7 +170,7 @@ def send_open_right(path) -> bool:
         except Exception:
             pass
     for name, f in peers:
-        res = _request(name, {"op": "open_right", "path": str(path)})
+        res = _request(name, {"op": op, "path": str(path)})
         if res is None:
             try:
                 f.unlink(missing_ok=True)

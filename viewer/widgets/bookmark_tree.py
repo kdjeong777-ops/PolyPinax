@@ -115,7 +115,7 @@ def read_bookmarks_json(path) -> dict:
 _INVALID_FILENAME_RE = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
 
-from viewer.pathutil import NOTE_RELATED_DIRNAME as _RELATED_DIRNAME
+from viewer.pathutil import is_note_related_dir as _is_note_related_dir
 
 
 def scan_subfolders(root) -> list:
@@ -129,7 +129,7 @@ def scan_subfolders(root) -> list:
         for cur, dirs, _files in os.walk(root, topdown=True):
             rel_depth = len(Path(cur).relative_to(root).parts)
             dirs[:] = sorted((d for d in dirs if not d.startswith(".") and not d.startswith("__")
-                              and d != _RELATED_DIRNAME), key=str.lower)        # 261211-79: 노트 관련자료(노트 SOT §9.7)
+                              and not _is_note_related_dir(os.path.join(cur, d))), key=str.lower)   # 261211-81 K27: 표식 있는 노트 관련자료만
             if rel_depth >= 4:            # 너무 깊은 곳은 메뉴에서 생략(직접 선택으로)
                 dirs[:] = []
                 continue
@@ -5002,7 +5002,7 @@ class BookmarkTree(QWidget):
         # 260906-9(응답성 SOT §6): `rglob` 금지 — 끝까지 돌아야 첫 결과가 나오고 취소가
         #   안 된다. 표준 수집기는 대소문자도 무시한다(`.PDF` 도 핸들 해제·태그 승계 대상).
         from viewer.pathutil import iter_pdfs
-        inside = sorted(iter_pdfs(folder))
+        inside = sorted(iter_pdfs(folder, skip_related=False))   # 261211-81 K30: 노트 관련자료 안 PDF 도 함께 따라간다
         for p in inside:                      # 열려 있으면 핸들 해제(v1.6.21 규약)
             self.releaseFileRequested.emit(str(p))
         QApplication.processEvents()

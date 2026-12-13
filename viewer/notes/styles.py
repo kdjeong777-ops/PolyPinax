@@ -271,6 +271,14 @@ def load_stored() -> dict:
         return {}
 
 
+def _newer_file(p, mine: int) -> bool:
+    """그 파일의 판 `v` 가 이 판(`mine`)보다 큰가 — 읽지 못하거나 없으면 False(써도 된다)."""
+    try:
+        return int(json.loads(p.read_text(encoding="utf-8")).get("v", 0)) > int(mine)
+    except Exception:
+        return False
+
+
 def save_stored(styles: dict) -> None:
     """tmp + os.replace, 쓰기는 배경 스레드(응답성 SOT §4.8 — `gauth.off_main`)."""
     from viewer import settings_store
@@ -279,6 +287,8 @@ def save_stored(styles: dict) -> None:
     text = json.dumps({"v": STYLE_FILE_V, "styles": styles}, ensure_ascii=False, indent=1)
 
     def write():
+        if _newer_file(p, STYLE_FILE_V):            # 261211-82 K34(릴리스 SOT §2.4 ④): 더 새 판의 파일은 덮지 않는다
+            return
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(".tmp")
         tmp.write_text(text, encoding="utf-8")

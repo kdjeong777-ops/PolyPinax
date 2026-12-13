@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-13 09:42+0900\n"
+"POT-Creation-Date: 2026-12-13 10:23+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2097,6 +2097,11 @@ msgid "{v}옛 고침 {unmatched}개가 지금 줄과 맞지 않습니다"
 msgstr ""
 
 #: viewer/app.py
+#, python-brace-format
+msgid "노트 단축키 {key} 는 다른 일에 쓰이고 있어 비웠습니다 — 환경설정 › 단축키에서 정할 수 있습니다."
+msgstr ""
+
+#: viewer/app.py
 msgid "여기에는 지울 하이라이트가 없습니다(다른 프로그램이 PDF 에 넣은 하이라이트는 지우지 않습니다)."
 msgstr ""
 
@@ -2797,6 +2802,14 @@ msgid "목록 조사 {done} / {total}{v}"
 msgstr ""
 
 #: viewer/app.py
+msgid "작업 결과 복사"
+msgstr ""
+
+#: viewer/app.py
+msgid "작업 결과 옮기기"
+msgstr ""
+
+#: viewer/app.py
 #, python-brace-format
 msgid "OCR·작업 결과를 새 파일로 옮기지 못했습니다: {e}"
 msgstr ""
@@ -3283,6 +3296,11 @@ msgstr ""
 #: viewer/app.py
 #, python-brace-format
 msgid "인덱싱 오류: {e}"
+msgstr ""
+
+#: viewer/app.py
+#, python-brace-format
+msgid "관련자료 폴더를 옮기지 못했습니다: {names}"
 msgstr ""
 
 #: viewer/app.py
@@ -5220,7 +5238,7 @@ msgid "관련자료 첨부 — 동영상·음성·문서 등을 이 PDF 의 관�
 msgstr ""
 
 #: viewer/notes/pane.py
-msgid "관련자료 — PDF 는 2창, 사진은 사진 앱, 그 밖은 폴더 열기"
+msgid "관련자료 — PDF 는 2창, 사진은 사진 모드, 그 밖은 폴더 열기"
 msgstr ""
 
 #: viewer/notes/pane.py
@@ -5323,6 +5341,16 @@ msgstr ""
 #: viewer/notes/pane.py
 #, python-brace-format
 msgid "프로젝트: {names}"
+msgstr ""
+
+#: viewer/notes/pane.py
+#, python-brace-format
+msgid "앞 노트({name})를 저장하지 못해 쓰던 글을 {path} 에 남겼습니다."
+msgstr ""
+
+#: viewer/notes/pane.py
+#, python-brace-format
+msgid "앞 노트({name})를 저장하지 못했습니다(까닭은 error.log)."
 msgstr ""
 
 #: viewer/notes/pane.py

@@ -9,7 +9,8 @@ import os
 import shutil
 from pathlib import Path
 
-from viewer.pathutil import NOTE_RELATED_DIRNAME as RELATED_DIRNAME   # 번역하지 않는다 — 목록·색인이 이 이름으로 뺀다
+from viewer.pathutil import NOTE_RELATED_DIRNAME as RELATED_DIRNAME   # 번역하지 않는다
+from viewer.pathutil import NOTE_RELATED_MARKER as MARKER, is_note_related_dir   # 261211-81 K27: 표식 있는 것만 목록·색인에서 뺀다
 FALLBACK_SUB = "related"
 
 
@@ -50,6 +51,22 @@ def has_files(pdf, base=None) -> bool:
     return bool(list_files(pdf, base))
 
 
+def _mark(rel_root: Path) -> None:
+    """앱이 만든 `관련자료` 폴더에 숨김 표식을 둔다(261211-81 K27) — 사용자가 원래 쓰던 같은 이름 폴더와 가른다."""
+    if rel_root.name != RELATED_DIRNAME:
+        return
+    m = rel_root / MARKER
+    if m.exists():
+        return
+    m.write_bytes(b"")
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetFileAttributesW(str(m), 0x02)     # FILE_ATTRIBUTE_HIDDEN
+        except Exception:
+            pass
+
+
 def _free_name(d: Path, name: str) -> Path:
     t = d / name
     if not t.exists():
@@ -71,6 +88,7 @@ def copy_in(pdf, src, base=None):
         tmp = None
         try:
             d.mkdir(parents=True, exist_ok=True)
+            _mark(d.parent)
             dst = _free_name(d, name)
             tmp = dst.with_name(dst.name + ".part")
             shutil.copyfile(str(src), str(tmp))
@@ -97,22 +115,12 @@ def _drop_empty(d: Path) -> None:
         return
     if d.parent.name in (RELATED_DIRNAME, FALLBACK_SUB):
         try:
+            left = list(d.parent.iterdir())
+            if [x.name for x in left] == [MARKER]:          # 표식만 남았으면 함께 지운다
+                (d.parent / MARKER).unlink()
             d.parent.rmdir()
         except OSError:
             pass
-
-
-def _move_dir(a: Path, b: Path) -> bool:
-    if not a.is_dir():
-        return False
-    if not b.exists():
-        b.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(a), str(b))
-    else:
-        for e in list(a.iterdir()):
-            shutil.move(str(e), str(_free_name(b, e.name)))
-    _drop_empty(a)
-    return True
 
 
 def reveal(path) -> None:
@@ -131,18 +139,36 @@ def reveal(path) -> None:
     threading.Thread(target=_job, name="polypdf-note-related", daemon=True).start()
 
 
-def carry_related(pairs, copy: bool = False, base=None) -> int:
-    """앱 안 이름 바꾸기·옮기기 뒤 관련자료 폴더를 새 자리로(배경). 복사는 옮기지 않는다. 옮긴 수."""
+def carry_related(pairs, copy: bool = False, base=None, problems=None) -> int:
+    """앱 안 이름 바꾸기·옮기기 뒤 관련자료 폴더를 새 자리로(배경, 노트 SOT §9.7). 옮긴 수.
+    261211-81: 옛 경로가 `.pdf` 이고 그 `관련자료` 에 표식이 있을 때만(K28 — 사진·사용자가 만든 같은 이름 폴더는 그대로),
+    새 자리에 같은 이름이 있으면 합치지 않고 건너뜀, `rename_when_free(move=True)`, 건너뜀·실패는 `problems` 에 이름(K29).
+    복사는 옮기지 않는다."""
     if copy:
         return 0
+    from viewer.pathutil import rename_when_free
     n = 0
     for a, b in pairs or []:
-        if not a or not b:
+        if not a or not b or not str(a).lower().endswith(".pdf"):
             continue
-        for oa, ob in zip(related_dirs(a, base), related_dirs(b, base)):
+        for k, (oa, ob) in enumerate(zip(related_dirs(a, base), related_dirs(b, base))):
+            if _norm(oa) == _norm(ob) or not oa.is_dir():
+                continue
+            if k == 0 and not is_note_related_dir(oa.parent):
+                continue                                  # 표식 없는 `관련자료` — 사용자 폴더, 따라가지 않는다
+            if ob.exists():
+                if problems is not None:
+                    problems.append(oa.name)
+                continue
             try:
-                if _norm(oa) != _norm(ob) and _move_dir(oa, ob):
-                    n += 1
-            except Exception:
-                pass
+                ob.parent.mkdir(parents=True, exist_ok=True)
+                if k == 0:
+                    _mark(ob.parent)
+                rename_when_free(oa, ob, move=True)
+                _drop_empty(oa)
+                n += 1
+            except Exception:                             # noqa: BLE001
+                if problems is not None:
+                    problems.append(oa.name)
+                _drop_empty(ob)
     return n

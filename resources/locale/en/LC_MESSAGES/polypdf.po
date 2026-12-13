@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-12 22:31+0900\n"
+"POT-Creation-Date: 2026-12-13 09:42+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -224,6 +224,10 @@ msgid "사진으로 저장"
 msgstr "Save as Image"
 
 #: viewer/app.py
+msgid "캡처 PDF 저장"
+msgstr "Save Capture PDF"
+
+#: viewer/app.py
 msgid "파일 읽기"
 msgstr "Reading files"
 
@@ -333,8 +337,9 @@ msgstr "&File"
 msgid "새 창"
 msgstr "New Window"
 
-#: viewer/app.py viewer/present_controller.py viewer/print_controller.py
-#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/settings_dialog.py
+#: viewer/app.py viewer/notes/pane.py viewer/present_controller.py
+#: viewer/print_controller.py viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/settings_dialog.py
 msgid "폴더 열기"
 msgstr "Open Folder"
 
@@ -891,10 +896,6 @@ msgid "PDF 파일 (*.pdf)"
 msgstr "PDF Files (*.pdf)"
 
 #: viewer/app.py
-msgid "캡처 PDF 저장"
-msgstr "Save Capture PDF"
-
-#: viewer/app.py
 msgid "설정 저장됨"
 msgstr "Settings saved"
 
@@ -1067,7 +1068,7 @@ msgstr "After copying, press 'Win+V' to paste multiple items"
 msgid "클립보드의 그림(캡처·탐색기에서 복사한 그림 파일)을 캡처 목록에 넣습니다"
 msgstr "Add the clipboard image (captures or image files copied in Explorer) to the capture list"
 
-#: viewer/app.py
+#: viewer/app.py viewer/notes/export.py
 msgid "열기"
 msgstr "Open"
 
@@ -1106,6 +1107,15 @@ msgstr "Split"
 #: viewer/app.py
 msgid "2단 보기(쪽 맞춤)"
 msgstr "Split view (fit page)"
+
+#: viewer/app.py viewer/notes/export.py viewer/notes/pane.py
+#: viewer/notes/standalone.py viewer/widgets/settings_dialog.py
+msgid "노트"
+msgstr "Notes"
+
+#: viewer/app.py
+msgid "오른쪽 패널 보이기 · 노트 탭"
+msgstr "Show the right panel · Notes tab"
 
 #: viewer/app.py
 msgid "오른쪽 패널 보이기 · 텍스트 탭"
@@ -1843,6 +1853,14 @@ msgid "저장할 캡처가 없습니다."
 msgstr "There are no captures to save."
 
 #: viewer/app.py
+msgid "지금 열려 있는 PDF 에는 캡처 PDF 를 저장할 수 없습니다 — 다른 이름을 고르세요."
+msgstr "You can't save the capture PDF over a PDF that is open now — choose another name."
+
+#: viewer/app.py
+msgid "다른 PolyPinax 창 확인 중…"
+msgstr "Checking other PolyPinax windows…"
+
+#: viewer/app.py
 msgid "내 기본값"
 msgstr "My defaults"
 
@@ -2198,14 +2216,6 @@ msgid "저장을 취소했습니다 — 서명한 원본은 그대로입니다."
 msgstr "Save cancelled — the signed original is unchanged."
 
 #: viewer/app.py
-msgid "지금 열려 있는 PDF 에는 캡처 PDF 를 저장할 수 없습니다 — 다른 이름을 고르세요."
-msgstr "You can't save the capture PDF over a PDF that is open now — choose another name."
-
-#: viewer/app.py
-msgid "다른 PolyPinax 창 확인 중…"
-msgstr "Checking other PolyPinax windows…"
-
-#: viewer/app.py
 msgid "다른 PolyPinax 창에 다시 열게 하는 중…"
 msgstr "Asking other PolyPinax windows to reopen the file…"
 
@@ -2519,6 +2529,11 @@ msgstr "Capture failed"
 #: viewer/app.py
 msgid "PDF 저장 실패"
 msgstr "Failed to save PDF"
+
+#: viewer/app.py
+#, python-brace-format
+msgid "PDF 저장: {saved}"
+msgstr "PDF saved: {saved}"
 
 #: viewer/app.py
 msgid "불러오기 실패"
@@ -3289,11 +3304,6 @@ msgstr "{stem}_encrypted.pdf"
 #, python-brace-format
 msgid "캡처 {added}장 추가됨"
 msgstr "{added} captures added"
-
-#: viewer/app.py
-#, python-brace-format
-msgid "PDF 저장: {saved}"
-msgstr "PDF saved: {saved}"
 
 #: viewer/app.py
 #, python-brace-format
@@ -5040,8 +5050,20 @@ msgid "노트 내보내기"
 msgstr "Export note"
 
 #: viewer/notes/export.py
+msgid "열지 않음"
+msgstr "Don't open"
+
+#: viewer/notes/export.py
 msgid "차례"
 msgstr "Contents"
+
+#: viewer/notes/export.py
+msgid "2창에 열기"
+msgstr "Open in pane 2"
+
+#: viewer/notes/export.py
+msgid "다른 리더로 열기"
+msgstr "Open in another reader"
 
 #: viewer/notes/export.py viewer/notes/head.py viewer/notes/standalone.py
 msgid "프로젝트"
@@ -5055,18 +5077,9 @@ msgstr "Original"
 msgid "노트 전체를 복사했습니다."
 msgstr "Copied the whole note."
 
-#: viewer/notes/export.py viewer/notes/pane.py viewer/notes/standalone.py
-#: viewer/widgets/settings_dialog.py
-msgid "노트"
-msgstr "Notes"
-
 #: viewer/notes/export.py
 msgid "내보낼 파일을 만들지 못했습니다"
 msgstr "Could not create the export file"
-
-#: viewer/notes/export.py
-msgid "내보내기를 멈췄습니다 — 만들던 파일은 지웠습니다."
-msgstr "Export stopped — the partial file was deleted."
 
 #: viewer/notes/export.py viewer/notes/standalone.py viewer/notes/sync_sched.py
 msgid "내보내지 못했습니다(까닭은 error.log)."
@@ -5074,8 +5087,26 @@ msgstr "Could not export (see error.log)."
 
 #: viewer/notes/export.py
 #, python-brace-format
+msgid ""
+"내보냈습니다: {name}\n"
+"열까요?"
+msgstr ""
+"Exported: {name}\n"
+"Open it?"
+
+#: viewer/notes/export.py
+msgid "내보내기를 멈췄습니다 — 만들던 파일은 지웠습니다."
+msgstr "Export stopped — the partial file was deleted."
+
+#: viewer/notes/export.py
+#, python-brace-format
 msgid "내보냈습니다: {path}"
 msgstr "Exported: {path}"
+
+#: viewer/notes/export.py
+#, python-brace-format
+msgid "내보내기를 멈췄습니다 — 만들던 파일을 지우지 못했습니다: {names}"
+msgstr "Export stopped — couldn't delete the file being made: {names}"
 
 #: viewer/notes/head.py
 msgid "APA 서지"
@@ -5210,8 +5241,16 @@ msgid "다음부터 묻지 않음"
 msgstr "Don't ask again"
 
 #: viewer/notes/insert.py
-msgid "AI 요약 넣기"
-msgstr "Insert AI summary"
+msgid "요약 파일 넣기"
+msgstr "Add summary file"
+
+#: viewer/notes/insert.py
+msgid "관련자료 첨부"
+msgstr "Attach related file"
+
+#: viewer/notes/insert.py
+msgid "노트에 넣었습니다."
+msgstr "Added to the note."
 
 #: viewer/notes/insert.py
 msgid "노트가 큽니다 — 더 넣으면 열고 저장하는 데 오래 걸릴 수 있습니다. 새 노트로 나누어 보세요."
@@ -5224,6 +5263,10 @@ msgstr "Insert pages"
 #: viewer/notes/insert.py
 msgid "요약 파일"
 msgstr "Summary files"
+
+#: viewer/notes/insert.py
+msgid "모든 파일"
+msgstr "All files"
 
 #: viewer/notes/insert.py
 msgid "넣지 못했습니다(까닭은 error.log)."
@@ -5248,10 +5291,30 @@ msgid_plural "{n}쪽을 그림으로 넣을까요? 노트가 커집니다."
 msgstr[0] "Insert {n} page as an image? The note will get larger."
 msgstr[1] "Insert {n} pages as images? The note will get larger."
 
+#: viewer/notes/insert.py
+#, python-brace-format
+msgid "관련자료에 복사하지 못했습니다: {names}"
+msgstr "Couldn't copy to related files: {names}"
+
 #: viewer/notes/insert.py viewer/notes/standalone.py
 #, python-brace-format
 msgid "원본 파일을 찾지 못했습니다: {path}"
 msgstr "Could not find the original file: {path}"
+
+#: viewer/notes/insert.py
+#, python-brace-format
+msgid "원문 폴더에 쓸 수 없어 관련자료를 노트 자료 폴더에 넣었습니다: {names}"
+msgstr "The PDF's folder isn't writable, so the related files went to the notes data folder: {names}"
+
+#: viewer/notes/insert.py
+#, python-brace-format
+msgid "관련자료에 넣었습니다: {names}"
+msgstr "Added to related files: {names}"
+
+#: viewer/notes/insert.py
+#, python-brace-format
+msgid "그림을 읽지 못해 링크로 넣었습니다: {name}"
+msgstr "Couldn't read the image, so it was added as a link: {name}"
 
 #: viewer/notes/pane.py
 #, python-brace-format
@@ -5301,8 +5364,16 @@ msgid "캡처해 넣기 — 화면 영역을 골라 그림으로"
 msgstr "Capture and insert — pick a screen area as an image"
 
 #: viewer/notes/pane.py
-msgid "AI 요약 넣기 — 요약 파일(txt·md·html·docx·pdf)"
-msgstr "Insert AI summary — summary file (txt·md·html·docx·pdf)"
+msgid "요약 파일 넣기 — 요약 파일(txt·md·html·docx·pdf)의 내용을 노트에, 원본은 관련자료 폴더에"
+msgstr "Add summary file — puts the content of a summary file (txt·md·html·docx·pdf) in the note and copies the original to the related-files folder"
+
+#: viewer/notes/pane.py
+msgid "관련자료 첨부 — 동영상·음성·문서 등을 이 PDF 의 관련자료 폴더에 복사"
+msgstr "Attach related file — copies videos, audio, documents and more to this PDF's related-files folder"
+
+#: viewer/notes/pane.py
+msgid "관련자료 — PDF 는 2창, 사진은 사진 앱, 그 밖은 폴더 열기"
+msgstr "Related files — PDFs open in pane 2, photos in the photo app, others in their folder"
 
 #: viewer/notes/pane.py
 msgid "실행 취소 (Ctrl+Z)"
@@ -5342,12 +5413,28 @@ msgid "PDF 로 저장"
 msgstr "Save as PDF"
 
 #: viewer/notes/pane.py
+msgid "스타일을 바꿨습니다 — 다른 노트는 열 때 맞춥니다."
+msgstr "Style changed — other notes are updated when opened."
+
+#: viewer/notes/pane.py
+msgid "노트 내용을 지웠습니다 — 아래 이력에서 되살릴 수 있습니다."
+msgstr "Note cleared — you can restore it from the history below."
+
+#: viewer/notes/pane.py
 msgid "노트를 읽지 못했습니다(까닭은 error.log)."
 msgstr "Could not read the note (see error.log)."
 
 #: viewer/notes/pane.py
 msgid "다른 곳에서 먼저 저장한 판이 있어 그 판을 이력에 남기고 지금 글로 저장했습니다."
 msgstr "Another copy was saved first elsewhere — it was kept in the history and your text was saved."
+
+#: viewer/notes/pane.py
+msgid "노트를 저장했습니다."
+msgstr "Note saved."
+
+#: viewer/notes/pane.py
+msgid "이 노트에 고른 프로젝트가 없습니다."
+msgstr "No projects chosen for this note."
 
 #: viewer/notes/pane.py
 msgid "노트 지우기"
@@ -5368,6 +5455,32 @@ msgstr "These notes were made by a newer version — read-only in this version."
 #: viewer/notes/pane.py
 msgid "노트를 저장하지 못했습니다(까닭은 error.log)."
 msgstr "Could not save the note (see error.log)."
+
+#: viewer/notes/pane.py
+msgid "서지를 다시 채우지 못했습니다(까닭은 error.log)."
+msgstr "Couldn't refill the citation (see error.log)."
+
+#: viewer/notes/pane.py
+msgid "서지를 다시 채웠습니다."
+msgstr "Citation refilled."
+
+#: viewer/notes/pane.py
+msgid "서지를 찾지 못했습니다 — 직접 고칠 수 있습니다."
+msgstr "No citation found — you can edit it yourself."
+
+#: viewer/notes/pane.py
+msgid "태그를 모두 뺐습니다."
+msgstr "All tags removed."
+
+#: viewer/notes/pane.py
+#, python-brace-format
+msgid "프로젝트: {names}"
+msgstr "Projects: {names}"
+
+#: viewer/notes/pane.py
+#, python-brace-format
+msgid "태그를 고쳤습니다: {tags}"
+msgstr "Tags updated: {tags}"
 
 #: viewer/notes/pane.py
 #, python-brace-format
@@ -19937,6 +20050,22 @@ msgstr "AaBbCc ABC abc 123 — preview"
 msgid "고른 스타일을 처음 값으로 되돌립니다([확인] 해야 반영)"
 msgstr "Resets the selected style to its original values (applied when you press [OK])"
 
+#: viewer/widgets/text_style_dialog.py
+msgid "글자색"
+msgstr "Text color"
+
+#: viewer/widgets/text_style_dialog.py
+msgid "색 고르기"
+msgstr "Pick color"
+
+#: viewer/widgets/text_style_dialog.py
+msgid "기본(테마)"
+msgstr "Default (theme)"
+
+#: viewer/widgets/text_style_dialog.py
+msgid "색을 쓰지 않습니다 — 라이트·다크 테마의 글자색을 따릅니다"
+msgstr "No color — follows the light/dark theme text color"
+
 #: viewer/widgets/thumbs_list.py
 msgid "  (편집모드 ✏ 에서)"
 msgstr "  (in edit mode ✏)"
@@ -23458,4 +23587,10 @@ msgstr "Getting Started"
 
 #~ msgid "새 프로젝트…"
 #~ msgstr "New project…"
+
+#~ msgid "오른쪽 위 탭 숨김 · 캡처창 보이기"
+#~ msgstr "Hide the upper tabs · show Captures"
+
+#~ msgid "AI 요약 넣기"
+#~ msgstr "Insert AI summary"
 

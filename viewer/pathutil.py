@@ -110,6 +110,11 @@ def safe_name(s: str, fallback: str = "", maxlen: int = 80) -> str:
     return out[:maxlen] if out else fallback
 
 
+# 261211-79(노트 SOT §9.7): 노트 관련자료 폴더 이름 — 번역하지 않는다. 목록·색인이 이 이름으로 뺀다.
+# 노트 패키지 밖에 둔다(노트를 끈 상태에서 목록·색인이 노트 패키지를 들여오지 않게 — 노트 SOT §3).
+NOTE_RELATED_DIRNAME = "관련자료"
+
+
 def iter_pdfs(folder, should_cancel=None, stats=None, exts=(".pdf",), keep=None):
     """260906-1: `folder` 하위의 PDF 를 하나씩 내놓는 제너레이터 (`rglob("*.pdf")` 대체).
 
@@ -133,7 +138,7 @@ def iter_pdfs(folder, should_cancel=None, stats=None, exts=(".pdf",), keep=None)
       PDF 목록·색인(자식 프로세스 포함)·사진 목록이 모두 이 함수라 백업이 한 곳에서 숨는다.
     """
     from viewer.photo_backup import BACKUP_DIRNAME
-    skip = os.path.normcase(BACKUP_DIRNAME)
+    skip = {os.path.normcase(BACKUP_DIRNAME), os.path.normcase(NOTE_RELATED_DIRNAME)}   # 261211-79: 노트 관련자료도 같은 길로 숨긴다
     stack = [str(folder)]
     while stack:
         if should_cancel is not None and should_cancel():
@@ -144,7 +149,7 @@ def iter_pdfs(folder, should_cancel=None, stats=None, exts=(".pdf",), keep=None)
                 for entry in it:
                     try:
                         if entry.is_dir(follow_symlinks=False):
-                            if os.path.normcase(entry.name) != skip:
+                            if os.path.normcase(entry.name) not in skip:
                                 stack.append(entry.path)
                         elif entry.name.lower().endswith(exts):
                             if keep is not None and not keep(entry.path):

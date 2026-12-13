@@ -70,7 +70,7 @@ from PyQt6.QtWidgets import QLabel
 labels = [l.text() for l in mw.shot_strip.findChildren(QLabel)]
 chk(any("캡처창" in t for t in labels) and not any("스크린샷" in t for t in labels), "A3 창 머리 제목 = 캡처창", str(labels[:5]))
 vs = mw._sc_defs.get("view_shot")
-chk(vs is not None and vs[0] == "캡처창" and vs[1] == "Ctrl+6", "A4 단축키 이름(Ctrl+6) = 캡처창", str(vs))
+chk(vs is not None and vs[0] == "캡처창" and vs[1] == "", "A4 단축키 이름 = 캡처창(261211-70 부터 기본 키 없음 — Ctrl+6 은 검색)", str(vs))
 from viewer.widgets import settings_dialog as SDLG
 chk(dict((k, v) for k, v, _g in SDLG.PAGES).get("shots") == "캡처창", "A5 환경설정 칸 이름 = 캡처창(id 'shots' 그대로)")
 kinds = [a.text() for a in mw._split_kind_acts.values()]

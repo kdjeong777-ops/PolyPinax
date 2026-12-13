@@ -864,6 +864,45 @@ def _calendar(p, c):
     p.drawPoint(QPointF(5.2, 12.0))
 
 
+def _summary_file(p, c):
+    """261211-79(노트 SOT §9.7): 요약 파일 넣기 — 모서리 접힌 문서, 위 굵은 요약 띠와 짧은 줄 둘."""
+    p.setPen(QPen(c, 1.5))
+    poly = QPolygonF([QPointF(3.4, 1.8), QPointF(9.8, 1.8), QPointF(12.6, 4.6),
+                      QPointF(12.6, 14.2), QPointF(3.4, 14.2)])
+    p.drawPolygon(poly)
+    p.drawLine(QPointF(9.8, 1.8), QPointF(9.8, 4.6)); p.drawLine(QPointF(9.8, 4.6), QPointF(12.6, 4.6))
+    p.setPen(QPen(c, 2.4))
+    p.drawLine(QPointF(5.4, 6.8), QPointF(10.6, 6.8))
+    p.setPen(QPen(c, 1.2))
+    p.drawLine(QPointF(5.4, 9.6), QPointF(10.6, 9.6))
+    p.drawLine(QPointF(5.4, 12.0), QPointF(8.8, 12.0))
+
+
+def _attach(p, c):
+    """261211-79: 관련자료 첨부 — 클립."""
+    from PyQt6.QtGui import QPainterPath
+    p.setPen(QPen(c, 1.4))
+    path = QPainterPath(QPointF(10.4, 5.2))
+    path.lineTo(QPointF(10.4, 11.4))
+    path.arcTo(QRectF(5.6, 9.0, 4.8, 4.8), 0, -180)
+    path.lineTo(QPointF(5.6, 3.8))
+    path.arcTo(QRectF(5.6, 1.6, 6.6, 4.4), 180, -180)
+    path.lineTo(QPointF(12.2, 11.8))
+    path.arcTo(QRectF(4.0, 7.6, 8.2, 8.0), 0, -180)
+    path.lineTo(QPointF(4.0, 5.6))
+    p.drawPath(path)
+
+
+def _related(p, c):
+    """261211-79: 관련자료 — 종이 한 장이 꽂힌 폴더."""
+    p.setPen(QPen(c, 1.5))
+    p.drawLine(QPointF(5.4, 6.0), QPointF(5.4, 2.6)); p.drawLine(QPointF(5.4, 2.6), QPointF(11.6, 2.6))
+    p.drawLine(QPointF(11.6, 2.6), QPointF(11.6, 6.0))
+    poly = QPolygonF([QPointF(1.8, 5.2), QPointF(5.8, 5.2), QPointF(7.2, 6.8), QPointF(14.2, 6.8),
+                      QPointF(14.2, 13.8), QPointF(1.8, 13.8)])
+    p.drawPolygon(poly)
+
+
 _DRAW = {
     "search": _search, "globe": _globe, "close": _close,
     "chevron_up": _chevron_up, "chevron_down": _chevron_down,
@@ -893,6 +932,7 @@ _DRAW = {
     "plus": _plus, "user": _user, "zoom_in": _zoom_in, "zoom_out": _zoom_out, "zoom_reset": _zoom_reset,
     "line_free": _line_free, "text_box": _text_box, "leader": _leader,
     "note": _note, "calendar": _calendar,        # 261211-57(노트 SOT §5·§6): 노트 탭·날짜 도구
+    "summary_file": _summary_file, "attach": _attach, "related": _related,   # 261211-79(노트 SOT §9.7)
 }
 
 

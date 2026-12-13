@@ -115,6 +115,9 @@ def read_bookmarks_json(path) -> dict:
 _INVALID_FILENAME_RE = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
 
+from viewer.pathutil import NOTE_RELATED_DIRNAME as _RELATED_DIRNAME
+
+
 def scan_subfolders(root) -> list:
     """루트 아래 하위 폴더(상대경로 순) — 숨김·`__` 빼고 깊이 4·최대 200개. **배경 스레드에서만** 부른다(261201-19).
 
@@ -125,7 +128,8 @@ def scan_subfolders(root) -> list:
     try:
         for cur, dirs, _files in os.walk(root, topdown=True):
             rel_depth = len(Path(cur).relative_to(root).parts)
-            dirs[:] = sorted((d for d in dirs if not d.startswith(".") and not d.startswith("__")), key=str.lower)
+            dirs[:] = sorted((d for d in dirs if not d.startswith(".") and not d.startswith("__")
+                              and d != _RELATED_DIRNAME), key=str.lower)        # 261211-79: 노트 관련자료(노트 SOT §9.7)
             if rel_depth >= 4:            # 너무 깊은 곳은 메뉴에서 생략(직접 선택으로)
                 dirs[:] = []
                 continue

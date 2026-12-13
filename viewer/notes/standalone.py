@@ -186,9 +186,14 @@ def save_full_zoom(z: float) -> None:
         from viewer import settings_store
         p = settings_store.settings_path(ZOOM_FILE)
         p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"v": ZOOM_FILE_V, "full_zoom": round(float(z), 4)}), encoding="utf-8")
-        os.replace(tmp, p)
+        text = json.dumps({"v": ZOOM_FILE_V, "full_zoom": round(float(z), 4)})
+
+        def write():
+            tmp = p.with_suffix(".tmp")
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, p)
+        from viewer.gauth import off_main
+        off_main(write)                                  # 261211-73 K21(응답성 SOT §4.8): 쓰기는 배경 스레드
     except Exception:
         _log("full_zoom save failed")
 
@@ -224,6 +229,23 @@ class NoteHost(QObject):
 
     def open_pdf(self, path, page=None):
         open_in_viewer(str(path))
+
+    def note_status(self, text):
+        """261211-78(노트 SOT §5.3): 노트창이 한 일 — PolyNote 창의 상태 줄(창이 붙인 `status_cb`)."""
+        cb = getattr(self, "status_cb", None)
+        if cb is not None:
+            cb(text)
+
+    def open_in_right_pane(self, path):
+        """261211-77(노트 SOT §11.4, 사용자 결정 'PolyPDF 2창으로 넘김'): 떠 있는 PolyPinax 창의 2창에 넘긴다 — 없으면 본 뷰어를 띄워 연다.
+        창 찾기·통로 응답 기다림은 배경 스레드(메인은 지역 루프 — `sync_sched.run_waiting`)."""
+        from viewer.instance_link import send_open_right
+        from viewer.notes.sync_sched import run_waiting
+        r, err = run_waiting(lambda: send_open_right(str(path)))
+        ok = bool(r) and err is None
+        if not ok:
+            open_in_viewer(str(path))
+        return ok
 
     def _run_merge_job(self, job, title, cancellable=True, counts=True, lower=False, reads=None):
         """내보내기(Word·HWPX) 진행 창 — 일은 배경 스레드, 메인은 진행 창만. 반환 {ok, err, cancelled}."""
@@ -309,10 +331,16 @@ class NoteAppWindow(QWidget):
         self._file_off = 0                               # 파일명 탭 쪽 단위(K11)
         self._file_end = False
         self._find_lim = 0                               # 찾기 결과 상한(넘으면 '더 보기', §13.1)
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(6, 6, 6, 6)
+        lay = QVBoxLayout(self)                          # 261211-78: 아래에 상태 줄(노트창이 한 일 — 노트 SOT §5.3)
+        lay.setContentsMargins(6, 6, 6, 0)
+        lay.setSpacing(0)
         self.split = QSplitter(Qt.Orientation.Horizontal, self)
-        lay.addWidget(self.split)
+        lay.addWidget(self.split, 1)
+        from PyQt6.QtWidgets import QStatusBar
+        self.status = QStatusBar(self)
+        self.status.setObjectName("polynote_status")
+        self.status.setSizeGripEnabled(False)
+        lay.addWidget(self.status)
         # 왼쪽
         left = QWidget(self.split)
         lv = QVBoxLayout(left)
@@ -420,6 +448,8 @@ class NoteAppWindow(QWidget):
         rh.setContentsMargins(0, 0, 0, 0)
         rv.addWidget(self.head)
         self.host = NoteHost(right)
+        from viewer.notes.pane import NotePane
+        self.host.status_cb = lambda text: self.status.showMessage(str(text), NotePane.STATUS_MS)
         rv.addWidget(self.host.search_tabs, 1)
         self.split.setSizes([260, 260, 760])
         from viewer.notes.pane import NotesController
@@ -735,7 +765,7 @@ class NoteAppWindow(QWidget):
         if not p:
             return
         if not Path(p).exists():
-            self.ctl.pane.notice(tr("원본 파일을 찾지 못했습니다: {path}").format(path=p))
+            self.ctl.pane.notice(tr("원본 파일을 찾지 못했습니다: {path}").format(path=p), keep=True)
             return
         self.host.open_pdf(p)
 
@@ -894,9 +924,10 @@ class NoteAppWindow(QWidget):
         self.ctl.save_now()
         name = re.sub(r'[\\/:*?"<>|]+', "_", self._batch_name())
         tags = {p: list(self.host.bookmark_tree._tags.get(p) or []) for p in paths}
+        sty = self.ctl.styles()                           # §6.1.1(261211-77)
 
         def job(st):
-            bs = [export.bundle(st, p, tags.get(p)) for p in paths]
+            bs = [export.bundle(st, p, tags.get(p), sty) for p in paths]
             dst = export.out_path(str(Path(folder) / (name + ".pdf")), fmt, folder)
             if fmt == "pdf":
                 html, imgs = export.compose_many(bs)
@@ -911,7 +942,7 @@ class NoteAppWindow(QWidget):
                 self.ctl.exp._run_child(fmt, r["dst"], r["items"])
         self.ctl.queue.submit(lambda: job(self.ctl._store()),
                               lambda r: done(r) if not isinstance(r, Exception) else self.ctl.pane.notice(
-                                  tr("내보내지 못했습니다(까닭은 error.log).")))
+                                  tr("내보내지 못했습니다(까닭은 error.log)."), keep=True))
 
     # ── 전체 화면(§12.4) ──
     def is_full(self) -> bool:

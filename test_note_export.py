@@ -157,7 +157,7 @@ try:
 
     # ── C ──
     trigger("PDF")
-    pump(lambda: (tmp / "ea_note.pdf").exists() and c.pane.lbl_notice.isVisible(), 20)
+    pump(lambda: (tmp / "ea_note.pdf").exists() and "ea_note.pdf" in c.pane.last_notice, 20)   # 261211-78: 한 일은 상태 줄(last_notice)
     out = tmp / "ea_note.pdf"
     chk(out.exists(), "C. ea_note.pdf 를 원본 폴더에")
     if out.exists():
@@ -176,7 +176,7 @@ try:
     # ── D ──
     trigger("Word")
     pump(lambda: (tmp / "ea_note.docx").exists(), 60)
-    pump(lambda: "ea_note.docx" in c.pane.lbl_notice.text(), 10)
+    pump(lambda: "ea_note.docx" in c.pane.last_notice, 10)
     out = tmp / "ea_note.docx"
     chk(out.exists() and not Path(str(out) + ".part").exists(), "D. ea_note.docx (보조 프로세스)")
     if out.exists():

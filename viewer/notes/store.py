@@ -530,7 +530,7 @@ class NotesStore:
 
     # ── 지운 노트 (§3.4, 261211-67 K10) ──
     def delete_note(self, note_id: str, at: float = None) -> None:
-        """PolyNote [노트 지우기] — `deleted=1` + 동기화에 지움 표시. `NOTE_TRASH_DAYS` 동안 '지운 노트' 에서 되살린다."""
+        """PolyNote [노트 삭제] — `deleted=1` + 동기화에 지움 표시. `NOTE_TRASH_DAYS` 동안 '지운 노트' 에서 되살린다."""
         self._writable()
         at = time.time() if at is None else at
         self.conn.execute("UPDATE notes SET deleted=1, updated_at=?, rev=rev+1 WHERE note_id=?", (at, note_id))
@@ -777,10 +777,10 @@ if HistoryQueue is not None:
     class NotesQueue(HistoryQueue):
         """노트 배경 줄 하나 — 열람 이력 `HistoryQueue` 와 같은 꼴(`submit(fn, cb)`, cb 는 메인). 응답성 SOT §4.4 감사표 한 행."""
 
-        def __init__(self, parent=None):
+        def __init__(self, parent=None, name: str = "notes"):
             super().__init__(parent)
             try:
-                self._th.name = "notes"
+                self._th.name = name             # 261211-73 K15: 네트워크 줄은 'notes-net'
             except Exception:
                 pass
 

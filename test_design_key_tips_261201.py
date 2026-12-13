@@ -88,7 +88,7 @@ try:
             "tools.settings": "settings", "file.new_window": "new_window", "file.open_folder": "open_folder",
             "file.open_file": "open_file", "file.save": "save", "tools.merge": "merge", "file.quit": "quit",
             "view.single": "view_single", "view.split": "toggle_split", "view.text": "view_text", "view.study": "view_study",
-            "view.search": "view_search", "view.shot": "view_shot", "view.law": "view_law", "view.kipo": "view_kipo",
+            "view.search": "view_search", "view.law": "view_law", "view.kipo": "view_kipo",
             "view.kcsc": "view_kcsc", "view.present": "present"}
     for cid, sid in want.items():
         bs = rib.get(cid) or []
@@ -97,7 +97,8 @@ try:
             t = tip(b)
             chk(keys_in(t) == [K(sid)], "A '%s'(%s) 툴팁 키캡 = %s" % (b.text(), cid, K(sid)), repr(t[:120]))
             chk("\t" not in t, "A '%s' 툴팁에 '\\t' 글이 없다" % cid, repr(t[:80]))
-    for cid in ("fav.add_folder", "fav.add_search", "fav.manage", "file.flatten", "file.export", "help.about"):
+    for cid in ("fav.add_folder", "fav.add_search", "fav.manage", "file.flatten", "file.export", "help.about",
+                "view.shot"):                          # 261211-70: 캡처창은 기본 키 없음
         for b in rib.get(cid) or []:
             chk(keys_in(tip(b)) == [], "A 키가 없는 '%s' 에는 키캡이 없다" % cid, repr(tip(b)[:80]))
 

@@ -60,6 +60,8 @@ class NotePane(QWidget):
         lay.addWidget(self.apa)
         lay.addWidget(self.tags)
         lay.addWidget(self.projects)
+        self.status_fn = None                     # 261211-78: callable(text) — 상태 줄 알림(컨트롤러가 붙인다)
+        self.last_notice = ""
         self.lbl_notice = QLabel("")
         self.lbl_notice.setObjectName("note_notice")
         self.lbl_notice.setWordWrap(True)
@@ -112,7 +114,14 @@ class NotePane(QWidget):
         hm.addAction(tr("바탕색 지우기"), lambda: ed.set_highlight(None))
         b_hl.setMenu(hm)
         btn("capture", "", tr("캡처해 넣기 — 화면 영역을 골라 그림으로"), None, "crop")
-        btn("ai", "", tr("AI 요약 넣기 — 요약 파일(txt·md·html·docx·pdf)"), None, "file")
+        btn("ai", "", tr("요약 파일 넣기 — 요약 파일(txt·md·html·docx·pdf)의 내용을 노트에, 원본은 관련자료 폴더에"), None, "summary_file")
+        btn("attach", "", tr("관련자료 첨부 — 동영상·음성·문서 등을 이 PDF 의 관련자료 폴더에 복사"), None, "attach")
+        b_rel = btn("related", "", tr("관련자료 — PDF 는 2창, 사진은 사진 앱, 그 밖은 폴더 열기"), None, "related")
+        b_rel.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.related_menu = QMenu(b_rel)                  # 261211-79(노트 SOT §9.7) — 줄은 컨트롤러가 채운다
+        b_rel.setMenu(self.related_menu)
+        self._related_on = False
+        b_rel.setEnabled(False)
         btn("undo", "", tr("실행 취소 (Ctrl+Z)"), ed.undo, "undo")
         btn("redo", "", tr("다시 실행 (Ctrl+Y)"), ed.redo, "redo")
         bar.addStretch(1)
@@ -168,20 +177,38 @@ class NotePane(QWidget):
         self.editor.setReadOnly(ro)
         for k, b in self.buttons.items():
             b.setEnabled(not ro or k == "export")         # 내보내기는 notes.db 에 쓰지 않는다
+        self.buttons["related"].setEnabled(self._related_on)   # 관련자료 보기는 읽기만이어도, 없으면 흐림(§9.7)
         self.apa.set_readonly(ro)
         self.tags.set_readonly(ro)
         self.projects.set_readonly(ro)
         if ro and reason in ("migrate", "newer"):          # 261211-67 K12: 다른 까닭(읽기 실패)의 알림을 덮지 않는다
             self.notice(tr("노트 DB 를 새 판으로 옮기지 못했습니다 — 이 판에서는 읽기만 합니다(까닭은 error.log).")
-                        if reason == "migrate" else tr("새 판에서 만든 노트입니다 — 이 판에서는 읽기만 합니다."))
+                        if reason == "migrate" else tr("새 판에서 만든 노트입니다 — 이 판에서는 읽기만 합니다."), keep=True)
+
+    def set_related(self, on: bool) -> None:
+        """261211-79(§9.7): 관련자료가 있을 때만 [관련자료] 를 켠다(없으면 흐림)."""
+        self._related_on = bool(on)
+        self.buttons["related"].setEnabled(self._related_on)
 
     def set_sync_status(self, text: str) -> None:
         self.lbl_sync.setText(text)
         self.lbl_sync.setVisible(bool(text) and not self._focus)
 
-    def notice(self, text: str) -> None:
-        self.lbl_notice.setText(text)
-        self.lbl_notice.setVisible(bool(text))
+    STATUS_MS = 6000                          # 상태 줄 알림이 머무는 시간(261211-78)
+
+    def notice(self, text: str, keep: bool = False) -> None:
+        """261211-78(노트 SOT §5.3, 사용자 지시 '처리한 내용은 프로그램 좌하의 메시지창으로'): 한 일의 결과는 창 왼쪽 아래
+        상태 줄(`status_fn` — 본 창 `note_status`, PolyNote 는 그 창의 상태 줄). `keep` — 읽기만·저장 실패·충돌처럼
+        남아 있어야 할 알림은 노트창 알림 줄에도. `status_fn` 이 없으면(검사의 맨 노트창) 알림 줄에."""
+        self.last_notice = text
+        if text and self.status_fn is not None:
+            try:
+                self.status_fn(text)
+            except Exception:
+                pass
+        if not text or keep or self.status_fn is None:
+            self.lbl_notice.setText(text)
+            self.lbl_notice.setVisible(bool(text))
 
 
 _HOUSEKEPT = [False]                        # 프로세스마다 한 번(§3.4 '앱 시작 뒤 한 번')
@@ -194,6 +221,7 @@ class NotesController:
         self.win = win
         self.pane = None
         self.queue = None
+        self.net = None                    # 261211-73 K15(노트 SOT §7.3): 네트워크 줄(서지 조회) — DB 를 열지 않음, 끝낼 때 기다리지 않음
         self._st = None                    # 배경 줄 안에서만 쓰는 NotesStore
         self._gen = 0
         self._path = None                  # 노트창이 보이는 PDF
@@ -232,6 +260,13 @@ class NotesController:
             tabs.setCurrentWidget(cur)        # 시작 탭은 그대로(§1.3)
         self.pane.editor.changed.connect(self._on_edit)
         self.pane.editor.focused.connect(self.recheck_rev)
+        self.pane.editor.set_styles(self.styles(), restyle=False)          # §6.1.1(261211-77) — 오른쪽 누르기로 고침
+        for k in ("h1", "h2", "body"):
+            b = self.pane.buttons[k]
+            b.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            b.customContextMenuRequested.connect(lambda _p, kk=k: self.edit_styles(kk))
+        self.pane.editor.zoom_wheel = getattr(self.win, "_note_zoom_wheel", None)   # 본 창 보기 배율(입력 SOT §3.2)
+        self.pane.status_fn = getattr(self.win, "note_status", None)        # 261211-78: 한 일은 창 왼쪽 아래 상태 줄
         self.pane.buttons["clear"].clicked.connect(self.clear_all)
         from viewer.notes.insert import Inserter                    # 넣기(§9, P3)
         self.ins = Inserter(self)
@@ -239,6 +274,9 @@ class NotesController:
         self.pane.editor.link_clicked.connect(self.ins.follow)
         self.pane.buttons["capture"].clicked.connect(self.ins.capture)
         self.pane.buttons["ai"].clicked.connect(self.ins.pick_summary)
+        self.pane.buttons["attach"].clicked.connect(self.ins.pick_attach)          # §9.7
+        self._related_files = []
+        self.pane.related_menu.aboutToShow.connect(self._fill_related_menu)
         from viewer.notes.history import History                     # 이력(§10, P4)
         from viewer.notes.export import Exporter, PRIVACY_LINE       # 내보내기(§11, P4)
         self.hist = History(self)
@@ -261,6 +299,30 @@ class NotesController:
         self.sync = None
         self.sync_prefs()
         self.doc_changed()
+
+    # ── 스타일(§6.1.1, 261211-77) ──
+    def styles(self) -> dict:
+        from viewer.notes import styles as S
+        fam, pt = S.app_font()
+        return S.effective(S.load_stored(), fam, pt)
+
+    def edit_styles(self, key: str) -> bool:
+        """제목1·제목2·본문 단추 오른쪽 누르기 — '스타일 수정' 창, [확인] 하면 기억하고 지금 노트에 반영."""
+        if self.pane is None:
+            return False
+        from viewer.notes import styles as S
+        from viewer.widgets.text_style_dialog import TextStyleDialog
+        from viewer.modal_util import run_modal
+        fam, pt = S.app_font()
+        dlg = TextStyleDialog(self.styles(), key, S.defaults(fam, pt), self.pane,
+                              keys=[("h1", tr("제목1")), ("h2", tr("제목2")), ("body", tr("본문"))], color=True, spacing=False)
+        if not run_modal(dlg):
+            return False
+        new = S.effective(dlg.values(), fam, pt)
+        S.save_stored(new)
+        n = self.pane.editor.set_styles(new, restyle=not self._readonly)
+        self.pane.notice(tr("스타일을 바꿨습니다 — 다른 노트는 열 때 맞춥니다."))
+        return n >= 0
 
     def sync_prefs(self) -> None:
         """`notes.sync`(§14.1, P6) — 켜면 차례 일꾼을 붙이고, 끄면 멈춘다(끄면 동기화 모듈을 들여오지 않는다 — 네트워크 없음)."""
@@ -367,6 +429,53 @@ class NotesController:
             self._loaded_for = self._path
             self.pane.set_doc(self._path)
             self._reload_header()
+            self.refresh_related()                       # §9.7 — 관련자료 폴더는 carry 가 함께 옮겼다
+
+    # ── 관련자료 (§9.7, 261211-79) ──
+    def refresh_related(self) -> None:
+        """지금 노트 PDF 의 관련자료를 배경에서 세어 [관련자료] 를 켜고 끈다."""
+        path = self._path
+        if self.pane is None:
+            return
+        if not path:
+            self._related_files = []
+            self.pane.set_related(False)
+            return
+        from viewer.notes import related
+        self.queue.submit(lambda: related.list_files(path), lambda r, p=path: self._related_done(r, p))
+
+    def _related_done(self, r, path) -> None:
+        if self.pane is None or path != self._path:
+            return
+        self._related_files = [] if isinstance(r, Exception) else list(r or [])
+        self.pane.set_related(bool(self._related_files))
+
+    def _fill_related_menu(self) -> None:
+        m = self.pane.related_menu
+        m.clear()
+        from viewer.widgets.icons import themed_icon
+        for f in self._related_files:
+            m.addAction(themed_icon("file", dpr=2.0), f.name, lambda p=f: self.open_related(p))
+        if self._related_files:
+            m.addSeparator()
+            m.addAction(themed_icon("folder", dpr=2.0), tr("폴더 열기"),
+                        lambda: self.open_related(self._related_files[0], folder=True))
+
+    def open_related(self, path, folder: bool = False) -> None:
+        """PDF 는 2창(§11.4 와 같은 길), 사진은 OS 사진 앱, 그 밖은 탐색기에서 그 파일을 짚어 폴더 열기."""
+        from viewer.notes import related, media
+        p = str(path)
+        if not folder and p.lower().endswith(".pdf"):
+            fn = getattr(self.win, "open_in_right_pane", None)
+            if fn is not None:
+                fn(p)
+                return
+        if not folder and media.is_image(p):
+            from PyQt6.QtGui import QDesktopServices
+            from PyQt6.QtCore import QUrl
+            QDesktopServices.openUrl(QUrl.fromLocalFile(p))
+            return
+        related.reveal(p)
 
     def _load(self, path) -> None:
         self._gen += 1
@@ -386,11 +495,14 @@ class NotesController:
             from viewer.notes import cite
             csl = cite.loads((n or {}).get("apa_csl") or "")
             if not csl and not ((n or {}).get("apa_text") or "").strip():
-                csl = cite.build_csl(path, online)    # §7.1 — 서지가 없을 때만 채운다(배경), 저장은 무엇이든 쓸 때 함께
+                csl = cite.build_csl(path, False)     # §7.1 — 서지가 없을 때만 채운다(배경), 저장은 무엇이든 쓸 때 함께
+                out["cite_online"] = bool(online and csl.get("DOI"))   # 온라인은 네트워크 줄에서(§7.3, K15)
             out["csl"] = csl
             from viewer.notes import media
             out["media"] = media.load_media(st.media_dir(), media.shas_in((n or {}).get("body_html") or ""),
                                             max_w=max_w)                      # §13.1 화면 폭으로 줄여 상한 안에서 미리
+            from viewer.notes import related
+            out["related"] = related.list_files(path)                         # §9.7 — 없으면 [관련자료] 흐림
             return out
 
         self.queue.submit(job, lambda r, g=gen, p=path: self._loaded(r, g, p))
@@ -401,7 +513,7 @@ class NotesController:
         if isinstance(r, Exception):
             self._readonly = True
             self.pane.set_readonly(True, "error")
-            self.pane.notice(tr("노트를 읽지 못했습니다(까닭은 error.log)."))
+            self.pane.notice(tr("노트를 읽지 못했습니다(까닭은 error.log)."), keep=True)
             self._log("load", r)
             return
         n = r.get("note")
@@ -414,7 +526,11 @@ class NotesController:
         self._csl = r.get("csl") or {}
         self._apa_user = ((n or {}).get("apa_text") or "").strip()
         self._show_apa()
+        if r.get("cite_online"):
+            self._cite_online(path, gen)
         self.pane.projects.set_projects(r.get("projects"), r.get("picked"))
+        self._related_files = list(r.get("related") or [])
+        self.pane.set_related(bool(self._related_files))
         self.pane.tags.refresh()
         self._readonly = bool(r.get("ro"))
         self.pane.notice("")
@@ -478,7 +594,7 @@ class NotesController:
             self._dirty = False
             return
         from viewer.notes import cite
-        html, text = ed.toHtml(), ed.toPlainText()
+        html, text = ed.html_for_save(), ed.toPlainText()     # 머리에 그때의 스타일(§6.1.1)
         path, base = self._path, self._rev
         apa_text, apa_csl = self._apa_user, (cite.dumps({k: v for k, v in self._csl.items() if not k.startswith("_")})
                                              if self._csl else None)
@@ -501,9 +617,9 @@ class NotesController:
             r["doc_id"] = did
             return r
 
-        self.queue.submit(job, lambda r, p=path: self._saved(r, p))
+        self.queue.submit(job, lambda r, p=path, b=base: self._saved(r, p, b))
 
-    def _saved(self, r, path) -> None:
+    def _saved(self, r, path, base=None) -> None:
         if self.pane is None:
             return
         if isinstance(r, Exception):
@@ -515,11 +631,15 @@ class NotesController:
                 saved = getattr(r, "saved_to", "")
                 if saved:
                     self.pane.notice(tr("새 판에서 만든 노트입니다 — 이 판에서는 읽기만 합니다. 쓰던 글은 {path} 에 남겼습니다.")
-                                     .format(path=saved))
+                                     .format(path=saved), keep=True)
                 return
             self._log("save", r)
             if path == self._path:
-                self.pane.notice(tr("노트를 저장하지 못했습니다(까닭은 error.log)."))
+                # 261211-73 K16: 잠김 등으로 못 썼다 — 고친 것이 남았다고 되돌려 다음 저장(타이머·문서 바꿈·끝낼 때)에 다시 쓴다
+                if base is not None and self._rev == base + 1:
+                    self._rev = base
+                self._dirty = True
+                self.pane.notice(tr("노트를 저장하지 못했습니다(까닭은 error.log)."), keep=True)
             return
         if path != self._path:
             return
@@ -531,7 +651,9 @@ class NotesController:
         if self.pane.history.expanded():                   # 이력 목록은 펼쳐 있을 때만 다시(§10)
             self.hist.refresh()
         if r.get("conflict"):
-            self.pane.notice(tr("다른 곳에서 먼저 저장한 판이 있어 그 판을 이력에 남기고 지금 글로 저장했습니다."))
+            self.pane.notice(tr("다른 곳에서 먼저 저장한 판이 있어 그 판을 이력에 남기고 지금 글로 저장했습니다."), keep=True)
+        else:
+            self.pane.notice(tr("노트를 저장했습니다."))      # 261211-78: 상태 줄에만
 
     # ── 머리 ②③④ (P2) ──
     def _online(self) -> bool:
@@ -551,6 +673,31 @@ class NotesController:
         self._force = True                               # APA 를 고친 것도 '쓴 것' — 본문이 비어도 노트를 만든다
         self._timer.start()
 
+    def _net_submit(self, fn, cb) -> None:
+        """261211-73 K15: 네트워크 일(Crossref)은 노트 배경 줄이 아닌 두 번째 줄 — 저장이 그 뒤에 줄 서지 않게."""
+        if self.net is None:
+            from viewer.notes.store import NotesQueue
+            self.net = NotesQueue(name="notes-net")
+        self.net.submit(fn, cb)
+
+    def _cite_online(self, path, gen) -> None:
+        """읽은 노트에 서지가 없어 오프라인으로 채웠고 온라인을 켰을 때 — Crossref 결과로 받은 칸만 덮는다(§7.3)."""
+        base = dict(self._csl or {})
+
+        def job():
+            from viewer.notes import cite
+            return cite.online_merge(base)
+
+        def done(csl, p=path, g=gen):
+            if isinstance(csl, Exception) or self.pane is None or p != self._path or g != self._gen or self._apa_user:
+                return
+            self._csl = csl
+            self._show_apa()
+            if self._rev > 0:
+                self._dirty = True
+                self.save_now()
+        self._net_submit(job, done)
+
     def refill_apa(self) -> None:
         """[다시 채우기] — 고친 APA 를 버리고 PDF(켰으면 Crossref)에서 다시 찾는다. 노트가 있으면 저장."""
         if self._readonly or not self._path:
@@ -562,14 +709,19 @@ class NotesController:
             return cite.build_csl(path, online)
 
         def done(csl, p=path, g=gen):
+            if self.pane is not None and isinstance(csl, Exception):
+                self.pane.notice(tr("서지를 다시 채우지 못했습니다(까닭은 error.log)."), keep=True)
+                self._log("refill", csl)
+                return
             if isinstance(csl, Exception) or self.pane is None or p != self._path or g != self._gen:
                 return
             self._csl, self._apa_user = csl, ""
             self._show_apa()
+            self.pane.notice(tr("서지를 다시 채웠습니다.") if csl else tr("서지를 찾지 못했습니다 — 직접 고칠 수 있습니다."))
             if self._rev > 0:
                 self._dirty = True
                 self.save_now()
-        self.queue.submit(job, done)
+        self._net_submit(job, done)                       # 261211-73 K15: 조회는 네트워크 줄
 
     def _on_tags(self, path) -> None:
         """태그는 TagStore 가 이미 저장 — 책갈피창의 그 파일 줄 태그 글만 다시(태그 SOT §8.5 같은 길)."""
@@ -577,6 +729,10 @@ class NotesController:
             self.win.bookmark_tree.refresh_tag_labels([path])
         except Exception:
             pass
+        if self.pane is not None:                        # 261211-78: 한 일을 상태 줄에
+            tags = self.pane.tags.tags()
+            self.pane.notice(tr("태그를 고쳤습니다: {tags}").format(tags=" ".join("#" + t for t in tags))
+                             if tags else tr("태그를 모두 뺐습니다."))
 
     def pick_projects(self, ids) -> None:
         if self._readonly or not self._path:
@@ -637,6 +793,10 @@ class NotesController:
                 self._log("projects", r)
             return
         self.pane.projects.set_projects(r.get("projects"), r.get("picked"))
+        names = {p["project_id"]: p["name"] for p in (r.get("projects") or [])}
+        picked = [names[i] for i in (r.get("picked") or []) if i in names]
+        self.pane.notice(tr("프로젝트: {names}").format(names=", ".join(picked)) if picked
+                         else tr("이 노트에 고른 프로젝트가 없습니다."))   # 261211-78
 
     def clear_all(self) -> None:
         """전체 삭제 — 비우기 전 판을 이력('clear')에 남기고 비운다(§3.4)."""
@@ -665,6 +825,7 @@ class NotesController:
         self._dirty = False
         self.pane.editor.load_html("")
         self.queue.submit(job, lambda r, p=path: r is not None and self._saved(r, p))
+        self.pane.notice(tr("노트 내용을 지웠습니다 — 아래 이력에서 되살릴 수 있습니다."))   # 261211-78
 
     @staticmethod
     def _log(what, e) -> None:

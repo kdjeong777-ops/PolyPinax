@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """261025-1·-2(사용자 지시·결정): 보기 탭 차례·Ctrl+1~9(입력 SOT §3.2.1), 도구 '설치', 설정창 '고급 설정'(디자인 SOT §2.14).
 
-A. 보기 탭 세부 줄 차례: 1단·2단·텍스트·단어장·검색·스크린샷 | 법령·고시·특허·건설기준 | 발표보기, 이름 '법령·고시'
+A. 보기 탭 세부 줄 차례: 1단·2단·(노트)·텍스트·단어장·검색·캡처창 | 법령·고시·특허·건설기준 | 발표보기, 이름 '법령·고시'
 B. 실제 키 입력: Ctrl+1 → 1단(2단 끔·오른쪽 창 숨김), Ctrl+2 → 2단 **으로만**(두 번 눌러도 2단),
-   Ctrl+3/5/6 → 텍스트·검색·스크린샷, 키가 없는 법령(Ctrl+7)은 아무 일도 하지 않는다 · 키가 있으면 연다
+   Ctrl+4/6 → 텍스트·검색(261211-70), 키가 없는 법령(Ctrl+7)은 아무 일도 하지 않는다 · 키가 있으면 연다
 C. 항목 오른쪽 칸에 각자 키(상태와 무관)
 D. 도구 탭: '설치' ▾ 하나(종전 세 단추 없음)
 E. (261107-12) 외부 연결 쪽 — [적용] 이면 저장·게이팅, [취소] 는 적용 뒤 바꿈만 버림. 종전: '고급 설정...' 단추 — 눌러 [확인] 하면 곧바로 저장·게이팅, 환경설정 [취소] 해도 남는다
@@ -44,7 +44,8 @@ try:
     row = mw._ribbon.row("view")
     names = [a.iconText() for a in row.actions() if not a.isSeparator() and row.widgetForAction(a)
              and not row.widgetForAction(a).property("ribbonSpacer") and not a.property("ribbonMark")]
-    chk(names == ["1단", "2단", "텍스트", "단어장", "검색", "캡처창", "법령·고시", "특허", "건설기준", "발표보기", "바탕색"],
+    # 261211-70: 노트(노트 끔이라 숨은 액션도 줄의 액션 목록에는 있다) — 텍스트 왼쪽
+    chk(names == ["1단", "2단", "노트", "텍스트", "단어장", "검색", "캡처창", "법령·고시", "특허", "건설기준", "발표보기", "바탕색"],
         "A 보기 탭 차례·이름", str(names))
     mw._prefs.update({"law_oc": "x", "kcsc_key": "y", "kipo_signkey": "z"})
     mw._gate_api_dependent_ui(mw._prefs); QTest.qWait(50)
@@ -64,12 +65,11 @@ try:
     QTest.keyClick(tgt, Qt.Key.Key_1, CTL); QTest.qWait(150)
     chk(not mw.act_split.isChecked() and not mw.act_toggle_search.isChecked() and not mw.act_toggle_shot.isChecked(),
         "B Ctrl+1 → 1단(오른쪽 창 숨김)")
-    QTest.keyClick(tgt, Qt.Key.Key_3, CTL); QTest.qWait(100)
-    chk(mw.act_toggle_search.isChecked() and mw.search_tabs.currentWidget() is mw.text_panel, "B Ctrl+3 → 텍스트")
-    QTest.keyClick(tgt, Qt.Key.Key_5, CTL); QTest.qWait(100)
-    chk(mw.search_tabs.currentWidget() is mw.search_area, "B Ctrl+5 → 검색")
+    # 261211-70(입력 SOT §3.2.1): 텍스트 Ctrl+4·검색 Ctrl+6, Ctrl+3 은 노트(노트 끔이면 아무 일 없음 — test_input_view_note_key_261211)
+    QTest.keyClick(tgt, Qt.Key.Key_4, CTL); QTest.qWait(100)
+    chk(mw.act_toggle_search.isChecked() and mw.search_tabs.currentWidget() is mw.text_panel, "B Ctrl+4 → 텍스트")
     QTest.keyClick(tgt, Qt.Key.Key_6, CTL); QTest.qWait(100)
-    chk(mw.act_toggle_shot.isChecked() and not mw.act_toggle_search.isChecked(), "B Ctrl+6 → 스크린샷")
+    chk(mw.search_tabs.currentWidget() is mw.search_area, "B Ctrl+6 → 검색")
     called = []
     orig = mw._action_law_search
     mw._view_acts["law"].triggered.disconnect()
@@ -83,8 +83,8 @@ try:
     # C
     va = mw._view_acts
     keys = {k: va[k].text().split("\t")[-1] if "\t" in va[k].text() else "" for k in va}
-    want = {"single": "Ctrl+1", "split": "Ctrl+2", "text": "Ctrl+3", "study": "Ctrl+4",
-            "search": "Ctrl+5", "shot": "Ctrl+6", "law": "Ctrl+7", "kipo": "Ctrl+8",
+    want = {"single": "Ctrl+1", "split": "Ctrl+2", "note": "Ctrl+3", "text": "Ctrl+4", "study": "Ctrl+5",   # 261211-70
+            "search": "Ctrl+6", "shot": "", "law": "Ctrl+7", "kipo": "Ctrl+8",
             "kcsc": "Ctrl+9", "present": "F5"}
     chk(keys == want, "C 보기 항목 오른쪽 칸에 각자 키", str(keys))
 

@@ -58,7 +58,7 @@ try:
     mw.resize(1300, 850); mw.show(); pump()
     # ── A ──
     defs = mw._sc_defs
-    views = ("view_single", "toggle_split", "view_text", "view_study", "view_search", "view_shot", "view_law", "view_kipo", "view_kcsc")
+    views = ("view_single", "toggle_split", "view_note", "view_text", "view_study", "view_search", "view_law", "view_kipo", "view_kcsc")   # 261211-70: 노트 3·캡처창 뺌
     chk([defs[s][1] for s in views] == ["Ctrl+%d" % i for i in range(1, 10)], "A1 보기 탭 기본 = Ctrl+1~9",
         str([defs[s][1] for s in views]))
     chk([defs["draw_pen_%d" % i][1] for i in range(1, 6)] == ["Ctrl+Shift+%d" % i for i in range(1, 6)],

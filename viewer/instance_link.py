@@ -149,6 +149,30 @@ def send_photo(path) -> bool:
     return False
 
 
+def send_open_right(path) -> bool:
+    """261211-77(노트 SOT §11.4): PolyNote 가 내보낸 PDF 를 떠 있는 PolyPinax 창의 2창(오른쪽 창)에 — 받은 창이 있으면 True."""
+    peers = _peer_entries()
+    if not peers:
+        return False
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)      # ASFW_ANY — 받은 창이 앞으로
+        except Exception:
+            pass
+    for name, f in peers:
+        res = _request(name, {"op": "open_right", "path": str(path)})
+        if res is None:
+            try:
+                f.unlink(missing_ok=True)
+            except Exception:
+                pass
+            continue
+        if res.get("ok"):
+            return True
+    return False
+
+
 class InstanceLink(QObject):
     def __init__(self, handler, parent=None):
         super().__init__(parent)

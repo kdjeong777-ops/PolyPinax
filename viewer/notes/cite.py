@@ -349,13 +349,21 @@ def build_csl(path: str, online: bool = False, opener=None) -> dict:
     csl = offline_csl(path)
     csl["_online"] = ""
     if online and csl.get("DOI"):
-        try:
-            got = crossref_csl(csl["DOI"], opener=opener)
-            csl.update({k: v for k, v in got.items() if v})
-            csl["_online"] = "ok"
-        except Exception:
-            csl["_online"] = "fail"
+        csl = online_merge(csl, opener=opener)
     return csl
+
+
+def online_merge(csl: dict, opener=None) -> dict:
+    """DOI 로 Crossref 에 묻고 받은 칸만 덮은 새 dict — `_online` 'ok'·'fail'. 네트워크(최대 `CITE_TIMEOUT_S`) —
+    노트 배경 줄이 아니라 네트워크 줄에서 부른다(노트 SOT §7.3, 261211-73 K15)."""
+    out = dict(csl or {})
+    try:
+        got = crossref_csl(out["DOI"], opener=opener)
+        out.update({k: v for k, v in got.items() if v})
+        out["_online"] = "ok"
+    except Exception:
+        out["_online"] = "fail"
+    return out
 
 
 def dumps(csl: dict) -> str:

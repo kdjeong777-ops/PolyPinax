@@ -18,6 +18,22 @@ from PyQt6.QtCore import QUrl
 from PyQt6.QtWidgets import QMessageBox, QCheckBox, QFileDialog
 
 from viewer.i18n import tr, trn
+
+
+def _copy_related(pdf, src):
+    """배경 — 관련자료 폴더에 복사(노트 SOT §9.7) → ('related', 이름, 대신 자리였나) 또는 ('related_fail', 이름)."""
+    from viewer.notes import related
+    name = Path(src).name
+    try:
+        _dst, fb = related.copy_in(pdf, src)
+        return ("related", name, fb)
+    except Exception as e:                          # noqa: BLE001
+        try:
+            from viewer import settings_store
+            settings_store._log_error("[notes] related copy failed: %s" % type(e).__name__)
+        except Exception:
+            pass
+        return ("related_fail", name)
 from viewer.notes import const, media
 
 PAGES_MIME = "application/x-polypdf-pages"
@@ -81,15 +97,24 @@ class Inserter:
                 return
             if isinstance(r, Exception):
                 self.ctl._log("insert", r)
-                self.ctl.pane.notice(tr("넣지 못했습니다(까닭은 error.log)."))
+                self.ctl.pane.notice(tr("넣지 못했습니다(까닭은 error.log)."), keep=True)
                 return
             ops_done(r)
         self.ctl.queue.submit(job, done)
 
     def _run_ops(self, ops, pos) -> None:
         """배경에서 만든 넣을 것 목록을 놓은 자리부터 차례로."""
+        n = 0
+        rel, fb, bad = [], False, []
         for op in ops or []:
             kind = op[0]
+            n += 1 if kind in ("img", "html", "summary") else 0
+            if kind == "related":
+                rel.append(op[1]); fb = fb or op[2]
+                continue
+            if kind == "related_fail":
+                bad.append(op[1])
+                continue
             if kind == "img":
                 _, sha, img, cap = op
                 pos = self.ed.insert_image(sha, img, pos, cap)
@@ -97,6 +122,21 @@ class Inserter:
                 pos = self.ed.insert_html_at(op[1], pos)
             elif kind == "summary":
                 pos = self._insert_summary(op[1], op[2], op[3], pos)
+            elif kind == "bad_img" and self.ctl.pane is not None:
+                self.ctl.pane.notice(tr("그림을 읽지 못해 링크로 넣었습니다: {name}").format(name=op[1]), keep=True)
+                return
+        if (rel or bad) and self.ctl.pane is not None:      # 261211-79(§9.7)
+            self.ctl.refresh_related()
+            if bad:
+                self.ctl.pane.notice(tr("관련자료에 복사하지 못했습니다: {names}").format(names=", ".join(bad)), keep=True)
+            elif fb:
+                self.ctl.pane.notice(tr("원문 폴더에 쓸 수 없어 관련자료를 노트 자료 폴더에 넣었습니다: {names}").format(names=", ".join(rel)))
+            elif not n:
+                self.ctl.pane.notice(tr("관련자료에 넣었습니다: {names}").format(names=", ".join(rel)))
+            if bad or fb or not n:
+                return
+        if n and self.ctl.pane is not None:
+            self.ctl.pane.notice(tr("노트에 넣었습니다."))   # 261211-78: 한 일을 상태 줄에
 
     def _store_image(self, st, img, src=None, page=None):
         r = st.put_media(img)
@@ -115,7 +155,7 @@ class Inserter:
         if len(self.ed.toHtml().encode("utf-8")) <= const.NOTE_BIG_HTML_BYTES:
             return False
         if self.ctl.pane is not None:
-            self.ctl.pane.notice(tr("노트가 큽니다 — 더 넣으면 열고 저장하는 데 오래 걸릴 수 있습니다. 새 노트로 나누어 보세요."))
+            self.ctl.pane.notice(tr("노트가 큽니다 — 더 넣으면 열고 저장하는 데 오래 걸릴 수 있습니다. 새 노트로 나누어 보세요."), keep=True)
         return True
 
     # ── 끌어 놓기·붙여넣기 한 곳 ──
@@ -223,6 +263,7 @@ class Inserter:
             self._before_import()
         self.ctl.save_now()
         day = time.strftime("%Y-%m-%d")
+        pdf = self.ctl._path
 
         def job():
             st = self._store()
@@ -239,9 +280,12 @@ class Inserter:
                         im = media.load_image_file(f)
                         ops.append(self._store_image(st, im) if not im.isNull()
                                    else ("html", _a(QUrl.fromLocalFile(f).toString(), name) + " "))
+                        if im.isNull():
+                            ops.append(("bad_img", name))     # 261211-73 K17: 못 읽은 그림은 링크로 넣고 알린다
                 elif f in summaries:
                     kind, content = media.read_summary(f)
                     ops.append(("summary", kind, content, "%s (%s)" % (name, day)))
+                    ops.append(_copy_related(pdf, f))         # 261211-79(§9.7): 원본은 관련자료 폴더에
                 else:
                     ops.append(("html", _a(QUrl.fromLocalFile(f).toString(), name) + " "))
             return ops
@@ -267,11 +311,25 @@ class Inserter:
     def pick_summary(self) -> None:
         if self.ctl._readonly or not self.ctl._path:
             return
-        fs, _ = QFileDialog.getOpenFileNames(self.ctl.win, tr("AI 요약 넣기"), "",
+        fs, _ = QFileDialog.getOpenFileNames(self.ctl.win, tr("요약 파일 넣기"), "",
                                              tr("요약 파일") + " (*.txt *.md *.markdown *.html *.htm *.docx *.pdf)")
         if fs:
             self.warn_big()
             self.files(fs, self.ed.textCursor().position())
+
+    # ── 관련자료 첨부 (§9.7, 261211-79) ──
+    def pick_attach(self) -> None:
+        """동영상·음성·문서 등 아무 파일을 이 PDF 의 관련자료 폴더에 복사만(노트 본문은 그대로)."""
+        if not self.ctl._path:
+            return
+        fs, _ = QFileDialog.getOpenFileNames(self.ctl.win, tr("관련자료 첨부"), "", tr("모든 파일") + " (*)")
+        if fs:
+            self.attach_files(fs)
+
+    def attach_files(self, files) -> None:
+        pdf = self.ctl._path
+        files = list(files)
+        self._submit(lambda: [_copy_related(pdf, f) for f in files], lambda ops: self._run_ops(ops, None))
 
     def _insert_summary(self, kind, content, title, pos) -> int:
         c = self.ed._cursor_at(pos)
@@ -348,7 +406,7 @@ class Inserter:
             if isinstance(p, Exception) or not p:
                 return
             if not Path(p).exists():
-                self.ctl.pane.notice(tr("원본 파일을 찾지 못했습니다: {path}").format(path=p))
+                self.ctl.pane.notice(tr("원본 파일을 찾지 못했습니다: {path}").format(path=p), keep=True)
                 return
             self.ctl.win.open_pdf(Path(p), page=page if page is not None else None)
         self.ctl.queue.submit(job, done)

@@ -44,14 +44,18 @@ def out_path(src: str, ext: str, export_dir: str = "") -> Path:
 
 
 # ── 모으기 (노트 배경 줄) ──
-def bundle(st, path: str, tags=()) -> dict:
-    """내보낼 것 한 묶음 — 노트·APA·날짜·태그·프로젝트·링크가 가리키는 원본 경로·그림 파일."""
+def bundle(st, path: str, tags=(), styles=None) -> dict:
+    """내보낼 것 한 묶음 — 노트·APA·날짜·태그·프로젝트·링크가 가리키는 원본 경로·그림 파일.
+    `styles` — 지금 노트 스타일(§6.1.1, 261211-77): 저장할 때의 스타일을 이것으로 맞춘 HTML(배경 줄에서)."""
     from viewer.notes import cite, media
     from viewer.notes.pane import date_line
     from viewer.notes.store import apa_effective
     d = st.find_doc(path)
     n = st.note_for_doc(d["doc_id"]) if d else None
     html = (n or {}).get("body_html") or ""
+    if styles and html:
+        from viewer.notes import styles as S
+        html = S.restyle_html(html, styles)
     apa = apa_effective((n or {}).get("apa_text") or "", (n or {}).get("apa_csl") or "")
     if not apa:
         csl = cite.loads((n or {}).get("apa_csl") or "") or cite.offline_csl(path)
@@ -69,7 +73,7 @@ def bundle(st, path: str, tags=()) -> dict:
         if p:
             imgs[sha] = str(p)
     return {"path": str(path), "name": Path(path).name, "html": html, "apa": apa, "dates": date_line(n),
-            "tags": list(tags or ()), "projects": picked, "docs": docs, "images": imgs}
+            "tags": list(tags or ()), "projects": picked, "docs": docs, "images": imgs, "styles": styles}
 
 
 def _link_target(href: str, docs: dict):
@@ -122,6 +126,31 @@ def compose_html(b: dict, images: str = "resource") -> str:
     return "<html><head><meta charset=\"utf-8\"></head><body>%s</body></html>" % "".join(parts)
 
 
+def _try_remove(p) -> bool:
+    """지웠거나 없으면 True."""
+    try:
+        os.remove(p)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def drop_left(paths) -> list:
+    """261211-73 K19(형식 변환 SOT §1.10 '진행·취소', K5 규칙): 취소 뒤 만들던 파일을 `CANCEL_LEFT_WAIT_S` 동안 다시 지워 본다 —
+    강제로 끝낸 보조 프로세스(Word 손자)가 아직 쥐고 있을 수 있다. 그래도 남은 경로를 돌려준다. 배경 스레드에서만."""
+    import time
+    from viewer.convert import CANCEL_LEFT_WAIT_S
+    todo = list(paths)
+    t0 = time.monotonic()
+    while True:
+        todo = [p for p in todo if not _try_remove(p)]
+        if not todo or time.monotonic() - t0 > CANCEL_LEFT_WAIT_S:
+            return todo
+        time.sleep(0.2)
+
+
 def plain_text(html: str) -> str:
     from viewer.notes.store import html_text
     return html_text(html)
@@ -129,7 +158,7 @@ def plain_text(html: str) -> str:
 
 # ── Word·HWPX 항목 (형식 변환 SOT §2.6 쓰기 함수 꼴) ──
 def to_items(b: dict) -> list:
-    """노트 → [("text", 줄) | ("fig", (바이트, w, h, 형식), None)] — 제목은 1단계, 노트 제목1·2 는 2·3단계.
+    """노트 → [("text", 줄) | ("fig", ({"file": 그림 파일 경로}, w, h, 형식), None) — 바이트는 보조 프로세스가 `_read_figs` 로 읽는다] — 제목은 1단계, 노트 제목1·2 는 2·3단계.
     링크는 `글 (주소)` 글자(쓰기 함수에 하이퍼링크가 없다), 할 일은 ☐/☑, 목록은 • 를 앞에. 노트 배경 줄에서(QTextDocument)."""
     from PyQt6.QtGui import QTextDocument, QTextBlockFormat
     items = [("text", {"text": b["name"], "_level": 1, "_bold": True, "size": 16.0})]
@@ -165,7 +194,7 @@ def to_items(b: dict) -> list:
             cf = fr.charFormat()
             if cf.isImageFormat():
                 if "".join(buf).strip():
-                    items.append(("text", _row(pre + "".join(buf), lv)))
+                    items.append(("text", _row(pre + "".join(buf), lv, b.get("styles"))))
                     buf, pre = [], ""
                 name = cf.toImageFormat().name()
                 sha = name.split(":", 1)[1] if name.startswith("note-media:") else ""
@@ -186,17 +215,24 @@ def to_items(b: dict) -> list:
             it += 1
         txt = "".join(buf)
         if txt.strip() or pre:
-            items.append(("text", _row(pre + txt, lv)))
+            items.append(("text", _row(pre + txt, lv, b.get("styles"))))
         blk = blk.next()
     items.append(("text", {"text": "%s: %s" % (tr("원본"), Path(b["path"]).resolve())}))
     return items
 
 
-def _row(text: str, lv: int) -> dict:
+def _row(text: str, lv: int, styles=None) -> dict:
     r = {"text": text}
     if lv:
         r["_level"] = min(3, int(lv) + 1)
         r["_bold"] = True
+    if styles:                                            # §6.1.1(261211-77): 크기·굵게·색 — 쓰기 함수에 글꼴 칸은 없다
+        from viewer.notes import styles as S
+        st = styles.get(S.key_of(lv)) or {}
+        r["size"] = float(st.get("size_pt") or 10.0)
+        r["_bold"] = r["bold"] = bool(st.get("bold"))
+        if st.get("color"):
+            r["color"] = S.color_int(st["color"])
     return r
 
 
@@ -239,9 +275,13 @@ def write_pdf(html: str, images: dict, dst, title: str = "") -> None:
     w.setResolution(150)
     w.setTitle(title)
     w.setCreator("PolyPinax")
-    doc.print(w)
-    del w
-    os.replace(part, str(dst))
+    try:
+        doc.print(w)
+        del w
+        os.replace(part, str(dst))
+    except BaseException:
+        _try_remove(part)                                 # 261211-73 K20: 실패면 .part 를 남기지 않는다
+        raise
 
 
 # ── 보조 프로세스 쪽 (proc.serve 가 부른다) ──
@@ -311,10 +351,10 @@ class Exporter:
         if not ctl._path:
             return
         ctl.save_now()
-        path, tags = ctl._path, self._tags(ctl._path)
+        path, tags, sty = ctl._path, self._tags(ctl._path), ctl.styles()
 
         def job():
-            h = compose_html(bundle(ctl._store(), path, tags), images="file")
+            h = compose_html(bundle(ctl._store(), path, tags, sty), images="file")
             return h, plain_text(h)
 
         def done(r):
@@ -332,10 +372,10 @@ class Exporter:
         if not ctl._path:
             return
         ctl.save_now()
-        path, tags, edir = ctl._path, self._tags(ctl._path), self._export_dir()
+        path, tags, edir, sty = ctl._path, self._tags(ctl._path), self._export_dir(), ctl.styles()
 
         def job():
-            b = bundle(ctl._store(), path, tags)
+            b = bundle(ctl._store(), path, tags, sty)
             dst = out_path(path, fmt, edir)
             if fmt == "pdf":
                 write_pdf(compose_html(b), b["images"], dst, b["name"])
@@ -346,7 +386,7 @@ class Exporter:
             if isinstance(r, Exception):
                 ctl._log("export", r)
                 if ctl.pane is not None:
-                    ctl.pane.notice(tr("내보내지 못했습니다(까닭은 error.log)."))
+                    ctl.pane.notice(tr("내보내지 못했습니다(까닭은 error.log)."), keep=True)
                 return
             if r.get("done"):
                 self._finished(r["dst"])
@@ -373,23 +413,26 @@ class Exporter:
             ok = index_proc.run_job(job, on_progress, cancelled, server_arg=proc.SERVER_ARG, key_env=proc.KEY_ENV,
                                     what=tr("노트"))
             if state["cancel"]:
+                state["left"] = drop_left([dst, dst + ".part"])   # 261211-73 K19: 배경(이 일 스레드)에서 다시 지워 본다
                 raise Cancelled()
             if ok is None or not os.path.exists(dst):
                 raise RuntimeError(tr("내보낼 파일을 만들지 못했습니다"))
         res = win._run_merge_job(work, tr("노트 내보내기"), counts=False, lower=True)
         if res.get("cancelled"):
-            for p in (dst, dst + ".part"):
-                try:
-                    os.remove(p)
-                except OSError:
-                    pass
+            left = state.get("left")
+            if left is None:                              # 일이 Cancelled 앞에서 끝나지 않았다 — 한 번만 지워 본다(메인에서 기다리지 않음)
+                left = [p for p in (dst, dst + ".part") if not _try_remove(p)]
             if self.ctl.pane is not None:
-                self.ctl.pane.notice(tr("내보내기를 멈췄습니다 — 만들던 파일은 지웠습니다."))
+                if left:
+                    self.ctl.pane.notice(tr("내보내기를 멈췄습니다 — 만들던 파일을 지우지 못했습니다: {names}")
+                                         .format(names=", ".join(os.path.basename(p) for p in left)), keep=True)
+                else:
+                    self.ctl.pane.notice(tr("내보내기를 멈췄습니다 — 만들던 파일은 지웠습니다."))
             return
         if res.get("err") or not os.path.exists(dst):
             self.ctl._log("export", RuntimeError(str(res.get("err"))))
             if self.ctl.pane is not None:
-                self.ctl.pane.notice(tr("내보내지 못했습니다(까닭은 error.log)."))
+                self.ctl.pane.notice(tr("내보내지 못했습니다(까닭은 error.log)."), keep=True)
             return
         self._finished(dst)
 
@@ -397,3 +440,41 @@ class Exporter:
         self.last = dst
         if self.ctl.pane is not None:
             self.ctl.pane.notice(tr("내보냈습니다: {path}").format(path=dst))
+        self.offer_open(dst)
+
+    # ── 내보낸 뒤 열기 묻기(§11.4, 261211-77) ──
+    def ask_open(self, dst: str) -> str:
+        """'right'(2창) · 'ext'(다른 리더·기본 프로그램) · '' — 검사가 바꿔 끼울 수 있게 따로."""
+        from PyQt6.QtWidgets import QMessageBox
+        from viewer.modal_util import run_modal
+        pdf = str(dst).lower().endswith(".pdf")
+        parent = self.ctl.pane.window() if self.ctl.pane is not None else None
+        box = QMessageBox(parent)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(tr("노트 내보내기"))
+        box.setText(tr("내보냈습니다: {name}\n열까요?").format(name=os.path.basename(str(dst))))
+        if pdf:
+            b1 = box.addButton(tr("2창에 열기"), QMessageBox.ButtonRole.AcceptRole)
+            b2 = box.addButton(tr("다른 리더로 열기"), QMessageBox.ButtonRole.AcceptRole)   # 같은 역할 — 넣은 차례대로 보이게
+        else:
+            b1, b2 = None, box.addButton(tr("열기"), QMessageBox.ButtonRole.AcceptRole)
+        b_no = box.addButton(tr("열지 않음"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(b1 or b2)
+        box.setEscapeButton(b_no)
+        run_modal(box)
+        c = box.clickedButton()
+        return "right" if (b1 is not None and c is b1) else ("ext" if c is b2 else "")
+
+    def offer_open(self, dst: str) -> str:
+        if not dst or not os.path.exists(dst):
+            return ""
+        how = self.ask_open(dst)
+        if how == "right":
+            fn = getattr(self.ctl.win, "open_in_right_pane", None)
+            if fn is not None:
+                fn(str(dst))
+        elif how == "ext":
+            from PyQt6.QtCore import QUrl
+            from PyQt6.QtGui import QDesktopServices
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(dst)))
+        return how

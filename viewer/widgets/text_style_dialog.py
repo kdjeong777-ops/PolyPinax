@@ -4,9 +4,11 @@
 스타일 칸 맨 끝 '스타일 수정' 을 고르면 뜬다. 제목·내용 두 스타일의 글꼴·크기·굵게·자간·줄간격을
 한 창에서 오가며 고치고, **[확인] 때만** 텍스트 창에 반영한다([취소]·Esc 는 아무것도 바꾸지 않는다).
 [기본값으로] 는 지금 고른 스타일만 `DEFAULT_STYLES` 값으로 되돌린다(창 안에서 — 확인해야 반영).
+261211-77(노트 SOT §6.1.1): 노트 제목1·제목2·본문 단추 오른쪽 누르기도 이 창 — `keys`(스타일 목록)·`color`(글자색 칸)·
+`spacing=False`(자간·줄간격 칸 숨김)로 부른다. 텍스트 창은 종전 그대로(기본 인자).
 """
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
+from PyQt6.QtGui import QFont, QColor, QPixmap, QIcon
 from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QComboBox, QDoubleSpinBox,
                              QCheckBox, QLabel, QPushButton, QDialogButtonBox, QFrame)
 
@@ -18,18 +20,22 @@ FONTS = ["맑은 고딕", "굴림", "바탕", "돋움", "Segoe UI"]
 class TextStyleDialog(QDialog):
     KEYS = ("title", "body")
 
-    def __init__(self, styles: dict, start_key: str, defaults: dict, parent=None):
+    def __init__(self, styles: dict, start_key: str, defaults: dict, parent=None, keys=None, color: bool = False,
+                 spacing: bool = True):
         super().__init__(parent)
         self.setWindowTitle(tr("스타일 수정"))
+        if keys:
+            self.KEYS = tuple(k for k, _ in keys)
+        labels = list(keys) if keys else [("title", tr("제목")), ("body", tr("내용"))]
         self._vals = {k: dict((styles or {}).get(k) or defaults.get(k) or {}) for k in self.KEYS}
         self._defaults = {k: dict(defaults.get(k) or {}) for k in self.KEYS}
-        self._key = start_key if start_key in self.KEYS else "body"
+        self._key = start_key if start_key in self.KEYS else self.KEYS[-1]
 
         v = QVBoxLayout(self)
         form = QFormLayout()
         self.cmb_key = QComboBox()
-        self.cmb_key.addItem(tr("제목"), "title")
-        self.cmb_key.addItem(tr("내용"), "body")
+        for k, lab in labels:
+            self.cmb_key.addItem(lab, k)
         form.addRow(tr("스타일"), self.cmb_key)
         self.cmb_font = QComboBox()
         self.cmb_font.addItems(FONTS)
@@ -40,6 +46,18 @@ class TextStyleDialog(QDialog):
         form.addRow(tr("글자 크기"), self.sp_size)
         self.cb_bold = QCheckBox(tr("굵게"))
         form.addRow("", self.cb_bold)
+        self.btn_color = self.btn_color_off = None
+        if color:
+            crow = QHBoxLayout()
+            self.btn_color = QPushButton(tr("색 고르기"))
+            self.btn_color.clicked.connect(self._pick_color)
+            self.btn_color_off = QPushButton(tr("기본(테마)"))
+            self.btn_color_off.setToolTip(tr("색을 쓰지 않습니다 — 라이트·다크 테마의 글자색을 따릅니다"))
+            self.btn_color_off.clicked.connect(lambda: self._put("color", ""))
+            crow.addWidget(self.btn_color)
+            crow.addWidget(self.btn_color_off)
+            crow.addStretch(1)
+            form.addRow(tr("글자색"), crow)
         self.sp_sp = QDoubleSpinBox()
         self.sp_sp.setRange(-2.0, 20.0); self.sp_sp.setSingleStep(0.5)
         self.sp_sp.setDecimals(1); self.sp_sp.setSuffix(" pt")
@@ -48,6 +66,9 @@ class TextStyleDialog(QDialog):
         self.sp_ls.setRange(0.8, 3.0); self.sp_ls.setSingleStep(0.1)
         self.sp_ls.setDecimals(1); self.sp_ls.setSuffix(tr(" 배"))
         form.addRow(tr("줄간격"), self.sp_ls)
+        if not spacing:
+            for w in (self.sp_sp, self.sp_ls):
+                form.setRowVisible(w, False)
         v.addLayout(form)
 
         self.lbl_preview = QLabel(tr("가나다라 ABC abc 123 — 미리보기"))
@@ -102,6 +123,15 @@ class TextStyleDialog(QDialog):
         self._vals[self._key][name] = value
         self._preview()
 
+    def _pick_color(self) -> None:
+        from PyQt6.QtWidgets import QColorDialog
+        from viewer.modal_util import run_modal
+        cur = self._vals[self._key].get("color") or ""
+        dlg = QColorDialog(QColor(cur) if cur else QColor("#000000"), self)
+        dlg.setWindowTitle(tr("글자색"))
+        if run_modal(dlg) and dlg.selectedColor().isValid():
+            self._put("color", dlg.selectedColor().name().lower())
+
     def _reset(self) -> None:
         self._vals[self._key] = dict(self._defaults[self._key])
         self._load()
@@ -115,6 +145,13 @@ class TextStyleDialog(QDialog):
         if sp:
             f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, sp)
         self.lbl_preview.setFont(f)
+        if self.btn_color is not None:
+            c = st.get("color") or ""
+            self.lbl_preview.setStyleSheet("color: %s;" % c if c else "")
+            pm = QPixmap(14, 14)
+            pm.fill(QColor(c) if c else QColor(0, 0, 0, 0))
+            self.btn_color.setIcon(QIcon(pm))
+            self.btn_color_off.setEnabled(bool(c))
 
     def current_key(self) -> str:
         return self._key

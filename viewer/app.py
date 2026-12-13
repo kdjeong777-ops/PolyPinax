@@ -1972,6 +1972,18 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self.search_tabs.setCurrentWidget(self.study_panel)
         self._sync_right_layout()
 
+    def _vm_note(self):
+        """261211-70(노트 SOT §5.1): 우측 창을 켜고 **노트 탭**으로 — 노트 사용이 꺼져 노트창이 없으면 아무 일도 하지 않는다."""
+        c = getattr(self, "_notes_ctl", None)
+        pane = getattr(c, "pane", None) if c is not None else None
+        if pane is None:
+            return
+        if self.act_split.isChecked():
+            self.act_split.setChecked(False)
+        self.act_toggle_search.setChecked(True)
+        self.search_tabs.setCurrentWidget(pane)
+        self._sync_right_layout()
+
     def _vm_text(self):
         """260910(사용자 지시): 우측 창을 켜고 **텍스트 탭**으로. `_vm_study` 와 같은 꼴."""
         if self.act_split.isChecked():
@@ -2010,7 +2022,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
     # 261201-1(디자인 SOT §2.9.2 '단추 툴팁의 키'): 탭 명령 id → 그 명령과 **같은 일**을 하는 창 단축키 id(키가 액션에 걸린 명령은 저절로 읽힌다)
     _CMD_KEYS = {"fav.add_file": "fav_add_file", "file.save_as": "save_as", "file.print": "print",
                  "tools.ocr": "ocr_read", "tools.settings": "settings",
-                 "view.single": "view_single", "view.split": "toggle_split", "view.text": "view_text",
+                 "view.single": "view_single", "view.split": "toggle_split", "view.note": "view_note", "view.text": "view_text",
                  "view.study": "view_study", "view.search": "view_search", "view.shot": "view_shot",
                  "view.law": "view_law", "view.kipo": "view_kipo", "view.kcsc": "view_kcsc", "view.present": "present"}
 
@@ -2138,6 +2150,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 ("single", tr("1단"), None, tr("오른쪽 패널 숨김 (단일 보기)"), self._vm_single),
                 ("split", tr("2단"), None, tr("2단 보기(쪽 맞춤)"), self._vm_split),
                 (None, None, None, None, None),        # 261031-15(디자인 SOT §2.9.5, 사용자 지시): 1단·2단은 따로 그룹
+                # 261211-70(입력 SOT §3.2.1·노트 SOT §5.1, 사용자 지시): 텍스트 왼쪽 `노트`(노트 사용 켬일 때만 보임), `캡처창` 은 단추 그대로·단축키만 없음
+                ("note", tr("노트"), None, tr("오른쪽 패널 보이기 · 노트 탭"), self._vm_note),
                 ("text", tr("텍스트"), None, tr("오른쪽 패널 보이기 · 텍스트 탭"), self._vm_text),
                 ("study", tr("단어장"), None, tr("검색·단어장 창 보이기 · 단어장 탭"), self._vm_study),
                 ("search", tr("검색"), None, tr("오른쪽 패널 보이기 · 검색 탭"), self._vm_search),
@@ -2158,6 +2172,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             m_view.addAction(_a)
             self._view_acts[_id] = _a           # 260621-P3: API 키 게이팅용
             self._reg_cmd("view." + _id, _a, short=_short, tip=_tip)
+        self._view_acts["note"].setVisible(self._notes_on() if hasattr(self, "_prefs") else False)   # 261211-70: 노트 끔이면 숨김 — Ctrl+3 도 아무 일 없음(_view_key)
         self._split_menu_install(self._view_acts["split"])   # 261116-13(사진 보기 SOT §4.47): 2단 ▾ PDF·PIX·스크린샷
         # 261205-33·-44(디자인 SOT §2.26, 사용자 지시·결정): 보기 탭 '바탕색 ▾' — 자동·흰색·세피아·검은색(기본 동작 없는 메뉴 단추 §2.25 R1)
         from viewer import page_color_ui as _pcui
@@ -2354,8 +2369,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 261204-37(디자인 SOT §4.5 '메뉴 탭 그림 + 글자', 사용자 지시 '아직 아이콘 안 들어 있는 것 모두'·결정): 명령 id → (그림, 색 그림인가).
         #   탭 줄·모음 모두 같은 액션이라 같은 그림. 줄을 채우기 전에 `ribbonIconText` 를 단다 — 그림은 `_set_fav_icons`
         self._tab_icon_cmds = {
-            "view.single": ("one_page", False), "view.split": ("two_page", False), "view.text": ("text", False),
-            "view.study": ("vocab", False), "view.search": ("search", False), "view.shot": ("camera_view", True),
+            "view.single": ("one_page", False), "view.split": ("two_page", False), "view.note": ("note", False),
+            "view.text": ("text", False), "view.study": ("vocab", False), "view.search": ("search", False),
+            "view.shot": ("camera_view", True),
             "view.law": ("scale", False), "view.kipo": ("patent", False), "view.kcsc": ("road", False),
             "view.present": ("present", False), "view.page_color": ("page_color", False),
             "file.save": ("save", True), "file.save_as": ("save_as", True), "file.flatten": ("flatten", False),
@@ -2438,10 +2454,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             #   선 1~5 는 Ctrl+Shift+1~5(종전 Ctrl+1~5). 옛 기본값을 쓰던 사용자 설정은 settings_store v15 가 옮긴다. toggle_split 은 이제 2단으로만(사용자 결정) — id 는 저장된 키 때문에 그대로
             ("view_single",   (tr("1단 보기"), "Ctrl+1", tr("보기"))),
             ("toggle_split",  (tr("2단 보기"), "Ctrl+2", tr("보기"))),
-            ("view_text",     (tr("텍스트"), "Ctrl+3", tr("보기"))),
-            ("view_study",    (tr("단어장"), "Ctrl+4", tr("보기"))),
-            ("view_search",   (tr("검색"), "Ctrl+5", tr("보기"))),
-            ("view_shot",     (tr("캡처창"), "Ctrl+6", tr("보기"))),
+            # 261211-70(입력 SOT §3.2.1, 사용자 지시): 노트 Ctrl+3(노트 사용 켬일 때만 일함·단축키 창에도 그때만)·텍스트·단어장·검색 하나씩 밀고
+            #   캡처창은 단추 그대로·기본 키 없음(사용자가 줄 수는 있다) — 옛 기본값은 설정 판 20 이 옮긴다
+            ("view_note",     (tr("노트"), "Ctrl+3", tr("보기"))),
+            ("view_text",     (tr("텍스트"), "Ctrl+4", tr("보기"))),
+            ("view_study",    (tr("단어장"), "Ctrl+5", tr("보기"))),
+            ("view_search",   (tr("검색"), "Ctrl+6", tr("보기"))),
+            ("view_shot",     (tr("캡처창"), "", tr("보기"))),
             ("view_law",      (tr("법령·고시"), "Ctrl+7", tr("보기"))),
             ("view_kipo",     (tr("특허"), "Ctrl+8", tr("보기"))),
             ("view_kcsc",     (tr("건설기준"), "Ctrl+9", tr("보기"))),
@@ -2513,6 +2532,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "bm_collapse_all": ("func", lambda: self._sc_bm_expand_all(False)),
             "view_single": ("func", lambda: self._view_key("single")),
             "toggle_split": ("func", lambda: self._view_key("split")),
+            "view_note": ("func", lambda: self._view_key("note")),
             "view_text": ("func", lambda: self._view_key("text")),
             "view_study": ("func", lambda: self._view_key("study")),
             "view_search": ("func", lambda: self._view_key("search")),
@@ -2556,6 +2576,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._refresh_menu_key_hints()           # 261017-1(디자인 SOT §2.9.2)
         self._refresh_zoom_tips()
         self._refresh_hl_key_hint()          # 261204-9
+        self._note_key_enable()              # 261211-70: 노트 끔이면 Ctrl+3 끔
 
     # 261021-5(입력 SOT §3.2): 기본 Ctrl++ 는 Shift 없이 누른 Ctrl+= 도 받는다(크롬과 같이) — 사용자가 바꾼 키에는 붙이지 않는다
     # 261204-26(입력 SOT §3.2.6): 책갈피 추가 Ctrl+B 에 Word 의 Ctrl+Shift+F5 도 — 기본 키일 때만, 다른 id 가 그 키를 쓰면 붙이지 않는다
@@ -2684,7 +2705,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if a is not None and a.isVisible() and a.isEnabled():
             a.trigger()
 
-    _VIEW_KEY_IDS = (("single", "view_single"), ("split", "toggle_split"), ("text", "view_text"),
+    _VIEW_KEY_IDS = (("single", "view_single"), ("split", "toggle_split"), ("note", "view_note"), ("text", "view_text"),
                      ("study", "view_study"), ("search", "view_search"), ("shot", "view_shot"),
                      ("law", "view_law"), ("kipo", "view_kipo"), ("kcsc", "view_kcsc"), ("present", "present"))
 
@@ -2824,8 +2845,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._focused_bm_tree()._op_save()
 
     def _zoom_kind_of(self, w):
-        """위젯 → ('main'|'thumb'|'bookmark'|'text', 그 창) — 확대·축소 대상이 아니면 None."""
+        """위젯 → ('main'|'thumb'|'bookmark'|'text'|'note', 그 창) — 확대·축소 대상이 아니면 None."""
+        note = getattr(getattr(self, "_notes_ctl", None), "pane", None)     # 261211-77(입력 SOT §3.2): 노트창 = 보기 배율
         while w is not None:
+            if note is not None and w is note:
+                return ("note", w)
             if any(w is mv for mv in self._mv):
                 return ("main", w)
             if w is self.page_thumbs:
@@ -2874,6 +2898,30 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 bt.set_font_scale(s)
         elif kind == "text":
             self.text_panel.set_view_scale(s)
+        elif kind == "note":                         # 261211-77(입력 SOT §3.2·노트 SOT §5.1): 노트 글 보기 배율 — 저장 HTML 그대로
+            pane = getattr(getattr(self, "_notes_ctl", None), "pane", None)
+            if pane is not None:
+                pane.editor.set_view_zoom(s)
+
+    def _note_zoom_wheel(self, dy) -> None:
+        """노트 편집기 안 Ctrl+휠 — 휠 한 칸 = 한 걸음(`_zoom_step` 의 노트창 대상과 같은 배율·기억)."""
+        pane = getattr(getattr(self, "_notes_ctl", None), "pane", None)
+        if pane is not None:
+            self._zoom_last = ("note", pane)
+            self._zoom_step(1 if dy > 0 else -1)
+
+    def note_status(self, text: str) -> None:
+        """261211-78(노트 SOT §5.3, 사용자 지시): 노트창이 한 일 — 창 왼쪽 아래 상태 줄(앱의 다른 알림과 같은 `status.showMessage`)."""
+        from viewer.notes.pane import NotePane
+        self.status.showMessage(str(text), NotePane.STATUS_MS)
+
+    def open_in_right_pane(self, path: str) -> None:
+        """261211-77(노트 SOT §11.4): 내보낸 PDF 를 2창(오른쪽 창)에 — 2단을 켜고 오른쪽 창에 연다."""
+        if not path or not Path(path).exists():
+            return
+        if not self.act_split.isChecked():
+            self.act_split.setChecked(True)          # → _toggle_split(True)
+        self._on_bookmark_activated_right(str(path), 0)
 
     def _apply_view_scales(self) -> None:
         """설정 `view_scales` 를 모두 넣는다(시작 때) — 없는 종류는 기본 크기."""
@@ -4616,16 +4664,31 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         on = self._notes_on()
         if getattr(self, "_note_btn", None) is not None:
             self._note_btn.setVisible(on)
+        va = (getattr(self, "_view_acts", {}) or {}).get("note")
+        if va is not None:
+            va.setVisible(on)                # 261211-70: 보기 탭 `노트` — 끄면 숨어 Ctrl+3 도 아무 일 없음
+        self._note_key_enable(on)
         c = getattr(self, "_notes_ctl", None)
+        # 261211-70(노트 SOT §5.1·§13): 컨트롤러는 한 번 만들어 다시 쓴다 — 끄고 켤 때마다 새로 만들면 배경 줄이 늘었다(K8)
         if on and c is None:
             from viewer.notes.pane import NotesController
-            self._notes_ctl = NotesController(self)
-            self._notes_ctl.attach()
-        elif not on and c is not None:
+            c = self._notes_ctl = NotesController(self)
+        if on and c.pane is None:
+            c.attach()
+            self._apply_view_scale("note", (self._prefs.get("view_scales") or {}).get("note", 1.0))   # 261211-77(입력 SOT §3.2)
+        elif not on and c is not None and c.pane is not None:
             c.detach()
-            self._notes_ctl = None
-        elif c is not None:
+        elif on:
             c.sync_prefs()                   # 261211-57 P6(노트 SOT §14.1): 동기화 켜고 끄기
+
+    def _note_key_enable(self, on=None):
+        """261211-70(입력 SOT §3.2.1): 노트 끔이면 `view_note` 단축키를 끈다 — 꺼진 QShortcut 은 겹침 판정에서 빠져,
+        사용자가 Ctrl+3 을 다른 일에 줘도 둘 다 먹통이 되지 않는다."""
+        if on is None:
+            on = self._notes_on()
+        kind, obj = (getattr(self, "_sc_objs", {}) or {}).get("view_note", (None, None))
+        if kind == "shortcut" and obj is not None:
+            obj.setEnabled(bool(on))
 
     def _notes_doc_changed(self):
         c = getattr(self, "_notes_ctl", None)
@@ -5840,6 +5903,19 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return self._vprinter_peer_show(path)
         if op == "photo":                              # 261112-10: 기본 사진 앱으로 두 번 누른 사진 — 사진 모드인 창만 받는다(사진 보기 SOT §4.45)
             return self._photo_peer_open(path)
+        if op == "open_right":                         # 261211-77(노트 SOT §11.4): PolyNote 가 내보낸 PDF — 2창에
+            from PyQt6.QtCore import QTimer
+            if not path or not Path(path).exists():
+                return {"ok": False}
+
+            def _go():
+                if self.isMinimized():
+                    self.showNormal()
+                self.raise_()
+                self.activateWindow()
+                self.open_in_right_pane(str(path))
+            QTimer.singleShot(0, _go)                  # 응답을 먼저 보내고 연다
+            return {"ok": True}
         if op == "update_quit":                        # 261113-2: 다른 창이 업데이트하려고 곧 닫는다(릴리스 SOT §14.5 U25)
             return self._on_peer_update_quit()
         return {"error": tr('알 수 없는 요청: {op}').format(op=op)}

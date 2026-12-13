@@ -361,6 +361,7 @@ class Syncer:
         self.now = now
         self.stats = {"down": 0, "up": 0, "conflict": 0, "media_up": 0, "media_down": 0, "skipped_newer": 0, "deleted": 0}
         self.changed_docs = set()                        # 받아서 바뀐 노트의 doc_id — 열린 노트를 다시 읽게
+        self._pending_media = []                         # 261211-73 K16: 받은 노트의 그림 — 그 기록을 커밋한 뒤 트랜잭션 밖에서 내려받는다
 
     # meta·sync 표
     def _meta(self, k, default=""):
@@ -420,6 +421,7 @@ class Syncer:
         m = [f for f in self.tr.list_all() if f["name"] == MANIFEST]
         if m:
             self._set_srow("manifest", m[0]["id"], m[0]["version"], "", 0)
+            self.st.conn.commit()                         # K16: manifest 를 받는 HTTP 앞에서 트랜잭션을 닫는다
             try:
                 d = json.loads(self.tr.get(m[0]["id"]).decode("utf-8"))
                 if int(d.get("fmt") or 0) > const.NOTE_SYNC_FMT:
@@ -454,19 +456,30 @@ class Syncer:
                 media[m.group(1)] = f
                 self._set_srow("media:" + m.group(1), f["id"], f["version"], "", 0)
         self.st.conn.commit()
+        # 261211-73 K16(응답성 SOT §4.4, 노트 SOT §14.4 의 2): 기록마다 커밋 — HTTP(_load·그림)를 트랜잭션 안에서 부르지 않는다
         for f in items:                                   # 프로젝트 먼저(노트가 가리키는 id 가 있게)
             if _PROJ_RE.match(f.get("name") or "") and not f.get("removed"):
                 self._recv_project(f)
+                self._commit_rec()
         for f in items:
             name = f.get("name") or ""
             if _NOTE_RE.match(name) and not f.get("removed"):
                 self._recv_note(f)
+                self._commit_rec()
             elif f.get("removed"):
                 self._w()
                 self._forget(f["id"])
+                self._commit_rec()
         self._w()
         self._set_meta(META_TOKEN, new_tok)
         self.st.conn.commit()
+
+    def _commit_rec(self) -> None:
+        """받은 기록 하나를 커밋하고, 그 기록이 가리킨 그림을 트랜잭션 밖에서 내려받는다(그림마다 커밋)."""
+        self.st.conn.commit()
+        todo, self._pending_media = self._pending_media, []
+        for html in todo:
+            self._fetch_media(html)
 
     def _forget(self, fid) -> None:
         """드라이브에서 파일이 사라짐([드라이브의 노트 지우기]·다른 PC 의 합침) — 이 PC 노트는 그대로, 다음에 고치면 새로 올림."""
@@ -559,7 +572,7 @@ class Syncer:
         name = (st.conn.execute("SELECT name FROM docs WHERE doc_id=?", (doc_id,)).fetchone() or [""])[0]
         from viewer.notes.store import apa_effective
         st._fts(nid, _text(rec["body_html"]), apa_effective(rec.get("apa_text"), rec.get("apa_csl")), name)
-        self._fetch_media(rec["body_html"])
+        self._pending_media.append(rec["body_html"])      # K16: 커밋 뒤 `_commit_rec` 가 내려받는다
         self.changed_docs.add(doc_id)
 
     def _fetch_media(self, html) -> None:
@@ -575,14 +588,17 @@ class Syncer:
                     continue
                 s = {"remote_id": hit[0]["id"]}
                 self._set_srow("media:" + sha, hit[0]["id"], hit[0]["version"], "", 0)
+                self.st.conn.commit()                     # K16: 다음 HTTP 앞에서 트랜잭션을 닫는다
             data = self.tr.get(s["remote_id"])
             ext = "png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "jpg"
             if hashlib.sha1(data).hexdigest() != sha:            # 내용 주소 — 다르면 쓰지 않는다
                 _log("media hash mismatch")
                 continue
             media.write_media(mdir, data, ext, sha)
+            self._w()
             self.st.conn.execute("INSERT OR IGNORE INTO media(sha, ext, bytes, w, h, added_at) VALUES(?,?,?,0,0,?)",
                                  (sha, ext, len(data), time.time()))
+            self.st.conn.commit()                         # K16: 그림 줄마다 — 다음 그림의 HTTP 동안 잠그지 않게
             self.stats["media_down"] += 1
 
     def _recv_note(self, f) -> None:
@@ -706,10 +722,12 @@ class Syncer:
             rec = project_record(self.st, xid) if kind == "project" else note_record(self.st, xid)
             if rec is None:
                 self.st.conn.execute("DELETE FROM sync WHERE item=?", (item,))
+                self.st.conn.commit()                     # K16: 다음 기록의 HTTP 앞에서 닫는다
                 continue
             if kind == "note":
                 if not rec["body_html"] and not rec["apa_text"] and not rec["apa_csl"] and not rec["deleted"]:
                     self._set_srow(item, dirty=0)          # 빈 노트는 올리지 않는다
+                    self.st.conn.commit()
                     continue
                 self._push_media(rec["body_html"])
             s = self._srow(item) or {}

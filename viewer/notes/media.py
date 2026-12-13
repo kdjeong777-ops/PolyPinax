@@ -42,11 +42,9 @@ def load_image_file(path: str) -> QImage:
         return img
     try:
         from PIL import Image
-        try:
-            import pillow_heif
-            pillow_heif.register_heif_opener()
-        except Exception:
-            pass
+        from viewer import photo_io                     # 261211-73 K17: 사진 모드와 같은 HEIC 해독(pi_heif) — 종전 pillow_heif 는 깔리지 않아 늘 실패
+        if photo_io.is_heif(path):
+            photo_io.heif_ready()
         with Image.open(str(path)) as im:
             im = im.convert("RGBA")
             data = im.tobytes("raw", "RGBA")

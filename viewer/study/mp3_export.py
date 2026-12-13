@@ -205,8 +205,15 @@ def synth_to_mp3(segments, mp3_path, *, rate: int = 0, voice_name: str = None,
     # 261109-5: 임시 이름으로 다 쓴 뒤 바꿔 끼운다 — 끊긴 파일이 '이어서 저장' 에서 다 된 것으로 보이지 않게(배경 스레드)
     import os
     part = mp3_path.with_name(mp3_path.name + ".part")
-    part.write_bytes(tag + enc.encode(pcm) + enc.flush())
-    os.replace(part, mp3_path)
+    try:
+        part.write_bytes(tag + enc.encode(pcm) + enc.flush())
+        os.replace(part, mp3_path)
+    except BaseException:
+        try:                                     # 261211-73 K20(영상·음성 SOT §1.1 ③): 실패면 .part 를 남기지 않는다
+            part.unlink()
+        except OSError:
+            pass
+        raise
     if lrc_path:
         Path(lrc_path).write_text("\n".join(lrc), encoding="utf-8")
     if not (mp3_path.exists() and mp3_path.stat().st_size > 0):

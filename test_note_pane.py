@@ -239,7 +239,8 @@ try:
     mw._toggle_split(False)
     mw._apply_prefs({**mw._prefs, "notes": {"on": False}})
     pump(timeout=0.3)
-    chk(ctl() is None and tabs.count() == n0 and tabs.currentWidget() is mw.text_panel, "A. 끄면 탭이 빠지고 텍스트로")
+    # 261211-70(노트 SOT §5.1): 컨트롤러는 남겨 다시 쓴다 — 노트창만 뺀다
+    chk((ctl() is None or ctl().pane is None) and tabs.count() == n0 and tabs.currentWidget() is mw.text_panel, "A. 끄면 탭이 빠지고 텍스트로")
 
     # ── H ──
     chk(not _main_db, "H. 메인 스레드는 notes.db 를 열지 않는다", "\n".join(_main_db[:2]))

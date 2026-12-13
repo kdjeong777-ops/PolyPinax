@@ -5121,6 +5121,7 @@ class PhotoIndexWorker(QObject):
         from viewer import pacing, photo_index
         from viewer.image_page import PHOTO_EXTS
         from viewer.photo_backup import BACKUP_DIRNAME as _BACKUP_DIRNAME, is_backup_path as _is_backup
+        from viewer.pathutil import NOTE_RELATED_DIRNAME as RELATED_DIRNAME
         n_new = n_gone = total = 0
         try:
             root = photo_index.norm_folder(self.folder)
@@ -5155,6 +5156,7 @@ class PhotoIndexWorker(QObject):
                     if self._cancel:
                         break
                     dirnames[:] = [d for d in dirnames if not d.startswith((".", "~")) and d != _BACKUP_DIRNAME
+                                   and d != RELATED_DIRNAME                 # 261211-79: 노트 관련자료(노트 SOT §9.7)
                                    and not _is_backup(os.path.join(dirpath, d, "x"))]   # 펴기 원본 백업(261106-15)은 색인하지 않는다
                     for fn in filenames:
                         if self._cancel:

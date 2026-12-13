@@ -14,6 +14,20 @@ from viewer.i18n import tr, trn
 from viewer.widgets.flow_layout import FlowLayout
 
 
+def auto_chip_style() -> str:
+    """자동 태그 칩 — 디자인 SOT §2.5 '태그 칩' 토큰의 자동 칩(태그 편집 창 `chip_styles` 한 곳의 값, 261211-78).
+    종전 `color: palette(mid)` 는 테마를 바꿔도 처음 꼴에 머물렀고(다크에서 밝은 칩), 라이트 대비도 2:1 아래였다."""
+    from viewer import theme
+    from viewer.widgets.tag_edit_dialog import chip_styles
+    return chip_styles(theme.is_dark())["auto"].replace("QPushButton", "QToolButton")
+
+
+def muted_style() -> str:
+    """흐린 보조 글(서지 상태 줄) — 디자인 SOT §2.5 '입력란 안내 글자' 토큰 색(261211-78)."""
+    from PyQt6.QtGui import QGuiApplication, QPalette
+    return "color: %s;" % QGuiApplication.palette().color(QPalette.ColorRole.PlaceholderText).name()   # 값은 theme.apply_app 한 곳
+
+
 def _chip(parent, text: str, tip: str, grey: bool = False) -> QToolButton:
     b = QToolButton(parent)
     b.setText(text + "  ×")
@@ -21,7 +35,7 @@ def _chip(parent, text: str, tip: str, grey: bool = False) -> QToolButton:
     b.setAutoRaise(False)
     b.setObjectName("note_chip_auto" if grey else "note_chip")
     if grey:
-        b.setStyleSheet("color: palette(mid);")
+        b.setStyleSheet(auto_chip_style())
     return b
 
 
@@ -64,7 +78,8 @@ class ApaBox(QWidget):
         self.edit.textChanged.connect(self._on_text)
         self.lbl_state = QLabel("")
         self.lbl_state.setObjectName("note_apa_state")
-        self.lbl_state.setStyleSheet("color: palette(mid);")
+        from viewer.widgets.icons import bind_theme_refresh
+        bind_theme_refresh(self, lambda: self.lbl_state.setStyleSheet(muted_style()))   # 테마를 바꾸면 다시(261211-78) — 스타일 글이 걸린 칸 말고 부모가 받는다
         lay.addWidget(self.edit)
         lay.addWidget(self.lbl_state)
         self._auto = ""
@@ -119,6 +134,13 @@ class TagRow(QWidget):
         self.inp.returnPressed.connect(self._add)
         self._chips = []
         self.flow.addWidget(self.inp)
+        from viewer.widgets.icons import bind_theme_refresh
+        bind_theme_refresh(self, self._restyle_chips)          # 261211-78: 테마를 바꾸면 자동 칩 색도 다시
+
+    def _restyle_chips(self) -> None:
+        for c in getattr(self, "_chips", []):
+            if c.objectName() == "note_chip_auto":
+                c.setStyleSheet(auto_chip_style())
 
     def set_path(self, path) -> None:
         self._path = str(path) if path else None

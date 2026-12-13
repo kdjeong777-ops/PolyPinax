@@ -8,7 +8,7 @@ from typing import Any, Optional
 from PyQt6.QtCore import QStandardPaths
 
 
-CURRENT_SCHEMA = 19
+CURRENT_SCHEMA = 20
 
 # 260611-91: 배포용 기본값 프로파일 — '설정/스타일'만 담고 개인·머신 항목은 제외.
 #   설정 키(이 항목들만 기본값에 포함/초기화 대상):
@@ -506,6 +506,32 @@ def _migrate_v18_to_v19(d: dict) -> dict:
     return d
 
 
+# 261211-70(입력 SOT §3.2.1, 사용자 지시): 보기 탭에 노트 Ctrl+3 — 텍스트·단어장·검색 하나씩 밀고 캡처창(view_shot)은 기본 키 없음
+SHIFT_V20 = {"view_text": ("Ctrl+3", "Ctrl+4"), "view_study": ("Ctrl+4", "Ctrl+5"), "view_search": ("Ctrl+5", "Ctrl+6")}
+NEW_KEYS_V20 = {"view_note": "Ctrl+3"}
+
+
+def _migrate_v19_to_v20(d: dict) -> dict:
+    """261211-70(마스터 §8.2): 값이 정확히 옛 기본값인 id 만 새 기본값으로, 새 키가 옮기지 않는 다른 id 의 사용자 키와 같으면 그대로(v15 규칙).
+    `view_shot` 이 옛 기본값 Ctrl+6 이면 빈 키(단축키 없음), 사용자가 정한 다른 키면 그대로. 새 id `view_note` 의 Ctrl+3 이
+    아직 다른 id 에 남아 있으면 비운다(v13 규칙). idempotent."""
+    sc = (d.get("preferences") or {}).get("shortcuts")
+    if isinstance(sc, dict):
+        if _key_norm(sc.get("view_shot")) == _key_norm("Ctrl+6"):
+            sc["view_shot"] = ""
+        move = {sid: new for sid, (old, new) in SHIFT_V20.items() if _key_norm(sc.get(sid)) == _key_norm(old)}
+        kept = {_key_norm(v) for k, v in sc.items() if k not in move and v}
+        for sid, new in move.items():
+            if _key_norm(new) not in kept:
+                sc[sid] = new
+        used = {_key_norm(v) for k, v in sc.items() if k not in NEW_KEYS_V20 and v}
+        for sid, key in NEW_KEYS_V20.items():
+            if sid not in sc and _key_norm(key) in used:
+                sc[sid] = ""
+    d["schema_version"] = 20
+    return d
+
+
 def _migrate(d: dict) -> dict:
     try:                                  # 261205-89(점검 261205-86 U2): 손으로 고친 파일의 "17" 같은 글자도
         v = int(d.get("schema_version", 1))
@@ -547,6 +573,8 @@ def _migrate(d: dict) -> dict:
         d = _migrate_v17_to_v18(d)
     if v < 19:
         d = _migrate_v18_to_v19(d)
+    if v < 20:
+        d = _migrate_v19_to_v20(d)
     return d
 
 

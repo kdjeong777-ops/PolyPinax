@@ -1165,6 +1165,10 @@ class SettingsDialog(QDialog):
             layout.addWidget(QLabel(tr("단축키 표가 없습니다.")))
             return
         from viewer.widgets.shortcuts_dialog import ShortcutsPanel
+        # 261211-70(입력 SOT §3.2.1, 사용자 지시): 노트 끔이면 '노트 Ctrl+3' 줄을 보이지 않는다 — 감춘 줄의 저장 값은 [확인] 때 그대로 둔다
+        notes_on = bool(dict(self._prefs.get("notes") or {}).get("on", False))
+        self._sc_hidden = () if notes_on else ("view_note",)
+        defs = {k: v for k, v in defs.items() if k not in self._sc_hidden}
         self.sc_panel = ShortcutsPanel(defs, dict(self._prefs.get("shortcuts") or {}), self,
                                        capture_global=bool(self._prefs.get("capture_global", False)), scroll=False)
         self.sc_panel.changed.connect(self.mark_changed)
@@ -1699,6 +1703,10 @@ class SettingsDialog(QDialog):
             out["ribbon_collection_icon_only"] = self.chk_collection_icon_only.isChecked()
         if getattr(self, "sc_panel", None) is not None:
             out["shortcuts"] = self.sc_panel.result_shortcuts()
+            old_sc = dict(self._prefs.get("shortcuts") or {})
+            for _sid in getattr(self, "_sc_hidden", ()):          # 261211-70: 감춘 줄(노트 끔의 view_note)은 저장 값 그대로
+                if _sid in old_sc:
+                    out["shortcuts"][_sid] = old_sc[_sid]
             out["capture_global"] = bool(self.sc_panel.result_capture_global())
         out.update(self.adv.result_prefs())
         out.update(self.rec.result_prefs())

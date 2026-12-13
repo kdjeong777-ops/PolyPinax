@@ -13,10 +13,12 @@ from __future__ import annotations
 
 from PyQt6.QtCore import Qt, QDate, QUrl, pyqtSignal
 from PyQt6.QtGui import (QColor, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextFormat, QTextListFormat,
-                         QFont, QImage, QTextDocument)
+                         QImage, QTextDocument)
 from PyQt6.QtWidgets import QTextEdit
 
-HEAD_PT = {1: 1.6, 2: 1.3}          # 제목 글자 = 본문 글자 × 배율
+from viewer.notes import styles as _styles
+
+HEAD_PT = _styles.HEAD_PT           # 제목 글자 = 본문 글자 × 배율(처음 값 — 바꾼 스타일은 `styles`, §6.1.1)
 HILITE = ("#fff59d", "#c8e6c9", "#bbdefb", "#ffccbc", "#e1bee7")   # 바탕색(다크 테마에서도 검은 글이 읽히는 밝은 색 — 디자인 SOT 토큰 밖 고정 팔레트)
 
 
@@ -37,6 +39,9 @@ class NoteEditor(QTextEdit):
         self._base_pt = float(self.font().pointSizeF() if self.font().pointSizeF() > 0 else 10.0)
         self._zoom = 1.0                    # 보기 배율(노트 SOT §12.4 — PolyNote 전체 화면) — 문서·저장 HTML 은 그대로
         self._zoom_dev = None
+        self.zoom_wheel = None              # callable(dy) — Ctrl+휠(본 창 노트창 보기 배율, 입력 SOT §3.2, 261211-77)
+        self.styles = _styles.effective(None, self.font().family(), self._base_pt)   # §6.1.1 — 컨트롤러가 설정 값으로 바꾼다
+        self.document().setDefaultFont(_styles.qfont(self.styles["body"]))
         self.textChanged.connect(self._on_changed)
         # 단축키는 편집기에 포커스가 있을 때만 — 창 전체 단축키(Ctrl+0 배율 등)보다 먼저 받는다(ShortcutOverride, 입력 장치 SOT 와 겹치지 않게)
         C, S = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier
@@ -59,6 +64,15 @@ class NoteEditor(QTextEdit):
         super().focusInEvent(e)
         self.focused.emit()
 
+    def wheelEvent(self, e):
+        if e.modifiers() & Qt.KeyboardModifier.ControlModifier and self.zoom_wheel is not None:
+            dy = e.angleDelta().y()
+            if dy:
+                self.zoom_wheel(dy)
+            e.accept()
+            return
+        super().wheelEvent(e)
+
     def keyPressEvent(self, e):
         fn = self._key_fn(e)
         if fn is not None:
@@ -70,8 +84,11 @@ class NoteEditor(QTextEdit):
     def load_html(self, html: str) -> None:
         self._loading = True
         try:
+            doc = self.document()
+            doc.setDefaultFont(_styles.qfont(self.styles["body"]))
             if html:
                 self.setHtml(html)
+                _styles.restyle_doc(doc, _styles.old_of(html), self.styles)   # 여는 노트를 지금 스타일로(§6.1.1)
             else:
                 self.clear()
             self.document().clearUndoRedoStacks()       # 노트를 바꾸면 되돌리기 쌓임을 비운다(§6.1)
@@ -118,6 +135,19 @@ class NoteEditor(QTextEdit):
         if not self._loading and not self.isReadOnly():
             self.changed.emit()
 
+    # ── 스타일(§6.1.1, 261211-77) ──
+    def set_styles(self, new: dict, restyle: bool = True) -> int:
+        """세 스타일을 바꾼다 — `restyle` 이면 지금 노트의 그 스타일 문단에 반영(고친 것으로 저장된다). 바꾼 조각 수."""
+        old, self.styles = self.styles, new
+        if not restyle or self.isReadOnly() or old == new:
+            self.document().setDefaultFont(_styles.qfont(new["body"]))
+            return 0
+        return _styles.restyle_doc(self.document(), old, new)
+
+    def html_for_save(self) -> str:
+        """저장할 HTML — 머리에 그때의 스타일(`<meta name="note-styles">`)을 적어 다음에 맞출 수 있게."""
+        return _styles.with_meta(self.toHtml(), self.styles)
+
     def is_blank(self) -> bool:
         return not self.toPlainText().strip()
 
@@ -130,13 +160,7 @@ class NoteEditor(QTextEdit):
         bf = QTextBlockFormat()
         bf.setHeadingLevel(level)
         c.mergeBlockFormat(bf)
-        cf = QTextCharFormat()
-        cf.setFontPointSize(self._base_pt * HEAD_PT.get(level, 1.0))
-        cf.setFontWeight(QFont.Weight.Bold if level else QFont.Weight.Normal)
-        sel = QTextCursor(c)
-        sel.select(QTextCursor.SelectionType.BlockUnderCursor)
-        sel.mergeCharFormat(cf)
-        c.mergeBlockCharFormat(cf)
+        _styles.apply_block(c.block(), self.styles[_styles.key_of(level)])   # 지금 스타일을 통째로(§6.1.1, 261211-77)
         c.endEditBlock()
         self.setTextCursor(c)
 

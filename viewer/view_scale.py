@@ -8,7 +8,7 @@ from __future__ import annotations
 VIEW_SCALE_MIN = 0.6
 VIEW_SCALE_MAX = 3.0
 VIEW_SCALE_STEP = 1.15
-KINDS = ("thumb", "bookmark", "text")
+KINDS = ("thumb", "bookmark", "text", "note")          # note — 노트창 보기 배율(261211-77, 노트창이 없으면 넣지 않음)
 
 
 def clamp(s) -> float:

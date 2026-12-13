@@ -73,6 +73,12 @@ def carry_records(pairs, copy: bool = False, study_db=None, user_db=None, fix_st
             hit.update(pairs)
     except Exception:
         pass
+    try:                                    # 261211-79(노트 SOT §9.7): 관련자료 폴더도 새 이름·자리로(복사는 그대로)
+        from viewer.notes.related import carry_related
+        if carry_related(pairs, copy=copy):
+            hit.update(pairs)
+    except Exception:
+        pass
     try:                                    # 261211-57(노트 SOT §4.3): 노트도 새 경로로(복사면 한 벌 더) — notes.db 가 없으면 넘어감
         from viewer.notes.store import carry_notes
         if carry_notes(pairs, copy=copy):

@@ -55,6 +55,7 @@ class SyncScheduler(QObject):
     def stop(self) -> None:
         for t in (self.t_start, self.t_save, self.t_every):
             t.stop()
+        self._again = False                  # 261211-73 K23: 끈 뒤 돌던 차례가 끝나며 다음 차례를 다시 걸지 않게
 
     def run(self) -> None:
         if self.running:
@@ -102,7 +103,7 @@ class SyncScheduler(QObject):
                 ctl._loaded_for = None                    # 열린 노트가 다른 PC 판으로 바뀜 — 다시 읽기(쓰던 글이 없을 때만)
                 ctl.doc_changed()
                 if r.get("conflict"):
-                    ctl.pane.notice(tr("다른 PC 에서 고친 판이 이력에 있습니다 — 하단 이력에서 비교하세요."))
+                    ctl.pane.notice(tr("다른 PC 에서 고친 판이 이력에 있습니다 — 하단 이력에서 비교하세요."), keep=True)
         if self._again:
             self._again = False
             self.t_save.start()

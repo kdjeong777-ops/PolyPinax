@@ -402,7 +402,9 @@ class BizcardSettingsDialog(QDialog):
     def gsync_disconnect(self) -> bool:
         from viewer.bizcard import gsync_auth as A
         from viewer.bizcard import gsync as G
-        A.disconnect()
+        from viewer.notes import sync_sched
+        # 261211-73 K21(구글 주소록 싱크 SOT 토큰 행, 응답성 SOT §4.8): 철회 HTTP(최대 30초)는 배경 — 메인은 진행 창만(노트 [연결 끊기] 와 같은 길)
+        sync_sched.bg_call(self, tr("연결 끊기"), A.disconnect)
         if self._st is not None:
             G.unlink(self._st)
         self._gsync_status()

@@ -204,7 +204,7 @@ class History:
                 return
             if isinstance(r, Exception):
                 ctl._log("restore", r)
-                ctl.pane.notice(tr("되돌리지 못했습니다(까닭은 error.log)."))
+                ctl.pane.notice(tr("되돌리지 못했습니다(까닭은 error.log)."), keep=True)
                 return
             self.viewing = None
             self.bar.show_view(None)

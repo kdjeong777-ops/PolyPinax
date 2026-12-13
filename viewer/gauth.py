@@ -99,13 +99,35 @@ def set_shared_client(cid: str, secret: str) -> bool:
         if not str(locked).startswith(secure_store.DPAPI_PREFIX):
             locked, ok = "", False
     p = settings_dir() / CLIENT_FILE
-    try:
+    text = json.dumps({"id": (cid or "").strip(), "secret": locked})
+
+    def write():
         tmp = p.with_name(p.name + ".part")
-        tmp.write_text(json.dumps({"id": (cid or "").strip(), "secret": locked}), encoding="utf-8")
+        tmp.write_text(text, encoding="utf-8")
         os.replace(str(tmp), str(p))
+    try:
+        off_main(write)
     except OSError:
         return False
     return ok
+
+
+def off_main(fn):
+    """261211-73 K21(응답성 SOT §4.8): 메인 스레드에서 부르면 fn(파일 쓰기·os.replace)을 배경 스레드로 돌리고 지역 루프로 기다린다 —
+    백신이 바꿔 끼운 파일을 붙들어도 창이 서지 않게. 배경에서 부르면 그대로. 예외는 그대로 던진다."""
+    import threading
+    try:
+        from PyQt6.QtCore import QCoreApplication
+        on_main = QCoreApplication.instance() is not None and threading.current_thread() is threading.main_thread()
+    except Exception:
+        on_main = False
+    if not on_main:
+        return fn()
+    from viewer.notes.sync_sched import run_waiting
+    r, e = run_waiting(fn)
+    if e is not None:
+        raise e
+    return r
 
 
 def client_fp(cid: str) -> str:

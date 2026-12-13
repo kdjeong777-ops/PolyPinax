@@ -212,11 +212,13 @@ class ClientDialog:
         self.warn = QLabel(tr("클라이언트 ID 는 '{suffix}' 로 끝납니다 — 콘솔 '클라이언트' 에서 복사한 값을 그대로 붙여 넣으세요.").format(suffix=CLIENT_SUFFIX))
         self.warn.setObjectName("note_client_warn")
         self.warn.setWordWrap(True)
-        self.warn.setStyleSheet("color:#c0392b;")
+        from viewer import theme                         # 261211-80 덧(K44): 경고 글 = 디자인 SOT §2.5 '오류 글자' 토큰
+        self.warn.setStyleSheet(theme.error_label_style())
         v.addWidget(self.warn)
         risk = QLabel(client_notice())
         risk.setWordWrap(True)
-        risk.setStyleSheet("color:#888;")
+        from viewer.notes.head import muted_style
+        risk.setStyleSheet(muted_style())                  # K44: 흐린 보조 글 토큰(입력란 안내 글자)
         v.addWidget(risk)
         bb = QDialogButtonBox(d)
         self.btn_help = QPushButton(tr("안내 보기"))

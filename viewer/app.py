@@ -8860,7 +8860,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
     # ── 명함 프로그램 (명함 SOT §5.27, D32) ──
     def _bizcard_btn_init(self):
-        """탭 줄 왼쪽 칸, PDF↔사진 모드 아이콘 바로 오른쪽에 명함 아이콘. 명함 폴더가 비면 숨김(_gate_api_dependent_ui)."""
+        """탭 줄 왼쪽 칸 [지금 모드][다른 모드][노트] 다음에 명함 아이콘(261211-95). 명함 모드(사용 체크 + 명함 폴더, 261211-94)가 아니면 숨김(_gate_api_dependent_ui)."""
         from PyQt6.QtWidgets import QToolButton
         from PyQt6.QtCore import QSize
         from viewer.photo_controller import MODE_ICON_PX
@@ -12556,6 +12556,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # v1.6.2: history 관련 키 제거. screenshot_max 만 한도로.
         # v1.6.4: SettingsDialog 가 모르는 pdf_save_* 키는 기존 self._prefs 에서 보존.
         old = dict(getattr(self, "_prefs", {}) or {})
+        from viewer.widgets.mode_mark import norm as _mode_mark_norm      # 261211-95 · K45: 지금 모드 표시 모양·기본값은 한 곳
         def _pdf(k):
             return bool(prefs.get(k, old.get(k, False)))
         self._prefs = {
@@ -12677,8 +12678,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "show_panel_toolbar": bool(prefs.get(
                 "show_panel_toolbar", old.get("show_panel_toolbar", True))),
             # 261211-95(사진 보기 SOT §4.1·디자인 SOT §4.5): 지금 모드 표시 모양 — 허용목록에 빠지면 조용히 사라진다
-            "mode_mark": (lambda v: v if v in ("dot", "line", "ring", "none") else "dot")(
-                prefs.get("mode_mark", old.get("mode_mark", "dot"))),
+            "mode_mark": _mode_mark_norm(prefs.get("mode_mark", old.get("mode_mark"))),
             # 261024-1(디자인 SOT §2.9.4): '모음' 탭 내용 — 명령 id·'|'. 설정 창이 모르면 옛 값 보존(마스터 §8.2 허용목록)
             "ribbon_collection": [str(x) for x in (prefs.get("ribbon_collection", old.get("ribbon_collection")) or [])],
             # 261204-46(디자인 SOT §2.9.4): 모음 '그림만 보기' — 없으면 켬(사용자 결정)

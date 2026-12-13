@@ -19,7 +19,7 @@ from PyQt6.QtWidgets import QTextEdit
 from viewer.notes import styles as _styles
 
 HEAD_PT = _styles.HEAD_PT           # 제목 글자 = 본문 글자 × 배율(처음 값 — 바꾼 스타일은 `styles`, §6.1.1)
-HILITE = ("#fff59d", "#c8e6c9", "#bbdefb", "#ffccbc", "#e1bee7")   # 바탕색(다크 테마에서도 검은 글이 읽히는 밝은 색 — 디자인 SOT 토큰 밖 고정 팔레트)
+HILITE = ("#fff59d", "#c8e6c9", "#bbdefb", "#ffccbc", "#e1bee7")   # 바탕색 — 디자인 SOT §2.5 '노트 글 바탕색'(테마 무관 밝은 다섯, 다크에서도 검은 글이 읽힌다)
 
 
 class NoteEditor(QTextEdit):
@@ -257,7 +257,8 @@ class NoteEditor(QTextEdit):
     @staticmethod
     def _placeholder() -> QImage:
         ph = QImage(48, 36, QImage.Format.Format_RGB32)               # 아직 안 읽은 그림·캐시 상한을 넘은 그림(§13.1)
-        ph.fill(QColor("#d0d0d0"))
+        from PyQt6.QtGui import QGuiApplication, QPalette    # 261211-80 덧(K44): 고정 회색 대신 팔레트 Mid(라이트·다크 토큰, theme.apply_app)
+        ph.fill(QGuiApplication.palette().color(QPalette.ColorRole.Mid))
         return ph
 
     def media_bytes(self) -> int:
@@ -283,6 +284,9 @@ class NoteEditor(QTextEdit):
 
     def set_media(self, images: dict) -> None:
         """sha → QImage(배경에서 줄인 것). 문서 자원에도 올린다(불러오기 전에 부른다) — 노트를 바꾸면 그 노트 것만 남는다."""
+        # 261211-80 덧(K38, 종합 점검): setHtml 은 문서 자원을 비우지 않는다 — 앞 노트 그림이 문서에 쌓여 상한(NOTE_IMG_CACHE_MAX_BYTES)이
+        #   문서 쪽에서 안 지켜졌다. 부르는 쪽은 늘 곧이어 load_html 하므로 문서를 먼저 비운다(자원까지).
+        self.document().clear()
         self._media = {}
         for sha, img in (images or {}).items():
             self._put(sha, img)

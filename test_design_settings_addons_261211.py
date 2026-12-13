@@ -48,6 +48,8 @@ try:
     from viewer.app import MainWindow
     from viewer.widgets import settings_dialog as sd
     from viewer import settings_store
+    _ldir = tmp / "local"; _ldir.mkdir()
+    settings_store._LOCAL_DIR_OVERRIDE = str(_ldir)   # 실제 %LOCALAPPDATA% 의 명함 자료를 보지 않게(G 의 '자료가 있으면 켬')
     mw = MainWindow(); mw._skip_save_on_close = True
     mw.show(); QTest.qWait(200)
     mw._save_settings_now = lambda *a, **k: None
@@ -157,6 +159,19 @@ try:
     g = sd.SettingsDialog({"picture": {"view_kind": "pdf"}}, parent=mw, host=mw)
     chk(not g.chk_photo_on.isChecked() and not g.chk_bizcard_on.isChecked() and not g.chk_notes_on.isChecked()
         and not g.chk_rh_on.isChecked(), "G 옛 PDF 전용·명함 폴더 없음 — 모두 끔")
+    # 261211-94 덧(종합 점검): 명함 폴더 없이 '명함 OCR 관리' 로 들이던 사람 — 자료(bizcard.db)가 있으면 켬 그대로
+    from viewer.bizcard.store import db_path as _bz_db
+    chk(not settings_store.bizcard_enabled({}), "G 명함 자료·폴더가 없으면 끔")
+    _bz_db().write_bytes(b"")
+    chk(settings_store.bizcard_enabled({}) and settings_store.bizcard_enabled({"view_kind": "mixed"}),
+        "G 명함 폴더 없이 명함 자료만 있던 사람(업그레이드) — 주소록 켬")
+    mw._prefs.setdefault("picture", {}).pop("bizcard_on", None)
+    mw._prefs["picture"].pop("bizcard_folder", None)
+    chk(mw.bookmark_tree.bizcard_on() is True, "G 그 사람은 업그레이드 뒤에도 '명함 OCR 관리' 줄이 보인다")
+    g2 = sd.SettingsDialog({"picture": {"view_kind": "mixed"}}, parent=mw, host=mw)
+    chk(g2.chk_bizcard_on.isChecked(), "G 환경설정 주소록 체크도 켬(같은 규칙)")
+    g2.done(0)
+    _bz_db().unlink()
     g.open_page("photo")
     chk(g.nav.currentItem().data(sd.PAGE_ROLE) == "addons", "G 옛 판이 기억한 '사진' 쪽 → 추가 기능")
     g.done(0)

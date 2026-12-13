@@ -337,6 +337,11 @@ class ProjectRow(QObject):
         return list(self._sel)
 
     def _fill_menu(self) -> None:
+        # 261211-80 덧(K37, 종합 점검): QMenu.clear() 는 하위 메뉴 객체를 지우지 않는다 — 열 때마다 '프로젝트 지우기' 가 쌓였다
+        old = self.__dict__.get("_del_menu")
+        if old is not None:
+            old.deleteLater()
+            self._del_menu = None
         self.menu.clear()
         for p in self._all:
             a = self.menu.addAction(p["name"])
@@ -348,6 +353,7 @@ class ProjectRow(QObject):
         self.menu.addAction(tr("새 프로젝트"), self._new)
         if self._all:
             dm = self.menu.addMenu(tr("프로젝트 지우기"))
+            self._del_menu = dm
             for p in self._all:
                 dm.addAction(p["name"], lambda pid=p["project_id"], n=p["name"]: self.removed.emit(pid))
 

@@ -709,11 +709,18 @@ def _keep_newer(name: str, payload: dict) -> dict:
 
 def bizcard_enabled(pic) -> bool:
     """261211-94(명함 SOT §5.27 '사용 체크'): 환경설정 `PolyCardex :: 주소록` 사용 체크 — `picture.bizcard_on`.
-    값이 없으면 명함 폴더가 정해져 있을 때 켬(이미 명함을 쓰던 사람은 업그레이드 뒤에도 그대로 — 옮겨 쓰는 단계 없음)."""
+    값이 없으면 명함 폴더가 정해져 있거나 명함 자료(`bizcard.db`)가 있을 때 켬(이미 명함을 쓰던 사람은 업그레이드 뒤에도 그대로 —
+    옮겨 쓰는 단계 없음). 261211-94 덧(종합 점검): 폴더 없이 '명함 OCR 관리' 로만 들이던 사람은 폴더 조건만으로는 꺼져 그 줄이 사라졌다."""
     pic = pic if isinstance(pic, dict) else {}
     if "bizcard_on" in pic:
         return bool(pic.get("bizcard_on"))
-    return bool(str(pic.get("bizcard_folder") or "").strip())
+    if str(pic.get("bizcard_folder") or "").strip():
+        return True
+    try:
+        from viewer.bizcard.store import db_path
+        return db_path().is_file()                  # 이 PC 의 자료 폴더(로컬 디스크) — 파일 하나 stat
+    except Exception:
+        return False
 
 
 # ── 명함 창과 본 뷰어가 함께 바꾸는 값 (명함찾기 SOT §5.24.9, 261120-17) ──

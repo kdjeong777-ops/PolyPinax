@@ -156,7 +156,7 @@ try:
     import inspect
     from viewer.app import MainWindow as _MW
     src = inspect.getsource(_MW)
-    chk('"mode_mark": (lambda v' in src, "E 저장 허용목록에 mode_mark")
+    chk('"mode_mark": _mode_mark_norm(' in src, "E 저장 허용목록에 mode_mark(모양 목록은 mode_mark.norm 한 곳)")
     mw.close()
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

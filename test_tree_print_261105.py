@@ -226,6 +226,7 @@ try:
                    if bt._is_folder_node(bt.tree.topLevelItem(i))), None)
         chk(pf is not None, "F 사진 모드 폴더 행(sub)이 있다(트리 보기)")
         if pf is not None:
+            mw._prefs.setdefault("picture", {})["bizcard_on"] = True   # 261211-94: '명함 OCR 관리' 는 주소록 사용 체크를 따른다 — 이 PC 명함 자료 유무와 상관없게
             tx = menu_on(pf)
             chk(not any(t.startswith("인쇄") for t in tx), "F 사진 모드 폴더 행에는 '인쇄' 가 없다", str(tx[:3]))
             chk("명함 OCR 관리" in tx, "F 사진 모드 폴더 행에 '명함 OCR 관리'(도구 묶음 — 종전 없는 묶음으로 메뉴가 죽음, 261117-8 덧고침 · 이름 261129-4)", str(tx))

@@ -164,7 +164,7 @@ try:
     if hd is not None:
         hd.close()
     from viewer.widgets.settings_dialog import SettingsDialog
-    sd = SettingsDialog({}, None)
+    sd = SettingsDialog({"notes": {"on": True}}, None)      # 261211-94: 노트 단추는 PolyNote 묶음을 켜야 쓸 수 있다
     b = sd.findChild(QPushButton, "btn_notes_help")
     chk(b is not None, "E3 환경설정 노트 동기화 줄에 [안내 보기]")
     if b is not None:

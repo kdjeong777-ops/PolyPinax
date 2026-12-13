@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-13 15:12+0900\n"
+"POT-Creation-Date: 2026-12-13 15:44+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -14812,11 +14812,11 @@ msgstr "2. Enable the API: in the left menu 'APIs & Services → Library', searc
 #: viewer/widgets/google_help.py
 msgid ""
 "그다음 이 앱에서:\n"
-"6. 환경설정 → 노트 → '구글 드라이브로 노트 동기화' 를 켜고 [구글 계정 연결] → 뜨는 창에 클라이언트 ID·보안 비밀을 붙여 넣고 [연결] → 브라우저에서 4번에 넣은 계정을 고르고, 'Google 에서 확인하지 않은 앱' 이 뜨면 [계속] → 권한(앱 전용 폴더)에 체크 → [계속]. 환경설정에 '연결됨: (메일)' 이 보이면 [확인] 으로 닫습니다. 노트는 저장할 때와 몇 분마다 올리고 받습니다.\n"
+"6. 환경설정 → 고급 › 추가 기능 → PolyNote :: 노트 → '구글 드라이브로 노트 동기화' 를 켜고 [구글 계정 연결] → 뜨는 창에 클라이언트 ID·보안 비밀을 붙여 넣고 [연결] → 브라우저에서 4번에 넣은 계정을 고르고, 'Google 에서 확인하지 않은 앱' 이 뜨면 [계속] → 권한(앱 전용 폴더)에 체크 → [계속]. 환경설정에 '연결됨: (메일)' 이 보이면 [확인] 으로 닫습니다. 노트는 저장할 때와 몇 분마다 올리고 받습니다.\n"
 "7. 다른 PC 에서도 같은 클라이언트 ID 로 연결해야 같은 노트가 보입니다. 명함 구글 싱크도 쓰면 같은 클라이언트 ID 를 함께 씁니다(그때는 People API 등 명함 쪽 API 도 같은 프로젝트에서 켭니다 — 명함 환경설정 [도움말])."
 msgstr ""
 "Then in this app:\n"
-"6. Settings → Notes → turn on 'Sync notes with Google Drive' and press [Connect Google account] → paste the client ID and secret in the window that opens and press [Connect] → in the browser choose the account from step 4; if 'Google hasn't verified this app' appears press [Continue] → tick the permission (app-only folder) → [Continue]. When Settings shows 'Connected: (email)', close with [OK]. Notes are uploaded and downloaded when saved and every few minutes.\n"
+"6. Settings → Advanced › Add-ons → PolyNote :: Notes → turn on 'Sync notes with Google Drive' and press [Connect Google account] → paste the client ID and secret in the window that opens and press [Connect] → in the browser choose the account from step 4; if 'Google hasn't verified this app' appears press [Continue] → tick the permission (app-only folder) → [Continue]. When Settings shows 'Connected: (email)', close with [OK]. Notes are uploaded and downloaded when saved and every few minutes.\n"
 "7. Other PCs must connect with the same client ID to see the same notes. If you also use business card Google sync, it shares the same client ID (then also enable the business card APIs such as People API in the same project — business card settings [Help])."
 
 #: viewer/widgets/google_help.py

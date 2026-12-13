@@ -23,6 +23,7 @@ from viewer import branding as _br          # 261114-8(마스터 §1.1): 실행 
 VIEW_PDF = "pdf"                 # 'PDF 전용' — 사진 모드 없음
 VIEW_MIXED = "mixed"             # '혼용' — PDF 모드 ↔ 사진 모드(기본, 261114-7 — 종전 기본 PDF 전용)
 VIEW_MIGRATED = "view_kind_261114"   # 옛 설정도 한 번 혼용으로 바꿨다는 표식(4.10, 사용자 결정 '모두 혼용으로 한 번 바꿈')
+SLIDE_KEEP = 8                   # 261211-80 덧(K39): 슬라이드쇼 꾸민 사진 1쪽 PDF 캐시 항목 수 상한(인쇄 BAKED_KEEP 과 같은 값)
 MODE_ICON_PX = 20                # 탭 줄 높이 안 — 탭 글자보다 크게(261104-2 사용자 지시). TV 그림은 가로로 길어 실제 높이는 약 15px
 # 사진 모드에서 끄는 명령(사진 보기 SOT 4.13 표) — 사진에 뜻이 없거나 사진용 동작이 아직 없는 것(평탄화·인쇄는 P2 에서 사진용으로 켠다)
 PHOTO_OFF_CMDS = ("file.save_as",                                    # 인쇄·평탄화는 사진용으로 켠다(261104-3, 4.21) · 변환은 사진 → Word·HWPX·텍스트(261104-10 P4-b, 4.35)
@@ -4235,6 +4236,7 @@ class PhotoMixin:
         cache = self.__dict__.setdefault("_photo_slide_cache", {})
         hit = cache.get(key)
         if hit and os.path.exists(hit):
+            cache[key] = cache.pop(key)          # 맨 뒤 = 가장 최근(아래 상한이 오래된 것부터 버린다)
             return hit
         w, h = photo_io.oriented_size(path)
         doc = fitz.open()
@@ -4253,6 +4255,17 @@ class PhotoMixin:
         finally:
             doc.close()
         cache[key] = out
+        # 261211-80 덧(K39, 종합 점검): 꾸민 사진마다 임시 폴더·1쪽 PDF 가 끌 때까지 쌓였다(자동 넘김으로 계속 돌면 늘기만) —
+        #   SLIDE_KEEP 개까지, 넘으면 가장 오래 쓰지 않은 것을 버리고 그 폴더를 배경에서 지운다(인쇄 BAKED_KEEP 과 같은 꼴)
+        gone = []
+        while len(cache) > SLIDE_KEEP:
+            old = cache.pop(next(iter(cache)))
+            if old and old != out:
+                gone.append(str(Path(old).parent))
+        if gone:
+            import shutil, threading
+            threading.Thread(target=lambda ds=gone: [shutil.rmtree(d, ignore_errors=True) for d in ds],
+                             daemon=True, name="slide-cache-trim").start()
         return out
 
     def _photo_slideshow_started(self):

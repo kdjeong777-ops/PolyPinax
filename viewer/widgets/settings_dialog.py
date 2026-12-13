@@ -1118,8 +1118,8 @@ class SettingsDialog(QDialog):
         self.chk_photo_on = grp_vk
         self.chk_photo_on.setChecked(self._pic.get("view_kind") != "pdf")   # 값이 없으면 혼용(261114-7)
         vl.addWidget(_small(tr("PDF 모드 ↔ 사진 모드 — 리본 맨 왼쪽 단추로 사진 모드를 켜고 끕니다. 끄면 PDF 전용입니다.")))
-        # 261114-7(사진 보기 SOT §4.10·§4.45, 사용자 지시·결정): 콤보 오른쪽에 [기본 앱 설정] — 도구 탭 `설치·설정 ▾` 의 같은 항목과
-        #   같은 함수. 지금 콤보에서 고른 보기 종류대로(혼용 = PDF + 사진, PDF 전용 = PDF) — [확인] 전이라도
+        # 261114-7(사진 보기 SOT §4.10·§4.45) · 261211-94: 묶음 안 [기본 앱 설정] — 도구 탭 `설치·설정 ▾` 의 같은 항목과
+        #   같은 함수. 지금 제목 체크대로(켬 = PDF + 사진 — 끄면 묶음과 함께 꺼진다) — [확인] 전이라도
         vk_row = QHBoxLayout()
         self.btn_default_apps = QPushButton(tr("기본 앱 설정"))
         self.btn_default_apps.setToolTip(tr("Windows 기본 앱 화면을 엽니다 — 사진 보기를 켰으면 PDF 다음에 사진 확장자도 PolyPinax 로 고르세요"))

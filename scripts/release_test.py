@@ -495,7 +495,7 @@ CHECK_SETS = {
              "test_tts_play_rate_261211", "test_tts_speed_stretch_261211",
              "test_tts_peak_261210", "test_tts_quality_buffer_261210", "test_record_dead_tap_261211",
              "test_record_switch_closed_261211", "test_tts_rows_bg_261211", "test_media_mp3_dialog_261211",
-             "test_tts_read_ocr_wait_261109"),
+             "test_tts_read_ocr_wait_261109", "test_tts_read_both_261212"),
 }
 SOLO_MARKS = re.compile(
     r'QT_QPA_PLATFORM"\]\s*=\s*"windows"'           # 실제 Windows 클립보드·창(검사 작성 SOT §14.7 예외)

@@ -966,10 +966,21 @@ class TextPanel(QWidget):
         # 261203-5(SOT §11.6): 블록의 모든 화면 줄 — 본문이 칠하는 범위와 같게
         # 261204-35(SOT §6.1, 사용자 결정 '노랑을 현재 줄 위에'): 현재 줄을 먼저, 하이라이트를 그 위에 —
         #   종전(261204-6)에는 현재 줄이 위라 지금 보는 줄에서는 칠했는지·지웠는지가 보이지 않았다
-        self.edit.setExtraSelections(block_selections(self.edit, blk, cur_line_color(self))
-                                     + hl_selections(self.edit, self._hl_spans))      # 261204-9: 칠한 글자만
+        # 261211-90(영상·음성 SOT §1.12 '원문+번역문'): 읽기가 번역 문장을 읽는 동안은 원문 칸 현재 줄 바탕을 빼고 번역창에만
+        side = getattr(self, "_read_side", "")
+        cur = [] if side == "tr" else block_selections(self.edit, blk, cur_line_color(self))
+        self.edit.setExtraSelections(cur + hl_selections(self.edit, self._hl_spans))      # 261204-9: 칠한 글자만
         if self.btn_tr.isChecked():
             self.tr_pane.set_current(i, reveal=bool(reveal) and self._translation_only())   # 나란히면 서로 따라 스크롤이 맞춘다(§11.7)
+
+    def set_read_side(self, side: str) -> None:
+        """261211-90(영상·음성 SOT §1.12): 지금 읽는 줄 표시 칸 — 'orig' 원문 칸만 · 'tr' 번역창만 · '' 둘 다(보통). 읽기(`ReadAloud`)만 부른다."""
+        side = side if side in ("orig", "tr") else ""
+        if side == getattr(self, "_read_side", ""):
+            return
+        self._read_side = side
+        self.tr_pane.set_cur_hidden(side == "orig")
+        self._paint_current(reveal=False)
 
     def _repaint_current_soon(self) -> None:
         """배치가 바뀌었다 — 이벤트 한 바퀴 뒤 한 번(잇단 배치 변경을 모은다)."""

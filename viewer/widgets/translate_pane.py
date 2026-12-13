@@ -607,6 +607,14 @@ class TranslatePane(QWidget):
     def _hold_land(self) -> None:
         self._lander.hold()                    # 내용을 바꾼 뒤(현재 줄 보이기가 옮겼어도) 끝에 다시 붙인다
 
+    def set_cur_hidden(self, on: bool) -> None:
+        """261211-90(영상·음성 SOT §1.12 '원문+번역문'): 읽기가 원문 문장을 읽는 동안은 현재 줄 바탕을 빼고 원문 칸에만 — 텍스트 창이 준다."""
+        on = bool(on)
+        if on == getattr(self, "_cur_hidden", False):
+            return
+        self._cur_hidden = on
+        self._paint_current(reveal=False)
+
     def set_hl_rows(self, rows) -> None:
         """261204-6(텍스트 창 SOT §6.1): 칠할 줄(원문 줄 번호와 같다) — 텍스트 창이 준다."""
         rows = {int(i) for i in (rows or ())}
@@ -619,7 +627,7 @@ class TranslatePane(QWidget):
         blk = self.view.document().findBlockByNumber(self._cur) if self._cur >= 0 else None
         # 261204-35(SOT §6.1, 사용자 결정 '노랑을 현재 줄 위에'): 현재 줄을 먼저, 하이라이트를 그 위에 — 지금 보는 줄에서도 칠이 보인다
         sels = []
-        if blk is not None:
+        if blk is not None and not getattr(self, "_cur_hidden", False):   # 261211-90: 원문을 읽는 동안은 원문 칸에만
             for k in range(getattr(self, "_cur_n", 1)):              # 261205-76: 걸친 줄 전부(보통 1)
                 sels += block_selections(self.view, self.view.document().findBlockByNumber(self._cur + k), cur_line_color(self))
         sels += hl_selections(self.view, getattr(self, "_hl_rows", ()))   # 261203-5: 블록의 모든 화면 줄

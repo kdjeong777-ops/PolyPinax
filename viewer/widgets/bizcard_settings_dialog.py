@@ -442,128 +442,47 @@ class BizcardSettingsDialog(QDialog):
 
 _GKEEP = []
 SUB_INDENT = 24      # 위 체크에 딸린 칸의 들여쓰기(구글 싱크 SOT §5.29 '드라이브', 261205-20 — 일괄 OCR 대상 창의 딸린 칸과 같은 폭)
-GSYNC_HELP = tr_noop("구글 주소록 연결 — 처음 한 번, 구글 클라우드 콘솔(console.cloud.google.com)에서 준비합니다. 주소를 누르면 브라우저에서 열립니다.\n"
-                     "\n"
-                     "★ 쓰려는 기능의 API 는 콘솔에서 [사용] 으로 켜야 합니다 — 이 창의 체크와 [구글 계정 연결] 만으로는 권한이 생기지 않습니다.\n"
-                     "   · 주소록 싱크: People API — console.cloud.google.com/apis/library/people.googleapis.com\n"
-                     "   · 명함 그림 드라이브 올리기: Google Drive API — console.cloud.google.com/apis/library/drive.googleapis.com\n"
-                     "   · 본 화면 '이메일 보내기': Gmail API — console.cloud.google.com/apis/library/gmail.googleapis.com\n"
-                     "\n"
-                     "1. 프로젝트 만들기: 위쪽 프로젝트 고르기 → [새 프로젝트] → 이름(예: PolyCardex) → [만들기]. 만든 뒤 위쪽에서 그 프로젝트가 골라져 있는지 확인합니다.\n"
-                     "2. API 켜기: 왼쪽 'API 및 서비스 → 라이브러리' 에서 'People API' 를 검색해 [사용](처음 보이는 '사용 설정된 API' 목록에는 켜기 전이라 없습니다). 명함 그림을 드라이브에 올리려면 'Google Drive API' 도, 본 화면 '이메일 보내기' 를 쓰려면 'Gmail API' 도 같은 방법으로 [사용]. 위 바로가기 주소로 가도 됩니다. 켜졌으면 그 API 쪽에 [사용] 대신 [관리] 가 보이고 'API 및 서비스 → 사용 설정된 API 및 서비스' 목록에 나옵니다.\n"
-                     "3. 'Google 인증 플랫폼' 시작하기: 앱 이름(예: PolyCardex)·사용자 지원 이메일·연락처 이메일에 본인 Gmail. 대상은 '외부'(개인 Gmail 은 '내부' 를 고를 수 없습니다). 로고·홈페이지·개인정보처리방침·도메인은 비워 둡니다(로고를 올리면 구글 검증 제출이 필요해집니다).\n"
-                     "4. 테스트 사용자: 'Google 인증 플랫폼 → 대상 → 테스트 사용자 → [+ Add users]' 에 로그인할 본인 Gmail 을 넣습니다(빠뜨리면 로그인 때 '403 오류: access_denied — 앱은 현재 테스트 중' 이 뜹니다). 테스트 상태에서는 7일마다 다시 연결해야 합니다.\n"
-                     "5. 클라이언트 만들기: 'Google 인증 플랫폼 → 클라이언트 → [클라이언트 만들기]' → 애플리케이션 유형 '데스크톱 앱', 이름(예: PolyCardex), 'AI 기반 에이전트에 이 클라이언트 사용' 은 체크하지 않음 → [만들기] → 나온 클라이언트 ID·보안 비밀을 복사합니다.\n"
-                     "\n"
-                     "그다음 이 창에서:\n"
-                     "6. 클라이언트 ID·보안 비밀을 붙여 넣고, 쓸 기능을 체크합니다(드라이브 올리기·'Gmail 로 파일 보내기'). [구글 계정 연결] → 브라우저에서 4번에 넣은 계정을 고르고, 'Google 에서 확인하지 않은 앱' 이 뜨면 [계속] → 권한 목록(주소록·드라이브·Gmail 보내기)에 모두 체크 → [계속]. 위쪽에 '연결됨 — (메일)' 이 보이면 [확인] 으로 닫습니다.\n"
-                     "7. 싱크: 명함찾기 ≡ 메뉴 → 동기화 관리 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용]. 처음에는 몇 줄만 골라 시험해 보세요. "
-                     "첫 싱크 뒤에는 PolyCardex 를 켤 때 구글에서 받는 것을 저절로 적용합니다(구글로 올리는 것은 늘 미리보기 뒤 — 끄려면 위 체크).\n"
-                     "8. 이메일 보내기(본 화면 책갈피창·사진 목록 우클릭 '이메일 보내기'): 콘솔에서 Gmail API [사용] → 이 창에서 'Gmail 로 파일 보내기' 체크 → [구글 계정 연결] 다시 → 브라우저 권한 목록에서 'Gmail 보내기' 체크. 셋 가운데 하나라도 빠지면 보내지 않습니다.\n"
-                     "\n"
-                     "안 될 때:\n"
-                     "· '권한이 없습니다'·'Gmail API 가 켜져 있지 않습니다'(구글 reason accessNotConfigured·SERVICE_DISABLED) — 먼저 콘솔에서 그 API 가 [사용] 인지 확인합니다(위 바로가기). 켠 뒤 몇 분 기다렸다가 [구글 계정 연결] 을 다시 누르고 다시 해 보세요.\n"
-                     "· 범위 모자람(insufficientPermissions) — 연결할 때 브라우저 권한 목록의 체크를 뺀 것입니다. 체크를 켜고 [구글 계정 연결] 을 다시 누르세요(보내기 창의 [권한 받기] 도 같은 일).\n"
-                     "· '403 오류: access_denied' — 4번 테스트 사용자에 그 Gmail 이 없습니다.\n"
-                     "· 드라이브 올리기 실패(권한 없음) — Google Drive API [사용]·드라이브 체크·다시 연결을 확인합니다.\n"
-                     "· 7일이 지나 '연결 안 됨' — [구글 계정 연결] 만 다시 누르면 됩니다.\n"
-                     "\n"
-                     "콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글 화면에서 하고, 이 앱은 구글 비밀번호를 보지 않습니다.")
+# 261211-85(구글 싱크 SOT §5.29·노트 SOT §14.2): 콘솔 단계(1·3·4·5번)·403·7일·끝 줄은 노트 동기화와 함께 쓰는 조각
+#   (`viewer.widgets.google_help`) — 여기는 명함만의 글(켤 API 셋·2번·앱 안 6~8번·명함 실패)만. 엮은 글은 종전 GSYNC_HELP 와 같다.
+GSYNC_INTRO = tr_noop("구글 주소록 연결 — 처음 한 번, 구글 클라우드 콘솔(console.cloud.google.com)에서 준비합니다. 주소를 누르면 브라우저에서 열립니다.\n"
+                      "\n"
+                      "★ 쓰려는 기능의 API 는 콘솔에서 [사용] 으로 켜야 합니다 — 이 창의 체크와 [구글 계정 연결] 만으로는 권한이 생기지 않습니다.\n"
+                      "   · 주소록 싱크: People API — console.cloud.google.com/apis/library/people.googleapis.com\n"
+                      "   · 명함 그림 드라이브 올리기: Google Drive API — console.cloud.google.com/apis/library/drive.googleapis.com\n"
+                      "   · 본 화면 '이메일 보내기': Gmail API — console.cloud.google.com/apis/library/gmail.googleapis.com")
+GSYNC_STEP_API = tr_noop("2. API 켜기: 왼쪽 'API 및 서비스 → 라이브러리' 에서 'People API' 를 검색해 [사용](처음 보이는 '사용 설정된 API' 목록에는 켜기 전이라 없습니다). 명함 그림을 드라이브에 올리려면 'Google Drive API' 도, 본 화면 '이메일 보내기' 를 쓰려면 'Gmail API' 도 같은 방법으로 [사용]. 위 바로가기 주소로 가도 됩니다. 켜졌으면 그 API 쪽에 [사용] 대신 [관리] 가 보이고 'API 및 서비스 → 사용 설정된 API 및 서비스' 목록에 나옵니다.")
+GSYNC_IN_APP = tr_noop("그다음 이 창에서:\n"
+                       "6. 클라이언트 ID·보안 비밀을 붙여 넣고, 쓸 기능을 체크합니다(드라이브 올리기·'Gmail 로 파일 보내기'). [구글 계정 연결] → 브라우저에서 4번에 넣은 계정을 고르고, 'Google 에서 확인하지 않은 앱' 이 뜨면 [계속] → 권한 목록(주소록·드라이브·Gmail 보내기)에 모두 체크 → [계속]. 위쪽에 '연결됨 — (메일)' 이 보이면 [확인] 으로 닫습니다.\n"
+                       "7. 싱크: 명함찾기 ≡ 메뉴 → 동기화 관리 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용]. 처음에는 몇 줄만 골라 시험해 보세요. "
+                       "첫 싱크 뒤에는 PolyCardex 를 켤 때 구글에서 받는 것을 저절로 적용합니다(구글로 올리는 것은 늘 미리보기 뒤 — 끄려면 위 체크).\n"
+                       "8. 이메일 보내기(본 화면 책갈피창·사진 목록 우클릭 '이메일 보내기'): 콘솔에서 Gmail API [사용] → 이 창에서 'Gmail 로 파일 보내기' 체크 → [구글 계정 연결] 다시 → 브라우저 권한 목록에서 'Gmail 보내기' 체크. 셋 가운데 하나라도 빠지면 보내지 않습니다.")
+GSYNC_TROUBLE = tr_noop("안 될 때:\n"
+                        "· '권한이 없습니다'·'Gmail API 가 켜져 있지 않습니다'(구글 reason accessNotConfigured·SERVICE_DISABLED) — 먼저 콘솔에서 그 API 가 [사용] 인지 확인합니다(위 바로가기). 켠 뒤 몇 분 기다렸다가 [구글 계정 연결] 을 다시 누르고 다시 해 보세요.\n"
+                        "· 범위 모자람(insufficientPermissions) — 연결할 때 브라우저 권한 목록의 체크를 뺀 것입니다. 체크를 켜고 [구글 계정 연결] 을 다시 누르세요(보내기 창의 [권한 받기] 도 같은 일).")
+GSYNC_TROUBLE_DRIVE = tr_noop("· 드라이브 올리기 실패(권한 없음) — Google Drive API [사용]·드라이브 체크·다시 연결을 확인합니다.")
 
 
-class GsyncHelpDialog(QDialog):
+def gsync_help_text() -> str:
+    """명함 구글 [도움말] 전문(지금 언어) — 함께 쓰는 콘솔 단계 + 명함만의 글."""
+    from viewer.widgets import google_help as GH
+    return "\n".join((tr(GSYNC_INTRO), "", GH.console_steps("PolyCardex", tr(GSYNC_STEP_API)), "", tr(GSYNC_IN_APP), "",
+                      tr(GSYNC_TROUBLE), tr(GH.TROUBLE_403), tr(GSYNC_TROUBLE_DRIVE), tr(GH.TROUBLE_7DAYS), "", tr(GH.FOOTER)))
+
+
+from viewer.widgets.google_help import GoogleHelpDialog as _GoogleHelpDialog   # noqa: E402 — 창 본체는 노트 안내와 함께
+
+
+class GsyncHelpDialog(_GoogleHelpDialog):
     """구글 주소록 [도움말] 글 창 — 콘솔 주소는 눌러 기본 브라우저로, 아래 [PDF 로 저장]·[PDF 리더로 열기]·[닫기]
-    (구글 싱크 SOT §5.29 '클라이언트 ID', 261205-20). PDF 는 누를 때 지금 언어의 글로 만든다(사용법 창과 같은 `help_pdf.HtmlPdfWorker` — 배경, 261205-98)."""
+    (구글 싱크 SOT §5.29 '클라이언트 ID', 261205-20). 창 본체는 노트 동기화 안내와 함께 쓰는 `google_help.GoogleHelpDialog`(261211-85)."""
 
+    TITLE = tr_noop("구글 주소록 — 도움말")
+    MSG_TITLE = tr_noop("구글 주소록")
     PDF_NAME = "PolyCardex_google_help.pdf"
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        from PyQt6.QtWidgets import QTextBrowser, QDialogButtonBox
-        self.setWindowTitle(tr("구글 주소록 — 도움말"))
-        self.resize(720, 640)
-        v = QVBoxLayout(self)
-        self.browser = QTextBrowser()
-        self.browser.setOpenExternalLinks(True)
-        self.browser.setHtml(self.html())
-        v.addWidget(self.browser, 1)
-        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
-        self.btn_pdf_save = QPushButton(tr("PDF 로 저장"))
-        self.btn_pdf_save.setToolTip(tr("이 도움말을 PDF 파일로 저장합니다"))
-        self.btn_pdf_open = QPushButton(tr("PDF 리더로 열기"))
-        self.btn_pdf_open.setToolTip(tr("이 도움말을 PDF 로 만들어 이 PC 의 기본 PDF 프로그램으로 엽니다"))
-        bb.addButton(self.btn_pdf_save, QDialogButtonBox.ButtonRole.ActionRole)
-        bb.addButton(self.btn_pdf_open, QDialogButtonBox.ButtonRole.ActionRole)
-        self.btn_pdf_save.clicked.connect(lambda _c=False: self.save_pdf())
-        self.btn_pdf_open.clicked.connect(lambda _c=False: self.open_pdf())
-        bb.rejected.connect(self.close)
-        v.addWidget(bb)
-
-    @staticmethod
-    def html() -> str:
-        from viewer.widgets.help_dialog import linkify
-        return "<h3>%s</h3><p>%s</p>" % (tr("구글 주소록 — 도움말"), linkify(tr(GSYNC_HELP)))
-
-    def busy(self) -> bool:
-        return bool(getattr(self, "_then", None))
-
-    def _make(self, path: str, then) -> bool:
-        """PDF 를 배경 스레드에서 만들고, 다 되면 메인에서 `then(path)` — 사용법 창과 같은 일꾼(`help_pdf.HtmlPdfWorker`,
-        응답성 SOT §4 표, 261205-98: 종전엔 메인에서 만들어 처음 한 번 글꼴 읽기로 2~3.8초 섰다). 만드는 동안 두 단추를 끈다.
-        끝은 창의 메서드(`_pdf_done`)로 받는다 — 그 사이 창이 지워지면 Qt 가 연결을 끊어 늦은 결과가 지운 창을 건드리지 않는다.
-        스레드 참조는 `help_pdf.start`(모듈 목록) — 창의 목록에 두면 창이 거둬질 때 도는 QThread 가 지워져 프로그램이 죽는다.
-        이미 만드는 중이면 False."""
-        if self.busy():
-            return False
-        from viewer.help_pdf import HtmlPdfWorker, start
-        self._then = then
-        for b in (self.btn_pdf_save, self.btn_pdf_open):
-            b.setEnabled(False)
-        self.setCursor(Qt.CursorShape.BusyCursor)
-        w = HtmlPdfWorker(self.html(), path, tr("구글 주소록 — 도움말"))     # 글·tr 은 메인에서
-        w.done.connect(self._pdf_done)
-        start(w)                    # 스레드 참조는 창이 아니라 help_pdf 모듈 — 창이 먼저 지워져도 도는 스레드가 함께 지워지지 않게(261207-5)
-        return True
-
-    def _pdf_done(self, path: str, err: str):
-        then, self._then = self._then, None
-        for b in (self.btn_pdf_save, self.btn_pdf_open):
-            b.setEnabled(True)
-        self.unsetCursor()
-        if err:
-            QMessageBox.warning(self, tr("구글 주소록"), tr("PDF 를 만들지 못했습니다.\n{e}").format(e=err))
-            return
-        if then:
-            then(path)
-
-    def save_pdf(self) -> str:
-        from PyQt6.QtWidgets import QFileDialog
-        if self.busy():
-            return ""
-        start = os.path.join(os.path.expanduser("~"), "Documents", self.PDF_NAME)
-        path, _ = QFileDialog.getSaveFileName(self, tr("PDF 로 저장"), start, "PDF (*.pdf)")
-        if not path:
-            return ""
-        if not path.lower().endswith(".pdf"):
-            path += ".pdf"
-        if not self._make(path, lambda p: QMessageBox.information(
-                self, tr("구글 주소록"), tr("저장했습니다.\n{path}").format(path=p))):
-            return ""
-        return path                                     # 만들기 시작한 경로 — 다 되면 알림(배경, 261205-98)
-
-    def open_pdf(self) -> str:
-        """임시 폴더에 만들어 이 PC 의 기본 PDF 프로그램으로 연다(만들기는 배경, 다 되면 연다)."""
-        from viewer.widgets.help_dialog import temp_pdf_path
-        if self.busy():
-            return ""
-        path = temp_pdf_path(self.PDF_NAME)                 # 261205-43: 리더가 잡은 임시 파일에 다시 쓰지 않게(사용법과 한 길)
-
-        def _launch(p):
-            from PyQt6.QtCore import QUrl
-            from PyQt6.QtGui import QDesktopServices
-            if not QDesktopServices.openUrl(QUrl.fromLocalFile(p)):
-                QMessageBox.warning(self, tr("구글 주소록"), tr("PDF 를 열 프로그램을 찾지 못했습니다.\n{path}").format(path=p))
-        return path if self._make(path, _launch) else ""
+    @classmethod
+    def body(cls) -> str:
+        return gsync_help_text()
 
 
 def LoginWorkerRef(*a):

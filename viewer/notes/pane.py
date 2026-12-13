@@ -56,7 +56,7 @@ class NotePane(QWidget):
         from viewer.notes.head import ApaBox, TagRow, ProjectRow, MetaRow     # 머리 ②③④(§5.2, P2)
         self.apa = ApaBox(self)
         self.apa.copied.connect(lambda t: self.notice(tr("서지를 복사했습니다.") if t else tr("복사할 서지가 없습니다.")))   # 261211-83
-        self.meta = MetaRow(self)                 # 261211-83: [프로젝트 ▾]·하위 칩 → 간격 → 해시태그+·태그 칩 한 흐름 줄
+        self.meta = MetaRow(self)                 # 261211-83: [프로젝트 ▾]·하위 칩 → 간격 → 굵은 '해시태그'+칸(261211-86)·태그 칩 한 흐름 줄
         self.projects = ProjectRow(self.meta)
         self.tags = TagRow(tag_store_fn or (lambda: None), self.meta)
         self.meta.parts = [self.projects, self.tags]
@@ -261,6 +261,9 @@ class NotesController:
                            and tabs.setTabIcon(tabs.indexOf(pane), themed_icon("note", dpr=2.0)))
         if cur is not None:
             tabs.setCurrentWidget(cur)        # 시작 탭은 그대로(§1.3)
+        hook = getattr(self.win, "_attach_note_info", None)     # 261211-88(§10): 본 창은 [이력 (n)] 을 아래 상태 줄로
+        if hook is not None:
+            hook(pane)
         self.pane.editor.changed.connect(self._on_edit)
         self.pane.editor.focused.connect(self.recheck_rev)
         self.pane.editor.set_styles(self.styles(), restyle=False)          # §6.1.1(261211-77) — 오른쪽 누르기로 고침
@@ -357,6 +360,9 @@ class NotesController:
                 tabs.setCurrentWidget(self.win.text_panel)
             tabs.removeTab(i)
         self._close_store()
+        if getattr(self.pane.history, "_detached", False):        # 261211-88: 상태 줄로 옮긴 이력 단추도 함께 지운다
+            self.pane.history.btn_toggle.hide()
+            self.pane.history.btn_toggle.deleteLater()
         self.pane.deleteLater()
         self.pane = None
         self._loaded_for = None

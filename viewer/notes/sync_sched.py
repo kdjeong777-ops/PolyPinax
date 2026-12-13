@@ -161,21 +161,112 @@ def client_notice() -> str:
               "바꾸기 전에 [이 PC 노트 zip 으로 내보내기] 로 백업하세요.")
 
 
+_HELP = []          # 열어 둔 안내 창(하나만)
+
+
+def show_help(parent) -> None:
+    """[안내 보기] — 콘솔 준비 차례(켤 API = Google Drive API, 범위 drive.appdata) 글 창, 명함 [도움말] 과 같은 조각(261211-85)."""
+    from viewer.widgets.google_help import NoteGoogleHelpDialog
+    from PyQt6 import sip
+    d = _HELP[0] if _HELP and not sip.isdeleted(_HELP[0]) else None
+    if d is None:
+        d = NoteGoogleHelpDialog(parent)
+        _HELP[:] = [d]
+    d.show()
+    d.raise_()
+    d.activateWindow()
+
+
+class ClientDialog:
+    """[구글 계정 연결] 의 첫 창 — 클라이언트 ID·보안 비밀(261211-85, 노트 SOT §14.2 '연결 안내').
+    **누를 때마다** 지금 값을 채워 띄운다 — 종전엔 ID 가 있으면 묻지 않아, 한 번 잘못 넣으면 같은 값으로만 다시 시도했다(사용자 보고).
+    ID 는 '….apps.googleusercontent.com' 으로 끝나야 [연결] 이 켜진다. 비밀 칸이 비면 같은 ID 일 때만 저장된 비밀을 그대로 쓴다."""
+
+    def __init__(self, parent):
+        from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QFormLayout, QLabel, QLineEdit, QDialogButtonBox, QPushButton)
+        from viewer import gauth
+        from viewer.widgets.google_help import CLIENT_SUFFIX
+        self._suffix = CLIENT_SUFFIX
+        self.old_id, self.old_sec = gauth.shared_client()
+        d = self.dlg = QDialog(parent)
+        d.setObjectName("note_client_dialog")
+        d.setWindowTitle(tr("구글 계정 연결"))
+        d.setMinimumWidth(560)
+        v = QVBoxLayout(d)
+        intro = QLabel(tr("구글 클라우드 콘솔에서 만든 'OAuth 데스크톱 앱' 클라이언트 ID·보안 비밀을 넣습니다. "
+                          "켤 API 는 Google Drive API 하나입니다(권한 범위 drive.appdata — 앱 전용 폴더만). "
+                          "처음이면 [안내 보기] 의 차례대로 만드세요. 명함 구글 싱크와 같은 값을 함께 씁니다."))
+        intro.setWordWrap(True)
+        v.addWidget(intro)
+        form = QFormLayout()
+        self.ed_id = QLineEdit(self.old_id)
+        self.ed_id.setObjectName("note_client_id")
+        self.ed_id.setPlaceholderText("…" + CLIENT_SUFFIX)
+        self.ed_id.setClearButtonEnabled(True)
+        self.ed_sec = QLineEdit()
+        self.ed_sec.setObjectName("note_client_secret")
+        self.ed_sec.setEchoMode(QLineEdit.EchoMode.Password)
+        form.addRow(tr("클라이언트 ID:"), self.ed_id)
+        form.addRow(tr("클라이언트 보안 비밀:"), self.ed_sec)
+        v.addLayout(form)
+        self.warn = QLabel(tr("클라이언트 ID 는 '{suffix}' 로 끝납니다 — 콘솔 '클라이언트' 에서 복사한 값을 그대로 붙여 넣으세요.").format(suffix=CLIENT_SUFFIX))
+        self.warn.setObjectName("note_client_warn")
+        self.warn.setWordWrap(True)
+        self.warn.setStyleSheet("color:#c0392b;")
+        v.addWidget(self.warn)
+        risk = QLabel(client_notice())
+        risk.setWordWrap(True)
+        risk.setStyleSheet("color:#888;")
+        v.addWidget(risk)
+        bb = QDialogButtonBox(d)
+        self.btn_help = QPushButton(tr("안내 보기"))
+        self.btn_help.setObjectName("note_client_help")
+        self.btn_help.setToolTip(tr("구글 클라우드 콘솔에서 클라이언트 ID 를 만드는 차례"))
+        self.btn_ok = QPushButton(tr("연결"))
+        self.btn_ok.setObjectName("note_client_ok")
+        self.btn_ok.setDefault(True)
+        bb.addButton(self.btn_help, QDialogButtonBox.ButtonRole.HelpRole)
+        bb.addButton(self.btn_ok, QDialogButtonBox.ButtonRole.AcceptRole)
+        bb.addButton(QDialogButtonBox.StandardButton.Cancel)
+        self.btn_help.clicked.connect(lambda _c=False: show_help(d))
+        bb.accepted.connect(d.accept)
+        bb.rejected.connect(d.reject)
+        v.addWidget(bb)
+        self.ed_id.textChanged.connect(self._sync)
+        self._sync()
+
+    def _sync(self, *_a) -> None:
+        cid = self.ed_id.text().strip()
+        ok = cid.endswith(self._suffix) and len(cid) > len(self._suffix)
+        self.btn_ok.setEnabled(ok)
+        self.warn.setVisible(bool(cid) and not ok)
+        same = bool(self.old_sec) and cid == self.old_id
+        self.ed_sec.setPlaceholderText(tr("저장됨 — 비우면 그대로") if same else tr("있으면 — 이 컴퓨터에 잠가 저장"))
+
+    def values(self) -> tuple:
+        """(id, secret) — 비밀 칸이 비고 ID 가 그대로면 저장된 비밀."""
+        cid = self.ed_id.text().strip()
+        sec = self.ed_sec.text().strip()
+        if not sec and cid == self.old_id:
+            sec = self.old_sec
+        return cid, sec
+
+
 def ask_client(parent) -> bool:
-    """클라이언트 ID 가 없으면 묻는다(명함과 함께 보는 자리 — gauth.set_shared_client). 반환 = 쓸 ID 가 있는지."""
-    from PyQt6.QtWidgets import QInputDialog, QLineEdit
+    """클라이언트 ID·비밀을 묻는다 — 늘 지금 값을 채워(261211-85). 명함과 함께 보는 자리(`gauth.set_shared_client`)에 저장.
+    반환 = 연결을 이어 갈지([연결]). 바뀐 값만 저장한다."""
+    from PyQt6.QtWidgets import QDialog
     from viewer import gauth
-    cid, _sec = gauth.shared_client()
-    if cid:
-        return True
-    cid, ok = QInputDialog.getText(parent, tr("구글 클라이언트 ID"), tr(
-        "구글 클라우드에서 만든 'OAuth 데스크톱 앱' 클라이언트 ID — 명함 구글 싱크와 같은 값을 함께 씁니다.") + "\n" + client_notice())
-    if not ok or not cid.strip():
-        return False
-    sec, ok = QInputDialog.getText(parent, tr("구글 클라이언트 비밀"), tr("클라이언트 비밀(있으면 — 이 컴퓨터에 잠가 저장)"),
-                                   QLineEdit.EchoMode.Password)
-    gauth.set_shared_client(cid.strip(), sec if ok else "")
-    return True
+    c = ClientDialog(parent)
+    try:
+        if c.dlg.exec() != QDialog.DialogCode.Accepted:
+            return False
+        cid, sec = c.values()
+        if (cid, sec) != (c.old_id, c.old_sec):
+            gauth.set_shared_client(cid, sec)
+        return bool(cid)
+    finally:
+        c.dlg.deleteLater()
 
 
 def connect_account(parent) -> str:
@@ -196,7 +287,8 @@ def connect_account(parent) -> str:
     dlg.close()
     dlg.deleteLater()
     if err is not None and str(err) != "cancelled":
-        QMessageBox.warning(parent, tr("구글 계정 연결"), tr("연결하지 못했습니다: {why}").format(why=str(err)))
+        QMessageBox.warning(parent, tr("구글 계정 연결"), tr("연결하지 못했습니다: {why}").format(why=str(err)) + "\n\n"
+                            + tr("클라이언트 ID·보안 비밀이 맞는지 확인하세요 — [구글 계정 연결] 을 다시 누르면 지금 값이 채워진 창에서 고칠 수 있습니다."))
     return email or ""
 
 

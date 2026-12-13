@@ -149,11 +149,12 @@ try:
     pump(lambda: len(pr.selected()) == 2, 8)
     n, names = note_of(pa)
     chk(n is not None and names == ["Proj Alpha", "Proj Beta"], "C. 새 프로젝트 둘 — 본문 없이도 노트를 만들고 둘 다 고름", str(names))
-    chk([x.text().split("  ")[0] for x in pr._chips] == ["Proj Alpha", "Proj Beta"], "C. 칩으로 보임")
+    chk([x.text().split("  ")[0].removeprefix("› ") for x in pr._chips] == ["Proj Alpha", "Proj Beta"],
+        "C. 칩으로 보임(261211-83 하위 칩 '› 이름 ×')", str([x.text() for x in pr._chips]))
     pr.created.emit("proj alpha")                     # 같은 이름(대소문자 무시)은 새로 만들지 않는다
     pump(timeout=0.8)
     chk(len(pr._all) == 2, "C. 같은 이름은 하나(대소문자 무시)", str([p["name"] for p in pr._all]))
-    beta = next(x for x in pr._chips if x.text().startswith("Proj Beta"))
+    beta = next(x for x in pr._chips if x.text().removeprefix("› ").startswith("Proj Beta"))
     QTest.mouseClick(beta, Qt.MouseButton.LeftButton)
     pump(lambda: len(pr.selected()) == 1, 8)
     chk(note_of(pa)[1] == ["Proj Alpha"], "C. 칩 [×] 로 이 노트에서 빼기", str(note_of(pa)[1]))

@@ -492,6 +492,17 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._bk_count.setObjectName("bkCount")
         self._bk_count.setContentsMargins(4, 0, 0, 0)   # 임시 메시지 글자와 같은 x 에서 시작
         self.status.addWidget(self._bk_count, 1)
+        # 261211-88(디자인 SOT §2.9.2·텍스트 창 SOT §2·노트 SOT §10, 사용자 지시): 오른쪽 탭의 아래 정보 줄(텍스트 창 'p.n · 줄 수',
+        #   노트 [이력 (n)])은 상태 줄 메시지 자리의 일반 칸 — 보이는 탭의 것만, 임시 메시지(알림)가 잠깐 덮고 지워지면 돌아온다.
+        self._panel_info = QWidget()
+        self._panel_info.setObjectName("panelInfo")
+        _pil = QHBoxLayout(self._panel_info)
+        _pil.setContentsMargins(0, 0, 8, 0)
+        _pil.setSpacing(4)
+        _pil.addWidget(self.text_panel.detach_info())
+        self.status.addWidget(self._panel_info, 0)
+        self.search_tabs.currentChanged.connect(lambda _i: self._sync_panel_info())
+        self.search_tabs.installEventFilter(self._panel_info_watch())
         self._bk_progress = {}               # 책갈피창 → 그 창이 띄운 진행 글(끝나면 그 글일 때만 지운다)
         for _bt in (self.bookmark_tree, self.bookmark_tree_right):
             _bt.countChanged.connect(self._update_bk_count)
@@ -4694,6 +4705,39 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             c.detach()
         elif on:
             c.sync_prefs()                   # 261211-57 P6(노트 SOT §14.1): 동기화 켜고 끄기
+
+    def _panel_info_watch(self):
+        """오른쪽 탭 칸이 보이거나 숨을 때(패널 끔·서랍 열고 닫음) 상태 줄 정보 줄을 다시 맞춘다(261211-88)."""
+        from PyQt6.QtCore import QObject, QEvent
+
+        class _W(QObject):
+            def eventFilter(s, obj, ev):
+                if ev.type() in (QEvent.Type.Show, QEvent.Type.Hide):
+                    QTimer.singleShot(0, self._sync_panel_info)
+                return False
+        self._piw = _W(self)
+        return self._piw
+
+    def _panel_cur(self):
+        """지금 보이는 오른쪽 탭(칸이 숨어 있으면 None)."""
+        tabs = getattr(self, "search_tabs", None)
+        return tabs.currentWidget() if tabs is not None and tabs.isVisible() else None
+
+    def _sync_panel_info(self) -> None:
+        """261211-88: 상태 줄 정보 줄 = 보이는 탭의 것만 — 텍스트 창 정보 줄·노트 [이력 (n)]."""
+        cur = self._panel_cur()
+        tp = getattr(self, "text_panel", None)
+        if tp is not None:
+            tp.info.setVisible(cur is tp)
+        pane = getattr(getattr(self, "_notes_ctl", None), "pane", None)
+        if pane is not None:
+            pane.history.sync_toggle()
+
+    def _attach_note_info(self, pane) -> None:
+        """노트창을 붙일 때(NotesController.attach) — [이력 (n)] 을 상태 줄 정보 칸 맨 앞으로(261211-88, 노트 SOT §10)."""
+        btn = pane.history.detach_toggle(gate=lambda p=pane: self._panel_cur() is p)
+        self._panel_info.layout().insertWidget(0, btn)
+        self._sync_panel_info()
 
     def _note_key_clash(self) -> bool:
         """261211-82 K33(노트 SOT §5.1): 노트를 켤 때 `view_note` 의 키가 다른 단축키에 쓰이면 `view_note` 를 빈 키로 저장하고 알린다.

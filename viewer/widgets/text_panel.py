@@ -820,6 +820,13 @@ class TextPanel(QWidget):
     def _sync_from_pane(self, *_a):
         self._sync_scroll(self.tr_pane.view, self.edit)
 
+    def detach_info(self) -> QLabel:
+        """261211-88(텍스트 창 SOT §2, 사용자 지시): 본 창은 정보 줄(p.n · 줄 수 · 알림)을 아래 상태 줄로 옮긴다 —
+        이 창 레이아웃에서 빼서 돌려준다(원문·번역 칸이 창 아래 끝까지). 따로 띄운 창(검사)은 종전처럼 칸 아래."""
+        self.layout().removeWidget(self.info)
+        self.info.setWordWrap(False)
+        return self.info
+
     def _on_tr_status(self, text: str):
         """261203-5: 번역창 알림(모델 싣는 중·없음·실패) — 정보 줄 뒤에 붙인다(번역창 위 설명 줄은 없앴다)."""
         base = getattr(self, "_info_base", "") or ""

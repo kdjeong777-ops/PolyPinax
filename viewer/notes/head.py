@@ -132,8 +132,8 @@ class ApaBox(QWidget):
         """보이는 서지(고친 글이 있으면 그것)를 클립보드에 — 알림은 `copied` 를 받은 쪽(상태 줄)."""
         t = self.edit.toPlainText().strip()
         if t:
-            from PyQt6.QtWidgets import QApplication
-            QApplication.clipboard().setText(t)
+            from viewer import clipboard_util          # 클립보드는 한 길(검사 test_clipboard_formats_261112 H)
+            clipboard_util.set_text(t)
         self.copied.emit(t)
         return t
 
@@ -169,7 +169,8 @@ class ApaBox(QWidget):
 
 class TagRow(QObject):
     """③ 이 PDF 의 해시태그 — 칩 [×] 로 빼고, 칸에 '#' 없이 써도 더한다(`normalize_tags`).
-    261211-83: 제 위젯은 `MetaRow` 흐름 줄에 — 입력 칸이 태그 칩들의 맨 왼쪽(안내 글 '해시태그+')."""
+    261211-83: 제 위젯은 `MetaRow` 흐름 줄에 — 입력 칸이 태그 칩들의 맨 왼쪽.
+    261211-86: 굵은 '해시태그' 라벨 + 안내 글 '+' 칸을 한 묶음(`box` — 흐름 줄에서 갈라지지 않음). 안내 글은 일부만 굵게 할 수 없다."""
     changed = pyqtSignal(str)          # 바뀐 파일 경로
 
     def __init__(self, store_fn, host: MetaRow):
@@ -179,18 +180,33 @@ class TagRow(QObject):
         self._store_fn = store_fn
         self._path = None
         self._ro = False
-        self.inp = QLineEdit(host)
+        self.box = QWidget(host)
+        self.box.setObjectName("note_tag_box")
+        hb = QHBoxLayout(self.box)
+        hb.setContentsMargins(0, 0, 0, 0)
+        hb.setSpacing(3)
+        self.lbl = QLabel(tr("해시태그"), self.box)
+        self.lbl.setObjectName("note_tag_label")
+        f = self.lbl.font()
+        f.setBold(True)
+        self.lbl.setFont(f)
+        self.inp = QLineEdit(self.box)
         self.inp.setObjectName("note_tag_input")
-        self.inp.setPlaceholderText(tr("해시태그+"))
-        self.inp.setToolTip(tr("해시태그 더하기 — # 없이 써도 됨, 쉼표로 여럿, Enter"))
-        self.inp.setFixedWidth(max(110, self.inp.fontMetrics().horizontalAdvance(tr("해시태그+")) * 2 + 24))   # 늘어나 태그 칩을 다음 줄로 밀지 않게
+        self.inp.setPlaceholderText("+")
+        tip = tr("해시태그 더하기 — # 없이 써도 됨, 쉼표로 여럿, Enter")
+        self.inp.setToolTip(tip)
+        self.lbl.setToolTip(tip)
+        self.lbl.setBuddy(self.inp)
+        self.inp.setFixedWidth(max(90, self.inp.fontMetrics().horizontalAdvance(tr("해시태그")) * 2 + 16))   # 늘어나 태그 칩을 다음 줄로 밀지 않게
         self.inp.returnPressed.connect(self._add)
+        hb.addWidget(self.lbl)
+        hb.addWidget(self.inp)
         self._chips = []
         from viewer.widgets.icons import bind_theme_refresh
         bind_theme_refresh(host, self._restyle_chips)          # 261211-78: 테마를 바꾸면 자동 칩 색도 다시
 
     def items(self) -> list:
-        return [self.inp] + self._chips
+        return [self.box] + self._chips
 
     def _restyle_chips(self) -> None:
         for c in getattr(self, "_chips", []):
@@ -257,6 +273,7 @@ class TagRow(QObject):
     def set_readonly(self, ro: bool) -> None:
         self._ro = ro
         self.inp.setEnabled(not ro)
+        self.lbl.setEnabled(not ro)
         for c in self._chips:
             c.setEnabled(not ro)
 

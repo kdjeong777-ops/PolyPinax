@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """261211-83(노트 SOT §5.2·§7.1·§8.1·§8.2, 디자인 SOT §2.5, 사용자 지시·결정 '한 줄 흐름'): 노트창 머리.
 
-A [프로젝트 ▾](굵게) → 하위 칩 `› 이름 ×` → 간격 → '해시태그+' 입력 칸 → 태그 칩 — 한 흐름 줄, 넓으면 한 줄·좁으면 그 차례로 줄바꿈
+A [프로젝트 ▾](굵게) → 하위 칩 `› 이름 ×` → 간격 → 굵은 '해시태그' + '+' 입력 칸(261211-86) → 태그 칩 — 한 흐름 줄, 넓으면 한 줄·좁으면 그 차례로 줄바꿈
 B 접힌 APA 한 줄을 두 번 누르면(실제 마우스) 서지를 클립보드에 + 상태 줄 알림
 실제 `MainWindow`(노트 켬)·`NotesController` 오프스크린, 시험 설정 폴더. 수정 전 코드: 실패.
 """
@@ -71,26 +71,30 @@ try:
         meta = getattr(pane, "meta", None)
         chk(meta is not None, "A0 프로젝트·태그가 한 흐름 줄(MetaRow)")
         btn, inp = pane.projects.btn, pane.tags.inp
+        ib = getattr(pane.tags, "box", inp)                  # 261211-86: 라벨+칸 한 묶음
         pch = list(pane.projects._chips)
         tch = [c for c in pane.tags._chips if "83" in c.text()]
-        chk(inp.placeholderText() == "해시태그+", "A1 입력 칸 안내 글 '해시태그+'", repr(inp.placeholderText()))
+        lbl = getattr(pane.tags, "lbl", None)
+        chk(lbl is not None and lbl.text() == "해시태그" and lbl.font().bold() and inp.placeholderText() == "+"
+            and lbl.mapTo(ib, lbl.rect().topLeft()).x() < inp.x(),
+            "A1 굵은 '해시태그' 라벨 + 칸 안내 글 '+'(261211-86)", repr((lbl.text() if lbl else None, inp.placeholderText())))
         chk(btn.font().bold(), "A2 [프로젝트] 글자 굵게")
         chk(len(pch) == 1 and pch[0].text().startswith("› ") and "border-left" in pch[0].styleSheet(),
             "A3 프로젝트 이름은 하위 칩(› ·왼쪽 세로 줄 — 태그 칩과 다른 꼴)", repr([c.text() for c in pch]))
         if meta is not None:
             order = [meta.flow.itemAt(i).widget() for i in range(meta.flow.count())]
-            want = [btn] + pch + [meta.gap, inp] + list(pane.tags._chips)
-            chk(order == want, "A4 차례: [프로젝트] → 하위 칩 → 간격 → 해시태그+ → 태그 칩",
+            want = [btn] + pch + [meta.gap, ib] + list(pane.tags._chips)
+            chk(order == want, "A4 차례: [프로젝트] → 하위 칩 → 간격 → 해시태그 칸 → 태그 칩",
                 str([getattr(w, "objectName", lambda: "?")() for w in order]))
         # 넓게: 한 줄
         mw.resize(1900, 900); pump(timeout=0.4)
         pane.setFixedWidth(900); pump(timeout=0.4)
-        cy = [w.geometry().center().y() for w in [btn, inp] + pch + tch]      # 높이가 달라 위끝은 1~2px 어긋난다 — 가운데로
-        chk(max(cy) - min(cy) <= 3 and btn.x() < pch[0].x() < inp.x() < min(c.x() for c in tch),
-            "A5 넓으면 한 줄, 왼쪽부터 프로젝트·하위 칩·입력 칸·태그 칩", str((btn.geometry(), inp.geometry(), [c.geometry() for c in pch + tch])))
+        cy = [w.geometry().center().y() for w in [btn, ib] + pch + tch]      # 높이가 달라 위끝은 1~2px 어긋난다 — 가운데로
+        chk(max(cy) - min(cy) <= 3 and btn.x() < pch[0].x() < ib.x() < min(c.x() for c in tch),
+            "A5 넓으면 한 줄, 왼쪽부터 프로젝트·하위 칩·입력 칸·태그 칩", str((btn.geometry(), ib.geometry(), [c.geometry() for c in pch + tch])))
         # 좁게: 그 차례로 줄바꿈(읽는 차례 = 흐름 차례)
         pane.setFixedWidth(230); pump(timeout=0.4)
-        seq = [btn] + pch + [inp] + tch
+        seq = [btn] + pch + [ib] + tch
         pos = [(w.y(), w.x()) for w in seq]
         rows = [w.geometry().center().y() // 12 for w in seq]
         pos = [(r, w.x()) for r, w in zip(rows, seq)]

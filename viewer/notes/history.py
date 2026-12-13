@@ -68,6 +68,24 @@ class HistoryBar(QWidget):
         lay.addWidget(self.list)
         self.set_rows(None)
 
+    def detach_toggle(self, gate=None) -> QToolButton:
+        """261211-84·-88(노트 SOT §10·§12): [이력 (n)] 단추를 창 맨 아래 줄로 옮긴다(PolyNote·본 창) — 이 칸의 레이아웃에서 빼서 돌려준다.
+        보임은 이 칸을 따른다(`setVisible` — 노트 없음·전체 화면이면 함께 숨음). `gate()` 가 False 면 숨김(본 창: 노트 탭이 보일 때만)."""
+        self.layout().removeWidget(self.btn_toggle)
+        self._detached = True
+        self._gate = gate
+        self.sync_toggle()
+        return self.btn_toggle
+
+    def sync_toggle(self) -> None:
+        if getattr(self, "_detached", False):
+            g = getattr(self, "_gate", None)
+            self.btn_toggle.setVisible(not self.isHidden() and (g is None or bool(g())))
+
+    def setVisible(self, on: bool) -> None:
+        super().setVisible(on)
+        self.sync_toggle()
+
     def _toggled(self, on: bool) -> None:
         self.btn_toggle.setArrowType(Qt.ArrowType.DownArrow if on else Qt.ArrowType.RightArrow)
         self.list.setVisible(on)

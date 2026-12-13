@@ -159,7 +159,7 @@ def seen_files(day: str) -> list:
 
 # ── 본 뷰어 대신 컨트롤러가 부르는 것 (NotesController 의 win) ──
 ZOOM_STEP = 1.15                       # Ctrl+휠 한 칸·Ctrl++ 한 번(입력 장치 SOT §2.3 규칙 7 과 같은 값)
-ZOOM_FILE = "polynote.json"            # 전체 화면 배율 기억(§12.4) — settings.json 은 쓰지 않는다(§12.1)
+ZOOM_FILE = "polynote.json"            # 보통 창·전체 화면 배율 기억(§12.4) — settings.json 은 쓰지 않는다(§12.1)
 ZOOM_FILE_V = 1
 
 
@@ -168,37 +168,58 @@ def _trash_days() -> int:
     return int(const.NOTE_TRASH_DAYS)
 
 
-def load_full_zoom() -> float:
+def _load_zoom(key: str) -> float:
     try:
         import json
         from viewer import settings_store
         d = json.loads(settings_store.settings_path(ZOOM_FILE).read_text(encoding="utf-8"))
         if int(d.get("v", 0)) > ZOOM_FILE_V:
             return 1.0
-        return max(0.5, min(4.0, float(d.get("full_zoom", 1.0))))
+        return max(0.5, min(4.0, float(d.get(key, 1.0))))
     except Exception:
         return 1.0
 
 
-def save_full_zoom(z: float) -> None:
+def load_full_zoom() -> float:
+    return _load_zoom("full_zoom")
+
+
+def load_zoom() -> float:
+    """보통 창 배율(261211-84, §12.4)."""
+    return _load_zoom("zoom")
+
+
+def save_zooms(**vals) -> None:
+    """`zoom`·`full_zoom` 중 준 칸만 고쳐 쓴다 — 다른 칸·모르는 칸은 남긴다(261211-84). 쓰기는 배경 스레드."""
     try:
         import json
         from viewer import settings_store
         p = settings_store.settings_path(ZOOM_FILE)
         p.parent.mkdir(parents=True, exist_ok=True)
-        text = json.dumps({"v": ZOOM_FILE_V, "full_zoom": round(float(z), 4)})
 
         def write():
             from viewer.notes.styles import _newer_file
             if _newer_file(p, ZOOM_FILE_V):              # 261211-82 K34(릴리스 SOT §2.4 ④): 더 새 판의 파일은 덮지 않는다
                 return
+            try:
+                d = json.loads(p.read_text(encoding="utf-8"))
+                d = d if isinstance(d, dict) else {}
+            except Exception:
+                d = {}
+            d["v"] = ZOOM_FILE_V
+            for k, z in vals.items():
+                d[k] = round(float(z), 4)
             tmp = p.with_suffix(".tmp")
-            tmp.write_text(text, encoding="utf-8")
+            tmp.write_text(json.dumps(d), encoding="utf-8")
             os.replace(tmp, p)
         from viewer.gauth import off_main
         off_main(write)                                  # 261211-73 K21(응답성 SOT §4.8): 쓰기는 배경 스레드
     except Exception:
-        _log("full_zoom save failed")
+        _log("zoom save failed")
+
+
+def save_full_zoom(z: float) -> None:
+    save_zooms(full_zoom=z)
 
 
 class NoteHost(QObject):
@@ -308,8 +329,8 @@ class _EdgeNav(QObject):
             return False
         sb = ed.verticalScrollBar()
         step = 0
-        if ev.type() == QEvent.Type.Wheel and obj is ed.viewport() and self.win.is_full() \
-                and ev.modifiers() & Qt.KeyboardModifier.ControlModifier:
+        if ev.type() == QEvent.Type.Wheel and obj is ed.viewport() \
+                and ev.modifiers() & Qt.KeyboardModifier.ControlModifier:     # 261211-84: 보통 창에서도
             dy = ev.angleDelta().y()
             if dy:
                 self.win.zoom_by(1.15 ** (dy / 120.0))          # 입력 장치 SOT §2.3 규칙 7 — 값에 비례
@@ -354,7 +375,13 @@ class NoteAppWindow(QWidget):
         self.status = QStatusBar(self)
         self.status.setObjectName("polynote_status")
         self.status.setSizeGripEnabled(False)
-        lay.addWidget(self.status)
+        self.bottom = QWidget(self)                      # 261211-84: 맨 아래 줄 = [이력 (n)] · 상태 줄 · 확대·원래 크기·축소
+        self.bottom.setObjectName("polynote_bottom")
+        bl = QHBoxLayout(self.bottom)
+        bl.setContentsMargins(0, 0, 0, 0)
+        bl.setSpacing(4)
+        bl.addWidget(self.status, 1)
+        lay.addWidget(self.bottom)
         # 왼쪽
         left = QWidget(self.split)
         lv = QVBoxLayout(left)
@@ -508,21 +535,33 @@ class NoteAppWindow(QWidget):
         self.sc_full_esc.activated.connect(lambda: self.set_full(False))
         # 전체 화면 확대·축소(§12.4) — 보기 배율만, 전체 화면 배율은 polynote.json 에 기억
         self._full_zoom = load_full_zoom()
+        self._zoom = load_zoom()                         # 261211-84: 보통 창 배율도 기억
         self.sc_zoom = []
         for key, f in ((QKeySequence.StandardKey.ZoomIn, ZOOM_STEP), ("Ctrl+=", ZOOM_STEP),
                        (QKeySequence.StandardKey.ZoomOut, 1 / ZOOM_STEP)):
             sc = QShortcut(QKeySequence(key), self)
             sc.setContext(Qt.ShortcutContext.WindowShortcut)
-            sc.setEnabled(False)
             sc.activated.connect(lambda f=f: self.zoom_by(f))
             self.sc_zoom.append(sc)
-        self.btn_zoom = QToolButton(self)
-        self.btn_zoom.setObjectName("polynote_zoom")
-        self.btn_zoom.setAutoRaise(True)
-        self.btn_zoom.setToolTip(tr("보기 배율 — Ctrl+휠·Ctrl++·Ctrl+- 로 바꾸고, 누르면 100%"))
-        self.btn_zoom.clicked.connect(lambda: self.set_zoom(1.0))
-        self.ctl.pane.bar.addWidget(self.btn_zoom)
-        self.btn_zoom.hide()
+        # 261211-84(§12.4·디자인 SOT §2.25, 사용자 지시): 창 아래 오른쪽 — 본 뷰어와 같은 [확대]·[원래 크기]·[축소]
+        from PyQt6.QtCore import QSize
+        from viewer.widgets.icons import set_button_icon
+        self.zoom_btns = []
+        for icon, name, f in (("zoom_in", tr("확대"), ZOOM_STEP), ("zoom_reset", tr("원래 크기"), 0), ("zoom_out", tr("축소"), 1 / ZOOM_STEP)):
+            b = QToolButton(self.status)
+            b.setIconSize(QSize(14, 14))
+            b.setMinimumSize(22, 22)
+            set_button_icon(b, icon)
+            b.setObjectName("polynote_zoom_" + icon)
+            b.setAutoRaise(True)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)    # 편집기 포커스를 빼앗지 않는다
+            b.setToolTip(name + "\n" + tr("노트 글 보기 배율 — 저장되는 글은 그대로"))
+            b.clicked.connect(lambda _=False, f=f: self.set_zoom(1.0) if not f else self.zoom_by(f))
+            self.status.addPermanentWidget(b)
+            self.zoom_btns.append(b)
+        self.btn_hist = self.ctl.pane.history.detach_toggle()      # 261211-84(§10·§12): 이력 단추는 맨 아래 줄 왼쪽
+        self.bottom.layout().insertWidget(0, self.btn_hist)
+        self.ctl.pane.editor.set_view_zoom(self._zoom)
         self.btn_open.setToolTip(tr("본 뷰어에서 이 PDF 를 엽니다") + " · " + tr("F5 전체 화면"))
         self.lbl_mid.setText(tr("읽는 중…"))
         self.refresh_left()
@@ -978,7 +1017,6 @@ class NoteAppWindow(QWidget):
             self.layout().setContentsMargins(0, 0, 0, 0)
             self.ctl.pane.set_focus_mode(True)
             self.showFullScreen()
-            self.btn_zoom.show()
             self.set_zoom(self._full_zoom)
             self.ctl.pane.editor.setFocus()
         else:
@@ -987,8 +1025,7 @@ class NoteAppWindow(QWidget):
                 w.show()
             self.layout().setContentsMargins(st["margins"])
             self.ctl.pane.set_focus_mode(False)
-            self.ctl.pane.editor.set_view_zoom(1.0)          # 보통 창은 늘 100%
-            self.btn_zoom.hide()
+            self.ctl.pane.editor.set_view_zoom(self._zoom)   # 261211-84: 보통 창은 그 창의 배율(종전 늘 100%)
             save_full_zoom(self._full_zoom)
             if st["max"]:
                 self.showMaximized()
@@ -998,23 +1035,21 @@ class NoteAppWindow(QWidget):
             self.split.setSizes(st["sizes"])
             QTimer.singleShot(0, lambda s=st["sizes"]: self.split.setSizes(s))
         self.sc_full_esc.setEnabled(self.is_full())
-        for sc in self.sc_zoom:
-            sc.setEnabled(self.is_full())
 
     def zoom_by(self, f: float) -> None:
-        if self.is_full():
-            self.set_zoom(self.ctl.pane.editor.view_zoom() * f)
+        self.set_zoom(self.ctl.pane.editor.view_zoom() * f)
 
     def set_zoom(self, f: float) -> None:
+        """보기 배율(§12.4) — 보통 창·전체 화면이 따로 기억(`polynote.json` 의 `zoom`·`full_zoom`)."""
         z = self.ctl.pane.editor.set_view_zoom(f)
         if self.is_full():
             self._full_zoom = z
-        self.btn_zoom.setText("%d%%" % round(z * 100))
+        else:
+            self._zoom = z
 
     def closeEvent(self, ev) -> None:
         """업데이트·닫기 — 쓰던 노트를 배경 줄로 저장하고 NOTE_EXIT_FLUSH_S 안에 비운 뒤 끝난다(§12.1)."""
-        if self.is_full():
-            save_full_zoom(self._full_zoom)
+        save_zooms(zoom=self._zoom, full_zoom=self._full_zoom)      # 261211-84: 두 배율 함께
         try:
             self.ctl.shutdown()
         except Exception:

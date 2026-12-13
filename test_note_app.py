@@ -16,7 +16,7 @@ K. 본 창 [노트] 아이콘 — [모드][노트][명함], '노트 사용' 끄�
 L. 닫으면 쓰던 노트를 저장
 M. 메인 스레드는 notes.db 를 열지 않음
 N. F5 전체 화면 — 노트 본문만(왼쪽·가운데·머리 줄·노트 머리 숨김), 쓰기·다음 파일 그대로, Esc·F5 로 되살림(§12.4)
-O. 전체 화면 확대·축소 — Ctrl+=·Ctrl+-·Ctrl+휠(보기만: 저장 HTML 그대로·글 높이만 커짐), [n%] 누르면 100%, 보통 창은 100%·전체 화면 배율은 polynote.json 에 기억(§12.4)
+O. 확대·축소 — Ctrl+=·Ctrl+-·Ctrl+휠(보기만: 저장 HTML 그대로·글 높이만 커짐), 창 아래 [확대]·[원래 크기]·[축소](261211-84 — 보통 창에서도), 전체 화면 배율은 polynote.json 에 기억(§12.4)
 """
 import os, sys, time, shutil, tempfile, threading, traceback, sqlite3
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -197,8 +197,19 @@ try:
     html0 = ed.toHtml()
     QTest.keyClick(ed, Qt.Key.Key_Equal, Qt.KeyboardModifier.ControlModifier)
     pump(timeout=0.1)
-    chk(not win.isFullScreen()
-        and getattr(ed, "view_zoom", lambda: 1.0)() == 1.0, "O. 보통 창에서는 Ctrl+= 로 배율이 바뀌지 않음")
+    # 261211-84: 보통 창에서도 확대·축소(창 아래 오른쪽 [확대]·[원래 크기]·[축소]) — 보통 창 배율은 따로 기억
+    chk(not win.isFullScreen() and abs(getattr(ed, "view_zoom", lambda: 1.0)() - 1.15) < 0.01, "O. 보통 창에서도 Ctrl+= 로 배율")
+    zb = {b.objectName(): b for b in getattr(win, "zoom_btns", [])}
+    chk(set(zb) == {"polynote_zoom_zoom_in", "polynote_zoom_zoom_reset", "polynote_zoom_zoom_out"}
+        and [b.objectName() for b in win.zoom_btns] == ["polynote_zoom_zoom_in", "polynote_zoom_zoom_reset", "polynote_zoom_zoom_out"],
+        "O. 창 아래 오른쪽 [확대]·[원래 크기]·[축소](본 뷰어와 같은 차례)", str(list(zb)))
+    btn = zb.get("polynote_zoom_zoom_reset")
+    QTest.mouseClick(btn, Qt.MouseButton.LeftButton)
+    chk(ed.view_zoom() == 1.0 and ed.hasFocus(), "O. [원래 크기] → 100%, 편집기 포커스 그대로")
+    QTest.mouseClick(zb["polynote_zoom_zoom_in"], Qt.MouseButton.LeftButton)
+    chk(abs(ed.view_zoom() - 1.15) < 0.01, "O. [확대] → 1.15배", str(ed.view_zoom()))
+    QTest.mouseClick(zb["polynote_zoom_zoom_out"], Qt.MouseButton.LeftButton)
+    chk(abs(ed.view_zoom() - 1.0) < 0.01, "O. [축소] → 1.0배", str(ed.view_zoom()))
     QTest.keyClick(ed, Qt.Key.Key_F5)
     pump(lambda: win.isFullScreen(), 3)
     pump(timeout=0.2)
@@ -210,8 +221,7 @@ try:
     h2 = ed.document().size().height()
     chk(abs(z2 - 1.15 ** 2) < 0.01 and h2 > h1 * 1.2, "O. Ctrl+= 두 번 → 1.32배, 글 높이 커짐", str((z2, h1, h2)))
     chk(ed.toHtml() == html0, "O. 보기만 — 저장 HTML 그대로")
-    btn = getattr(win, "btn_zoom", None)
-    chk(btn is not None and btn.isVisible() and btn.text() == "132%", "O. [n%] 단추가 지금 배율", btn.text() if btn else "")
+    chk(btn is not None and btn.isVisible(), "O. 전체 화면에도 창 아래 단추")
     QTest.keyClick(ed, Qt.Key.Key_Minus, Qt.KeyboardModifier.ControlModifier)
     pump(timeout=0.1)
     chk(abs(ed.view_zoom() - 1.15) < 0.01, "O. Ctrl+- 한 번 → 1.15배", str(ed.view_zoom()))
@@ -224,11 +234,11 @@ try:
     QTest.keyClick(ed, Qt.Key.Key_0, Qt.KeyboardModifier.ControlModifier)
     chk(abs(ed.view_zoom() - 1.15 ** 3) < 0.01, "O. Ctrl+0 은 '본문' 키 — 배율은 그대로")
     QTest.mouseClick(btn, Qt.MouseButton.LeftButton)
-    chk(ed.view_zoom() == 1.0 and btn.text() == "100%", "O. [n%] 누르면 100%")
+    chk(ed.view_zoom() == 1.0, "O. [원래 크기] 누르면 100%")
     QTest.keyClick(ed, Qt.Key.Key_Equal, Qt.KeyboardModifier.ControlModifier)
     QTest.keyClick(ed, Qt.Key.Key_Escape)
     pump(lambda: not win.isFullScreen(), 3)
-    chk(ed.view_zoom() == 1.0 and not btn.isVisible(), "O. 전체 화면을 나가면 100%·단추 숨김")
+    chk(ed.view_zoom() == 1.0, "O. 전체 화면을 나가면 보통 창 배율(1.0)")
     import json as _json
     chk(zf.exists() and abs(_json.loads(zf.read_text(encoding="utf-8"))["full_zoom"] - 1.15) < 0.01, "O. polynote.json 에 전체 화면 배율", zf.read_text(encoding="utf-8") if zf.exists() else "없음")
     QTest.keyClick(ed, Qt.Key.Key_F5)

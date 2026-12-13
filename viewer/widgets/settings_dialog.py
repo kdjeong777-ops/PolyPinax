@@ -913,7 +913,13 @@ class SettingsDialog(QDialog):
         self.btn_notes_connect.clicked.connect(self._notes_connect)
         self.btn_notes_wipe = QPushButton(tr("드라이브의 노트 지우기"))
         self.btn_notes_wipe.clicked.connect(lambda: self._notes_call("wipe_remote_ui"))
+        # 261211-85(노트 SOT §14.2 '연결 안내', 사용자 지시): 콘솔 준비 차례·켤 API(Google Drive API) — 명함 구글 싱크를 몰라도
+        self.btn_notes_help = QPushButton(tr("안내 보기"))
+        self.btn_notes_help.setObjectName("btn_notes_help")
+        self.btn_notes_help.setToolTip(tr("구글 클라우드 콘솔에서 클라이언트 ID 를 만드는 차례"))
+        self.btn_notes_help.clicked.connect(lambda _c=False: self._notes_call("show_help"))
         nrow.addWidget(self.lbl_notes_acct, 1)
+        nrow.addWidget(self.btn_notes_help)
         nrow.addWidget(self.btn_notes_connect)
         nrow.addWidget(self.btn_notes_wipe)
         ntl.addLayout(nrow)

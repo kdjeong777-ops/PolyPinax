@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-13 10:51+0900\n"
+"POT-Creation-Date: 2026-12-13 11:48+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -1266,15 +1266,15 @@ msgstr "Could not open a new window."
 msgid "저장하지 않은 편집은 새 창에 없습니다 — 새 창은 저장된 파일을 엽니다."
 msgstr "Unsaved edits are not in the new window — it opens the saved file."
 
-#: viewer/app.py viewer/photo_map.py
+#: viewer/app.py viewer/notes/standalone.py viewer/photo_map.py
 msgid "확대"
 msgstr "Zoom In"
 
-#: viewer/app.py viewer/photo_controller.py
+#: viewer/app.py viewer/notes/standalone.py viewer/photo_controller.py
 msgid "원래 크기"
 msgstr "Actual Size"
 
-#: viewer/app.py
+#: viewer/app.py viewer/notes/standalone.py
 msgid "축소"
 msgstr "Zoom Out"
 
@@ -5122,6 +5122,10 @@ msgid "내보내기를 멈췄습니다 — 만들던 파일을 지우지 못했�
 msgstr "Export stopped — couldn't delete the file being made: {names}"
 
 #: viewer/notes/head.py
+msgid "해시태그 더하기 — # 없이 써도 됨, 쉼표로 여럿, Enter"
+msgstr "Add hashtags — # is optional, separate several with commas, press Enter"
+
+#: viewer/notes/head.py
 msgid "APA 서지"
 msgstr "APA citation"
 
@@ -5133,13 +5137,12 @@ msgstr "Refill"
 msgid "고친 서지를 버리고 PDF 에서 다시 찾습니다"
 msgstr "Discard your edits and look up the citation from the PDF again"
 
-#: viewer/notes/head.py
-msgid "해시태그+"
-msgstr "Hashtag+"
-
-#: viewer/notes/head.py
-msgid "해시태그 더하기 — # 없이 써도 됨, 쉼표로 여럿, Enter"
-msgstr "Add hashtags — # is optional, separate several with commas, press Enter"
+#: viewer/notes/head.py viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/bizcard_gsync_dialog.py
+#: viewer/widgets/bizcard_history_dialog.py viewer/widgets/settings_dialog.py
+#: viewer/widgets/tag_apply_dialog.py
+msgid "해시태그"
+msgstr "Hashtags"
 
 #: viewer/notes/head.py
 msgid "이 노트의 프로젝트 고르기(여러 개)"
@@ -5425,7 +5428,7 @@ msgid "한글 (.hwpx) 로 저장"
 msgstr "Save as Hangul (.hwpx)"
 
 #: viewer/notes/pane.py viewer/notes/standalone.py
-#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/help_dialog.py
+#: viewer/widgets/google_help.py viewer/widgets/help_dialog.py
 msgid "PDF 로 저장"
 msgstr "Save as PDF"
 
@@ -5593,10 +5596,6 @@ msgid "노트 삭제"
 msgstr "Delete note"
 
 #: viewer/notes/standalone.py
-msgid "보기 배율 — Ctrl+휠·Ctrl++·Ctrl+- 로 바꾸고, 누르면 100%"
-msgstr "View zoom — change with Ctrl+wheel, Ctrl++ or Ctrl+-; click for 100%"
-
-#: viewer/notes/standalone.py
 msgid "다음 파일로 넘어갈까요?"
 msgstr "Go to the next file?"
 
@@ -5637,6 +5636,10 @@ msgstr "The chosen file already has another note, so it could not be linked."
 #, python-brace-format
 msgid "지운 노트는 {n}일 동안 여기서 되살릴 수 있습니다."
 msgstr "Deleted notes can be restored here for {n} days."
+
+#: viewer/notes/standalone.py
+msgid "노트 글 보기 배율 — 저장되는 글은 그대로"
+msgstr "Note text zoom — the saved text stays the same"
 
 #: viewer/notes/standalone.py
 msgid "이 파일에 다른 노트가 있어 되살리지 못했습니다."
@@ -5681,18 +5684,6 @@ msgstr "Sign-in is complete — close this window and return to PolyPinax."
 msgid "드라이브의 앱 폴더는 구글 클라이언트 ID 마다 따로입니다 — ID 를 바꾸면 전에 올린 노트가 보이지 않으니, 바꾸기 전에 [이 PC 노트 zip 으로 내보내기] 로 백업하세요."
 msgstr "The app folder on Drive is separate for each Google client ID — after changing the ID, notes uploaded earlier are no longer visible, so back up first with [Export this PC's notes as zip]."
 
-#: viewer/notes/sync_sched.py
-msgid "구글 클라이언트 ID"
-msgstr "Google client ID"
-
-#: viewer/notes/sync_sched.py
-msgid "구글 클라이언트 비밀"
-msgstr "Google client secret"
-
-#: viewer/notes/sync_sched.py
-msgid "클라이언트 비밀(있으면 — 이 컴퓨터에 잠가 저장)"
-msgstr "Client secret (if any — stored locked on this computer)"
-
 #: viewer/notes/sync_sched.py viewer/widgets/bizcard_settings_dialog.py
 #: viewer/widgets/settings_dialog.py
 msgid "구글 계정 연결"
@@ -5726,7 +5717,8 @@ msgstr "Delete notes on Drive"
 msgid "동기화 중…"
 msgstr "Syncing…"
 
-#: viewer/notes/sync_sched.py viewer/widgets/settings_dialog.py
+#: viewer/notes/sync_sched.py viewer/widgets/google_help.py
+#: viewer/widgets/settings_dialog.py
 msgid "노트 동기화"
 msgstr "Note sync"
 
@@ -5737,6 +5729,30 @@ msgid ""
 msgstr ""
 "This computer has synced notes before, but the Drive app folder is empty — it seems connected with a different Google client (ID).\n"
 "Notes in the old app folder are not visible to this client. Upload all notes on this computer to the new app folder?"
+
+#: viewer/notes/sync_sched.py
+msgid "구글 클라우드 콘솔에서 만든 'OAuth 데스크톱 앱' 클라이언트 ID·보안 비밀을 넣습니다. 켤 API 는 Google Drive API 하나입니다(권한 범위 drive.appdata — 앱 전용 폴더만). 처음이면 [안내 보기] 의 차례대로 만드세요. 명함 구글 싱크와 같은 값을 함께 씁니다."
+msgstr "Enter the client ID and secret of the 'OAuth desktop app' you created in the Google Cloud console. Only one API needs to be enabled: Google Drive API (scope drive.appdata — only the app-only folder). If this is your first time, follow the steps in [Show guide]. The same values are shared with business card Google sync."
+
+#: viewer/notes/sync_sched.py viewer/widgets/bizcard_settings_dialog.py
+msgid "클라이언트 ID:"
+msgstr "Client ID:"
+
+#: viewer/notes/sync_sched.py viewer/widgets/bizcard_settings_dialog.py
+msgid "클라이언트 보안 비밀:"
+msgstr "Client secret:"
+
+#: viewer/notes/sync_sched.py viewer/widgets/settings_dialog.py
+msgid "안내 보기"
+msgstr "Show guide"
+
+#: viewer/notes/sync_sched.py viewer/widgets/settings_dialog.py
+msgid "구글 클라우드 콘솔에서 클라이언트 ID 를 만드는 차례"
+msgstr "Steps to create a client ID in the Google Cloud console"
+
+#: viewer/notes/sync_sched.py
+msgid "연결"
+msgstr "Connect"
 
 #: viewer/notes/sync_sched.py
 msgid ""
@@ -5771,8 +5787,12 @@ msgid "동기화: 구글 계정이 연결되지 않음"
 msgstr "Sync: no Google account connected"
 
 #: viewer/notes/sync_sched.py
-msgid "구글 클라우드에서 만든 'OAuth 데스크톱 앱' 클라이언트 ID — 명함 구글 싱크와 같은 값을 함께 씁니다."
-msgstr "Client ID of an 'OAuth desktop app' made in Google Cloud — shared with the business card Google sync."
+msgid "저장됨 — 비우면 그대로"
+msgstr "Saved — leave empty to keep"
+
+#: viewer/notes/sync_sched.py
+msgid "있으면 — 이 컴퓨터에 잠가 저장"
+msgstr "If any — stored locked on this computer"
 
 #: viewer/notes/sync_sched.py viewer/widgets/bizcard_mail_dialog.py
 #: viewer/widgets/bizcard_settings_dialog.py
@@ -5780,13 +5800,17 @@ msgid "브라우저에서 구글 로그인을 마치세요…"
 msgstr "Finish signing in to Google in the browser…"
 
 #: viewer/notes/sync_sched.py
+msgid "클라이언트 ID·보안 비밀이 맞는지 확인하세요 — [구글 계정 연결] 을 다시 누르면 지금 값이 채워진 창에서 고칠 수 있습니다."
+msgstr "Check that the client ID and secret are right — press [Connect Google account] again to fix them in a window filled with the current values."
+
+#: viewer/notes/sync_sched.py
 msgid "동기화: 다른 창이 동기화 중"
 msgstr "Sync: another window is syncing"
 
 #: viewer/notes/sync_sched.py
 #, python-brace-format
-msgid "연결하지 못했습니다: {why}"
-msgstr "Could not connect: {why}"
+msgid "클라이언트 ID 는 '{suffix}' 로 끝납니다 — 콘솔 '클라이언트' 에서 복사한 값을 그대로 붙여 넣으세요."
+msgstr "A client ID ends with '{suffix}' — paste the value copied from 'Clients' in the console as is."
 
 #: viewer/notes/sync_sched.py
 #, python-brace-format
@@ -5813,6 +5837,11 @@ msgstr "Sync: failed this time (will retry next time)"
 #: viewer/notes/sync_sched.py
 msgid "동기화: 멈춤 — 다른 구글 클라이언트"
 msgstr "Sync: stopped — different Google client"
+
+#: viewer/notes/sync_sched.py
+#, python-brace-format
+msgid "연결하지 못했습니다: {why}"
+msgstr "Could not connect: {why}"
 
 #: viewer/notes/sync_sched.py
 #, python-brace-format
@@ -10773,12 +10802,6 @@ msgstr "Period"
 msgid "상태"
 msgstr "Status"
 
-#: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_gsync_dialog.py
-#: viewer/widgets/bizcard_history_dialog.py viewer/widgets/settings_dialog.py
-#: viewer/widgets/tag_apply_dialog.py
-msgid "해시태그"
-msgstr "Hashtags"
-
 #: viewer/widgets/bizcard_find_dialog.py viewer/widgets/bizcard_todo_panel.py
 msgid "할 일"
 msgstr "To-do"
@@ -12757,20 +12780,6 @@ msgstr "Delete the {n} selected photo(s) — until you close this window you can
 msgid "(지움)"
 msgstr "(deleted)"
 
-# →
-# "6.
-# 않은
-# 이
-# 처음에는
-# 하고,
-# 늘
-# 화면에서
-# 올리는
-# 구글
-# 나온
-# [구글
-# 주소록(드라이브)
-# 뒤에는
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid ""
 "구글 주소록 연결 — 처음 한 번, 구글 클라우드 콘솔(console.cloud.google.com)에서 준비합니다. 주소를 누르면 브라우저에서 열립니다.\n"
@@ -12778,54 +12787,52 @@ msgid ""
 "★ 쓰려는 기능의 API 는 콘솔에서 [사용] 으로 켜야 합니다 — 이 창의 체크와 [구글 계정 연결] 만으로는 권한이 생기지 않습니다.\n"
 "   · 주소록 싱크: People API — console.cloud.google.com/apis/library/people.googleapis.com\n"
 "   · 명함 그림 드라이브 올리기: Google Drive API — console.cloud.google.com/apis/library/drive.googleapis.com\n"
-"   · 본 화면 '이메일 보내기': Gmail API — console.cloud.google.com/apis/library/gmail.googleapis.com\n"
-"\n"
-"1. 프로젝트 만들기: 위쪽 프로젝트 고르기 → [새 프로젝트] → 이름(예: PolyCardex) → [만들기]. 만든 뒤 위쪽에서 그 프로젝트가 골라져 있는지 확인합니다.\n"
-"2. API 켜기: 왼쪽 'API 및 서비스 → 라이브러리' 에서 'People API' 를 검색해 [사용](처음 보이는 '사용 설정된 API' 목록에는 켜기 전이라 없습니다). 명함 그림을 드라이브에 올리려면 'Google Drive API' 도, 본 화면 '이메일 보내기' 를 쓰려면 'Gmail API' 도 같은 방법으로 [사용]. 위 바로가기 주소로 가도 됩니다. 켜졌으면 그 API 쪽에 [사용] 대신 [관리] 가 보이고 'API 및 서비스 → 사용 설정된 API 및 서비스' 목록에 나옵니다.\n"
-"3. 'Google 인증 플랫폼' 시작하기: 앱 이름(예: PolyCardex)·사용자 지원 이메일·연락처 이메일에 본인 Gmail. 대상은 '외부'(개인 Gmail 은 '내부' 를 고를 수 없습니다). 로고·홈페이지·개인정보처리방침·도메인은 비워 둡니다(로고를 올리면 구글 검증 제출이 필요해집니다).\n"
-"4. 테스트 사용자: 'Google 인증 플랫폼 → 대상 → 테스트 사용자 → [+ Add users]' 에 로그인할 본인 Gmail 을 넣습니다(빠뜨리면 로그인 때 '403 오류: access_denied — 앱은 현재 테스트 중' 이 뜹니다). 테스트 상태에서는 7일마다 다시 연결해야 합니다.\n"
-"5. 클라이언트 만들기: 'Google 인증 플랫폼 → 클라이언트 → [클라이언트 만들기]' → 애플리케이션 유형 '데스크톱 앱', 이름(예: PolyCardex), 'AI 기반 에이전트에 이 클라이언트 사용' 은 체크하지 않음 → [만들기] → 나온 클라이언트 ID·보안 비밀을 복사합니다.\n"
-"\n"
-"그다음 이 창에서:\n"
-"6. 클라이언트 ID·보안 비밀을 붙여 넣고, 쓸 기능을 체크합니다(드라이브 올리기·'Gmail 로 파일 보내기'). [구글 계정 연결] → 브라우저에서 4번에 넣은 계정을 고르고, 'Google 에서 확인하지 않은 앱' 이 뜨면 [계속] → 권한 목록(주소록·드라이브·Gmail 보내기)에 모두 체크 → [계속]. 위쪽에 '연결됨 — (메일)' 이 보이면 [확인] 으로 닫습니다.\n"
-"7. 싱크: 명함찾기 ≡ 메뉴 → 동기화 관리 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용]. 처음에는 몇 줄만 골라 시험해 보세요. 첫 싱크 뒤에는 PolyCardex 를 켤 때 구글에서 받는 것을 저절로 적용합니다(구글로 올리는 것은 늘 미리보기 뒤 — 끄려면 위 체크).\n"
-"8. 이메일 보내기(본 화면 책갈피창·사진 목록 우클릭 '이메일 보내기'): 콘솔에서 Gmail API [사용] → 이 창에서 'Gmail 로 파일 보내기' 체크 → [구글 계정 연결] 다시 → 브라우저 권한 목록에서 'Gmail 보내기' 체크. 셋 가운데 하나라도 빠지면 보내지 않습니다.\n"
-"\n"
-"안 될 때:\n"
-"· '권한이 없습니다'·'Gmail API 가 켜져 있지 않습니다'(구글 reason accessNotConfigured·SERVICE_DISABLED) — 먼저 콘솔에서 그 API 가 [사용] 인지 확인합니다(위 바로가기). 켠 뒤 몇 분 기다렸다가 [구글 계정 연결] 을 다시 누르고 다시 해 보세요.\n"
-"· 범위 모자람(insufficientPermissions) — 연결할 때 브라우저 권한 목록의 체크를 뺀 것입니다. 체크를 켜고 [구글 계정 연결] 을 다시 누르세요(보내기 창의 [권한 받기] 도 같은 일).\n"
-"· '403 오류: access_denied' — 4번 테스트 사용자에 그 Gmail 이 없습니다.\n"
-"· 드라이브 올리기 실패(권한 없음) — Google Drive API [사용]·드라이브 체크·다시 연결을 확인합니다.\n"
-"· 7일이 지나 '연결 안 됨' — [구글 계정 연결] 만 다시 누르면 됩니다.\n"
-"\n"
-"콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글 화면에서 하고, 이 앱은 구글 비밀번호를 보지 않습니다."
+"   · 본 화면 '이메일 보내기': Gmail API — console.cloud.google.com/apis/library/gmail.googleapis.com"
 msgstr ""
 "Connecting Google Contacts — once, prepared in the Google Cloud console (console.cloud.google.com). Click an address to open it in your browser.\n"
 "\n"
 "★ Each feature's API must be turned on with [Enable] in the console — the boxes in this window and [Connect Google account] alone do not grant it.\n"
 "   · Contacts sync: People API — console.cloud.google.com/apis/library/people.googleapis.com\n"
 "   · Uploading card images to Drive: Google Drive API — console.cloud.google.com/apis/library/drive.googleapis.com\n"
-"   · 'Send by Email' in the main window: Gmail API — console.cloud.google.com/apis/library/gmail.googleapis.com\n"
-"\n"
-"1. Create a project: project picker at the top → [New project] → name (e.g. PolyCardex) → [Create]. Then check that the project is selected at the top.\n"
-"2. Enable the APIs: in the left menu 'APIs & Services → Library', search for 'People API' and press [Enable] (it is not in the first 'Enabled APIs' list until you enable it). To upload card images to Drive, enable 'Google Drive API' too, and to use 'Send by Email' in the main window, enable 'Gmail API' the same way. You can also use the shortcut addresses above. Once enabled, the API shows [Manage] instead of [Enable] and appears in 'APIs & Services → Enabled APIs & services'.\n"
-"3. Get started with 'Google Auth Platform': app name (e.g. PolyCardex), user support email and contact email = your Gmail. Audience: 'External' (a personal Gmail account cannot choose 'Internal'). Leave the logo, homepage, privacy policy and domains empty (uploading a logo requires submitting the app for Google verification).\n"
-"4. Test users: 'Google Auth Platform → Audience → Test users → [+ Add users]' and add the Gmail you will sign in with (without it, sign-in shows 'Error 403: access_denied — the app is currently being tested'). In testing status you must reconnect every 7 days.\n"
-"5. Create a client: 'Google Auth Platform → Clients → [Create client]' → application type 'Desktop app', a name (e.g. PolyCardex), leave 'Use this client for AI-based agents' unchecked → [Create] → copy the client ID and secret.\n"
-"\n"
+"   · 'Send by Email' in the main window: Gmail API — console.cloud.google.com/apis/library/gmail.googleapis.com"
+
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "2. API 켜기: 왼쪽 'API 및 서비스 → 라이브러리' 에서 'People API' 를 검색해 [사용](처음 보이는 '사용 설정된 API' 목록에는 켜기 전이라 없습니다). 명함 그림을 드라이브에 올리려면 'Google Drive API' 도, 본 화면 '이메일 보내기' 를 쓰려면 'Gmail API' 도 같은 방법으로 [사용]. 위 바로가기 주소로 가도 됩니다. 켜졌으면 그 API 쪽에 [사용] 대신 [관리] 가 보이고 'API 및 서비스 → 사용 설정된 API 및 서비스' 목록에 나옵니다."
+msgstr "2. Enable the APIs: in the left menu 'APIs & Services → Library', search for 'People API' and press [Enable] (it is not in the first 'Enabled APIs' list until you enable it). To upload card images to Drive, enable 'Google Drive API' too, and to use 'Send by Email' in the main window, enable 'Gmail API' the same way. You can also use the shortcut addresses above. Once enabled, the API shows [Manage] instead of [Enable] and appears in 'APIs & Services → Enabled APIs & services'."
+
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid ""
+"그다음 이 창에서:\n"
+"6. 클라이언트 ID·보안 비밀을 붙여 넣고, 쓸 기능을 체크합니다(드라이브 올리기·'Gmail 로 파일 보내기'). [구글 계정 연결] → 브라우저에서 4번에 넣은 계정을 고르고, 'Google 에서 확인하지 않은 앱' 이 뜨면 [계속] → 권한 목록(주소록·드라이브·Gmail 보내기)에 모두 체크 → [계속]. 위쪽에 '연결됨 — (메일)' 이 보이면 [확인] 으로 닫습니다.\n"
+"7. 싱크: 명함찾기 ≡ 메뉴 → 동기화 관리 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용]. 처음에는 몇 줄만 골라 시험해 보세요. 첫 싱크 뒤에는 PolyCardex 를 켤 때 구글에서 받는 것을 저절로 적용합니다(구글로 올리는 것은 늘 미리보기 뒤 — 끄려면 위 체크).\n"
+"8. 이메일 보내기(본 화면 책갈피창·사진 목록 우클릭 '이메일 보내기'): 콘솔에서 Gmail API [사용] → 이 창에서 'Gmail 로 파일 보내기' 체크 → [구글 계정 연결] 다시 → 브라우저 권한 목록에서 'Gmail 보내기' 체크. 셋 가운데 하나라도 빠지면 보내지 않습니다."
+msgstr ""
 "Then in this window:\n"
 "6. Paste the client ID and secret and tick the features you want (Drive upload, 'Send files with Gmail'). Press [Connect Google account] → in the browser choose the account from step 4; if 'Google hasn't verified this app' appears press [Continue] → tick every permission in the list (contacts, Drive, send Gmail) → [Continue]. When 'Connected — (email)' shows at the top, close with [OK].\n"
 "7. Sync: Find Business Card ≡ menu → Sync management → Sync with Google Contacts → choose rows in the preview and press [Apply]. Try a few rows first. After the first sync, changes from Google are applied automatically when PolyCardex starts (uploads to Google always go through the preview — untick the box above to turn this off).\n"
-"8. Send by Email (right-click 'Send by Email' in the main window's bookmark pane or photo list): enable Gmail API in the console → tick 'Send files with Gmail' in this window → press [Connect Google account] again → tick 'Send Gmail' in the browser's permission list. If any of the three is missing, nothing is sent.\n"
-"\n"
+"8. Send by Email (right-click 'Send by Email' in the main window's bookmark pane or photo list): enable Gmail API in the console → tick 'Send files with Gmail' in this window → press [Connect Google account] again → tick 'Send Gmail' in the browser's permission list. If any of the three is missing, nothing is sent."
+
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid ""
+"안 될 때:\n"
+"· '권한이 없습니다'·'Gmail API 가 켜져 있지 않습니다'(구글 reason accessNotConfigured·SERVICE_DISABLED) — 먼저 콘솔에서 그 API 가 [사용] 인지 확인합니다(위 바로가기). 켠 뒤 몇 분 기다렸다가 [구글 계정 연결] 을 다시 누르고 다시 해 보세요.\n"
+"· 범위 모자람(insufficientPermissions) — 연결할 때 브라우저 권한 목록의 체크를 뺀 것입니다. 체크를 켜고 [구글 계정 연결] 을 다시 누르세요(보내기 창의 [권한 받기] 도 같은 일)."
+msgstr ""
 "If it does not work:\n"
 "· 'No permission' or 'Gmail API is not enabled' (Google reason accessNotConfigured or SERVICE_DISABLED) — first check in the console that the API is [Enable]d (shortcuts above). Wait a few minutes after enabling, press [Connect Google account] again and retry.\n"
-"· Insufficient scope (insufficientPermissions) — a box in the browser's permission list was left unticked when connecting. Tick it and press [Connect Google account] again (the [Get permission] button in the send window does the same).\n"
-"· 'Error 403: access_denied' — that Gmail is not in the test users of step 4.\n"
-"· Drive upload fails (no permission) — check that Google Drive API is enabled, the Drive box is ticked, and reconnect.\n"
-"· 'Not connected' after 7 days — just press [Connect Google account] again.\n"
-"\n"
-"Changes in the console can take a few minutes to apply. You sign in on Google's page; this app never sees your Google password."
+"· Insufficient scope (insufficientPermissions) — a box in the browser's permission list was left unticked when connecting. Tick it and press [Connect Google account] again (the [Get permission] button in the send window does the same)."
+
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "· 드라이브 올리기 실패(권한 없음) — Google Drive API [사용]·드라이브 체크·다시 연결을 확인합니다."
+msgstr "· Drive upload fails (no permission) — check that Google Drive API is enabled, the Drive box is ticked, and reconnect."
+
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "구글 주소록 — 도움말"
+msgstr "Google Contacts — Help"
+
+#: viewer/widgets/bizcard_settings_dialog.py
+msgid "구글 주소록"
+msgstr "Google Contacts"
 
 #: viewer/widgets/bizcard_settings_dialog.py
 msgid "명함 환경설정"
@@ -12912,20 +12919,8 @@ msgid "새 명함 폴더"
 msgstr "New Business Card Folder"
 
 #: viewer/widgets/bizcard_settings_dialog.py
-msgid "구글 주소록"
-msgstr "Google Contacts"
-
-#: viewer/widgets/bizcard_settings_dialog.py
 msgid "구글 클라우드 '개인 모드' 프로젝트의 데스크톱 앱 클라이언트 ID"
 msgstr "Desktop app client ID of your Google Cloud 'personal mode' project"
-
-#: viewer/widgets/bizcard_settings_dialog.py
-msgid "클라이언트 ID:"
-msgstr "Client ID:"
-
-#: viewer/widgets/bizcard_settings_dialog.py
-msgid "클라이언트 보안 비밀:"
-msgstr "Client secret:"
 
 #: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/settings_dialog.py
 msgid "연결 끊기"
@@ -12983,22 +12978,6 @@ msgstr "Only checked hashtags are matched with Google contact labels — adding 
 msgid "켜면 명함의 글 칸(과 고른 사진)을 구글 People·Drive API 로만 주고받습니다. 적용 전에는 늘 미리보기를 거칩니다."
 msgstr "When on, card text fields (and the chosen photos) are exchanged only with the Google People and Drive APIs. Changes always go through a preview before [Apply]."
 
-#: viewer/widgets/bizcard_settings_dialog.py
-msgid "구글 주소록 — 도움말"
-msgstr "Google Contacts — Help"
-
-#: viewer/widgets/bizcard_settings_dialog.py
-msgid "이 도움말을 PDF 파일로 저장합니다"
-msgstr "Saves this help as a PDF file"
-
-#: viewer/widgets/bizcard_settings_dialog.py
-msgid "PDF 리더로 열기"
-msgstr "Open in PDF reader"
-
-#: viewer/widgets/bizcard_settings_dialog.py
-msgid "이 도움말을 PDF 로 만들어 이 PC 의 기본 PDF 프로그램으로 엽니다"
-msgstr "Makes this help into a PDF and opens it in this PC's default PDF program"
-
 #: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/settings_dialog.py
 msgid "테마:"
 msgstr "Theme:"
@@ -13043,33 +13022,6 @@ msgstr "Connected"
 #, python-brace-format
 msgid "연결됨 — {email}"
 msgstr "Connected — {email}"
-
-#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/help_dialog.py
-#, python-brace-format
-msgid ""
-"PDF 를 만들지 못했습니다.\n"
-"{e}"
-msgstr ""
-"Could not create the PDF.\n"
-"{e}"
-
-#: viewer/widgets/bizcard_settings_dialog.py
-#, python-brace-format
-msgid ""
-"PDF 를 열 프로그램을 찾지 못했습니다.\n"
-"{path}"
-msgstr ""
-"Could not find a program to open the PDF.\n"
-"{path}"
-
-#: viewer/widgets/bizcard_settings_dialog.py viewer/widgets/help_dialog.py
-#, python-brace-format
-msgid ""
-"저장했습니다.\n"
-"{path}"
-msgstr ""
-"Saved.\n"
-"{path}"
 
 #: viewer/widgets/bizcard_todo_panel.py
 msgid "이전 기록"
@@ -14800,6 +14752,120 @@ msgstr "No sentences using '{term}' found in the text."
 #, python-brace-format
 msgid "사용자 사전 저장 실패: {name__}: {e}"
 msgstr "Failed to save user dictionary: {name__}: {e}"
+
+#: viewer/widgets/google_help.py
+#, python-brace-format
+msgid "1. 프로젝트 만들기: 위쪽 프로젝트 고르기 → [새 프로젝트] → 이름(예: {app}) → [만들기]. 만든 뒤 위쪽에서 그 프로젝트가 골라져 있는지 확인합니다."
+msgstr "1. Create a project: project picker at the top → [New project] → name (e.g. {app}) → [Create]. Then check that the project is selected at the top."
+
+#: viewer/widgets/google_help.py
+#, python-brace-format
+msgid "3. 'Google 인증 플랫폼' 시작하기: 앱 이름(예: {app})·사용자 지원 이메일·연락처 이메일에 본인 Gmail. 대상은 '외부'(개인 Gmail 은 '내부' 를 고를 수 없습니다). 로고·홈페이지·개인정보처리방침·도메인은 비워 둡니다(로고를 올리면 구글 검증 제출이 필요해집니다)."
+msgstr "3. Get started with 'Google Auth Platform': app name (e.g. {app}), user support email and contact email = your Gmail. Audience: 'External' (a personal Gmail account cannot choose 'Internal'). Leave the logo, homepage, privacy policy and domains empty (uploading a logo requires submitting the app for Google verification)."
+
+#: viewer/widgets/google_help.py
+msgid "4. 테스트 사용자: 'Google 인증 플랫폼 → 대상 → 테스트 사용자 → [+ Add users]' 에 로그인할 본인 Gmail 을 넣습니다(빠뜨리면 로그인 때 '403 오류: access_denied — 앱은 현재 테스트 중' 이 뜹니다). 테스트 상태에서는 7일마다 다시 연결해야 합니다."
+msgstr "4. Test users: 'Google Auth Platform → Audience → Test users → [+ Add users]' and add the Gmail you will sign in with (without it, sign-in shows 'Error 403: access_denied — the app is currently being tested'). In testing status you must reconnect every 7 days."
+
+#: viewer/widgets/google_help.py
+#, python-brace-format
+msgid "5. 클라이언트 만들기: 'Google 인증 플랫폼 → 클라이언트 → [클라이언트 만들기]' → 애플리케이션 유형 '데스크톱 앱', 이름(예: {app}), 'AI 기반 에이전트에 이 클라이언트 사용' 은 체크하지 않음 → [만들기] → 나온 클라이언트 ID·보안 비밀을 복사합니다."
+msgstr "5. Create a client: 'Google Auth Platform → Clients → [Create client]' → application type 'Desktop app', a name (e.g. {app}), leave 'Use this client for AI-based agents' unchecked → [Create] → copy the client ID and secret."
+
+#: viewer/widgets/google_help.py
+msgid "· '403 오류: access_denied' — 4번 테스트 사용자에 그 Gmail 이 없습니다."
+msgstr "· 'Error 403: access_denied' — that Gmail is not in the test users of step 4."
+
+#: viewer/widgets/google_help.py
+msgid "· 7일이 지나 '연결 안 됨' — [구글 계정 연결] 만 다시 누르면 됩니다."
+msgstr "· 'Not connected' after 7 days — just press [Connect Google account] again."
+
+#: viewer/widgets/google_help.py
+msgid "콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글 화면에서 하고, 이 앱은 구글 비밀번호를 보지 않습니다."
+msgstr "Changes in the console can take a few minutes to apply. You sign in on Google's page; this app never sees your Google password."
+
+#: viewer/widgets/google_help.py
+msgid ""
+"노트를 구글 드라이브로 동기화하려면 처음 한 번, 구글 클라우드 콘솔(console.cloud.google.com)에서 내 'OAuth 클라이언트' 를 만듭니다. 명함 구글 싱크를 쓰지 않아도 아래 차례만 따라 하면 됩니다. 주소를 누르면 브라우저에서 열립니다.\n"
+"\n"
+"★ 켤 API 는 하나 — Google Drive API — console.cloud.google.com/apis/library/drive.googleapis.com\n"
+"   노트는 내 드라이브의 '앱 전용 폴더' 에 둡니다(권한 범위 drive.appdata — 이 앱이 만든 파일만 보고, 내 드라이브의 다른 파일은 보지 않습니다). 연결한 계정 메일을 보이려고 openid·email 도 묻습니다."
+msgstr ""
+"To sync notes with Google Drive, create your own 'OAuth client' once in the Google Cloud console (console.cloud.google.com). You do not need to use business card Google sync — just follow the steps below. Click an address to open it in your browser.\n"
+"\n"
+"★ Only one API needs to be enabled — Google Drive API — console.cloud.google.com/apis/library/drive.googleapis.com\n"
+"   Notes are kept in the 'app-only folder' of your Drive (scope drive.appdata — the app sees only the files it created, never your other Drive files). It also asks for openid and email to show the connected account's email."
+
+#: viewer/widgets/google_help.py
+msgid "2. API 켜기: 왼쪽 'API 및 서비스 → 라이브러리' 에서 'Google Drive API' 를 검색해 [사용]. 위 바로가기 주소로 가도 됩니다. 켜졌으면 [사용] 대신 [관리] 가 보이고 'API 및 서비스 → 사용 설정된 API 및 서비스' 목록에 나옵니다."
+msgstr "2. Enable the API: in the left menu 'APIs & Services → Library', search for 'Google Drive API' and press [Enable]. You can also use the shortcut address above. Once enabled, it shows [Manage] instead of [Enable] and appears in 'APIs & Services → Enabled APIs & services'."
+
+#: viewer/widgets/google_help.py
+msgid ""
+"그다음 이 앱에서:\n"
+"6. 환경설정 → 노트 → '구글 드라이브로 노트 동기화' 를 켜고 [구글 계정 연결] → 뜨는 창에 클라이언트 ID·보안 비밀을 붙여 넣고 [연결] → 브라우저에서 4번에 넣은 계정을 고르고, 'Google 에서 확인하지 않은 앱' 이 뜨면 [계속] → 권한(앱 전용 폴더)에 체크 → [계속]. 환경설정에 '연결됨: (메일)' 이 보이면 [확인] 으로 닫습니다. 노트는 저장할 때와 몇 분마다 올리고 받습니다.\n"
+"7. 다른 PC 에서도 같은 클라이언트 ID 로 연결해야 같은 노트가 보입니다. 명함 구글 싱크도 쓰면 같은 클라이언트 ID 를 함께 씁니다(그때는 People API 등 명함 쪽 API 도 같은 프로젝트에서 켭니다 — 명함 환경설정 [도움말])."
+msgstr ""
+"Then in this app:\n"
+"6. Settings → Notes → turn on 'Sync notes with Google Drive' and press [Connect Google account] → paste the client ID and secret in the window that opens and press [Connect] → in the browser choose the account from step 4; if 'Google hasn't verified this app' appears press [Continue] → tick the permission (app-only folder) → [Continue]. When Settings shows 'Connected: (email)', close with [OK]. Notes are uploaded and downloaded when saved and every few minutes.\n"
+"7. Other PCs must connect with the same client ID to see the same notes. If you also use business card Google sync, it shares the same client ID (then also enable the business card APIs such as People API in the same project — business card settings [Help])."
+
+#: viewer/widgets/google_help.py
+msgid ""
+"안 될 때:\n"
+"· 클라이언트 ID·보안 비밀을 잘못 넣었으면 — 브라우저에 'invalid_client'·'OAuth client was not found' 가 뜨고 연결이 끝나지 않습니다. 진행 창의 [취소] → [구글 계정 연결] 을 다시 누르면 입력 창에 지금 값이 채워져 나오니 고쳐 넣으세요.\n"
+"· 드라이브 권한이 없다(accessNotConfigured·SERVICE_DISABLED) — 콘솔에서 Google Drive API 가 [사용] 인지 확인하고 몇 분 뒤 다시 연결합니다."
+msgstr ""
+"If it does not work:\n"
+"· Wrong client ID or secret — the browser shows 'invalid_client' or 'OAuth client was not found' and the connection never finishes. Press [Cancel] in the progress window → press [Connect Google account] again; the input window opens with the current values so you can fix them.\n"
+"· No Drive permission (accessNotConfigured or SERVICE_DISABLED) — check in the console that Google Drive API is [Enable]d and reconnect after a few minutes."
+
+#: viewer/widgets/google_help.py
+msgid "· 클라이언트 ID 를 바꾸면 — 드라이브의 앱 전용 폴더는 클라이언트 ID 마다 따로라 전에 올린 노트가 보이지 않습니다. 바꾸기 전에 환경설정의 [이 PC 노트 zip 으로 내보내기] 로 백업하세요."
+msgstr "· Changing the client ID — the app-only folder on Drive is separate for each client ID, so notes uploaded before are not visible. Back up first with [Export this PC's notes as zip] in Settings."
+
+#: viewer/widgets/google_help.py
+msgid "노트 동기화 — 구글 계정 연결 안내"
+msgstr "Note sync — connecting a Google account"
+
+#: viewer/widgets/google_help.py
+msgid "이 도움말을 PDF 파일로 저장합니다"
+msgstr "Saves this help as a PDF file"
+
+#: viewer/widgets/google_help.py
+msgid "PDF 리더로 열기"
+msgstr "Open in PDF reader"
+
+#: viewer/widgets/google_help.py
+msgid "이 도움말을 PDF 로 만들어 이 PC 의 기본 PDF 프로그램으로 엽니다"
+msgstr "Makes this help into a PDF and opens it in this PC's default PDF program"
+
+#: viewer/widgets/google_help.py viewer/widgets/help_dialog.py
+#, python-brace-format
+msgid ""
+"PDF 를 만들지 못했습니다.\n"
+"{e}"
+msgstr ""
+"Could not create the PDF.\n"
+"{e}"
+
+#: viewer/widgets/google_help.py
+#, python-brace-format
+msgid ""
+"PDF 를 열 프로그램을 찾지 못했습니다.\n"
+"{path}"
+msgstr ""
+"Could not find a program to open the PDF.\n"
+"{path}"
+
+#: viewer/widgets/google_help.py viewer/widgets/help_dialog.py
+#, python-brace-format
+msgid ""
+"저장했습니다.\n"
+"{path}"
+msgstr ""
+"Saved.\n"
+"{path}"
 
 #: viewer/widgets/help_dialog.py
 msgid "PolyPinax — 사용법"
@@ -23638,4 +23704,88 @@ msgstr "Getting Started"
 
 #~ msgid "AI 요약 넣기"
 #~ msgstr "Insert AI summary"
+
+#~ msgid "보기 배율 — Ctrl+휠·Ctrl++·Ctrl+- 로 바꾸고, 누르면 100%"
+#~ msgstr "View zoom — change with Ctrl+wheel, Ctrl++ or Ctrl+-; click for 100%"
+
+#~ msgid "해시태그+"
+#~ msgstr "Hashtag+"
+
+#~ msgid "구글 클라이언트 ID"
+#~ msgstr "Google client ID"
+
+#~ msgid "구글 클라이언트 비밀"
+#~ msgstr "Google client secret"
+
+#~ msgid "구글 클라우드에서 만든 'OAuth 데스크톱 앱' 클라이언트 ID — 명함 구글 싱크와 같은 값을 함께 씁니다."
+#~ msgstr "Client ID of an 'OAuth desktop app' made in Google Cloud — shared with the business card Google sync."
+
+# →
+# "6.
+# 않은
+# 이
+# 처음에는
+# 하고,
+# 늘
+# 화면에서
+# 올리는
+# 구글
+# 나온
+# [구글
+# 주소록(드라이브)
+# 뒤에는
+#~ msgid ""
+#~ "구글 주소록 연결 — 처음 한 번, 구글 클라우드 콘솔(console.cloud.google.com)에서 준비합니다. 주소를 누르면 브라우저에서 열립니다.\n"
+#~ "\n"
+#~ "★ 쓰려는 기능의 API 는 콘솔에서 [사용] 으로 켜야 합니다 — 이 창의 체크와 [구글 계정 연결] 만으로는 권한이 생기지 않습니다.\n"
+#~ "   · 주소록 싱크: People API — console.cloud.google.com/apis/library/people.googleapis.com\n"
+#~ "   · 명함 그림 드라이브 올리기: Google Drive API — console.cloud.google.com/apis/library/drive.googleapis.com\n"
+#~ "   · 본 화면 '이메일 보내기': Gmail API — console.cloud.google.com/apis/library/gmail.googleapis.com\n"
+#~ "\n"
+#~ "1. 프로젝트 만들기: 위쪽 프로젝트 고르기 → [새 프로젝트] → 이름(예: PolyCardex) → [만들기]. 만든 뒤 위쪽에서 그 프로젝트가 골라져 있는지 확인합니다.\n"
+#~ "2. API 켜기: 왼쪽 'API 및 서비스 → 라이브러리' 에서 'People API' 를 검색해 [사용](처음 보이는 '사용 설정된 API' 목록에는 켜기 전이라 없습니다). 명함 그림을 드라이브에 올리려면 'Google Drive API' 도, 본 화면 '이메일 보내기' 를 쓰려면 'Gmail API' 도 같은 방법으로 [사용]. 위 바로가기 주소로 가도 됩니다. 켜졌으면 그 API 쪽에 [사용] 대신 [관리] 가 보이고 'API 및 서비스 → 사용 설정된 API 및 서비스' 목록에 나옵니다.\n"
+#~ "3. 'Google 인증 플랫폼' 시작하기: 앱 이름(예: PolyCardex)·사용자 지원 이메일·연락처 이메일에 본인 Gmail. 대상은 '외부'(개인 Gmail 은 '내부' 를 고를 수 없습니다). 로고·홈페이지·개인정보처리방침·도메인은 비워 둡니다(로고를 올리면 구글 검증 제출이 필요해집니다).\n"
+#~ "4. 테스트 사용자: 'Google 인증 플랫폼 → 대상 → 테스트 사용자 → [+ Add users]' 에 로그인할 본인 Gmail 을 넣습니다(빠뜨리면 로그인 때 '403 오류: access_denied — 앱은 현재 테스트 중' 이 뜹니다). 테스트 상태에서는 7일마다 다시 연결해야 합니다.\n"
+#~ "5. 클라이언트 만들기: 'Google 인증 플랫폼 → 클라이언트 → [클라이언트 만들기]' → 애플리케이션 유형 '데스크톱 앱', 이름(예: PolyCardex), 'AI 기반 에이전트에 이 클라이언트 사용' 은 체크하지 않음 → [만들기] → 나온 클라이언트 ID·보안 비밀을 복사합니다.\n"
+#~ "\n"
+#~ "그다음 이 창에서:\n"
+#~ "6. 클라이언트 ID·보안 비밀을 붙여 넣고, 쓸 기능을 체크합니다(드라이브 올리기·'Gmail 로 파일 보내기'). [구글 계정 연결] → 브라우저에서 4번에 넣은 계정을 고르고, 'Google 에서 확인하지 않은 앱' 이 뜨면 [계속] → 권한 목록(주소록·드라이브·Gmail 보내기)에 모두 체크 → [계속]. 위쪽에 '연결됨 — (메일)' 이 보이면 [확인] 으로 닫습니다.\n"
+#~ "7. 싱크: 명함찾기 ≡ 메뉴 → 동기화 관리 → 구글 주소록과 싱크 → 미리보기에서 바꿀 줄을 고르고 [적용]. 처음에는 몇 줄만 골라 시험해 보세요. 첫 싱크 뒤에는 PolyCardex 를 켤 때 구글에서 받는 것을 저절로 적용합니다(구글로 올리는 것은 늘 미리보기 뒤 — 끄려면 위 체크).\n"
+#~ "8. 이메일 보내기(본 화면 책갈피창·사진 목록 우클릭 '이메일 보내기'): 콘솔에서 Gmail API [사용] → 이 창에서 'Gmail 로 파일 보내기' 체크 → [구글 계정 연결] 다시 → 브라우저 권한 목록에서 'Gmail 보내기' 체크. 셋 가운데 하나라도 빠지면 보내지 않습니다.\n"
+#~ "\n"
+#~ "안 될 때:\n"
+#~ "· '권한이 없습니다'·'Gmail API 가 켜져 있지 않습니다'(구글 reason accessNotConfigured·SERVICE_DISABLED) — 먼저 콘솔에서 그 API 가 [사용] 인지 확인합니다(위 바로가기). 켠 뒤 몇 분 기다렸다가 [구글 계정 연결] 을 다시 누르고 다시 해 보세요.\n"
+#~ "· 범위 모자람(insufficientPermissions) — 연결할 때 브라우저 권한 목록의 체크를 뺀 것입니다. 체크를 켜고 [구글 계정 연결] 을 다시 누르세요(보내기 창의 [권한 받기] 도 같은 일).\n"
+#~ "· '403 오류: access_denied' — 4번 테스트 사용자에 그 Gmail 이 없습니다.\n"
+#~ "· 드라이브 올리기 실패(권한 없음) — Google Drive API [사용]·드라이브 체크·다시 연결을 확인합니다.\n"
+#~ "· 7일이 지나 '연결 안 됨' — [구글 계정 연결] 만 다시 누르면 됩니다.\n"
+#~ "\n"
+#~ "콘솔에서 바꾼 설정은 반영되는 데 몇 분 걸릴 수 있습니다. 로그인은 구글 화면에서 하고, 이 앱은 구글 비밀번호를 보지 않습니다."
+#~ msgstr ""
+#~ "Connecting Google Contacts — once, prepared in the Google Cloud console (console.cloud.google.com). Click an address to open it in your browser.\n"
+#~ "\n"
+#~ "★ Each feature's API must be turned on with [Enable] in the console — the boxes in this window and [Connect Google account] alone do not grant it.\n"
+#~ "   · Contacts sync: People API — console.cloud.google.com/apis/library/people.googleapis.com\n"
+#~ "   · Uploading card images to Drive: Google Drive API — console.cloud.google.com/apis/library/drive.googleapis.com\n"
+#~ "   · 'Send by Email' in the main window: Gmail API — console.cloud.google.com/apis/library/gmail.googleapis.com\n"
+#~ "\n"
+#~ "1. Create a project: project picker at the top → [New project] → name (e.g. PolyCardex) → [Create]. Then check that the project is selected at the top.\n"
+#~ "2. Enable the APIs: in the left menu 'APIs & Services → Library', search for 'People API' and press [Enable] (it is not in the first 'Enabled APIs' list until you enable it). To upload card images to Drive, enable 'Google Drive API' too, and to use 'Send by Email' in the main window, enable 'Gmail API' the same way. You can also use the shortcut addresses above. Once enabled, the API shows [Manage] instead of [Enable] and appears in 'APIs & Services → Enabled APIs & services'.\n"
+#~ "3. Get started with 'Google Auth Platform': app name (e.g. PolyCardex), user support email and contact email = your Gmail. Audience: 'External' (a personal Gmail account cannot choose 'Internal'). Leave the logo, homepage, privacy policy and domains empty (uploading a logo requires submitting the app for Google verification).\n"
+#~ "4. Test users: 'Google Auth Platform → Audience → Test users → [+ Add users]' and add the Gmail you will sign in with (without it, sign-in shows 'Error 403: access_denied — the app is currently being tested'). In testing status you must reconnect every 7 days.\n"
+#~ "5. Create a client: 'Google Auth Platform → Clients → [Create client]' → application type 'Desktop app', a name (e.g. PolyCardex), leave 'Use this client for AI-based agents' unchecked → [Create] → copy the client ID and secret.\n"
+#~ "\n"
+#~ "Then in this window:\n"
+#~ "6. Paste the client ID and secret and tick the features you want (Drive upload, 'Send files with Gmail'). Press [Connect Google account] → in the browser choose the account from step 4; if 'Google hasn't verified this app' appears press [Continue] → tick every permission in the list (contacts, Drive, send Gmail) → [Continue]. When 'Connected — (email)' shows at the top, close with [OK].\n"
+#~ "7. Sync: Find Business Card ≡ menu → Sync management → Sync with Google Contacts → choose rows in the preview and press [Apply]. Try a few rows first. After the first sync, changes from Google are applied automatically when PolyCardex starts (uploads to Google always go through the preview — untick the box above to turn this off).\n"
+#~ "8. Send by Email (right-click 'Send by Email' in the main window's bookmark pane or photo list): enable Gmail API in the console → tick 'Send files with Gmail' in this window → press [Connect Google account] again → tick 'Send Gmail' in the browser's permission list. If any of the three is missing, nothing is sent.\n"
+#~ "\n"
+#~ "If it does not work:\n"
+#~ "· 'No permission' or 'Gmail API is not enabled' (Google reason accessNotConfigured or SERVICE_DISABLED) — first check in the console that the API is [Enable]d (shortcuts above). Wait a few minutes after enabling, press [Connect Google account] again and retry.\n"
+#~ "· Insufficient scope (insufficientPermissions) — a box in the browser's permission list was left unticked when connecting. Tick it and press [Connect Google account] again (the [Get permission] button in the send window does the same).\n"
+#~ "· 'Error 403: access_denied' — that Gmail is not in the test users of step 4.\n"
+#~ "· Drive upload fails (no permission) — check that Google Drive API is enabled, the Drive box is ticked, and reconnect.\n"
+#~ "· 'Not connected' after 7 days — just press [Connect Google account] again.\n"
+#~ "\n"
+#~ "Changes in the console can take a few minutes to apply. You sign in on Google's page; this app never sees your Google password."
 

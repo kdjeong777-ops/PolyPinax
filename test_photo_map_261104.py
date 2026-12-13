@@ -64,6 +64,36 @@ def http(url, host=None, data=None):
         return e.code, e.read(), dict(e.headers)
 
 
+def raw_post(url, body, host):
+    """머리를 보내고 잠시 뒤 본문을 보낸 다음 상태 줄을 읽는다(261211-96).
+
+    urllib 도 머리와 본문을 따로 보낸다. 서버가 본문을 기다리지 않고 거절해 닫은 뒤 본문이 닿으면
+    서버 쪽이 RST 로 답하고, Windows 는 이미 받은 403 까지 버려 ConnectionAbortedError 가 난다
+    (전체 검사 첫 실행에서만 보이던 흔들림). 사이를 벌려 매번 재현한다."""
+    import socket
+    from urllib.parse import urlsplit
+    u = urlsplit(url)
+    s = socket.create_connection((u.hostname, u.port), timeout=10)
+    try:
+        head = ("POST %s HTTP/1.1\r\nHost: %s\r\nContent-Type: text/plain\r\nContent-Length: %d\r\n"
+                "Connection: close\r\n\r\n" % (u.path, host, len(body))).encode("ascii")
+        s.sendall(head)
+        time.sleep(0.2)                          # 옛 서버는 이 사이에 403 을 보내고 닫는다
+        s.sendall(body)
+        time.sleep(0.2)                          # RST 가 먼저 닿게 — 늦게 읽는 쪽과 같은 처지
+        got = b""
+        while b"\r\n" not in got:
+            c = s.recv(4096)
+            if not c:
+                break
+            got += c
+        return got.split(b"\r\n", 1)[0].decode("ascii", "replace")
+    except OSError as e:
+        return "%s: %s" % (type(e).__name__, e)
+    finally:
+        s.close()
+
+
 menu_texts = []
 menu_pick = {"v": None}
 _orig_exec = QMenu.exec
@@ -247,6 +277,14 @@ try:
     chk((mw.__dict__.get("_photo_info") or {}).get("path") == str(C), "F 한 장 → 그 사진을 연다")
     code, _, _ = http(url + "pick", data=b"0", host="evil.example:80")
     chk(code == 403, "F 다른 Host 의 고르기는 거절")
+    # 261211-96: 거절할 때도 본문을 읽어 버려야 연결이 RST 로 끊기지 않고 403 이 닿는다(전체 검사 첫 실행 흔들림의 원인)
+    big = b"0," * 32768                            # 64KB — 서버 읽기 버퍼보다 크게, _DRAIN_MAX 보다 작게
+    line = raw_post(url + "pick", big, "evil.example:80")
+    chk(" 403 " in line + " ", "F 다른 Host 의 큰 본문도 403 이 닿는다", line)
+    line = raw_post(base + "/m/xxxxxxxx/pick", b"0", base.split("//", 1)[1])
+    chk(" 404 " in line + " ", "F 모르는 토큰의 고르기도 404 가 닿는다", line)
+    line = raw_post(url + "pick", b"0", "evil.example:80")
+    chk(" 403 " in line + " ", "F 다른 Host 의 고르기 — 본문이 늦게 와도 403 이 끊기지 않고 닿는다", line)
 
     # G — 메뉴
     an, cn = fnode(A), fnode(C)

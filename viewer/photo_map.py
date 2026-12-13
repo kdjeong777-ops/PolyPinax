@@ -27,6 +27,7 @@ MAP_THUMB_WORKERS = 2       # 썸네일을 동시에 만드는 수 — 수백 �
 MAP_ICON_SIDE = 56          # 지도 위 작은 사진(CSS px)
 MAP_POPUP_SIDE = 240        # 눌렀을 때 보이는 사진(CSS px)
 MAP_PICK_MAX = 20000        # 한 번에 고르는 사진 수 상한(받는 글 크기 상한을 정한다)
+_DRAIN_MAX = MAP_PICK_MAX * 8   # 거절하는 POST 의 본문을 읽어 버리는 상한(넘으면 읽지 않고 닫는다, 261211-96)
 LIB_FILES = {"leaflet.js": "application/javascript", "leaflet.css": "text/css",
              "leaflet.markercluster.js": "application/javascript", "MarkerCluster.css": "text/css"}
 
@@ -142,19 +143,37 @@ class _Handler(BaseHTTPRequestHandler):
 
     do_HEAD = do_GET
 
+    def _refuse(self, code: int):
+        """POST 를 거절하기 전에 본문을 읽어 버린다(261211-96).
+
+        읽지 않은 본문이 소켓에 남은 채 닫으면 Windows 는 FIN 대신 RST 를 보내고, 받는 쪽은
+        이미 온 응답(403 등)까지 버린 채 ConnectionAbortedError 를 낸다. 거절 판정은 그대로,
+        읽는 양만 `_DRAIN_MAX` 로 막고 그보다 크면 읽지 않고 닫는다."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if 0 < n <= _DRAIN_MAX:
+            try:
+                self.rfile.read(n)
+            except OSError:
+                pass
+        self.close_connection = True
+        return self._send(code)
+
     def do_POST(self):
         if not self._host_ok():
-            return self._send(403)
+            return self._refuse(403)
         parts = [p for p in self.path.split("?", 1)[0].split("/") if p]
         pg = self._page(parts)
         if pg is None or len(parts) != 3 or parts[2] != "pick":
-            return self._send(404)
+            return self._refuse(404)
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             n = 0
         if n <= 0 or n > MAP_PICK_MAX * 8:
-            return self._send(400)
+            return self._refuse(400)
         raw = self.rfile.read(n).decode("ascii", "replace")
         idx = []
         for t in raw.split(","):

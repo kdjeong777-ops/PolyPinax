@@ -104,7 +104,7 @@ def stop_if_blocked(app_ids) -> None:
     """돌려 써지면 알리고(Qt 없이 Windows 알림 창) 끝낸다 — 설정 폴더를 정하기 전에 부른다."""
     if not blocked(app_ids):
         return
-    msg = tr("PolyPDF 를 다른 앱(Claude 앱의 터미널·실행 단추 등) 안에서 띄웠습니다 — 이렇게 띄우면 설정·명함 DB 의 보조 파일이 "
+    msg = tr("PolyPinax 를 다른 앱(Claude 앱의 터미널·실행 단추 등) 안에서 띄웠습니다 — 이렇게 띄우면 설정·명함 DB 의 보조 파일이 "
              "따로 만들어져 자료가 깨질 수 있어 끝냅니다.\n\n탐색기에서 run.bat 을 두 번 누르거나 보통 PowerShell 창에서 띄우세요.")
     try:
         sys.stderr.write(msg + "\n")

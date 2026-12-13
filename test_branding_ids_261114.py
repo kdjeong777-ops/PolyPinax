@@ -54,7 +54,10 @@ try:
 
     # ── V2 ── 화면 문구
     pot = read("resources/locale/polypdf.pot")
-    ids = re.findall(r'^msgid "(.*)"$', pot, re.M)
+    # 261211-80 덧 K47: 여러 줄 msgid(`msgid ""` 다음 줄들)도 읽는다 — 종전엔 한 줄 msgid 만 봐서 pkg_guard 의 긴 안내
+    #   'PolyPDF 를 다른 앱…' 을 놓쳤다. 줄마다 따로 보면 이어 붙인 글의 'PolyPDF' 를 못 볼 수 있어 msgid 하나로 합쳐 본다
+    ids = ["".join(re.findall(r'^"(.*)"$', m.group(2), re.M)) if m.group(1) == "" else m.group(1)
+           for m in re.finditer(r'^msgid "(.*)"\n((?:".*"\n)*)', pot, re.M)]
     left = [s for s in ids if visible_left(s)]
     chk(not left, "V2 화면 문구에 보이는 이름 'PolyPDF' 가 없다(%d개)" % len(left), str(left[:5]))
 

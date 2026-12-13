@@ -2340,7 +2340,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 # 261114-7(사진 보기 SOT §4.45, 사용자 결정 '하나로 합침'): 종전 PDF·사진 두 항목 → '기본 앱 설정' 하나 — 보기 종류에 맞춰
                 #   PDF 화면 → [사진 계속] → 사진 화면. 명령 id 는 tools.pdf_handler 그대로(모음 단추가 남는다)
                 (tr("기본 앱 설정"), self._register_default_apps, "tools.pdf_handler", tr("기본 앱 설정"),
-                 tr("Windows 기본 앱 화면을 엽니다 — 보기 종류가 혼용이면 PDF 다음에 사진 확장자도 PolyPinax 로 고르세요")),
+                 tr("Windows 기본 앱 화면을 엽니다 — 사진 보기를 켰으면 PDF 다음에 사진 확장자도 PolyPinax 로 고르세요")),
                 # 261201-9(마스터 §14.10, 사용자 결정): 이 앱이 HKCU 에 쓴 기본 앱 후보를 지운다 — 휴대용 폴더를 지우기 전에
                 (tr("기본 앱 해제"), self._unregister_default_apps, "tools.default_apps_off", tr("기본 앱 해제"),
                  tr("이 앱이 이 사용자 계정에 쓴 기본 앱 후보(PDF·사진)를 지웁니다 — 휴대용 폴더를 지우기 전에")),
@@ -2486,8 +2486,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             ("rotate_left",   (tr("왼쪽 90° 회전"), "Ctrl+[", tr("보기"))),     # 261107-4: 메뉴와 같은 이름(기획 §4)
             ("rotate_right",  (tr("오른쪽 90° 회전"), "Ctrl+]", tr("보기"))),
             # 261107-18(입력 SOT §3.2.3·사진 보기 SOT 4.1, 사용자 결정): 그 모드로 바로 — 보기 종류 '혼용' 일 때만
-            ("mode_pdf",      (tr("PDF 모드로 바꾸기"), "Alt+1", tr("PDF·사진 모드 (보기 종류 '혼용' 일 때만)"))),
-            ("mode_photo",    (tr("사진 모드(PolyPix)로 바꾸기"), "Alt+2", tr("PDF·사진 모드 (보기 종류 '혼용' 일 때만)"))),
+            ("mode_pdf",      (tr("PDF 모드로 바꾸기"), "Alt+1", tr("PDF·사진 모드 ('사진 보기' 를 켰을 때만)"))),   # 261211-94: 종전 '보기 종류'
+            ("mode_photo",    (tr("사진 모드(PolyPix)로 바꾸기"), "Alt+2", tr("PDF·사진 모드 ('사진 보기' 를 켰을 때만)"))),
             ("crop",          (tr("크롭"), "Ctrl+Shift+X", tr("쪽 편집"))),
             ("new_page",      (tr("새 페이지 넣기"), "Ctrl+Enter", tr("쪽 편집"))),
             ("add_bookmark",  (tr("책갈피 추가"), "Ctrl+B", tr("쪽 편집"))),
@@ -3345,6 +3345,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             _bt.bizcard_import = self._action_bizcard_import         # 261117-8(명함 SOT §5.10, D11): 사진 모드 폴더 줄 우클릭 '명함 OCR 관리'
             _bt.bizcard_add = self._bizcard_add_files                # 261205-12·261207-32(명함 SOT §5.33): 우클릭 '새 명함 추가'·'주소록에 사진 추가'(261207-37) — 명함 모드일 때만
             _bt.bizcard_add_on = self._bizcard_mode_on
+            _bt.bizcard_on = self._bizcard_on                        # 261211-94(명함 SOT §5.27): '명함 OCR 관리' 줄은 사용 체크만
             _bt.bizcard_mail = self._bizcard_mail_files              # 261205-13(명함 SOT §5.34): 우클릭 '이메일 보내기' — 명함 모드·구글 연결일 때만
             _bt.bizcard_mail_on = self._bizcard_mail_on
             _bt.xfer_quick = self._xfer_fill_quick                   # 261112-18: 폴더로 복사·이동 맨 위 즐겨찾기 폴더 + 최근 폴더(사진과 한 함수)
@@ -8893,10 +8894,15 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             from viewer.bizcard.standalone import APP_TITLE
             QMessageBox.warning(self, APP_TITLE, tr("명함 프로그램을 띄우지 못했습니다."))
 
+    def _bizcard_on(self) -> bool:
+        """261211-94(명함 SOT §5.27 '사용 체크'): 환경설정 `PolyCardex :: 주소록` 사용 체크(`picture.bizcard_on`, 없으면 명함 폴더가 있을 때 켬)."""
+        from viewer.settings_store import bizcard_enabled
+        return bizcard_enabled(self._prefs.get("picture"))
+
     def _bizcard_mode_on(self) -> bool:
-        """명함 모드 — 환경설정 명함 폴더가 정해짐(본 화면 명함 아이콘이 보이는 조건과 같음, 명함 SOT §5.33·§5.27)."""
+        """명함 모드 — 사용 체크가 켜지고(261211-94) 환경설정 명함 폴더가 정해짐(본 화면 명함 아이콘이 보이는 조건과 같음, 명함 SOT §5.33·§5.27)."""
         pic = self._prefs.get("picture") if isinstance(self._prefs.get("picture"), dict) else {}
-        return bool(str(pic.get("bizcard_folder") or "").strip())
+        return self._bizcard_on() and bool(str(pic.get("bizcard_folder") or "").strip())
 
     def _bizcard_add_files(self, paths, card: bool = False):
         """우클릭 '주소록에 사진 추가'·card=True '새 명함 추가'(명함 SOT §5.33, 261205-12·261207-32·261207-37) — 고른 파일·폴더 경로를
@@ -10919,11 +10925,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                                            side_tr_dir=(self.text_panel.translate_direction()
                                                         if getattr(self, "text_panel", None) is not None else "auto"),
                                            # 261205-33(발표 SOT §6.7): 띠 '바탕색' — 본화면과 따로 고른 값, 없으면 흰색(261205-68)
-                                           page_color=self._prefs.get("presentation_page_color"))
+                                           page_color=self._prefs.get("presentation_page_color"),
+                                           # 261211-94(발표 SOT §6.9 '자동 넘김'): PDF·사진 한 값 — 종전 사진 키 그대로
+                                           auto_s=self._auto_interval_s())
         self._present.otherScreenChanged.connect(self._on_present_other_screen)
         self._present.backZoneChanged.connect(self._on_present_back_zone)
         self._present.vocabChanged.connect(self._on_present_vocab)
         self._present.pageColorChanged.connect(self._on_present_page_color)    # 261205-33(발표 SOT §6.7)
+        self._present.autoIntervalChanged.connect(self._on_present_auto)       # 261211-94(발표 SOT §6.9)
         self._present.sidePanelChanged.connect(self._on_present_side)          # 261205-9(발표 SOT §6.5)
         self._present.sideOptionsChanged.connect(self._on_present_side_opts)   # 261205-9
         self._present.viewStateLeft.connect(self._pres_view_put)              # 261205-31(§6.6): 파일별 보기 기억
@@ -10978,6 +10987,21 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
     def _on_present_other_screen(self, on: bool):
         """261021-3(발표 SOT §6.1): 띠 '본화면/다른 화면' — 다음 발표도 그 화면에서."""
         self._prefs["presentation_other_screen"] = bool(on)
+        self._save_settings_now()
+
+    def _auto_interval_s(self) -> int:
+        """261211-94(발표 SOT §6.9): 자동 넘김 간격(초) — `picture.slide_interval_s`(PDF·사진 한 값), 읽을 수 없으면 0."""
+        pic = self._prefs.get("picture") if isinstance(self._prefs.get("picture"), dict) else {}
+        try:
+            return max(0, int(pic.get("slide_interval_s", 0) or 0))
+        except (TypeError, ValueError):
+            return 0
+
+    def _on_present_auto(self, sec: int):
+        pic = self._prefs.get("picture") if isinstance(self._prefs.get("picture"), dict) else None
+        if pic is None:
+            pic = self._prefs["picture"] = {}
+        pic["slide_interval_s"] = int(sec)
         self._save_settings_now()
 
     def _back_zone_pct(self, default: int) -> int:
@@ -12820,7 +12844,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 260621-P3: API 키 미입력 기능 게이팅 — 키·번역 인증·명함 폴더가 바뀌었을 때만(즐겨찾기 메뉴를 다시 만든다)
         def _bz(d):
             pic = d.get("picture") if isinstance(d.get("picture"), dict) else {}
-            return str(pic.get("bizcard_folder") or "").strip()
+            from viewer.settings_store import bizcard_enabled
+            return (str(pic.get("bizcard_folder") or "").strip(), bizcard_enabled(pic))   # 261211-94: 사용 체크도
         try:
             if _chg("law_oc", "kcsc_key", "kipo_signkey", "translate_auth", "anthropic_api_key") or _bz(old) != _bz(new):
                 self._gate_api_dependent_ui(self._prefs)
@@ -12888,7 +12913,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         _pic = p.get("picture") if isinstance(p.get("picture"), dict) else {}
         _bzb = getattr(self, "_bizcard_btn", None)
         if _bzb is not None:
-            _bzb.setVisible(bool(str(_pic.get("bizcard_folder") or "").strip()))
+            from viewer.settings_store import bizcard_enabled   # 261211-94(명함 SOT §5.27): 사용 체크도 켜져야
+            _bzb.setVisible(bizcard_enabled(_pic) and bool(str(_pic.get("bizcard_folder") or "").strip()))
         tabs = getattr(self, "search_tabs", None)
         sp = getattr(self, "study_panel", None)
         if tabs is not None and sp is not None:

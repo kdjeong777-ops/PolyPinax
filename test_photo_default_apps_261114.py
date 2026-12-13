@@ -139,13 +139,10 @@ try:
     dlg = SettingsDialog(mw._prefs, mw, host=mw)
     dlg.show(); pump(0.2)
     btn = getattr(dlg, "btn_default_apps", None)
-    cmb = dlg.cmb_view_kind
-    chk(cmb.currentData() == "mixed", "B 값이 없으면 콤보도 혼용", str(cmb.currentData()))
-    ok_row = False
-    if btn is not None:
-        bc, cc = btn.mapTo(dlg, btn.rect().center()), cmb.mapTo(dlg, cmb.rect().center())
-        ok_row = abs(bc.y() - cc.y()) <= 4 and btn.mapTo(dlg, btn.rect().topLeft()).x() > cmb.mapTo(dlg, cmb.rect().topRight()).x()
-    chk(btn is not None and btn.text() == "기본 앱 설정" and btn.isEnabled() and ok_row, "B [기본 앱 설정] 이 보기 종류 콤보 오른쪽 같은 줄")
+    grp = dlg.chk_photo_on                   # 261211-94(사진 보기 SOT §4.10): 콤보 → '추가 기능' 의 'PolyPix :: 사진 보기' 제목 체크
+    chk(grp.isChecked(), "B 값이 없으면 사진 보기 켬(혼용)")
+    chk(btn is not None and btn.text() == "기본 앱 설정" and btn.isEnabled() and grp.isAncestorOf(btn),
+        "B [기본 앱 설정] 이 'PolyPix :: 사진 보기' 묶음 안")
     chk(not any(b.text() == "기본 사진 앱으로 설정" for b in dlg.findChildren(QPushButton)), "B 콤보 아래 사진 전용 단추는 없다")   # 종전 이름
 
     # E — 콤보에서 고른 값대로(확인 전)
@@ -153,16 +150,13 @@ try:
         fake["reg"] = FakeReg(); opened.clear()
         asked = []
         mw._default_apps_ask = lambda parent: asked.append(1) or True
-        cmb.setCurrentIndex(cmb.findData("pdf")); pump(0.05)
-        with Frozen():
-            btn.click()
-        chk(opened[:1] == [PDF_URI] and PHOTO_URI not in opened and not asked and not has_photo(fake["reg"]),
-            "E 콤보가 PDF 전용이면 PDF 만(묻지 않음)", str(opened))
+        grp.setChecked(False); pump(0.05)
+        chk(not btn.isEnabled() and dlg._view_kind() == "pdf", "E 사진 보기를 끄면(PDF 전용) 묶음 안 [기본 앱 설정] 도 꺼진다")
         fake["reg"] = FakeReg(); opened.clear(); asked.clear()
-        cmb.setCurrentIndex(cmb.findData("mixed")); pump(0.05)
+        grp.setChecked(True); pump(0.05)
         with Frozen():
             btn.click()
-        chk(opened == [PDF_URI, PHOTO_URI] and asked and has_photo(fake["reg"]), "E 콤보가 혼용이면 PDF → [사진 계속] → 사진", str(opened))
+        chk(opened == [PDF_URI, PHOTO_URI] and asked and has_photo(fake["reg"]), "E 사진 보기가 켜져 있으면 PDF → [사진 계속] → 사진", str(opened))
     dlg.reject(); dlg.deleteLater(); pump(0.1)
 
     # C — 도구 탭 한 항목

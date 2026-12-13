@@ -120,8 +120,9 @@ try:
     pres = mw._present
     chk(pump(lambda: Path(str(pres._path)).name == "3 꾸밈.jpg", timeout=4), "F 자동 넘김 — 간격마다 다음", str(pres._path))
     pump(timeout=1.6)
-    t = mw.__dict__.get("_photo_slide_timer")
-    chk(Path(str(pres._path)).name == "3 꾸밈.jpg" and (t is None or not t.isActive()), "F 마지막 사진에서 자동 넘김이 멈춘다")
+    t = pres._auto_timer                  # 261211-94(발표 SOT §6.9): 자동 넘김은 발표 창 타이머 하나
+    chk(Path(str(pres._path)).name == "3 꾸밈.jpg" and (t is None or not t.isActive()), "F 마지막 사진에서 자동 넘김이 멈춘다",
+        str((Path(str(pres._path)).name, t.isActive(), pres._armed, pres._timer_ctl.state)))
     pres.close(); pump(timeout=0.3)
     mw.close()
 except Exception:

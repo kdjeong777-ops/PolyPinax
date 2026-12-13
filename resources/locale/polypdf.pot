@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-13 13:35+0900\n"
+"POT-Creation-Date: 2026-12-13 14:32+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1210,7 +1210,7 @@ msgid "기본 앱 설정"
 msgstr ""
 
 #: viewer/app.py viewer/widgets/settings_dialog.py
-msgid "Windows 기본 앱 화면을 엽니다 — 보기 종류가 혼용이면 PDF 다음에 사진 확장자도 PolyPinax 로 고르세요"
+msgid "Windows 기본 앱 화면을 엽니다 — 사진 보기를 켰으면 PDF 다음에 사진 확장자도 PolyPinax 로 고르세요"
 msgstr ""
 
 #: viewer/app.py viewer/photo_controller.py
@@ -2660,7 +2660,7 @@ msgid "PDF 모드로 바꾸기"
 msgstr ""
 
 #: viewer/app.py
-msgid "PDF·사진 모드 (보기 종류 '혼용' 일 때만)"
+msgid "PDF·사진 모드 ('사진 보기' 를 켰을 때만)"
 msgstr ""
 
 #: viewer/app.py viewer/photo_controller.py
@@ -6191,7 +6191,7 @@ msgstr ""
 msgid "사진 {n}장의 위치를 지도에 표시합니다."
 msgstr ""
 
-#: viewer/photo_controller.py viewer/widgets/settings_dialog.py
+#: viewer/photo_controller.py
 msgid "사진"
 msgstr ""
 
@@ -6204,7 +6204,7 @@ msgid "움직이는 그림 재생·멈춤"
 msgstr ""
 
 #: viewer/photo_controller.py
-msgid "사진을 열려고 보기 종류를 '혼용'으로 바꿨습니다 — 환경설정에서 되돌릴 수 있습니다."
+msgid "사진을 열려고 '사진 보기' 를 켰습니다 — 환경설정 '추가 기능' 에서 끌 수 있습니다."
 msgstr ""
 
 #: viewer/photo_controller.py
@@ -7507,7 +7507,7 @@ msgstr ""
 msgid "열람 이력이 꺼져 있습니다 — 환경설정에서 켜면 기록합니다."
 msgstr ""
 
-#: viewer/read_history_controller.py viewer/widgets/settings_dialog.py
+#: viewer/read_history_controller.py
 msgid "열람 이력"
 msgstr ""
 
@@ -9866,6 +9866,7 @@ msgid "구글"
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py viewer/widgets/bizcard_find_dialog.py
+#: viewer/widgets/settings_dialog.py
 msgid "주소록"
 msgstr ""
 
@@ -16511,6 +16512,22 @@ msgid "뒤로 가기 영역 설정"
 msgstr ""
 
 #: viewer/widgets/presentation.py
+msgid " 초"
+msgstr ""
+
+#: viewer/widgets/presentation.py
+msgid "끔"
+msgstr ""
+
+#: viewer/widgets/presentation.py
+msgid "이 간격마다 다음 쪽(사진이면 다음 사진)으로 넘어갑니다. 끝에서 멈춥니다. 0 이면 넘기지 않습니다."
+msgstr ""
+
+#: viewer/widgets/presentation.py
+msgid "자동 넘김"
+msgstr ""
+
+#: viewer/widgets/presentation.py
 msgid "시계 숨기기"
 msgstr ""
 
@@ -17342,6 +17359,10 @@ msgid "세부 조정"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
+msgid "추가 기능"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
 msgid "관리"
 msgstr ""
 
@@ -17366,17 +17387,7 @@ msgstr ""
 
 #: viewer/widgets/settings_dialog.py
 msgctxt "settings"
-msgid "사진"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgctxt "settings"
 msgid "해시태그"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgctxt "settings"
-msgid "캡처창"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -17412,6 +17423,11 @@ msgstr ""
 #: viewer/widgets/settings_dialog.py
 msgctxt "settings"
 msgid "세부 조정"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgctxt "settings"
+msgid "추가 기능"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -17673,70 +17689,6 @@ msgid "보기 모드 (읽기 전용)"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
-msgid "열람 이력 사용 (본 위치에서 열기·연 일시·본 쪽·본 시간 기록)"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "켜면 PDF 를 열 때 지난번 본 쪽에서 열고, 문서 정보 창 '이력' 에 본 기록을 남깁니다. 기록은 이 컴퓨터의 설정 폴더에 두고, 외장 드라이브의 PDF 는 그 드라이브에도 암호화해 남깁니다(아래 칸)."
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "외장 드라이브에도 기록 (이력 암호로 암호화)"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "외장 하드·USB 의 PDF 는 그 드라이브에도 암호화해 남겨, 다른 컴퓨터에서도 이어서 봅니다. 이력 암호가 필요합니다."
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "비우면 Windows 로그인 ID. 컴퓨터마다 로그인 ID 가 달라도 같은 이름을 넣으면 같은 사람으로 봅니다."
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "외장 드라이브 이력의 암호를 정하거나 바꿉니다. 잊었으면 복구 키로 다시 정합니다."
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "이 컴퓨터의 열람 이력 모두 지우기"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "이력 암호를 정하지 않아 외장 드라이브에는 기록하지 않습니다."
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "노트 사용 (텍스트 탭 왼쪽에 노트 탭 — PDF 마다 노트 하나)"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "켜면 PDF 를 열 때 그 파일의 노트를 씁니다. 노트는 이 컴퓨터에만 저장하고, 끄면 노트 탭을 뺍니다(노트는 남습니다)."
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "온라인 서지 조회 (노트 APA — DOI 로 Crossref 에 묻기)"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "켜면 PDF 에서 DOI 를 찾았을 때 Crossref 에 그 DOI 하나만 보내 서지를 채웁니다(파일 이름·본문·이메일은 보내지 않음). 끄면 이 컴퓨터에서만 찾습니다."
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "비우면 원본 PDF 가 있는 폴더"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "구글 드라이브로 노트 동기화 (앱 전용 폴더 — 다른 PC 와 같은 노트)"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "켜면 노트를 내 구글 드라이브의 앱 전용 폴더(이 앱만 보는 곳)에 올리고 받습니다. 양쪽에서 고친 노트는 늦은 판을 노트로, 다른 판은 이력에 남깁니다. 끄면 이 컴퓨터 노트는 그대로입니다."
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "이 PC 노트 zip 으로 내보내기"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
 msgid "PDF 주석"
 msgstr ""
 
@@ -17746,26 +17698,6 @@ msgstr ""
 
 #: viewer/widgets/settings_dialog.py
 msgid "작성자 이름:"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "보기 종류"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "PDF 전용"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "혼용 (PDF 모드 ↔ 사진 모드)"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "혼용이면 리본 맨 왼쪽 단추로 사진 모드(PolyPix)를 켜고 끕니다. PDF 전용이면 사진 모드를 쓰지 않습니다."
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "보기 종류:"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -17785,7 +17717,7 @@ msgid "기본으로"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
-msgid "넘김"
+msgid "페이지 이동"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -17802,34 +17734,6 @@ msgstr ""
 
 #: viewer/widgets/settings_dialog.py
 msgid "마지막/첫 페이지에서 다음·이전 파일로 이동 (책갈피창 순서)"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "리본"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "사진 모드"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid " 초"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "끔"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "사진 모드에서 발표보기(F5)로 연 슬라이드쇼가 이 간격마다 다음 사진으로 넘어갑니다. 0 이면 넘기지 않습니다."
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "명함 사진이 있는 폴더 — 명함 OCR 관리가 이 폴더를 엽니다"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "지정 안 함"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -17861,19 +17765,15 @@ msgid "사진 모드에서 폴더를 열면 백그라운드에서 붙입니다. 
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
-msgid " 개"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "캡처 리스트:"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
 msgid "그림만 보기"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
 msgid "모음 탭 단추를 그림만으로 보입니다. 이름은 단추에 마우스를 올리면 보입니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "넘김"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -17894,6 +17794,82 @@ msgstr ""
 
 #: viewer/widgets/settings_dialog.py
 msgid "페이지 내 버튼 상단 오프셋:"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid " 개"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "캡처 리스트:"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "켜면 PDF 를 열 때 그 파일의 노트를 씁니다. 노트는 이 컴퓨터에만 저장하고, 끄면 노트 탭을 뺍니다(노트는 남습니다)."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "온라인 서지 조회 (노트 APA — DOI 로 Crossref 에 묻기)"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "켜면 PDF 에서 DOI 를 찾았을 때 Crossref 에 그 DOI 하나만 보내 서지를 채웁니다(파일 이름·본문·이메일은 보내지 않음). 끄면 이 컴퓨터에서만 찾습니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "비우면 원본 PDF 가 있는 폴더"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "구글 드라이브로 노트 동기화 (앱 전용 폴더 — 다른 PC 와 같은 노트)"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "켜면 노트를 내 구글 드라이브의 앱 전용 폴더(이 앱만 보는 곳)에 올리고 받습니다. 양쪽에서 고친 노트는 늦은 판을 노트로, 다른 판은 이력에 남깁니다. 끄면 이 컴퓨터 노트는 그대로입니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "이 PC 노트 zip 으로 내보내기"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "명함 사진이 있는 폴더 — 명함 OCR 관리가 이 폴더를 엽니다"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "지정 안 함"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "열람 이력 관리"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "켜면 PDF 를 열 때 지난번 본 쪽에서 열고, 문서 정보 창 '이력' 에 본 기록을 남깁니다. 기록은 이 컴퓨터의 설정 폴더에 두고, 외장 드라이브의 PDF 는 그 드라이브에도 암호화해 남깁니다(아래 칸)."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "외장 드라이브에도 기록 (이력 암호로 암호화)"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "외장 하드·USB 의 PDF 는 그 드라이브에도 암호화해 남겨, 다른 컴퓨터에서도 이어서 봅니다. 이력 암호가 필요합니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "비우면 Windows 로그인 ID. 컴퓨터마다 로그인 ID 가 달라도 같은 이름을 넣으면 같은 사람으로 봅니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "외장 드라이브 이력의 암호를 정하거나 바꿉니다. 잊었으면 복구 키로 다시 정합니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "이 컴퓨터의 열람 이력 모두 지우기"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "이력 암호를 정하지 않아 외장 드라이브에는 기록하지 않습니다."
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -17998,15 +17974,11 @@ msgid "PolyPinax 시작 모드:"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
-msgid "이력에 쓸 이름:"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
-msgid "노트 내보내기 폴더"
-msgstr ""
-
-#: viewer/widgets/settings_dialog.py
 msgid "원본 백업 폴더 (사진·PDF):"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "해제하면 메인 뷰어 세로 공간이 늘어납니다. 메뉴 탭을 누르면 리본이 잠깐 보이고, 명령을 고르거나 다른 곳을 누르면 다시 숨습니다. 탭 줄을 우클릭해도 바꿀 수 있습니다."
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -18022,11 +17994,31 @@ msgid "켜면 마지막 페이지에서 '다음'을 누를 때 다음 파일의 
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
-msgid "해제하면 메인 뷰어 세로 공간이 늘어납니다. 메뉴 탭을 누르면 리본이 잠깐 보이고, 명령을 고르거나 다른 곳을 누르면 다시 숨습니다. 탭 줄을 우클릭해도 바꿀 수 있습니다."
+msgid "한도 변경은 즉시 반영됩니다. 줄이면 가장 오래된 항목부터 자동 제거됩니다.<br>검색결과 일괄 캡처 시 결과 수가 한도를 넘으면 자동으로 한도가 늘어납니다."
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
-msgid "슬라이드쇼 자동 넘김:"
+msgid "캡처 목록은 항상 빈 상태로 시작합니다. 종료할 때 목록이 있으면 PDF 저장 여부를 묻습니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "사진 보기"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "PDF 모드 ↔ 사진 모드 — 리본 맨 왼쪽 단추로 사진 모드를 켜고 끕니다. 끄면 PDF 전용입니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "텍스트 탭 왼쪽에 노트 탭 — PDF 마다 노트 하나."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "노트 내보내기 폴더"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "본 화면 명함 아이콘·우클릭 '새 명함 추가'·'주소록에 사진 추가'·'이메일 보내기'·사진 모드 '명함 OCR 관리'."
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
@@ -18038,11 +18030,11 @@ msgid "그 밖의 명함 설정(전화번호 꼴·'최근' 제한)은 명함찾�
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
-msgid "한도 변경은 즉시 반영됩니다. 줄이면 가장 오래된 항목부터 자동 제거됩니다.<br>검색결과 일괄 캡처 시 결과 수가 한도를 넘으면 자동으로 한도가 늘어납니다."
+msgid "본 위치에서 열기·연 일시·본 쪽·본 시간을 기록합니다."
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
-msgid "캡처 목록은 항상 빈 상태로 시작합니다. 종료할 때 목록이 있으면 PDF 저장 여부를 묻습니다."
+msgid "이력에 쓸 이름:"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py

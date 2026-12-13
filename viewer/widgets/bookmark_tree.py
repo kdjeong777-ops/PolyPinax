@@ -716,7 +716,8 @@ class BookmarkTree(QWidget):
         self.probe_provider = None   # 앱이 주입: (path,size,mtime) -> (enc,has_toc,auth)|None
         self.bizcard_import = None    # 261117-8(명함 SOT §5.10, D11): 앱이 주입 — (폴더) 명함 OCR 관리 창
         self.bizcard_add = None       # 261205-12·261207-32(명함 SOT §5.33): 앱이 주입 — (경로들, card) '주소록에 사진 추가'·card=True '새 명함 추가'
-        self.bizcard_add_on = lambda: False   # 명함 모드(명함 폴더가 정해짐)일 때만 그 줄
+        self.bizcard_add_on = lambda: False   # 명함 모드(사용 체크 + 명함 폴더가 정해짐)일 때만 그 줄
+        self.bizcard_on = lambda: True        # 261211-94(명함 SOT §5.27): 앱이 주입 — 사용 체크가 꺼지면 '명함 OCR 관리' 줄 없음
         self.bizcard_mail = None      # 261205-13(명함 SOT §5.34): 앱이 주입 — (경로들) '이메일 보내기'
         self.bizcard_mail_on = lambda: False  # 명함 모드이고 구글 계정이 연결됐을 때만
         self.photo_menu_fill = None   # 앱이 주입: (메뉴, 사진 경로들, 'tree', 책갈피창 줄) — 사진 세 메뉴 한 함수(사진 보기 SOT §4.20, 261107-2)
@@ -4137,7 +4138,7 @@ class BookmarkTree(QWidget):
         elif _ff:
             menu.group("tool")                       # 261014-16(텍스트 창 SOT §5.5): 폴더 행 — 그 아래 파일 전체에 OCR 글자층
             self._add_ocr_layer_action(menu, _ff)
-        if pm and _folder_row is not None and self.bizcard_import is not None:   # 261117-8(명함 SOT §5.10, D11)
+        if pm and _folder_row is not None and self.bizcard_import is not None and self.bizcard_on():   # 261117-8(명함 SOT §5.10, D11) · 261211-94 사용 체크
             menu.group("tool")                       # 도구 묶음(디자인 SOT §2.9.8 의 1) — 종전 없는 묶음 'bizcard' 로 단언이 터졌다(261117-8 덧고침)
             _bz = menu.addAction(tr("명함 OCR 관리"))
             _bz.triggered.connect(lambda _c=False, f=str(_folder_row): self.bizcard_import(f))

@@ -72,7 +72,11 @@ chk(any("캡처창" in t for t in labels) and not any("스크린샷" in t for t 
 vs = mw._sc_defs.get("view_shot")
 chk(vs is not None and vs[0] == "캡처창" and vs[1] == "", "A4 단축키 이름 = 캡처창(261211-70 부터 기본 키 없음 — Ctrl+6 은 검색)", str(vs))
 from viewer.widgets import settings_dialog as SDLG
-chk(dict((k, v) for k, v, _g in SDLG.PAGES).get("shots") == "캡처창", "A5 환경설정 칸 이름 = 캡처창(id 'shots' 그대로)")
+# 261211-94(디자인 SOT §2.14): '캡처창' 쪽은 없애고 '세부 조정' 쪽의 묶음 '캡처창' 으로
+_sd = SDLG.SettingsDialog({}, None)
+chk("shots" not in [k for k, _v, _g in SDLG.PAGES] and _sd._scrolls["tuning"].widget().isAncestorOf(_sd.spin_screenshot)
+    and _sd.spin_screenshot.parentWidget().title() == "캡처창", "A5 환경설정 묶음 이름 = 캡처창(세부 조정 쪽, 261211-94)")
+_sd.deleteLater()
 kinds = [a.text() for a in mw._split_kind_acts.values()]
 chk(kinds == ["PDF", "PIX", "캡처"], "A6 2단 ▾ 항목 = PDF·PIX·캡처", str(kinds))
 

@@ -3,7 +3,7 @@
 
 A. 모든 설정 키가 **어느 한 항목**에만 있다 — 쪽마다 입력 칸을 모두 바꿔 보고 result_prefs 에서 바뀐 키를 모은다(겹침·빠짐 없음)
 B. [취소] 는 마지막 [적용] 뒤의 바꿈을 버린다(저장 안 함), [적용] 은 저장하고 창은 그대로, 바뀐 것이 없으면 [적용] 꺼짐
-C. 설정 찾기 — 맞는 항목만 목록에, 맞는 줄 강조, 지우면 되돌림, 숨긴 쪽(사진 — PDF 전용일 때)은 찾지 않음
+C. 설정 찾기 — 맞는 항목만 목록에, 맞는 줄 강조, 지우면 되돌림 · 없앤 쪽(사진·캡처창, 261211-94)을 기억한 창은 옮긴 쪽으로
 D. open_settings(page=…)·Ctrl+, — 그 항목으로 열리고, 마지막 항목·크기를 기억한다
 E. 해시태그 내용 자리 — tag_content_layout 에 붙이고 add_result_fn 으로 저장 값이 합쳐진다
 F. 단추 글자에 '…'·'...' 가 없다(앱 전체 — 상태 글은 빼고)
@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PyQt6.QtCore import QStandardPaths, QCoreApplication, Qt
 QStandardPaths.setTestModeEnabled(True)
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QSpinBox, QLineEdit, QKeySequenceEdit, QRadioButton,
-                             QMessageBox, QWidget)
+                             QMessageBox, QWidget, QGroupBox)
 from PyQt6.QtGui import QKeySequence
 from PyQt6.QtTest import QTest
 
@@ -47,7 +47,9 @@ def flat(d: dict) -> dict:
 
 def poke(w) -> None:
     """입력 칸 하나의 값을 바꾼다."""
-    if isinstance(w, QRadioButton):
+    if isinstance(w, QGroupBox):                 # 261211-94: '추가 기능' 제목 체크
+        w.setChecked(not w.isChecked())
+    elif isinstance(w, QRadioButton):
         if not w.isChecked():
             w.setChecked(True)
     elif isinstance(w, QCheckBox):
@@ -72,7 +74,7 @@ try:
     mw.show(); QTest.qWait(200)
     saved = []
     mw._save_settings_now = lambda *a, **k: saved.append(1)
-    mw._prefs.setdefault("picture", {})["view_kind"] = "mixed"     # '사진' 쪽이 보이게
+    mw._prefs.setdefault("picture", {})["view_kind"] = "mixed"
     mw._prefs["external_language_packs"] = False
 
     # A — 키는 한 항목에만
@@ -83,16 +85,14 @@ try:
         before = flat(d.result_prefs())
         content = d._scrolls[pid].widget()
         for w in content.findChildren(QWidget):
-            if w is d.cmb_view_kind:
-                continue                                 # 보기 종류를 바꾸면 '사진' 쪽이 숨는다 — 따로 본다
-            if isinstance(w, (QCheckBox, QRadioButton, QComboBox, QSpinBox, QKeySequenceEdit, QLineEdit)):
+            if isinstance(w, QGroupBox) and not w.isCheckable():
+                continue
+            if isinstance(w, (QGroupBox, QCheckBox, QRadioButton, QComboBox, QSpinBox, QKeySequenceEdit, QLineEdit)):
                 if isinstance(w, QRadioButton) and w.isChecked():
                     continue                             # 고른 라디오는 그대로 — 다른 하나를 고르면 값이 바뀐다
                 if isinstance(w, QLineEdit) and isinstance(w.parent(), (QComboBox, QSpinBox)):
                     continue
                 poke(w)
-        if pid == "general":
-            poke(d.cmb_view_kind)
         if pid == "ribbon" and d.ribbon_panel is not None:
             d.ribbon_panel._add_sep()
         if pid == "dict" and getattr(d, "dict_panel", None) is not None:   # 261107-17: 사전 판 — 차례·고름·스타일
@@ -110,13 +110,15 @@ try:
         d.done(0)
     allkeys = set(flat(sd.SettingsDialog(dict(mw._prefs), parent=mw, host=mw).result_prefs()))
     derived = {"restore_session", "restore_screenshots", "ffmpeg_path",   # 다른 칸에서 끌어오거나 화면에 없는 값
-               "picture.view_kind_261114"}                            # 보기 종류를 한 번 혼용으로 바꿨다는 표식(사진 보기 SOT §4.10, 261114-7)
+               "picture.view_kind_261114",                            # 보기 종류를 한 번 혼용으로 바꿨다는 표식(사진 보기 SOT §4.10, 261114-7)
+               "picture.slide_interval_s"}                            # 261211-94: 자동 넘김은 발표 창 메뉴가 바꾼다(발표 SOT §6.9)
     missing = sorted(allkeys - set(owner) - derived)
     chk(not dup, "A 설정 키는 한 항목에만 있다", str(dup))
     chk(not missing, "A 모든 설정 키가 어느 항목에 있다", str(missing))
-    want = {"language": "general", "theme": "general", "startup_mode": "general", "picture.view_kind": "general",
-            "page_scroll_mode": "view", "show_panel_toolbar": "view", "picture.slide_interval_s": "photo",
-            "auto_tag_enabled": "tags", "screenshot_max": "shots", "shortcuts": "shortcuts", "capture_global": "shortcuts",
+    want = {"language": "general", "theme": "general", "startup_mode": "general", "picture.view_kind": "addons",
+            "page_scroll_mode": "view", "show_panel_toolbar": "view", "notes.on": "addons", "read_history.on": "addons",
+            "picture.bizcard_on": "addons", "picture.bizcard_folder": "addons",
+            "auto_tag_enabled": "tags", "screenshot_max": "tuning", "shortcuts": "shortcuts", "capture_global": "shortcuts",
             "ribbon_collection": "ribbon", "law_oc": "external", "online_dict_enabled": "dict", "stdict_key": "dict",
             "dict_styles": "dict", "recording_dir": "recording", "lite_flip": "tuning",
             "hyperlink_top_offset_px": "tuning", "external_language_packs": "manage"}
@@ -124,7 +126,7 @@ try:
     chk(not wrong, "A 키의 자리 = 디자인 SOT §2.14 표", str(wrong))
 
     # B — [적용]·[취소]
-    d = sd.SettingsDialog(dict(mw._prefs), parent=mw, host=mw, page="shots"); d.show(); QTest.qWait(50)
+    d = sd.SettingsDialog(dict(mw._prefs), parent=mw, host=mw, page="tuning"); d.show(); QTest.qWait(50)
     chk(not d.btn_apply.isEnabled(), "B 바뀐 것이 없으면 [적용] 꺼짐")
     v0 = int(mw._prefs.get("screenshot_max", 30))
     d.spin_screenshot.setValue(v0 + 7)
@@ -150,17 +152,19 @@ try:
 
     # C — 찾기
     d = sd.SettingsDialog(dict(mw._prefs), parent=mw, host=mw, page="general"); d.show(); QTest.qWait(50)
-    d.ed_search.setText("슬라이드쇼"); QTest.qWait(30)
+    d.ed_search.setText("PolyCardex"); QTest.qWait(30)
     vis = [p for p in d.page_ids() if not d._page_items[p].isHidden()]
-    chk(vis == ["photo"] and d.current_page() == "photo" and d.sp_slide_s.parentWidget() is not None
-        and any(d._scrolls["photo"].widget().isAncestorOf(w) for w in d._hits),
-        "C '슬라이드쇼' → 사진 항목만, 그 쪽으로, 맞는 줄 강조", str(vis))
+    chk(vis == ["addons"] and d.current_page() == "addons"
+        and any(d._scrolls["addons"].widget().isAncestorOf(w) for w in d._hits),
+        "C 'PolyCardex' → 추가 기능 항목만, 그 쪽으로, 맞는 줄 강조", str(vis))
     d.ed_search.setText(""); QTest.qWait(30)
     chk(all(not d._page_items[p].isHidden() for p in d.page_ids() if p != "external" or d.adv.has_visible())
         and not d._hits, "C 지우면 목록·강조 되돌림")
-    d.cmb_view_kind.setCurrentIndex(0)            # PDF 전용 → 사진 쪽 숨김
-    d.ed_search.setText("슬라이드쇼"); QTest.qWait(30)
-    chk(d._page_items["photo"].isHidden(), "C 숨긴 쪽(사진, PDF 전용)은 찾지 않는다")
+    d.open_page("photo"); QTest.qWait(10)
+    p1 = d.current_page()
+    d.open_page("shots"); QTest.qWait(10)
+    chk((p1, d.current_page()) == ("addons", "tuning"), "C 없앤 쪽 사진·캡처창 → 추가 기능·세부 조정(261211-94)",
+        str((p1, d.current_page())))
     d.ed_search.setText("단축키"); QTest.qWait(30)
     chk(not d._page_items["shortcuts"].isHidden(), "C '단축키' → 단축키 항목")
     d.done(0)

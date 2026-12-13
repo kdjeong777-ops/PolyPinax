@@ -16,7 +16,7 @@
     If search results look out of date, use <b>Tools → Index</b> (rebuild).</li>
   <li><b>Edit mode / view mode</b>: switch with the <b>Edit</b> button above the bookmark panel (blue pencil = view, red pencil = edit).
     The mode at startup is <b>PolyPinax startup mode</b> in the 'Startup' group of 'General › General' in Settings.</li>
-  <li><b>Tools → Install → Set Default Apps</b>: opens the Windows Default apps page — choose PolyPinax for .pdf there. If the view type is Mixed, press [Continue to Photos] to choose photo extensions (.jpg, .png, .heic, …) as well (the button next to Settings › General › View type does the same)
+  <li><b>Tools → Install → Set Default Apps</b>: opens the Windows Default apps page — choose PolyPinax for .pdf there. If photo view is on, press [Continue to Photos] to choose photo extensions (.jpg, .png, .heic, …) as well (the button in Settings › Advanced › Add-ons › PolyPix :: View Photos does the same)
     (Windows does not let an app change the default by itself).
     <b>Remove Default App Entries</b> removes the default-app candidates (PDF and photos) this app wrote for your user account — use it before deleting a portable folder.</li>
 </ul>
@@ -372,7 +372,7 @@
 </ul>
 
 <h3>18. Photo mode (PolyPix)</h3>
-<p><small>Available when <b>View type</b> under 'General › General' in Settings is set to <b>Mixed</b> (with the default 'PDF only' there is no photo mode).</small></p>
+<p><small>Available when <b>PolyPix :: View Photos</b> under 'Advanced › Add-ons' in Settings is on (the default) — when it is off, PDF only, there is no photo mode.</small></p>
 <ul>
   <li><b>Switching modes</b>: the TV button at the far left of the ribbon (click to switch to the other mode) · <b>Alt+1</b> = PDF mode, <b>Alt+2</b> = photo mode.
     Each mode remembers its own last folder and last viewed photo (PDF and page in PDF mode). If there are unsaved edits you are asked first.</li>
@@ -393,7 +393,7 @@
     <b>Straighten shape (perspective · curved edges)</b> (key A): drag 8 points (4 corners and 4 edge midpoints) to turn a document shot at an angle or curved paper into a rectangle ([Reset points]).
     On [OK] you are asked <b>[Save]</b> (replace the original with the straightened photo; the original goes to the backup folder) · <b>[Save As]</b> · <b>[Save to another folder]</b>.
     Undo a replaced photo with right-click <b>Restore original</b> (the current file goes to the Recycle Bin).</li>
-  <li><b>Presentation · slideshow</b> (F5): shows the photos of the thumbnail strip full screen. Set the auto-advance interval in Settings 'General › Photos'.</li>
+  <li><b>Presentation · slideshow</b> (F5): shows the photos of the thumbnail strip full screen. Set the interval with <b>Auto advance</b> in the gear and right-click menus of the presentation screen (the same value as PDF presentations).</li>
   <li><b>OCR</b>: the text pane's [Read with OCR] · Tools tab OCR (Ctrl+Alt+O) read the current photo and show it in the text pane — you can then drag over the text on the photo to select and copy it.
     Choose several photos and right-click <b>Read with OCR (N)</b> to read them one after another in the background (status bar progress bar → Tasks window [Stop]).
     As with PDFs, the results are <b>kept only when saved</b> (status bar '💾 Unsaved OCR').</li>
@@ -414,7 +414,7 @@
 <h3>19. Business cards</h3>
 <ul>
   <li>Reads photos of business cards and keeps them as a contact list. Recognition happens <b>only on your PC</b> (nothing is sent over the internet); Google Contacts sync runs only when you turn it on.</li>
-  <li><b>Start</b>: choose the <b>card folder</b> in Settings 'General › Photos' ([Move to another folder] to move it later) and a <b>Business Cards</b> button appears at the left of the tab row — it opens the <b>Find Business Card</b> window (or brings it to the front).</li>
+  <li><b>Start</b>: turn on <b>PolyCardex :: Contacts</b> in Settings 'Advanced › Add-ons' and choose the <b>card folder</b> ([Move to another folder] to move it later) and a <b>Business Cards</b> button appears at the left of the tab row — it opens the <b>Find Business Card</b> window (or brings it to the front).</li>
   <li><b>Card OCR Manager</b> (right-click a folder row in photo mode · Find Business Card): reads the card photos in the folder and shows name, company, phone, email and so on in a confirmation table; after corrections, [Apply] adds them to the list.
     Several cards in one photo are split, and cards that look like the same person can be merged or kept apart in the duplicate review.</li>
   <li><b>Find Business Card</b> window: list · search · favorites · to-dos · hashtags · photos, duplicate review, change history, <b>export to vCard</b>, <b>Sync with Google Contacts</b>.
@@ -426,15 +426,15 @@
 <b>General</b> and <b>Advanced</b>; at the bottom, <b>[OK]</b> (save and close) · <b>[Apply]</b> (save, keep the window) · <b>[Cancel]</b> (discard changes since the last Apply).</p>
 <ul>
   <li><b>General › General</b>: Language (after restarting) · theme auto (system) / light / dark · startup (the last folder/file / a chosen folder/file / a blank screen · the last viewed page · PolyPinax startup mode) ·
-    PDF annotations (highlight author name) · view type (PDF only / mixed) · original backup folder (photos and PDFs, §11).</li>
-  <li><b>General › View &amp; Paging</b>: page navigation · page-turn animation · go to the next/previous file from the last/first page · Show Ribbon.</li>
-  <li><b>General › Photos</b>: slideshow auto-advance · card folder (§19).</li>
+    PDF annotations (highlight author name) · original backup folder (photos and PDFs, §11).</li>
+  <li><b>General › View &amp; Paging</b>: Ribbon (Show Ribbon) · page navigation (navigation mode · page-turn animation · go to the next/previous file from the last/first page).</li>
   <li><b>General › Hashtags</b>: auto-assign file hashtags/keywords · automatic photo hashtags · photo kinds · #person when there are people.</li>
-  <li><b>General › Captures</b>: capture list limit (5–1000; raised automatically for batch captures).</li>
   <li><b>General › Reading voice</b>: engine · voices · quality · how text is read (§16).</li>
   <li><b>Advanced › Keyboard Shortcuts</b>: change any shortcut · restore defaults · global screen-capture shortcut. <b>Advanced › Ribbon</b>: Manage Quick Access.
     <b>Advanced › Presentation Recording</b>: save folder, audio, devices, shortcuts and test recording (§16).</li>
-  <li><b>Advanced › Fine-tuning</b>: light page turning (automatic/always/off) · top offset of the hyperlink buttons.
+  <li><b>Advanced › Fine-tuning</b>: light page turning (automatic/always/off) · top offset of the hyperlink buttons · Captures (capture list limit 5–1000, raised automatically for batch captures).
+    <b>Advanced › Add-ons</b>: the check box before each group title turns it on; its settings can be changed only while it is on — <b>PolyPix :: View Photos</b> (on by default · off = PDF only, Set Default Apps) ·
+    <b>PolyNote :: Notes</b> (§20) · <b>PolyCardex :: Contacts</b> (card folder, §19) · <b>Reading history</b> (external drives · name in the history · history password · clear all).
     <b>Advanced › Maintenance</b>: external language packs · <b>Save Current Settings as Defaults (for distribution)</b> · <b>Reset Settings (restore defaults)</b> · translation memory (size · [Clear translation memory], §6).</li>
 </ul>
 
@@ -448,7 +448,7 @@
 <tr><td>Ctrl+S</td><td>Save (same as 💾 in the bookmark pane)</td></tr>
 <tr><td>F12</td><td>Save As</td></tr>
 <tr><td>Ctrl+,</td><td>Settings</td></tr>
-<tr><td>Alt+1 / Alt+2</td><td>Switch to PDF mode / photo mode (only when the view type in Settings is 'Mixed')</td></tr>
+<tr><td>Alt+1 / Alt+2</td><td>Switch to PDF mode / photo mode (only when 'View Photos' is on in Settings)</td></tr>
 <tr><td>Ctrl+Shift+C</td><td>Copy path (where the focus is — the chosen files in the bookmark pane · the chosen photos in the thumbnail strip · the current file)</td></tr>
 <tr><td>Ctrl+Shift+N</td><td>New folder</td></tr>
 <tr><td>Alt+Shift+R</td><td>Open in File Explorer</td></tr>

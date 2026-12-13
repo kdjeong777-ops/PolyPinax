@@ -707,6 +707,15 @@ def _keep_newer(name: str, payload: dict) -> dict:
     return out
 
 
+def bizcard_enabled(pic) -> bool:
+    """261211-94(명함 SOT §5.27 '사용 체크'): 환경설정 `PolyCardex :: 주소록` 사용 체크 — `picture.bizcard_on`.
+    값이 없으면 명함 폴더가 정해져 있을 때 켬(이미 명함을 쓰던 사람은 업그레이드 뒤에도 그대로 — 옮겨 쓰는 단계 없음)."""
+    pic = pic if isinstance(pic, dict) else {}
+    if "bizcard_on" in pic:
+        return bool(pic.get("bizcard_on"))
+    return bool(str(pic.get("bizcard_folder") or "").strip())
+
+
 # ── 명함 창과 본 뷰어가 함께 바꾸는 값 (명함찾기 SOT §5.24.9, 261120-17) ──
 #   명함 프로그램(따로 뜬 프로세스)이 이 값만 설정 파일에 쓰고, 본 뷰어는 저장할 때 자기가 바꾸지 않은 이 값을 파일 쪽으로 따른다.
 SHARED_PICTURE_KEYS = ("bizcard_folder", "phone_country")

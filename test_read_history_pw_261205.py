@@ -93,7 +93,7 @@ def ok_button(dlg):
 def nopw(sd):
     """안내 줄이 보이나 — 없으면 None(수정 전 코드)."""
     lbl = getattr(sd, "lbl_rh_nopw", None)
-    return None if lbl is None else lbl.isVisibleTo(sd)
+    return None if lbl is None else not lbl.isHidden()   # 261211-94: 묶음이 '추가 기능' 쪽(가려진 쪽일 수 있다) — 줄 자체를 숨겼나로 본다
 
 
 def kdf14(secret, salt):
@@ -111,7 +111,7 @@ try:
     sd = SettingsDialog({"read_history": {"on": False, "drive": True, "name": ""}})
     sd.show(); pump()
     chk(sd.chk_rh_drive.isChecked(), "A 외장 기록은 기본 켬(J2 ① 유지)")
-    sd.chk_rh_on.click(); pump()
+    sd.chk_rh_on.setChecked(True); pump()   # 261211-94: '열람 이력 관리' 묶음 제목 체크(QGroupBox)
     chk(len(pw_calls) == 1, "A '열람 이력 사용' 을 켤 때 외장이 켜져 있고 암호가 없으면 정하기 창", len(pw_calls))
     chk(sd.chk_rh_on.isChecked() and not sd.chk_rh_drive.isChecked(), "A 취소하면 외장만 꺼지고 사용은 켠 채",
         (sd.chk_rh_on.isChecked(), sd.chk_rh_drive.isChecked()))

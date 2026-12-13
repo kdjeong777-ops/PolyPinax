@@ -1177,7 +1177,7 @@ class PhotoMixin:
         if not self._photo_enabled():
             self._photo_prefs()["view_kind"] = VIEW_MIXED
             self._photo_apply_view_kind()
-            self.status.showMessage(tr("사진을 열려고 보기 종류를 '혼용'으로 바꿨습니다 — 환경설정에서 되돌릴 수 있습니다."), 8000)
+            self.status.showMessage(tr("사진을 열려고 '사진 보기' 를 켰습니다 — 환경설정 '추가 기능' 에서 끌 수 있습니다."), 8000)   # 261211-94
         if not self._photo_mode:
             self._photo_forced_pdf = False
             self._set_photo_mode(True, load_last=False)
@@ -4222,35 +4222,7 @@ class PhotoMixin:
         if pres is None:
             return
         self._photo_preload_neighbors(str(pres._path))
-        sec = 0
-        try:
-            sec = int(self._photo_prefs().get("slide_interval_s", 0) or 0)
-        except (TypeError, ValueError):
-            sec = 0
-        if sec > 0:
-            from PyQt6.QtCore import QTimer
-            t = QTimer(self)
-            t.setInterval(sec * 1000)
-            t.timeout.connect(self._photo_slide_tick)
-            pres.closed.connect(lambda _pg=None, tt=t: tt.stop())
-            t.start()
-            self._photo_slide_timer = t
-
-    def _photo_slide_tick(self):
-        """자동 넘김 — 마지막 사진이면 멈춘다(처음으로 돌지 않는다, 4.12 '목록 끝')."""
-        pres = getattr(self, "_present", None)
-        t = self.__dict__.get("_photo_slide_timer")
-        if pres is None or not getattr(pres, "_photo", False):
-            if t is not None:
-                t.stop()
-            return
-        if self._photo_sibling(str(pres._path), +1) is None:
-            if t is not None:
-                t.stop()
-            return
-        pres._next()
-        if t is not None and self._photo_sibling(str(pres._path), +1) is None:
-            t.stop()                                     # 마지막 사진에 닿았다 — 바로 멈춘다
+        # 261211-94(발표 SOT §6.9): 자동 넘김은 발표 창 타이머(PDF·사진 한 값) — 종전 이 자리의 사진 전용 타이머는 없앴다
 
     def _photo_slide_next_file(self, path):
         """슬라이드쇼가 다른 사진으로 넘어갔다 — 그 앞뒤를 미리 푼다(§6.4)."""

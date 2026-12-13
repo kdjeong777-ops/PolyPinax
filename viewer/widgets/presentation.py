@@ -39,6 +39,7 @@ OVERLAP_MAX = 0.4          # 상하 2분할 중앙 겹침 상한(40%) — 생성
 READ_ROW_OVERLAP = 0.4     # 261205-76·-82(§6.8): 읽는 문장이 패널 줄에 '걸쳤다' = 겹친 높이 ≥ 낮은 쪽 높이 × 이 값(가장자리만 닿는 이웃 줄 빼기)
 BACK_ZONE_MIN = 5
 BACK_ZONE_MAX = 50
+AUTO_MAX_S = 600                       # 261211-94(§6.9): 자동 넘김 간격 위 끝(초) — 종전 환경설정 사진 칸과 같음
 BACK_HINT_MS = 800
 # 261211-27·-28(발표 SOT §3.1): 메뉴에서 '뒤로 가기 영역 설정'·'중앙겹침' 숫자를 바꾸는 동안 그 영역을 칠하는 시간(마지막 조절 뒤)
 ZONE_PREVIEW_MS = 1500
@@ -520,6 +521,7 @@ class PresentationWindow(QWidget):
     sidePanelChanged = pyqtSignal(bool)         # 261205-9(발표 SOT §6.5): 띠 '우측 패널' — 영속
     sideOptionsChanged = pyqtSignal(object)     # 261205-9(§6.5): {"kind", "font", "pin"} — 영속
     pageColorChanged = pyqtSignal(str)          # 261205-33(발표 SOT §6.7): 띠 '바탕색' — 영속(본화면과 따로)
+    autoIntervalChanged = pyqtSignal(int)       # 261211-94(발표 SOT §6.9 '자동 넘김'): 초, 0 = 끔 — 영속(picture.slide_interval_s, PDF·사진 한 값)
 
     def __init__(self, file_path, page0: int = 0, parent=None,
                  pointers=None, pointer_active: int = 0,
@@ -536,7 +538,7 @@ class PresentationWindow(QWidget):
                  vocab: bool = False, vocab_resolver=None,
                  side_panel: bool = False, side_kind: str = "translate", side_font: int = SIDE_FONT_DEFAULT,
                  side_pin: bool = False, side_text_resolver=None, side_vocab_resolver=None,
-                 side_tr_dir: str = "auto", split_mode=None, page_color=None):
+                 side_tr_dir: str = "auto", split_mode=None, page_color=None, auto_s: int = 0):
         super().__init__(parent)
         # 261205-33·-44·-68(발표 SOT §6.7·디자인 SOT §2.26): 바탕색 — 본화면과 따로 고른 값(_pchoice, 맨 위 자동),
         #   없으면(설정 null) 흰색 — 본화면 값을 이어받지 않는다(점검 261205-66 J3). `_pcolor` 는 그리는 값(자동을 앱 테마로 푼 것)
@@ -609,6 +611,10 @@ class PresentationWindow(QWidget):
         self._vis_cache = None                # (path, [보이는 page0…])
         # 260609-7: 파일 경계 50% 오버레이(다음/이전 파일 미리보기 → 재선택 시 전환)
         self._sibling_resolver = sibling_resolver
+        # 261211-94(발표 SOT §6.9 '자동 넘김'): 간격마다 '다음' — PDF·사진 한 타이머(종전 사진만 앱 쪽 타이머)
+        self._auto_s = self._clamp_auto(auto_s)
+        self._auto_timer = QTimer(self)
+        self._auto_timer.timeout.connect(self._auto_tick)
         self._armed = 0                       # 0=없음, +1=다음 파일, -1=이전 파일
         self._armed_path = None
         # 260609-8/12: 상단 호버 띠(이동 버튼 + 페이지 편집 + 하이퍼링크)
@@ -1449,6 +1455,7 @@ class PresentationWindow(QWidget):
     def show_presentation(self):
         # 260609-9: 최상위 창으로 전체화면 표시 + 포커스(키 입력 수신)
         self._move_to_target_screen()           # 260615-2: ⑧ 지정 모니터로
+        self._auto_restart()                    # 261211-94(§6.9): 자동 넘김
         self.setWindowState(Qt.WindowState.WindowFullScreen)
         self.showFullScreen()
         self.raise_()
@@ -2317,6 +2324,7 @@ class PresentationWindow(QWidget):
 
     # --- 이벤트 ---
     def keyPressEvent(self, e):
+        self._auto_restart()                  # 261211-94(§6.9): 손으로 넘기면 간격을 처음부터
         k = e.key()
         # 260609-16(F3): 펜 단축키(Ctrl+Shift+1/2/3 등, 261128-14) — 숫자 입력보다 우선
         if e.modifiers() != Qt.KeyboardModifier.NoModifier:
@@ -2456,6 +2464,7 @@ class PresentationWindow(QWidget):
         return best if best is not None else int(self._page)
 
     def mousePressEvent(self, e):
+        self._auto_restart()                  # 261211-94(§6.9)
         self._vocab_hover(None)               # 261107-37(§6.2): 누르면 풍선을 숨긴다
         if e.button() == Qt.MouseButton.LeftButton:
             pos = self._evt_pos(e)
@@ -2807,6 +2816,7 @@ class PresentationWindow(QWidget):
     # ===== 261205-9(발표 SOT §3 휠) =====
     def wheelEvent(self, e):
         """휠 아래/위 = `↓`/`↑`(다음/이전). 판정은 보통 화면 쪽 맞춤과 같은 `FitPageWheel`(입력 SOT §2.2). Ctrl+휠은 아무 일 없음."""
+        self._auto_restart()                  # 261211-94(§6.9)
         if e.modifiers() & Qt.KeyboardModifier.ControlModifier:
             e.accept()
             return
@@ -3367,12 +3377,15 @@ class PresentationWindow(QWidget):
         if t_ is not None:
             t_.stop()
         had = self._read_mark is not None
+        reading = self._read_page is not None
         self._read_page = None
         self._read_side = False
         self._read_mark = None
         self._read_row = None
         if had:
             self._side_mark_update()
+        if reading:
+            self._auto_restart()                # 261211-94(§6.9): 읽기가 멈추면 자동 넘김 간격을 처음부터
 
     def _side_key_step(self, d: int) -> bool:
         """261205-25(§6.5 '키 ↑↓'): 패널이 펼쳐져 있으면 현재 줄을 한 줄 옮기고 True(쪽 넘김 없음).
@@ -3526,6 +3539,15 @@ class PresentationWindow(QWidget):
         sp_back.valueChanged.connect(self.set_back_zone_pct)
         sp_back.valueChanged.connect(lambda _v: self._show_zone_preview("back"))
         _num_row(tr("뒤로 가기 영역 설정"), "pres_back_zone_label", sp_back)
+        # 261211-94(§6.9 '자동 넘김', 사용자 지시): 간격마다 다음 쪽·다음 사진 — PDF·사진 한 값(picture.slide_interval_s)
+        sp_auto = QSpinBox(); sp_auto.setRange(0, AUTO_MAX_S); sp_auto.setSuffix(tr(" 초"))
+        sp_auto.setSpecialValueText(tr("끔"))
+        sp_auto.setObjectName("pres_auto_spin")
+        sp_auto.setFixedWidth(72)
+        sp_auto.setValue(self._auto_s)
+        sp_auto.setToolTip(tr("이 간격마다 다음 쪽(사진이면 다음 사진)으로 넘어갑니다. 끝에서 멈춥니다. 0 이면 넘기지 않습니다."))
+        sp_auto.valueChanged.connect(self.set_auto_interval)
+        _num_row(tr("자동 넘김"), "pres_auto_label", sp_auto)
         menu.addSeparator()
         # 260611-26: '발표시간 설정'
         tm = menu.addMenu(tr("발표시간 설정"))
@@ -3546,6 +3568,65 @@ class PresentationWindow(QWidget):
         act_rec_on.triggered.connect(self._set_rec_on_start)
         menu.aboutToHide.connect(self._clear_zone_preview)
         menu.aboutToShow.connect(lambda: QTimer.singleShot(0, lambda: _align_menu_rows(menu, act_view_set, rows)))
+
+    # ===== 261211-94(발표 SOT §6.9 '자동 넘김', 사용자 지시·결정 'PDF·사진 공용 한 값') =====
+    @staticmethod
+    def _clamp_auto(sec) -> int:
+        try:
+            return max(0, min(AUTO_MAX_S, int(sec or 0)))
+        except (TypeError, ValueError):
+            return 0
+
+    def set_auto_interval(self, sec, emit: bool = True) -> None:
+        """자동 넘김 간격(초, 0 = 끔)을 바꾸고 곧바로 다시 잰다 — 기억은 앱(`autoIntervalChanged`)."""
+        v = self._clamp_auto(sec)
+        changed = v != self._auto_s
+        self._auto_s = v
+        self._auto_restart()
+        if emit and changed:
+            self.autoIntervalChanged.emit(v)
+
+    def _auto_restart(self) -> None:
+        t = self.__dict__.get("_auto_timer")
+        if t is None:
+            return
+        t.stop()
+        if self._auto_s > 0:
+            t.start(self._auto_s * 1000)
+
+    def _auto_free(self) -> bool:
+        """261211-94(§6.9 '자동 넘김' 겹침 규칙): 지금 넘겨도 되나 — 본문 읽기가 쪽을 넘기는 중(읽기가 끝나면 간격을 처음부터)·
+        선을 긋는 중(누른 채 끄는 획)·메뉴가 떠 있을 때는 거른다. 우측 패널·그려 둔 선은 막지 않는다(손으로 '다음' 과 같다)."""
+        if getattr(self, "_read_page", None) is not None:
+            return False
+        if getattr(self, "_cur_stroke", None) is not None:
+            return False
+        from PyQt6.QtWidgets import QApplication as _QA
+        return _QA.activePopupWidget() is None
+
+    def _auto_tick(self) -> None:
+        """'다음' 과 같은 걸음 — 끝(PDF 마지막 보이는 쪽·마지막 사진)에서 멈춘다. 다음 파일 경계는 무장하지 않는다(무장이 생기면 풀고 멈춤).
+        준비 화면(발표시간 STANDBY)에서는 넘기지 않는다 — '다음' 이 시계·녹화를 시작하므로."""
+        if self._timer_ctl.state == self._timer_ctl.STANDBY:
+            return
+        if not self._auto_free():
+            return                             # 이번 간격은 거른다 — 타이머는 그대로 돈다(다음 간격에 다시 본다)
+        before = (str(self._path), self._page, self._split_half)
+        self._next()
+        if self._armed:
+            self._cancel_arm()
+            self._auto_timer.stop()
+            return
+        if (str(self._path), self._page, self._split_half) == before:
+            self._auto_timer.stop()            # 더 갈 곳이 없다(마지막 사진 등)
+            return
+        if getattr(self, "_photo", False) and self._sibling_resolver is not None:
+            try:
+                last = self._sibling_resolver(str(self._path), +1) is None
+            except Exception:
+                last = False
+            if last:
+                self._auto_timer.stop()        # 마지막 사진에 닿았다 — 바로 멈춘다(사진 SOT §4.12 '목록 끝', 종전 앱 타이머와 같음)
 
     def _set_rec_on_start(self, on) -> None:
         self._timer_cfg["rec_on_start"] = bool(on)

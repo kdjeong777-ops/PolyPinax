@@ -115,9 +115,7 @@ THEME_LABELS = [("auto", tr_noop("자동 (시스템 설정 따름)")), ("light",
 PAGES = (
     ("general", tr_noop("일반"), "general"),
     ("view", tr_noop("보기·넘김"), "general"),
-    ("photo", tr_noop("사진"), "general"),
     ("tags", tr_noop("해시태그"), "general"),
-    ("shots", tr_noop("캡처창"), "general"),
     ("voice", tr_noop("읽기 음성"), "general"),     # 261108-28(영상·음성 SOT §1.10): 엔진·목소리·음질
     ("shortcuts", tr_noop("단축키"), "advanced"),
     ("ribbon", tr_noop("리본 메뉴"), "advanced"),
@@ -125,8 +123,11 @@ PAGES = (
     ("dict", tr_noop("사전"), "advanced"),          # 261107-17(단어장 SOT §11.1): 한국 전용 — 외부 연결과 같은 숨김
     ("recording", tr_noop("발표 녹화"), "advanced"),
     ("tuning", tr_noop("세부 조정"), "advanced"),
+    ("addons", tr_noop("추가 기능"), "advanced"),     # 261211-94: 사진 보기·노트·주소록·열람 이력 — 제목 앞 사용 체크
     ("manage", tr_noop("관리"), "advanced"),
 )
+# 261211-94: 없앤 쪽을 기억한 창은 옮긴 쪽으로
+OLD_PAGES = {"photo": "addons", "shots": "tuning"}
 GROUP_NAMES = {"general": tr_noop("일반"), "advanced": tr_noop("고급")}
 
 
@@ -161,10 +162,10 @@ def mt_memory_size_text(nbytes: int) -> str:
 def page_name(key: str) -> str:
     """목록 이름 — 문맥 'settings'(같은 원문 '일반' 이 파일 탭에서는 '저장 일반' 이라 번역이 다르다)."""
     return {
-        "general": trp("settings", "일반"), "view": trp("settings", "보기·넘김"), "photo": trp("settings", "사진"),
-        "tags": trp("settings", "해시태그"), "shots": trp("settings", "캡처창"), "voice": trp("settings", "읽기 음성"), "shortcuts": trp("settings", "단축키"),
+        "general": trp("settings", "일반"), "view": trp("settings", "보기·넘김"),
+        "tags": trp("settings", "해시태그"), "voice": trp("settings", "읽기 음성"), "shortcuts": trp("settings", "단축키"),
         "ribbon": trp("settings", "리본 메뉴"), "external": trp("settings", "외부 연결"), "dict": trp("settings", "사전"), "recording": trp("settings", "발표 녹화"),
-        "tuning": trp("settings", "세부 조정"), "manage": trp("settings", "관리"),
+        "tuning": trp("settings", "세부 조정"), "addons": trp("settings", "추가 기능"), "manage": trp("settings", "관리"),
         "g:general": trp("settings", "일반"), "g:advanced": trp("settings", "고급"),
     }[key]
 MIN_W, MIN_H = 640, 480
@@ -744,7 +745,6 @@ class SettingsDialog(QDialog):
         QShortcut(QKeySequence("Ctrl+Shift+Tab"), self, activated=lambda: self._step_page(-1))
 
         self._on_restore_toggled(self.rb_start_last.isChecked())
-        self._sync_photo_item()
         self._page_items["external"].setHidden(not self.adv.has_visible())
         self._page_items["dict"].setHidden(not self.adv.has_visible())     # 261107-17: 한국 전용 — 같은 규칙
         # 261009-14(디자인 SOT §2.14): 콤보는 가장 긴 항목이 아니라 최소 길이만 요구한다
@@ -834,109 +834,7 @@ class SettingsDialog(QDialog):
         gl.addLayout(mrow)
         layout.addWidget(grp_start)
 
-        # 261205-54(열람 이력 SOT §1·§5·§6, 사용자 결정): 열람 이력 — 기본 끔, 켰을 때만 기록·본 위치에서 열기
-        from viewer import read_history as _rh
-        _rhc = dict(self._prefs.get("read_history") or {})
-        grp_rh = QGroupBox(tr("열람 이력"))
-        grp_rh.setObjectName("grp_read_history")
-        rl = QVBoxLayout(grp_rh)
-        self.chk_rh_on = QCheckBox(tr("열람 이력 사용 (본 위치에서 열기·연 일시·본 쪽·본 시간 기록)"))
-        self.chk_rh_on.setChecked(bool(_rhc.get("on", False)))
-        self.chk_rh_on.setToolTip(tr("켜면 PDF 를 열 때 지난번 본 쪽에서 열고, 문서 정보 창 '이력' 에 본 기록을 남깁니다. 기록은 이 컴퓨터의 설정 폴더에 두고, 외장 드라이브의 PDF 는 그 드라이브에도 암호화해 남깁니다(아래 칸)."))
-        rl.addWidget(self.chk_rh_on)
-        self.chk_rh_drive = QCheckBox(tr("외장 드라이브에도 기록 (이력 암호로 암호화)"))
-        self.chk_rh_drive.setChecked(bool(_rhc.get("drive", True)))
-        self.chk_rh_drive.setToolTip(tr("외장 하드·USB 의 PDF 는 그 드라이브에도 암호화해 남겨, 다른 컴퓨터에서도 이어서 봅니다. 이력 암호가 필요합니다."))
-        rl.addWidget(self.chk_rh_drive)
-        nrow = QHBoxLayout()
-        nrow.addWidget(QLabel(tr("이력에 쓸 이름:")))
-        self.ed_rh_name = QLineEdit(str(_rhc.get("name", "") or ""))
-        self.ed_rh_name.setPlaceholderText(_rh.login_id())
-        self.ed_rh_name.setToolTip(tr("비우면 Windows 로그인 ID. 컴퓨터마다 로그인 ID 가 달라도 같은 이름을 넣으면 같은 사람으로 봅니다."))
-        nrow.addWidget(self.ed_rh_name, 1)
-        rl.addLayout(nrow)
-        brow = QHBoxLayout()
-        self.btn_rh_pw = QPushButton(tr("이력 암호"))
-        self.btn_rh_pw.setToolTip(tr("외장 드라이브 이력의 암호를 정하거나 바꿉니다. 잊었으면 복구 키로 다시 정합니다."))
-        self.btn_rh_pw.clicked.connect(self._rh_password)
-        self.btn_rh_clear = QPushButton(tr("이 컴퓨터의 열람 이력 모두 지우기"))
-        self.btn_rh_clear.clicked.connect(self._rh_clear)
-        brow.addWidget(self.btn_rh_pw)
-        brow.addWidget(self.btn_rh_clear)
-        brow.addStretch(1)
-        rl.addLayout(brow)
-        self.lbl_rh_nopw = QLabel(tr("이력 암호를 정하지 않아 외장 드라이브에는 기록하지 않습니다."))
-        self.lbl_rh_nopw.setObjectName("lbl_rh_nopw")
-        self.lbl_rh_nopw.setWordWrap(True)
-        rl.addWidget(self.lbl_rh_nopw)
-        self.chk_rh_on.toggled.connect(self._rh_on_toggled)
-        self.chk_rh_drive.toggled.connect(self._rh_drive_toggled)
-        self._rh_sync_enabled(self.chk_rh_on.isChecked())
-        layout.addWidget(grp_rh)
 
-        # 261211-57(노트 SOT §5.1·§15.1, 결정 N4): 노트 — 기본 끔, 켜면 우측 탭 줄 맨 왼쪽에 '노트' 탭
-        grp_note = QGroupBox(tr("노트"))
-        grp_note.setObjectName("grp_notes")
-        ntl = QVBoxLayout(grp_note)
-        self.chk_notes_on = QCheckBox(tr("노트 사용 (텍스트 탭 왼쪽에 노트 탭 — PDF 마다 노트 하나)"))
-        self.chk_notes_on.setChecked(bool(dict(self._prefs.get("notes") or {}).get("on", False)))
-        self.chk_notes_on.setToolTip(tr("켜면 PDF 를 열 때 그 파일의 노트를 씁니다. 노트는 이 컴퓨터에만 저장하고, 끄면 노트 탭을 뺍니다(노트는 남습니다)."))
-        ntl.addWidget(self.chk_notes_on)
-        self.chk_notes_cite = QCheckBox(tr("온라인 서지 조회 (노트 APA — DOI 로 Crossref 에 묻기)"))   # 261211-57 P2(노트 SOT §7.3)
-        self.chk_notes_cite.setChecked(bool(dict(self._prefs.get("notes") or {}).get("online_cite", False)))
-        self.chk_notes_cite.setToolTip(tr("켜면 PDF 에서 DOI 를 찾았을 때 Crossref 에 그 DOI 하나만 보내 서지를 채웁니다(파일 이름·본문·이메일은 보내지 않음). 끄면 이 컴퓨터에서만 찾습니다."))
-        ntl.addWidget(self.chk_notes_cite)
-        # 261211-67 K10(노트 SOT §11.3): 노트 내보내기 폴더 — 비우면 원본 PDF 가 있는 폴더(묶음은 묻기)
-        erow = QHBoxLayout()
-        erow.addWidget(QLabel(tr("노트 내보내기 폴더")))
-        self.ed_notes_export = QLineEdit(str(dict(self._prefs.get("notes") or {}).get("export_dir") or ""))
-        self.ed_notes_export.setObjectName("ed_notes_export")
-        self.ed_notes_export.setPlaceholderText(tr("비우면 원본 PDF 가 있는 폴더"))
-        self.ed_notes_export.setClearButtonEnabled(True)
-        erow.addWidget(self.ed_notes_export, 1)
-        btn_ne = QPushButton(tr("찾아보기"))
-        btn_ne.clicked.connect(lambda: self._pick_dir_into(self.ed_notes_export, tr("노트 내보내기 폴더")))
-        erow.addWidget(btn_ne)
-        ntl.addLayout(erow)
-        # 261211-57 P6(노트 SOT §14): 구글 드라이브 동기화(기본 끔) · 계정 연결 · zip 백업
-        self.chk_notes_sync = QCheckBox(tr("구글 드라이브로 노트 동기화 (앱 전용 폴더 — 다른 PC 와 같은 노트)"))
-        self.chk_notes_sync.setObjectName("chk_notes_sync")
-        self.chk_notes_sync.setChecked(bool(dict(self._prefs.get("notes") or {}).get("sync", False)))
-        self.chk_notes_sync.setToolTip(tr("켜면 노트를 내 구글 드라이브의 앱 전용 폴더(이 앱만 보는 곳)에 올리고 받습니다. "
-                                          "양쪽에서 고친 노트는 늦은 판을 노트로, 다른 판은 이력에 남깁니다. 끄면 이 컴퓨터 노트는 그대로입니다."))
-        ntl.addWidget(self.chk_notes_sync)
-        nrow = QHBoxLayout()
-        self.lbl_notes_acct = QLabel("")
-        self.lbl_notes_acct.setObjectName("lbl_notes_acct")
-        self.btn_notes_connect = QPushButton(tr("구글 계정 연결"))
-        self.btn_notes_connect.setObjectName("btn_notes_connect")
-        self.btn_notes_connect.clicked.connect(self._notes_connect)
-        self.btn_notes_wipe = QPushButton(tr("드라이브의 노트 지우기"))
-        self.btn_notes_wipe.clicked.connect(lambda: self._notes_call("wipe_remote_ui"))
-        # 261211-85(노트 SOT §14.2 '연결 안내', 사용자 지시): 콘솔 준비 차례·켤 API(Google Drive API) — 명함 구글 싱크를 몰라도
-        self.btn_notes_help = QPushButton(tr("안내 보기"))
-        self.btn_notes_help.setObjectName("btn_notes_help")
-        self.btn_notes_help.setToolTip(tr("구글 클라우드 콘솔에서 클라이언트 ID 를 만드는 차례"))
-        self.btn_notes_help.clicked.connect(lambda _c=False: self._notes_call("show_help"))
-        # 261211-91(디자인 SOT 창 폭 규칙): 계정 글은 제 줄, 단추 셋은 아래 줄 — 한 줄이면 영어에서 창이 화면(800)보다 넓어졌다
-        self.lbl_notes_acct.setWordWrap(True)
-        ntl.addWidget(self.lbl_notes_acct)
-        nrow.addWidget(self.btn_notes_help)
-        nrow.addWidget(self.btn_notes_connect)
-        nrow.addWidget(self.btn_notes_wipe)
-        nrow.addStretch(1)
-        ntl.addLayout(nrow)
-        zrow = QHBoxLayout()
-        self.btn_notes_zip_out = QPushButton(tr("이 PC 노트 zip 으로 내보내기"))
-        self.btn_notes_zip_out.clicked.connect(lambda: self._notes_call("export_zip_ui"))
-        self.btn_notes_zip_in = QPushButton(tr("노트 zip 불러오기"))
-        self.btn_notes_zip_in.clicked.connect(lambda: self._notes_call("import_zip_ui", ctl=True))
-        zrow.addWidget(self.btn_notes_zip_out)
-        zrow.addWidget(self.btn_notes_zip_in)
-        zrow.addStretch(1)
-        ntl.addLayout(zrow)
-        self._notes_acct_refresh()
-        layout.addWidget(grp_note)
 
         # 261204-13(책갈피창·저장 SOT §4.7.16 '하이라이트', 사용자 결정): [저장] 이 넣는 하이라이트 주석의 작성자(/T) — 비면 Windows 사용자 이름
         grp_annot = QGroupBox(tr("PDF 주석"))
@@ -948,30 +846,8 @@ class SettingsDialog(QDialog):
         al.addRow(tr("작성자 이름:"), self.ed_annot_author)
         layout.addWidget(grp_annot)
 
-        # 보기 종류 — 261104-2(사진 보기 SOT 4.10, 사용자 결정 D12): PDF 전용 / 혼용(PDF ↔ 사진 모드 토글)
-        grp_vk = QGroupBox(tr("보기 종류"))
-        vl = QFormLayout(grp_vk)
-        self.cmb_view_kind = QComboBox()
-        self.cmb_view_kind.addItem(tr("PDF 전용"), "pdf")
-        self.cmb_view_kind.addItem(tr("혼용 (PDF 모드 ↔ 사진 모드)"), "mixed")
-        self._pic = self._prefs.get("picture") if isinstance(self._prefs.get("picture"), dict) else {}
-        self.cmb_view_kind.setCurrentIndex(0 if self._pic.get("view_kind") == "pdf" else 1)   # 값이 없으면 혼용(261114-7)
-        self.cmb_view_kind.setToolTip(tr("혼용이면 리본 맨 왼쪽 단추로 사진 모드(PolyPix)를 켜고 끕니다. "
-                                         "PDF 전용이면 사진 모드를 쓰지 않습니다."))
-        self.cmb_view_kind.currentIndexChanged.connect(lambda *_: self._sync_photo_item())
-        # 261114-7(사진 보기 SOT §4.10·§4.45, 사용자 지시·결정): 콤보 오른쪽에 [기본 앱 설정] — 도구 탭 `설치·설정 ▾` 의 같은 항목과
-        #   같은 함수. 지금 콤보에서 고른 보기 종류대로(혼용 = PDF + 사진, PDF 전용 = PDF) — [확인] 전이라도
-        vk_row = QHBoxLayout()
-        vk_row.addWidget(self.cmb_view_kind, 1)
-        self.btn_default_apps = QPushButton(tr("기본 앱 설정"))
-        self.btn_default_apps.setToolTip(tr("Windows 기본 앱 화면을 엽니다 — 보기 종류가 혼용이면 PDF 다음에 사진 확장자도 PolyPinax 로 고르세요"))
-        self.btn_default_apps.setEnabled(hasattr(self._host, "_register_default_apps"))
-        self.btn_default_apps.clicked.connect(lambda _=False: self._host._register_default_apps(
-            view_kind=str(self.cmb_view_kind.currentData() or "mixed"), parent=self))
-        vk_row.addWidget(self.btn_default_apps)
-        vl.addRow(tr("보기 종류:"), vk_row)
-        layout.addWidget(grp_vk)
 
+        self._pic = self._prefs.get("picture") if isinstance(self._prefs.get("picture"), dict) else {}
         # 원본 백업 — 261106-15(사진 펴기 [저장] 이 원본을 대체할 때)·261107-29(PDF 첫 덮어쓰기 저장 때) 사진·PDF 공용(사진 보기 SOT §4.43,
         #   마스터 §4.7.5). 보기 종류가 PDF 전용이어도 보이게 사진 쪽에서 일반 쪽으로 옮겼다(키 `picture.warp_backup_dir` 그대로)
         grp_bk = QGroupBox(tr("원본 백업"))
@@ -1033,7 +909,17 @@ class SettingsDialog(QDialog):
             fn(self)
 
     def _build_view(self, layout):
-        grp = QGroupBox(tr("넘김"))
+        # 261211-94(디자인 SOT §2.14, 사용자 지시): '리본 메뉴' 를 '페이지 이동' 위로, 이름 '리본' → '리본 메뉴'
+        grp_rb = QGroupBox(tr("리본 메뉴"))
+        rl = QVBoxLayout(grp_rb)
+        self.chk_show_panel_toolbar = QCheckBox(tr("리본 메뉴 보이기"))
+        self.chk_show_panel_toolbar.setChecked(bool(self._prefs.get("show_panel_toolbar", True)))
+        rl.addWidget(self.chk_show_panel_toolbar)
+        rl.addWidget(_small(tr("해제하면 메인 뷰어 세로 공간이 늘어납니다. 메뉴 탭을 누르면 리본이 잠깐 보이고, "
+                               "명령을 고르거나 다른 곳을 누르면 다시 숨습니다. 탭 줄을 우클릭해도 바꿀 수 있습니다.")))
+        layout.addWidget(grp_rb)
+
+        grp = QGroupBox(tr("페이지 이동"))     # 261211-94: 종전 '넘김'
         pl = QVBoxLayout(grp)
         # 260914-1(입력 SOT §2.9·§2.10): 페이지 이동 방식 · 쪽 넘김 애니메이션
         row_psm = QHBoxLayout()
@@ -1058,56 +944,6 @@ class SettingsDialog(QDialog):
         pl.addWidget(_small(tr("켜면 마지막 페이지에서 '다음'을 누를 때 다음 파일의 이름과 첫 쪽을 "
                                "보여 주고 물은 뒤에 옮깁니다(첫 페이지에서 '이전' 도 같습니다). "
                                "책갈피창에서 항목을 골라 옮길 때는 물지 않습니다. 끄면 경계에서 아예 옮기지 않습니다.")))
-        layout.addWidget(grp)
-
-        grp_rb = QGroupBox(tr("리본"))
-        rl = QVBoxLayout(grp_rb)
-        self.chk_show_panel_toolbar = QCheckBox(tr("리본 메뉴 보이기"))
-        self.chk_show_panel_toolbar.setChecked(bool(self._prefs.get("show_panel_toolbar", True)))
-        rl.addWidget(self.chk_show_panel_toolbar)
-        rl.addWidget(_small(tr("해제하면 메인 뷰어 세로 공간이 늘어납니다. 메뉴 탭을 누르면 리본이 잠깐 보이고, "
-                               "명령을 고르거나 다른 곳을 누르면 다시 숨습니다. 탭 줄을 우클릭해도 바꿀 수 있습니다.")))
-        layout.addWidget(grp_rb)
-
-    def _build_photo(self, layout):
-        grp = QGroupBox(tr("사진 모드"))
-        pl = QVBoxLayout(grp)
-        # 261104-7(사진 보기 SOT 4.12): 슬라이드쇼 자동 넘김 간격(초, 0 = 끔)
-        row = QHBoxLayout()
-        row.addWidget(QLabel(tr("슬라이드쇼 자동 넘김:")))
-        self.sp_slide_s = QSpinBox()
-        self.sp_slide_s.setRange(0, 600)
-        self.sp_slide_s.setSuffix(tr(" 초"))
-        self.sp_slide_s.setSpecialValueText(tr("끔"))
-        try:
-            self.sp_slide_s.setValue(int(self._pic.get("slide_interval_s", 0) or 0))
-        except (TypeError, ValueError):
-            self.sp_slide_s.setValue(0)
-        self.sp_slide_s.setToolTip(tr("사진 모드에서 발표보기(F5)로 연 슬라이드쇼가 이 간격마다 다음 사진으로 넘어갑니다. 0 이면 넘기지 않습니다."))
-        row.addWidget(self.sp_slide_s)
-        row.addStretch(1)
-        pl.addLayout(row)
-        # 261117-10(명함 SOT §5.12, 사용자 지시): 명함 폴더 — '명함 OCR 관리' 가 먼저 여는 폴더, 다른 폴더로 이전
-        pl.addWidget(QLabel(tr("명함 폴더:")))
-        row_bz = QHBoxLayout()
-        self.ed_bizcard = QLineEdit(str(self._pic.get("bizcard_folder") or ""))
-        self.ed_bizcard.setReadOnly(True)
-        self.ed_bizcard.setPlaceholderText(tr("지정하지 않음 — '명함 OCR 관리' 는 열린 폴더"))
-        self.ed_bizcard.setToolTip(tr("명함 사진이 있는 폴더 — 명함 OCR 관리가 이 폴더를 엽니다"))
-        row_bz.addWidget(self.ed_bizcard, 1)
-        b_bz = QPushButton(tr("고르기"))
-        b_bz.clicked.connect(lambda _c=False: self._pick_bizcard())
-        b_bz_mv = QPushButton(tr("다른 폴더로 이전"))
-        b_bz_mv.setToolTip(tr("명함 폴더 안의 모든 것(원본·PDF·정리·인물 사진)을 새 폴더로 옮기고, 명함 기록·해시태그의 경로도 바꿉니다"))
-        b_bz_mv.clicked.connect(lambda _c=False: self._move_bizcard())
-        self.btn_bizcard_move = b_bz_mv
-        b_bz_clr = QPushButton(tr("지정 안 함"))
-        b_bz_clr.clicked.connect(lambda _c=False: self.ed_bizcard.setText(""))
-        for b in (b_bz, b_bz_mv, b_bz_clr):
-            row_bz.addWidget(b)
-        pl.addLayout(row_bz)
-        # 명함찾기 SOT §5.24.9(261120-28, 사용자 지시): 본 뷰어 환경설정에는 명함 폴더만 — 나머지(전화번호 기본 국가·'최근' 제한)는 명함 환경설정
-        pl.addWidget(_small(tr("그 밖의 명함 설정(전화번호 꼴·'최근' 제한)은 명함찾기 창 오른쪽 위 톱니(명함 환경설정)에서 바꿉니다.")))
         layout.addWidget(grp)
 
     def _build_tags(self, layout):
@@ -1146,21 +982,6 @@ class SettingsDialog(QDialog):
         self.tag_content_layout = QVBoxLayout(self.tag_content_box)
         self.tag_content_layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.tag_content_box)
-
-    def _build_shots(self, layout):
-        grp = QGroupBox(tr("캡처창"))
-        fl = QFormLayout(grp)
-        self.spin_screenshot = QSpinBox()
-        from viewer.widgets.strip import SHOT_MAX_LIMIT
-        self.spin_screenshot.setRange(5, SHOT_MAX_LIMIT)   # 261211-55: 위 끝은 캡처창 상한 한 곳(스크린샷 SOT §10)
-        self.spin_screenshot.setValue(int(self._prefs.get("screenshot_max", 30)))
-        self.spin_screenshot.setSuffix(tr(" 개"))
-        fl.addRow(tr("캡처 리스트:"), self.spin_screenshot)
-        fl.addRow(_small(tr("한도 변경은 즉시 반영됩니다. 줄이면 가장 오래된 항목부터 자동 제거됩니다.<br>"
-                            "검색결과 일괄 캡처 시 결과 수가 한도를 넘으면 자동으로 한도가 늘어납니다.")))
-        # 260906-3(사용자 결정): 시작은 항상 빈 목록, 종료 때 목록이 있으면 PDF 저장 여부를 묻는다(스크린샷 SOT)
-        fl.addRow(_small(tr("캡처 목록은 항상 빈 상태로 시작합니다. 종료할 때 목록이 있으면 PDF 저장 여부를 묻습니다.")))
-        layout.addWidget(grp)
 
     def _build_voice(self, layout):
         """261108-28(영상·음성 SOT §1.10): '일반 › 읽기 음성' — 내용은 voice_settings(결과는 _extra_results)."""
@@ -1252,6 +1073,194 @@ class SettingsDialog(QDialog):
         self.spin_hl_offset.setValue(int(self._prefs.get("hyperlink_top_offset_px", 10)))
         hlf.addRow(tr("페이지 내 버튼 상단 오프셋:"), self.spin_hl_offset)
         layout.addWidget(grp_hl)
+        # 261211-94(디자인 SOT §2.14, 사용자 지시): '일반 › 캡처창' 쪽 → '세부 조정' 의 묶음
+        grp = QGroupBox(tr("캡처창"))
+        fl = QFormLayout(grp)
+        self.spin_screenshot = QSpinBox()
+        from viewer.widgets.strip import SHOT_MAX_LIMIT
+        self.spin_screenshot.setRange(5, SHOT_MAX_LIMIT)   # 261211-55: 위 끝은 캡처창 상한 한 곳(스크린샷 SOT §10)
+        self.spin_screenshot.setValue(int(self._prefs.get("screenshot_max", 30)))
+        self.spin_screenshot.setSuffix(tr(" 개"))
+        fl.addRow(tr("캡처 리스트:"), self.spin_screenshot)
+        fl.addRow(_small(tr("한도 변경은 즉시 반영됩니다. 줄이면 가장 오래된 항목부터 자동 제거됩니다.<br>"
+                            "검색결과 일괄 캡처 시 결과 수가 한도를 넘으면 자동으로 한도가 늘어납니다.")))
+        # 260906-3(사용자 결정): 시작은 항상 빈 목록, 종료 때 목록이 있으면 PDF 저장 여부를 묻는다(스크린샷 SOT)
+        fl.addRow(_small(tr("캡처 목록은 항상 빈 상태로 시작합니다. 종료할 때 목록이 있으면 PDF 저장 여부를 묻습니다.")))
+        layout.addWidget(grp)
+
+    def _build_addons(self, layout):
+        """261211-94(디자인 SOT §2.14 '추가 기능', 사용자 지시): 부속 프로그램·기능 넷 — 묶음 제목 앞 사용 체크, 끄면 안의 칸이 꺼진다.
+        사용 체크는 기존 켬/끔 키(`picture.view_kind`·`notes.on`·`read_history.on`), 주소록만 새 키 `picture.bizcard_on`."""
+        for build in (self._addon_polypix, self._addon_polynote, self._addon_polycardex, self._addon_read_history):
+            layout.addWidget(build())
+
+    def _addon_polypix(self):
+        # 보기 종류 — 261104-2(사진 보기 SOT 4.10, 사용자 결정 D12): PDF 전용 / 혼용(PDF ↔ 사진 모드 토글)
+        #   261211-94(사진 보기 SOT §4.10): 콤보 → '추가 기능' 의 제목 체크 — 켬 = 혼용, 끔 = PDF 전용(키 `picture.view_kind` 그대로)
+        grp_vk = QGroupBox("PolyPix :: " + tr("사진 보기"))
+        grp_vk.setObjectName("grp_polypix")
+        grp_vk.setCheckable(True)
+        vl = QVBoxLayout(grp_vk)
+        self.chk_photo_on = grp_vk
+        self.chk_photo_on.setChecked(self._pic.get("view_kind") != "pdf")   # 값이 없으면 혼용(261114-7)
+        vl.addWidget(_small(tr("PDF 모드 ↔ 사진 모드 — 리본 맨 왼쪽 단추로 사진 모드를 켜고 끕니다. 끄면 PDF 전용입니다.")))
+        # 261114-7(사진 보기 SOT §4.10·§4.45, 사용자 지시·결정): 콤보 오른쪽에 [기본 앱 설정] — 도구 탭 `설치·설정 ▾` 의 같은 항목과
+        #   같은 함수. 지금 콤보에서 고른 보기 종류대로(혼용 = PDF + 사진, PDF 전용 = PDF) — [확인] 전이라도
+        vk_row = QHBoxLayout()
+        self.btn_default_apps = QPushButton(tr("기본 앱 설정"))
+        self.btn_default_apps.setToolTip(tr("Windows 기본 앱 화면을 엽니다 — 사진 보기를 켰으면 PDF 다음에 사진 확장자도 PolyPinax 로 고르세요"))
+        self.btn_default_apps.setEnabled(hasattr(self._host, "_register_default_apps"))
+        self.btn_default_apps.clicked.connect(lambda _=False: self._host._register_default_apps(
+            view_kind=self._view_kind(), parent=self))
+        vk_row.addWidget(self.btn_default_apps)
+        vk_row.addStretch(1)
+        vl.addLayout(vk_row)
+        return grp_vk
+
+    def _addon_polynote(self):
+        # 261211-57(노트 SOT §5.1·§15.1, 결정 N4): 노트 — 기본 끔, 켜면 우측 탭 줄 맨 왼쪽에 '노트' 탭
+        grp_note = QGroupBox("PolyNote :: " + tr("노트"))
+        grp_note.setObjectName("grp_notes")
+        grp_note.setCheckable(True)        # 261211-94: 제목 체크 = 노트 사용(`notes.on`)
+        ntl = QVBoxLayout(grp_note)
+        self.chk_notes_on = grp_note
+        self.chk_notes_on.setChecked(bool(dict(self._prefs.get("notes") or {}).get("on", False)))
+        self.chk_notes_on.setToolTip(tr("켜면 PDF 를 열 때 그 파일의 노트를 씁니다. 노트는 이 컴퓨터에만 저장하고, 끄면 노트 탭을 뺍니다(노트는 남습니다)."))
+        ntl.addWidget(_small(tr("텍스트 탭 왼쪽에 노트 탭 — PDF 마다 노트 하나.")))
+        self.chk_notes_cite = QCheckBox(tr("온라인 서지 조회 (노트 APA — DOI 로 Crossref 에 묻기)"))   # 261211-57 P2(노트 SOT §7.3)
+        self.chk_notes_cite.setChecked(bool(dict(self._prefs.get("notes") or {}).get("online_cite", False)))
+        self.chk_notes_cite.setToolTip(tr("켜면 PDF 에서 DOI 를 찾았을 때 Crossref 에 그 DOI 하나만 보내 서지를 채웁니다(파일 이름·본문·이메일은 보내지 않음). 끄면 이 컴퓨터에서만 찾습니다."))
+        ntl.addWidget(self.chk_notes_cite)
+        # 261211-67 K10(노트 SOT §11.3): 노트 내보내기 폴더 — 비우면 원본 PDF 가 있는 폴더(묶음은 묻기)
+        erow = QHBoxLayout()
+        erow.addWidget(QLabel(tr("노트 내보내기 폴더")))
+        self.ed_notes_export = QLineEdit(str(dict(self._prefs.get("notes") or {}).get("export_dir") or ""))
+        self.ed_notes_export.setObjectName("ed_notes_export")
+        self.ed_notes_export.setPlaceholderText(tr("비우면 원본 PDF 가 있는 폴더"))
+        self.ed_notes_export.setClearButtonEnabled(True)
+        erow.addWidget(self.ed_notes_export, 1)
+        btn_ne = QPushButton(tr("찾아보기"))
+        btn_ne.clicked.connect(lambda: self._pick_dir_into(self.ed_notes_export, tr("노트 내보내기 폴더")))
+        erow.addWidget(btn_ne)
+        ntl.addLayout(erow)
+        # 261211-57 P6(노트 SOT §14): 구글 드라이브 동기화(기본 끔) · 계정 연결 · zip 백업
+        self.chk_notes_sync = QCheckBox(tr("구글 드라이브로 노트 동기화 (앱 전용 폴더 — 다른 PC 와 같은 노트)"))
+        self.chk_notes_sync.setObjectName("chk_notes_sync")
+        self.chk_notes_sync.setChecked(bool(dict(self._prefs.get("notes") or {}).get("sync", False)))
+        self.chk_notes_sync.setToolTip(tr("켜면 노트를 내 구글 드라이브의 앱 전용 폴더(이 앱만 보는 곳)에 올리고 받습니다. "
+                                          "양쪽에서 고친 노트는 늦은 판을 노트로, 다른 판은 이력에 남깁니다. 끄면 이 컴퓨터 노트는 그대로입니다."))
+        ntl.addWidget(self.chk_notes_sync)
+        nrow = QHBoxLayout()
+        self.lbl_notes_acct = QLabel("")
+        self.lbl_notes_acct.setObjectName("lbl_notes_acct")
+        self.btn_notes_connect = QPushButton(tr("구글 계정 연결"))
+        self.btn_notes_connect.setObjectName("btn_notes_connect")
+        self.btn_notes_connect.clicked.connect(self._notes_connect)
+        self.btn_notes_wipe = QPushButton(tr("드라이브의 노트 지우기"))
+        self.btn_notes_wipe.clicked.connect(lambda: self._notes_call("wipe_remote_ui"))
+        # 261211-85(노트 SOT §14.2 '연결 안내', 사용자 지시): 콘솔 준비 차례·켤 API(Google Drive API) — 명함 구글 싱크를 몰라도
+        self.btn_notes_help = QPushButton(tr("안내 보기"))
+        self.btn_notes_help.setObjectName("btn_notes_help")
+        self.btn_notes_help.setToolTip(tr("구글 클라우드 콘솔에서 클라이언트 ID 를 만드는 차례"))
+        self.btn_notes_help.clicked.connect(lambda _c=False: self._notes_call("show_help"))
+        # 261211-91(디자인 SOT 창 폭 규칙): 계정 글은 제 줄, 단추 셋은 아래 줄 — 한 줄이면 영어에서 창이 화면(800)보다 넓어졌다
+        self.lbl_notes_acct.setWordWrap(True)
+        ntl.addWidget(self.lbl_notes_acct)
+        nrow.addWidget(self.btn_notes_help)
+        nrow.addWidget(self.btn_notes_connect)
+        nrow.addWidget(self.btn_notes_wipe)
+        nrow.addStretch(1)
+        ntl.addLayout(nrow)
+        zrow = QHBoxLayout()
+        self.btn_notes_zip_out = QPushButton(tr("이 PC 노트 zip 으로 내보내기"))
+        self.btn_notes_zip_out.clicked.connect(lambda: self._notes_call("export_zip_ui"))
+        self.btn_notes_zip_in = QPushButton(tr("노트 zip 불러오기"))
+        self.btn_notes_zip_in.clicked.connect(lambda: self._notes_call("import_zip_ui", ctl=True))
+        zrow.addWidget(self.btn_notes_zip_out)
+        zrow.addWidget(self.btn_notes_zip_in)
+        zrow.addStretch(1)
+        ntl.addLayout(zrow)
+        self._notes_acct_refresh()
+        return grp_note
+
+    def _addon_polycardex(self):
+        # 261211-94(명함 SOT §5.12·§5.27): '사진' 쪽 → '추가 기능' 의 제목 체크 `picture.bizcard_on`(없으면 명함 폴더가 있을 때 켬)
+        from viewer.settings_store import bizcard_enabled
+        grp_bz = QGroupBox("PolyCardex :: " + tr("주소록"))
+        grp_bz.setObjectName("grp_polycardex")
+        grp_bz.setCheckable(True)
+        bl = QVBoxLayout(grp_bz)
+        self.chk_bizcard_on = grp_bz
+        self.chk_bizcard_on.setChecked(bizcard_enabled(self._pic))
+        bl.addWidget(_small(tr("본 화면 명함 아이콘·우클릭 '새 명함 추가'·'주소록에 사진 추가'·'이메일 보내기'·사진 모드 '명함 OCR 관리'.")))
+        # 261117-10(명함 SOT §5.12, 사용자 지시): 명함 폴더 — '명함 OCR 관리' 가 먼저 여는 폴더, 다른 폴더로 이전
+        bl.addWidget(QLabel(tr("명함 폴더:")))
+        row_bz = QHBoxLayout()
+        self.ed_bizcard = QLineEdit(str(self._pic.get("bizcard_folder") or ""))
+        self.ed_bizcard.setReadOnly(True)
+        self.ed_bizcard.setPlaceholderText(tr("지정하지 않음 — '명함 OCR 관리' 는 열린 폴더"))
+        self.ed_bizcard.setToolTip(tr("명함 사진이 있는 폴더 — 명함 OCR 관리가 이 폴더를 엽니다"))
+        row_bz.addWidget(self.ed_bizcard, 1)
+        b_bz = QPushButton(tr("고르기"))
+        b_bz.clicked.connect(lambda _c=False: self._pick_bizcard())
+        b_bz_mv = QPushButton(tr("다른 폴더로 이전"))
+        b_bz_mv.setToolTip(tr("명함 폴더 안의 모든 것(원본·PDF·정리·인물 사진)을 새 폴더로 옮기고, 명함 기록·해시태그의 경로도 바꿉니다"))
+        b_bz_mv.clicked.connect(lambda _c=False: self._move_bizcard())
+        self.btn_bizcard_move = b_bz_mv
+        b_bz_clr = QPushButton(tr("지정 안 함"))
+        b_bz_clr.clicked.connect(lambda _c=False: self.ed_bizcard.setText(""))
+        for b in (b_bz, b_bz_mv, b_bz_clr):
+            row_bz.addWidget(b)
+        bl.addLayout(row_bz)
+        # 명함찾기 SOT §5.24.9(261120-28, 사용자 지시): 본 뷰어 환경설정에는 명함 폴더만 — 나머지(전화번호 기본 국가·'최근' 제한)는 명함 환경설정
+        bl.addWidget(_small(tr("그 밖의 명함 설정(전화번호 꼴·'최근' 제한)은 명함찾기 창 오른쪽 위 톱니(명함 환경설정)에서 바꿉니다.")))
+        return grp_bz
+
+    def _addon_read_history(self):
+        # 261205-54(열람 이력 SOT §1·§5·§6, 사용자 결정): 열람 이력 — 기본 끔, 켰을 때만 기록·본 위치에서 열기
+        #   261211-94: '일반' 쪽에서 '추가 기능' 으로, 묶음 이름 '열람 이력 관리'
+        from viewer import read_history as _rh
+        _rhc = dict(self._prefs.get("read_history") or {})
+        grp_rh = QGroupBox(tr("열람 이력 관리"))
+        grp_rh.setObjectName("grp_read_history")
+        grp_rh.setCheckable(True)          # 261211-94(디자인 SOT §2.14 '추가 기능'): 제목 체크 = 사용(`read_history.on`), 끄면 안의 칸이 모두 꺼진다
+        rl = QVBoxLayout(grp_rh)
+        self.chk_rh_on = grp_rh
+        self.chk_rh_on.setChecked(bool(_rhc.get("on", False)))
+        self.chk_rh_on.setToolTip(tr("켜면 PDF 를 열 때 지난번 본 쪽에서 열고, 문서 정보 창 '이력' 에 본 기록을 남깁니다. 기록은 이 컴퓨터의 설정 폴더에 두고, 외장 드라이브의 PDF 는 그 드라이브에도 암호화해 남깁니다(아래 칸)."))
+        rl.addWidget(_small(tr("본 위치에서 열기·연 일시·본 쪽·본 시간을 기록합니다.")))
+        self.chk_rh_drive = QCheckBox(tr("외장 드라이브에도 기록 (이력 암호로 암호화)"))
+        self.chk_rh_drive.setChecked(bool(_rhc.get("drive", True)))
+        self.chk_rh_drive.setToolTip(tr("외장 하드·USB 의 PDF 는 그 드라이브에도 암호화해 남겨, 다른 컴퓨터에서도 이어서 봅니다. 이력 암호가 필요합니다."))
+        rl.addWidget(self.chk_rh_drive)
+        nrow = QHBoxLayout()
+        nrow.addWidget(QLabel(tr("이력에 쓸 이름:")))
+        self.ed_rh_name = QLineEdit(str(_rhc.get("name", "") or ""))
+        self.ed_rh_name.setPlaceholderText(_rh.login_id())
+        self.ed_rh_name.setToolTip(tr("비우면 Windows 로그인 ID. 컴퓨터마다 로그인 ID 가 달라도 같은 이름을 넣으면 같은 사람으로 봅니다."))
+        nrow.addWidget(self.ed_rh_name, 1)
+        rl.addLayout(nrow)
+        brow = QHBoxLayout()
+        self.btn_rh_pw = QPushButton(tr("이력 암호"))
+        self.btn_rh_pw.setToolTip(tr("외장 드라이브 이력의 암호를 정하거나 바꿉니다. 잊었으면 복구 키로 다시 정합니다."))
+        self.btn_rh_pw.clicked.connect(self._rh_password)
+        self.btn_rh_clear = QPushButton(tr("이 컴퓨터의 열람 이력 모두 지우기"))
+        self.btn_rh_clear.clicked.connect(self._rh_clear)
+        brow.addWidget(self.btn_rh_pw)
+        brow.addWidget(self.btn_rh_clear)
+        brow.addStretch(1)
+        rl.addLayout(brow)
+        self.lbl_rh_nopw = QLabel(tr("이력 암호를 정하지 않아 외장 드라이브에는 기록하지 않습니다."))
+        self.lbl_rh_nopw.setObjectName("lbl_rh_nopw")
+        self.lbl_rh_nopw.setWordWrap(True)
+        rl.addWidget(self.lbl_rh_nopw)
+        self.chk_rh_on.toggled.connect(self._rh_on_toggled)
+        self.chk_rh_drive.toggled.connect(self._rh_drive_toggled)
+        self._rh_sync_enabled(self.chk_rh_on.isChecked())
+        return grp_rh
+
+    def _view_kind(self) -> str:
+        return "mixed" if self.chk_photo_on.isChecked() else "pdf"
 
     def _build_manage(self, layout):
         grp = QGroupBox(tr("언어팩"))
@@ -1344,7 +1353,7 @@ class SettingsDialog(QDialog):
         return it.data(PAGE_ROLE) if it is not None else ""
 
     def open_page(self, pid: str) -> None:
-        it = self._page_items.get(pid)
+        it = self._page_items.get(OLD_PAGES.get(pid, pid))
         if it is None or it.isHidden():
             it = next((self._page_items[p] for p in self.page_ids() if not self._page_items[p].isHidden()), None)
         if it is not None:
@@ -1364,13 +1373,6 @@ class SettingsDialog(QDialog):
         cur = self.current_page()
         if cur in ids:
             self.open_page(ids[(ids.index(cur) + d) % len(ids)])
-
-    def _sync_photo_item(self) -> None:
-        """'사진' 은 보기 종류가 혼용일 때만 목록에(디자인 SOT §2.14)."""
-        on = (self.cmb_view_kind.currentData() == "mixed")
-        self._page_items["photo"].setHidden(not on)
-        if not on and self.current_page() == "photo":
-            self.open_page("general")
 
     # ── 찾기 ────────────────────────────────────────────────
     @staticmethod
@@ -1421,14 +1423,12 @@ class SettingsDialog(QDialog):
                 self._page_items[pid].setHidden(False)
             self._page_items["external"].setHidden(not self.adv.has_visible())
             self._page_items["dict"].setHidden(not self.adv.has_visible())
-            self._sync_photo_item()
             return
         hl = self.palette().color(self.palette().ColorRole.Highlight)
         css = "background-color: rgba(%d,%d,%d,70);" % (hl.red(), hl.green(), hl.blue())
         first_page = None
         for pid, name, _g in PAGES:
-            visible_ok = not (pid in ("external", "dict") and not self.adv.has_visible()) and not (
-                pid == "photo" and self.cmb_view_kind.currentData() != "mixed")
+            visible_ok = not (pid in ("external", "dict") and not self.adv.has_visible())
             hits = self._search_hits(pid, needle) if visible_ok else []
             name_hit = visible_ok and needle.matches(page_name(pid))
             self._page_items[pid].setHidden(not (hits or name_hit))
@@ -1462,6 +1462,9 @@ class SettingsDialog(QDialog):
                 w.editTextChanged.connect(self.mark_changed)
         for w in root.findChildren(QSpinBox):
             w.valueChanged.connect(self.mark_changed)
+        for w in root.findChildren(QGroupBox):           # 261211-94: '추가 기능' 제목 체크
+            if w.isCheckable():
+                w.toggled.connect(self.mark_changed)
         for w in root.findChildren(QKeySequenceEdit):
             w.keySequenceChanged.connect(self.mark_changed)
 
@@ -1692,8 +1695,8 @@ class SettingsDialog(QDialog):
             "cross_file_nav": self.chk_cross_file_nav.isChecked(),
             "page_flip_anim": self.chk_page_flip_anim.isChecked(),         # 260914-1
             "lite_flip": str(self.cmb_lite_flip.currentData() or "auto"),  # 261021-1(응답성 SOT §4.7)
-            "picture": dict(self._pic, view_kind=str(self.cmb_view_kind.currentData() or "mixed"),
-                            slide_interval_s=int(self.sp_slide_s.value()),    # 261104-2 · 261104-7
+            "picture": dict(self._pic, view_kind=self._view_kind(),          # 261104-2 · 261211-94 제목 체크
+                            bizcard_on=self.chk_bizcard_on.isChecked(),     # 261211-94(명함 SOT §5.27) — 자동 넘김은 발표 메뉴(발표 SOT §6.9)
                             warp_backup_dir=self.ed_warp_backup.text().strip(),    # 261106-15
                             bizcard_folder=self.ed_bizcard.text().strip()),        # 261117-10(명함 SOT §5.12) — 번호 꼴은 명함 환경설정(§5.24.9)
             "page_scroll_mode": self.cmb_page_scroll_mode.currentData() or "page",

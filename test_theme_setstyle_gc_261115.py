@@ -9,8 +9,12 @@
 
 부모 없는 위젯을 순환 참조로 남기고 GC 문턱을 1 로 낮춘 채 실제 `MainWindow.apply_theme` 을 되풀이한다 — 자식 프로세스로 돌려
 죽으면 FAIL 로 적는다(검사 작성 SOT §14.7.2 — 실제 경로, 수정 전 코드로 실패 확인).
+261211-89: 위젯은 GC 를 멈춘 채 만들어 붙들어 두고, Qt 가 StyleChange·PaletteChange 를 처음 보내는 순간 놓고 거둔다(GC 가 켜져
+있을 때만 — 자동 GC 가 그 자리에서 돈 셈). 종전엔 버린 위젯을 문턱 1 로 아무 때나 거두게 해 **검사 준비 줄**(위젯 만들기)에서
+죽어 흔들렸다(지금·beta.1 코드 모두 4번 중 3번). 이제 setStyle 보호(261115-2)를 뺀 코드는 4번 중 4번 죽고, 지금 코드는 통과한다.
 A. 테마를 다크·라이트로 여러 번 바꿔도 자식이 끝까지 간다(종료 코드 0, 'CHILD-OK')
 B. apply_theme 뒤 GC 가 다시 켜져 있다
+D. 쓰레기를 실제로 배달 한가운데서 놓았다(바꿀 때마다 — 검사가 제 몫을 했는지)
 C. 다크로 바꾼 뒤 스크롤바 화살표 덧그리기(§2.5)는 그대로 — 세로 스크롤바 ▲ 가운데 밝기 ≥ 215
 """
 import os, sys, subprocess
@@ -22,7 +26,7 @@ def child():
     import gc
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     sys.path.insert(0, HERE)
-    from PyQt6.QtCore import QStandardPaths, QCoreApplication, Qt
+    from PyQt6.QtCore import QStandardPaths, QCoreApplication, Qt, QObject, QEvent
     QStandardPaths.setTestModeEnabled(True)             # 검사 작성 SOT §14.7.2 의 3
     from PyQt6.QtWidgets import QApplication, QListWidget, QStyle, QStyleOptionSlider
     from PyQt6.QtTest import QTest
@@ -34,16 +38,41 @@ def child():
     mw = MainWindow(); mw.resize(1100, 700); mw.show()
     for _ in range(10):
         app.processEvents(); QTest.qWait(15)
-    gc.set_threshold(1, 1, 1)                           # 파이썬 객체 하나만 생겨도 GC — setStyle 중 GC 를 일부러 부른다
+    # 261211-89: 쓰레기는 **테마 배달 한가운데서** 생기게 한다. 종전엔 문턱 1 로 부모 없는 위젯을 만들어 두고 버렸는데, 그러면
+    #   다음 위젯을 만드는 중(앱 이벤트 필터의 파이썬 — main_view·wheel_latch)에 앞 위젯을 거둬 **검사 준비 줄에서** 죽었다
+    #   (지금 코드·beta.1 코드 모두 4번 중 3번, apply_theme 밖 — 앱 결함이 아니라 검사가 만든 죽음). 이제 위젯은 GC 를 멈춘 채
+    #   만들어 목록에 붙들어 두고, Qt 가 위젯마다 StyleChange·PaletteChange 를 보내는 도중 처음 받은 순간 목록을 놓는다 — 그때
+    #   GC 가 켜져 있으면(문턱 1) 곧바로 거둬 끊어진 포인터를 만진다(261115-2·261211-60 이 막은 경로).
+    junk = []
+    stats = {"drop": 0}
+
+    class _DropMidDelivery(QObject):
+        def eventFilter(self, o, e):
+            if junk and e.type() in (QEvent.Type.StyleChange, QEvent.Type.PaletteChange):
+                junk.clear()                            # 순환 참조만 남는다
+                stats["drop"] += 1
+                if gc.isenabled():                      # 자동 GC 가 바로 여기서 돈 셈 — 앱이 GC 를 멈춰 두었으면 돌지 않는다
+                    stats["mid"] = stats.get("mid", 0) + 1
+                    gc.collect()
+            return False
+
+    _drop = _DropMidDelivery()
+    app.installEventFilter(_drop)
+    gc.set_threshold(1, 1, 1)                           # 파이썬 객체 하나만 생겨도 GC — 배달 중 GC 를 일부러 부른다
     for i in range(8):
+        gc.disable()
         for k in range(60):                             # 부모 없는 위젯을 순환 참조로 남긴다(파이썬이 가진 위젯)
             w = QListWidget(); w.addItems(["항목 %d" % j for j in range(30)]); w.resize(120, 80)
             w._me = w
             w.ensurePolished()
+            junk.append(w)
         w = None
+        gc.enable()
         mw.apply_theme("dark" if i % 2 == 0 else "light")
         print("GC-ON", i, gc.isenabled()); sys.stdout.flush()
         app.processEvents()
+    print("DROPS", stats["drop"]); sys.stdout.flush()
+    app.removeEventFilter(_drop)
     gc.set_threshold(700, 10, 10)
     mw.apply_theme("dark")
     lw = QListWidget(); lw.addItems(["줄 %d" % j for j in range(200)]); lw.resize(200, 160); lw.show()
@@ -81,10 +110,12 @@ def main():
         except subprocess.TimeoutExpired:
             runs.append((-1, "timeout"))
     for n, (rc, out) in enumerate(runs):
-        tail = out[out.find("Windows fatal"):][:600] if "Windows fatal" in out else out[-600:]
+        tail = out[out.find("Windows fatal"):][:1500] if "Windows fatal" in out else out[-600:]
         chk(rc == 0 and "CHILD-OK" in out, "A%d. 테마를 8번 바꿔도 죽지 않음" % (n + 1), "rc=%s\n%s" % (hex(rc) if rc >= 0 else rc, tail))
         gcs = [ln for ln in out.splitlines() if ln.startswith("GC-ON")]
         chk(len(gcs) == 8 and all(ln.endswith("True") for ln in gcs), "B%d. apply_theme 뒤 GC 다시 켜짐" % (n + 1), str(gcs))
+        drops = [int(ln.split()[1]) for ln in out.splitlines() if ln.startswith("DROPS")]
+        chk(drops and drops[0] >= 8, "D%d. 쓰레기를 테마 배달 한가운데서 놓음(바꿀 때마다, 검사가 제 몫을 함)" % (n + 1), str(drops))
         lums = [int(ln.split()[1]) for ln in out.splitlines() if ln.startswith("ARROW-LUM")]
         chk(lums and lums[0] >= 215, "C%d. 다크 스크롤바 ▲ 밝기 ≥ 215(§2.5 덧그리기 유지)" % (n + 1), str(lums))
     print()

@@ -201,7 +201,8 @@ class Mp3SaveDialog(QDialog):
 
         self.lbl_err = QLabel("")
         self.lbl_err.setObjectName("mp3_err")
-        self.lbl_err.setStyleSheet("color:#c0392b;")
+        from viewer.theme import error_label_style
+        self.lbl_err.setStyleSheet(error_label_style())   # 261211-80 덧(디자인 SOT §2.5 '오류 글자', K44) — 종전 하드코딩 빨강
         lay.addWidget(self.lbl_err)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         self.btn_save = bb.addButton(tr("저장"), QDialogButtonBox.ButtonRole.AcceptRole)

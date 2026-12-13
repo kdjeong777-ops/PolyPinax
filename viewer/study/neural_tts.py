@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import collections
 import re
 import time
 from pathlib import Path
@@ -37,6 +38,7 @@ ENGINE_NAME = "Supertonic 3 (int8, sherpa-onnx 2.0.1)"
 
 # ── 합성 설정 — 실측(_review\tts_spike\결과.md §2): threads 4 는 이득 없음, steps 4 = RTF 0.15 ──
 THREADS = 2
+CALLS_MAX = 64                       # Synth.calls(검사가 읽는 스레드 기록) 상한 — 261211-80 덧 K41
 STEPS = {"fast": 6, "high": 8}       # 설정 '음질' — 빠름(기본) / 고음질. 261210-6 사용자 결정 '음질 한 단계+버퍼': 빠름 4 → 6
 #   (실측 190 조각: steps 4 는 2.6% 가 1.0 넘침·12% 급한 튐, 6 은 넘침 0·튐 4%, 합성 약 1.3배)
 PLAYER_BUFFER_MS = 500               # 261210-6: 재생 장치 버퍼 — 종전 기본 250ms 는 메인이 250ms 멈추면 끊겼다
@@ -100,7 +102,7 @@ def _on_main_thread() -> bool:
 class Synth:
     """모델 하나 — **배경 스레드에서만** 싣고 합성한다. 결과는 int16 PCM 바이트(44.1kHz mono)."""
 
-    calls = []          # 검사용: (무엇, 메인 스레드였나)
+    calls = collections.deque(maxlen=CALLS_MAX)   # 검사용: (무엇, 메인 스레드였나) — 최근 CALLS_MAX 개만(261211-80 덧 K41, 종전 상한 없이 조각마다 쌓임)
 
     def __init__(self, mdir: Path | None = None, threads: int = THREADS):
         self.mdir = Path(mdir) if mdir is not None else model_dir()

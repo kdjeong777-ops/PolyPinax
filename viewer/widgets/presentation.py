@@ -4242,6 +4242,17 @@ class PresentationWindow(QWidget):
         p.fillPath(path, col)
         p.restore()
 
+    def _stop_timers(self) -> None:
+        """261211-80 덧(발표 SOT §6.5 '창 수명', 점검 K40): 창의 타이머를 모두 멈춘다 — 자동 넘김·포인터 숨김·읽기 반쪽·띠 자동 숨김.
+        닫은 뒤 녹화 폴더 확인 창(모달)이 떠 있는 동안은 `deleteLater` 가 처리되지 않아, 멈추지 않으면 닫힌 문서로 '다음' 을 했다."""
+        for n in ("_auto_timer", "_ptr_timer", "_read_half_timer", "_autohide_timer"):
+            t = self.__dict__.get(n)
+            if t is not None:
+                try:
+                    t.stop()
+                except RuntimeError:
+                    pass
+
     def closeEvent(self, e):
         # 260628(§9.0.1): 표시등은 별도 최상위 창이므로 발표 창과 함께 반드시 정리한다.
         try:
@@ -4272,6 +4283,7 @@ class PresentationWindow(QWidget):
                     return
         except Exception:
             pass
+        self._stop_timers()                   # 261211-80 덧(K40): 닫기가 정해졌다 — '계속' 분기 뒤, 녹화 마감 창 전
         self._emit_view_left()                # 261205-31(§6.6): 닫기 — 이 파일 값을 기억
         # 260611-19: 타이머/소리 정리
         try:

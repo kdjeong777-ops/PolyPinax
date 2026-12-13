@@ -16,6 +16,20 @@ def is_dark() -> bool:
 
 LINK_BLUE = "#1565c0"        # 261205-32(디자인 SOT §2.5 하이퍼링크 파랑): 코드가 쓰는 링크 파랑 값은 이 한 곳
 LINK_BLUE_ON_DARK = "#5aa0f0"  # 261205-33(디자인 SOT §2.5·§2.26): 바탕색 검은색(`dark`) 위 링크 파랑(색 아이콘 다크 파랑과 같은 값)
+ERROR_RED = "#c0392b"          # 261211-80 덧(디자인 SOT §2.5 '오류 글자', K44): 창 안 오류·경고 한 줄 글자 — 밝은 테마
+ERROR_RED_ON_DARK = "#e05545"  # 같은 것의 다크 짝(색 아이콘 정지 ■ 다크 값과 같다)
+
+
+def error_color(dark=None) -> str:
+    """지금 테마(또는 `dark`)의 오류 글자 색."""
+    return ERROR_RED_ON_DARK if (is_dark() if dark is None else dark) else ERROR_RED
+
+
+def error_label_style(dark=None) -> str:
+    """오류 한 줄 라벨의 스타일 글 — `QLabel.setStyleSheet` 에 그대로."""
+    return "color:%s;" % error_color(dark)
+
+
 PRES_PANEL_BG = "#2b2b2b"      # 261205-42(디자인 SOT §2.5 발표 썸네일 패널 배경): 발표 썸네일·우측 패널 바탕(테마 무관)
 
 

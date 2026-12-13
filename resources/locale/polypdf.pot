@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-13 14:32+0900\n"
+"POT-Creation-Date: 2026-12-13 15:12+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -334,7 +334,7 @@ msgstr ""
 msgid "파일(&F)"
 msgstr ""
 
-#: viewer/app.py
+#: viewer/app.py viewer/photo_controller.py
 msgid "새 창"
 msgstr ""
 
@@ -1245,7 +1245,7 @@ msgstr ""
 msgid "저장하지 않은 편집이 있어 파일을 닫지 않습니다 — [저장] 하거나 취소한 뒤 닫으세요."
 msgstr ""
 
-#: viewer/app.py viewer/widgets/help_dialog.py
+#: viewer/app.py viewer/photo_controller.py viewer/widgets/help_dialog.py
 msgid "새 창을 열지 못했습니다."
 msgstr ""
 
@@ -6246,6 +6246,14 @@ msgstr ""
 
 #: viewer/photo_controller.py
 msgid "이 사진의 글자를 아직 읽지 않았습니다 — [OCR 로 읽기] 를 누르세요."
+msgstr ""
+
+#: viewer/photo_controller.py
+msgid "PDF 모드 새 창 — 이 폴더의 PDF 를 다른 창에서 봅니다"
+msgstr ""
+
+#: viewer/photo_controller.py
+msgid "사진 모드(PolyPix) 새 창 — 이 폴더의 사진을 다른 창에서 봅니다"
 msgstr ""
 
 #: viewer/photo_controller.py
@@ -15757,6 +15765,22 @@ msgstr ""
 msgid "'{name}' 스타일이 이미 있습니다. 기존 내용을 업데이트할까요?"
 msgstr ""
 
+#: viewer/widgets/mode_mark.py
+msgid "빛 점"
+msgstr ""
+
+#: viewer/widgets/mode_mark.py
+msgid "빛 밑줄"
+msgstr ""
+
+#: viewer/widgets/mode_mark.py
+msgid "작은 원"
+msgstr ""
+
+#: viewer/widgets/mode_mark.py
+msgid "표시 안 함"
+msgstr ""
+
 #: viewer/widgets/mp3_save_dialog.py viewer/widgets/read_aloud.py
 msgid "번역문"
 msgstr ""
@@ -17979,6 +18003,14 @@ msgstr ""
 
 #: viewer/widgets/settings_dialog.py
 msgid "해제하면 메인 뷰어 세로 공간이 늘어납니다. 메뉴 탭을 누르면 리본이 잠깐 보이고, 명령을 고르거나 다른 곳을 누르면 다시 숨습니다. 탭 줄을 우클릭해도 바꿀 수 있습니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "지금 모드 표시:"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "탭 줄 맨 왼쪽 모드 아이콘(PDF·사진) 아래에 지금 모드를 은은하게 표시합니다."
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py

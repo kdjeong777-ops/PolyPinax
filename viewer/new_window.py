@@ -33,6 +33,11 @@ def build_args(file=None, folder=None, page=None, fit=None, scale=None, photo=Fa
     return out
 
 
+def bare_args(photo: bool = False) -> list:
+    """261211-95(사진 보기 SOT §4.1): 폴더·파일 없이 모드만 — 다른 모드 아이콘이 폴더 없는 창에서 누를 때."""
+    return [FLAG, "--photo"] if photo else [FLAG]
+
+
 def parse(args):
     """명령줄 → (새 창 옵션 dict 또는 None, 나머지 인자). `--new-window` 가 없으면 (None, 그대로)."""
     args = list(args or [])

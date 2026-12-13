@@ -50,7 +50,8 @@ class PhotoMixin:
         lay = QHBoxLayout(lf)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
-        b = QToolButton(lf)
+        from viewer.widgets.mode_mark import ModeButton
+        b = ModeButton(lf)                        # 261211-95(4.1): 아래 가운데에 지금 모드 빛 표시(`mode_mark`)
         b.setObjectName("modeToggle")
         b.setAutoRaise(True)
         b.setIconSize(QSize(MODE_ICON_PX, MODE_ICON_PX))
@@ -60,8 +61,17 @@ class PhotoMixin:
         from viewer.widgets import key_hints as _kh
         _kh.bind(b, lambda: "mode_pdf" if self._photo_mode else "mode_photo")
         lay.addWidget(b)
+        # 261211-95(4.1 '모드 아이콘 줄', 사용자 지시·결정 '같은 앱 새 창'·'지금 폴더'): 그 오른쪽 = 다른 모드 — 누르면 그 모드 새 창
+        o = QToolButton(lf)
+        o.setObjectName("modeOther")
+        o.setAutoRaise(True)
+        o.setIconSize(QSize(MODE_ICON_PX, MODE_ICON_PX))
+        o.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        o.clicked.connect(lambda _c=False: self._photo_other_window())
+        lay.addWidget(o)
         lay.addStretch(1)                         # 빈 칸은 단추 뒤에서 늘어난다 — 탭 줄 가운데는 그대로(디자인 SOT §2.9.3)
         self._photo_btn = b
+        self._photo_other_btn = o
         self.bookmark_tree.filesListed.connect(self._photo_on_listed)
         self.bookmark_tree.photo_menu_fill = self._photo_menu_fill   # 4.20(261107-2) — 사진 세 메뉴 한 함수(아래 창은 app 이 잇는다)
         from viewer import photo_doc
@@ -170,6 +180,9 @@ class PhotoMixin:
         self._photo_sync_backup_dir()                    # 환경설정의 백업 폴더(261106-15) — 목록 거르기·대체 저장이 쓴다
         on = self._photo_enabled()
         self._photo_btn.setVisible(on)
+        o = getattr(self, "_photo_other_btn", None)
+        if o is not None:
+            o.setVisible(on)                             # 261211-95: 사진 보기를 끄면 다른 모드 아이콘도 숨는다
         if not on:
             if self._photo_mode:
                 self._set_photo_mode(False)
@@ -2152,6 +2165,31 @@ class PhotoMixin:
         tip = tr("PDF 모드로 바꾸기") if self._photo_mode else tr("사진 모드(PolyPix)로 바꾸기")
         b.setToolTip(tip)
         b.setAccessibleName(tip)
+        if hasattr(b, "set_mark"):
+            b.set_mark((getattr(self, "_prefs", {}) or {}).get("mode_mark"))
+        o = getattr(self, "_photo_other_btn", None)
+        if o is not None:                                # 261211-95(4.1): 다른 모드 TV — 새 창
+            o.setIcon(mode_tv_icon(not self._photo_mode, dark, MODE_ICON_PX))
+            ot = (tr("PDF 모드 새 창 — 이 폴더의 PDF 를 다른 창에서 봅니다") if self._photo_mode
+                  else tr("사진 모드(PolyPix) 새 창 — 이 폴더의 사진을 다른 창에서 봅니다"))
+            o.setToolTip(ot)
+            o.setAccessibleName(ot)
+
+    def _photo_other_window(self) -> bool:
+        """261211-95(4.1, 결정 '같은 앱 새 창'·'지금 폴더'): 다른 모드 아이콘 — [새 창] 길(`new_window`)로 그 모드 새 창,
+        지금 책갈피창이 보는 폴더. 폴더가 없으면 모드만(사진 창은 사진 모드의 마지막 폴더). 이 창은 그대로."""
+        from viewer import new_window
+        photo = not self._photo_mode
+        folder = None
+        try:
+            folder = self.bookmark_tree.view_base()
+        except Exception:
+            folder = None
+        args = new_window.build_args(folder=folder, photo=photo) if folder else new_window.bare_args(photo)
+        ok = bool(new_window.launch(args))
+        if not ok:
+            QMessageBox.warning(self, tr("새 창"), tr("새 창을 열지 못했습니다."))
+        return ok
 
     # ── 본문 사진 (4.4·4.12) ─────────────────────────────
     def _is_photo_path(self, path) -> bool:

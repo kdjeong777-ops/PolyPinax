@@ -340,8 +340,9 @@ try:
     pump(timeout=0.5)
     nb, ph, bz = getattr(mw, "_note_btn", None), getattr(mw, "_photo_btn", None), getattr(mw, "_bizcard_btn", None)
     lay = mw._ribbon.left_fill.layout()
+    ph = getattr(mw, "_photo_other_btn", None) or ph       # 261211-95(사진 SOT §4.1): [모드][다른 모드][노트][명함]
     chk(nb is not None and lay.indexOf(nb) == lay.indexOf(ph) + 1 and (bz is None or lay.indexOf(bz) == lay.indexOf(nb) + 1),
-        "K. [모드][노트][명함] 자리")
+        "K. [모드][다른 모드][노트][명함] 자리")
     chk(not nb.isVisible(), "K. '노트 사용' 끄면 숨김")
     mw._apply_prefs({**mw._prefs, "notes": {"on": True}})
     pump(timeout=0.2)

@@ -917,6 +917,20 @@ class SettingsDialog(QDialog):
         rl.addWidget(self.chk_show_panel_toolbar)
         rl.addWidget(_small(tr("해제하면 메인 뷰어 세로 공간이 늘어납니다. 메뉴 탭을 누르면 리본이 잠깐 보이고, "
                                "명령을 고르거나 다른 곳을 누르면 다시 숨습니다. 탭 줄을 우클릭해도 바꿀 수 있습니다.")))
+        # 261211-95(사진 보기 SOT §4.1·디자인 SOT §4.5, 사용자 지시 '아이콘을 만들어서 선택할 수 있게'): 지금 모드 표시 모양
+        from viewer.widgets import mode_mark as _mm
+        row_mm = QHBoxLayout()
+        row_mm.addWidget(QLabel(tr("지금 모드 표시:")))
+        self.cmb_mode_mark = QComboBox()
+        self.cmb_mode_mark.setObjectName("cmb_mode_mark")
+        for k in _mm.SHAPES:
+            self.cmb_mode_mark.addItem(_mm.mark_icon(k), tr(_mm.NAMES[k]), k)
+        i = self.cmb_mode_mark.findData(_mm.norm(self._prefs.get("mode_mark")))
+        self.cmb_mode_mark.setCurrentIndex(max(0, i))
+        row_mm.addWidget(self.cmb_mode_mark)
+        row_mm.addStretch(1)
+        rl.addLayout(row_mm)
+        rl.addWidget(_small(tr("탭 줄 맨 왼쪽 모드 아이콘(PDF·사진) 아래에 지금 모드를 은은하게 표시합니다.")))
         layout.addWidget(grp_rb)
 
         grp = QGroupBox(tr("페이지 이동"))     # 261211-94: 종전 '넘김'
@@ -1692,6 +1706,7 @@ class SettingsDialog(QDialog):
             "open_edit_mode": (self.cmb_open_mode.currentData() == "edit"),
             "screenshot_max": int(self.spin_screenshot.value()),
             "show_panel_toolbar": self.chk_show_panel_toolbar.isChecked(),
+            "mode_mark": str(self.cmb_mode_mark.currentData() or "dot"),       # 261211-95
             "cross_file_nav": self.chk_cross_file_nav.isChecked(),
             "page_flip_anim": self.chk_page_flip_anim.isChecked(),         # 260914-1
             "lite_flip": str(self.cmb_lite_flip.currentData() or "auto"),  # 261021-1(응답성 SOT §4.7)

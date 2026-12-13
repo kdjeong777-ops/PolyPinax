@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-13 14:32+0900\n"
+"POT-Creation-Date: 2026-12-13 15:12+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -333,7 +333,7 @@ msgstr "Manage Quick Access"
 msgid "파일(&F)"
 msgstr "&File"
 
-#: viewer/app.py
+#: viewer/app.py viewer/photo_controller.py
 msgid "새 창"
 msgstr "New Window"
 
@@ -1258,7 +1258,7 @@ msgstr "Virtual Printer (PolyPinax) Install/Remove"
 msgid "저장하지 않은 편집이 있어 파일을 닫지 않습니다 — [저장] 하거나 취소한 뒤 닫으세요."
 msgstr "There are unsaved edits, so the file was not closed — save or cancel them, then close."
 
-#: viewer/app.py viewer/widgets/help_dialog.py
+#: viewer/app.py viewer/photo_controller.py viewer/widgets/help_dialog.py
 msgid "새 창을 열지 못했습니다."
 msgstr "Could not open a new window."
 
@@ -6409,6 +6409,14 @@ msgstr "Already reading several photos — try again when it finishes."
 #: viewer/photo_controller.py
 msgid "이 사진의 글자를 아직 읽지 않았습니다 — [OCR 로 읽기] 를 누르세요."
 msgstr "The text in this photo has not been read yet — press [Read with OCR]."
+
+#: viewer/photo_controller.py
+msgid "PDF 모드 새 창 — 이 폴더의 PDF 를 다른 창에서 봅니다"
+msgstr "New PDF mode window — view the PDFs of this folder in another window"
+
+#: viewer/photo_controller.py
+msgid "사진 모드(PolyPix) 새 창 — 이 폴더의 사진을 다른 창에서 봅니다"
+msgstr "New photo mode (PolyPix) window — view the photos of this folder in another window"
 
 #: viewer/photo_controller.py
 msgid "폴더를 열어 고른 사진만 자를 수 있습니다."
@@ -16123,6 +16131,22 @@ msgstr "Delete style '{name}'?"
 msgid "'{name}' 스타일이 이미 있습니다. 기존 내용을 업데이트할까요?"
 msgstr "Style '{name}' already exists. Update it?"
 
+#: viewer/widgets/mode_mark.py
+msgid "빛 점"
+msgstr "Glow dot"
+
+#: viewer/widgets/mode_mark.py
+msgid "빛 밑줄"
+msgstr "Glow underline"
+
+#: viewer/widgets/mode_mark.py
+msgid "작은 원"
+msgstr "Small ring"
+
+#: viewer/widgets/mode_mark.py
+msgid "표시 안 함"
+msgstr "None"
+
 #: viewer/widgets/mp3_save_dialog.py viewer/widgets/read_aloud.py
 msgid "번역문"
 msgstr "Translation"
@@ -18350,6 +18374,14 @@ msgstr "Original backup folder (photos · PDFs):"
 #: viewer/widgets/settings_dialog.py
 msgid "해제하면 메인 뷰어 세로 공간이 늘어납니다. 메뉴 탭을 누르면 리본이 잠깐 보이고, 명령을 고르거나 다른 곳을 누르면 다시 숨습니다. 탭 줄을 우클릭해도 바꿀 수 있습니다."
 msgstr "Turn off for more vertical space in the main viewer. Clicking a menu tab shows the ribbon briefly; it hides again when you pick a command or click elsewhere. You can also change this by right-clicking the tab bar."
+
+#: viewer/widgets/settings_dialog.py
+msgid "지금 모드 표시:"
+msgstr "Current mode marker:"
+
+#: viewer/widgets/settings_dialog.py
+msgid "탭 줄 맨 왼쪽 모드 아이콘(PDF·사진) 아래에 지금 모드를 은은하게 표시합니다."
+msgstr "Shows the current mode subtly under the mode icon (PDF / photo) at the left end of the tab row."
 
 #: viewer/widgets/settings_dialog.py
 msgid "페이지 이동 방식:"

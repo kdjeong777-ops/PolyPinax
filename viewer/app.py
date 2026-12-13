@@ -2810,6 +2810,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                     self._photo_forced_pdf = False
                     self._set_photo_mode(True, load_last=False)
                 self.open_folder(folder)
+            elif self._photo_enabled() and not self._photo_mode:   # 261211-95(사진 SOT §4.1): 모드만 — 사진 모드의 마지막 폴더
+                self._photo_forced_pdf = False
+                self._set_photo_mode(True)
             return
         f = Path(pdfs[0]) if pdfs else None
         page = opts.get("page")                      # None = 쪽을 넘기지 않음(Shift+열기) → 지난번 본 쪽(열람 이력 SOT §3, 261205-77)
@@ -4661,7 +4664,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         b.setToolTip(tip)
         b.setAccessibleName(tip)
         b.clicked.connect(lambda _c=False: self._note_launch())
-        bz, ph = getattr(self, "_bizcard_btn", None), getattr(self, "_photo_btn", None)
+        bz, ph = getattr(self, "_bizcard_btn", None), (getattr(self, "_photo_other_btn", None) or getattr(self, "_photo_btn", None))   # 261211-95
         i = lay.indexOf(bz) if bz is not None and lay.indexOf(bz) >= 0 else (lay.indexOf(ph) + 1 if ph is not None and lay.indexOf(ph) >= 0 else 0)
         lay.insertWidget(i, b)
         self._note_btn = b
@@ -8874,7 +8877,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         b.setToolTip(tip)
         b.setAccessibleName(tip)
         b.clicked.connect(lambda _c=False: self._bizcard_launch())
-        i = lay.indexOf(getattr(self, "_photo_btn", None)) if getattr(self, "_photo_btn", None) is not None else -1
+        anchor = getattr(self, "_photo_other_btn", None) or getattr(self, "_photo_btn", None)   # 261211-95: 다른 모드 아이콘 뒤
+        i = lay.indexOf(anchor) if anchor is not None else -1
         lay.insertWidget(i + 1 if i >= 0 else 0, b)
         self._bizcard_btn = b
         self._bizcard_refresh_icon()
@@ -12672,6 +12676,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # v1.6.23: 패널 토글 툴바 가시성만 prefs 로 관리
             "show_panel_toolbar": bool(prefs.get(
                 "show_panel_toolbar", old.get("show_panel_toolbar", True))),
+            # 261211-95(사진 보기 SOT §4.1·디자인 SOT §4.5): 지금 모드 표시 모양 — 허용목록에 빠지면 조용히 사라진다
+            "mode_mark": (lambda v: v if v in ("dot", "line", "ring", "none") else "dot")(
+                prefs.get("mode_mark", old.get("mode_mark", "dot"))),
             # 261024-1(디자인 SOT §2.9.4): '모음' 탭 내용 — 명령 id·'|'. 설정 창이 모르면 옛 값 보존(마스터 §8.2 허용목록)
             "ribbon_collection": [str(x) for x in (prefs.get("ribbon_collection", old.get("ribbon_collection")) or [])],
             # 261204-46(디자인 SOT §2.9.4): 모음 '그림만 보기' — 없으면 켬(사용자 결정)
@@ -12817,6 +12824,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         try:
             if _chg("show_panel_toolbar"):
                 self._ribbon.set_rows_visible(self._prefs["show_panel_toolbar"])
+            _mb = getattr(self, "_photo_btn", None)
+            if _chg("mode_mark") and hasattr(_mb, "set_mark"):
+                _mb.set_mark(self._prefs.get("mode_mark"))                   # 261211-95: 지금 모드 표시
             if not only_changed:                  # 환경설정 길은 `_settings_apply` 가 모음이 바뀌었을 때 한 번
                 self._apply_collection()
         except Exception:

@@ -6,6 +6,7 @@
   T  나무의 추적 파일은 **커밋한 내용**이다(개발 폴더의 커밋 안 한 변경·추적 안 한 파일은 없다), 바깥 SOT 가 한 단계 위에 있다
   G  나무 안에서 git 이 산다(git 을 쓰는 검사 — SOT 비공개 확인)
   L  추적하지 않는 큰 자원(`AT_LINKS`)은 연결되어 보인다
+  O  개발 OCR 엔진(바깥 `study_spike/mamba/envs/ocr` — `AT_OUTER_LINKS`)도 보인다(261211-92, 수정 전 실패)
   C  끝나면 나무·worktree 기록이 사라지고 **실제 자원은 그대로**(연결만 끊는다)
   A  `checks --at` 인자가 있다
 수정 전 코드로 실패(`CommittedTree` 없음).
@@ -47,11 +48,20 @@ try:
         chk(git(root, "rev-parse", "HEAD").strip() == git(HERE, "rev-parse", "HEAD").strip(), "G 나무 안에서 git 이 HEAD 를 안다")
         linked = [r for r in RT.AT_LINKS if (HERE / r).exists()]
         chk(all((root / r).exists() for r in linked), "L 큰 자원이 연결되어 보인다", str(linked))
+        # 261211-92: 개발 OCR 엔진(바깥 study_spike 의 micromamba 환경 — viewer/study/ocr.py `_candidate_dirs` 3)도 나무에서 보인다
+        #   (종전엔 `_samples` 만 연결해 커밋 상태 나무에서만 OCR 검사 13개가 실패)
+        tess = Path("study_spike") / "mamba" / "envs" / "ocr" / "Library" / "bin" / "tesseract.exe"
+        if (HERE.parent / tess).exists():
+            chk((root.parent / tess).exists(), "O 개발 OCR 엔진(바깥 study_spike 의 ocr 환경)이 나무에서 보인다", str(root.parent / tess))
+        else:
+            print("SKIP - O 이 PC 에 개발 OCR 엔진이 없다")
     chk(not base.exists(), "C 끝나면 임시 나무가 사라진다", str(base))
     chk(str(base).replace("\\", "/").lower() not in git(HERE, "worktree", "list").replace("\\", "/").lower(),
         "C worktree 기록도 지운다")
     chk(all((HERE / r).exists() and any((HERE / r).iterdir()) if (HERE / r).is_dir() else (HERE / r).exists() for r in linked),
         "C 실제 자원은 그대로(연결만 끊었다)")
+    if (HERE.parent / "study_spike" / "mamba" / "envs" / "ocr").is_dir():
+        chk((HERE.parent / tess).exists(), "C 바깥 실제 OCR 엔진도 그대로(연결만 끊었다)")
     h = subprocess.run([sys.executable, "-I", str(HERE / "scripts" / "release_test.py"), "checks", "--help"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     chk("--at" in h, "A checks --at 인자가 있다")

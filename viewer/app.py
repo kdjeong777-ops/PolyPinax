@@ -492,7 +492,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._bk_count.setObjectName("bkCount")
         self._bk_count.setContentsMargins(4, 0, 0, 0)   # 임시 메시지 글자와 같은 x 에서 시작
         self.status.addWidget(self._bk_count, 1)
-        # 261211-88(디자인 SOT §2.9.2·텍스트 창 SOT §2·노트 SOT §10, 사용자 지시): 오른쪽 탭의 아래 정보 줄(텍스트 창 'p.n · 줄 수',
+        # 261211-88(디자인 SOT §2.8.6·텍스트 창 SOT §2·노트 SOT §10, 사용자 지시): 오른쪽 탭의 아래 정보 줄(텍스트 창 'p.n · 줄 수',
         #   노트 [이력 (n)])은 상태 줄 메시지 자리의 일반 칸 — 보이는 탭의 것만, 임시 메시지(알림)가 잠깐 덮고 지워지면 돌아온다.
         self._panel_info = QWidget()
         self._panel_info.setObjectName("panelInfo")
@@ -789,7 +789,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         addmode("full", tr("전체"))
         addmode("region", tr("영역 캡처"))
         addmode("scroll", tr("스크롤 캡처"))       # 261115-14(스크린샷 SOT §3.2): 영역 캡처 바로 아래
-        # 261211-87(스크린샷 SOT §3.1, 사용자 지시): 1번은 늘, 2~5 는 바꾼 것만·지금 고른 번호는 늘 — 이름은 화면 언어로
+        # 261211-87(스크린샷 SOT §3, 사용자 지시): 1번은 늘, 2~5 는 바꾼 것만·지금 고른 번호는 늘 — 이름은 화면 언어로
         from viewer.widgets.capture_settings import size_name, visible_indices
         for i in visible_indices(self._cap_sizes, self._cap_mode):
             addmode(f"user{i}", size_name(self._cap_sizes[i], i))

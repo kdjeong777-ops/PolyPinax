@@ -99,7 +99,16 @@ if cc is None:
     print("SKIP - A ISCC(Inno Setup 6)가 없다 — 실행 확인은 건너뛴다")
 else:
     # 사용자 데이터 자리(%LOCALAPPDATA%\Temp 등)는 정리 대상에서 빠지므로 시험 폴더는 저장소 폴더 안에(끝나면 지운다)
-    tmp = Path(tempfile.mkdtemp(prefix="_olddir_test_", dir=str(HERE)))
+    # 261211-92: 커밋 상태 나무(`release_test.py checks --at`)는 %TEMP%(= %LOCALAPPDATA%\Temp) 아래라 저장소 폴더도 사용자 데이터 자리 —
+    #   그때는 그 worktree 의 본 저장소 폴더(개발 폴더)에 둔다(종전엔 'old=0' 으로 A 두 항목이 그 나무에서만 실패, 앱 결함 아님)
+    _base = HERE
+    _la = os.path.normcase(os.path.abspath(os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")))
+    if os.path.normcase(str(HERE)).startswith(_la + os.sep):
+        _gc = subprocess.run(["git", "-C", str(HERE), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                             capture_output=True, text=True).stdout.strip()
+        if _gc and Path(_gc).parent.is_dir():
+            _base = Path(_gc).parent
+    tmp = Path(tempfile.mkdtemp(prefix="_olddir_test_", dir=str(_base)))
     # %LOCALAPPDATA%\Temp — 사용자 데이터 자리. tempfile 기본값은 쓰지 않는다(검사 실행기가 TEMP 를 다른 곳으로 바꾼다)
     _la_tmp = Path(os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")) / "Temp"
     _la_tmp.mkdir(parents=True, exist_ok=True)

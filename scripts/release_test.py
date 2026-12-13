@@ -594,9 +594,11 @@ def drop_check_dirs(stem: str, pid=None):
 
 
 AT_LINKS = ("tesseract", "voices", "mt", "nltk_data", "mathocr", "printer/bin", "ffmpeg.exe")
-AT_OUTER_LINKS = ("_samples",)
+AT_OUTER_LINKS = ("_samples", "study_spike/mamba/envs/ocr")
 # ↑ 261207-10(릴리스 SOT §4.1 '커밋 상태 검사', 점검 261207-9 F7·U1): 추적하지 않는 큰 자원(OCR·음성·번역 모델·ffmpeg·프린터 동봉물 — 빌드·설치가 받는 것)과 수동 확인용 표본 —
 #   커밋 상태 나무에는 없으므로 실제 폴더를 **연결**(폴더는 정션, 파일은 하드 링크)해 쓴다. 정리 때 연결만 먼저 끊는다.
+#   261211-92: 개발 실행의 OCR 엔진 Tesseract 는 `<바깥>/study_spike/mamba/envs/ocr/Library/bin`(viewer/study/ocr.py `_candidate_dirs` 3) —
+#   종전엔 연결하지 않아 커밋 상태 나무에서만 OCR 검사 13개가 실패했다. 713MB `study_spike` 통째가 아니라 그 환경 폴더 하나만 정션.
 
 
 def _git_in(cwd, *args):

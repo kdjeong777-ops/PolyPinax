@@ -27,7 +27,7 @@ ck("캡쳐 단추 아이콘 + 모드 글자·폭은 내용에 맞춤", mw.btn_ca
    and mw.btn_capture.maximumWidth() > 1000)
 ck("읽기 단추 폭은 글자에 맞춤(261017-1 — 고정 아님)", mw.btn_read.maximumWidth() > 1000)
 from viewer.widgets.capture_settings import CaptureSizesDialog, size_name
-# 261211-87(스크린샷 SOT §3.1): 기본 이름은 빈 이름으로 저장하고 보일 때 화면 언어로 — 창 칸·메뉴는 '사용자 크기1'
+# 261211-87(스크린샷 SOT §3): 기본 이름은 빈 이름으로 저장하고 보일 때 화면 언어로 — 창 칸·메뉴는 '사용자 크기1'
 _dlg = CaptureSizesDialog([])
 _sz = _dlg.result_sizes()[0]
 ck("사용자 크기 기본 이름 — 저장은 빈 이름·보일 때 '사용자 크기1'",

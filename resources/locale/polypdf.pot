@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PolyPDF VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/kdjeong777-ops/PolyPDF/issues\n"
-"POT-Creation-Date: 2026-12-13 11:48+0900\n"
+"POT-Creation-Date: 2026-12-13 13:35+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -15760,7 +15760,7 @@ msgstr ""
 msgid "번역문"
 msgstr ""
 
-#: viewer/widgets/mp3_save_dialog.py
+#: viewer/widgets/mp3_save_dialog.py viewer/widgets/read_aloud.py
 msgid "원문+번역문"
 msgstr ""
 

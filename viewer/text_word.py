@@ -210,6 +210,10 @@ def translate_page_rows(per_page, direction: str, *, progress=None, total=None, 
 def _translate_pages(eng, mt, per_page, direction, terms, progress, total, done0, doc_pages, skip_kinds=()):
     out = []
     n = total or len(per_page)
+    # 261211-93(PDF 번역·요약 SOT §7.1): 말투 — 소설 판정·따옴표 열림은 문서 전체 원문 줄로 한 번
+    from viewer.study.ko_style import row_styles
+    flat = [str(r.get("text", "")) for _pg, rows in per_page for r in rows]
+    styles = iter(row_styles(flat))
     for i, (pg, rows) in enumerate(per_page):
         if progress is not None and progress(done0 + i, n, step(tr(STAGE_TRANSLATE), i + 1, len(per_page), pg + 1,
                                                                 doc_pages)) is False:
@@ -220,7 +224,8 @@ def _translate_pages(eng, mt, per_page, direction, terms, progress, total, done0
         for r, t in zip(rows, texts):
             r2 = dict(r)
             skip = r.get("kind") in skip_kinds
-            r2["text"] = eng.translate_text(t, pair, terms) if (not skip and mt.needs_translation(t, pair)) else t
+            st = next(styles, None)
+            r2["text"] = mt.translate_styled(eng, t, pair, terms, st) if (not skip and mt.needs_translation(t, pair)) else t
             new_rows.append(r2)
         out.append((pg, new_rows))
     return out

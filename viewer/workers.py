@@ -1642,6 +1642,9 @@ class StudyMp3Worker(QObject):
         eng = mt.Engine()
         eng.remember = bool(remember)            # 열기 암호 PDF 면 번역 기억을 남기지 않는다(텍스트 창 SOT §11.8)
         out = {}
+        # 261211-93(PDF 번역·요약 SOT §7.1): 말투 — 소설 판정·따옴표 열림은 읽을 글 전체로 한 번
+        from viewer.study.ko_style import row_styles
+        styles = iter(row_styles([s for p in pages for s in (texts.get(p) or [])]))
         try:
             for i, p in enumerate(pages):
                 if self._cancel:
@@ -1649,7 +1652,9 @@ class StudyMp3Worker(QObject):
                 self.progress.emit(0, 1, tr("번역 중 {i}/{n}쪽").format(i=i + 1, n=len(pages)))
                 sents = texts.get(p) or []
                 pair = direction if direction in ("en-ko", "ko-en") else (mt.detect_pair(sents) or "en-ko")
-                out[p] = [eng.translate_text(s, pair, terms) if mt.needs_translation(s, pair) else s for s in sents]
+                sts = [next(styles, None) for _s in sents]
+                out[p] = [mt.translate_styled(eng, s, pair, terms, st) if mt.needs_translation(s, pair) else s
+                          for s, st in zip(sents, sts)]
         finally:
             eng.unload()
             if eng.memory is not None:

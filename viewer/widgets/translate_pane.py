@@ -173,10 +173,12 @@ class _MtWorker(QObject):
                 if pair not in self._engine.loaded():
                     self.loading.emit(gen)
                 terms = self._glossary()
-                for i, text in items:
+                for it in items:
                     if gen != self._gen:
                         break
-                    self.rowDone.emit(gen, int(i), self._engine.translate_text(text, pair, terms))
+                    # 261211-93(PDF 번역·요약 SOT §7.1): 셋째 = 말투 (소설, 따옴표 안 시작) — 메인이 그 쪽 원문 줄로 셈한 것
+                    st = it[2] if len(it) > 2 else None
+                    self.rowDone.emit(gen, int(it[0]), mt.translate_styled(self._engine, it[1], pair, terms, st))
             except FileNotFoundError:
                 err = "model"
             except ImportError:
@@ -485,6 +487,11 @@ class TranslatePane(QWidget):
             return False
         return True
 
+    def _styles(self) -> list:
+        """261211-93(PDF 번역·요약 SOT §7.1): 줄마다 말투 (소설, 따옴표 안 시작) — 이 쪽 원문 줄 전부로(정규식, 수 ms)."""
+        from viewer.study.ko_style import row_styles
+        return row_styles(self._rows)
+
     def _kick(self):
         if not self._live() or not self._rows:
             if not self._rows:
@@ -492,12 +499,13 @@ class TranslatePane(QWidget):
             return
         self._pair = self._pick_pair()
         from viewer.study.offline_mt import needs_translation
+        styles = self._styles()
         items = []
         for i, t in enumerate(self._rows):
             if self._out[i] != PENDING:
                 continue                   # 261204-1: 이미 채운 줄은 다시 넘기지 않는다(숨었다 다시 보일 때 남은 줄만)
             if needs_translation(t, self._pair):
-                items.append((i, t))
+                items.append((i, t, styles[i]))
             else:
                 self._out[i] = t           # 숫자·기호뿐이거나 이미 목표 언어 — 그대로
         self._render()
@@ -525,11 +533,12 @@ class TranslatePane(QWidget):
                 self._start.start()
             return
         from viewer.study.offline_mt import needs_translation
-        items = [(i, self._rows[i]) for i in rows if 0 <= i < len(self._rows)
+        styles = self._styles()
+        items = [(i, self._rows[i], styles[i]) for i in rows if 0 <= i < len(self._rows)
                  and needs_translation(self._rows[i], self._pair)]
         for i in rows:
             if 0 <= i < len(self._out):
-                self._out[i] = PENDING if any(j == i for j, _ in items) else self._rows[i]
+                self._out[i] = PENDING if any(it[0] == i for it in items) else self._rows[i]
         self._render()
         if items and self._check_ready(self._pair):
             self._ensure_thread().submit(self._gen, self._pair, items, self._remember)

@@ -518,6 +518,18 @@ def shared_pairs() -> dict:
         return {p: e[1] for p, e in _SHARED.items()}
 
 
+def translate_styled(eng, text: str, pair: str, terms=(), style=None) -> str:
+    """261211-93(PDF 번역·요약 SOT §7.1): 번역 길 한 곳 — `eng.translate_text` 뒤 영→한이면 말투를 고친다.
+    `style` = (소설, 따옴표 안 시작)(`ko_style.row_styles` 가 원문 줄로 셈한 것), 없으면 소설 아님.
+    번역 기억은 모델 출력 그대로라 옛 기억도 새 말투로 나온다."""
+    out = eng.translate_text(text, pair, terms)
+    if pair == "en-ko" and isinstance(out, str):
+        from viewer.study import ko_style
+        novel, in_quote = (tuple(style) + (False, False))[:2] if style else (False, False)
+        out = ko_style.fix(out, bool(novel), bool(in_quote))
+    return out
+
+
 class Engine:
     """모델 싣기·번역 — **배경 스레드 전용**. 한 객체는 한 스레드에서만 쓴다. 모델(Translator)은 방향마다 앱에 하나(`_acquire`)."""
 
@@ -615,7 +627,7 @@ class Engine:
         return out
 
     def translate_text(self, text: str, pair: str, terms=()) -> str:
-        """한 줄(문단·표 칸)을 번역한다. 표 줄(`" | "`)은 칸마다."""
+        """한 줄(문단·표 칸)을 번역한다. 표 줄(`" | "`)은 칸마다. 말투는 고치지 않는다 — 번역 길은 `translate_styled` 로."""
         self._guard()
         if " | " in text:
             return " | ".join(self.translate_text(c, pair, terms) if needs_translation(c, pair) else c

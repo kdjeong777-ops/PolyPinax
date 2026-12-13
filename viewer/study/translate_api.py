@@ -150,10 +150,12 @@ def _glossary_block(glossary) -> str:
     return "다음 용어는 반드시 이 대역어로 번역하세요(용어집):\n" + "\n".join(lines)
 
 
-def _system(glossary):
-    """system 프롬프트 블록. 용어집을 캐시 가능한 프리픽스로 둔다."""
+def _system(glossary, novel: bool = False):
+    """system 프롬프트 블록. 용어집을 캐시 가능한 프리픽스로 둔다.
+    261211-93(SOT §7.1): 말투 규칙(`ko_style.claude_rule` — 소설 판정은 부르는 쪽이 원문으로)을 기본 규칙 뒤에."""
+    from viewer.study import ko_style
     gb = _glossary_block(glossary)
-    blocks = [{"type": "text", "text": _SYSTEM_BASE}]
+    blocks = [{"type": "text", "text": _SYSTEM_BASE + "\n" + ko_style.claude_rule(novel)}]
     if gb:
         blocks.append({"type": "text", "text": gb, "cache_control": {"type": "ephemeral"}})
     else:
@@ -265,7 +267,9 @@ def translate_table_image_debug(key: str, image_path: str,
         "표 위/아래의 **표 제목(캡션, 예: 'Table 1. …')은 포함하지 말고**, 표의 머리글 행부터 "
         "시작하세요. 행/열 구조를 그대로 유지하되 셀 내용을 한국어로 번역합니다. 숫자·단위·기호·"
         "시료 ID 는 그대로 둡니다. 머리글(헤더) 행을 첫 행으로 포함하고, 각 행의 셀 개수를 "
-        "열 수에 맞춰 채웁니다(빈 칸은 빈 문자열). 이미지에 표가 없으면 rows 를 빈 배열로 반환.")
+        "열 수에 맞춰 채웁니다(빈 칸은 빈 문자열). 이미지에 표가 없으면 rows 를 빈 배열로 반환.\n")
+    from viewer.study import ko_style
+    system += ko_style.claude_rule(False)                   # 261211-93(SOT §7.1): 표는 소설이 아니다
     schema = {
         "type": "object",
         "properties": {"rows": {
@@ -318,12 +322,12 @@ def _split_text(text: str, max_chars: int = 7000) -> list:
     return [c for c in chunks if c.strip()]
 
 
-def _stream_translate(client, text, model, glossary, effort, max_tokens, on_text):
+def _stream_translate(client, text, model, glossary, effort, max_tokens, on_text, novel: bool = False):
     """한 청크 스트리밍 번역 → (번역문, stop_reason). 예외는 호출측에서 처리."""
     parts = []
     with client.messages.stream(
         model=model, max_tokens=max_tokens,
-        system=_system(glossary),
+        system=_system(glossary, novel),
         thinking={"type": "adaptive"},
         output_config={"effort": effort},
         messages=[{"role": "user", "content":
@@ -366,8 +370,13 @@ def translate_text_debug(key: str, text: str, model: str = DEFAULT_MODEL,
         c = _client(key, auth)
     except Exception as e:
         return "", [f"ERR {_err_detail(e)}{_auth_hint(e, auth)}"]
+    from viewer.study import ko_style
+    novel = ko_style.is_novel(text.splitlines())            # 261211-93(SOT §7.1): 문서 전체 원문으로 한 번
     outs: list = []
     n = len(chunks)
+
+    def _joined():
+        return ko_style.fix_text("\n\n".join(outs).strip(), novel)   # 받은 번역에도 같은 말투 고침
     for i, ch in enumerate(chunks, 1):
         if n > 1 and on_text:
             try:
@@ -375,16 +384,15 @@ def translate_text_debug(key: str, text: str, model: str = DEFAULT_MODEL,
             except Exception:
                 pass
         try:
-            o, stop = _stream_translate(c, ch, model, glossary, effort, max_tokens, on_text)
+            o, stop = _stream_translate(c, ch, model, glossary, effort, max_tokens, on_text, novel)
         except Exception as e:
-            partial = "\n\n".join(outs).strip()
-            return partial, [f"{i}/{n} 청크 오류: {_err_detail(e)}{_auth_hint(e, auth)}"]
+            return _joined(), [f"{i}/{n} 청크 오류: {_err_detail(e)}{_auth_hint(e, auth)}"]
         if stop == "refusal":
-            return "\n\n".join(outs).strip(), [f"{i}/{n} 청크에서 거부됨(refusal)."]
+            return _joined(), [f"{i}/{n} 청크에서 거부됨(refusal)."]
         if not o:
-            return "\n\n".join(outs).strip(), [f"{i}/{n} 청크 결과 비어 있음."]
+            return _joined(), [f"{i}/{n} 청크 결과 비어 있음."]
         outs.append(o)
-    return "\n\n".join(outs).strip(), [f"완료 ({n}개 청크)" if n > 1 else "완료"]
+    return _joined(), [f"완료 ({n}개 청크)" if n > 1 else "완료"]
 
 
 # ── 261205-10(형식 변환 SOT §2.6, 이 SOT §4.1): 변환 창 '문서 번역' — 문단 목록을 번호 표지로 보내고 같은 표지로 받는다 ──
@@ -418,10 +426,13 @@ def _seg_chunks(segs, max_chars: int = SEG_CHARS) -> list:
     return out
 
 
-def _seg_call(client, chunk, pair, model, terms, effort) -> dict:
+def _seg_call(client, chunk, pair, model, terms, effort, novel: bool = False) -> dict:
     """청크 하나 → {번호: 번역}. 표지를 못 찾은 문단은 빠진다(부르는 쪽이 다시 보낸다)."""
     body = "\n".join(SEG_MARK.format(n=i) + " " + t for i, t in chunk)
     sys_text = _SEG_SYSTEM[pair]
+    if pair == "en-ko":                                     # 261211-93(SOT §7.1): 말투 규칙
+        from viewer.study import ko_style
+        sys_text += "\n" + ko_style.claude_rule(novel)
     if terms:
         head = "용어집(원문 → 대역어):" if pair == "en-ko" else "Glossary (source -> target):"
         sys_text += "\n" + head + "\n" + "\n".join("- %s → %s" % (a, b) for a, b in terms)
@@ -471,6 +482,8 @@ def translate_segments(key: str, texts, pair: str, *, model: str = DEFAULT_MODEL
         raise RuntimeError(_err_detail(e) + _auth_hint(e, auth))
     chunks = _seg_chunks(segs)
     total = len(chunks)
+    from viewer.study import ko_style
+    novel = pair == "en-ko" and ko_style.is_novel([t for _i, t in segs])   # 261211-93(SOT §7.1): 문서 전체로 한 번
     for ci, chunk in enumerate(chunks):
         if progress is not None and progress(ci, total) is False:
             return None
@@ -480,15 +493,20 @@ def translate_segments(key: str, texts, pair: str, *, model: str = DEFAULT_MODEL
                 if (a, b) not in found:
                     found.append((a, b))
         try:
-            got = _seg_call(client, chunk, pair, model, found, effort)
+            got = _seg_call(client, chunk, pair, model, found, effort, novel)
             miss = [(i, t) for i, t in chunk if i not in got]
             if miss:                                    # 표지가 틀어진 문단 — 한 번 더 따로
-                got.update(_seg_call(client, miss, pair, model, found, effort))
+                got.update(_seg_call(client, miss, pair, model, found, effort, novel))
         except Exception as e:
             raise RuntimeError(_err_detail(e) + _auth_hint(e, auth))
         for i, _t in chunk:
             if i in got:
                 out[i] = got[i]
+    if pair == "en-ko":                                 # 받은 번역에도 같은 말투 고침(원문 줄로 센 따옴표 열림)
+        sts = ko_style.row_styles([str(t) if t is not None else "" for t in texts])
+        for (i, _t) in segs:
+            if out[i] is not texts[i]:
+                out[i] = ko_style.fix(out[i], novel, sts[i][1])
     if progress is not None:
         progress(total, total)
     return out

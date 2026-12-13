@@ -35,10 +35,17 @@ def related_dirs(pdf, base=None) -> list:
     return [primary_dir(pdf), fallback_dir(pdf, base)]
 
 
+def _own_root(rel_root: Path) -> bool:
+    """앱이 쓸 수 있는 `관련자료` 인가 — 없거나(앱이 만들고 표식) 표식이 있을 때만. 표식 없이 이미 있으면 사용자 폴더(261211-81 K35)."""
+    return not rel_root.exists() or is_note_related_dir(rel_root)
+
+
 def list_files(pdf, base=None) -> list:
-    """두 자리의 파일(이름순). 없으면 []."""
+    """두 자리의 파일(이름순). 없으면 []. 표식 없는 `관련자료`(사용자 폴더)는 보지 않는다(K35)."""
     out = []
-    for d in related_dirs(pdf, base):
+    for i, d in enumerate(related_dirs(pdf, base)):
+        if i == 0 and not is_note_related_dir(d.parent):
+            continue
         try:
             with os.scandir(d) as it:
                 out += [Path(e.path) for e in it if e.is_file()]
@@ -86,9 +93,13 @@ def copy_in(pdf, src, base=None):
     last = None
     for i, d in enumerate(related_dirs(pdf, base)):
         tmp = None
+        if i == 0 and not _own_root(d.parent):
+            continue                                      # K35: 사용자가 쓰던 `관련자료` — 표식을 붙이지 않고 노트 자료 폴더로
         try:
+            made = i == 0 and not d.parent.exists()
             d.mkdir(parents=True, exist_ok=True)
-            _mark(d.parent)
+            if made:
+                _mark(d.parent)                           # 앱이 새로 만든 때만 표식
             dst = _free_name(d, name)
             tmp = dst.with_name(dst.name + ".part")
             shutil.copyfile(str(src), str(tmp))
@@ -142,7 +153,7 @@ def reveal(path) -> None:
 def carry_related(pairs, copy: bool = False, base=None, problems=None) -> int:
     """앱 안 이름 바꾸기·옮기기 뒤 관련자료 폴더를 새 자리로(배경, 노트 SOT §9.7). 옮긴 수.
     261211-81: 옛 경로가 `.pdf` 이고 그 `관련자료` 에 표식이 있을 때만(K28 — 사진·사용자가 만든 같은 이름 폴더는 그대로),
-    새 자리에 같은 이름이 있으면 합치지 않고 건너뜀, `rename_when_free(move=True)`, 건너뜀·실패는 `problems` 에 이름(K29).
+    새 자리에 같은 이름이 있거나 새 자리의 `관련자료` 가 표식 없는 사용자 폴더면(K35) 건너뜀, `rename_when_free(move=True)`, 건너뜀·실패는 `problems` 에 이름(K29).
     복사는 옮기지 않는다."""
     if copy:
         return 0
@@ -156,13 +167,14 @@ def carry_related(pairs, copy: bool = False, base=None, problems=None) -> int:
                 continue
             if k == 0 and not is_note_related_dir(oa.parent):
                 continue                                  # 표식 없는 `관련자료` — 사용자 폴더, 따라가지 않는다
-            if ob.exists():
-                if problems is not None:
+            if ob.exists() or (k == 0 and not _own_root(ob.parent)):
+                if problems is not None:                  # K35: 대상 쪽 표식 없는 `관련자료` 는 사용자 폴더 — 그 안으로 옮기지 않는다
                     problems.append(oa.name)
                 continue
             try:
+                made = k == 0 and not ob.parent.exists()
                 ob.parent.mkdir(parents=True, exist_ok=True)
-                if k == 0:
+                if made:
                     _mark(ob.parent)
                 rename_when_free(oa, ob, move=True)
                 _drop_empty(oa)

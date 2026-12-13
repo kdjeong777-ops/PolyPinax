@@ -55,7 +55,7 @@ def idle_seconds() -> float:
 def find_files(root, exts=(".pdf",), subfolders=True, cancelled=None) -> list:
     """`root` 아래 확장자가 `exts` 인 파일(문자열 경로, 경로 차례). 배경 스레드에서만 부른다.
 
-    하위 폴더는 `pathutil.iter_pdfs` 규칙 그대로(링크 폴더·원본 백업 폴더로 내려가지 않음), `~` 로 시작하는 파일은 뺀다."""
+    하위 폴더는 `pathutil.iter_pdfs` 규칙 그대로(링크 폴더·원본 백업 폴더·표식 있는 노트 `관련자료` 로 내려가지 않음), `~` 로 시작하는 파일은 뺀다."""
     exts = tuple(e.lower() for e in exts)
     out = []
     if subfolders:

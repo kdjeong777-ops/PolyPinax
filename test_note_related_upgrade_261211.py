@@ -6,6 +6,7 @@ K27 표식 없는 `관련자료` 는 `iter_pdfs`(색인·책갈피창·사진 �
 K28 사진·표식 없는 폴더의 원문 이름 변경은 관련자료를 옮기지 않음, 새 자리에 같은 이름이 있으면 합치지 않음
 K29 건너뜀은 상태 줄 알림 · 진행 창 제목이 '원본에 저장' 이 아님
 K30 폴더 이름 변경(`_rename_folder`, 실제 길)이 모으는 짝에 관련자료 안 PDF 도
+K35 표식 없는 기존 `관련자료` 가 있는 곳에 첨부·원문 옮기기 — 표식을 붙이지 않음(대신 자리·problems)
 실제 `MainWindow`·책갈피창·색인을 오프스크린으로, 시험 설정 폴더. 수정 전 코드: K27·K28·K29·K30 실패.
 """
 import os, sys, time, shutil, tempfile
@@ -113,6 +114,26 @@ try:
         shutil.rmtree(other / REL / "원문2")
     except Exception:
         import traceback; traceback.print_exc(); fails.append("K28 예외")
+
+    # ── K35 (261211-81 덧, 점검 261211-80): 표식 없는 기존 관련자료에 표식을 붙이지 않음 ──
+    try:
+        umark = user_rel / ".polypdf-related"
+        sp = tmp / "요약원문.pdf"; shutil.copy(fx.text_pdf(), sp)
+        src = other / "summary35.txt"; src.write_text("s", encoding="utf-8")
+        dst, fb = related.copy_in(sp, src)
+        chk(not umark.exists() and fb and not (user_rel / "요약원문").exists(), "K35-1 copy_in — 사용자 관련자료에 쓰지도 표식을 붙이지도 않고 대신 자리로", str((dst, fb)))
+        found3 = {Path(x).name for x in iter_pdfs(tmp)}
+        chk({"참고문헌.pdf", "부속.pdf"} <= found3, "K35-2 첨부 뒤에도 사용자 PDF 가 목록에 그대로", str(found3))
+        chk("summary35.txt" in [x.name for x in related.list_files(sp)], "K35-3 대신 자리에 넣은 파일이 관련자료 목록에")
+        moved = tmp / "원문.pdf"
+        os.replace(npdf, moved)
+        probs35 = []
+        file_carry.carry_records([(str(npdf), str(moved))], problems=probs35)
+        chk(not umark.exists() and not (user_rel / "원문").exists() and (other / REL / "원문" / "참고문헌.pdf").exists() and probs35 == ["원문"],
+            "K35-4 원문을 사용자 관련자료 옆으로 옮겨도 그 안으로 옮기거나 표식을 붙이지 않고 problems", str(probs35))
+        os.replace(moved, npdf)
+    except Exception:
+        import traceback; traceback.print_exc(); fails.append("K35 예외")
 
     # ── K29·K30 (실제 창) ──
     try:

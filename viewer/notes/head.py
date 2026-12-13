@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""노트창 머리 세 줄 — ② APA · ③ 해시태그 · ④ 프로젝트 (노트 SOT §5.2·§7·§8, 261211-57 P2).
+"""노트창 머리 — ② APA · ③④ 프로젝트·해시태그 한 흐름 줄 `MetaRow` (노트 SOT §5.2·§7·§8, 261211-57 P2, 261211-83).
 
 화면만 — DB·네트워크 일은 하지 않는다. 태그는 그 PDF 의 태그(`TagStore`, 태그 SOT §6) 한 길로 바로 고치고,
 APA·프로젝트는 신호로 컨트롤러에 알린다(컨트롤러가 배경 줄에서 저장).
 """
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal, QObject, QEvent
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QToolButton, QLineEdit, QPlainTextEdit,
                              QMenu, QInputDialog, QMessageBox, QSizePolicy)
 
@@ -28,6 +28,40 @@ def muted_style() -> str:
     return "color: %s;" % QGuiApplication.palette().color(QPalette.ColorRole.PlaceholderText).name()   # 값은 theme.apply_app 한 곳
 
 
+def sub_chip_style() -> str:
+    """노트 프로젝트 하위 칩 `› 이름 ×` — 디자인 SOT §2.5 '노트 프로젝트 하위 칩'(태그 칩 파랑 토큰의 글자·hover 색, 261211-83).
+    테·바탕 없이 왼쪽 세로 줄 — 둥근 태그 칩과 달라 [프로젝트] 아래 항목으로 읽힌다."""
+    from viewer import theme
+    fg, hov = ("#9cc3ff", "#27426a") if theme.is_dark() else ("#1456c4", "#e3efff")
+    return ("QToolButton{color:%s;border:none;border-left:2px solid %s;border-radius:0;padding:1px 4px;background:transparent;}"
+            "QToolButton:hover{background:%s;}") % (fg, fg, hov)
+
+
+class MetaRow(QWidget):
+    """③④ 한 흐름 줄(노트 SOT §5.2, 사용자 결정 '한 줄 흐름' 261211-83) — 프로젝트 부분 → 간격 → 태그 부분.
+    넓으면 한 줄, 좁으면 그 차례대로 줄을 바꾼다. 각 부분(`ProjectRow`·`TagRow`)은 `items()` 로 제 위젯을 내준다."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("note_meta")
+        self.flow = FlowLayout(self, margin=0, spacing=3, center=False)
+        self.gap = QWidget(self)
+        self.gap.setObjectName("note_meta_gap")
+        self.gap.setFixedSize(10, 1)
+        self.parts = []
+
+    def relayout(self) -> None:
+        while self.flow.count():
+            self.flow.takeAt(0)
+        for i, p in enumerate(self.parts):
+            if i:
+                self.flow.addWidget(self.gap)
+            for w in p.items():
+                self.flow.addWidget(w)
+        self.flow.invalidate()
+        self.updateGeometry()
+
+
 def _chip(parent, text: str, tip: str, grey: bool = False) -> QToolButton:
     b = QToolButton(parent)
     b.setText(text + "  ×")
@@ -40,9 +74,10 @@ def _chip(parent, text: str, tip: str, grey: bool = False) -> QToolButton:
 
 
 class ApaBox(QWidget):
-    """② 접을 수 있는 서지 칸 — 고칠 수 있음, [다시 채우기]."""
+    """② 접을 수 있는 서지 칸 — 고칠 수 있음, [다시 채우기]. 접힌 한 줄을 두 번 누르면 복사(261211-83)."""
     edited = pyqtSignal(str)          # 사용자가 고친 APA(빈 글 = 고친 것 없음)
     refill = pyqtSignal()
+    copied = pyqtSignal(str)          # 261211-83: 두 번 눌러 복사한 서지(빈 글 = 복사할 것 없음)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -62,6 +97,7 @@ class ApaBox(QWidget):
         self.lbl_short = QLabel("")
         self.lbl_short.setObjectName("note_apa_short")
         self.lbl_short.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.lbl_short.installEventFilter(self)       # 261211-83: 두 번 누르면 복사(노트 SOT §7.1)
         self.btn_refill = QToolButton(self)
         self.btn_refill.setObjectName("note_apa_refill")
         self.btn_refill.setText(tr("다시 채우기"))
@@ -85,6 +121,21 @@ class ApaBox(QWidget):
         self._auto = ""
         self._quiet = False
         self._fold(False)
+
+    def eventFilter(self, obj, ev):
+        if obj is self.lbl_short and ev.type() == QEvent.Type.MouseButtonDblClick:
+            self.copy_apa()
+            return True
+        return super().eventFilter(obj, ev)
+
+    def copy_apa(self) -> str:
+        """보이는 서지(고친 글이 있으면 그것)를 클립보드에 — 알림은 `copied` 를 받은 쪽(상태 줄)."""
+        t = self.edit.toPlainText().strip()
+        if t:
+            from PyQt6.QtWidgets import QApplication
+            QApplication.clipboard().setText(t)
+        self.copied.emit(t)
+        return t
 
     def _fold(self, on: bool) -> None:
         self.btn_fold.setArrowType(Qt.ArrowType.DownArrow if on else Qt.ArrowType.RightArrow)
@@ -116,26 +167,30 @@ class ApaBox(QWidget):
         self.btn_refill.setEnabled(not ro)
 
 
-class TagRow(QWidget):
-    """③ 이 PDF 의 해시태그 — 칩 [×] 로 빼고, 칸에 '#' 없이 써도 더한다(`normalize_tags`)."""
+class TagRow(QObject):
+    """③ 이 PDF 의 해시태그 — 칩 [×] 로 빼고, 칸에 '#' 없이 써도 더한다(`normalize_tags`).
+    261211-83: 제 위젯은 `MetaRow` 흐름 줄에 — 입력 칸이 태그 칩들의 맨 왼쪽(안내 글 '해시태그+')."""
     changed = pyqtSignal(str)          # 바뀐 파일 경로
 
-    def __init__(self, store_fn, parent=None):
-        super().__init__(parent)
+    def __init__(self, store_fn, host: MetaRow):
+        super().__init__(host)
         self.setObjectName("note_tags")
+        self._host = host
         self._store_fn = store_fn
         self._path = None
         self._ro = False
-        self.flow = FlowLayout(self, margin=0, spacing=3, center=False)
-        self.inp = QLineEdit(self)
+        self.inp = QLineEdit(host)
         self.inp.setObjectName("note_tag_input")
-        self.inp.setPlaceholderText(tr("태그 더하기 (# 없이 써도 됨, 쉼표로 여럿)"))
-        self.inp.setMinimumWidth(120)
+        self.inp.setPlaceholderText(tr("해시태그+"))
+        self.inp.setToolTip(tr("해시태그 더하기 — # 없이 써도 됨, 쉼표로 여럿, Enter"))
+        self.inp.setFixedWidth(max(110, self.inp.fontMetrics().horizontalAdvance(tr("해시태그+")) * 2 + 24))   # 늘어나 태그 칩을 다음 줄로 밀지 않게
         self.inp.returnPressed.connect(self._add)
         self._chips = []
-        self.flow.addWidget(self.inp)
         from viewer.widgets.icons import bind_theme_refresh
-        bind_theme_refresh(self, self._restyle_chips)          # 261211-78: 테마를 바꾸면 자동 칩 색도 다시
+        bind_theme_refresh(host, self._restyle_chips)          # 261211-78: 테마를 바꾸면 자동 칩 색도 다시
+
+    def items(self) -> list:
+        return [self.inp] + self._chips
 
     def _restyle_chips(self) -> None:
         for c in getattr(self, "_chips", []):
@@ -148,24 +203,23 @@ class TagRow(QWidget):
 
     def refresh(self) -> None:
         for c in self._chips:
-            self.flow.removeWidget(c)
+            c.hide()
             c.deleteLater()
         self._chips = []
         st = self._store_fn()
         if st is None or not self._path:
+            self._host.relayout()
             return
         man = st.get_manual(self._path)
         low = {t.lower() for t in man}
         auto = [t for t in st.get_auto(self._path) if t.lower() not in low]
-        self.flow.removeWidget(self.inp)
         for t, grey in [(x, False) for x in man] + [(x, True) for x in auto]:
-            c = _chip(self, "#" + t, tr("자동 태그 — 빼면 다시 붙지 않습니다") if grey else tr("태그 빼기"), grey)
+            c = _chip(self._host, "#" + t, tr("자동 태그 — 빼면 다시 붙지 않습니다") if grey else tr("태그 빼기"), grey)
             c.setEnabled(not self._ro)
             c.clicked.connect(lambda _c=False, tag=t, g=grey: self.remove(tag, g))
-            self.flow.addWidget(c)
+            c.show()
             self._chips.append(c)
-        self.flow.addWidget(self.inp)
-        self.updateGeometry()
+        self._host.relayout()
 
     def tags(self) -> list:
         st = self._store_fn()
@@ -207,48 +261,60 @@ class TagRow(QWidget):
             c.setEnabled(not ro)
 
 
-class ProjectRow(QWidget):
-    """④ 고른 프로젝트 칩 + [▾] 여러 개 고르기·[새 프로젝트]."""
+class ProjectRow(QObject):
+    """④ [프로젝트 ▾](굵게, 여러 개 고르기·[새 프로젝트]) + 그 오른쪽에 고른 프로젝트 하위 칩 `› 이름 ×`.
+    261211-83: 제 위젯은 `MetaRow` 흐름 줄의 맨 앞(노트 SOT §5.2·§8.2)."""
     picked = pyqtSignal(list)          # 고른 project_id 목록(전체)
     created = pyqtSignal(str)          # 새 프로젝트 이름
     removed = pyqtSignal(str)          # 지울 project_id
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
+    def __init__(self, host: MetaRow):
+        super().__init__(host)
         self.setObjectName("note_projects")
-        self.flow = FlowLayout(self, margin=0, spacing=3, center=False)
-        self.btn = QToolButton(self)
+        self._host = host
+        self.btn = QToolButton(host)
         self.btn.setObjectName("note_project_menu")
         self.btn.setText(tr("프로젝트"))
+        f = self.btn.font()
+        f.setBold(True)
+        self.btn.setFont(f)
         self.btn.setToolTip(tr("이 노트의 프로젝트 고르기(여러 개)"))
         self.btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.menu = QMenu(self.btn)
         self.menu.aboutToShow.connect(self._fill_menu)
         self.btn.setMenu(self.menu)
-        self.flow.addWidget(self.btn)
         self._all = []                 # [{"project_id","name"}]
         self._sel = []
         self._chips = []
         self._ro = False
+        from viewer.widgets.icons import bind_theme_refresh
+        bind_theme_refresh(host, self._restyle_chips)
+
+    def items(self) -> list:
+        return [self.btn] + self._chips
+
+    def _restyle_chips(self) -> None:
+        for c in getattr(self, "_chips", []):
+            c.setStyleSheet(sub_chip_style())
 
     def set_projects(self, all_projects, selected) -> None:
         self._all = list(all_projects or [])
         ids = {p["project_id"] for p in self._all}
         self._sel = [i for i in (selected or []) if i in ids]
         for c in self._chips:
-            self.flow.removeWidget(c)
+            c.hide()
             c.deleteLater()
         self._chips = []
-        self.flow.removeWidget(self.btn)
         names = {p["project_id"]: p["name"] for p in self._all}
         for pid in self._sel:
-            c = _chip(self, names[pid], tr("이 노트에서 프로젝트 빼기"))
+            c = _chip(self._host, "› " + names[pid], tr("이 노트에서 프로젝트 빼기"))
+            c.setObjectName("note_project_chip")
+            c.setStyleSheet(sub_chip_style())
             c.setEnabled(not self._ro)
             c.clicked.connect(lambda _c=False, p=pid: self._toggle(p, False))
-            self.flow.addWidget(c)
+            c.show()
             self._chips.append(c)
-        self.flow.addWidget(self.btn)
-        self.updateGeometry()
+        self._host.relayout()
 
     def selected(self) -> list:
         return list(self._sel)
@@ -275,7 +341,7 @@ class ProjectRow(QWidget):
         self.picked.emit(sel)
 
     def _new(self) -> None:
-        name, ok = QInputDialog.getText(self, tr("새 프로젝트"), tr("프로젝트 이름"))
+        name, ok = QInputDialog.getText(self._host, tr("새 프로젝트"), tr("프로젝트 이름"))
         name = " ".join((name or "").split())
         if ok and name:
             self.created.emit(name)

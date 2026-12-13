@@ -164,7 +164,7 @@ try:
     chk(win.isFullScreen() and not left0.isVisible() and not mid0.isVisible() and not win.btn_open.isVisible(),
         "N. F5 — 전체 화면, 왼쪽·가운데·[원본 보기] 숨김", str((win.isFullScreen(), left0.isVisible(), mid0.isVisible())))
     chk(ed.isVisible() and pn.lbl_name.isVisible() and pn.buttons["h1"].isVisible()
-        and not any(w.isVisible() for w in (pn.lbl_dates, pn.apa, pn.tags, pn.projects, pn.history)),
+        and not any(w.isVisible() for w in (pn.lbl_dates, pn.apa, getattr(pn, "meta", None) or pn.tags, pn.history)),
         "N. 노트 본문만 — 파일 이름·도구 줄·편집기 남고 날짜·APA·태그·프로젝트·이력 숨김")
     c = ed.textCursor(); c.movePosition(c.MoveOperation.End); ed.setTextCursor(c)
     QTest.keyClicks(ed, " fullview")

@@ -53,13 +53,16 @@ class NotePane(QWidget):
         self.lbl_sync.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.lbl_sync.setVisible(False)
         lay.addWidget(self.lbl_sync)
-        from viewer.notes.head import ApaBox, TagRow, ProjectRow     # 머리 ②③④(§5.2, P2)
+        from viewer.notes.head import ApaBox, TagRow, ProjectRow, MetaRow     # 머리 ②③④(§5.2, P2)
         self.apa = ApaBox(self)
-        self.tags = TagRow(tag_store_fn or (lambda: None), self)
-        self.projects = ProjectRow(self)
+        self.apa.copied.connect(lambda t: self.notice(tr("서지를 복사했습니다.") if t else tr("복사할 서지가 없습니다.")))   # 261211-83
+        self.meta = MetaRow(self)                 # 261211-83: [프로젝트 ▾]·하위 칩 → 간격 → 해시태그+·태그 칩 한 흐름 줄
+        self.projects = ProjectRow(self.meta)
+        self.tags = TagRow(tag_store_fn or (lambda: None), self.meta)
+        self.meta.parts = [self.projects, self.tags]
+        self.meta.relayout()
         lay.addWidget(self.apa)
-        lay.addWidget(self.tags)
-        lay.addWidget(self.projects)
+        lay.addWidget(self.meta)
         self.status_fn = None                     # 261211-78: callable(text) — 상태 줄 알림(컨트롤러가 붙인다)
         self.last_notice = ""
         self.lbl_notice = QLabel("")
@@ -163,7 +166,7 @@ class NotePane(QWidget):
             self.notice("")
 
     def _head_parts(self) -> list:
-        return [self.lbl_dates, self.apa, self.tags, self.projects, self.history]
+        return [self.lbl_dates, self.apa, self.meta, self.history]
 
     def set_focus_mode(self, on: bool) -> None:
         """전체 화면(§12.4 — PolyNote F5): 날짜·APA·해시태그·프로젝트·동기화 줄·이력을 숨기고 파일 이름·도구 줄·편집기만."""

@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PolyPDF\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-13 10:23+0900\n"
+"POT-Creation-Date: 2026-12-13 10:51+0900\n"
 "PO-Revision-Date: 2026-10-09 09:12+0900\n"
 "Last-Translator: KDJ (PolyPDF)\n"
 "Language: en\n"
@@ -5139,8 +5139,12 @@ msgid "고친 서지를 버리고 PDF 에서 다시 찾습니다"
 msgstr "Discard your edits and look up the citation from the PDF again"
 
 #: viewer/notes/head.py
-msgid "태그 더하기 (# 없이 써도 됨, 쉼표로 여럿)"
-msgstr "Add tags (# optional, separate with commas)"
+msgid "해시태그+"
+msgstr "Hashtag+"
+
+#: viewer/notes/head.py
+msgid "해시태그 더하기 — # 없이 써도 됨, 쉼표로 여럿, Enter"
+msgstr "Add hashtags — # is optional, separate several with commas, press Enter"
 
 #: viewer/notes/head.py
 msgid "이 노트의 프로젝트 고르기(여러 개)"
@@ -5489,6 +5493,14 @@ msgstr "No citation found — you can edit it yourself."
 #: viewer/notes/pane.py
 msgid "태그를 모두 뺐습니다."
 msgstr "All tags removed."
+
+#: viewer/notes/pane.py
+msgid "서지를 복사했습니다."
+msgstr "Citation copied."
+
+#: viewer/notes/pane.py
+msgid "복사할 서지가 없습니다."
+msgstr "No citation to copy."
 
 #: viewer/notes/pane.py
 #, python-brace-format

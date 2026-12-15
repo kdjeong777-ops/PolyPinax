@@ -1,0 +1,398 @@
+# -*- coding: utf-8 -*-
+"""사진 모드 슬라이드쇼(발표 창)의 동영상 아래 조절 바 — 261211-108 (발표 SOT §6.4, 동영상 보기 SOT §4.13 '슬라이드쇼 조절 바').
+
+마우스를 창 아래 `VBAR_ZONE_*` 안으로 가져가면 나타나고, 나가면 `VBAR_HIDE_MS` 뒤 숨는다. 차례가 동영상일 때만.
+재생기·재생 면은 `video_player.PresentPlayback` 의 것(하나) — 이 바는 그 재생기의 신호를 듣고 공개 동작(`play`·`toggle`)을 부른다.
+구간(A·B)이 있으면 그 구간만 재생한다(반복이면 되풀이, 아니면 B 에서 멈추고 자동 넘김이면 한 걸음)."""
+from __future__ import annotations
+
+from PyQt6.QtCore import Qt, QEvent, QSize, QTimer
+from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSlider, QWidget
+
+from viewer.i18n import tr
+
+VBAR_ZONE_FRAC = 0.12      # 창 높이의 이만큼 아래 띠에 마우스가 오면 나타난다
+VBAR_ZONE_MIN = 80         # 그 띠의 최소 높이(px)
+VBAR_HIDE_MS = 800         # 띠 밖으로 나간 뒤 숨기까지(바 위에 있으면 숨지 않는다)
+VBAR_H = 44
+VBAR_MARGIN = 16
+AB_BACK_MS = 250           # 시작보다 이만큼 앞이면 시작으로(파일 끝에서 처음으로 돈 것 포함 — 본문 §4.13 과 같은 값)
+AB_STEP_MS = 1000          # 앞 위치에서 이만큼 안으로 늘어난 것만 '이어 재생' — 되감은 뒤 재생기가 옛 위치를 한 번 늦게 알리는 것(실측)으로 끝 판정하지 않게
+
+# 본문 조작 줄(`video_player.VideoPlayback._build_bar`, objectName polyvidBar)과 같은 띠·단추·탐색바 꼴 — 디자인 SOT §4.8 '어두운 바탕 위'
+BAR_CSS = ("#presVideoBar{background:rgba(18,18,22,0.86);border-radius:6px;}"
+           "QPushButton{background:#333;color:#fff;border:none;border-radius:4px;min-width:30px;min-height:26px;padding:0 6px;}"
+           "QPushButton:hover{background:#4a4a4a;}QPushButton:checked{background:#1e88e5;}"
+           "QLabel{color:#eee;}")
+SEEK_CSS = ("QSlider::groove:horizontal{height:6px;background:#555;border-radius:3px;}"
+            "QSlider::sub-page:horizontal{background:#1e88e5;border-radius:3px;}"
+            "QSlider::handle:horizontal{background:#fff;width:12px;margin:-4px 0;border-radius:6px;}")
+
+
+class PresVideoBar(QWidget):
+    def __init__(self, pres):
+        super().__init__(pres)
+        self.pres = pres
+        self.setObjectName("presVideoBar")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation, True)   # 바 위 누름이 '다음' 으로 가지 않게
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+        self.setStyleSheet(BAR_CSS)
+        self._player = None
+        self._last_ms = None
+        self.mark_a = self.mark_b = None
+        self._loop = False                 # 이 슬라이드쇼 동안 이어진다(기억하지 않음)
+        from viewer.widgets.icons import themed_icon
+        self._ico = lambda n: themed_icon(n, True, 18, dpr=2.0)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(8, 4, 8, 4)
+        lay.setSpacing(6)
+
+        def btn(name, icon, tip, cb, text="", checkable=False):
+            b = QPushButton(self._ico(icon) if icon else QIcon(), text, self)
+            b.setObjectName(name)
+            b.setIconSize(QSize(18, 18))
+            b.setToolTip(tip)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.setCheckable(checkable)
+            b.clicked.connect(cb)
+            lay.addWidget(b)
+            return b
+
+        self.btn_play = btn("presVideoPlay", "play_line", tr("재생·멈춤 (Space·K)"), self._toggle)
+        from viewer.video_player import _Seek
+        self.slider = _Seek(Qt.Orientation.Horizontal, self)
+        self.slider.setObjectName("presVideoSeek")
+        self.slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.slider.setStyleSheet(SEEK_CSS)
+        self.slider.sliderMoved.connect(self._seek_to)
+        self.slider.sliderReleased.connect(self._seek_release)
+        lay.addWidget(self.slider, 1)
+        self.lbl_time = QLabel("0:00 / 0:00", self)
+        self.lbl_time.setObjectName("presVideoTime")
+        lay.addWidget(self.lbl_time)
+        self.btn_mute = btn("presVideoMute", "volume", tr("소리 켬·끔 (M)"), self._toggle_mute)
+        self.vol = QSlider(Qt.Orientation.Horizontal, self)
+        self.vol.setObjectName("presVideoVolume")
+        self.vol.setRange(0, 100)
+        self.vol.setFixedWidth(80)
+        self.vol.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.vol.setToolTip(tr("소리 크기"))
+        self.vol.valueChanged.connect(self._vol_changed)
+        lay.addWidget(self.vol)
+        self.btn_loop = btn("presVideoLoop", None, tr("끝나면 처음부터 다시 — 구간이 있으면 그 구간만(자동 넘김을 하지 않음)"),
+                            self._loop_toggled, tr("반복"), checkable=True)
+        self.btn_a = btn("presVideoA", None, tr("구간 시작 — 지금 자리 (I)"), lambda: self.set_mark(True), "A")
+        self.btn_b = btn("presVideoB", None, tr("구간 끝 — 지금 자리 (O)"), lambda: self.set_mark(False), "B")
+        self.btn_clear = btn("presVideoClear", None, tr("구간을 지우고 처음부터 끝까지"), self.clear_marks, tr("구간 지움"))
+        self._hide_timer = QTimer(self)
+        self._hide_timer.setSingleShot(True)
+        self._hide_timer.timeout.connect(self._maybe_hide)
+        pres.fileChanged.connect(lambda _p: QTimer.singleShot(0, self._on_file))
+        pres.installEventFilter(self)
+        self.hide()
+
+    # ── 붙이기 ──
+    def _pb(self):
+        return self.pres.__dict__.get("_polyvid_present")
+
+    def video_now(self) -> bool:
+        pb = self._pb()
+        return pb is not None and bool(pb.path)
+
+    def _bind(self) -> None:
+        """`PresentPlayback` 의 지금 재생기에 신호를 잇는다(바뀌었을 때만)."""
+        pb = self._pb()
+        p = getattr(pb, "player", None) if pb is not None else None
+        if p is self._player:
+            return
+        old, self._player = self._player, p
+        if old is not None:
+            for sig, fn in (("positionChanged", self._on_pos), ("durationChanged", self._on_dur),
+                            ("playbackStateChanged", self._on_state)):
+                try:
+                    getattr(old, sig).disconnect(fn)
+                except (TypeError, RuntimeError):
+                    pass
+        if p is None:
+            return
+        p.positionChanged.connect(self._on_pos)
+        p.durationChanged.connect(self._on_dur)
+        p.playbackStateChanged.connect(self._on_state)
+        self._apply_loop()
+
+    def _on_file(self) -> None:
+        """발표 창이 다른 파일로 — 구간을 지우고 새 재생기에 잇는다. 동영상이 아니면 숨는다."""
+        self.mark_a = self.mark_b = None
+        if not self.video_now():
+            self._bind()
+            self._hide_timer.stop()
+            self.hide()
+            return
+        self._bind()
+        self._sync_ui()
+
+    # ── 나타남·숨음 ──
+    def on_mouse(self, pos) -> None:
+        """발표 창 `mouseMoveEvent` 가 부른다 — 아래 띠면 나타나고, 밖이면 잠시 뒤 숨는다."""
+        if not self.video_now():
+            if self.isVisible():
+                self.hide()
+            return
+        h = self.pres.height()
+        zone = max(VBAR_ZONE_MIN, int(h * VBAR_ZONE_FRAC))
+        if pos.y() >= h - zone:
+            self.show_bar()
+        elif self.isVisible() and not self._hide_timer.isActive():
+            self._hide_timer.start(VBAR_HIDE_MS)
+
+    def show_bar(self) -> None:
+        self._hide_timer.stop()
+        self._bind()
+        self._sync_ui()
+        self.place()
+        self.show()
+        self.raise_()
+
+    def _maybe_hide(self) -> None:
+        if not self.underMouse():
+            self.hide()
+
+    def place(self) -> None:
+        w, h = self.pres.width(), self.pres.height()
+        self.setGeometry(VBAR_MARGIN, max(0, h - VBAR_H - VBAR_MARGIN), max(200, w - 2 * VBAR_MARGIN), VBAR_H)
+
+    # ── 화면 글·아이콘 ──
+    def _pic(self) -> dict:
+        try:
+            return self._pb().mw._photo_prefs()
+        except Exception:
+            return {}
+
+    def _sync_ui(self) -> None:
+        p = self._player
+        pic = self._pic()
+        self.vol.blockSignals(True)
+        self.vol.setValue(int(round(float(pic.get("video_volume", 0.8)) * 100)))
+        self.vol.blockSignals(False)
+        self.btn_loop.setChecked(self._loop)
+        dur = 0
+        pos = 0
+        try:
+            if p is not None:
+                dur, pos = int(p.duration()), int(p.position())
+        except RuntimeError:
+            self._player = None
+        if not dur:
+            pb = self._pb()
+            dur = int((getattr(getattr(getattr(pb, "doc", None), "info", None), "duration_s", 0) or 0) * 1000)
+        self.slider.setRange(0, max(0, dur))
+        if not self.slider.isSliderDown():
+            self.slider.blockSignals(True)
+            self.slider.setValue(pos)
+            self.slider.blockSignals(False)
+        self._set_time(pos, dur)
+        self._update_play_icon()
+        self._update_mute_icon()
+
+    def _set_time(self, pos, dur) -> None:
+        from viewer.video_player import fmt_ms
+        txt = "%s / %s" % (fmt_ms(pos), fmt_ms(dur))
+        if self.mark_a is not None or self.mark_b is not None:
+            txt += "  %s[%s–%s]" % ("↻" if self._loop else "", fmt_ms(self.mark_a or 0),
+                                    fmt_ms(self.mark_b) if self.mark_b is not None else "…")
+        self.lbl_time.setText(txt)
+
+    def _playing(self) -> bool:
+        pb = self._pb()
+        try:
+            return bool(pb is not None and pb.playing())
+        except RuntimeError:
+            return False
+
+    def _update_play_icon(self) -> None:
+        self.btn_play.setIcon(self._ico("pause" if self._playing() else "play_line"))
+
+    def _muted(self) -> bool:
+        pb = self._pb()
+        a = getattr(pb, "audio", None) if pb is not None else None
+        try:
+            if a is not None:
+                return bool(a.isMuted()) or a.volume() <= 0.0
+        except RuntimeError:
+            pass
+        pic = self._pic()
+        return bool(pic.get("video_muted", False)) or self.vol.value() == 0
+
+    def _update_mute_icon(self) -> None:
+        self.btn_mute.setIcon(self._ico("mute" if self._muted() else "volume"))
+
+    # ── 재생기 신호 ──
+    def range(self):
+        """구간 (a, b|None) ms — A·B 중 하나라도 있으면, 아니면 None."""
+        if self.mark_a is None and self.mark_b is None:
+            return None
+        a = int(self.mark_a or 0)
+        b = int(self.mark_b) if self.mark_b is not None else None
+        if b is not None and b <= a:
+            return None
+        return a, b
+
+    def _on_pos(self, ms) -> None:
+        p = self._player
+        rng = self.range()
+        seeking = self.slider.isSliderDown()          # 손잡이를 끄는 중(누름·놓음 신호 짝에 기대지 않는다)
+        last, self._last_ms = self._last_ms, int(ms)
+        flowing = last is not None and 0 <= ms - last <= AB_STEP_MS
+        if rng is not None and not seeking and p is not None:
+            a, b = rng
+            if b is not None and ms >= b and flowing:
+                if self._loop:
+                    p.setPosition(a)
+                    return
+                if self._playing():
+                    p.pause()
+                    QTimer.singleShot(0, self._range_ended)
+            elif ms < a - AB_BACK_MS:
+                p.setPosition(a)
+                return
+        if not seeking:
+            self.slider.blockSignals(True)
+            self.slider.setValue(int(ms))
+            self.slider.blockSignals(False)
+        self._set_time(int(ms), self.slider.maximum())
+
+    def _range_ended(self) -> None:
+        """반복 없이 구간 끝에 닿았다 — 자동 넘김이 켜져 있으면 동영상이 끝난 것과 같이 한 걸음(발표 SOT §6.9)."""
+        pres = self.pres
+        try:
+            if int(getattr(pres, "_auto_s", 0) or 0) > 0:
+                pres._auto_restart()
+                pres._auto_tick()
+        except RuntimeError:
+            pass
+
+    def _on_dur(self, ms) -> None:
+        self.slider.setRange(0, max(0, int(ms)))
+        self._set_time(self.slider.value(), int(ms))
+
+    def _on_state(self, _st) -> None:
+        self._update_play_icon()
+
+    # ── 동작 ──
+    def _ensure(self):
+        """재생기 — 없으면 `PresentPlayback.play` 로 만든다(클라우드 전용은 안내만, 받지 않음 — 동영상 보기 SOT §4.7)."""
+        self._bind()
+        if self._player is None:
+            pb = self._pb()
+            if pb is None or not pb.path:
+                return None
+            pb.play()
+            self._bind()
+        return self._player
+
+    def _toggle(self) -> None:
+        pb = self._pb()
+        if pb is None or not pb.path:
+            return
+        p = self._player
+        rng = self.range()
+        if p is not None and rng is not None and not self._playing():
+            a, b = rng
+            if (b is not None and p.position() >= b - 50) or p.position() < a:
+                p.setPosition(a)                    # 구간 끝에서 멈춘 뒤 다시 누르면 구간 처음부터
+        pb.toggle()
+        self._bind()
+        self._update_play_icon()
+
+    def _seek_to(self, v) -> None:
+        p = self._ensure()
+        if p is not None:
+            p.setPosition(int(v))
+
+    def _seek_release(self) -> None:
+        self._seek_to(self.slider.value())
+
+    def _toggle_mute(self) -> None:
+        pic = self._pic()
+        pic["video_muted"] = not self._muted()
+        pb = self._pb()
+        a = getattr(pb, "audio", None) if pb is not None else None
+        if a is not None:
+            a.setMuted(pic["video_muted"])
+        self._update_mute_icon()
+
+    def _vol_changed(self, v) -> None:
+        pic = self._pic()
+        pic["video_volume"] = round(v / 100.0, 2)
+        if v > 0 and pic.get("video_muted"):
+            pic["video_muted"] = False
+        pb = self._pb()
+        a = getattr(pb, "audio", None) if pb is not None else None
+        if a is not None:
+            a.setVolume(v / 100.0)
+            a.setMuted(bool(pic.get("video_muted", False)))
+        self._update_mute_icon()
+
+    def _apply_loop(self) -> None:
+        p = self._player
+        if p is None:
+            return
+        from PyQt6.QtMultimedia import QMediaPlayer
+        try:
+            p.setLoops(QMediaPlayer.Loops.Infinite if self._loop else 1)
+        except RuntimeError:
+            pass
+
+    def _loop_toggled(self) -> None:
+        self._loop = self.btn_loop.isChecked()
+        self._apply_loop()
+        self._set_time(self.slider.value(), self.slider.maximum())
+
+    def set_mark(self, start: bool) -> None:
+        p = self._player
+        try:
+            pos = int(p.position()) if p is not None else int(self.slider.value())
+        except RuntimeError:
+            pos = int(self.slider.value())
+        if start:
+            self.mark_a = pos
+            if self.mark_b is not None and self.mark_b <= pos:
+                self.mark_b = None
+        else:
+            self.mark_b = pos
+            if self.mark_a is not None and self.mark_a >= pos:
+                self.mark_a = None
+        self._set_time(pos, self.slider.maximum())
+
+    def clear_marks(self) -> None:
+        self.mark_a = self.mark_b = None
+        self._set_time(self.slider.value(), self.slider.maximum())
+
+    # ── 키 I·O(본문 §4.11 과 같은 키) ──
+    def eventFilter(self, obj, ev):
+        t = ev.type()
+        if t in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress) and self.video_now() \
+                and ev.key() in (Qt.Key.Key_I, Qt.Key.Key_O) \
+                and not (ev.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier)):
+            if t == QEvent.Type.ShortcutOverride:
+                ev.accept()
+                return True
+            self._bind()
+            self.set_mark(ev.key() == Qt.Key.Key_I)
+            return True
+        if t == QEvent.Type.Resize and obj is self.pres and self.isVisible():
+            self.place()
+        return False
+
+    def wheelEvent(self, ev):
+        ev.accept()                        # 바 위 휠은 넘김으로 가지 않는다
+
+
+def bar_for(pres, create: bool = True):
+    """발표 창의 조절 바 — 사진 모드에서 처음 쓸 때 만든다."""
+    b = pres.__dict__.get("_video_bar")
+    if b is None and create and getattr(pres, "_photo", False):
+        b = pres.__dict__["_video_bar"] = PresVideoBar(pres)
+    return b

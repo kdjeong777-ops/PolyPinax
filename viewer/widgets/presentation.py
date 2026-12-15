@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 from viewer.modal_util import run_modal
 
-from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QEvent, QSize, QRectF, QPointF
+from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QEvent, QSize, QRectF, QPointF, QPoint
 from PyQt6.QtGui import (QImage, QPixmap, QPainter, QColor, QCursor, QPen,
                          QPalette, QTransform, QIcon, QKeySequence)
 from PyQt6.QtWidgets import QWidget, QLabel, QVBoxLayout, QMenu, QLineEdit
@@ -66,6 +66,8 @@ TOPBAR_MIN_H = 56
 class _PresThumbPanel(QWidget):
     """260609-24(I5): 발표 좌측 슬라이드 썸네일 패널(호버 표시, 폭 조절, 문고리 없음)."""
 
+    FILES_SIDE = 500     # 261211-109(§10 '사진 모드'): 지금 파일 앞뒤 이만큼만 칸으로 — 2만 장 폴더도 열 때 1초 안(실측 응답성 SOT §5)
+
     pageSelected = pyqtSignal(int)
 
     def __init__(self, owner):
@@ -112,7 +114,16 @@ class _PresThumbPanel(QWidget):
         self._grip.installEventFilter(self)
         h.addWidget(self._grip)
         self._drag = None
+        # 261211-109(§10 '사진 모드'): 칸 = 파일 하나 — 썸네일은 사진 목록 줄과 같은 배경 일꾼(PhotoThumbWorker)
+        self._tgen = 0
+        self._tworker = None
+        self._tkeep = []
+        self._tpending = set()
         self.hide()
+
+    def _files_mode(self) -> bool:
+        """261211-109: 사진 모드 발표 — 쪽 대신 넘김 원천의 파일들."""
+        return bool(getattr(self._owner, "_photo", False)) and callable(getattr(self._owner, "_sibling_list", None))
 
     def eventFilter(self, obj, ev):
         if obj is self._grip:
@@ -146,6 +157,9 @@ class _PresThumbPanel(QWidget):
 
     def populate(self):
         self.list.clear()
+        if self._files_mode():
+            self._populate_files()
+            return
         doc = self._owner._doc
         if doc is None:
             return
@@ -177,6 +191,89 @@ class _PresThumbPanel(QWidget):
         self._set_width(self._width)
         self._render_visible()
 
+    def _populate_files(self) -> None:
+        """261211-109(발표 SOT §10 '사진 모드'): 넘김 원천 차례의 사진·동영상 — 칸 글은 이름(확장자 없이), 그림 자리 가로 4:3."""
+        try:
+            paths = [str(Path(p)) for p in (self._owner._sibling_list() or [])]
+        except Exception:
+            paths = []
+        cur = str(Path(str(self._owner._path)))
+        if cur not in paths:
+            paths = [cur] + paths
+        i = paths.index(cur)
+        paths = paths[max(0, i - self.FILES_SIDE): i + self.FILES_SIDE + 1]
+        self._files_in = set(paths)
+        from PyQt6.QtWidgets import QListWidgetItem
+        self._tstop()
+        for p in paths:
+            it = QListWidgetItem(Path(p).stem)
+            it.setData(Qt.ItemDataRole.UserRole, p)
+            it.setToolTip(Path(p).name)
+            it.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom)
+            self.list.addItem(it)
+        self._aspect = 0.75
+        self._set_width(self._width)
+        self._render_visible()
+
+    def follow_current(self) -> None:
+        """발표 창이 다른 파일로 — 펼친 범위 안이면 고른 칸만, 밖이면 지금 파일 앞뒤로 다시 채운다."""
+        if str(Path(str(self._owner._path))) in getattr(self, "_files_in", ()):
+            self._select_current_page()
+            self._render_visible()
+        else:
+            self.populate()
+            self._select_current_page()
+
+    def _tstop(self) -> None:
+        self._tgen += 1
+        self._tpending.clear()
+        w, self._tworker = self._tworker, None
+        if w is not None:
+            w.request_cancel()
+
+    def _render_files(self, vp) -> None:
+        """보이는 칸 중 그림이 없는 것만 배경에서 — 클라우드 전용은 일꾼이 열지 않는다(캐시·Windows 썸네일만, 동영상 보기 SOT §4.7)."""
+        todo = []
+        n = self.list.count()
+        r0 = self.list.indexAt(vp.topLeft() + QPoint(4, 4)).row()
+        r1 = self.list.indexAt(vp.bottomLeft() + QPoint(4, -4)).row()
+        r0 = 0 if r0 < 0 else r0
+        r1 = n - 1 if r1 < 0 else r1                       # 보이는 줄 범위만(칸 전체를 훑지 않는다)
+        for i in range(r0, min(n, r1 + 2)):
+            it = self.list.item(i)
+            if not it.icon().isNull():
+                continue
+            p = it.data(Qt.ItemDataRole.UserRole)
+            if p not in self._tpending:
+                todo.append(p)
+        self._drop_far_icons(vp)
+        if not todo:
+            return
+        from viewer.widgets.photo_strip import PhotoThumbWorker
+        from viewer.workers import run_in_thread
+        self._tpending.update(todo)
+        w = PhotoThumbWorker(self._tgen, todo)
+        w.done.connect(self._on_thumb)
+        self._tworker = w
+        run_in_thread(w, self._tkeep)
+
+    def _on_thumb(self, gen, path, img, *_rest) -> None:
+        if gen != self._tgen:
+            return
+        self._tpending.discard(path)
+        if img is None or img.isNull():
+            return
+        from viewer.widgets.photo_strip import boxed
+        box = self.list.iconSize()
+        pm = QPixmap.fromImage(img).scaled(box, Qt.AspectRatioMode.KeepAspectRatio,
+                                           Qt.TransformationMode.SmoothTransformation)
+        ic = QIcon(boxed(pm, box))
+        for i in range(self.list.count()):
+            it = self.list.item(i)
+            if it.data(Qt.ItemDataRole.UserRole) == path:
+                it.setIcon(ic)
+                break
+
     def recolor(self) -> None:
         """261205-33(§6.7): 바탕색이 바뀌었다 — 그린 썸네일을 비우고 보이는 것만 다시."""
         from PyQt6.QtGui import QIcon as _QIcon
@@ -187,6 +284,9 @@ class _PresThumbPanel(QWidget):
         self._render_visible()
 
     def _render_visible(self):
+        if self._files_mode():
+            self._render_files(self.list.viewport().rect())
+            return
         doc = self._owner._doc
         if doc is None:
             return
@@ -226,8 +326,12 @@ class _PresThumbPanel(QWidget):
 
     def _on_click(self, it):
         p = it.data(Qt.ItemDataRole.UserRole)
-        if p is not None:
-            self.pageSelected.emit(int(p))
+        if p is None:
+            return
+        if self._files_mode():
+            self._owner._on_thumb_panel_file(str(p))      # 261211-109: 그 파일로
+            return
+        self.pageSelected.emit(int(p))
 
     def slide_in(self):
         self.setGeometry(0, 0, self._width, self._owner.height())
@@ -241,6 +345,8 @@ class _PresThumbPanel(QWidget):
         """260618-2: 현재 페이지 항목을 선택·중앙으로 스크롤(전체화면 썸네일 열 때)."""
         from PyQt6.QtWidgets import QAbstractItemView
         cur = getattr(self._owner, "_page", 0)
+        if self._files_mode():
+            cur = str(Path(str(self._owner._path)))      # 261211-109: 칸 값은 파일 경로
         for i in range(self.list.count()):
             it = self.list.item(i)
             if it.data(Qt.ItemDataRole.UserRole) == cur:
@@ -251,6 +357,7 @@ class _PresThumbPanel(QWidget):
     def slide_out(self):
         if self.isVisible():
             self.hide()
+        self._tstop()
 
 
 class _PageLineEdit(QLineEdit):
@@ -538,7 +645,8 @@ class PresentationWindow(QWidget):
                  vocab: bool = False, vocab_resolver=None,
                  side_panel: bool = False, side_kind: str = "translate", side_font: int = SIDE_FONT_DEFAULT,
                  side_pin: bool = False, side_text_resolver=None, side_vocab_resolver=None,
-                 side_tr_dir: str = "auto", split_mode=None, page_color=None, auto_s: int = 0):
+                 side_tr_dir: str = "auto", split_mode=None, page_color=None, auto_s: int = 0,
+                 sibling_list=None):
         super().__init__(parent)
         # 261205-33·-44·-68(발표 SOT §6.7·디자인 SOT §2.26): 바탕색 — 본화면과 따로 고른 값(_pchoice, 맨 위 자동),
         #   없으면(설정 null) 흰색 — 본화면 값을 이어받지 않는다(점검 261205-66 J3). `_pcolor` 는 그리는 값(자동을 앱 테마로 푼 것)
@@ -611,6 +719,8 @@ class PresentationWindow(QWidget):
         self._vis_cache = None                # (path, [보이는 page0…])
         # 260609-7: 파일 경계 50% 오버레이(다음/이전 파일 미리보기 → 재선택 시 전환)
         self._sibling_resolver = sibling_resolver
+        # 261211-109(§10 '사진 모드'): 넘김 원천의 차례 전체(사진 모드만) — 왼쪽 패널이 앞뒤 사진·동영상을 보인다
+        self._sibling_list = sibling_list
         # 261211-94(발표 SOT §6.9 '자동 넘김'): 간격마다 '다음' — PDF·사진 한 타이머(종전 사진만 앱 쪽 타이머)
         self._auto_s = self._clamp_auto(auto_s)
         self._auto_timer = QTimer(self)
@@ -783,6 +893,13 @@ class PresentationWindow(QWidget):
     def _on_thumb_panel_select(self, page0):
         self._go(int(page0))
         self.setFocus()                # 260611-7: 썸네일 클릭 후에도 방향키가 창으로
+
+    def _on_thumb_panel_file(self, path: str) -> None:
+        """261211-109(§10 '사진 모드'): 패널 칸을 눌렀다 — 그 파일로(손 넘김과 같이 자동 넘김 간격을 처음부터)."""
+        if str(Path(path)) != str(Path(str(self._path))) and Path(path).exists():
+            self._switch_file(path, to_end=False)        # 사진·동영상은 한 장 — 처음 쪽
+            self._auto_restart()
+        self.setFocus()
 
     # --- 260609-8/12/15: 상단 띠 ---
     def _build_topbar(self):
@@ -2138,7 +2255,12 @@ class PresentationWindow(QWidget):
         self.setWindowTitle(tr('발표 — {name}').format(name=self._path.name))
         self._strokes = {}            # 260609-25(I4): 파일 바뀌면 화면 선 초기화(파일별 적용)
         tp = getattr(self, "_thumb_panel", None)
-        if tp is not None:
+        if tp is not None and tp._files_mode():
+            if tp.isVisible():
+                tp.follow_current()         # 261211-109: 파일 목록은 그대로 — 고른 칸만 따라감(범위 밖이면 다시 채움)
+            else:
+                tp.list.clear()             # 닫혀 있으면 다음에 열 때 지금 파일 앞뒤로
+        elif tp is not None:
             tp.list.clear()           # 260609-24(I5): 새 파일 → 썸네일 재생성 예약
         self._armed = 0
         self._armed_path = None
@@ -2437,6 +2559,12 @@ class PresentationWindow(QWidget):
                 tp.slide_in()
             elif tp.isVisible() and pos.x() > tp.width():
                 tp.slide_out()
+        # 261211-108(§6.4): 사진 모드 동영상 차례 — 아래 띠면 조절 바
+        if getattr(self, "_photo", False):
+            from viewer.widgets.pres_video_bar import bar_for
+            vb = bar_for(self, create=self.__dict__.get("_polyvid_present") is not None)
+            if vb is not None:
+                vb.on_mouse(pos)
         # 261205-9(§6.5): 오른쪽 끝 → 우측 패널(켜져 있을 때만), 밖이면 잠시 뒤 접기·마우스 구역의 줄을 패널에
         self._side_on_mouse(pos if e.buttons() == Qt.MouseButton.NoButton else None)
         # 260609-8: 상단 근처면 호버 띠 표시, 벗어나면 숨김

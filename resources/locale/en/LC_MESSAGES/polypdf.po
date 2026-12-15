@@ -24257,3 +24257,23 @@ msgstr "{n} PDF file(s) will be permanently deleted — they will not go to the 
 #: viewer/widgets/bookmark_tree.py
 msgid "파일 {trashed}개 완전히 삭제됨"
 msgstr "{trashed} file(s) permanently deleted"
+
+#: viewer/widgets/pres_video_bar.py
+msgid "끝나면 처음부터 다시 — 구간이 있으면 그 구간만(자동 넘김을 하지 않음)"
+msgstr "Repeat from the start when it ends — only the marked range if there is one (no auto-advance)"
+
+#: viewer/widgets/pres_video_bar.py
+msgid "구간 시작 — 지금 자리 (I)"
+msgstr "Range start — current position (I)"
+
+#: viewer/widgets/pres_video_bar.py
+msgid "구간 끝 — 지금 자리 (O)"
+msgstr "Range end — current position (O)"
+
+#: viewer/widgets/pres_video_bar.py
+msgid "구간을 지우고 처음부터 끝까지"
+msgstr "Clear the range and play from start to end"
+
+#: viewer/widgets/pres_video_bar.py
+msgid "구간 지움"
+msgstr "Clear range"

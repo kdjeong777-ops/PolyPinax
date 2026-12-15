@@ -21913,3 +21913,23 @@ msgstr ""
 #: viewer/widgets/bookmark_tree.py
 msgid "파일 {trashed}개 완전히 삭제됨"
 msgstr ""
+
+#: viewer/widgets/pres_video_bar.py
+msgid "끝나면 처음부터 다시 — 구간이 있으면 그 구간만(자동 넘김을 하지 않음)"
+msgstr ""
+
+#: viewer/widgets/pres_video_bar.py
+msgid "구간 시작 — 지금 자리 (I)"
+msgstr ""
+
+#: viewer/widgets/pres_video_bar.py
+msgid "구간 끝 — 지금 자리 (O)"
+msgstr ""
+
+#: viewer/widgets/pres_video_bar.py
+msgid "구간을 지우고 처음부터 끝까지"
+msgstr ""
+
+#: viewer/widgets/pres_video_bar.py
+msgid "구간 지움"
+msgstr ""

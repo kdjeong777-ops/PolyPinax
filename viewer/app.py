@@ -10944,7 +10944,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                                            # 261205-33(발표 SOT §6.7): 띠 '바탕색' — 본화면과 따로 고른 값, 없으면 흰색(261205-68)
                                            page_color=self._prefs.get("presentation_page_color"),
                                            # 261211-94(발표 SOT §6.9 '자동 넘김'): PDF·사진 한 값 — 종전 사진 키 그대로
-                                           auto_s=self._auto_interval_s())
+                                           auto_s=self._auto_interval_s(),
+                                           # 261211-109(발표 SOT §10 '사진 모드'): 왼쪽 패널에 앞뒤 사진·동영상 — 넘김 원천 차례
+                                           sibling_list=(self._photo_list if photo else None))
         self._present.otherScreenChanged.connect(self._on_present_other_screen)
         self._present.backZoneChanged.connect(self._on_present_back_zone)
         self._present.vocabChanged.connect(self._on_present_vocab)

@@ -410,6 +410,9 @@ def offer_open(mw, path, what) -> bool:
 
 def ui_save_frame(mw, src, at_s=None) -> Path | None:
     """§4.10 동영상 메뉴·조작 줄 — 지금 프레임을 사진으로."""
+    from viewer import video_fetch
+    if not video_fetch.ensure_local(mw, [src], tr("프레임을 사진으로 저장")):   # §4.7(261211-105): 클라우드 전용이면 먼저 받기
+        return None
     at = _position_s(mw, src) if at_s is None else float(at_s)
     dst = frame_target(src, at)
     st, val = _job(mw, lambda progress: (progress(0, 1, tr("프레임 저장 중…")), save_frame(src, at, dst))[1],
@@ -425,8 +428,12 @@ def _range_dialog(mw, src, name, title, note_text, max_len=None):
     from PyQt6.QtWidgets import QDialog, QMessageBox
     from viewer import video_io
     from viewer import modal_util
+    from viewer import video_fetch
+    # §4.7(261211-105): 클라우드 전용이면 먼저 받기 — 종전엔 아래 길이 읽기(메인)·창 재생기가 받는 동안 멈췄다
+    if not video_fetch.ensure_local(mw, [src], title):
+        return None
     try:
-        vi = video_io.probe(src, allow_download=True)
+        vi = video_io.probe(src)
         dur = float(vi.duration_s or 0.0)
     except Exception:
         dur = 0.0
@@ -668,6 +675,9 @@ def ui_contact_sheet(mw, srcs) -> Path | None:
     """§4.12 — 고른 동영상(들)의 접촉 시트 PDF(첫 동영상 이름으로)."""
     srcs = [str(p) for p in srcs if p]
     if not srcs:
+        return None
+    from viewer import video_fetch
+    if not video_fetch.ensure_local(mw, srcs, tr("접촉 시트 PDF 만들기")):   # §4.7(261211-105): 클라우드 전용인 것만 묶어 한 번
         return None
     dst = sheet_target(srcs[0])
     st, val = _job(mw, lambda progress: contact_sheet(srcs, dst, progress=progress), tr("접촉 시트 PDF 만들기"), reads=list(srcs))

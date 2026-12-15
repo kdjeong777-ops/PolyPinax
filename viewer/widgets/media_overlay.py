@@ -245,7 +245,18 @@ class MediaOverlay(QWidget):
                else tr("  ·  좌클릭·✕·ESC=닫기"))
         pos = f"  [{self._idx + 1}/{len(self._items)}]" if seq else ""
         kind = it.get("type")
-        if kind == "image":
+        from viewer import video_io
+        if video_io.is_cloud(it.get("path", "")):
+            # 261211-106(발표 SOT §6.10): 클라우드 전용은 열지 않는다 — 재생기·QPixmap 이 받는 동안 닫기·넘김에서 메인이 기다렸다
+            self._cursor_timer.stop()
+            self._gview.hide(); self._set_bar(False, animate=False); self._bar.hide()
+            self._img.show(); self._cur_pixmap = None
+            self._img.clear()
+            self._img.setText(tr("클라우드에만 있는 파일입니다 — {name}\n\n발표 밖 본문에서 링크를 누르면 내려받을 수 있습니다.").format(
+                name=str(it.get("name", ""))))
+            self._img.setStyleSheet("color:#ddd;font-size:20px;background:#000;")
+            self._hint.setText(f"{it.get('name','')}{pos}{nav}")
+        elif kind == "image":
             self._cursor_timer.stop()
             self._gview.hide(); self._set_bar(False, animate=False); self._bar.hide()
             self._img.show()

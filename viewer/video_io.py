@@ -78,12 +78,33 @@ def find_ffmpeg() -> str:
     return _find()
 
 
+_FETCHED: set = set()     # §4.7(261211-105) 이 세션에 `video_fetch` 로 받은 파일(경로·크기) — 속성이 늦게 바뀌어도 로컬로 본다
+
+
+def _fetched_key(path, st):
+    return (os.path.normcase(os.path.abspath(str(path))), st.st_size)
+
+
+def mark_fetched(path) -> None:
+    """§4.7 다 받은 파일 — 이 세션 동안 클라우드 전용으로 보지 않는다(다시 묻지 않음)."""
+    try:
+        _FETCHED.add(_fetched_key(path, os.stat(str(path))))
+    except OSError:
+        pass
+
+
 def _cloud_only(path) -> bool:
     from viewer.photo_io import cloud_only
     try:
-        return cloud_only(os.stat(str(path)))
+        st = os.stat(str(path))
     except OSError:
         return False
+    return cloud_only(st) and _fetched_key(path, st) not in _FETCHED
+
+
+def is_cloud(path) -> bool:
+    """§4.7 클라우드 전용(받은 것은 빼고) — 재생기·편집 앞 판정은 이것 하나."""
+    return _cloud_only(path)
 
 
 def _guard(path, allow_download: bool) -> None:

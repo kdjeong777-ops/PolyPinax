@@ -115,6 +115,8 @@ class VideoPlayback(QObject):
         self._side_subs = []          # §4.14(P7): 옆 자막 [(경로, [(시작 ms, 끝 ms, 글)])] — 동영상을 열 때 한 번 읽음
         self._sub_choice = None       # ('track', i) · ('file', i) · None(끔)
         self._sub_shown = ""
+        self._play_after = None       # §4.7(261211-105): 받은 뒤 다시 연 이 동영상을 곧바로 재생
+        self._fetching = False
         view = mv.view
         # 재생 면 — 본문 뷰포트의 자식, 마우스 통과
         self.surface = QGraphicsView(view.viewport())
@@ -302,8 +304,12 @@ class VideoPlayback(QObject):
             self._set_time(0, int((getattr(getattr(doc, "info", None), "duration_s", 0) or 0) * 1000))
             self.btn_play.setIcon(self._ico("play_line"))
             self._update_mute_icon()
-            if self._pic().get("video_autoplay", False) and not self.elsewhere():
+            cloud = getattr(doc, "cloud", False)
+            if self._play_after == path and not cloud:       # §4.7(261211-105): ▶ 로 받은 뒤 다시 연 것
+                self._play_after = None
                 QTimer.singleShot(0, self.play)
+            elif self._pic().get("video_autoplay", False) and not self.elsewhere() and not cloud:
+                QTimer.singleShot(0, self.play)              # 자동 재생은 클라우드 전용을 받지 않는다(§4.7)
         self.doc = doc
         self._place()
         self._show_bar(True)
@@ -369,6 +375,10 @@ class VideoPlayback(QObject):
         partner = _live_partner(self.mw, doc)
         if not partner:
             return
+        from viewer import video_io
+        if video_io.is_cloud(partner):                       # §4.7(261211-105): 짝이 클라우드 전용 — 먼저 받기
+            QTimer.singleShot(0, lambda p=partner: self._fetch_then(p, lambda _p: self.play_live()))
+            return
         self.release()
         self.doc, self.path, self.live_for = doc, partner, str(doc.path)
         self._place()
@@ -396,9 +406,43 @@ class VideoPlayback(QObject):
         return self.path is not None
 
     # ── 재생 ──
+    def _cloud(self) -> bool:
+        """§4.7(261211-105): 지금 파일이 클라우드 전용(받은 것은 빼고) — 재생기에 주지 않는다."""
+        from viewer import video_io
+        return bool(self.path) and video_io.is_cloud(self.path)
+
+    def _fetch_then(self, path, after) -> None:
+        """§4.7 내려받기 한 길(`video_fetch.ensure_local`) — 받았으면 `after(path)`. 받는 동안 다시 부르면 무시."""
+        if self._fetching or not path:
+            return
+        self._fetching = True
+        try:
+            from viewer import video_fetch
+            ok = video_fetch.ensure_local(self.mw, [path], tr("재생"))
+        finally:
+            self._fetching = False
+        if ok:
+            after(path)
+
+    def _reopen(self, path) -> None:
+        """받은 뒤 그 동영상을 다시 연다 — 포스터·정보를 읽는다(안내 쪽을 바꾼다)."""
+        from viewer.pathutil import norm_key
+        cur = self.mv.current_file() if hasattr(self.mv, "current_file") else None
+        if not cur or norm_key(str(cur)) != norm_key(str(path)):
+            return
+        try:
+            if self.mv is getattr(self.mw, "main_view", None) and hasattr(self.mw, "_crop_reload"):
+                self.mw._crop_reload(path, 0)
+            else:
+                self.mv.load_document(str(path), 0)
+        except Exception:
+            pass
+
     def _ensure_player(self):
         if self.player is not None:
             return self.player
+        if self._cloud():
+            return None                                    # §4.7(261211-105) — 부르는 쪽이 받기를 묻는다
         from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
         p = self.player = QMediaPlayer(self)
         a = self.audio = QAudioOutput(self)
@@ -431,6 +475,9 @@ class VideoPlayback(QObject):
     def play(self):
         if not self.path or self.elsewhere():
             return
+        if self._cloud():                     # §4.7(261211-105): 사용자가 고른 재생 — 먼저 받기를 묻고, 받으면 다시 열어 재생
+            QTimer.singleShot(0, lambda p=self.path: self._fetch_then(p, self._play_fetched))
+            return
         self._ensure_player().play()
         self._scrub_start()                 # §4.13(P6): 미리보기 띠는 처음 쓸 때
 
@@ -445,15 +492,24 @@ class VideoPlayback(QObject):
     def toggle(self):
         self.pause() if self.playing() else self.play()
 
+    def _play_fetched(self, path) -> None:
+        self._play_after = path
+        self._reopen(path)
+        if self.path == path and not getattr(self.doc, "cloud", False) and self._play_after == path:
+            self._play_after = None                  # 다시 열지 않았다(본문이 다른 파일) — 여기서 바로
+            self.play()
+
     def restart(self):
-        if self.path:
-            self._ensure_player().setPosition(0)
+        if self.path and self._ensure_player() is not None:
+            self.player.setPosition(0)
             self.player.play()
 
     def seek_by(self, ms: int):
         if not self.path:
             return
         p = self._ensure_player()
+        if p is None:
+            return
         dur = p.duration() or self.slider.maximum()
         p.setPosition(max(0, min(int(dur) if dur else 1 << 30, p.position() + int(ms))))
 
@@ -527,11 +583,21 @@ class VideoPlayback(QObject):
         """전체 화면 — 하이퍼링크 겹(`MediaOverlay`, 영상·음성 SOT)에 지금 자리부터 넘긴다. 본문 재생은 멈춘다."""
         if not self.path:
             return
+        if self._cloud():                     # §4.7(261211-105): 전체 화면 겹의 재생기에도 클라우드 전용을 주지 않는다
+            QTimer.singleShot(0, lambda p=self.path: self._fetch_then(p, self._full_fetched))
+            return
         pos = self.player.position() if self.player is not None else 0
         self.pause()
+        self._open_full(self.path, pos)
+
+    def _full_fetched(self, path) -> None:
+        self._reopen(path)
+        self._open_full(path, 0)
+
+    def _open_full(self, path, pos) -> None:
         from viewer.widgets.media_overlay import MediaOverlay
         ov = MediaOverlay(self.mw)
-        if ov.show_items([{"type": "video", "path": self.path, "name": Path(self.path).name}]) and pos and ov._player is not None:
+        if ov.show_items([{"type": "video", "path": path, "name": Path(path).name}]) and pos and ov._player is not None:
             ov._player.setPosition(int(pos))
         self.mw.__dict__["_polyvid_full"] = ov
 
@@ -596,8 +662,8 @@ class VideoPlayback(QObject):
         self._show_bar(True)
 
     def _seek_to(self, v):
-        if self.path:
-            self._ensure_player().setPosition(int(v))
+        if self.path and self._ensure_player() is not None:
+            self.player.setPosition(int(v))
 
     def _seek_release(self):
         self._seeking = False
@@ -967,14 +1033,42 @@ class PresentPlayback(QObject):
         return p
 
     def play(self) -> None:
-        if self.path:
-            self._ensure_player().play()
+        if not self.path:
+            return
+        from viewer import video_io
+        if video_io.is_cloud(self.path):              # §4.7(261211-105): 발표 창에서는 받지 않는다 — 안내만
+            self._cloud_hint()
+            return
+        self._ensure_player().play()
 
     def toggle(self) -> None:
         if self.playing():
             self.player.pause()
         else:
             self.play()
+
+    def _cloud_hint(self) -> None:
+        from PyQt6.QtWidgets import QLabel
+        lab = self.pres._label
+        h = self.__dict__.get("_hint")
+        if h is None:
+            h = self._hint = QLabel(lab)
+            h.setObjectName("polyvidPresentCloud")
+            h.setWordWrap(True)
+            h.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            h.setStyleSheet("background:rgba(0,0,0,170);color:#fff;border-radius:8px;padding:12px 18px;font-size:16px;")
+            h.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+            self._hint_timer = QTimer(self)
+            self._hint_timer.setSingleShot(True)
+            self._hint_timer.setInterval(3500)
+            self._hint_timer.timeout.connect(h.hide)
+        h.setText(tr("클라우드에만 있는 동영상입니다 — 본문에서 ▶ 로 내려받은 뒤 보세요."))
+        h.setFixedWidth(max(240, min(560, lab.width() - 40)))
+        h.adjustSize()
+        h.move((lab.width() - h.width()) // 2, (lab.height() - h.height()) // 2)
+        h.show()
+        h.raise_()
+        self._hint_timer.start()
 
     def release(self) -> None:
         if self.player is not None:
@@ -1042,6 +1136,10 @@ class PresentPlayback(QObject):
             if k in (Qt.Key.Key_Space, Qt.Key.Key_K):
                 self.toggle()
             elif k in (Qt.Key.Key_J, Qt.Key.Key_L):
+                from viewer import video_io
+                if video_io.is_cloud(self.path):         # §4.7(261211-105)
+                    self._cloud_hint()
+                    return True
                 p = self._ensure_player()
                 p.setPosition(max(0, int(p.position()) + (SEEK_S * 1000 if k == Qt.Key.Key_L else -SEEK_S * 1000)))
             elif k == Qt.Key.Key_M and self.audio is not None:

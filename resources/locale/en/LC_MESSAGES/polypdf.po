@@ -2500,6 +2500,10 @@ msgid "로딩 중: {name}"
 msgstr "Loading: {name}"
 
 #: viewer/app.py
+msgid "링크 열기"
+msgstr "Open link"
+
+#: viewer/app.py
 msgid "링크를 여는 중 문제가 발생했습니다."
 msgstr "A problem occurred while opening the link."
 
@@ -15991,6 +15995,17 @@ msgstr ""
 #: viewer/widgets/media_overlay.py
 #, python-brace-format
 msgid ""
+"클라우드에만 있는 파일입니다 — {name}\n"
+"\n"
+"발표 밖 본문에서 링크를 누르면 내려받을 수 있습니다."
+msgstr ""
+"This file is only in the cloud — {name}\n"
+"\n"
+"Click the link in the main view (outside the presentation) to download it."
+
+#: viewer/widgets/media_overlay.py
+#, python-brace-format
+msgid ""
 "이미지를 열 수 없습니다.\n"
 "{get}"
 msgstr ""
@@ -16815,6 +16830,14 @@ msgid "지금 프레임을 사진으로 저장"
 msgstr "Save current frame as photo"
 
 #: viewer/video_player.py
+msgid "클라우드에만 있는 동영상입니다 — 본문에서 ▶ 로 내려받은 뒤 보세요."
+msgstr "This video is only in the cloud — download it with ▶ in the main view first."
+
+#: viewer/video_player.py
+msgid "재생"
+msgstr "Play"
+
+#: viewer/video_player.py
 #, python-brace-format
 msgid "구간 {a}–{b} — 동영상 메뉴 '구간 잘라 새 파일로…' 로 저장합니다."
 msgstr "Range {a}–{b} — save it with 'Trim to new file…' in the video menu."
@@ -17306,6 +17329,10 @@ msgid "열까요?"
 msgstr "Open it?"
 
 #: viewer/video_edit.py
+msgid "프레임을 사진으로 저장"
+msgstr "Save frame as photo"
+
+#: viewer/video_edit.py
 msgid "시작·끝 시각을 확인하세요(끝이 시작보다 뒤)."
 msgstr "Check the start and end times (the end must come after the start)."
 
@@ -17382,6 +17409,65 @@ msgstr "Saving trimmed file: {name}"
 #, python-brace-format
 msgid "GIF 만드는 중: {name}"
 msgstr "Making GIF: {name}"
+
+#: viewer/video_fetch.py
+msgid "클라우드에만 있는 파일"
+msgstr "File only in the cloud"
+
+#: viewer/video_fetch.py
+msgid "지금 내려받을까요? 받는 동안 진행이 보이고 취소할 수 있습니다."
+msgstr "Download it now? Progress is shown and you can cancel."
+
+#: viewer/video_fetch.py
+msgid "내려받기"
+msgstr "Download"
+
+#: viewer/video_fetch.py
+msgid "동영상 내려받기"
+msgstr "Download video"
+
+#: viewer/video_fetch.py
+msgid "파일 내려받기"
+msgstr "Download file"
+
+#: viewer/video_fetch.py
+msgid "내려받기를 취소했습니다."
+msgstr "Download cancelled."
+
+#: viewer/video_fetch.py
+#, python-brace-format
+msgid "내려받는 중 {name} — {a} / {b}"
+msgstr "Downloading {name} — {a} / {b}"
+
+#: viewer/video_fetch.py
+#, python-brace-format
+msgid "동영상 {n}개"
+msgstr "{n} videos"
+
+#: viewer/video_fetch.py
+#, python-brace-format
+msgid "내려받지 못했습니다: {e}"
+msgstr "Could not download: {e}"
+
+#: viewer/video_fetch.py
+#, python-brace-format
+msgid "내려받기가 {n}초 동안 멈췄습니다 — 인터넷 연결·iCloud 를 확인하세요."
+msgstr "The download has stalled for {n} seconds — check your internet connection and iCloud."
+
+#: viewer/video_fetch.py
+#, python-brace-format
+msgid "이 PC 에 아직 받지 않은 동영상입니다({size})."
+msgstr "This video has not been downloaded to this PC yet ({size})."
+
+#: viewer/video_fetch.py
+#, python-brace-format
+msgid "이 PC 에 아직 받지 않은 파일입니다({size})."
+msgstr "This file has not been downloaded to this PC yet ({size})."
+
+#: viewer/video_fetch.py
+#, python-brace-format
+msgid "‘{what}’ 전에 먼저 내려받아야 합니다."
+msgstr "It must be downloaded before “{what}”."
 
 #: viewer/video_menu.py
 msgid "본문에서 보고 있는 자리(아니면 앞부분)의 한 장면을 원본 해상도 사진으로 — 촬영 시각·장비·위치를 옮깁니다."

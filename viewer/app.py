@@ -11224,6 +11224,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return
         from viewer.widgets.media_overlay import MediaOverlay
         parent = self._present if getattr(self, "_present", None) is not None else self
+        if parent is self:
+            # 261211-106(발표 SOT §6.10): 본문에서 열면 클라우드 전용 항목을 먼저 받는다(동영상 보기 SOT §4.7 한 길) —
+            #   발표 중에는 받지 않고 겹이 그 칸을 안내 글로 보인다(확인·진행 창이 발표 창 뒤에 숨는다)
+            from viewer import video_fetch
+            if not video_fetch.ensure_local(self, [it.get("path") for it in items], tr("링크 열기")):
+                return
         ov = MediaOverlay(parent)
         self._media_overlay = ov          # 참조 유지(GC 방지)
         ov.show_items(items, idx)

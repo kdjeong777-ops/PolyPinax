@@ -2452,6 +2452,10 @@ msgid "로딩 중: {name}"
 msgstr ""
 
 #: viewer/app.py
+msgid "링크 열기"
+msgstr ""
+
+#: viewer/app.py
 msgid "링크를 여는 중 문제가 발생했습니다."
 msgstr ""
 
@@ -15633,6 +15637,14 @@ msgstr ""
 #: viewer/widgets/media_overlay.py
 #, python-brace-format
 msgid ""
+"클라우드에만 있는 파일입니다 — {name}\n"
+"\n"
+"발표 밖 본문에서 링크를 누르면 내려받을 수 있습니다."
+msgstr ""
+
+#: viewer/widgets/media_overlay.py
+#, python-brace-format
+msgid ""
 "이미지를 열 수 없습니다.\n"
 "{get}"
 msgstr ""
@@ -16447,6 +16459,14 @@ msgid "지금 프레임을 사진으로 저장"
 msgstr ""
 
 #: viewer/video_player.py
+msgid "클라우드에만 있는 동영상입니다 — 본문에서 ▶ 로 내려받은 뒤 보세요."
+msgstr ""
+
+#: viewer/video_player.py
+msgid "재생"
+msgstr ""
+
+#: viewer/video_player.py
 #, python-brace-format
 msgid "구간 {a}–{b} — 동영상 메뉴 '구간 잘라 새 파일로…' 로 저장합니다."
 msgstr ""
@@ -16934,6 +16954,10 @@ msgid "열까요?"
 msgstr ""
 
 #: viewer/video_edit.py
+msgid "프레임을 사진으로 저장"
+msgstr ""
+
+#: viewer/video_edit.py
 msgid "시작·끝 시각을 확인하세요(끝이 시작보다 뒤)."
 msgstr ""
 
@@ -17009,6 +17033,65 @@ msgstr ""
 #: viewer/video_edit.py
 #, python-brace-format
 msgid "GIF 만드는 중: {name}"
+msgstr ""
+
+#: viewer/video_fetch.py
+msgid "클라우드에만 있는 파일"
+msgstr ""
+
+#: viewer/video_fetch.py
+msgid "지금 내려받을까요? 받는 동안 진행이 보이고 취소할 수 있습니다."
+msgstr ""
+
+#: viewer/video_fetch.py
+msgid "내려받기"
+msgstr ""
+
+#: viewer/video_fetch.py
+msgid "동영상 내려받기"
+msgstr ""
+
+#: viewer/video_fetch.py
+msgid "파일 내려받기"
+msgstr ""
+
+#: viewer/video_fetch.py
+msgid "내려받기를 취소했습니다."
+msgstr ""
+
+#: viewer/video_fetch.py
+#, python-brace-format
+msgid "내려받는 중 {name} — {a} / {b}"
+msgstr ""
+
+#: viewer/video_fetch.py
+#, python-brace-format
+msgid "동영상 {n}개"
+msgstr ""
+
+#: viewer/video_fetch.py
+#, python-brace-format
+msgid "내려받지 못했습니다: {e}"
+msgstr ""
+
+#: viewer/video_fetch.py
+#, python-brace-format
+msgid "내려받기가 {n}초 동안 멈췄습니다 — 인터넷 연결·iCloud 를 확인하세요."
+msgstr ""
+
+#: viewer/video_fetch.py
+#, python-brace-format
+msgid "이 PC 에 아직 받지 않은 동영상입니다({size})."
+msgstr ""
+
+#: viewer/video_fetch.py
+#, python-brace-format
+msgid "이 PC 에 아직 받지 않은 파일입니다({size})."
+msgstr ""
+
+#: viewer/video_fetch.py
+#, python-brace-format
+msgid "‘{what}’ 전에 먼저 내려받아야 합니다."
 msgstr ""
 
 #: viewer/video_menu.py

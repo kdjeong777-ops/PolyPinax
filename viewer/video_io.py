@@ -229,6 +229,46 @@ def poster(path, box: int = POSTER_BOX, at_s: float | None = None, allow_downloa
     return r.stdout
 
 
+FILTERS = ("all", "photo", "video")   # §4.1 목록 거름 — 키 `picture.video_filter`
+
+
+def group_live(paths, mode: str = "all"):
+    """§4.1·§4.8(P3) 사진 모드 목록 거름 + 라이브 포토 묶기 — 경로 목록(디스크를 읽지 않는다, 메인에서 수천 개도 한 번 훑기).
+    돌려주는 것: (보일 경로 목록 — 들어온 차례 그대로, {사진 경로: 짝 동영상 경로}).
+    - 짝 = 같은 폴더·같은 줄기(대소문자 무시)의 사진(`LIVE_PHOTO_EXTS`)과 `.mov` — 이름만 본다(파일을 열어 `content.identifier` 를
+      맞춰 보지 않는다: 목록 때 파일마다 열면 느리고 클라우드 전용 파일을 내려받게 한다, §4.3).
+    - `all`: 짝 동영상은 목록에서 빼고 사진 줄 하나로(그 사진이 '라이브') · `photo`: 동영상을 모두 빼고, 짝은 그대로 라이브 ·
+      `video`: 동영상만(짝도 따로, 묶지 않는다 — 라이브 표시 없음). zip 줄은 `video` 에서만 뺀다."""
+    mode = mode if mode in FILTERS else "all"
+    from viewer.image_page import PHOTO_EXTS
+    items = [(p, Path(str(p))) for p in paths]
+    if mode == "video":
+        return [p for p, q in items if q.suffix.lower() in VIDEO_EXTS], {}
+    movs = {}
+    for p, q in items:
+        if q.suffix.lower() in LIVE_VIDEO_EXTS:
+            movs[(os.path.normcase(str(q.parent)), q.stem.lower())] = p
+    order = (".heic", ".heif", ".jpg", ".jpeg")
+    best = {}
+    for p, q in items:
+        ext = q.suffix.lower()
+        if ext in LIVE_PHOTO_EXTS:
+            k = (os.path.normcase(str(q.parent)), q.stem.lower())
+            if k in movs and (k not in best or order.index(ext) < order.index(Path(str(best[k])).suffix.lower())):
+                best[k] = p
+    live = {str(best[k]): str(movs[k]) for k in best}
+    hide = {str(movs[k]) for k in best}
+    keep = []
+    for p, q in items:
+        ext = q.suffix.lower()
+        if ext in VIDEO_EXTS and (mode == "photo" or str(p) in hide):
+            continue
+        if mode == "photo" and ext not in PHOTO_EXTS and ext != ".zip":
+            continue
+        keep.append(p)
+    return keep, live
+
+
 def live_partner(path, names) -> str:
     """§4.8 라이브 포토 짝 — 같은 폴더 이름 목록 `names`(파일 이름들)에서 같은 줄기의 반대쪽 파일 이름. 없으면 ''.
     사진이면 .mov 짝을, .mov 이면 사진 짝을 찾는다(대소문자 무시, 사진 쪽은 HEIC > HEIF > JPG 차례)."""

@@ -9502,6 +9502,10 @@ msgid "삭제 ({n}개)"
 msgstr ""
 
 #: viewer/video_player.py
+msgid "라이브 포토 — 누르면(또는 Shift 를 누르는 동안) 움직임을 봅니다"
+msgstr ""
+
+#: viewer/video_player.py
 msgid "재생·멈춤 (Space·K)"
 msgstr ""
 
@@ -12896,6 +12900,10 @@ msgid "책갈피 새로고침 (외부에서 파일이 추가/변경된 경우)"
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
+msgid "사진 모드 목록 거름 — '사진·동영상' 에서는 라이브 포토의 동영상을 사진 한 줄로 묶습니다"
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
 msgid ""
 "파일 모드 ↔ 폴더 모드 전환\n"
 "· 파일 모드: 현재 파일만 표시\n"
@@ -13035,6 +13043,18 @@ msgstr ""
 
 #: viewer/widgets/bookmark_tree.py viewer/widgets/merge_dialog.py
 msgid "정렬:"
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
+msgid "사진·동영상"
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
+msgid "사진만"
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
+msgid "동영상만"
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
@@ -13249,6 +13269,10 @@ msgid "저장 — 책갈피·쪽 편집·회전·크롭은 원본 PDF 에, 꾸�
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
+msgid "라이브 포토 — 같은 이름의 동영상과 한 줄입니다. 본문에서 LIVE 단추나 Shift 로 움직임을 봅니다"
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
 msgid "펼치면 안의 PDF 가 보입니다(누르면 사본으로 엽니다) — 우클릭으로 풀기"
 msgstr ""
 
@@ -13348,6 +13372,11 @@ msgstr ""
 msgid ""
 "파일 삭제(휴지통)는 send2trash 모듈이 필요합니다.\n"
 "  pip install send2trash"
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
+#, python-brace-format
+msgid "라이브 포토 동영상 {n}개도 함께 지웁니다."
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py

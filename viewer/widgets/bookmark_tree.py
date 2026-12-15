@@ -448,6 +448,7 @@ class BookmarkTree(QWidget):
     editGlossaryRequested = pyqtSignal(str)      # 260623: 그 PDF 번역 용어집 교정
     filePasswordEntered = pyqtSignal(str)    # 260618-1: 우클릭 '암호 입력' 성공 — 앱이 재로드
     releaseFileRequested = pyqtSignal(str)   # v1.6.21: 파일 작업 직전 — 앱이 핸들 해제
+    videoFilterChanged = pyqtSignal(str)     # 261211-103(동영상 보기 SOT §4.1) P3: 목록 거름을 사용자가 바꿈 — 앱이 설정에 남긴다
     fileOpCompleted = pyqtSignal(str, str)   # v1.6.21: (old, new) new=="" 삭제, new==old 실패
     splitViewRequested = pyqtSignal(bool)    # 260618-25: 1단→2단 진입(True)
     pathDropped = pyqtSignal(str)            # 260618-27: 외부 PDF/폴더 드롭 → 이 창에 열기
@@ -648,8 +649,63 @@ class BookmarkTree(QWidget):
         if on == bool(self.__dict__.get("_video", True)):
             return
         self.__dict__["_video"] = on
+        self._vfilter_show()
         if self._photo_on() and self._root_dir is not None:
             self.load_folder(self._root_dir)
+
+    # ── 261211-103(동영상 보기 SOT §4.1·§4.8) P3: 목록 거름(모두·사진만·동영상만)·라이브 포토 묶기 ──
+    def _vfilter(self) -> str:
+        return self.__dict__.get("_vfilter_mode", "all")
+
+    def _vfilter_show(self) -> None:
+        c = self.__dict__.get("_vfilter_combo")
+        if c is not None:
+            c.setVisible(self._photo_on() and bool(self.__dict__.get("_video", True)))
+
+    def set_video_filter(self, mode: str, reload: bool = True) -> None:
+        """앱이 설정 값(`picture.video_filter`)을 넣는다 — 바뀌었고 사진 모드면 이미 훑은 목록을 다시 그린다(디스크를 다시 훑지 않는다)."""
+        from viewer.video_io import FILTERS
+        mode = mode if mode in FILTERS else "all"
+        c = self.__dict__.get("_vfilter_combo")
+        if c is not None and c.currentData() != mode:
+            c.blockSignals(True)
+            c.setCurrentIndex(max(0, c.findData(mode)))
+            c.blockSignals(False)
+        if mode == self._vfilter():
+            return
+        self.__dict__["_vfilter_mode"] = mode
+        if reload and self._photo_on() and self._mode == "flat":
+            self._render_flat()
+
+    def _on_vfilter_combo(self) -> None:
+        mode = self._vfilter_combo.currentData() or "all"
+        self.set_video_filter(mode)
+        self.videoFilterChanged.emit(mode)
+
+    def _live_map(self) -> dict:
+        return self.__dict__.get("_live") or {}
+
+    def live_partner_of(self, path) -> str:
+        """그 사진의 라이브 포토 짝 동영상(지금 목록에서 묶인 것) — 없으면 ''."""
+        if not path:
+            return ""
+        from viewer.pathutil import norm_key
+        lm = self.__dict__.get("_live_keys")
+        if lm is None:
+            lm = self.__dict__["_live_keys"] = {norm_key(k): v for k, v in self._live_map().items()}
+        return lm.get(norm_key(str(path)), "")
+
+    def live_partners(self, paths) -> list:
+        """§4.8 짝 파일 작업 — 묶여 숨은 짝 동영상(늘 함께 — 사용자 결정 261215). 이미 든 것은 빼고."""
+        from viewer.pathutil import norm_key
+        have = {norm_key(str(p)) for p in paths or []}
+        out = []
+        for p in paths or []:
+            q = self.live_partner_of(p)
+            if q and norm_key(q) not in have and os.path.exists(q):
+                have.add(norm_key(q))
+                out.append(q)
+        return out
 
     def set_photo_mode(self, on: bool) -> None:
         """사진 모드를 켜고 끈다 — 그림 파일만 보이고(확장자는 이름에서 빼고 형식 아이콘), 정렬에 '확장자 순'.
@@ -658,6 +714,7 @@ class BookmarkTree(QWidget):
         if on == self._photo_on():
             return
         self.__dict__["_photo"] = on
+        self._vfilter_show()                        # 261211-103 P3(동영상 보기 SOT §4.1)
         c = self._sort_combo
         i = c.findData(self.SORT_EXT)
         if on and i < 0:
@@ -892,6 +949,16 @@ class BookmarkTree(QWidget):
         from viewer.widgets import key_hints as _kh
         _kh.bind(self.btn_refresh, "refresh")       # Ctrl+R = 포커스 책갈피창의 이 단추
         sort_row.addWidget(self.btn_refresh)
+        # 261211-103(동영상 보기 SOT §4.1, 사용자 결정 '정렬 줄 콤보') P3: 목록 거름 — 사진 모드에서 동영상을 켰을 때만 보인다
+        self._vfilter_combo = QComboBox()
+        self._vfilter_combo.setObjectName("videoFilterCombo")
+        for _k, _t in (("all", tr("사진·동영상")), ("photo", tr("사진만")), ("video", tr("동영상만"))):
+            self._vfilter_combo.addItem(_t, _k)
+        self._vfilter_combo.setToolTip(tr("사진 모드 목록 거름 — '사진·동영상' 에서는 라이브 포토의 동영상을 사진 한 줄로 묶습니다"))
+        self._vfilter_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self._vfilter_combo.currentIndexChanged.connect(lambda _i: self._on_vfilter_combo())
+        self._vfilter_combo.setVisible(False)
+        sort_row.addWidget(self._vfilter_combo)
         layout.addWidget(self._sort_row_w)
 
         # ── 보기 줄: [📄 파일 / 📁 폴더] [트리 / 단일] — 정렬·파일/폴더·트리/단일은 모두 보기 종류 ──
@@ -1504,6 +1571,11 @@ class BookmarkTree(QWidget):
         self.tree.clear()
         self.__dict__["_bm_cache"] = {}     # 261012-10: 다시 읽으면 되돌리기 기준도 새로
         pdfs = self._sorted_flat()
+        self.__dict__["_live"] = {}
+        self.__dict__.pop("_live_keys", None)
+        if self._photo_on():                      # 261211-103(동영상 보기 SOT §4.1·§4.8) P3: 거름·라이브 포토 묶기(이름만 — 파일을 열지 않음)
+            from viewer.video_io import group_live
+            pdfs, self.__dict__["_live"] = group_live(pdfs, self._vfilter())
         # 260618-27: '(bookmarks.json 없음)' 표기 삭제 · 261106-5(§4.24.1): PDF 수에 zip 줄은 세지 않는다
         n_pdf = len(pdfs) if self._photo_on() else sum(1 for p in pdfs if not self._is_zip_path(p))
         self._set_count((tr('{n}장') if self._photo_on() else tr('{n}개 PDF')).format(n=n_pdf))
@@ -1671,7 +1743,11 @@ class BookmarkTree(QWidget):
         if self._photo_on():
             # 261104-2(사진 보기 SOT 4.8): 그림은 형식 아이콘(JPG·PNG·HEIC …) — 형식·테마마다 한 번만 그린 것을 다시 쓴다
             from viewer.widgets.icons import file_kind_icon
-            item.setIcon(0, file_kind_icon(pdf))
+            if str(pdf) in self._live_map():       # 261211-103(동영상 보기 SOT §4.8) P3: 라이브 포토 — 형식 아이콘 LIVE
+                item.setIcon(0, file_kind_icon("LIVE"))
+                item.setToolTip(0, tr("라이브 포토 — 같은 이름의 동영상과 한 줄입니다. 본문에서 LIVE 단추나 Shift 로 움직임을 봅니다"))
+            else:
+                item.setIcon(0, file_kind_icon(pdf))
         elif self._is_zip_path(pdf):
             # 261106-5(사진 보기 SOT §4.24.1): PDF 모드의 zip 줄 — 형식 아이콘 ZIP, 펼치면 안의 PDF
             from viewer.widgets.icons import file_kind_icon
@@ -4756,6 +4832,9 @@ class BookmarkTree(QWidget):
                 return
             msg_parts.append((tr('사진 {n}장을 휴지통으로 보냅니다.') if self._photo_on()
                               else tr('PDF 파일 {n}개를 휴지통으로 보냅니다.')).format(n=len(files)))
+        _live_n = len(self.live_partners([str(it.data(0, self.DATA_FILE)) for it in files])) if (files and self._photo_on()) else 0
+        if _live_n:                                  # 261211-103(동영상 보기 SOT §4.8, 사용자 결정 '늘 함께') P3
+            msg_parts.append(tr('라이브 포토 동영상 {n}개도 함께 지웁니다.').format(n=_live_n))
         if bookmarks:
             msg_parts.append(tr('책갈피 {n}개를 트리에서 제거합니다.').format(n=len(bookmarks)))
         if permanent:
@@ -4799,6 +4878,7 @@ class BookmarkTree(QWidget):
         - **사진** 은 파일을 잡지 않는다 → 칸 비우기는 **지운 뒤** 지운 사진에만(못 지운 사진은 보던 그대로)."""
         photo = self._photo_on()
         paths = [str(it.data(0, self.DATA_FILE)) for it in files]
+        partners = self.live_partners(paths) if photo else []   # 261211-103(동영상 보기 SOT §4.8) P3: 묶인 짝 동영상도 함께
         released = []
         if not photo:
             from viewer.pathutil import norm_key
@@ -4813,16 +4893,16 @@ class BookmarkTree(QWidget):
         if permanent:                                  # 261211-98(§4.7.17.2): 완전 삭제 — 같은 길, 지우는 함수만 `os.remove`
             if runner is not self._trash_here:
                 try:
-                    res = runner(paths, photo=photo, permanent=True) or {}
+                    res = runner(paths + partners, photo=photo, permanent=True) or {}
                 except TypeError:
-                    res = self._trash_here(paths, photo=photo, permanent=True)
+                    res = self._trash_here(paths + partners, photo=photo, permanent=True)
             else:
-                res = self._trash_here(paths, photo=photo, permanent=True)
+                res = self._trash_here(paths + partners, photo=photo, permanent=True)
         else:
             try:
-                res = runner(paths, photo=photo) or {}
+                res = runner(paths + partners, photo=photo) or {}
             except TypeError:
-                res = runner(paths) or {}             # 옛 꼴 주입(검사 등)
+                res = runner(paths + partners) or {}  # 옛 꼴 주입(검사 등)
         trashed, failed = 0, []
         for it, p in zip(files, paths):
             err = res.get(p, RuntimeError("?"))
@@ -5168,12 +5248,14 @@ class BookmarkTree(QWidget):
                         raise err
                     self._after_move(src, target)
                     pairs.append([str(src), str(target)])
+                    self._live_follow([(str(src), str(target))])   # 261211-103(동영상 보기 SOT §4.8) P3: 짝 동영상도
                 else:
                     err = self._copy_bg(src, target, tr('복사 중: {name}').format(name=src.name))
                     if err is not None:
                         raise err
                     pairs.append(["", str(target)])
                     copied.append([str(src), str(target)])
+                    self._live_follow([(str(src), str(target))], copy=True)   # 261211-103 P3: 짝 동영상도
                 done += 1
             except Exception as e:
                 errors.append(f"{src.name}: {e}")
@@ -5429,7 +5511,31 @@ class BookmarkTree(QWidget):
                 tr('파일 이름 변경 실패: {e}\n다른 프로그램이 파일을 잡고 있을 수 있습니다.').format(e=e))
             self.fileOpCompleted.emit(str(old_path), str(old_path))   # revert → 원본 재로드
             return
+        self._live_follow([(str(old_path), str(new_path))], rename=True)   # 261211-103(동영상 보기 SOT §4.8) P3
         self._after_rename(it, old_path, new_path)
+
+    def _live_follow(self, pairs, rename: bool = False, copy: bool = False) -> None:
+        """261211-103(동영상 보기 SOT §4.8, 사용자 결정 '늘 함께') P3: 라이브 포토 사진을 옮기거나(이름 바꾸거나·복사하면) 묶여 숨은 짝
+        동영상도 같은 줄기·같은 폴더로 — 같은 배경 길(`_rename_bg`·`_copy_bg`). 그 이름이 이미 있으면 짝은 그대로 둔다(덮어쓰지 않는다)."""
+        if not self._photo_on():
+            return
+        for old, new in pairs:
+            q = self.live_partner_of(old)
+            if not q or not os.path.exists(q):
+                continue
+            new_p = Path(new)
+            tgt = new_p.with_name(new_p.stem + Path(q).suffix)
+            if tgt.exists():
+                continue
+            if copy:
+                self._copy_bg(q, tgt, tr('복사 중: {name}').format(name=Path(q).name))
+            else:
+                self._rename_bg(q, tgt, tr('옮기는 중: {name}').format(name=Path(q).name), move=not rename)
+            lm = self.__dict__.get("_live")
+            if lm is not None and not copy:
+                lm.pop(old, None)
+                lm[str(new)] = str(tgt)
+                self.__dict__.pop("_live_keys", None)
 
     def _rename_bg(self, src, dst, label: str, move: bool = False):
         """261014-4(마스터 §4.7.14): 이름 바꾸기·옮기기를 **배경에서**, 잠깐 잡혀 있으면 기다렸다 다시(`rename_when_free`).

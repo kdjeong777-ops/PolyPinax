@@ -181,6 +181,11 @@ class PhotoMixin:
         self._photo_sync_backup_dir()                    # 환경설정의 백업 폴더(261106-15) — 목록 거르기·대체 저장이 쓴다
         from viewer import video_io                     # 261211-103(동영상 보기 SOT §4.1): 사진 모드 목록에 동영상도(켬·끔 바로)
         self.bookmark_tree.set_video_on(video_io.video_on(self._photo_prefs()))
+        # 261211-103 P3(동영상 보기 SOT §4.1): 목록 거름 — 설정 값을 넣고, 사용자가 콤보로 바꾸면 설정에 남긴다(연결은 한 번)
+        if not self.__dict__.get("_vfilter_bound"):
+            self._vfilter_bound = True
+            self.bookmark_tree.videoFilterChanged.connect(lambda m: self._photo_prefs().__setitem__("video_filter", m))
+        self.bookmark_tree.set_video_filter(self._photo_prefs().get("video_filter", "all"))
         on = self._photo_enabled()
         self._photo_btn.setVisible(on)
         o = getattr(self, "_photo_other_btn", None)
@@ -4141,6 +4146,7 @@ class PhotoMixin:
             if QMessageBox.question(self, tr("사진 이동"), tr('사진 {n}장을 아래 폴더로 옮길까요?\n\n{dst}').format(n=len(paths), dst=dst)) \
                     != QMessageBox.StandardButton.Yes:
                 return []
+        paths = paths + self.bookmark_tree.live_partners(paths)   # 261211-103 P3(동영상 보기 SOT §4.8, 사용자 결정 '늘 함께'): 라이브 포토 짝 동영상도
         mv = self.main_view
         cur = mv.current_file() if mv else None
         want = {norm_key(p) for p in paths}

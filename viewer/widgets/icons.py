@@ -1029,6 +1029,7 @@ def _fav_search(p, c, dark=False):
 OK_GREEN = {False: "#2e9b4f", True: "#4cc06f"}       # 새 창 ⊕·인쇄 표시등
 EXIT_RED = ACCENT["stop"]                             # 종료 → (정지 ■ 와 같은 빨강)
 FILE_GRAY = {False: "#5f6b78", True: "#c4ccd6"}      # 인쇄 몸체·문 테
+LIVE_YELLOW = {False: "#f9a825", True: "#ffd54f"}    # 261211-103 P3(디자인 SOT §4.8 ④·동영상 보기 SOT §4.8): 라이브 포토 배지·본문 LIVE 단추
 PAPER_WHITE = {False: "#ffffff", True: "#f2f2f2"}
 for _k in ("open", "open_folder", "open_file", "new_window", "save", "print", "exit"):
     ACCENT[_k] = ACCENT["play"]
@@ -1585,7 +1586,8 @@ FILE_KIND_COLOR = {"PDF": {False: "#d93025", True: "#ef5350"}, "JPG": ACCENT["pl
                    "HWPX": {False: "#1b8ec2", True: "#5bb8e6"},
                    "TXT": FILE_GRAY,
                    # 261211-103(동영상 보기 SOT §4.1): 사진 모드 목록의 동영상 — 아이폰 .mov 는 짙은 남색, mp4 는 자주, 그 밖은 회색 VID
-                   "MOV": {False: "#283593", True: "#7986cb"}, "MP4": {False: "#ad1457", True: "#f06292"}, "VID": FILE_GRAY}
+                   "MOV": {False: "#283593", True: "#7986cb"}, "MP4": {False: "#ad1457", True: "#f06292"}, "VID": FILE_GRAY,
+                   "LIVE": LIVE_YELLOW}   # 261211-103 P3(동영상 보기 SOT §4.8): 라이브 포토 사진 줄
 FILE_KIND_TEXT = {"XLSX": "X", "DOCX": "W", "PPTX": "P", "HWPX": "H", "TXT": "T"}   # 그리는 글자가 형식 이름과 다른 것 — 오피스·한글·텍스트는 한 글자
 # 261128-10(디자인 SOT §4.8): 내보내기·변환 결과 확장자 → 배지 형식(`EXT_KIND` 는 목록 줄용이라 문서 형식을 넣지 않는다)
 EXPORT_KIND = {".docx": "DOCX", ".xlsx": "XLSX", ".pptx": "PPTX", ".hwpx": "HWPX", ".txt": "TXT",

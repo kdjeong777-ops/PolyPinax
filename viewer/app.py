@@ -6236,6 +6236,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         `os.replace` 도 메인에서 부르지 않는다 — 방금 쓴 큰 파일은 실시간 백신 검사가 끝날 때까지 이름 바꾸기가
         붙들려 실측 **2.6초·21.4초** 메인이 섰다(82MB). 진행창은 0.3초가 넘을 때만 보이고, 도중 취소는 받지 않는다."""
         out = {}
+        try:                                         # 261211-103(동영상 보기 SOT §4.4·R3) P3: 파일 작업 앞 — 재생 중인 동영상이 파일을 쥐고 있지 않게
+            from viewer import video_player
+            video_player.release_all(self)
+        except Exception:
+            pass
 
         def _job(progress):
             progress(0, 1, label)

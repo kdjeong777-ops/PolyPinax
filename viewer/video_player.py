@@ -45,12 +45,35 @@ def for_view(mv, mw):
 
 
 def sync(mw) -> None:
-    """사진 모드 본문이 바뀐 뒤(`_photo_after_open`) — 동영상이면 조작 줄, 아니면 놓는다."""
+    """사진 모드 본문이 바뀐 뒤(`_photo_after_open`) — 동영상이면 조작 줄, 라이브 포토면 LIVE 단추, 아니면 놓는다."""
     mv = getattr(mw, "main_view", None)
     if mv is None:
         return
-    if getattr(getattr(mv, "_doc", None), "is_video", False) or mv.__dict__.get("_polyvid") is not None:
+    doc = getattr(mv, "_doc", None)
+    if getattr(doc, "is_video", False) or mv.__dict__.get("_polyvid") is not None or _live_partner(mw, doc):
         for_view(mv, mw).refresh()
+
+
+def release_all(mw) -> None:
+    """파일 작업 입구(`MainWindow._file_op_bg` — 지우기·옮기기·복사·이름 바꾸기·저장이 모두 지나는 배경 길) 앞에서 모든 본문 창의
+    재생기를 놓는다(§4.4·R3) — 사진 모드 지우기는 '사진은 파일을 잡지 않는다' 로 핸들 놓기를 건너뛰므로 여기서 한 번 더."""
+    for mv in getattr(mw, "_mv", None) or [getattr(mw, "main_view", None)]:
+        pb = mv.__dict__.get("_polyvid") if mv is not None else None
+        if pb is not None and pb.player is not None:
+            keep = (pb.doc, pb.path) if not pb.live_for else (None, None)
+            pb.release()
+            if keep[1]:                              # 동영상 문서는 그대로 — 조작 줄만 다시(재생은 다시 누르면)
+                pb.refresh()
+
+
+def _live_partner(mw, doc) -> str:
+    """본문 사진이 라이브 포토면 묶인 짝 동영상(§4.8) — 책갈피창 목록이 묶은 것만."""
+    if doc is None or not getattr(doc, "is_photo", False) or getattr(doc, "is_video", False) or getattr(doc, "is_broken", False):
+        return ""
+    try:
+        return mw.bookmark_tree.live_partner_of(str(doc.path))
+    except Exception:
+        return ""
 
 
 class _Seek(QSlider):
@@ -76,6 +99,7 @@ class VideoPlayback(QObject):
         self._shown_frame = False
         self._loop = False
         self._rate = 1.0
+        self.live_for = None          # §4.8: 라이브 포토 움직임을 재생 중이면 그 사진 경로(이때 path = 짝 동영상)
         view = mv.view
         # 재생 면 — 본문 뷰포트의 자식, 마우스 통과
         self.surface = QGraphicsView(view.viewport())
@@ -96,6 +120,18 @@ class VideoPlayback(QObject):
         self.item.videoSink().videoFrameChanged.connect(self._on_frame)
         self.surface.hide()
         self._build_bar(view)
+        # §4.8 LIVE 단추 — 본문 왼쪽 아래(움직이는 GIF ▶ 와 같은 자리 — 한 파일에 둘이 함께 뜨지 않는다)
+        self.btn_live = QPushButton("LIVE", view)
+        self.btn_live.setObjectName("polyvidLive")
+        self.btn_live.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_live.setToolTip(tr("라이브 포토 — 누르면(또는 Shift 를 누르는 동안) 움직임을 봅니다"))
+        from viewer.widgets.icons import LIVE_YELLOW       # 색 토큰(디자인 SOT §4.8) — 본문 위 겹침이라 늘 다크 꼴
+        _ly = LIVE_YELLOW[True]
+        self.btn_live.setStyleSheet("QPushButton{background:rgba(18,18,22,0.75);color:%s;border:1px solid %s;"
+                                    "border-radius:4px;padding:2px 8px;font-weight:bold;}" % (_ly, _ly) +
+                                    "QPushButton:hover{background:rgba(60,60,66,0.9);}")
+        self.btn_live.clicked.connect(lambda: self.stop_live() if self.live_for else self.play_live())
+        self.btn_live.hide()
         self._hide_timer = QTimer(self)
         self._hide_timer.setSingleShot(True)
         self._hide_timer.timeout.connect(self._maybe_hide_bar)
@@ -182,8 +218,21 @@ class VideoPlayback(QObject):
 
     # ── 붙이기·놓기 ──
     def refresh(self):
-        """본문 문서가 동영상이면 그 동영상에 붙고(다른 파일이면 앞 것을 놓고), 아니면 놓는다. 자리를 맞춘다."""
+        """본문 문서가 동영상이면 그 동영상에 붙고(다른 파일이면 앞 것을 놓고), 라이브 포토면 LIVE 단추, 아니면 놓는다. 자리를 맞춘다."""
         doc = getattr(self.mv, "_doc", None)
+        partner = _live_partner(self.mw, doc) if getattr(self.mw, "_photo_mode", False) else ""
+        if partner:
+            here = str(doc.path)
+            if self.live_for != here and self.path is not None:
+                self.release()                       # 앞 동영상·앞 라이브 재생
+            self.btn_live.adjustSize()
+            self._place_live_button()
+            self.btn_live.show()
+            self.btn_live.raise_()
+            if self.live_for == here:
+                self._place()
+            return
+        self.btn_live.hide()
         if not getattr(doc, "is_video", False) or not getattr(self.mw, "_photo_mode", False):
             self.release()
             return
@@ -219,6 +268,37 @@ class VideoPlayback(QObject):
         self.surface.hide()
         self.bar.hide()
         self.doc = self.path = None
+        self.live_for = None
+
+    # ── §4.8 라이브 포토 움직임 ──
+    def play_live(self):
+        """본문 사진의 짝 동영상을 그 자리에서 한 번 — 끝나면 사진으로(조작 줄 없음). 소리는 동영상 설정을 따른다."""
+        doc = getattr(self.mv, "_doc", None)
+        partner = _live_partner(self.mw, doc)
+        if not partner:
+            return
+        self.release()
+        self.doc, self.path, self.live_for = doc, partner, str(doc.path)
+        self._place()
+        p = self._ensure_player()
+        p.setLoops(1)
+        p.mediaStatusChanged.connect(self._on_live_status)
+        p.play()
+
+    def stop_live(self):
+        if self.live_for:
+            self.release()
+            self.refresh()                           # LIVE 단추는 그대로
+
+    def _on_live_status(self, st):
+        from PyQt6.QtMultimedia import QMediaPlayer
+        if st == QMediaPlayer.MediaStatus.EndOfMedia and self.live_for:
+            QTimer.singleShot(0, self.stop_live)
+
+    def _place_live_button(self):
+        view = self.mv.view
+        b = self.btn_live
+        b.move(12, max(0, view.viewport().height() - b.height() - 12))
 
     def is_attached(self) -> bool:
         return self.path is not None
@@ -367,6 +447,8 @@ class VideoPlayback(QObject):
     def _on_state(self, _st):
         on = self.playing()
         self.btn_play.setIcon(self._ico("pause" if on else "play_line"))
+        if self.live_for:
+            return
         if on:
             self._hide_timer.start(BAR_HIDE_MS)
         else:
@@ -394,9 +476,13 @@ class VideoPlayback(QObject):
     # ── 자리 ──
     def _place(self):
         if not self.path:
+            if self.btn_live.isVisible():
+                self._place_live_button()
             return
         view = self.mv.view
-        vw, vh = view.viewport().width(), view.viewport().height()
+        vh = view.viewport().height()
+        if self.btn_live.isVisible():
+            self._place_live_button()
         self.bar.setGeometry(8, max(0, view.height() - BAR_H - 8 - (view.height() - vh)), max(120, view.width() - 16), BAR_H)
         item = getattr(self.mv, "_page_item", None)
         if item is None:
@@ -419,7 +505,7 @@ class VideoPlayback(QObject):
             self.bar.raise_()
 
     def _show_bar(self, on: bool):
-        if not self.path:
+        if not self.path or self.live_for:
             self.bar.hide()
             return
         self.bar.setVisible(on)
@@ -435,7 +521,15 @@ class VideoPlayback(QObject):
 
     # ── 키·마우스 ──
     def eventFilter(self, obj, ev):
-        if self.path:
+        t = ev.type()
+        if t in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease) and ev.key() == Qt.Key.Key_Shift \
+                and not ev.isAutoRepeat() and self.btn_live.isVisible():
+            if t == QEvent.Type.KeyPress and not self.live_for:
+                self.play_live()                     # §4.8: Shift 를 누르는 동안 움직임
+            elif t == QEvent.Type.KeyRelease and self.live_for:
+                self.stop_live()
+            return False
+        if self.path and not self.live_for:
             t = ev.type()
             if t == QEvent.Type.MouseMove:
                 if not self.bar.isVisible():

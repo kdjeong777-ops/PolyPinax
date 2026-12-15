@@ -9492,8 +9492,25 @@ msgstr ""
 msgid "목록·썸네일에서는 내려받지 않습니다. 파일 탐색기에서 '이 장치에 항상 유지' 로 받으면 볼 수 있습니다."
 msgstr ""
 
+#: viewer/video_edit.py viewer/video_menu.py
+msgid "지금 프레임을 사진으로"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "프레임을 사진으로 저장했습니다"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "구간 잘라 새 파일로"
+msgstr ""
+
 #: viewer/video_menu.py
 msgid "하나를 고르면 이름을 바꿉니다."
+msgstr ""
+
+#: viewer/video_menu.py
+#, python-brace-format
+msgid "장면 {n}장을 시각과 함께 A4 한 쪽에 — 고른 동영상마다 한 쪽."
 msgstr ""
 
 #: viewer/video_menu.py
@@ -16409,6 +16426,15 @@ msgid "전체 화면으로 재생 (Esc 로 돌아옴)"
 msgstr ""
 
 #: viewer/video_player.py
+msgid "지금 프레임을 사진으로 저장"
+msgstr ""
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid "구간 {a}–{b} — 동영상 메뉴 '구간 잘라 새 파일로…' 로 저장합니다."
+msgstr ""
+
+#: viewer/video_player.py
 #, python-brace-format
 msgid "이 동영상을 재생할 수 없습니다 — {e}"
 msgstr ""
@@ -16853,6 +16879,76 @@ msgstr ""
 
 #: viewer/widgets/print_dialog.py
 msgid "끝"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid ""
+"다시 압축하지 않아 빠르고 화질이 그대로입니다. 시작은 그 앞 키프레임으로 맞춰져 조금 앞에서 시작할 수 있습니다.\n"
+"원본은 그대로 두고 같은 폴더에 새 파일을 만듭니다."
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "잘라 저장했습니다"
+msgstr ""
+
+#: viewer/video_edit.py viewer/video_menu.py
+msgid "접촉 시트 PDF 만들기"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "접촉 시트 PDF 를 만들었습니다"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "시작·끝 시각을 확인하세요(끝이 시작보다 뒤)."
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "_프레임"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "_잘라냄"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "_접촉시트"
+msgstr ""
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "{what}: {name}"
+msgstr ""
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "만들지 못했습니다: {e}"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "프레임 저장 중…"
+msgstr ""
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "장면 뽑는 중: {name}"
+msgstr ""
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "잘라 저장하는 중: {name}"
+msgstr ""
+
+#: viewer/video_menu.py
+msgid "본문에서 보고 있는 자리(아니면 앞부분)의 한 장면을 원본 해상도 사진으로 — 촬영 시각·장비·위치를 옮깁니다."
+msgstr ""
+
+#: viewer/video_menu.py
+msgid "구간 잘라 새 파일로…"
+msgstr ""
+
+#: viewer/video_menu.py
+msgid "다시 압축하지 않고(화질 그대로) 시작~끝을 새 파일로 — 본문에서 I·O 로 표시한 구간이 먼저 채워집니다."
 msgstr ""
 
 #: viewer/widgets/print_dialog.py

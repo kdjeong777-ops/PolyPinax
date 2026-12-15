@@ -27,7 +27,8 @@ SEEK_BIG_S = 60       # Shift+J·L
 BAR_H = 40
 BAR_HIDE_MS = 2500    # 재생 중 마우스가 멈추면 조작 줄을 숨긴다
 KEYS = {Qt.Key.Key_Space, Qt.Key.Key_K, Qt.Key.Key_J, Qt.Key.Key_L, Qt.Key.Key_M,
-        Qt.Key.Key_Comma, Qt.Key.Key_Period, Qt.Key.Key_BracketLeft, Qt.Key.Key_BracketRight}
+        Qt.Key.Key_Comma, Qt.Key.Key_Period, Qt.Key.Key_BracketLeft, Qt.Key.Key_BracketRight,
+        Qt.Key.Key_I, Qt.Key.Key_O}           # P5(§4.11): I·O 잘라낼 구간 시작·끝 표시
 
 
 def fmt_ms(ms) -> str:
@@ -100,6 +101,7 @@ class VideoPlayback(QObject):
         self._loop = False
         self._rate = 1.0
         self.live_for = None          # §4.8: 라이브 포토 움직임을 재생 중이면 그 사진 경로(이때 path = 짝 동영상)
+        self.mark_in = self.mark_out = None   # §4.11(P5): I·O 로 표시한 구간(ms) — 다른 동영상으로 넘기면 지운다
         view = mv.view
         # 재생 면 — 본문 뷰포트의 자식, 마우스 통과
         self.surface = QGraphicsView(view.viewport())
@@ -204,6 +206,11 @@ class VideoPlayback(QObject):
         self.btn_loop.setObjectName("polyvidLoop")
         self.btn_loop.setCheckable(True)
         self.btn_full = btn("fullscreen", tr("전체 화면으로 재생 (Esc 로 돌아옴)"), self.fullscreen)
+        # P5(§4.10): 지금 프레임을 사진으로 — 색 그림 카메라(스크린샷과 같은 그림, 디자인 SOT §4.8 ③)
+        from viewer.widgets.icons import color_icon
+        self.btn_frame = btn(None, tr("지금 프레임을 사진으로 저장"), self._save_frame)
+        self.btn_frame.setIcon(color_icon("camera", True, 18))
+        self.btn_frame.setObjectName("polyvidFrame")
         pic = self._pic()
         self.vol.blockSignals(True)
         self.vol.setValue(int(round(float(pic.get("video_volume", 0.8)) * 100)))
@@ -239,6 +246,7 @@ class VideoPlayback(QObject):
         path = str(doc.path)
         if path != self.path:
             self.release()
+            self.mark_in = self.mark_out = None
             self.doc, self.path = doc, path
             self._set_time(0, int((getattr(getattr(doc, "info", None), "duration_s", 0) or 0) * 1000))
             self.btn_play.setIcon(self._ico("play_line"))
@@ -269,6 +277,35 @@ class VideoPlayback(QObject):
         self.bar.hide()
         self.doc = self.path = None
         self.live_for = None
+
+    # ── §4.10·§4.11(P5) 프레임 저장·구간 표시 ──
+    def position_ms(self) -> int:
+        return int(self.player.position()) if self.player is not None else int(self.slider.value())
+
+    def set_mark(self, start: bool) -> None:
+        pos = self.position_ms()
+        if start:
+            self.mark_in = pos
+            if self.mark_out is not None and self.mark_out <= pos:
+                self.mark_out = None
+        else:
+            self.mark_out = pos
+            if self.mark_in is not None and self.mark_in >= pos:
+                self.mark_in = None
+        self._set_time(pos, self.slider.maximum())
+        try:
+            self.mw.status.showMessage(tr("구간 {a}–{b} — 동영상 메뉴 '구간 잘라 새 파일로…' 로 저장합니다.").format(
+                a=fmt_ms(self.mark_in or 0), b=fmt_ms(self.mark_out) if self.mark_out is not None else "…"), 6000)
+        except Exception:
+            pass
+
+    def _save_frame(self):
+        if not self.path:
+            return
+        if self.playing():
+            self.pause()
+        from viewer import video_edit
+        QTimer.singleShot(0, lambda p=self.path, t=self.position_ms() / 1000.0: video_edit.ui_save_frame(self.mw, p, t))
 
     # ── §4.8 라이브 포토 움직임 ──
     def play_live(self):
@@ -442,7 +479,10 @@ class VideoPlayback(QObject):
     def _set_time(self, pos, dur):
         if dur and self.slider.maximum() != int(dur):
             self.slider.setRange(0, int(dur))
-        self.lbl_time.setText("%s / %s" % (fmt_ms(pos), fmt_ms(dur)))
+        txt = "%s / %s" % (fmt_ms(pos), fmt_ms(dur))
+        if self.mark_in is not None or self.mark_out is not None:      # P5(§4.11): 표시한 구간
+            txt += "  [%s–%s]" % (fmt_ms(self.mark_in or 0), fmt_ms(self.mark_out) if self.mark_out is not None else "…")
+        self.lbl_time.setText(txt)
 
     def _on_state(self, _st):
         on = self.playing()
@@ -563,4 +603,6 @@ class VideoPlayback(QObject):
             self.rate_step(-1)
         elif k == K.Key_BracketRight:
             self.rate_step(+1)
+        elif k in (K.Key_I, K.Key_O):                 # P5(§4.11): 잘라낼 구간 — 지금 자리
+            self.set_mark(k == K.Key_I)
         self._show_bar(True)

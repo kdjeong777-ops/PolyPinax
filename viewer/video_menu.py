@@ -28,6 +28,14 @@ def fill(mw, menu, videos: list, where: str, extra: dict) -> None:
         return a
 
     menu.group("save")
+    # 261211-103 P5(동영상 보기 SOT §4.10~§4.12): 원본은 그대로 — 같은 폴더에 새 파일
+    from viewer import video_edit
+    act(tr("지금 프레임을 사진으로"), (lambda p=one: video_edit.ui_save_frame(mw, p)) if one else None, bool(one),
+        tr("본문에서 보고 있는 자리(아니면 앞부분)의 한 장면을 원본 해상도 사진으로 — 촬영 시각·장비·위치를 옮깁니다."))
+    act(tr("구간 잘라 새 파일로…"), (lambda p=one: video_edit.ui_cut(mw, p)) if one else None, bool(one),
+        tr("다시 압축하지 않고(화질 그대로) 시작~끝을 새 파일로 — 본문에서 I·O 로 표시한 구간이 먼저 채워집니다."))
+    act(tr("접촉 시트 PDF 만들기"), lambda ps=list(videos): video_edit.ui_contact_sheet(mw, ps), True,
+        tr("장면 {n}장을 시각과 함께 A4 한 쪽에 — 고른 동영상마다 한 쪽.").format(n=video_edit.SHEET_N))
     mw._photo_xfer_menu(menu, videos)                       # 폴더로 복사·이동(사진 보기 SOT §4.41 — 동영상도 같은 길)
     menu.group("file")
     act(mw._kt(tr("파일 탐색기 열기"), "reveal"), lambda p=videos[0]: mw.bookmark_tree._reveal_in_explorer(p))

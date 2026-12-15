@@ -441,7 +441,9 @@ class PhotoMixin:
             old.request_cancel()
         self._photo_kind_stop()
         prefs = getattr(self, "_prefs", {}) or {}
-        w = PhotoIndexWorker(str(folder), autotag=bool(prefs.get("photo_auto_tag", True)))
+        from viewer import video_io                     # 261211-103 P4(동영상 보기 SOT §4.6): 동영상을 켰으면 동영상 행도
+        w = PhotoIndexWorker(str(folder), autotag=bool(prefs.get("photo_auto_tag", True)),
+                             video=video_io.video_on(self._photo_prefs()))
         w.done.connect(self._photo_index_done)
         w.autoTags.connect(lambda d, _w=w: self._photo_autotag_apply(d, "meta", _w))
         self._photo_indexer = w
@@ -646,7 +648,7 @@ class PhotoMixin:
                 zips.setdefault(r["zip"], []).append(r["member"])
                 continue
             p = Path(r["path"])
-            if p.exists():
+            if p.exists() and self._is_pix_path(p):     # 261211-103 P4: 동영상을 끈 뒤 남은 옛 동영상 행은 빼고
                 paths.append(str(p))
         if not paths and zips:
             # zip 안에서만 찾았다 — 그 zip 을 열어(꺼내) 맞은 사진부터 보인다(4.24 ④)
@@ -5199,16 +5201,29 @@ class PhotoIndexWorker(QObject):
     finished = pyqtSignal()
     AUTOTAG_BATCH = 50
 
-    def __init__(self, folder: str, autotag: bool = False):
+    def __init__(self, folder: str, autotag: bool = False, video: bool = False):
         super().__init__()
         self.folder = str(folder)
         self.autotag = bool(autotag)
+        self.video = bool(video)       # 261211-103 P4(동영상 보기 SOT §4.6): 동영상도 색인(머리는 ffmpeg 한 번 — 배경)
         self._cancel = False
         self._tag_out = {}
+
+    @staticmethod
+    def _pix_info(full: str) -> dict:
+        """색인·자동 태그가 읽는 머리 — 사진은 `photo_info`, 동영상은 `video_io.probe` 를 같은 꼴로(§4.6). ffmpeg 가 없으면 VideoToolMissing."""
+        from viewer import video_io
+        if video_io.is_video(full):
+            return video_io.index_info(video_io.probe(full), full)
+        from viewer.photo_io import photo_info
+        return photo_info(full)
 
     def _autotag_one(self, con, tags, rules, key, full, info, write_row: bool):
         """머리 자동 태그(태그 SOT §5.7) — 만든 값을 내보낼 묶음에 넣고, 색인 행의 태그 글은 미리 맞춘다."""
         from viewer import photo_index, photo_tags
+        if info.get("video"):                    # 261211-103 P4: 동영상은 날짜·지역·장비만(스크린샷 판정은 그림을 연다)
+            rules = dict(rules or {})
+            rules["photo_off"] = list(rules.get("photo_off") or ()) + ["screenshot"]
         try:
             meta = photo_tags.meta_tags(full, info, rules)
         except Exception:
@@ -5264,6 +5279,7 @@ class PhotoIndexWorker(QObject):
         import os
         from viewer import pacing, photo_index
         from viewer.image_page import PHOTO_EXTS
+        from viewer.video_io import VIDEO_EXTS, VideoToolMissing     # 261211-103 P4(동영상 보기 SOT §4.6)
         from viewer.photo_backup import BACKUP_DIRNAME as _BACKUP_DIRNAME, is_backup_path as _is_backup
         from viewer.pathutil import is_note_related_dir
         n_new = n_gone = total = 0
@@ -5309,7 +5325,7 @@ class PhotoIndexWorker(QObject):
                         if ext == ".zip" and not fn.startswith("~"):
                             n_new += self._index_zip(con, os.path.join(dirpath, fn), old, seen, tags)
                             continue
-                        if ext not in PHOTO_EXTS or fn.startswith("~"):
+                        if fn.startswith("~") or (ext not in PHOTO_EXTS and not (self.video and ext in VIDEO_EXTS)):
                             continue
                         full = os.path.join(dirpath, fn)
                         key = os.path.normcase(full)
@@ -5322,8 +5338,7 @@ class PhotoIndexWorker(QObject):
                         if old.get(key) == (stt.st_size, stt.st_mtime_ns):
                             if key in todo:                  # 바뀌지 않았지만 머리 자동 태그가 아직·옛 판(태그 SOT §5.7)
                                 try:
-                                    from viewer.photo_io import photo_info
-                                    self._autotag_one(con, tags, rules, key, full, photo_info(full), True)
+                                    self._autotag_one(con, tags, rules, key, full, self._pix_info(full), True)
                                 except Exception:
                                     pass
                                 batch += 1
@@ -5347,8 +5362,9 @@ class PhotoIndexWorker(QObject):
                                     batch = 0
                             continue
                         try:
-                            from viewer.photo_io import photo_info
-                            info = photo_info(full)
+                            info = self._pix_info(full)
+                        except VideoToolMissing:
+                            continue                         # ffmpeg 가 없다 — 행을 쓰지 않는다(생기면 다음 훑기가 읽는다)
                         except Exception:
                             info = {}
                         at_ver = None

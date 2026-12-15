@@ -206,7 +206,13 @@ def kind_todo(con, folder: str, ver: int) -> list:
                        "ORDER BY taken DESC, name",
                        (folder, like)).fetchall()
     pre = "%d:" % int(ver)
-    return [(k, p) for k, p, kd, tg in rows if not (kd or "").startswith(pre) and "#스크린샷" not in (tg or "")]
+    return [(k, p) for k, p, kd, tg in rows if not (kd or "").startswith(pre) and "#스크린샷" not in (tg or "") and not _is_video(p)]
+
+
+def _is_video(path) -> bool:
+    """261211-103(동영상 보기 SOT §4.6) P4: 동영상 행은 종류(OCR)·인물 판정을 하지 않는다 — 그림 한 장을 전제로 한 판정."""
+    from viewer.video_io import is_video
+    return is_video(path)
 
 
 def people_todo(con, folder: str, ver: int) -> list:
@@ -217,7 +223,7 @@ def people_todo(con, folder: str, ver: int) -> list:
                        "ORDER BY taken DESC, name",
                        (folder, like)).fetchall()
     pre = "%d:" % int(ver)
-    return [(k, p) for k, p, pp, tg in rows if not (pp or "").startswith(pre) and "#스크린샷" not in (tg or "")]
+    return [(k, p) for k, p, pp, tg in rows if not (pp or "").startswith(pre) and "#스크린샷" not in (tg or "") and not _is_video(p)]
 
 
 def known(con, folder: str) -> dict:

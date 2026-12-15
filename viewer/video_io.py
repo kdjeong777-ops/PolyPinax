@@ -232,6 +232,17 @@ def poster(path, box: int = POSTER_BOX, at_s: float | None = None, allow_downloa
 FILTERS = ("all", "photo", "video")   # §4.1 목록 거름 — 키 `picture.video_filter`
 
 
+def index_info(vi: "VideoInfo", path=None) -> dict:
+    """§4.6(P4) 사진 정보 색인·머리 자동 태그가 받는 꼴(`photo_io.photo_info` 와 같은 열쇠)로 — 색인 행·`photo_tags.meta_tags` 가
+    사진과 한 길로 쓴다. 촬영 시각은 `created`(현지 'YYYY-MM-DD HH:MM:SS'), 장비는 make·model, 위치는 (위도, 경도)."""
+    make, model = (vi.make or "").strip(), (vi.model or "").strip()
+    gps = (round(vi.lat, 6), round(vi.lon, 6)) if vi.lat is not None and vi.lon is not None else None
+    ext = Path(str(path)).suffix.lstrip(".").upper() if path else ""
+    return {"taken": vi.created or "", "width": int(vi.width or 0), "height": int(vi.height or 0),
+            "camera": " ".join(x for x in (make, model) if x), "exif": {"Make": make, "Model": model} if model else {},
+            "gps": gps, "format": ext, "duration": float(vi.duration_s or 0.0), "video": True}
+
+
 def group_live(paths, mode: str = "all"):
     """§4.1·§4.8(P3) 사진 모드 목록 거름 + 라이브 포토 묶기 — 경로 목록(디스크를 읽지 않는다, 메인에서 수천 개도 한 번 훑기).
     돌려주는 것: (보일 경로 목록 — 들어온 차례 그대로, {사진 경로: 짝 동영상 경로}).

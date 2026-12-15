@@ -18,6 +18,10 @@ LINK_BLUE = "#1565c0"        # 261205-32(디자인 SOT §2.5 하이퍼링크 파
 LINK_BLUE_ON_DARK = "#5aa0f0"  # 261205-33(디자인 SOT §2.5·§2.26): 바탕색 검은색(`dark`) 위 링크 파랑(색 아이콘 다크 파랑과 같은 값)
 ERROR_RED = "#c0392b"          # 261211-80 덧(디자인 SOT §2.5 '오류 글자', K44): 창 안 오류·경고 한 줄 글자 — 밝은 테마
 ERROR_RED_ON_DARK = "#e05545"  # 같은 것의 다크 짝(색 아이콘 정지 ■ 다크 값과 같다)
+# 261211-111·-113(디자인 SOT §2.5 '동영상 조작 줄'): 영상 위 검은 띠 — 테마와 상관없이 같다(본문 polyvidBar·슬라이드쇼 presVideoBar·링크 겹 공용)
+MEDIA_ACCENT = "#1e88e5"      # 탐색바 지난 쪽·눌린 단추
+MEDIA_TRACK = "#555555"       # 탐색바 홈
+MEDIA_HOVER = "#4a4a4a"       # 단추 가리킴
 
 
 def error_color(dark=None) -> str:

@@ -1582,6 +1582,10 @@ class PresentationWindow(QWidget):
         self._render()
         self._apply_pointer()
         self._ptr_timer.start()
+        if getattr(self, "_photo", False):
+            # 261211-113(§6.4, V3): 동영상 조절 바를 처음부터 — 마우스를 움직이기 전 누른 I·O 도 구간이 되게(종전 첫 이동 때 만듦)
+            from viewer.widgets.pres_video_bar import bar_for
+            bar_for(self)
 
     # --- 260609-5: 포인터 ---
     def _make_pointer_cursor(self, preset) -> QCursor:
@@ -2562,7 +2566,7 @@ class PresentationWindow(QWidget):
         # 261211-108(§6.4): 사진 모드 동영상 차례 — 아래 띠면 조절 바
         if getattr(self, "_photo", False):
             from viewer.widgets.pres_video_bar import bar_for
-            vb = bar_for(self, create=self.__dict__.get("_polyvid_present") is not None)
+            vb = bar_for(self)
             if vb is not None:
                 vb.on_mouse(pos)
         # 261205-9(§6.5): 오른쪽 끝 → 우측 패널(켜져 있을 때만), 밖이면 잠시 뒤 접기·마우스 구역의 줄을 패널에

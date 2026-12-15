@@ -216,6 +216,14 @@ try:
     chk(pp.playing() and a - 100 <= pp.player.position() <= b, "D 구간 끝에서 멈춘 뒤 ▶ → A 부터 다시 재생(옛 위치 알림에 멈추지 않음)",
         str((pp.playing(), pp.player.position())))
     pump(lambda: not pp.playing(), 4)
+    # F (261211-113 V2): 키 Space·K 도 단추와 같이 — 구간 끝에서 멈춘 뒤 누르면 A 부터(곧바로 다시 멈추지 않음)
+    for key, nm in ((Qt.Key.Key_Space, "Space"), (Qt.Key.Key_K, "K")):
+        pump(timeout=0.3)
+        QTest.keyClick(pres, key)
+        pump(timeout=0.6)
+        chk(pp.playing() and a - 100 <= pp.player.position() <= b,
+            "F 구간 끝에서 멈춘 뒤 %s → A 부터 다시 재생" % nm, str((pp.playing(), pp.player.position())))
+        pump(lambda: not pp.playing(), 4)
     QTest.mouseClick(bar.findChild(QWidget, "presVideoLoop"), Qt.MouseButton.LeftButton)
     seen.clear()
     QTest.mouseClick(bplay, Qt.MouseButton.LeftButton)
@@ -233,6 +241,22 @@ try:
     QTest.mouseMove(pres.windowHandle(), QPoint(640, 715)); pump(timeout=0.2)
     chk(not bar.isVisible(), "D 사진 차례에서 아래로 가도 바 없음")
     pres.close(); pump(timeout=0.5)
+    # G (261211-113 V3): 슬라이드쇼를 열고 마우스를 움직이기 전 누른 I·O 도 구간이 된다
+    mw._photo_open_file(str(V))
+    pump(lambda: str(getattr(getattr(mv, "_doc", None), "path", "")) == str(V))
+    pump(timeout=0.5)
+    mw._open_presentation()                      # 두 번째는 F5 와 같은 길을 바로(첫 창이 닫힌 뒤 오프스크린 포커스가 본창에 돌아오지 않음)
+    pump(lambda: getattr(mw, "_present", None) is not None and mw._present is not pres, 5)
+    pres2 = mw._present
+    pp2 = pres2.__dict__.get("_polyvid_present") if pres2 is not None else None
+    pump(lambda: pp2 is not None and pp2.playing() and pp2.player.position() > 600, 8)
+    QTest.keyClick(pres2, Qt.Key.Key_I); pump(timeout=0.8)
+    QTest.keyClick(pres2, Qt.Key.Key_O); pump(timeout=0.1)
+    vb2 = pres2.__dict__.get("_video_bar") if pres2 is not None else None
+    chk(vb2 is not None and vb2.range() is not None, "G 마우스를 움직이기 전 I·O → 구간",
+        str(vb2.range() if vb2 is not None else "바 없음"))
+    if pres2 is not None:
+        pres2.close(); pump(timeout=0.5)
     mw._set_photo_mode(False)
     mw.close()
 except SystemExit:

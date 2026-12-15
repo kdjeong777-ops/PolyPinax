@@ -21,13 +21,15 @@ AB_BACK_MS = 250           # 시작보다 이만큼 앞이면 시작으로(파�
 AB_STEP_MS = 1000          # 앞 위치에서 이만큼 안으로 늘어난 것만 '이어 재생' — 되감은 뒤 재생기가 옛 위치를 한 번 늦게 알리는 것(실측)으로 끝 판정하지 않게
 
 # 본문 조작 줄(`video_player.VideoPlayback._build_bar`, objectName polyvidBar)과 같은 띠·단추·탐색바 꼴 — 디자인 SOT §4.8 '어두운 바탕 위'
+from viewer.theme import MEDIA_ACCENT, MEDIA_HOVER, MEDIA_TRACK
+
 BAR_CSS = ("#presVideoBar{background:rgba(18,18,22,0.86);border-radius:6px;}"
            "QPushButton{background:#333;color:#fff;border:none;border-radius:4px;min-width:30px;min-height:26px;padding:0 6px;}"
-           "QPushButton:hover{background:#4a4a4a;}QPushButton:checked{background:#1e88e5;}"
-           "QLabel{color:#eee;}")
-SEEK_CSS = ("QSlider::groove:horizontal{height:6px;background:#555;border-radius:3px;}"
-            "QSlider::sub-page:horizontal{background:#1e88e5;border-radius:3px;}"
-            "QSlider::handle:horizontal{background:#fff;width:12px;margin:-4px 0;border-radius:6px;}")
+           "QPushButton:hover{background:%s;}QPushButton:checked{background:%s;}"
+           "QLabel{color:#eee;}") % (MEDIA_HOVER, MEDIA_ACCENT)
+SEEK_CSS = ("QSlider::groove:horizontal{height:6px;background:%s;border-radius:3px;}"
+            "QSlider::sub-page:horizontal{background:%s;border-radius:3px;}"
+            "QSlider::handle:horizontal{background:#fff;width:12px;margin:-4px 0;border-radius:6px;}") % (MEDIA_TRACK, MEDIA_ACCENT)
 
 
 class PresVideoBar(QWidget):
@@ -259,7 +261,9 @@ class PresVideoBar(QWidget):
                 if self._playing():
                     p.pause()
                     QTimer.singleShot(0, self._range_ended)
-            elif ms < a - AB_BACK_MS:
+            elif ms < a - AB_BACK_MS or (b is not None and ms > b + AB_BACK_MS and self._playing()):
+                # 구간 밖으로 건너뛴 자리(재생 중) — A 로. 재생기가 되감기를 놓치고 B 너머 옛 자리에서 이어 재생하는 경우도(부하 아래 실측)
+                self._last_ms = None
                 p.setPosition(a)
                 return
         if not seeking:
@@ -282,7 +286,17 @@ class PresVideoBar(QWidget):
         self.slider.setRange(0, max(0, int(ms)))
         self._set_time(self.slider.value(), int(ms))
 
-    def _on_state(self, _st) -> None:
+    def _on_state(self, st) -> None:
+        """재생이 시작되면 — 어느 길이든(바 단추·키 Space·K·다른 곳) — 구간 밖이거나 끝에 멈춰 있던 자리면 A 부터(261211-113 V2)."""
+        from PyQt6.QtMultimedia import QMediaPlayer
+        p = self._player
+        rng = self.range()
+        if st == QMediaPlayer.PlaybackState.PlayingState and p is not None and rng is not None:
+            a, b = rng
+            pos = int(p.position())
+            if pos < a - AB_BACK_MS or (b is not None and pos >= b - 50):
+                self._last_ms = None               # 되감기 — 늦게 오는 옛 위치로 끝 판정하지 않게
+                p.setPosition(a)
         self._update_play_icon()
 
     # ── 동작 ──
@@ -301,13 +315,7 @@ class PresVideoBar(QWidget):
         pb = self._pb()
         if pb is None or not pb.path:
             return
-        p = self._player
-        rng = self.range()
-        if p is not None and rng is not None and not self._playing():
-            a, b = rng
-            if (b is not None and p.position() >= b - 50) or p.position() < a:
-                p.setPosition(a)                    # 구간 끝에서 멈춘 뒤 다시 누르면 구간 처음부터
-        pb.toggle()
+        pb.toggle()                                 # 구간 끝에서 멈춘 뒤면 A 부터 — 재생 시작 때 _on_state 가(키 길과 한 규칙)
         self._bind()
         self._update_play_icon()
 

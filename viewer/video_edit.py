@@ -18,6 +18,9 @@ SHEET_N = 12                 # §4.12 접촉 시트 장면 수(기본)
 SHEET_COLS = 4               # 4 × 3 — A4 가로 한 쪽
 SHEET_BOX = 640              # 장면 한 장 긴 변(px)
 CUT_TIMEOUT_S = 900          # §4.11 무손실 자르기 한 번의 시간 제한(복사라 보통 몇 초)
+GIF_MAX_S = 15.0             # §4.14(P7) GIF 길이 상한(초)
+GIF_BOX = 480                # GIF 긴 변(px) — 원본보다 키우지 않는다
+GIF_FPS = 12                 # GIF 초당 장수
 
 
 # ── 이름·시각(순수) ─────────────────────────────────────────────────────────────
@@ -220,6 +223,45 @@ def cut(src, start_s: float, end_s: float, dst, progress=None) -> Path | None:
                 pass
 
 
+def gif_target(src) -> Path:
+    """`<이름>.gif` — 같은 폴더, 있으면 (1)·(2)."""
+    from viewer.pathutil import unique_path
+    s = Path(str(src))
+    return Path(unique_path(str(s.with_suffix(".gif"))))
+
+
+def gif_filter(box: int = GIF_BOX, fps: int = GIF_FPS) -> str:
+    """fps → 긴 변 box(키우지 않음) → 팔레트 만들기 → 그 팔레트로 그리기(한 번의 실행)."""
+    sc = ("scale='if(gte(iw,ih),min(iw,{b}),-2)':'if(gte(iw,ih),-2,min(ih,{b}))':flags=lanczos").format(b=int(box))
+    return ("fps=%d,%s,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4" % (int(fps), sc))
+
+
+def gif(src, start_s: float, end_s: float, dst, progress=None) -> Path | None:
+    """§4.14 GIF — 길이는 `GIF_MAX_S` 까지(넘으면 시작부터 줄임), 소리 없음. 취소면 None(반쯤 쓴 파일 없음)."""
+    from viewer.video_io import _ffmpeg, _dec
+    src, dst = Path(str(src)), Path(str(dst))
+    tmp = dst.with_name("~" + dst.stem + ".polypdf-tmp.gif")
+    dur = max(0.1, min(float(end_s) - float(start_s), GIF_MAX_S))
+    args = [_ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
+            "-ss", "%.3f" % max(0.0, start_s), "-t", "%.3f" % dur, "-i", str(src),
+            "-an", "-filter_complex", gif_filter(), "-loop", "0", str(tmp)]
+    try:
+        r = _popen(args, progress)
+        if r is None:
+            return None
+        code, _out, err = r
+        if code != 0 or not tmp.is_file() or tmp.stat().st_size == 0:
+            raise OSError(_dec(err).strip()[:300] or "ffmpeg %s" % code)
+        os.replace(str(tmp), str(dst))
+        return dst
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
 def sheet_layout(w: float, h: float, n: int, cols: int = SHEET_COLS, margin: float = 28.0, head: float = 46.0, cap: float = 14.0):
     """쪽 안 칸들(x0, y0, x1, y1) — 머리 띠 아래 cols 열, 칸 아래 시각 글 자리 `cap`."""
     rows = max(1, (n + cols - 1) // cols)
@@ -345,9 +387,10 @@ def ui_save_frame(mw, src, at_s=None) -> Path | None:
     return val if st == "ok" else None
 
 
-def ui_cut(mw, src) -> Path | None:
-    """§4.11 — 시작·끝(표시한 I·O, 없으면 처음·끝)을 고쳐 받고 무손실로 새 파일."""
-    from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit
+def _range_dialog(mw, src, name, title, note_text, max_len=None):
+    """시작·끝 작은 창 — 표시한 I·O(없으면 처음·끝, `max_len` 이면 처음부터 그 길이)로 채운다. (시작, 끝) 초 또는 None.
+    객체 이름 `<name>Dialog`·`<name>Start`·`<name>End`(검사가 찾는다)."""
+    from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QMessageBox
     from viewer import video_io
     from viewer.modal_util import run_modal
     try:
@@ -358,16 +401,17 @@ def ui_cut(mw, src) -> Path | None:
     mi, mo = _marks(mw, src)
     a = (mi or 0) / 1000.0
     b = (mo / 1000.0) if mo else dur
+    if max_len and (b <= a or b - a > max_len):
+        b = a + max_len if not dur else min(dur, a + max_len)
     dlg = QDialog(mw)
-    dlg.setObjectName("videoCutDialog")
-    dlg.setWindowTitle(tr("구간 잘라 새 파일로"))
+    dlg.setObjectName(name + "Dialog")
+    dlg.setWindowTitle(title)
     f = QFormLayout(dlg)
     ed_a, ed_b = QLineEdit(fmt_time(a), dlg), QLineEdit(fmt_time(b), dlg)
-    ed_a.setObjectName("videoCutStart"); ed_b.setObjectName("videoCutEnd")
+    ed_a.setObjectName(name + "Start"); ed_b.setObjectName(name + "End")
     f.addRow(tr("시작"), ed_a)
     f.addRow(tr("끝"), ed_b)
-    note = QLabel(tr("다시 압축하지 않아 빠르고 화질이 그대로입니다. 시작은 그 앞 키프레임으로 맞춰져 조금 앞에서 시작할 수 있습니다.\n"
-                     "원본은 그대로 두고 같은 폴더에 새 파일을 만듭니다."), dlg)
+    note = QLabel(note_text, dlg)
     note.setWordWrap(True)
     f.addRow(note)
     bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dlg)
@@ -377,16 +421,42 @@ def ui_cut(mw, src) -> Path | None:
     if run_modal(dlg) != QDialog.DialogCode.Accepted:
         return None
     s, e = parse_time(ed_a.text()), parse_time(ed_b.text())
-    from PyQt6.QtWidgets import QMessageBox
     if s is None or e is None or e <= s or (dur and s >= dur):
-        QMessageBox.warning(mw, tr("구간 잘라 새 파일로"), tr("시작·끝 시각을 확인하세요(끝이 시작보다 뒤)."))
+        QMessageBox.warning(mw, title, tr("시작·끝 시각을 확인하세요(끝이 시작보다 뒤)."))
         return None
     if dur:
         e = min(e, dur)
+    return s, e
+
+
+def ui_cut(mw, src) -> Path | None:
+    """§4.11 — 시작·끝(표시한 I·O, 없으면 처음·끝)을 고쳐 받고 무손실로 새 파일."""
+    rg = _range_dialog(mw, src, "videoCut", tr("구간 잘라 새 파일로"),
+                       tr("다시 압축하지 않아 빠르고 화질이 그대로입니다. 시작은 그 앞 키프레임으로 맞춰져 조금 앞에서 시작할 수 있습니다.\n"
+                          "원본은 그대로 두고 같은 폴더에 새 파일을 만듭니다."))
+    if rg is None:
+        return None
+    s, e = rg
     dst = cut_target(src)
     st, val = _job(mw, lambda progress: cut(src, s, e, dst, progress=lambda: progress(0, 1, tr("잘라 저장하는 중: {name}").format(name=dst.name))),
                    tr("구간 잘라 새 파일로"), reads=[str(src)])
     _done(mw, st, val, tr("잘라 저장했습니다"))
+    return val if st == "ok" else None
+
+
+def ui_gif(mw, src) -> Path | None:
+    """§4.14 — 구간(최대 GIF_MAX_S 초)을 GIF 로, 같은 폴더 `<이름>.gif`."""
+    rg = _range_dialog(mw, src, "videoGif", tr("GIF 로 저장"),
+                       tr("최대 {n}초 · 긴 변 {b}px · 초당 {f}장, 소리 없음 — 길면 시작부터 {n}초만 저장합니다.").format(
+                           n=int(GIF_MAX_S), b=GIF_BOX, f=GIF_FPS), max_len=GIF_MAX_S)
+    if rg is None:
+        return None
+    s, e = rg
+    e = min(e, s + GIF_MAX_S)
+    dst = gif_target(src)
+    st, val = _job(mw, lambda progress: gif(src, s, e, dst, progress=lambda: progress(0, 1, tr("GIF 만드는 중: {name}").format(name=dst.name))),
+                   tr("GIF 로 저장"), reads=[str(src)])
+    _done(mw, st, val, tr("GIF 로 저장했습니다"))
     return val if st == "ok" else None
 
 

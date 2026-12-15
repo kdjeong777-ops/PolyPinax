@@ -276,6 +276,83 @@ def scrub_frames(path, dur_s, box: int = SCRUB_BOX, n: int = SCRUB_MAX, on_proc=
     return step, split_jpegs(out or b"")[:int(n)]
 
 
+SUB_EXTS = (".srt", ".vtt")   # §4.14(P7) 옆 자막 파일
+SUB_MAX_BYTES = 2_000_000
+_SUB_TIME = re.compile(r"(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})\s*-->\s*(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})")
+_SUB_TAG = re.compile(r"<[^>]*>|\{\\[^}]*\}")
+
+
+def _sub_ms(h, m, s, f) -> int:
+    return ((int(h or 0) * 60 + int(m)) * 60 + int(s)) * 1000 + int((f + "00")[:3])
+
+
+def parse_subs(text: str) -> list:
+    """SRT·WebVTT 글 → [(시작 ms, 끝 ms, 글)] 시작 순. 번호·머리·꾸밈 태그(<i>·{\\an8})는 뺀다."""
+    out = []
+    blocks = re.split(r"\r?\n\s*\r?\n", (text or "").lstrip("\ufeff"))
+    for b in blocks:
+        lines = [l.rstrip() for l in b.strip().splitlines()]
+        for k, l in enumerate(lines):
+            m = _SUB_TIME.search(l)
+            if m:
+                g = m.groups()
+                a, z = _sub_ms(*g[:4]), _sub_ms(*g[4:])
+                body = "\n".join(_SUB_TAG.sub("", x).strip() for x in lines[k + 1:]).strip()
+                if body and z > a:
+                    out.append((a, z, body))
+                break
+    out.sort(key=lambda c: c[0])
+    return out
+
+
+def sub_at(cues: list, ms: int) -> str:
+    """그 시각에 보일 자막 글(없으면 '') — 시작 순 목록에서 이분 탐색."""
+    import bisect
+    i = bisect.bisect_right([c[0] for c in cues], int(ms)) - 1 if cues else -1
+    while i >= 0:
+        a, z, t = cues[i]
+        if a <= ms < z:
+            return t
+        if z <= ms:
+            return ""
+        i -= 1
+    return ""
+
+
+def find_subs(path) -> list:
+    """같은 폴더 옆 자막 — `<이름>.srt`·`<이름>.<언어>.srt`·`.vtt`(이름 차례, 꼭 맞는 이름 먼저)."""
+    p = Path(str(path))
+    stem = p.stem.lower()
+    out = []
+    try:
+        for e in os.scandir(p.parent):
+            n = e.name
+            low = n.lower()
+            if not e.is_file() or not low.endswith(SUB_EXTS):
+                continue
+            core = low[:low.rfind(".")]
+            if core == stem or (core.startswith(stem + ".") and "." not in core[len(stem) + 1:]):
+                out.append(str(p.parent / n))
+    except OSError:
+        return []
+    return sorted(out, key=lambda x: (Path(x).stem.lower() != stem, x.lower()))
+
+
+def read_subs(path) -> list:
+    """옆 자막 파일 읽기 — UTF-8(BOM 포함), 아니면 CP949. 2 MB 넘으면 읽지 않는다."""
+    try:
+        if os.path.getsize(path) > SUB_MAX_BYTES:
+            return []
+        raw = open(path, "rb").read()
+    except OSError:
+        return []
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp949", errors="replace")
+    return parse_subs(text)
+
+
 FILTERS = ("all", "photo", "video")   # §4.1 목록 거름 — 키 `picture.video_filter`
 
 

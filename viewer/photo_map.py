@@ -227,7 +227,7 @@ def page_html(points: list, skipped_gps: int = 0, skipped_cloud: int = 0) -> str
     if skipped_cloud:
         note.append(tr("클라우드에만 있는 사진 {n}장 뺌").format(n=skipped_cloud))
     data = {
-        "pts": [[round(float(p["lat"]), 6), round(float(p["lon"]), 6), p.get("name", ""), p.get("date", ""), p.get("day", "")] for p in points],
+        "pts": [[round(float(p["lat"]), 6), round(float(p["lon"]), 6), p.get("name", ""), p.get("date", ""), p.get("day", ""), 1 if p.get("video") else 0] for p in points],
         "tile": MAP_TILE_URL, "attr": MAP_ATTRIBUTION, "icon": MAP_ICON_SIDE, "pop": MAP_POPUP_SIDE,
         "title": tr("사진 위치 — {n}장").format(n=len(points)), "note": " · ".join(note),
         "t": {"open": tr("PolyPinax 에서 열기"), "pick": tr("PolyPinax 에서 고르기"), "zoom": tr("확대"),
@@ -293,8 +293,14 @@ class PhotoMapWorker(QObject):
                 if photo_io.cloud_only(st):
                     out["cloud"] += 1                     # 내려받지 않는다(§4.37)
                     continue
+                vid = False
                 try:
-                    info = photo_io.photo_info(p)
+                    from viewer import video_io
+                    if video_io.is_video(p):                  # 261211-103 P7(동영상 보기 SOT §4.14): 동영상 위치도 — 내려받지 않는다
+                        vid = True
+                        info = video_io.index_info(video_io.probe(p), p)
+                    else:
+                        info = photo_io.photo_info(p)
                 except Exception:
                     info = {}
                 g = info.get("gps")
@@ -303,7 +309,7 @@ class PhotoMapWorker(QObject):
                 else:
                     day = _day_of(info)
                     pts.append({"path": p, "lat": g[0], "lon": g[1], "name": Path(p).name,
-                                "date": (info.get("taken") or "")[:16].replace(":", "-", 2), "day": day})
+                                "date": (info.get("taken") or "")[:16].replace(":", "-", 2), "day": day, "video": vid})
                 pacing.pace(self)
             out["shown"] = len(pts)
             out["points"] = pts
@@ -329,6 +335,7 @@ html,body{margin:0;height:100%;font-family:"Malgun Gothic","Segoe UI",sans-serif
 .ph{background:none;border:none}
 .ph img{width:100%;height:100%;object-fit:cover;border:2px solid #fff;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.5);background:#ddd;box-sizing:border-box}
 .ph b{position:absolute;left:50%;bottom:-7px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:#e33;border:1px solid #fff}
+.ph i{position:absolute;left:3px;bottom:3px;width:0;height:0;border-style:solid;border-width:6px 0 6px 10px;border-color:transparent transparent transparent #fff;filter:drop-shadow(0 0 2px #000)}
 .ph span{position:absolute;right:-8px;top:-8px;min-width:20px;padding:1px 5px;border-radius:10px;background:#1a73e8;color:#fff;font-size:12px;text-align:center;box-sizing:border-box}
 .pop img{display:block;max-width:100%;border-radius:4px}
 .pop .nm{font-weight:bold;margin-top:4px;word-break:break-all}.pop .dt{color:#666}
@@ -355,7 +362,7 @@ const cl = L.markerClusterGroup({zoomToBoundsOnClick: false, showCoverageOnHover
                       iconSize: [S, S], iconAnchor: [S/2, S/2]}); }});
 D.pts.forEach((p, i) => {
   const m = L.marker([p[0], p[1]], {i: i, title: p[2],
-    icon: L.divIcon({className: 'ph', html: '<img src="t/' + i + '.jpg" loading="lazy"><b></b>', iconSize: [S, S], iconAnchor: [S/2, S/2]})});
+    icon: L.divIcon({className: 'ph', html: '<img src="t/' + i + '.jpg" loading="lazy"><b></b>' + (p[5] ? '<i></i>' : ''), iconSize: [S, S], iconAnchor: [S/2, S/2]})});
   m.bindPopup(() => {
     const d = document.createElement('div'); d.className = 'pop'; d.style.width = D.pop + 'px';
     d.innerHTML = '<img src="b/' + i + '.jpg"><div class="nm">' + esc(p[2]) + '</div><div class="dt">' + esc(p[3]) + '</div>';

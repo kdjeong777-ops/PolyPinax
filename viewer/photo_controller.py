@@ -3147,7 +3147,8 @@ class PhotoMixin:
             if body:
                 gps_ok = bool((self.__dict__.get("_photo_info") or {}).get("gps"))
             act(tr('지도에서 위치 보기 ({n}장)').format(n=n) if many else tr("지도에서 위치 보기"),
-                lambda ps=list(photos): self._photo_action("map", ps), gps_ok and ok or many,
+                lambda ps=list(photos) + [str(p) for p in (paths or []) if p and video_io.is_video(str(p))]:   # 261211-103 P7: 섞어 고르면 동영상 위치도
+                self._photo_action("map", ps), gps_ok and ok or many,
                 None if gps_ok else tr("이 사진에는 위치 정보가 없습니다."))
             act(tr("일괄 작업"), lambda ps=list(photos): self._photo_batch_dialog(ps), not cached)
             # 261204-29(사용자 결정 'PDF·사진·폴더 줄'): 즐겨찾기에 추가 — PDF 의 서명 밑 자리(해시태그 편집 바로 위), 한 장일 때 그 사진
@@ -3668,7 +3669,9 @@ class PhotoMixin:
             self._photo_label_dialog("tree" if kind == "label_style_tree" else "strip")   # 보기설정(4.38)
             return
         paths = [str(p) for p in (paths or []) if p]
-        if kind not in ("copy_path", "reveal"):
+        if kind == "map":
+            paths = [p for p in paths if self._is_pix_path(p)]       # 261211-103 P7(동영상 보기 SOT §4.14): 지도는 동영상 위치도
+        elif kind not in ("copy_path", "reveal"):
             paths = [p for p in paths if self._is_photo_path(p)]     # zip 줄 등 사진 아닌 것은 빼고(4.24)
         if not paths:
             return

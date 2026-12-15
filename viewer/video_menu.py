@@ -34,6 +34,8 @@ def fill(mw, menu, videos: list, where: str, extra: dict) -> None:
         tr("본문에서 보고 있는 자리(아니면 앞부분)의 한 장면을 원본 해상도 사진으로 — 촬영 시각·장비·위치를 옮깁니다."))
     act(tr("구간 잘라 새 파일로…"), (lambda p=one: video_edit.ui_cut(mw, p)) if one else None, bool(one),
         tr("다시 압축하지 않고(화질 그대로) 시작~끝을 새 파일로 — 본문에서 I·O 로 표시한 구간이 먼저 채워집니다."))
+    act(tr("GIF 로 저장…"), (lambda p=one: video_edit.ui_gif(mw, p)) if one else None, bool(one),
+        tr("구간(최대 {n}초)을 움직이는 그림으로 — 본문에서 I·O 로 표시한 구간이 먼저 채워집니다.").format(n=int(video_edit.GIF_MAX_S)))
     act(tr("접촉 시트 PDF 만들기"), lambda ps=list(videos): video_edit.ui_contact_sheet(mw, ps), True,
         tr("장면 {n}장을 시각과 함께 A4 한 쪽에 — 고른 동영상마다 한 쪽.").format(n=video_edit.SHEET_N))
     mw._photo_xfer_menu(menu, videos)                       # 폴더로 복사·이동(사진 보기 SOT §4.41 — 동영상도 같은 길)
@@ -58,5 +60,15 @@ def fill(mw, menu, videos: list, where: str, extra: dict) -> None:
         if not edit:
             a.setToolTip(tr("편집 모드에서 지울 수 있습니다."))
     menu.group("tool")
+    # 261211-103 P7(동영상 보기 SOT §4.14): 사진 지도에 동영상 위치도 — 하나면 위치가 있을 때만
+    gps_ok = True
+    if one:
+        doc = getattr(mw.main_view, "_doc", None) if mw.main_view else None
+        vi = getattr(doc, "info", None) if doc is not None and str(getattr(doc, "path", "")) == str(one) else None
+        if vi is not None:
+            gps_ok = vi.lat is not None and vi.lon is not None
+    act(tr('지도에서 위치 보기 ({n}장)').format(n=n) if many else tr("지도에서 위치 보기"),
+        lambda ps=list(videos): mw._photo_map_show(ps), gps_ok,
+        None if gps_ok else tr("이 동영상에는 위치 정보가 없습니다."))
     act(mw._kt(tr("즐겨찾기에 추가"), "fav_add_file") if one else tr("즐겨찾기에 추가"),
         (lambda p=one: mw._add_file_favorite(p)) if one else None, bool(one))

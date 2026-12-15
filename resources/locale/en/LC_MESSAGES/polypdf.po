@@ -9769,6 +9769,15 @@ msgid "하나를 고르면 이름을 바꿉니다."
 msgstr "Choose one item to rename."
 
 #: viewer/video_menu.py
+msgid "이 동영상에는 위치 정보가 없습니다."
+msgstr "This video has no location."
+
+#: viewer/video_menu.py
+#, python-brace-format
+msgid "구간(최대 {n}초)을 움직이는 그림으로 — 본문에서 I·O 로 표시한 구간이 먼저 채워집니다."
+msgstr "Saves a range (up to {n} s) as an animated picture — the range marked with I·O in the viewer is filled in first."
+
+#: viewer/video_menu.py
 #, python-brace-format
 msgid "장면 {n}장을 시각과 함께 A4 한 쪽에 — 고른 동영상마다 한 쪽."
 msgstr "{n} scenes with times on one A4 page — one page per selected video."
@@ -16794,6 +16803,10 @@ msgid "반복"
 msgstr "Repeat"
 
 #: viewer/video_player.py
+msgid "자막 — 켬·끔과 고르기"
+msgstr "Subtitles — turn on/off and choose"
+
+#: viewer/video_player.py
 msgid "전체 화면으로 재생 (Esc 로 돌아옴)"
 msgstr "Play full screen (Esc to return)"
 
@@ -16810,6 +16823,11 @@ msgstr "Range {a}–{b} — save it with 'Trim to new file…' in the video menu
 #, python-brace-format
 msgid "이 동영상을 재생할 수 없습니다 — {e}"
 msgstr "This video can't be played — {e}"
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid "자막 {n}"
+msgstr "Subtitle {n}"
 
 #: viewer/widgets/pres_timer.py viewer/widgets/toc_review_dialog.py
 msgid "행 추가"
@@ -17267,6 +17285,14 @@ msgstr ""
 msgid "잘라 저장했습니다"
 msgstr "Saved the trimmed file"
 
+#: viewer/video_edit.py
+msgid "GIF 로 저장"
+msgstr "Save as GIF"
+
+#: viewer/video_edit.py
+msgid "GIF 로 저장했습니다"
+msgstr "Saved as GIF"
+
 #: viewer/video_edit.py viewer/video_menu.py
 msgid "접촉 시트 PDF 만들기"
 msgstr "Make contact sheet PDF"
@@ -17278,6 +17304,11 @@ msgstr "Made the contact sheet PDF"
 #: viewer/video_edit.py
 msgid "시작·끝 시각을 확인하세요(끝이 시작보다 뒤)."
 msgstr "Check the start and end times (the end must come after the start)."
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "최대 {n}초 · 긴 변 {b}px · 초당 {f}장, 소리 없음 — 길면 시작부터 {n}초만 저장합니다."
+msgstr "Up to {n} s · long side {b}px · {f} frames per second, no sound — longer ranges keep only the first {n} s."
 
 #: viewer/video_edit.py
 msgid "_프레임"
@@ -17315,6 +17346,11 @@ msgstr "Extracting scenes: {name}"
 msgid "잘라 저장하는 중: {name}"
 msgstr "Saving trimmed file: {name}"
 
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "GIF 만드는 중: {name}"
+msgstr "Making GIF: {name}"
+
 #: viewer/video_menu.py
 msgid "본문에서 보고 있는 자리(아니면 앞부분)의 한 장면을 원본 해상도 사진으로 — 촬영 시각·장비·위치를 옮깁니다."
 msgstr "Saves the frame at the current position (or near the start) as a full-resolution photo — keeps the capture time, device and location."
@@ -17326,6 +17362,10 @@ msgstr "Trim to new file…"
 #: viewer/video_menu.py
 msgid "다시 압축하지 않고(화질 그대로) 시작~끝을 새 파일로 — 본문에서 I·O 로 표시한 구간이 먼저 채워집니다."
 msgstr "Saves start–end to a new file without re-encoding (same quality) — the range marked with I·O in the viewer is filled in first."
+
+#: viewer/video_menu.py
+msgid "GIF 로 저장…"
+msgstr "Save as GIF…"
 
 #: viewer/widgets/print_dialog.py
 msgid "<b>인쇄 범위</b>"

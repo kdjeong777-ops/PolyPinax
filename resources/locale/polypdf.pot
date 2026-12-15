@@ -9509,6 +9509,15 @@ msgid "하나를 고르면 이름을 바꿉니다."
 msgstr ""
 
 #: viewer/video_menu.py
+msgid "이 동영상에는 위치 정보가 없습니다."
+msgstr ""
+
+#: viewer/video_menu.py
+#, python-brace-format
+msgid "구간(최대 {n}초)을 움직이는 그림으로 — 본문에서 I·O 로 표시한 구간이 먼저 채워집니다."
+msgstr ""
+
+#: viewer/video_menu.py
 #, python-brace-format
 msgid "장면 {n}장을 시각과 함께 A4 한 쪽에 — 고른 동영상마다 한 쪽."
 msgstr ""
@@ -16426,6 +16435,10 @@ msgid "반복"
 msgstr ""
 
 #: viewer/video_player.py
+msgid "자막 — 켬·끔과 고르기"
+msgstr ""
+
+#: viewer/video_player.py
 msgid "전체 화면으로 재생 (Esc 로 돌아옴)"
 msgstr ""
 
@@ -16441,6 +16454,11 @@ msgstr ""
 #: viewer/video_player.py
 #, python-brace-format
 msgid "이 동영상을 재생할 수 없습니다 — {e}"
+msgstr ""
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid "자막 {n}"
 msgstr ""
 
 #: viewer/widgets/pres_timer.py viewer/widgets/toc_review_dialog.py
@@ -16895,6 +16913,14 @@ msgstr ""
 msgid "잘라 저장했습니다"
 msgstr ""
 
+#: viewer/video_edit.py
+msgid "GIF 로 저장"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "GIF 로 저장했습니다"
+msgstr ""
+
 #: viewer/video_edit.py viewer/video_menu.py
 msgid "접촉 시트 PDF 만들기"
 msgstr ""
@@ -16905,6 +16931,11 @@ msgstr ""
 
 #: viewer/video_edit.py
 msgid "시작·끝 시각을 확인하세요(끝이 시작보다 뒤)."
+msgstr ""
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "최대 {n}초 · 긴 변 {b}px · 초당 {f}장, 소리 없음 — 길면 시작부터 {n}초만 저장합니다."
 msgstr ""
 
 #: viewer/video_edit.py
@@ -16943,6 +16974,11 @@ msgstr ""
 msgid "잘라 저장하는 중: {name}"
 msgstr ""
 
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "GIF 만드는 중: {name}"
+msgstr ""
+
 #: viewer/video_menu.py
 msgid "본문에서 보고 있는 자리(아니면 앞부분)의 한 장면을 원본 해상도 사진으로 — 촬영 시각·장비·위치를 옮깁니다."
 msgstr ""
@@ -16953,6 +16989,10 @@ msgstr ""
 
 #: viewer/video_menu.py
 msgid "다시 압축하지 않고(화질 그대로) 시작~끝을 새 파일로 — 본문에서 I·O 로 표시한 구간이 먼저 채워집니다."
+msgstr ""
+
+#: viewer/video_menu.py
+msgid "GIF 로 저장…"
 msgstr ""
 
 #: viewer/widgets/print_dialog.py

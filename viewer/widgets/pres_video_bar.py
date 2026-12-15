@@ -86,6 +86,9 @@ class PresVideoBar(QWidget):
         self.btn_a = btn("presVideoA", None, tr("구간 시작 — 지금 자리 (I)"), lambda: self.set_mark(True), "A")
         self.btn_b = btn("presVideoB", None, tr("구간 끝 — 지금 자리 (O)"), lambda: self.set_mark(False), "B")
         self.btn_clear = btn("presVideoClear", None, tr("구간을 지우고 처음부터 끝까지"), self.clear_marks, tr("구간 지움"))
+        # 261211-110 연결: 자막 — 본문 조작 줄 CC 와 같은 꼴·같은 기억(picture.video_subs), 자막이 있을 때만 보인다
+        self.btn_subs = btn("presVideoSubs", None, tr("자막 — 켬·끔과 고르기"), self._subs_menu, "CC", checkable=True)
+        self.btn_subs.hide()
         self._hide_timer = QTimer(self)
         self._hide_timer.setSingleShot(True)
         self._hide_timer.timeout.connect(self._maybe_hide)
@@ -110,7 +113,7 @@ class PresVideoBar(QWidget):
         old, self._player = self._player, p
         if old is not None:
             for sig, fn in (("positionChanged", self._on_pos), ("durationChanged", self._on_dur),
-                            ("playbackStateChanged", self._on_state)):
+                            ("playbackStateChanged", self._on_state), ("tracksChanged", self._subs_button)):
                 try:
                     getattr(old, sig).disconnect(fn)
                 except (TypeError, RuntimeError):
@@ -120,6 +123,7 @@ class PresVideoBar(QWidget):
         p.positionChanged.connect(self._on_pos)
         p.durationChanged.connect(self._on_dur)
         p.playbackStateChanged.connect(self._on_state)
+        p.tracksChanged.connect(self._subs_button)     # 들어 있는 자막 트랙은 재생기가 연 뒤에 안다
         self._apply_loop()
 
     def _on_file(self) -> None:
@@ -195,6 +199,7 @@ class PresVideoBar(QWidget):
         self._set_time(pos, dur)
         self._update_play_icon()
         self._update_mute_icon()
+        self._subs_button()
 
     def _set_time(self, pos, dur) -> None:
         from viewer.video_player import fmt_ms
@@ -334,6 +339,32 @@ class PresVideoBar(QWidget):
             a.setVolume(v / 100.0)
             a.setMuted(bool(pic.get("video_muted", False)))
         self._update_mute_icon()
+
+    # ── 자막(동영상 보기 SOT §4.14 — PresentPlayback 의 has_subs·subs_options·subs_choice·subs_choose) ──
+    def _subs_button(self, *_a) -> None:
+        pb = self._pb()
+        try:
+            has = bool(pb is not None and pb.path and hasattr(pb, "has_subs") and pb.has_subs())
+            self.btn_subs.setVisible(has)
+            self.btn_subs.setChecked(bool(has and pb.subs_choice() is not None))
+        except RuntimeError:
+            self.btn_subs.hide()
+
+    def _subs_menu(self) -> None:
+        from PyQt6.QtWidgets import QMenu
+        pb = self._pb()
+        if pb is None or not hasattr(pb, "subs_options"):
+            return
+        m = QMenu(self)
+        cur = pb.subs_choice()
+        for text, ch in pb.subs_options():
+            a = m.addAction(text)
+            a.setCheckable(True)
+            a.setChecked(ch == cur)
+            a.triggered.connect(lambda _=False, c=ch: (pb.subs_choose(c), self._subs_button()))
+        self._subs_button()
+        self._hide_timer.stop()
+        m.exec(self.btn_subs.mapToGlobal(self.btn_subs.rect().topLeft()))
 
     def _apply_loop(self) -> None:
         p = self._player

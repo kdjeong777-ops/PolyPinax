@@ -68,6 +68,7 @@ try:
     P = tmp / "다 사진.jpg"
     Image.new("RGB", (320, 240), (200, 120, 40)).save(P, "JPEG")
     chk(V.is_file() and V2.is_file() and P.is_file(), "표본 만듦")
+    (tmp / "가 영상.srt").write_text("1\n00:00:00,000 --> 00:00:05,900\n자막 표본\n", encoding="utf-8")   # E: 옆 자막(261211-110)
     now = time.time()
     for i, f in enumerate((P, V2, V)):          # 목록은 최근 것 먼저 — 차례 가 영상 → 나 짧은 → 다 사진
         os.utime(f, (now - 300 + i * 60, now - 300 + i * 60))
@@ -181,6 +182,17 @@ try:
     chk(abs(pp.player.position() - seek.maximum() // 2) < 900, "C 탐색바 가운데를 누르면 그 자리로",
         "%d / %d" % (pp.player.position(), seek.maximum()))
 
+    # ── E (261211-110 연결): 자막이 있으면 CC 단추 — 동영상 세션의 PresentPlayback 자막 API 가 있을 때만 ──
+    bsubs = bar.findChild(QWidget, "presVideoSubs")
+    if hasattr(pp, "has_subs"):
+        bar._sync_ui(); pump(timeout=0.2)
+        chk(bsubs is not None and bsubs.isVisible() and bsubs.isChecked(), "E 옆 자막이 있으면 CC 단추(켬)")
+        pp.subs_choose(None); bar._subs_button()
+        chk(not bsubs.isChecked() and mw._photo_prefs().get("video_subs") is False, "E 자막 끔 — 단추·기억")
+        pp.subs_choose(("file", 0)); bar._subs_button()
+    else:
+        chk(bsubs is not None and not bsubs.isVisible(), "E 자막 API 가 없으면 CC 단추 숨김")
+
     # ── D ──
     pp.player.setPosition(1000); pump(lambda: abs(pp.player.position() - 1000) < 200, 5)
     QTest.mouseClick(bar.findChild(QWidget, "presVideoA"), Qt.MouseButton.LeftButton)
@@ -217,6 +229,7 @@ try:
     chk(bar.range() is None, "D 다른 동영상으로 넘기면 구간 지움")
     QTest.keyClick(pres, Qt.Key.Key_Right); pump(timeout=0.5)
     chk(str(pres._path) == str(P) and not bar.isVisible(), "D 사진 차례면 바 숨음")
+    chk(not bsubs.isVisible() or not bar.isVisible(), "E 사진 차례면 CC 도 보이지 않음")
     QTest.mouseMove(pres.windowHandle(), QPoint(640, 715)); pump(timeout=0.2)
     chk(not bar.isVisible(), "D 사진 차례에서 아래로 가도 바 없음")
     pres.close(); pump(timeout=0.5)

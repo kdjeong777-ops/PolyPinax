@@ -449,7 +449,7 @@ def _range_dialog(mw, src, name, title, note_text, max_len=None):
     try:
         if modal_util.run_modal(dlg) != QDialog.DialogCode.Accepted:
             return None
-        s, e = parse_time(dlg.ed_a.text()), parse_time(dlg.ed_b.text())
+        s, e = dlg.ed_a.value(), dlg.ed_b.value()
     finally:
         dlg.release()
     if s is None or e is None or e <= s or (dur and s >= dur):
@@ -461,9 +461,142 @@ def _range_dialog(mw, src, name, title, note_text, max_len=None):
 
 
 def _range_dialog_class():
-    from PyQt6.QtCore import QRectF, QSizeF, Qt, QUrl
-    from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QLineEdit,
-                                 QPushButton, QSlider, QVBoxLayout)
+    from PyQt6.QtCore import QEvent, QPointF, QRectF, QSize, QSizeF, Qt, QUrl, pyqtSignal
+    from PyQt6.QtGui import QColor, QPainter, QPen, QValidator
+    from PyQt6.QtWidgets import (QAbstractSpinBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QGraphicsScene, QGraphicsView,
+                                 QHBoxLayout, QLabel, QPushButton, QSlider, QStyle, QStyleOptionSlider, QVBoxLayout)
+
+    class _TimeSpin(QDoubleSpinBox):
+        """§4.11(261211-107) 시작·끝 칸 — `m:ss.s` 글, 위·아래 단추·화살표·휠 0.1초(PageUp·PageDown 1초)."""
+
+        def __init__(self, parent, v, top):
+            super().__init__(parent)
+            self.setDecimals(3)
+            self.setSingleStep(0.1)
+            self.setRange(0.0, max(0.1, top))
+            self.setKeyboardTracking(False)
+            self.setAccelerated(True)
+            self.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.UpDownArrows)
+            self.setValue(v)
+
+        def textFromValue(self, v):
+            return fmt_time(v)
+
+        def valueFromText(self, text):
+            v = parse_time(text)
+            return float(v) if v is not None else self.value()
+
+        def validate(self, text, pos):
+            ok = parse_time(text) is not None
+            return (QValidator.State.Acceptable if ok else QValidator.State.Intermediate), text, pos
+
+        def setText(self, s):
+            v = parse_time(s)
+            if v is not None:
+                self.setValue(v)
+
+    class _MarkSlider(QSlider):
+        """§4.11(261211-107) 탐색바 + 시작 `[`·끝 `]` 표식(잡아 끌기) — 표식 밖을 누르면 그 자리로 곧바로."""
+        markMoved = pyqtSignal(bool, int)        # (시작인가, ms)
+        jumped = pyqtSignal(int)
+        HIT = 8
+
+        def __init__(self, parent):
+            super().__init__(Qt.Orientation.Horizontal, parent)
+            self.marks = [None, None]
+            self._drag = None
+            self.setMinimumHeight(30)
+            self.setMouseTracking(True)
+
+        def _rects(self):
+            opt = QStyleOptionSlider()
+            self.initStyleOption(opt)
+            st = self.style()
+            g = st.subControlRect(QStyle.ComplexControl.CC_Slider, opt, QStyle.SubControl.SC_SliderGroove, self)
+            h = st.subControlRect(QStyle.ComplexControl.CC_Slider, opt, QStyle.SubControl.SC_SliderHandle, self)
+            return g, h
+
+        def x_of(self, v) -> float:
+            g, h = self._rects()
+            span = max(1, g.width() - h.width())
+            return g.left() + h.width() / 2.0 + QStyle.sliderPositionFromValue(self.minimum(), self.maximum(), int(v), span)
+
+        def value_at(self, x) -> int:
+            g, h = self._rects()
+            span = max(1, g.width() - h.width())
+            px = int(round(x - g.left() - h.width() / 2.0))
+            return QStyle.sliderValueFromPosition(self.minimum(), self.maximum(), max(0, min(span, px)), span)
+
+        def set_marks(self, a, b):
+            self.marks = [a, b]
+            self.update()
+
+        def _hit(self, x):
+            best = None
+            for i, m in enumerate(self.marks):
+                if m is None:
+                    continue
+                d = abs(self.x_of(m) - x)
+                if d <= self.HIT and (best is None or d < best[1]):
+                    best = (i, d)
+            return None if best is None else best[0]
+
+        def mousePressEvent(self, e):
+            if e.button() == Qt.MouseButton.LeftButton:
+                x = e.position().x()
+                i = self._hit(x)
+                if i is not None:
+                    self._drag = i
+                    e.accept()
+                    return
+                g, h = self._rects()
+                if not h.contains(e.position().toPoint()):
+                    v = self.value_at(x)
+                    self.setValue(v)
+                    self.jumped.emit(v)
+            super().mousePressEvent(e)
+
+        def mouseMoveEvent(self, e):
+            if self._drag is not None:
+                self.markMoved.emit(self._drag == 0, self.value_at(e.position().x()))
+                e.accept()
+                return
+            self.setCursor(Qt.CursorShape.SizeHorCursor if self._hit(e.position().x()) is not None
+                           else Qt.CursorShape.ArrowCursor)
+            super().mouseMoveEvent(e)
+
+        def mouseReleaseEvent(self, e):
+            if self._drag is not None:
+                self._drag = None
+                e.accept()
+                return
+            super().mouseReleaseEvent(e)
+
+        def paintEvent(self, e):
+            super().paintEvent(e)
+            a, b = self.marks
+            if a is None and b is None:
+                return
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            hl = self.palette().highlight().color()
+            g, _h = self._rects()
+            cy = g.center().y()
+            if a is not None and b is not None and b > a:
+                band = QColor(hl)
+                band.setAlpha(80)
+                xa, xb = self.x_of(a), self.x_of(b)
+                p.fillRect(QRectF(xa, cy - 4, xb - xa, 8), band)
+            p.setPen(QPen(hl, 2))
+            top, bot = 2.0, self.height() - 2.0
+            for m, sgn in ((a, 1), (b, -1)):
+                if m is None:
+                    continue
+                x = self.x_of(m)
+                p.drawLine(QPointF(x, top), QPointF(x, bot))
+                p.drawLine(QPointF(x, top), QPointF(x + 4 * sgn, top))
+                p.drawLine(QPointF(x, bot), QPointF(x + 4 * sgn, bot))
+            p.end()
 
     class _RangeDialog(QDialog):
         """구간 창 — 창 안 재생기 하나(닫으면 놓는다)."""
@@ -490,15 +623,22 @@ def _range_dialog_class():
             self._scene.addItem(self.item)
             self.view.setScene(self._scene)
             lay.addWidget(self.view, 1)
+            self.view.viewport().installEventFilter(self)     # 261211-107: 칸 크기가 바뀔 때마다 영상 면을 다시 맞춘다
             row = QHBoxLayout()
-            self.btn_play = QPushButton("▶", self)
+            from viewer.widgets.icons import themed_icon
+            self._ico = lambda n: themed_icon(n, None, 18)
+            self.btn_play = QPushButton(self)                 # 261211-107: 글자 '❚❚' 대신 아이콘(글꼴 따라 옆으로 벌어졌다)
+            self.btn_play.setIcon(self._ico("play_line"))
+            self.btn_play.setIconSize(QSize(18, 18))
             self.btn_play.setObjectName(name + "Play")
             self.btn_play.setToolTip(tr("재생·멈춤 (Space)"))
             self.btn_play.clicked.connect(self.toggle)
-            self.slider = QSlider(Qt.Orientation.Horizontal, self)
+            self.slider = _MarkSlider(self)
             self.slider.setObjectName(name + "Seek")
             self.slider.setRange(0, int(self.dur * 1000))
-            self.slider.sliderMoved.connect(lambda v: self.player.setPosition(int(v)))
+            self.slider.sliderMoved.connect(self._seek)
+            self.slider.jumped.connect(self._seek)
+            self.slider.markMoved.connect(self._move_mark)
             self.lbl = QLabel("0:00.0", self)
             self.lbl.setObjectName(name + "Time")
             row.addWidget(self.btn_play)
@@ -510,10 +650,13 @@ def _range_dialog_class():
             self.btn_a.setObjectName(name + "SetStart")
             self.btn_a.setToolTip(tr("지금 재생 자리를 시작으로 (I)"))
             self.btn_a.clicked.connect(lambda: self.set_mark(True))
-            self.ed_a, self.ed_b = QLineEdit(fmt_time(a), self), QLineEdit(fmt_time(b), self)
+            top = self.dur if self.dur > 0 else 24 * 3600.0
+            self.ed_a, self.ed_b = _TimeSpin(self, a, top), _TimeSpin(self, b, top)   # 261211-107: 위·아래 단추 칸
             self.ed_a.setObjectName(name + "Start"); self.ed_b.setObjectName(name + "End")
-            for ed in (self.ed_a, self.ed_b):
-                ed.setMaximumWidth(90)
+            for ed, st in ((self.ed_a, True), (self.ed_b, False)):
+                ed.setMinimumWidth(96)
+                ed.valueChanged.connect(lambda _v, st=st: self._on_spin(st))
+            self.slider.set_marks(int(a * 1000), int(b * 1000))
             self.btn_range = QPushButton(tr("구간 재생"), self)
             self.btn_range.setObjectName(name + "PlayRange")
             self.btn_range.setToolTip(tr("시작부터 끝까지만 재생하고 멈춥니다"))
@@ -551,11 +694,57 @@ def _range_dialog_class():
             self.player.setAudioOutput(self.audio)
             self.player.setVideoOutput(self.item)
             self.player.positionChanged.connect(self._on_pos)
-            self.player.durationChanged.connect(lambda d: self.slider.setRange(0, int(d)) if d > 0 else None)
-            self.player.playbackStateChanged.connect(lambda _s: self.btn_play.setText("❚❚" if self.playing() else "▶"))
+            from viewer import video_subs                      # 261211-110(§4.14): 같은 이름 자막도 구간 창에서 — 본문과 같은 층·켬
+            self._subs = video_subs.SubLayer(self._scene)
+            self._subs.load(self.src, video_subs.enabled(mw))
+            self.player.positionChanged.connect(self._subs.update)
+            self.player.durationChanged.connect(self._on_dur)
+            self.player.playbackStateChanged.connect(
+                lambda _s: self.btn_play.setIcon(self._ico("pause" if self.playing() else "play_line")))
             self.player.setSource(QUrl.fromLocalFile(self.src))
             self.player.setPosition(int(a * 1000))
+            self.player.pause()                              # 261211-107: 멈춤 상태로 열어 첫 화면을 그린다(재생 없이 자리 옮김도 그 화면)
             self._fit()
+
+        def _on_dur(self, d):
+            if d > 0:
+                self.slider.setRange(0, int(d))
+                for ed in (self.ed_a, self.ed_b):
+                    ed.setMaximum(d / 1000.0)
+
+        def _seek(self, ms):
+            """재생하지 않을 때도 그 자리 화면을 그린다(멈춘 재생기에 자리 — §4.11 의 4)."""
+            if self.player is None:
+                return
+            self.player.setPosition(int(ms))
+            if not self.playing():
+                from PyQt6.QtMultimedia import QMediaPlayer
+                if self.player.playbackState() == QMediaPlayer.PlaybackState.StoppedState:
+                    self.player.pause()
+
+        def _move_mark(self, start: bool, ms: int):
+            """표식 끌기 — 멈추고 시작·끝 칸을 바꾼다(칸이 표식·화면을 따라 맞춘다). 시작은 끝 − 0.1초를 넘지 못한다."""
+            self._range_end = None
+            if self.playing():
+                self.player.pause()
+            s = self.ed_a.value()
+            e = self.ed_b.value()
+            v = ms / 1000.0
+            if start:
+                self.ed_a.setValue(max(0.0, min(v, e - 0.1)))
+            else:
+                self.ed_b.setValue(min(self.ed_b.maximum(), max(v, s + 0.1)))
+
+        def _on_spin(self, start: bool):
+            a, b = self.ed_a.value(), self.ed_b.value()
+            self.slider.set_marks(int(a * 1000), int(b * 1000))
+            if self.player is not None and not self.playing():
+                self._seek(int((a if start else b) * 1000))
+
+        def eventFilter(self, obj, e):
+            if e.type() == QEvent.Type.Resize and obj is self.view.viewport():
+                self._fit()
+            return super().eventFilter(obj, e)
 
         def _fit(self):
             r = self.view.viewport().rect()
@@ -563,6 +752,8 @@ def _range_dialog_class():
             self.item.setSize(QSizeF(w, h))
             self.item.setPos(0, 0)
             self._scene.setSceneRect(QRectF(0, 0, w, h))
+            if self.__dict__.get("_subs") is not None:
+                self._subs.layout()
 
         def resizeEvent(self, e):
             super().resizeEvent(e)
@@ -581,7 +772,7 @@ def _range_dialog_class():
 
         def play_range(self):
             """시작~끝만 재생하고 멈춘다."""
-            s, e = parse_time(self.ed_a.text()), parse_time(self.ed_b.text())
+            s, e = self.ed_a.value(), self.ed_b.value()
             if s is None or e is None or e <= s:
                 return
             self._range_end = int(e * 1000)
@@ -592,7 +783,7 @@ def _range_dialog_class():
             return self.player.position() / 1000.0
 
         def set_mark(self, start: bool):
-            (self.ed_a if start else self.ed_b).setText(fmt_time(self.position_s()))
+            (self.ed_a if start else self.ed_b).setValue(self.position_s())
 
         def _on_pos(self, ms):
             if not self.slider.isSliderDown():
@@ -607,7 +798,7 @@ def _range_dialog_class():
         def keyPressEvent(self, e):
             k = e.key()
             from PyQt6.QtWidgets import QLineEdit as _LE
-            typing = isinstance(self.focusWidget(), _LE)
+            typing = isinstance(self.focusWidget(), (_LE, QAbstractSpinBox))
             if not typing and k == Qt.Key.Key_Space:
                 self.toggle(); return
             if not typing and k in (Qt.Key.Key_I, Qt.Key.Key_O):

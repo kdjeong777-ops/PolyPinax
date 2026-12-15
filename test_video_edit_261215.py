@@ -161,12 +161,12 @@ try:
     real_run = MU.run_modal
 
     def fake_run(dlg):
-        from PyQt6.QtWidgets import QLineEdit, QDialog
+        from PyQt6.QtWidgets import QAbstractSpinBox, QDialog
         from PyQt6.QtWidgets import QMessageBox
         if isinstance(dlg, QMessageBox):          # §4.15(P8) 저장 뒤 '열까요?' — 닫기
             return 0
-        seen["a"] = dlg.findChild(QLineEdit, "videoCutStart").text()
-        seen["b"] = dlg.findChild(QLineEdit, "videoCutEnd").text()
+        seen["a"] = dlg.findChild(QAbstractSpinBox, "videoCutStart").text()
+        seen["b"] = dlg.findChild(QAbstractSpinBox, "videoCutEnd").text()
         return QDialog.DialogCode.Accepted
     MU.run_modal = fake_run
     out = VE.ui_cut(mw, str(V))

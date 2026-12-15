@@ -297,7 +297,7 @@ def scrub_frames(path, dur_s, box: int = SCRUB_BOX, n: int = SCRUB_MAX, on_proc=
     return step, split_jpegs(out or b"")[:int(n)]
 
 
-SUB_EXTS = (".srt", ".vtt")   # §4.14(P7) 옆 자막 파일
+SUB_EXTS = (".srt", ".vtt", ".smi", ".sami", ".ass", ".ssa")   # §4.14(P7) 옆 자막 파일 — .smi·.ass 는 261211-110
 SUB_MAX_BYTES = 2_000_000
 _SUB_TIME = re.compile(r"(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})\s*-->\s*(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})")
 _SUB_TAG = re.compile(r"<[^>]*>|\{\\[^}]*\}")
@@ -359,19 +359,143 @@ def find_subs(path) -> list:
     return sorted(out, key=lambda x: (Path(x).stem.lower() != stem, x.lower()))
 
 
+_SMI_SYNC = re.compile(r"<\s*sync\b[^>]*?\bstart\s*=\s*[\"']?(\d+)[^>]*>", re.I)
+_SMI_P = re.compile(r"<\s*p\b[^>]*?\bclass\s*=\s*[\"']?([\w-]+)[^>]*>", re.I)
+_SMI_BR = re.compile(r"<\s*br\s*/?\s*>", re.I)
+_ASS_OVR = re.compile(r"\{[^}]*\}")
+
+
+def _smi_text(seg: str) -> str:
+    import html
+    t = _SMI_BR.sub("\n", seg)
+    t = re.sub(r"<[^>]*>", "", t)
+    t = html.unescape(t).replace("\xa0", " ")
+    return "\n".join(l.strip() for l in t.splitlines() if l.strip())
+
+
+def parse_smi(text: str) -> list:
+    """261211-110 SAMI(.smi) → [(시작 ms, 끝 ms, 글)]. `<SYNC Start=ms>` 마다 글, 빈 글(&nbsp;)이면 앞 글이 끝난다.
+    언어 줄(`<P Class=KRCC>` 등)이 여럿이면 KR·KO 가 든 것, 없으면 처음 나온 것 하나만."""
+    text = text or ""
+    marks = [(int(m.group(1)), m.end(), m.start()) for m in _SMI_SYNC.finditer(text)]
+    if not marks:
+        return []
+    classes = []
+    for m in _SMI_P.finditer(text):
+        c = m.group(1).upper()
+        if c not in classes:
+            classes.append(c)
+    pick = next((c for c in classes if "KR" in c or "KO" in c), classes[0] if classes else None)
+    segs = []
+    for k, (ms, end, _s) in enumerate(marks):
+        stop = marks[k + 1][2] if k + 1 < len(marks) else len(text)
+        seg = text[end:stop]
+        if pick is not None and len(classes) > 1:
+            parts = re.split(r"(?=<\s*p\b)", seg, flags=re.I)
+            seg = "".join(p for p in parts if (m := _SMI_P.match(p)) and m.group(1).upper() == pick)
+        segs.append((ms, _smi_text(seg)))
+    out = []
+    for k, (ms, body) in enumerate(segs):
+        if not body:
+            continue
+        z = segs[k + 1][0] if k + 1 < len(segs) else ms + 5000
+        if z > ms:
+            out.append((ms, z, body))
+    out.sort(key=lambda c: c[0])
+    return out
+
+
+def _ass_ms(t: str) -> int | None:
+    m = re.match(r"\s*(\d+):(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?\s*$", t or "")
+    if not m:
+        return None
+    return _sub_ms(m.group(1), m.group(2), m.group(3), m.group(4) or "0")      # ASS 는 1/100초 '50' → 500 ms
+
+
+def parse_ass(text: str) -> list:
+    """261211-110 ASS·SSA → [(시작 ms, 끝 ms, 글)]. [Events] 의 Format·Dialogue 줄만 — 꾸밈 {\\…} 은 빼고 \\N 은 줄바꿈."""
+    out, fmt, ev = [], None, False
+    for line in (text or "").lstrip("﻿").splitlines():
+        s = line.strip()
+        if s.startswith("["):
+            ev = s.lower() == "[events]"
+            continue
+        if not ev:
+            continue
+        if s.lower().startswith("format:"):
+            fmt = [f.strip().lower() for f in s[7:].split(",")]
+            continue
+        if not s.lower().startswith("dialogue:") or not fmt or "text" not in fmt:
+            continue
+        vals = s[9:].split(",", len(fmt) - 1)
+        if len(vals) < len(fmt):
+            continue
+        d = dict(zip(fmt, vals))
+        a, z = _ass_ms(d.get("start", "")), _ass_ms(d.get("end", ""))
+        body = _ASS_OVR.sub("", d.get("text", "")).replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ")
+        body = "\n".join(l.strip() for l in body.splitlines() if l.strip())
+        if a is not None and z is not None and z > a and body:
+            out.append((a, z, body))
+    out.sort(key=lambda c: c[0])
+    return out
+
+
+def decode_subs(raw: bytes) -> str:
+    """자막 바이트 → 글: BOM(UTF-16·UTF-8)을 먼저 보고, 아니면 UTF-8, 그래도 안 되면 CP949(261211-110 — SAMI 는 UTF-16 도 흔하다)."""
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return raw.decode("utf-16", errors="replace")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp949", errors="replace")
+
+
 def read_subs(path) -> list:
-    """옆 자막 파일 읽기 — UTF-8(BOM 포함), 아니면 CP949. 2 MB 넘으면 읽지 않는다."""
+    """옆 자막 파일 읽기 — 형식은 확장자로(.smi·.sami → SAMI, .ass·.ssa → ASS, 그 밖 SRT·WebVTT). 2 MB 넘으면 읽지 않는다."""
     try:
         if os.path.getsize(path) > SUB_MAX_BYTES:
             return []
         raw = open(path, "rb").read()
     except OSError:
         return []
-    try:
-        text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        text = raw.decode("cp949", errors="replace")
+    text = decode_subs(raw)
+    low = str(path).lower()
+    if low.endswith((".smi", ".sami")):
+        return parse_smi(text)
+    if low.endswith((".ass", ".ssa")):
+        return parse_ass(text)
     return parse_subs(text)
+
+
+_SUB_DIRS: dict = {}
+
+
+def has_subs(path) -> bool:
+    """261211-110 목록 표시용 — 같은 이름 자막이 있나. 폴더마다 한 번 훑고 폴더 수정 시각이 바뀔 때만 다시(썸네일 일꾼이 부른다)."""
+    p = Path(str(path))
+    d = str(p.parent)
+    try:
+        mt = os.stat(d).st_mtime_ns
+    except OSError:
+        return False
+    hit = _SUB_DIRS.get(d)
+    if hit is None or hit[0] != mt:
+        cores = set()
+        try:
+            for e in os.scandir(d):
+                low = e.name.lower()
+                if low.endswith(SUB_EXTS):
+                    core = low[:low.rfind(".")]
+                    cores.add(core)
+                    if "." in core:
+                        cores.add(core[:core.rfind(".")])
+        except OSError:
+            pass
+        hit = (mt, cores)
+        if len(_SUB_DIRS) > 64:
+            _SUB_DIRS.clear()
+        _SUB_DIRS[d] = hit
+    return p.stem.lower() in hit[1]
 
 
 FILTERS = ("all", "photo", "video")   # §4.1 목록 거름 — 키 `picture.video_filter`

@@ -138,18 +138,10 @@ class VideoPlayback(QObject):
         self.surface.setScene(self._scene)
         self.item.videoSink().videoFrameChanged.connect(self._on_frame)
         # §4.14(P7): 옆 자막 글자 — 같은 장면 위(반투명 띠 + 흰 글자). 들어 있는 트랙은 재생 면이 스스로 그린다
-        from PyQt6.QtWidgets import QGraphicsRectItem, QGraphicsSimpleTextItem
-        from PyQt6.QtGui import QBrush, QColor, QPen
-        self._sub_bg = QGraphicsRectItem()
-        self._sub_bg.setBrush(QBrush(QColor(0, 0, 0, 150)))
-        self._sub_bg.setPen(QPen(Qt.PenStyle.NoPen))
-        self._sub_bg.setZValue(10)
-        self._sub_txt = QGraphicsSimpleTextItem()
-        self._sub_txt.setBrush(QBrush(QColor(255, 255, 255)))
-        self._sub_txt.setZValue(11)
-        for it in (self._sub_bg, self._sub_txt):
-            it.hide()
-            self._scene.addItem(it)
+        #   261211-110: 그리는 층은 `video_subs.SubLayer` 한 길(슬라이드쇼·전체 화면·구간 창과 같다)
+        from viewer.video_subs import SubLayer
+        self._subs_layer = SubLayer(self._scene)
+        self._sub_bg, self._sub_txt = self._subs_layer.bg, self._subs_layer.txt
         self.surface.hide()
         self._build_bar(view)
         # §4.8 LIVE 단추 — 본문 왼쪽 아래(움직이는 GIF ▶ 와 같은 자리 — 한 파일에 둘이 함께 뜨지 않는다)
@@ -720,13 +712,9 @@ class VideoPlayback(QObject):
     # ── §4.14(P7) 자막 ──
     def _subs_load(self) -> None:
         """옆 자막 파일을 읽고(작은 글자 파일), 기억한 켬·끔대로 고른다 — 들어 있는 트랙은 재생기가 열린 뒤(`_subs_tracks`)."""
-        from viewer import video_io
-        self._side_subs = []
-        if self.path and not getattr(self.doc, "cloud", False):
-            for f in video_io.find_subs(self.path):
-                cues = video_io.read_subs(f)
-                if cues:
-                    self._side_subs.append((f, cues))
+        from viewer import video_subs
+        self._side_subs = video_subs.load_files(self.path, getattr(self.doc, "cloud", False))
+        self._subs_layer.files = self._side_subs
         self._sub_choice = ("file", 0) if (self._side_subs and self._pic().get("video_subs", True)) else None
         self._subs_button()
 
@@ -782,35 +770,15 @@ class VideoPlayback(QObject):
         m.exec(self.btn_subs.mapToGlobal(self.btn_subs.rect().topLeft()))
 
     def _sub_set(self, text: str) -> None:
-        if text == self._sub_shown:
-            return
         self._sub_shown = text
-        self._sub_txt.setText(text)
-        self._sub_layout()
+        self._subs_layer.set_text(text)
 
     def _sub_layout(self) -> None:
-        """장면 아래쪽 가운데 — 글자 크기 = 면 높이의 1/20."""
-        text = self._sub_shown
-        on = bool(text)
-        self._sub_bg.setVisible(on)
-        self._sub_txt.setVisible(on)
-        if not on:
-            return
-        r = self._scene.sceneRect()
-        w, h = max(1.0, r.width()), max(1.0, r.height())
-        from PyQt6.QtGui import QFont
-        f = QFont(self._sub_txt.font())
-        f.setPixelSize(max(12, int(h / 20)))
-        self._sub_txt.setFont(f)
-        br = self._sub_txt.boundingRect()
-        x = (w - br.width()) / 2.0
-        y = h - br.height() - h * 0.05
-        self._sub_txt.setPos(x, y)
-        pad = f.pixelSize() * 0.3
-        self._sub_bg.setRect(x - pad, y - pad * 0.5, br.width() + 2 * pad, br.height() + pad)
+        """장면 아래쪽 가운데 — 글자 크기 = 면 높이의 1/20(`video_subs.SubLayer`)."""
+        self._subs_layer.layout()
 
     def sub_text(self) -> str:
-        return self._sub_shown
+        return self._subs_layer.text()
 
     # ── §4.13(P6) 탐색바 미리보기 ──
     def _scrub_start(self):
@@ -987,6 +955,9 @@ class PresentPlayback(QObject):
         self._scene.addItem(self.item)
         self.surface.setScene(self._scene)
         self.item.videoSink().videoFrameChanged.connect(self._on_frame)
+        from viewer.video_subs import SubLayer
+        self._subs = SubLayer(self._scene)          # 261211-110(§4.14): 옆 자막도 슬라이드쇼에서 — 본문과 같은 층
+        self._sub_choice = None                     # ('track', i) · ('file', i) · None(끔) — 본문 VideoPlayback 과 같은 꼴
         self.surface.hide()
         pres.media_busy = self.playing
         pres.fileChanged.connect(lambda _p: self.sync())
@@ -1008,6 +979,10 @@ class PresentPlayback(QObject):
         if not path or not video_io.is_video(path):
             return
         self.path, self.doc = path, getattr(self.pres, "_doc", None)
+        from viewer import video_subs
+        on = video_subs.enabled(self.mw)
+        self._subs.load(path, on, getattr(self.doc, "cloud", False))
+        self._sub_choice = ("file", 0) if self._subs.index is not None else None
         self._place()
         if not getattr(self.doc, "cloud", False):
             self.play()
@@ -1027,10 +1002,57 @@ class PresentPlayback(QObject):
         p.setAudioOutput(a)
         p.setVideoOutput(self.item)
         p.mediaStatusChanged.connect(self._on_status)
-        if pic.get("video_subs", True):              # §4.14(P7): 켜져 있으면 들어 있는 첫 자막 트랙(옆 파일은 본문에서만)
-            p.tracksChanged.connect(lambda pl=p: pl.setActiveSubtitleTrack(0) if pl.subtitleTracks() else None)
+        p.tracksChanged.connect(self._subs_tracks)   # §4.14: 켜져 있으면 들어 있는 첫 트랙, 없으면 옆 파일(261211-110 — 종전 옆 파일은 본문에서만)
+        p.positionChanged.connect(self._subs.update)
         p.setSource(QUrl.fromLocalFile(self.path))
         return p
+
+    # ── §4.14 자막(261211-110) — 본문과 같은 고름·켬 기억(`picture.video_subs`). 발표 조절 바(발표 SOT, 261211-108)의 CC 가 부른다 ──
+    def _tracks(self) -> list:
+        return list(self.player.subtitleTracks()) if self.player is not None else []
+
+    def _subs_tracks(self) -> None:
+        from viewer import video_subs
+        if self._tracks() and video_subs.enabled(self.mw) and (self._sub_choice is None or self._sub_choice[0] == "file"):
+            self._sub_choice = ("track", 0)
+        self._subs_apply()
+
+    def _subs_apply(self) -> None:
+        c = self._sub_choice
+        if self.player is not None:
+            self.player.setActiveSubtitleTrack(c[1] if c and c[0] == "track" else -1)
+        self._subs.choose(c[1] if c and c[0] == "file" else None)
+        if c and c[0] == "file" and self.player is not None:
+            self._subs.update(self.player.position())
+
+    def has_subs(self) -> bool:
+        return bool(self._subs.files or self._tracks())
+
+    def subs_choice(self):
+        return self._sub_choice
+
+    def subs_options(self) -> list:
+        """(글, 고름) — 끔 · 들어 있는 트랙마다 · 옆 파일마다."""
+        from PyQt6.QtMultimedia import QMediaMetaData
+        out = [(tr("끔"), None)]
+        for i, md in enumerate(self._tracks()):
+            lang = md.stringValue(QMediaMetaData.Key.Language) or md.stringValue(QMediaMetaData.Key.Title)
+            out.append((tr("자막 {n}").format(n=i + 1) + (" — " + lang if lang else ""), ("track", i)))
+        for i, name in enumerate(self._subs.names()):
+            out.append((name, ("file", i)))
+        return out
+
+    def subs_choose(self, choice) -> None:
+        """자막 고름(None = 끔) — 켬·끔은 본문과 같은 값으로 기억한다."""
+        self._sub_choice = choice
+        try:
+            self.mw._photo_prefs()["video_subs"] = choice is not None
+        except Exception:
+            pass
+        self._subs_apply()
+
+    def sub_text(self) -> str:
+        return self._subs.text()
 
     def play(self) -> None:
         if not self.path:
@@ -1085,8 +1107,10 @@ class PresentPlayback(QObject):
                 a.deleteLater()
         try:
             self.surface.hide()
+            self._subs.clear()
         except RuntimeError:
             pass
+        self._sub_choice = None
         self.path = self.doc = None
 
     def _on_frame(self, f):
@@ -1120,6 +1144,7 @@ class PresentPlayback(QObject):
         self.item.setRotation(rot)
         self.item.setPos((w - iw) / 2.0, (h - ih) / 2.0)
         self._scene.setSceneRect(QRectF(0, 0, w, h))
+        self._subs.layout()
 
     def eventFilter(self, obj, ev):
         t = ev.type()

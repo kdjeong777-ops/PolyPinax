@@ -147,6 +147,8 @@ class MediaOverlay(QWidget):
         self._vitem = QGraphicsVideoItem()
         self._scene.addItem(self._vitem)
         self._vitem.nativeSizeChanged.connect(lambda _s: self._fit_video())
+        from viewer.video_subs import SubLayer                 # 261211-110(동영상 보기 SOT §4.14): 같은 이름 자막 — 본문과 같은 층
+        self._subs = SubLayer(self._scene)
         self._gview = QGraphicsView(self._scene, self)
         # 261211-104(동영상 보기 SOT §4.4): 회전 메타 동영상은 Qt 가 그릴 범위(boundingRect)를 회전 전 가로 띠로 잡아 그 띠만 다시 그린다 — 면 전체를 늘 다시
         self._gview.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.FullViewportUpdate)
@@ -295,6 +297,10 @@ class MediaOverlay(QWidget):
         self._player.setAudioOutput(self._audio)
         self._player.setVideoOutput(self._vitem)
         self._player.positionChanged.connect(self._on_pos)
+        from viewer import video_subs
+        par = self.parentWidget()                              # 본문 창(켬 기억을 읽는다) — 발표 창 위면 기본 켬
+        self._subs.load(path, video_subs.enabled(par if hasattr(par, "_photo_prefs") else None))
+        self._player.positionChanged.connect(self._subs.update)
         self._player.durationChanged.connect(self._on_dur)
         self._player.errorOccurred.connect(self._on_err)
         self._player.setSource(QUrl.fromLocalFile(str(path)))
@@ -302,6 +308,7 @@ class MediaOverlay(QWidget):
         self._btn_play.setIcon(self._ico("pause")); self._update_mute_icon()
 
     def _teardown_player(self):
+        self._subs.clear()
         if self._player is not None:
             try:
                 self._player.stop(); self._player.setVideoOutput(None)
@@ -444,6 +451,7 @@ class MediaOverlay(QWidget):
                 self._vitem.setSize(ns)
                 self._scene.setSceneRect(self._vitem.boundingRect())
                 self._gview.fitInView(self._vitem, Qt.AspectRatioMode.KeepAspectRatio)
+                self._subs.layout()
         except Exception:
             pass
 

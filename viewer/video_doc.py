@@ -75,14 +75,17 @@ def _placeholder(box: int, w: int = 16, h: int = 9):
     return img
 
 
-def badge(img, duration_s: float):
-    """§4.3 썸네일 오른쪽 아래 '▶ 0:12' — 사진과 구별. 그림에 직접 그린다(캐시 JPEG 에 함께 남는다)."""
+def badge(img, duration_s: float, cc: bool = False):
+    """§4.3 썸네일 오른쪽 아래 '▶ 0:12' — 사진과 구별. 그림에 직접 그린다(캐시 JPEG 에 함께 남는다).
+    `cc` — 같은 이름 자막이 있으면 뒤에 ' CC'(261211-110, §4.14 — 캐시 키에 자막 있음이 들어간다)."""
     from PyQt6.QtCore import QRectF, Qt
     from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath
     if img is None or img.isNull():
         return img
     img = img.convertToFormat(img.Format.Format_RGB32)
     text = "▶ " + fmt_duration(duration_s) if duration_s else "▶"
+    if cc:
+        text += " CC"
     p = QPainter(img)
     try:
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -120,7 +123,7 @@ def thumb_qimage(path, box: int):
     ph = img.isNull()
     if ph:
         img = _placeholder(box)
-    img = badge(img, dur)
+    img = badge(img, dur, video_io.has_subs(path))
     if ph:
         img.setText("polyvid_placeholder", "1")     # photo_strip.load_thumb 가 캐시에 남기지 않는다(ffmpeg 가 생기면 다시)
     return img

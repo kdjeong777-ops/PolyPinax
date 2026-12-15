@@ -69,7 +69,7 @@ try:
 
     from viewer.app import MainWindow
     from PyQt6.QtTest import QTest
-    from PyQt6.QtWidgets import QMessageBox, QPushButton, QDialog, QLineEdit
+    from PyQt6.QtWidgets import QMessageBox, QPushButton, QDialog, QAbstractSpinBox
     mw = MainWindow(); mw._skip_save_on_close = True
     mw.resize(1200, 800); mw.show(); pump(timeout=0.5)
     pic = mw._photo_prefs()
@@ -168,7 +168,7 @@ try:
         dlg.setFocus()
         QTest.keyClick(dlg, Qt.Key.Key_O)
         b = dlg.player.position() / 1000.0
-        ea, eb = dlg.findChild(QLineEdit, "videoCutStart"), dlg.findChild(QLineEdit, "videoCutEnd")
+        ea, eb = dlg.findChild(QAbstractSpinBox, "videoCutStart"), dlg.findChild(QAbstractSpinBox, "videoCutEnd")
         log["ab"] = (a, b, VE.parse_time(ea.text()), VE.parse_time(eb.text()))
         QTest.mouseClick(f("PlayRange"), Qt.MouseButton.LeftButton)
         pump(lambda: dlg.playing(), 3)

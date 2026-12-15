@@ -848,28 +848,6 @@ class SettingsDialog(QDialog):
 
 
         self._pic = self._prefs.get("picture") if isinstance(self._prefs.get("picture"), dict) else {}
-        # 원본 백업 — 261106-15(사진 펴기 [저장] 이 원본을 대체할 때)·261107-29(PDF 첫 덮어쓰기 저장 때) 사진·PDF 공용(사진 보기 SOT §4.43,
-        #   마스터 §4.7.5). 보기 종류가 PDF 전용이어도 보이게 사진 쪽에서 일반 쪽으로 옮겼다(키 `picture.warp_backup_dir` 그대로)
-        grp_bk = QGroupBox(tr("원본 백업"))
-        bl = QVBoxLayout(grp_bk)
-        bl.addWidget(QLabel(tr("원본 백업 폴더 (사진·PDF):")))
-        row_bk = QHBoxLayout()
-        self.ed_warp_backup = QLineEdit(str(self._pic.get("warp_backup_dir") or ""))
-        self.ed_warp_backup.setReadOnly(True)
-        from viewer.photo_backup import BACKUP_DIRNAME
-        self.ed_warp_backup.setPlaceholderText(tr("그 파일 폴더 안 '{name}' (기본)").format(name=BACKUP_DIRNAME))
-        self.ed_warp_backup.setToolTip(tr("PDF 를 처음 덮어써 저장할 때·펼친 사진으로 원본을 바꿀 때 손대지 않은 원본을 이 폴더에 남깁니다 — "
-                                          "우클릭 '원본으로 되돌리기' 로 되돌립니다."))
-        row_bk.addWidget(self.ed_warp_backup, 1)
-        b_pick = QPushButton(tr("고르기"))
-        b_pick.setToolTip(tr("원본 백업 폴더"))
-        b_pick.clicked.connect(self._pick_warp_backup)
-        b_def = QPushButton(tr("기본으로"))
-        b_def.clicked.connect(lambda: self.ed_warp_backup.setText(""))
-        row_bk.addWidget(b_pick)
-        row_bk.addWidget(b_def)
-        bl.addLayout(row_bk)
-        layout.addWidget(grp_bk)
 
     def _pick_dir_into(self, ed, title):
         d = QFileDialog.getExistingDirectory(self, title, ed.text().strip())
@@ -1101,6 +1079,29 @@ class SettingsDialog(QDialog):
         # 260906-3(사용자 결정): 시작은 항상 빈 목록, 종료 때 목록이 있으면 PDF 저장 여부를 묻는다(스크린샷 SOT)
         fl.addRow(_small(tr("캡처 목록은 항상 빈 상태로 시작합니다. 종료할 때 목록이 있으면 PDF 저장 여부를 묻습니다.")))
         layout.addWidget(grp)
+        # 원본 백업 — 261106-15(사진 펴기 [저장] 이 원본을 대체할 때)·261107-29(PDF 첫 덮어쓰기 저장 때) 사진·PDF 공용(사진 보기 SOT §4.43,
+        #   마스터 §4.7.5). 보기 종류가 PDF 전용이어도 보이게 사진 쪽에서 일반 쪽으로 옮겼다(키 `picture.warp_backup_dir` 그대로)
+        #   261211-102(디자인 SOT §2.14, 사용자 지시): '일반 › 일반' 맨 아래 → '세부 조정' 의 캡처창 바로 아래(키·동작 그대로)
+        grp_bk = QGroupBox(tr("원본 백업"))
+        bl = QVBoxLayout(grp_bk)
+        bl.addWidget(QLabel(tr("원본 백업 폴더 (사진·PDF):")))
+        row_bk = QHBoxLayout()
+        self.ed_warp_backup = QLineEdit(str(self._pic.get("warp_backup_dir") or ""))
+        self.ed_warp_backup.setReadOnly(True)
+        from viewer.photo_backup import BACKUP_DIRNAME
+        self.ed_warp_backup.setPlaceholderText(tr("그 파일 폴더 안 '{name}' (기본)").format(name=BACKUP_DIRNAME))
+        self.ed_warp_backup.setToolTip(tr("PDF 를 처음 덮어써 저장할 때·펼친 사진으로 원본을 바꿀 때 손대지 않은 원본을 이 폴더에 남깁니다 — "
+                                          "우클릭 '원본으로 되돌리기' 로 되돌립니다."))
+        row_bk.addWidget(self.ed_warp_backup, 1)
+        b_pick = QPushButton(tr("고르기"))
+        b_pick.setToolTip(tr("원본 백업 폴더"))
+        b_pick.clicked.connect(self._pick_warp_backup)
+        b_def = QPushButton(tr("기본으로"))
+        b_def.clicked.connect(lambda: self.ed_warp_backup.setText(""))
+        row_bk.addWidget(b_pick)
+        row_bk.addWidget(b_def)
+        bl.addLayout(row_bk)
+        layout.addWidget(grp_bk)
 
     def _build_addons(self, layout):
         """261211-94(디자인 SOT §2.14 '추가 기능', 사용자 지시): 부속 프로그램·기능 넷 — 묶음 제목 앞 사용 체크, 끄면 안의 칸이 꺼진다.

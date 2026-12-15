@@ -24,6 +24,7 @@ LICENSE_URL = "https://www.gnu.org/licenses/agpl-3.0.html"
 OSS = (
     ("Python", "PSF License", "Python Software Foundation", ()),
     ("Qt 6", "LGPL v3", "The Qt Company", ("PyQt6-Qt6",)),   # 261116-32: Qt 바이너리 pip 패키지(메타데이터 License: LGPL v3)
+    ("FFmpeg libraries (Qt Multimedia)", "LGPL", tr_noop("FFmpeg developers — Qt 6 멀티미디어 재생 백엔드(avcodec·avformat 등 DLL)"), ()),   # 261211-112(-111 점검): 녹화·동영상 재생
     ("PyQt6", "GPL v3", "Riverbank Computing", ("PyQt6",)),
     ("PyMuPDF · MuPDF", "AGPL v3", "Artifex Software", ("pymupdf-lite",)),   # 261101-4: 레이아웃 엔진을 뺀 같은 판(마스터 §14.2)
     ("pdfplumber · pdfminer.six", "MIT", tr_noop("Jeremy Singer-Vine 외"), ("pdfplumber",)),

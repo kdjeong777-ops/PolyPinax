@@ -189,10 +189,11 @@ class MediaOverlay(QWidget):
         self._btn_volup = QPushButton(self._ico("volume_up"), ""); self._btn_volup.setStyleSheet(cbtn)
         self._btn_volup.clicked.connect(lambda: self._add_volume(0.1))
         self._slider = _SeekSlider(Qt.Orientation.Horizontal)
+        from viewer.theme import MEDIA_ACCENT, MEDIA_TRACK   # 261211-112(디자인 SOT §2.5 '동영상 조작 줄' 토큰)
         self._slider.setStyleSheet(
-            "QSlider::groove:horizontal{height:6px;background:#555;border-radius:3px;}"
-            "QSlider::sub-page:horizontal{background:#1e88e5;border-radius:3px;}"
-            "QSlider::handle:horizontal{background:#fff;width:14px;margin:-5px 0;border-radius:7px;}")
+            "QSlider::groove:horizontal{height:6px;background:%s;border-radius:3px;}"
+            "QSlider::sub-page:horizontal{background:%s;border-radius:3px;}"
+            "QSlider::handle:horizontal{background:#fff;width:14px;margin:-5px 0;border-radius:7px;}" % (MEDIA_TRACK, MEDIA_ACCENT))
         self._slider.sliderPressed.connect(lambda: setattr(self, "_seeking", True))
         self._slider.sliderReleased.connect(self._seek_release)
         self._slider.sliderMoved.connect(self._on_slider_moved)

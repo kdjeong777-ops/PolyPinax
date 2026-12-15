@@ -1080,7 +1080,7 @@ class SettingsDialog(QDialog):
         fl.addRow(_small(tr("캡처 목록은 항상 빈 상태로 시작합니다. 종료할 때 목록이 있으면 PDF 저장 여부를 묻습니다.")))
         layout.addWidget(grp)
         # 원본 백업 — 261106-15(사진 펴기 [저장] 이 원본을 대체할 때)·261107-29(PDF 첫 덮어쓰기 저장 때) 사진·PDF 공용(사진 보기 SOT §4.43,
-        #   마스터 §4.7.5). 보기 종류가 PDF 전용이어도 보이게 사진 쪽에서 일반 쪽으로 옮겼다(키 `picture.warp_backup_dir` 그대로)
+        #   책갈피창·저장 SOT §4.7.5). 보기 종류가 PDF 전용이어도 보이게 사진 쪽에서 일반 쪽으로 옮겼다(키 `picture.warp_backup_dir` 그대로)
         #   261211-102(디자인 SOT §2.14, 사용자 지시): '일반 › 일반' 맨 아래 → '세부 조정' 의 캡처창 바로 아래(키·동작 그대로)
         grp_bk = QGroupBox(tr("원본 백업"))
         bl = QVBoxLayout(grp_bk)

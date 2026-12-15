@@ -10340,6 +10340,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             except Exception:
                 pass
         path = Path(item.file_path)
+        from viewer import video_io
+        if not sync and video_io.is_video(str(path)):
+            # 261211-112(동영상 보기 SOT §6.1): 처음 보는 동영상은 정보 읽기(ffmpeg — 느린 드라이브면 길다)를 배경에서 먼저, 끝나면 연다
+            from viewer import video_doc
+            if not video_doc.info_ready(path):
+                self._open_cold(pane, toks[pane], item, then)
+                return
         if not sync and path.suffix.lower() == ".pdf":
             from viewer.workers import is_warm
             if not is_warm(path):
@@ -10381,7 +10388,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         except Exception:
             pass
         self.status.showMessage(tr('여는 중: {name}').format(name=name))
-        w = WarmReadWorker(str(item.file_path), tok)
+        from viewer import video_io
+        if video_io.is_video(str(item.file_path)):        # 261211-112: 동영상은 정보 읽기로 데운다(video_doc)
+            from viewer.video_doc import VideoWarmWorker
+            w = VideoWarmWorker(str(item.file_path), tok)
+        else:
+            w = WarmReadWorker(str(item.file_path), tok)
         w.done.connect(lambda t, p=pane: self._on_cold_warmed(p, t))
         run_in_thread(w, self.__dict__.setdefault("_cold_keep", []))
 

@@ -27,6 +27,10 @@ msgid "휴대용 모드 — 설정·색인을 이 폴더에 저장합니다: {pa
 msgstr ""
 
 #: viewer/about.py
+msgid "FFmpeg developers — Qt 6 멀티미디어 재생 백엔드(avcodec·avformat 등 DLL)"
+msgstr ""
+
+#: viewer/about.py
 msgid "Jeremy Singer-Vine 외"
 msgstr ""
 
@@ -9493,6 +9497,10 @@ msgid "클라우드에만 있는 동영상"
 msgstr ""
 
 #: viewer/video_doc.py
+msgid "목록·썸네일에서는 내려받지 않습니다. ▶ 를 누르면 내려받을지 묻습니다."
+msgstr ""
+
+#: viewer/video_doc.py
 msgid "목록·썸네일에서는 내려받지 않습니다. 파일 탐색기에서 '이 장치에 항상 유지' 로 받으면 볼 수 있습니다."
 msgstr ""
 
@@ -17092,6 +17100,20 @@ msgstr ""
 #: viewer/video_fetch.py
 #, python-brace-format
 msgid "‘{what}’ 전에 먼저 내려받아야 합니다."
+msgstr ""
+
+#: viewer/video_io.py
+msgid "미리보기 띠를 만드는 시간이 넘었습니다"
+msgstr ""
+
+#: viewer/video_io.py
+#, python-brace-format
+msgid "동영상으로 읽지 못함: {name}"
+msgstr ""
+
+#: viewer/video_io.py
+#, python-brace-format
+msgid "포스터를 만들지 못함: {err}"
 msgstr ""
 
 #: viewer/video_menu.py

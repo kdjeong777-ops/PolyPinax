@@ -426,17 +426,15 @@ def _range_dialog(mw, src, name, title, note_text, max_len=None):
     표시한 I·O(없으면 처음·끝, `max_len` 이면 처음부터 그 길이)로 채운다. (시작, 끝) 초 또는 None.
     객체 이름 `<name>Dialog`·`Start`·`End`·`Play`·`Seek`·`Time`·`SetStart`·`SetEnd`·`PlayRange`(검사가 찾는다)."""
     from PyQt6.QtWidgets import QDialog, QMessageBox
-    from viewer import video_io
     from viewer import modal_util
     from viewer import video_fetch
     # §4.7(261211-105): 클라우드 전용이면 먼저 받기 — 종전엔 아래 길이 읽기(메인)·창 재생기가 받는 동안 멈췄다
     if not video_fetch.ensure_local(mw, [src], title):
         return None
-    try:
-        vi = video_io.probe(src)
-        dur = float(vi.duration_s or 0.0)
-    except Exception:
-        dur = 0.0
+    # 261211-112(§6.1): 길이는 메인에서 ffmpeg 로 읽지 않는다 — 본문이 열 때 배경에서 읽어 둔 것, 없으면 창 재생기의 길이(_on_dur)
+    from viewer import video_doc
+    vi = video_doc.info_cached(src)
+    dur = float(getattr(vi, "duration_s", 0) or 0.0)
     mi, mo = _marks(mw, src)
     a = (mi or 0) / 1000.0
     b = (mo / 1000.0) if mo else dur
@@ -446,10 +444,12 @@ def _range_dialog(mw, src, name, title, note_text, max_len=None):
     if pb is not None:
         pb.pause()                                       # §4.15: 창을 열면 본문 재생은 멈춘다
     dlg = RangeDialog(mw, src, name, title, note_text, a, b, dur)
+    dlg._max_len = max_len
     try:
         if modal_util.run_modal(dlg) != QDialog.DialogCode.Accepted:
             return None
         s, e = dlg.ed_a.value(), dlg.ed_b.value()
+        dur = dlg.dur
     finally:
         dlg.release()
     if s is None or e is None or e <= s or (dur and s >= dur):
@@ -711,6 +711,12 @@ def _range_dialog_class():
                 self.slider.setRange(0, int(d))
                 for ed in (self.ed_a, self.ed_b):
                     ed.setMaximum(d / 1000.0)
+                known = self.dur > 0
+                self.dur = d / 1000.0
+                if not known and self.ed_b.value() <= self.ed_a.value():
+                    # 261211-112: 길이를 몰라 끝이 비었다 — 재생기가 알려 준 길이로(처음부터 `max_len` 이면 그 길이까지)
+                    ml = self.__dict__.get("_max_len")
+                    self.ed_b.setValue(min(self.dur, self.ed_a.value() + ml) if ml else self.dur)
 
         def _seek(self, ms):
             """재생하지 않을 때도 그 자리 화면을 그린다(멈춘 재생기에 자리 — §4.11 의 4)."""

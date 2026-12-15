@@ -43,7 +43,9 @@ def cache_key(path: str, box: int = THUMB_BOX) -> str | None:
         return None
     raw = "%s|%d|%d|%d|v%d" % (os.path.normcase(os.path.abspath(path)), st.st_size, st.st_mtime_ns, box, CACHE_VERSION)
     from viewer import video_io
-    if video_io.is_video(path) and video_io.has_subs(path):   # 261211-110(동영상 보기 SOT §4.14): 'CC' 표가 든 썸네일은 따로
+    import threading                                           # 261211-112: 메인(본문 임시 그림 `photo_doc._provisional`)에서는 폴더를 훑지 않는다
+    scan = threading.current_thread() is not threading.main_thread()
+    if video_io.is_video(path) and video_io.has_subs(path, scan=scan):   # 261211-110(동영상 보기 SOT §4.14): 'CC' 표가 든 썸네일은 따로
         raw += "|cc"
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 

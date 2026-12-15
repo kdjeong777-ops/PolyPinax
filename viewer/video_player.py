@@ -8,7 +8,7 @@
 - 재생기(`QMediaPlayer`, Qt 기본 FFmpeg 백엔드)는 **▶ 를 누를 때** 만든다 — 고르기만 해서는 파일을 열지 않는다(넘기다 디코더를 쥐지 않게).
   다른 파일로 넘기거나 문서를 닫으면 멈추고 놓는다(파일 손잡이를 쥐지 않는다 — 이름 바꾸기·지우기가 막히지 않게).
 - 회전 메타는 Qt 가 그릴 때 맞춘다(§3.1 실측 261215 — `nativeSize` 는 저장된 크기 그대로지만 그림은 세로로) — 여기서는 사용자 '보기 회전'만 더한다.
-- 클라우드 전용 동영상(§4.7)도 ▶ 는 된다 — 재생기가 읽으면 iCloud 가 내려받는다(목록·썸네일은 내려받지 않음).
+- 클라우드 전용 동영상(§4.7, 261211-105)은 재생기에 주지 않는다 — ▶ 를 누르면 '내려받을까요?' 뒤 `video_fetch` 로 받고 다시 열어 재생(목록·썸네일은 내려받지 않음).
 """
 from __future__ import annotations
 
@@ -180,10 +180,11 @@ class VideoPlayback(QObject):
         bar = self.bar = QWidget(view)
         bar.setObjectName("polyvidBar")
         bar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        from viewer.theme import MEDIA_ACCENT, MEDIA_HOVER, MEDIA_TRACK   # 261211-112(디자인 SOT §2.5 '동영상 조작 줄' 토큰)
         bar.setStyleSheet("#polyvidBar{background:rgba(18,18,22,0.86);border-radius:6px;}"
                           "QPushButton{background:#333;color:#fff;border:none;border-radius:4px;min-width:30px;min-height:26px;padding:0 6px;}"
-                          "QPushButton:hover{background:#4a4a4a;}QPushButton:checked{background:#1e88e5;}"
-                          "QLabel{color:#eee;}")
+                          "QPushButton:hover{background:%s;}QPushButton:checked{background:%s;}"
+                          "QLabel{color:#eee;}" % (MEDIA_HOVER, MEDIA_ACCENT))
         lay = QHBoxLayout(bar)
         lay.setContentsMargins(8, 4, 8, 4)
         lay.setSpacing(6)
@@ -203,9 +204,9 @@ class VideoPlayback(QObject):
         self.slider = _Seek(Qt.Orientation.Horizontal, bar)
         self.slider.setObjectName("polyvidSeek")
         self.slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.slider.setStyleSheet("QSlider::groove:horizontal{height:6px;background:#555;border-radius:3px;}"
-                                  "QSlider::sub-page:horizontal{background:#1e88e5;border-radius:3px;}"
-                                  "QSlider::handle:horizontal{background:#fff;width:12px;margin:-4px 0;border-radius:6px;}")
+        self.slider.setStyleSheet("QSlider::groove:horizontal{height:6px;background:%s;border-radius:3px;}"
+                                  "QSlider::sub-page:horizontal{background:%s;border-radius:3px;}"
+                                  "QSlider::handle:horizontal{background:#fff;width:12px;margin:-4px 0;border-radius:6px;}" % (MEDIA_TRACK, MEDIA_ACCENT))
         self.slider.sliderPressed.connect(lambda: setattr(self, "_seeking", True))
         self.slider.sliderReleased.connect(self._seek_release)
         self.slider.sliderMoved.connect(self._seek_to)
@@ -242,8 +243,8 @@ class VideoPlayback(QObject):
         # §4.13(P6): 탐색바 미리보기 상자 — 줄과 같은 어두운 띠, 마우스 통과
         tip = self._tip = QFrame(view)
         tip.setObjectName("polyvidScrubTip")
-        tip.setStyleSheet("#polyvidScrubTip{background:rgba(18,18,22,0.92);border:1px solid #555;border-radius:4px;}"
-                          "QLabel{color:#eee;background:transparent;}")
+        tip.setStyleSheet("#polyvidScrubTip{background:rgba(18,18,22,0.92);border:1px solid %s;border-radius:4px;}"
+                          "QLabel{color:#eee;background:transparent;}" % MEDIA_TRACK)
         tip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         tl = QVBoxLayout(tip)
         tl.setContentsMargins(3, 3, 3, 2)
@@ -288,6 +289,8 @@ class VideoPlayback(QObject):
             self.release()
             return
         path = str(doc.path)
+        if path == self.path and doc is not self.doc and getattr(self.doc, "cloud", False) and not getattr(doc, "cloud", False):
+            self.path = None                                 # 261211-112: 받은 뒤 배경 열기로 다시 연 같은 파일 — 새 문서로 본다(▶ 뒤 재생)
         if path != self.path:
             self.release()
             self.mark_in = self.mark_out = None
@@ -572,7 +575,7 @@ class VideoPlayback(QObject):
         self.btn_mute.setIcon(self._ico("mute" if muted else "volume"))
 
     def fullscreen(self):
-        """전체 화면 — 하이퍼링크 겹(`MediaOverlay`, 영상·음성 SOT)에 지금 자리부터 넘긴다. 본문 재생은 멈춘다."""
+        """전체 화면 — 하이퍼링크 겹(`MediaOverlay`, 발표 SOT §6.10)에 지금 자리부터 넘긴다. 본문 재생은 멈춘다."""
         if not self.path:
             return
         if self._cloud():                     # §4.7(261211-105): 전체 화면 겹의 재생기에도 클라우드 전용을 주지 않는다
@@ -976,6 +979,7 @@ class PresentPlayback(QObject):
         if path == self.path:
             return
         self.release()
+        self._prefetch(path)
         if not path or not video_io.is_video(path):
             return
         self.path, self.doc = path, getattr(self.pres, "_doc", None)
@@ -986,6 +990,19 @@ class PresentPlayback(QObject):
         self._place()
         if not getattr(self.doc, "cloud", False):
             self.play()
+
+    def _prefetch(self, path) -> None:
+        """261211-112(§6.1): 앞뒤 둘씩의 동영상 정보를 배경에서 미리 — 넘길 때 발표 창이 동영상 문서를 만들며 ffmpeg 를 기다리지 않게."""
+        fn = getattr(self.pres, "_sibling_list", None)
+        if not path or not callable(fn):
+            return
+        try:
+            lst = [str(Path(p)) for p in (fn() or [])]
+            i = lst.index(str(Path(path)))
+        except (ValueError, TypeError, OSError):
+            return
+        from viewer import video_doc
+        video_doc.prefetch(lst[max(0, i - 2):i + 3])
 
     def _ensure_player(self):
         if self.player is not None:

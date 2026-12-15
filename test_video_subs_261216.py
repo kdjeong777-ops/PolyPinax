@@ -81,11 +81,18 @@ try:
     # B — 목록
     from viewer.widgets import photo_strip
     from viewer import video_doc
-    k0 = photo_strip.cache_key(str(V))
+    import threading
+
+    def bg_key(p):                                     # 썸네일 일꾼처럼 배경 스레드에서(메인은 폴더를 훑지 않는다 — 261211-112 V5)
+        out = []
+        th = threading.Thread(target=lambda: out.append(photo_strip.cache_key(str(p))))
+        th.start(); th.join()
+        return out[0]
+    k0 = bg_key(V)
     S = tmp / "현장 영상.ko.smi"
     S.write_bytes(SMI.encode("utf-16"))
     os.utime(tmp, None)
-    k1 = photo_strip.cache_key(str(V))
+    k1 = bg_key(V)
     chk([Path(x).name for x in video_io.find_subs(V)] == [S.name], "A 이름 변형 '<이름>.ko.smi' 찾음")
     chk(getattr(video_io, "has_subs", lambda p: False)(V) and k0 != k1, "B 자막을 넣으면 목록 썸네일을 새로(캐시 키가 달라짐)")
     seen = {}

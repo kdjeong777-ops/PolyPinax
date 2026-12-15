@@ -26,6 +26,10 @@ msgid "휴대용 모드 — 설정·색인을 이 폴더에 저장합니다: {pa
 msgstr "Portable mode — settings and the search index are saved in this folder: {path}"
 
 #: viewer/about.py
+msgid "FFmpeg developers — Qt 6 멀티미디어 재생 백엔드(avcodec·avformat 등 DLL)"
+msgstr "FFmpeg developers — Qt 6 Multimedia playback backend (avcodec, avformat and other DLLs)"
+
+#: viewer/about.py
 msgid "Jeremy Singer-Vine 외"
 msgstr "Jeremy Singer-Vine et al."
 
@@ -9753,6 +9757,10 @@ msgid "클라우드에만 있는 동영상"
 msgstr "Cloud-only video"
 
 #: viewer/video_doc.py
+msgid "목록·썸네일에서는 내려받지 않습니다. ▶ 를 누르면 내려받을지 묻습니다."
+msgstr "The list and thumbnails do not download it. Press ▶ to be asked whether to download it."
+
+#: viewer/video_doc.py
 msgid "목록·썸네일에서는 내려받지 않습니다. 파일 탐색기에서 '이 장치에 항상 유지' 로 받으면 볼 수 있습니다."
 msgstr "The list and thumbnails do not download it. Choose 'Always keep on this device' in File Explorer to view it."
 
@@ -17468,6 +17476,20 @@ msgstr "This file has not been downloaded to this PC yet ({size})."
 #, python-brace-format
 msgid "‘{what}’ 전에 먼저 내려받아야 합니다."
 msgstr "It must be downloaded before “{what}”."
+
+#: viewer/video_io.py
+msgid "미리보기 띠를 만드는 시간이 넘었습니다"
+msgstr "Building the preview strip took too long"
+
+#: viewer/video_io.py
+#, python-brace-format
+msgid "동영상으로 읽지 못함: {name}"
+msgstr "Could not read as a video: {name}"
+
+#: viewer/video_io.py
+#, python-brace-format
+msgid "포스터를 만들지 못함: {err}"
+msgstr "Could not make the poster: {err}"
 
 #: viewer/video_menu.py
 msgid "본문에서 보고 있는 자리(아니면 앞부분)의 한 장면을 원본 해상도 사진으로 — 촬영 시각·장비·위치를 옮깁니다."

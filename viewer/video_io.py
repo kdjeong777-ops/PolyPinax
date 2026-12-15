@@ -14,6 +14,8 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from viewer.i18n import tr      # 261211-112: 화면(실패 창)에 그대로 보이는 오류 글 — i18n 은 Qt 없이 읽기만
+
 # SOT §4.1: 동영상 확장자 표는 이것 하나 — 하이퍼링크 겹(media_overlay.VIDEO_EXT)도 이 표를 쓴다
 VIDEO_EXTS = frozenset({".mov", ".mp4", ".m4v", ".3gp", ".mkv", ".webm", ".avi", ".wmv",
                         ".mpg", ".mpeg", ".mts", ".m2ts"})
@@ -78,7 +80,8 @@ def find_ffmpeg() -> str:
     return _find()
 
 
-_FETCHED: set = set()     # §4.7(261211-105) 이 세션에 `video_fetch` 로 받은 파일(경로·크기) — 속성이 늦게 바뀌어도 로컬로 본다
+_FETCHED: dict = {}       # §4.7(261211-105) 이 세션에 `video_fetch` 로 받은 파일(경로·크기) — 속성이 늦게 바뀌어도 로컬로 본다
+FETCHED_KEEP = 512        # 261211-112(응답성 SOT §9.2): 상한 — 넘으면 오래된 것부터
 
 
 def _fetched_key(path, st):
@@ -88,7 +91,9 @@ def _fetched_key(path, st):
 def mark_fetched(path) -> None:
     """§4.7 다 받은 파일 — 이 세션 동안 클라우드 전용으로 보지 않는다(다시 묻지 않음)."""
     try:
-        _FETCHED.add(_fetched_key(path, os.stat(str(path))))
+        _FETCHED[_fetched_key(path, os.stat(str(path)))] = True
+        while len(_FETCHED) > FETCHED_KEEP:
+            _FETCHED.pop(next(iter(_FETCHED)))
     except OSError:
         pass
 
@@ -229,7 +234,7 @@ def probe(path, allow_download: bool = False) -> VideoInfo:
     r = _run([_ffmpeg(), "-hide_banner", "-nostdin", "-i", str(path), "-f", "ffmetadata", "-"])
     info = parse_probe(_dec(r.stderr), _dec(r.stdout))
     if not info.vcodec and not info.duration_s:
-        raise OSError("동영상으로 읽지 못함: %s" % Path(str(path)).name)
+        raise OSError(tr("동영상으로 읽지 못함: {name}").format(name=Path(str(path)).name))   # 261211-112: 실패 창에 그대로 — 번역
     return info
 
 
@@ -246,7 +251,7 @@ def poster(path, box: int = POSTER_BOX, at_s: float | None = None, allow_downloa
     if not r.stdout and at > 0:          # 그 자리보다 짧은 동영상 — 첫 프레임
         r = _run(base + ["-i", str(path)] + tail)
     if not r.stdout:
-        raise OSError("포스터를 만들지 못함: %s" % _dec(r.stderr)[-200:])
+        raise OSError(tr("포스터를 만들지 못함: {err}").format(err=_dec(r.stderr)[-200:]))
     return r.stdout
 
 
@@ -293,7 +298,7 @@ def scrub_frames(path, dur_s, box: int = SCRUB_BOX, n: int = SCRUB_MAX, on_proc=
     except subprocess.TimeoutExpired:
         p.kill()
         p.communicate()
-        raise OSError("미리보기 띠 시간 넘김")
+        raise OSError(tr("미리보기 띠를 만드는 시간이 넘었습니다"))
     return step, split_jpegs(out or b"")[:int(n)]
 
 
@@ -470,8 +475,9 @@ def read_subs(path) -> list:
 _SUB_DIRS: dict = {}
 
 
-def has_subs(path) -> bool:
-    """261211-110 목록 표시용 — 같은 이름 자막이 있나. 폴더마다 한 번 훑고 폴더 수정 시각이 바뀔 때만 다시(썸네일 일꾼이 부른다)."""
+def has_subs(path, scan: bool = True) -> bool:
+    """261211-110 목록 표시용 — 같은 이름 자막이 있나. 폴더마다 한 번 훑고 폴더 수정 시각이 바뀔 때만 다시(썸네일 일꾼이 부른다).
+    `scan=False`(261211-112 — 메인에서 부를 때): 폴더를 훑지 않고 들고 있는 것만 본다(처음 보는 폴더면 False)."""
     p = Path(str(path))
     d = str(p.parent)
     try:
@@ -479,6 +485,8 @@ def has_subs(path) -> bool:
     except OSError:
         return False
     hit = _SUB_DIRS.get(d)
+    if (hit is None or hit[0] != mt) and not scan:
+        return bool(hit) and p.stem.lower() in hit[1]
     if hit is None or hit[0] != mt:
         cores = set()
         try:

@@ -4,8 +4,8 @@
   쪽의 그림은 포스터(`video_io.poster`), 재생은 P2 에서 그 위에 겹을 올린다.
 - 그림을 풀어 주는 길은 사진과 하나(`photo_doc.decoded` → `_decode` 가 동영상이면 `poster_pil`) — 메인에서는 풀지 않고
   배경 해독(`set_decode_requester`)에 맡긴다(응답성 SOT §6). 크기만 재는 `info` 는 결과를 들고 있다(`INFO_KEEP`).
-- **사진의 그림 작업(방향 저장·크롭·OCR·꾸밈·변환…)은 동영상에 닿지 않는다**(§4.9) — `is_video` 문서는 `_photo_is_broken` 에서
-  '그림 작업 불가' 로 판정되고, 경로 판정 `_is_photo_path`(그림) 는 동영상을 고르지 않는다.
+- **사진의 그림 작업(방향 저장·크롭·OCR·꾸밈·변환…)은 동영상에 닿지 않는다**(§4.9) — `is_video` 문서는 `_photo_is_video` 로
+  가려 꾸밈 막대·그림 작업을 끄고, 경로 판정 `_is_photo_path`(그림) 는 동영상을 고르지 않는다.
 - 클라우드 전용 동영상은 열지 않는다(§4.7) — 크기를 모르면 `DEFAULT_SIZE` 자리에 '클라우드에만 있음' 안내 쪽.
 """
 from __future__ import annotations
@@ -36,19 +36,100 @@ def _key(path):
 
 
 def info(path, allow_download: bool = False):
-    """동영상 정보(`video_io.VideoInfo`) — 한 번 읽은 것은 들고 있다. 클라우드 전용이면 VideoCloudOnly, ffmpeg 없으면 VideoToolMissing."""
+    """동영상 정보(`video_io.VideoInfo`) — 한 번 읽은 것은 들고 있다. 클라우드 전용이면 VideoCloudOnly, ffmpeg 없으면 VideoToolMissing.
+    261211-112(§6.1): 읽기(ffmpeg, 느린 드라이브면 길다)는 **배경**에서 먼저 한다 — 본문 열기는 `VideoWarmWorker`, 슬라이드쇼는 `prefetch`.
+    못 읽은 것(OSError)도 들고 있다 — 메인이 같은 파일을 다시 읽으며 기다리지 않게."""
     k = _key(path)
     with _LOCK:
         got = _INFO.get(k)
         if got is not None:
             _INFO.move_to_end(k)
+            if isinstance(got, BaseException):
+                raise got
             return got
-    got = video_io.probe(path, allow_download=allow_download)
+    try:
+        got = video_io.probe(path, allow_download=allow_download)
+    except video_io.VideoCloudOnly:
+        raise
+    except OSError as e:
+        got = e
     with _LOCK:
         _INFO[k] = got
         while len(_INFO) > INFO_KEEP:
             _INFO.popitem(last=False)
+    if isinstance(got, BaseException):
+        raise got
     return got
+
+
+def info_cached(path):
+    """들고 있는 정보만(읽지 않는다 — 메인에서 부른다). 없거나 못 읽은 것이면 None."""
+    try:
+        k = _key(path)
+    except OSError:
+        return None
+    with _LOCK:
+        got = _INFO.get(k)
+    return None if isinstance(got, BaseException) else got
+
+
+def info_ready(path) -> bool:
+    """메인이 `VideoDocument` 를 곧바로 만들어도 ffmpeg 를 기다리지 않나 — 들고 있거나·클라우드 전용(읽지 않음)·없는 파일."""
+    try:
+        k = _key(path)
+    except OSError:
+        return True
+    with _LOCK:
+        if k in _INFO:
+            return True
+    return video_io._cloud_only(path)
+
+
+def _warm(path) -> None:
+    try:
+        info(path)
+    except Exception:
+        pass
+
+
+def prefetch(paths) -> None:
+    """261211-112: 곧 열 동영상들의 정보를 배경 데몬 스레드에서 미리(슬라이드쇼 앞뒤 — 넘길 때 메인이 ffmpeg 를 기다리지 않게)."""
+    todo = [str(p) for p in paths if p and video_io.is_video(str(p)) and not info_ready(p)]
+    if todo:
+        threading.Thread(target=lambda: [_warm(p) for p in todo], name="polyvid-prefetch", daemon=True).start()
+
+
+def _warm_worker_class():
+    from PyQt6.QtCore import QObject, pyqtSignal
+
+    class VideoWarmWorker(QObject):
+        """261211-112(응답성 SOT §4.9 와 같은 꼴): 본문에 열 처음 보는 동영상의 정보를 배경에서 — `workers.WarmReadWorker` 와 같은 신호."""
+        done = pyqtSignal(int)
+        finished = pyqtSignal()
+
+        def __init__(self, path: str, token: int):
+            super().__init__()
+            self.path, self.token = str(path), int(token)
+
+        def run(self):
+            try:
+                _warm(self.path)
+            finally:
+                try:
+                    self.done.emit(self.token)
+                finally:
+                    self.finished.emit()
+    return VideoWarmWorker
+
+
+_VWW = None
+
+
+def VideoWarmWorker(path, token):
+    global _VWW
+    if _VWW is None:
+        _VWW = _warm_worker_class()
+    return _VWW(path, token)
 
 
 def fmt_duration(s: float) -> str:
@@ -182,7 +263,7 @@ class VideoDocument(PhotoDocument):
             p.setPen(QColor(190, 190, 190))
             p.drawText(QRectF(tw * 0.08, th * 0.58, tw * 0.84, th * 0.16),
                        int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap),
-                       tr("목록·썸네일에서는 내려받지 않습니다. 파일 탐색기에서 '이 장치에 항상 유지' 로 받으면 볼 수 있습니다."))
+                       tr("목록·썸네일에서는 내려받지 않습니다. ▶ 를 누르면 내려받을지 묻습니다."))   # 261211-112: -105 뒤 동작
         finally:
             p.end()
         return RenderedPage(width=tw, height=th, samples=bytes(img.constBits().asarray(img.sizeInBytes())),

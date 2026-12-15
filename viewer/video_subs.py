@@ -25,6 +25,8 @@ def load_files(path, cloud: bool = False) -> list:
     if not path or cloud:
         return out
     for f in video_io.find_subs(path):
+        if video_io._cloud_only(f):                    # 261211-112: 클라우드 전용 자막 파일은 읽지 않는다(메인에서 받기를 기다린다)
+            continue
         cues = video_io.read_subs(f)
         if cues:
             out.append((f, cues))

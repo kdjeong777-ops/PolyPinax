@@ -1,0 +1,472 @@
+"""동영상 재생 — 사진 모드 본문 위 재생 면·조작 줄·키 (동영상 보기 SOT §4.4·§4.5·§4.7, 261211-103 P2).
+
+본문(`MainView`)은 동영상도 포스터 한 장짜리 쪽으로 그린다(§4.2). 재생은 그 **쪽 자리에 겹친 면**이 한다 —
+본문 장면(`scene`)은 그릴 때마다 비워지므로(`scene.clear()`) 재생 그림을 그 안에 두지 않고, 본문 뷰포트의 자식
+`QGraphicsView`(자기 장면 + `QGraphicsVideoItem`, 하이퍼링크 겹과 같은 까닭 — 네이티브 면이 아니라 위 위젯이 가려지지 않는다)를
+쪽 자리에 맞춰 옮긴다(`MainView.pageRendered`·스크롤·크기 바뀜). 면은 마우스를 통과시킨다 — 휠·클릭·우클릭은 본문 그대로(넘김·메뉴).
+
+- 재생기(`QMediaPlayer`, Qt 기본 FFmpeg 백엔드)는 **▶ 를 누를 때** 만든다 — 고르기만 해서는 파일을 열지 않는다(넘기다 디코더를 쥐지 않게).
+  다른 파일로 넘기거나 문서를 닫으면 멈추고 놓는다(파일 손잡이를 쥐지 않는다 — 이름 바꾸기·지우기가 막히지 않게).
+- 회전 메타는 Qt 가 그릴 때 맞춘다(§3.1 실측 261215 — `nativeSize` 는 저장된 크기 그대로지만 그림은 세로로) — 여기서는 사용자 '보기 회전'만 더한다.
+- 클라우드 전용 동영상(§4.7)도 ▶ 는 된다 — 재생기가 읽으면 iCloud 가 내려받는다(목록·썸네일은 내려받지 않음).
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from PyQt6.QtCore import QEvent, QObject, QRectF, QSize, QSizeF, Qt, QTimer, QUrl
+from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import (QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QMenu, QPushButton,
+                             QSlider, QWidget)
+
+from viewer.i18n import tr
+
+SPEEDS = (0.25, 0.5, 1.0, 1.5, 2.0)
+SEEK_S = 5            # J·L
+SEEK_BIG_S = 60       # Shift+J·L
+BAR_H = 40
+BAR_HIDE_MS = 2500    # 재생 중 마우스가 멈추면 조작 줄을 숨긴다
+KEYS = {Qt.Key.Key_Space, Qt.Key.Key_K, Qt.Key.Key_J, Qt.Key.Key_L, Qt.Key.Key_M,
+        Qt.Key.Key_Comma, Qt.Key.Key_Period, Qt.Key.Key_BracketLeft, Qt.Key.Key_BracketRight}
+
+
+def fmt_ms(ms) -> str:
+    s = int((ms or 0) // 1000)
+    return "%d:%02d:%02d" % (s // 3600, s // 60 % 60, s % 60) if s >= 3600 else "%d:%02d" % (s // 60, s % 60)
+
+
+def for_view(mv, mw):
+    """그 본문 창의 재생기(없으면 만든다) — 본문 창 하나에 하나."""
+    pb = mv.__dict__.get("_polyvid")
+    if pb is None:
+        pb = VideoPlayback(mv, mw)
+        mv.__dict__["_polyvid"] = pb
+    return pb
+
+
+def sync(mw) -> None:
+    """사진 모드 본문이 바뀐 뒤(`_photo_after_open`) — 동영상이면 조작 줄, 아니면 놓는다."""
+    mv = getattr(mw, "main_view", None)
+    if mv is None:
+        return
+    if getattr(getattr(mv, "_doc", None), "is_video", False) or mv.__dict__.get("_polyvid") is not None:
+        for_view(mv, mw).refresh()
+
+
+class _Seek(QSlider):
+    """트랙 아무 곳이나 눌러 그 자리로(하이퍼링크 겹 `_SeekSlider` 와 같은 손맛)."""
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            from PyQt6.QtWidgets import QStyle
+            self.setValue(QStyle.sliderValueFromPosition(self.minimum(), self.maximum(), int(e.position().x()), self.width()))
+            self.sliderMoved.emit(self.value())
+        super().mousePressEvent(e)
+
+
+class VideoPlayback(QObject):
+    def __init__(self, mv, mw):
+        super().__init__(mv)
+        self.mv, self.mw = mv, mw
+        self.doc = None
+        self.path = None
+        self.player = None
+        self.audio = None
+        self._seeking = False
+        self._shown_frame = False
+        self._loop = False
+        self._rate = 1.0
+        view = mv.view
+        # 재생 면 — 본문 뷰포트의 자식, 마우스 통과
+        self.surface = QGraphicsView(view.viewport())
+        self.surface.setObjectName("polyvidSurface")
+        self.surface.setStyleSheet("background:#000;border:none;")
+        self.surface.setFrameShape(QGraphicsView.Shape.NoFrame)
+        self.surface.setInteractive(False)
+        self.surface.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.surface.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.surface.viewport().setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.surface.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.surface.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._scene = QGraphicsScene(self.surface)
+        from PyQt6.QtMultimediaWidgets import QGraphicsVideoItem
+        self.item = QGraphicsVideoItem()
+        self._scene.addItem(self.item)
+        self.surface.setScene(self._scene)
+        self.item.videoSink().videoFrameChanged.connect(self._on_frame)
+        self.surface.hide()
+        self._build_bar(view)
+        self._hide_timer = QTimer(self)
+        self._hide_timer.setSingleShot(True)
+        self._hide_timer.timeout.connect(self._maybe_hide_bar)
+        # 자리 따라가기 — 그린 뒤·스크롤·크기
+        if hasattr(mv, "pageRendered"):
+            mv.pageRendered.connect(self.refresh)
+        mv.documentClosed.connect(self.release)
+        for sb in (view.horizontalScrollBar(), view.verticalScrollBar()):
+            sb.valueChanged.connect(lambda _v: self._place())
+            sb.rangeChanged.connect(lambda _a, _b: self._place())
+        try:
+            view.viewResized.connect(self._place)
+        except Exception:
+            pass
+        view.installEventFilter(self)
+        view.viewport().installEventFilter(self)
+
+    # ── 조작 줄 ──
+    def _build_bar(self, view):
+        from viewer.widgets.icons import themed_icon
+        self._ico = lambda n: themed_icon(n, True, 18, dpr=2.0)     # 줄이 늘 어두워 다크 꼴(하이퍼링크 겹과 같다)
+        bar = self.bar = QWidget(view)
+        bar.setObjectName("polyvidBar")
+        bar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        bar.setStyleSheet("#polyvidBar{background:rgba(18,18,22,0.86);border-radius:6px;}"
+                          "QPushButton{background:#333;color:#fff;border:none;border-radius:4px;min-width:30px;min-height:26px;padding:0 6px;}"
+                          "QPushButton:hover{background:#4a4a4a;}QPushButton:checked{background:#1e88e5;}"
+                          "QLabel{color:#eee;}")
+        lay = QHBoxLayout(bar)
+        lay.setContentsMargins(8, 4, 8, 4)
+        lay.setSpacing(6)
+
+        def btn(icon, tip, cb, text=""):
+            b = QPushButton(self._ico(icon) if icon else QIcon(), text, bar)
+            b.setIconSize(QSize(18, 18))
+            b.setToolTip(tip)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.clicked.connect(cb)
+            lay.addWidget(b)
+            return b
+
+        self.btn_play = btn("play_line", tr("재생·멈춤 (Space·K)"), self.toggle)
+        self.btn_play.setObjectName("polyvidPlay")
+        self.btn_restart = btn("restart", tr("처음부터"), self.restart)
+        self.slider = _Seek(Qt.Orientation.Horizontal, bar)
+        self.slider.setObjectName("polyvidSeek")
+        self.slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.slider.setStyleSheet("QSlider::groove:horizontal{height:6px;background:#555;border-radius:3px;}"
+                                  "QSlider::sub-page:horizontal{background:#1e88e5;border-radius:3px;}"
+                                  "QSlider::handle:horizontal{background:#fff;width:12px;margin:-4px 0;border-radius:6px;}")
+        self.slider.sliderPressed.connect(lambda: setattr(self, "_seeking", True))
+        self.slider.sliderReleased.connect(self._seek_release)
+        self.slider.sliderMoved.connect(self._seek_to)
+        lay.addWidget(self.slider, 1)
+        self.lbl_time = QLabel("0:00 / 0:00", bar)
+        self.lbl_time.setObjectName("polyvidTime")
+        lay.addWidget(self.lbl_time)
+        self.btn_mute = btn("volume", tr("소리 켬·끔 (M)"), self.toggle_mute)
+        self.vol = QSlider(Qt.Orientation.Horizontal, bar)
+        self.vol.setObjectName("polyvidVolume")
+        self.vol.setRange(0, 100)
+        self.vol.setFixedWidth(70)
+        self.vol.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.vol.setToolTip(tr("소리 크기"))
+        self.vol.valueChanged.connect(self._vol_changed)
+        lay.addWidget(self.vol)
+        self.btn_speed = btn(None, tr("재생 속도 ([ · ])"), self._speed_menu, "1×")
+        self.btn_speed.setObjectName("polyvidSpeed")
+        self.btn_loop = btn(None, tr("끝나면 처음부터 다시"), self._loop_toggled, tr("반복"))
+        self.btn_loop.setObjectName("polyvidLoop")
+        self.btn_loop.setCheckable(True)
+        self.btn_full = btn("fullscreen", tr("전체 화면으로 재생 (Esc 로 돌아옴)"), self.fullscreen)
+        pic = self._pic()
+        self.vol.blockSignals(True)
+        self.vol.setValue(int(round(float(pic.get("video_volume", 0.8)) * 100)))
+        self.vol.blockSignals(False)
+        bar.hide()
+
+    def _pic(self) -> dict:
+        try:
+            return self.mw._photo_prefs()
+        except Exception:
+            return {}
+
+    # ── 붙이기·놓기 ──
+    def refresh(self):
+        """본문 문서가 동영상이면 그 동영상에 붙고(다른 파일이면 앞 것을 놓고), 아니면 놓는다. 자리를 맞춘다."""
+        doc = getattr(self.mv, "_doc", None)
+        if not getattr(doc, "is_video", False) or not getattr(self.mw, "_photo_mode", False):
+            self.release()
+            return
+        path = str(doc.path)
+        if path != self.path:
+            self.release()
+            self.doc, self.path = doc, path
+            self._set_time(0, int((getattr(getattr(doc, "info", None), "duration_s", 0) or 0) * 1000))
+            self.btn_play.setIcon(self._ico("play_line"))
+            self._update_mute_icon()
+            if self._pic().get("video_autoplay", False):
+                QTimer.singleShot(0, self.play)
+        self.doc = doc
+        self._place()
+        self._show_bar(True)
+
+    def release(self):
+        """재생기를 놓는다 — 파일 손잡이·디코더를 쥐지 않는다(§4.4)."""
+        self._hide_timer.stop()
+        if self.player is not None:
+            p, a = self.player, self.audio
+            self.player = self.audio = None
+            try:
+                p.stop()
+                p.setVideoOutput(None)
+                p.setSource(QUrl())
+            except Exception:
+                pass
+            p.deleteLater()
+            if a is not None:
+                a.deleteLater()
+        self._shown_frame = False
+        self.surface.hide()
+        self.bar.hide()
+        self.doc = self.path = None
+
+    def is_attached(self) -> bool:
+        return self.path is not None
+
+    # ── 재생 ──
+    def _ensure_player(self):
+        if self.player is not None:
+            return self.player
+        from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
+        p = self.player = QMediaPlayer(self)
+        a = self.audio = QAudioOutput(self)
+        pic = self._pic()
+        a.setVolume(max(0.0, min(1.0, float(pic.get("video_volume", 0.8)))))
+        a.setMuted(bool(pic.get("video_muted", False)))
+        p.setAudioOutput(a)
+        p.setVideoOutput(self.item)
+        p.positionChanged.connect(self._on_pos)
+        p.durationChanged.connect(self._on_dur)
+        p.playbackStateChanged.connect(self._on_state)
+        p.errorOccurred.connect(self._on_err)
+        p.setLoops(QMediaPlayer.Loops.Infinite if self._loop else 1)
+        p.setPlaybackRate(self._rate)
+        p.setSource(QUrl.fromLocalFile(self.path))
+        return p
+
+    def play(self):
+        if not self.path:
+            return
+        self._ensure_player().play()
+
+    def pause(self):
+        if self.player is not None:
+            self.player.pause()
+
+    def playing(self) -> bool:
+        from PyQt6.QtMultimedia import QMediaPlayer
+        return self.player is not None and self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+
+    def toggle(self):
+        self.pause() if self.playing() else self.play()
+
+    def restart(self):
+        if self.path:
+            self._ensure_player().setPosition(0)
+            self.player.play()
+
+    def seek_by(self, ms: int):
+        if not self.path:
+            return
+        p = self._ensure_player()
+        dur = p.duration() or self.slider.maximum()
+        p.setPosition(max(0, min(int(dur) if dur else 1 << 30, p.position() + int(ms))))
+
+    def step_frame(self, n: int):
+        """멈춘 채 한 프레임 앞·뒤(§4.4 `,`·`.`) — 재생 중이면 먼저 멈춘다."""
+        if not self.path:
+            return
+        self.pause()
+        fps = float(getattr(getattr(self.doc, "info", None), "fps", 0) or 30.0)
+        self.seek_by(int(round(n * 1000.0 / fps)))
+
+    def set_rate(self, r: float):
+        self._rate = float(r)
+        if self.player is not None:
+            self.player.setPlaybackRate(self._rate)
+        self.btn_speed.setText(("%g×" % self._rate))
+
+    def rate_step(self, d: int):
+        i = min(range(len(SPEEDS)), key=lambda k: abs(SPEEDS[k] - self._rate))
+        self.set_rate(SPEEDS[max(0, min(len(SPEEDS) - 1, i + d))])
+
+    def _speed_menu(self):
+        m = QMenu(self.bar)
+        for r in SPEEDS:
+            a = m.addAction("%g×" % r)
+            a.setCheckable(True)
+            a.setChecked(abs(r - self._rate) < 1e-6)
+            a.triggered.connect(lambda _=False, v=r: self.set_rate(v))
+        m.exec(self.btn_speed.mapToGlobal(self.btn_speed.rect().topLeft()))
+
+    def _loop_toggled(self):
+        self._loop = self.btn_loop.isChecked()
+        if self.player is not None:
+            from PyQt6.QtMultimedia import QMediaPlayer
+            self.player.setLoops(QMediaPlayer.Loops.Infinite if self._loop else 1)
+
+    def toggle_mute(self):
+        pic = self._pic()
+        pic["video_muted"] = not bool(pic.get("video_muted", False))
+        if self.audio is not None:
+            self.audio.setMuted(pic["video_muted"])
+        self._update_mute_icon()
+
+    def _vol_changed(self, v):
+        pic = self._pic()
+        pic["video_volume"] = round(v / 100.0, 2)
+        if v > 0 and pic.get("video_muted"):
+            pic["video_muted"] = False
+        if self.audio is not None:
+            self.audio.setVolume(v / 100.0)
+            self.audio.setMuted(bool(pic.get("video_muted", False)))
+        self._update_mute_icon()
+
+    def _update_mute_icon(self):
+        pic = self._pic()
+        muted = bool(pic.get("video_muted", False)) or self.vol.value() == 0
+        self.btn_mute.setIcon(self._ico("mute" if muted else "volume"))
+
+    def fullscreen(self):
+        """전체 화면 — 하이퍼링크 겹(`MediaOverlay`, 영상·음성 SOT)에 지금 자리부터 넘긴다. 본문 재생은 멈춘다."""
+        if not self.path:
+            return
+        pos = self.player.position() if self.player is not None else 0
+        self.pause()
+        from viewer.widgets.media_overlay import MediaOverlay
+        ov = MediaOverlay(self.mw)
+        if ov.show_items([{"type": "video", "path": self.path, "name": Path(self.path).name}]) and pos and ov._player is not None:
+            ov._player.setPosition(int(pos))
+        self.mw.__dict__["_polyvid_full"] = ov
+
+    # ── 재생기 신호 ──
+    def _on_frame(self, f):
+        if not self._shown_frame and f.isValid() and self.player is not None:
+            self._shown_frame = True
+            self._place()
+            self.surface.show()
+            self.surface.raise_()
+            self.bar.raise_()
+
+    def _on_pos(self, ms):
+        if not self._seeking:
+            self.slider.blockSignals(True)
+            self.slider.setValue(int(ms))
+            self.slider.blockSignals(False)
+        self._set_time(ms, self.slider.maximum())
+
+    def _on_dur(self, ms):
+        self.slider.setRange(0, max(0, int(ms)))
+        self._set_time(self.slider.value(), ms)
+
+    def _set_time(self, pos, dur):
+        if dur and self.slider.maximum() != int(dur):
+            self.slider.setRange(0, int(dur))
+        self.lbl_time.setText("%s / %s" % (fmt_ms(pos), fmt_ms(dur)))
+
+    def _on_state(self, _st):
+        on = self.playing()
+        self.btn_play.setIcon(self._ico("pause" if on else "play_line"))
+        if on:
+            self._hide_timer.start(BAR_HIDE_MS)
+        else:
+            self._show_bar(True)
+
+    def _on_err(self, *_a):
+        msg = self.player.errorString() if self.player is not None else ""
+        try:
+            self.mw.status.showMessage(tr("이 동영상을 재생할 수 없습니다 — {e}").format(e=msg or "?"), 6000)
+        except Exception:
+            pass
+        path, doc = self.path, self.doc
+        self.release()                        # 포스터는 그대로 남는다
+        self.doc, self.path = doc, path
+        self._show_bar(True)
+
+    def _seek_to(self, v):
+        if self.path:
+            self._ensure_player().setPosition(int(v))
+
+    def _seek_release(self):
+        self._seeking = False
+        self._seek_to(self.slider.value())
+
+    # ── 자리 ──
+    def _place(self):
+        if not self.path:
+            return
+        view = self.mv.view
+        vw, vh = view.viewport().width(), view.viewport().height()
+        self.bar.setGeometry(8, max(0, view.height() - BAR_H - 8 - (view.height() - vh)), max(120, view.width() - 16), BAR_H)
+        item = getattr(self.mv, "_page_item", None)
+        if item is None:
+            return
+        try:
+            r = view.mapFromScene(item.sceneBoundingRect()).boundingRect()
+        except RuntimeError:                  # 그 사이 장면을 비웠다
+            return
+        self.surface.setGeometry(r)
+        w, h = float(r.width()), float(r.height())
+        rot = int(getattr(self.doc, "rotation", 0) or 0) % 360
+        iw, ih = (h, w) if rot in (90, 270) else (w, h)
+        self.item.setSize(QSizeF(iw, ih))
+        self.item.setTransformOriginPoint(iw / 2.0, ih / 2.0)
+        self.item.setRotation(rot)
+        self.item.setPos((w - iw) / 2.0, (h - ih) / 2.0)
+        self._scene.setSceneRect(QRectF(0, 0, w, h))
+        self.surface.resetTransform()
+        if self.surface.isVisible():
+            self.bar.raise_()
+
+    def _show_bar(self, on: bool):
+        if not self.path:
+            self.bar.hide()
+            return
+        self.bar.setVisible(on)
+        if on:
+            self._place()
+            self.bar.raise_()
+            if self.playing():
+                self._hide_timer.start(BAR_HIDE_MS)
+
+    def _maybe_hide_bar(self):
+        if self.playing() and not self.bar.underMouse():
+            self.bar.hide()
+
+    # ── 키·마우스 ──
+    def eventFilter(self, obj, ev):
+        if self.path:
+            t = ev.type()
+            if t == QEvent.Type.MouseMove:
+                if not self.bar.isVisible():
+                    self._show_bar(True)
+                elif self.playing():
+                    self._hide_timer.start(BAR_HIDE_MS)
+            elif t in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress) and ev.key() in KEYS \
+                    and not (ev.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier)):
+                if t == QEvent.Type.ShortcutOverride:
+                    ev.accept()                # 창 단축키보다 먼저 — 동영상을 볼 때만(§4.4 키 표)
+                    return True
+                self.key(ev.key(), bool(ev.modifiers() & Qt.KeyboardModifier.ShiftModifier))
+                return True
+        return super().eventFilter(obj, ev)
+
+    def key(self, k, shift=False) -> None:
+        K = Qt.Key
+        if k in (K.Key_Space, K.Key_K):
+            self.toggle()
+        elif k == K.Key_J:
+            self.seek_by(-1000 * (SEEK_BIG_S if shift else SEEK_S))
+        elif k == K.Key_L:
+            self.seek_by(1000 * (SEEK_BIG_S if shift else SEEK_S))
+        elif k == K.Key_Comma:
+            self.step_frame(-1)
+        elif k == K.Key_Period:
+            self.step_frame(+1)
+        elif k == K.Key_M:
+            self.toggle_mute()
+        elif k == K.Key_BracketLeft:
+            self.rate_step(-1)
+        elif k == K.Key_BracketRight:
+            self.rate_step(+1)
+        self._show_bar(True)

@@ -1126,6 +1126,15 @@ class SettingsDialog(QDialog):
         self.chk_video_on.setToolTip(tr("사진 모드 목록에 동영상(아이폰 .mov·.mp4 등)도 보입니다. 원본 동영상은 바꾸지 않고, "
                                         "클라우드에만 있는 동영상은 목록·썸네일 때문에 내려받지 않습니다."))
         vl.addWidget(self.chk_video_on)
+        # 261211-103(동영상 보기 SOT §4.4) P2: 고르면 바로 재생(키 `picture.video_autoplay`, 기본 끔 — 넘기다 소리가 나지 않게)
+        self.chk_video_autoplay = QCheckBox(tr("동영상을 고르면 바로 재생"))
+        self.chk_video_autoplay.setObjectName("chk_video_autoplay")
+        self.chk_video_autoplay.setChecked(bool(self._pic.get("video_autoplay", False)))
+        self.chk_video_autoplay.setToolTip(tr("끄면 포스터만 보이고, ▶ 나 Space 로 재생합니다."))
+        self.chk_video_autoplay.setContentsMargins(20, 0, 0, 0)
+        self.chk_video_autoplay.setEnabled(self.chk_video_on.isChecked())
+        self.chk_video_on.toggled.connect(self.chk_video_autoplay.setEnabled)
+        vl.addWidget(self.chk_video_autoplay)
         # 261114-7(사진 보기 SOT §4.10·§4.45) · 261211-94: 묶음 안 [기본 앱 설정] — 도구 탭 `설치·설정 ▾` 의 같은 항목과
         #   같은 함수. 지금 제목 체크대로(켬 = PDF + 사진 — 끄면 묶음과 함께 꺼진다) — [확인] 전이라도
         vk_row = QHBoxLayout()
@@ -1721,6 +1730,7 @@ class SettingsDialog(QDialog):
             "picture": dict(self._pic, view_kind=self._view_kind(),          # 261104-2 · 261211-94 제목 체크
                             bizcard_on=self.chk_bizcard_on.isChecked(),     # 261211-94(명함 SOT §5.27) — 자동 넘김은 발표 메뉴(발표 SOT §6.9)
                             video_on=self.chk_video_on.isChecked(),         # 261211-103(동영상 보기 SOT §4.1)
+                            video_autoplay=self.chk_video_autoplay.isChecked(),   # 261211-103 P2(§4.4)
                             warp_backup_dir=self.ed_warp_backup.text().strip(),    # 261106-15
                             bizcard_folder=self.ed_bizcard.text().strip()),        # 261117-10(명함 SOT §5.12) — 번호 꼴은 명함 환경설정(§5.24.9)
             "page_scroll_mode": self.cmb_page_scroll_mode.currentData() or "page",

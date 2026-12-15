@@ -3913,6 +3913,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             try:
                 if getattr(mv, "_doc", None) is None and getattr(mv, "_is_image", False):
                     continue        # 261115-29(책갈피창·저장 SOT §4.7.20): 그림 칸(스크린샷 컷)은 파일을 잡지 않는다 — 비우면 회색으로 남았다
+                if mv.__dict__.get("_polyvid") is not None:
+                    mv.__dict__["_polyvid"].release()   # 261211-103(동영상 보기 SOT §4.4·R3): 재생기도 그 동영상 파일을 쥔다
                 if getattr(mv, "_doc", None) is not None:
                     try:
                         mv._doc.close()

@@ -9501,6 +9501,26 @@ msgstr ""
 msgid "삭제 ({n}개)"
 msgstr ""
 
+#: viewer/video_player.py
+msgid "재생·멈춤 (Space·K)"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "소리 켬·끔 (M)"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "소리 크기"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "재생 속도 ([ · ])"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "끝나면 처음부터 다시"
+msgstr ""
+
 #: viewer/vprinter_controller.py
 msgid "PolyPinax 프린터"
 msgstr ""
@@ -16355,6 +16375,15 @@ msgstr ""
 msgid "반복"
 msgstr ""
 
+#: viewer/video_player.py
+msgid "전체 화면으로 재생 (Esc 로 돌아옴)"
+msgstr ""
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid "이 동영상을 재생할 수 없습니다 — {e}"
+msgstr ""
+
 #: viewer/widgets/pres_timer.py viewer/widgets/toc_review_dialog.py
 msgid "행 추가"
 msgstr ""
@@ -17767,6 +17796,14 @@ msgstr ""
 
 #: viewer/widgets/settings_dialog.py
 msgid "사진 모드 목록에 동영상(아이폰 .mov·.mp4 등)도 보입니다. 원본 동영상은 바꾸지 않고, 클라우드에만 있는 동영상은 목록·썸네일 때문에 내려받지 않습니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "동영상을 고르면 바로 재생"
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "끄면 포스터만 보이고, ▶ 나 Space 로 재생합니다."
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py

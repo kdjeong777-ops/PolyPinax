@@ -226,6 +226,8 @@ class PhotoMixin:
             self._photo_pdf_last = (str(prev), int(prev_page or 0))   # PDF 는 보던 쪽까지(이 실행 안)
         self._photo_capture_last()                       # 떠나는 모드의 마지막 자리(6.1, 261105-1)
         self._photo_mode = on
+        if not on and mv is not None and mv.__dict__.get("_polyvid") is not None:
+            mv.__dict__["_polyvid"].release()            # 261211-103(동영상 보기 SOT §4.4): 모드를 떠나면 재생기를 놓는다
         if remember:
             self._photo_prefs()["mode"] = "photo" if on else "pdf"
         self._photo_swap_lists(on)
@@ -2264,6 +2266,8 @@ class PhotoMixin:
         self._photo_info_request(path)
         self._photo_sync_tree(path)                   # 261104-4(4.26, 사용자 지시): 책갈피창도 그 사진 줄을
         self._photo_anim_check(path)                  # 움직이는 GIF·WebP 면 ▶(4.31, 261104-7 B6)
+        from viewer import video_player               # 261211-103(동영상 보기 SOT §4.4): 동영상이면 조작 줄, 아니면 앞 재생을 놓는다
+        video_player.sync(self)
         try:
             self._touch_recent_files([path])          # 사진 모드면 사진의 최근 파일(4.7)
         except Exception:

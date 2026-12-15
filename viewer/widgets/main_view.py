@@ -2052,6 +2052,7 @@ COPY_SRC_MIME = "application/x-polypdf-text-src"   # 261211-57(노트 SOT §9 �
 class MainView(QWidget):
     """1:1 직접 렌더링 메인 뷰어 (v1.4.2)."""
     pageChanged = pyqtSignal(int)
+    pageRendered = pyqtSignal()                  # 261211-103(동영상 보기 SOT §4.4): 한 쪽을 다 그렸다(_render_current 끝) — 재생 면 자리 맞춤
     documentClosed = pyqtSignal()                # 261203-7(텍스트 창 SOT §2.3): 문서를 놓아 빈 화면이 됐다(close_document)
     matchPositionChanged = pyqtSignal(int, int)
     wordHovered = pyqtSignal(str)                # 260603: 단어장 단어 위 마우스 호버
@@ -4021,6 +4022,7 @@ class MainView(QWidget):
         # 260611-107: 하이퍼링크 버튼은 렌더된 페이지 기준으로 위치 → 매 렌더 후 재배치
         #   (페이지 선택/이동 시 set_hyperlinks 가 렌더 전 호출돼 숨겨지던 문제 수정)
         self._position_hl_overlay()
+        self.pageRendered.emit()          # 261211-103(동영상 보기 SOT §4.4): 동영상 재생 면이 쪽 자리를 따라온다
 
     # --- 단어학습 하이라이트 (P4 / 260603) --------------------------------
     def _drop_panel_highlight(self):

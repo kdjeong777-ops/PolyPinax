@@ -9761,6 +9761,26 @@ msgstr "Choose one item to rename."
 msgid "삭제 ({n}개)"
 msgstr "Delete ({n} items)"
 
+#: viewer/video_player.py
+msgid "재생·멈춤 (Space·K)"
+msgstr "Play/Pause (Space, K)"
+
+#: viewer/video_player.py
+msgid "소리 켬·끔 (M)"
+msgstr "Sound on/off (M)"
+
+#: viewer/video_player.py
+msgid "소리 크기"
+msgstr "Volume"
+
+#: viewer/video_player.py
+msgid "재생 속도 ([ · ])"
+msgstr "Playback speed ([ and ])"
+
+#: viewer/video_player.py
+msgid "끝나면 처음부터 다시"
+msgstr "Start over when finished"
+
 #: viewer/vprinter_controller.py
 msgid "PolyPinax 프린터"
 msgstr "PolyPinax Printer"
@@ -16723,6 +16743,15 @@ msgstr "Volume"
 msgid "반복"
 msgstr "Repeat"
 
+#: viewer/video_player.py
+msgid "전체 화면으로 재생 (Esc 로 돌아옴)"
+msgstr "Play full screen (Esc to return)"
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid "이 동영상을 재생할 수 없습니다 — {e}"
+msgstr "This video can't be played — {e}"
+
 #: viewer/widgets/pres_timer.py viewer/widgets/toc_review_dialog.py
 msgid "행 추가"
 msgstr "Add Row"
@@ -18138,6 +18167,14 @@ msgstr "Set as Default"
 #: viewer/widgets/settings_dialog.py
 msgid "사진 모드 목록에 동영상(아이폰 .mov·.mp4 등)도 보입니다. 원본 동영상은 바꾸지 않고, 클라우드에만 있는 동영상은 목록·썸네일 때문에 내려받지 않습니다."
 msgstr "Videos (iPhone .mov, .mp4, etc.) also appear in the photo mode list. Original videos are never changed, and cloud-only videos are not downloaded just to show the list or thumbnails."
+
+#: viewer/widgets/settings_dialog.py
+msgid "동영상을 고르면 바로 재생"
+msgstr "Play videos as soon as they are selected"
+
+#: viewer/widgets/settings_dialog.py
+msgid "끄면 포스터만 보이고, ▶ 나 Space 로 재생합니다."
+msgstr "When off, only the poster frame is shown; press ▶ or Space to play."
 
 #: viewer/widgets/settings_dialog.py
 msgid "페이지 이동"

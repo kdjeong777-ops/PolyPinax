@@ -520,6 +520,7 @@ class PhotoStrip(QListWidget):
             if not ps and self.currentItem() is not None:
                 ps = [str(self.currentItem().data(_PATH_ROLE))]
             if ps:
+                self.del_shift = bool(ev.modifiers() & Qt.KeyboardModifier.ShiftModifier)   # 261211-98: Shift+Del = 완전 삭제
                 self.deleteRequested.emit(ps)
             ev.accept()
             return

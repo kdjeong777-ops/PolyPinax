@@ -740,6 +740,11 @@ def main():
     printed = "--printed" in sys.argv[1:]
     print_gather = None
     if printed:
+        try:                                     # 261211-97(SOT §4.4): 예약 작업이 낮춘 우선순위를 보통으로 — 이 실행이 창이 될 수 있다
+            from viewer.vprinter_recv import normal_priority
+            normal_priority()
+        except Exception:
+            pass
         try:
             from viewer.vprinter_controller import printed_start
             from viewer.vprinter_recv import user_spool_dir

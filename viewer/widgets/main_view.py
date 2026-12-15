@@ -1750,6 +1750,7 @@ class _PdfGraphicsView(QGraphicsView):
         if (k == Qt.Key.Key_Delete and ownr is not None and getattr(ownr, "_img_edit", False)
                 and not getattr(ownr, "_is_image", False)
                 and not ownr.has_deco_selection() and getattr(ownr, "_text_editor", None) is None):
+            ownr.del_shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)   # 261211-98: 사진 Shift+Del = 완전 삭제
             ownr.pageDeleteRequested.emit()
             event.accept()
             return

@@ -13,7 +13,7 @@ import os
 from viewer.modal_util import run_modal
 
 from PyQt6.QtCore import QObject, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtWidgets import QHBoxLayout, QMessageBox, QToolButton
+from PyQt6.QtWidgets import QApplication, QHBoxLayout, QMessageBox, QToolButton
 
 from pathlib import Path
 
@@ -3024,6 +3024,11 @@ class PhotoMixin:
         if photos:
             act(tr("사진 복사"), lambda p=photos[0]: self._photo_action("copy_image", [p]), bool(one) and ok,
                 None if one else tr("한 장을 고르면 복사합니다."))
+            # 261211-99(사진 보기 SOT §4.20 '사진 붙여넣기', 사용자 지시): 사진 복사 바로 아래 — 그 사진의 폴더에 파일로
+            _dst = str(Path(photos[0]).parent)
+            act(tr("사진 붙여넣기"), lambda d=_dst: QTimer.singleShot(0, lambda: self._photo_paste(d)),
+                not cached and self._photo_paste_ready(),
+                tr("클립보드의 사진을 이 폴더에 파일로 넣습니다 — 같은 이름이 있으면 (1)·(2) 를 붙입니다."))
         # 261107-16(사용자 지시): '경로 복사' 줄은 두지 않는다 — 키 Ctrl+Shift+C(key_actions)로만
         if body and one:
             # 261201-2(디자인 SOT §2.9.2): 본문 Ctrl+C 와 같은 `copy_selection`
@@ -3687,6 +3692,7 @@ class PhotoMixin:
             return
         # 261112-19(스크린샷 SOT §8.4): 다른 프로그램이 받는 형식으로 — 넣기 한 곳(다시 시도·실패 알림)
         name = Path(path).name
+        self._photo_copy_memo = (str(path), img.width(), img.height())   # 261211-99: 붙여넣기가 원본 파일을 쓰게(같은 크기 그림일 때)
         self._copy_image_to_clipboard(img, lambda ok: ok and self.status.showMessage(
             tr("사진을 복사했습니다: {name}").format(name=name), 3000))
 
@@ -3940,13 +3946,13 @@ class PhotoMixin:
             msg = tr("공유용 사본을 만들지 못했습니다 — 원본은 그대로입니다.")
         self.status.showMessage(msg, 6000)
 
-    def _trash_bg(self, paths, photo: bool = True) -> dict:
+    def _trash_bg(self, paths, photo: bool = True, permanent: bool = False) -> dict:
         """261117-4(4.25.1): 파일을 휴지통으로 — **배경**(`_file_op_bg`)에서 한 번에, 잠깐 잡힌 파일은 기다렸다 다시(`trash_when_free`).
         책갈피창 삭제 한 길(`BookmarkTree._trash_files` — 261117-6 부터 PDF 도, 책갈피창·저장 SOT §4.7.17.1)의 `trash_runner`.
         사진이면 지운 것의 사진 정보 색인 행도 그 자리에서 뺀다(사진 검색에 남지 않게). {경로: None(지움)|예외}."""
         import viewer.widgets.bookmark_tree as _btm
         from viewer.pathutil import trash_when_free
-        trash = _btm._trash_fn()
+        trash = os.remove if permanent else _btm._trash_fn()   # 261211-98(책갈피창·저장 SOT §4.7.17.2): Shift+Del 완전 삭제도 이 길
         out = {}
 
         def job(_ps=[str(p) for p in paths]):
@@ -3970,7 +3976,10 @@ class PhotoMixin:
                 except Exception:
                     pass
 
-        if photo:
+        if permanent:
+            err = self._file_op_bg(job, tr('완전히 삭제하는 중: {n}개').format(n=len(paths)),
+                                   tr("사진 지우기") if photo else tr("파일 지우기"))
+        elif photo:
             err = self._file_op_bg(job, tr('휴지통으로 보내는 중: {n}장').format(n=len(paths)), tr("사진 지우기"))
         else:
             err = self._file_op_bg(job, tr('휴지통으로 보내는 중: {n}개').format(n=len(paths)), tr("파일 지우기"))
@@ -3978,7 +3987,7 @@ class PhotoMixin:
             out.setdefault(str(p), err or RuntimeError(tr("휴지통으로 보내지 못했습니다")))
         return out
 
-    def _photo_delete(self, paths):
+    def _photo_delete(self, paths, permanent=None):
         """사진 지우기(4.25, 사용자 지시) — 편집 모드에서만. 사진은 쪽이 하나라 **파일을 휴지통으로**.
         책갈피창의 삭제 한 길(`_op_delete` — 확인 창·핸들 놓기·목록에서 빼기)을 그대로 쓰고, 지운 사진이 보던 것이면 다음 사진을 연다."""
         paths = [str(p) for p in (paths or []) if p and self._is_photo_path(p)]
@@ -4015,7 +4024,9 @@ class PhotoMixin:
         finally:
             bt.tree.blockSignals(False)
         bt._pending_nav = None
-        bt._op_delete(keep_mode=False)
+        if permanent is None:                              # 261211-98: Shift+Del = 완전 삭제(키 이벤트가 알려 주지 않은 길 — 메뉴 등)
+            permanent = bool(QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier)
+        bt._op_delete(keep_mode=False, permanent=permanent)
         bt._pending_nav = None                             # 줄을 지우며 바뀐 '지금 줄' 이 예약한 이동은 버린다 — 다음 사진은 아래에서
         gone = [p for p in paths if not Path(p).exists()]
         if not gone:
@@ -4036,7 +4047,8 @@ class PhotoMixin:
         if strip is not None:
             now = self.main_view.current_file() if self.main_view else None
             strip.set_paths(self._photo_strip_source(), current=str(now) if now else None)
-        self.status.showMessage(tr("사진 {n}장을 휴지통으로 보냈습니다.").format(n=len(gone)), 4000)
+        self.status.showMessage((tr("사진 {n}장을 완전히 삭제했습니다.") if permanent
+                                 else tr("사진 {n}장을 휴지통으로 보냈습니다.")).format(n=len(gone)), 4000)
 
     # ── 폴더로 복사·이동 (4.41, 261105-5 — 파일 통째로, 최근 폴더 + 다른 폴더) ─────────────
     def _photo_xfer_dirs(self) -> list:
@@ -4079,8 +4091,9 @@ class PhotoMixin:
         d = QFileDialog.getExistingDirectory(self, tr("옮길 폴더") if move else tr("복사할 폴더"), start)
         return d or None
 
-    def _photo_transfer(self, paths, dst, move: bool) -> list:
-        """사진을 폴더로 복사·이동(4.41) — 파일 작업은 배경 진행 창, 이동 뒤는 이름 변경·이동과 같은 한 길(마스터 §4.7.14). [(원본, 새 경로)]."""
+    def _photo_transfer(self, paths, dst, move: bool, paste: bool = False) -> list:
+        """사진을 폴더로 복사·이동(4.41) — 파일 작업은 배경 진행 창, 이동 뒤는 이름 변경·이동과 같은 한 길(마스터 §4.7.14). [(원본, 새 경로)].
+        `paste`(261211-99, §4.20 '사진 붙여넣기'): 같은 이름이면 `(1)` 부터, 최근 폴더 기억·'새 창에서 열기' 묻기는 하지 않는다."""
         if not dst:
             return []
         from viewer.pathutil import norm_key
@@ -4145,7 +4158,7 @@ class PhotoMixin:
             except Exception:
                 pass
 
-        def job(progress, _paths=list(paths), _dst=str(dst), _move=move):
+        def job(progress, _paths=list(paths), _dst=str(dst), _move=move, _first=1 if paste else 2):
             import shutil
             from viewer.pathutil import rename_when_free, unique_path
             from viewer.twoup import MergeCancelled
@@ -4154,7 +4167,7 @@ class PhotoMixin:
                     if progress is not None and progress(i, len(_paths), Path(p).name) is False:
                         raise MergeCancelled()
                     src = Path(p)
-                    tgt = unique_path(Path(_dst) / src.name, first=2)
+                    tgt = unique_path(Path(_dst) / src.name, first=_first)
                     if _move:
                         rename_when_free(src, tgt, move=True)
                     else:
@@ -4182,7 +4195,8 @@ class PhotoMixin:
             if move and cur_in and cur and os.path.exists(str(cur)):
                 self._on_bookmark_activated(str(cur), 0)                 # 놓았던 본문을 되살린다
             return []
-        self._photo_xfer_remember(dst)
+        if not paste:
+            self._photo_xfer_remember(dst)
         bt = self.bookmark_tree
         pairs = []
         for o, nw in done:
@@ -4202,6 +4216,9 @@ class PhotoMixin:
         if move and new_cur and not inside(new_cur) and nxt:
             self._on_bookmark_activated(nxt, 0)                      # 보던 사진이 연 폴더 밖으로 — 다음(없으면 앞) 사진(§4.25 와 같다)
         k = len(done)
+        if paste:
+            self.status.showMessage(tr("사진 {n}장을 붙여넣었습니다: {name}").format(n=k, name=Path(done[-1][1]).name), 6000)
+            return done
         msg = (tr('사진 {n}장을 옮겼습니다: {dst}') if move else tr('사진 {n}장을 복사했습니다: {dst}')).format(n=k, dst=dst)
         self.status.showMessage(msg, 6000)
         # 261201-33(4.41 '끝난 뒤 열기'): 새 창(사진 모드)에서 열지 묻는다 — PDF 길과 같은 앱 함수
@@ -4209,6 +4226,79 @@ class PhotoMixin:
         if offer is not None:
             offer(tr("사진 이동") if move else tr("사진 복사"), msg, [nw for _o, nw in done], True)
         return done
+
+    # ── 사진 붙여넣기 (4.20, 261211-99 — 사진 복사 바로 아래, 그 폴더에 파일로) ─────────────
+    def _photo_paste_files(self, md) -> list:
+        """클립보드의 사진 파일(탐색기에서 복사한 것) — 있는 파일·사진 확장자만."""
+        if md is None or not md.hasUrls():
+            return []
+        out = []
+        for u in md.urls():
+            p = u.toLocalFile() if u.isLocalFile() else ""
+            if p and os.path.isfile(p) and self._is_photo_path(p):
+                out.append(p)
+        return out
+
+    def _photo_paste_ready(self) -> bool:
+        """메뉴를 켤지 — 클립보드에 사진 파일이나 그림이 있는가(그림은 풀지 않고 형식만 본다)."""
+        try:
+            md = QApplication.clipboard().mimeData()
+        except Exception:
+            return False
+        return bool(md is not None and (self._photo_paste_files(md) or md.hasImage()))
+
+    def _photo_paste(self, dst) -> list:
+        """클립보드의 사진을 `dst` 폴더에 파일로 — ① 사진 파일 ② 앱 `사진 복사` 의 원본(그때 크기와 같은 그림이 아직 있으면) ③ 그 밖의 그림은 PNG.
+        같은 이름은 `(1)`·`(2)`(`unique_path(first=1)`). 파일은 `_photo_transfer(paste=True)` 한 길, 그림은 배경에서 PNG. [(원본|"", 새 경로)]."""
+        dst = Path(str(dst or ""))
+        if not dst.is_dir():
+            self.status.showMessage(tr("붙여넣을 폴더가 없습니다."), 4000)
+            return []
+        if self._photo_any_cached([str(dst / "_")]):
+            self._photo_ro_notice()
+            return []
+        cb = QApplication.clipboard()
+        md = cb.mimeData()
+        files = self._photo_paste_files(md)
+        if not files and md is not None and md.hasImage():
+            memo = self.__dict__.get("_photo_copy_memo")
+            if memo and os.path.isfile(memo[0]):
+                img = cb.image()
+                if not img.isNull() and (img.width(), img.height()) == (memo[1], memo[2]):
+                    files = [memo[0]]                     # ② 앱이 복사한 그 사진 — 원본 파일 그대로(화질·촬영 정보)
+        if files:
+            return self._photo_transfer(files, str(dst), move=False, paste=True)
+        img = cb.image() if (md is not None and md.hasImage()) else None
+        if img is None or img.isNull():
+            self.status.showMessage(tr("클립보드에 붙여넣을 사진이 없습니다."), 4000)
+            return []
+        out = {}
+
+        def job(_img=img, _dst=str(dst)):                 # ③ 그림만 — 배경에서 PNG 로(임시 이름에 쓰고 옮긴다)
+            from viewer.pathutil import unique_path
+            tgt = unique_path(Path(_dst) / (tr("붙여넣은 사진") + ".png"), first=1)
+            tmp = tgt.with_name("~" + tgt.name + ".polypix-tmp")
+            try:
+                if not _img.save(str(tmp), "PNG"):
+                    raise OSError(tr("그림을 쓰지 못했습니다"))
+                os.replace(str(tmp), str(tgt))
+                out["p"] = str(tgt)
+            finally:
+                if tmp.exists():
+                    try:
+                        tmp.unlink()
+                    except OSError:
+                        pass
+        err = self._file_op_bg(job, tr("사진 붙여넣는 중…"), tr("사진 붙여넣기"))
+        if err is not None or not out.get("p"):
+            self.status.showMessage(tr("사진을 붙여넣지 못했습니다: {e}").format(e=err or "?"), 6000)
+            return []
+        try:
+            self.bookmark_tree._sync_after_transfer(dst)
+        except Exception:
+            pass
+        self.status.showMessage(tr("사진 {n}장을 붙여넣었습니다: {name}").format(n=1, name=Path(out["p"]).name), 6000)
+        return [("", out["p"])]
 
     # ── 슬라이드쇼 (4.12, 261104-7 — 발표 창 재사용) ─────────────────
     def _photo_sibling(self, cur_path: str, direction: int):

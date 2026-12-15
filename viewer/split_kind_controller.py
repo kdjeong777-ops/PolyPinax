@@ -476,7 +476,8 @@ class SplitKindMixin:
 
     def _photo_strip_delete_route(self, paths) -> None:
         if not self._mix_strip_mixed():                  # 섞은 칸은 보기 중심 — 지우기는 사진 모드에서
-            self._photo_delete(paths)
+            s = self.sender()                             # 261211-98: 썸네일 줄 Shift+Del = 완전 삭제(키 이벤트의 수식키)
+            self._photo_delete(paths, permanent=bool(getattr(s, "del_shift", False)) if s is not None else None)
 
     # ── 섞은 칸 우클릭 — 그 모드로 보기 ───────────────────────
     def _mix_menu(self, gpos, path=None) -> None:

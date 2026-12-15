@@ -8301,7 +8301,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return
         _cur = self.main_view.current_file() if self.main_view else None
         if _cur and getattr(self, "_photo_mode", False) and self._is_photo_path(_cur):
-            self._photo_delete([_cur])                 # 261104-4(사진 보기 SOT 4.25): 사진은 쪽이 하나 — 파일을 휴지통으로
+            mv0 = self.main_view
+            sh = getattr(mv0, "del_shift", None) if mv0 is not None else None
+            if mv0 is not None:
+                mv0.del_shift = None                    # 한 번 쓰고 비운다(메뉴 '삭제' 는 그때 수식키로)
+            self._photo_delete([_cur], permanent=sh)   # 261104-4(사진 보기 SOT 4.25): 사진은 쪽이 하나 — 파일을 휴지통으로(261211-98 Shift = 완전 삭제)
             return
         if mv is not None and mv is not self.main_view:
             return                                      # 활성 창의 썸네일만 그 창 문서다

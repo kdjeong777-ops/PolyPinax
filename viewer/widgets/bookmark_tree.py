@@ -340,6 +340,8 @@ class _EditableTree(QTreeWidget):
 
     def keyPressEvent(self, e):
         if e.key() == Qt.Key.Key_Delete:
+            # 261211-98(책갈피창·저장 SOT §4.7.17.2): Shift 는 이 키 이벤트에서 — 앱 전체 수식키 상태는 한 박자 늦을 수 있다
+            self.del_shift = bool(e.modifiers() & Qt.KeyboardModifier.ShiftModifier)
             self.delPressed.emit(); e.accept(); return
         # 261115-12(응답성 SOT §4.7 ⑤): 키로 옮긴 줄인가 — 다른 파일이면 상태와 상관없이 '표지 먼저'
         self._key_nav = True
@@ -4678,7 +4680,8 @@ class BookmarkTree(QWidget):
     def _on_del_key(self):
         """260611-56: 편집 모드에서 DEL 키 → 휴지통 버튼과 동일(선택 삭제)."""
         if self._edit_mode and not self._is_view_only():   # 261116-19: 섞은 2단 아래 창은 지우지 않는다
-            self._op_delete()
+            sh = bool(getattr(self.tree, "del_shift", False))
+            self._op_delete(keep_mode=sh, permanent=sh)   # 261211-98: Shift+Del — 책갈피만이면 남기기, 파일이면 완전 삭제
 
     def _is_view_only(self) -> bool:
         """261116-19(사진 보기 SOT §4.47): 앱이 '보기만'이라 하는가 — 섞은 2단의 아래 책갈피창."""
@@ -4687,10 +4690,12 @@ class BookmarkTree(QWidget):
         except Exception:
             return False
 
-    def _op_delete(self, keep_mode=None):
+    def _op_delete(self, keep_mode=None, permanent=None):
         """v1.6.20 K3: 파일 노드는 휴지통, 책갈피 노드는 트리에서 제거(혼합 허용).
         261011-4(마스터 §4.7.17): **Shift + 삭제**(Shift + Del)이고 고른 것이 한 파일 안의 책갈피뿐이면
-        고른 책갈피만 남기고 그 파일의 나머지 책갈피를 지운다(확인 창). 파일 행이 섞이면 보통 삭제."""
+        고른 책갈피만 남기고 그 파일의 나머지 책갈피를 지운다(확인 창).
+        261211-98(책갈피창·저장 SOT §4.7.17.2): 파일 줄이 있는 Shift + 삭제는 파일을 **완전 삭제**(휴지통 아님, 확인 창 기본 [아니요]).
+        `permanent` 가 None 이면 누른 그 순간의 Shift 로 정한다."""
         sel = [it for it in self.tree.selectedItems()
                if not it.data(0, self.DATA_IS_TOC_PLACEHOLDER)]
         if not sel:
@@ -4699,8 +4704,11 @@ class BookmarkTree(QWidget):
         if any(not (self._is_file_node(it) or self._is_folder_node(it)) for it in sel) \
                 and not self.ensure_edit_mode(tr("책갈피 삭제")):
             return
+        shift = bool(QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier)
         if keep_mode is None:
-            keep_mode = bool(QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier)
+            keep_mode = shift
+        if permanent is None:
+            permanent = shift
         if keep_mode and not any(self._is_file_node(it) or self._is_folder_node(it) for it in sel):
             self._op_keep_selected()
             return
@@ -4726,7 +4734,11 @@ class BookmarkTree(QWidget):
 
         # 확인 메시지 구성
         msg_parts = []
-        if files:
+        permanent = bool(permanent and files)
+        if permanent:
+            msg_parts.append((tr('사진 {n}장을 완전히 삭제합니다 — 휴지통으로 보내지 않아 되돌릴 수 없습니다.') if self._photo_on()
+                              else tr('PDF 파일 {n}개를 완전히 삭제합니다 — 휴지통으로 보내지 않아 되돌릴 수 없습니다.')).format(n=len(files)))
+        elif files:
             _send2trash = _trash_fn()
             if _send2trash is None:
                 QMessageBox.warning(self, tr("send2trash 필요"),
@@ -4737,7 +4749,12 @@ class BookmarkTree(QWidget):
                               else tr('PDF 파일 {n}개를 휴지통으로 보냅니다.')).format(n=len(files)))
         if bookmarks:
             msg_parts.append(tr('책갈피 {n}개를 트리에서 제거합니다.').format(n=len(bookmarks)))
-        if QMessageBox.question(
+        if permanent:
+            _Y, _N = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+            if QMessageBox.warning(self, tr("완전 삭제 확인"), tr('{join}\n계속할까요?').format(join='\n'.join(msg_parts)),
+                                   _Y | _N, _N) != _Y:       # 기본 [아니요] — Enter 로 바로 지우지 않게
+                return
+        elif QMessageBox.question(
             self, tr("삭제 확인"), tr('{join}\n계속할까요?').format(join='\n'.join(msg_parts))
         ) != QMessageBox.StandardButton.Yes:
             return
@@ -4751,7 +4768,7 @@ class BookmarkTree(QWidget):
             self._mark_dirty()
 
         if files:
-            self._trash_files(files)
+            self._trash_files(files, permanent=permanent)
 
     def _open_file_now(self):
         """이 책갈피창의 창 본문에 열린 파일(없으면 앱의 지금 본문 파일) — 없으면 None."""
@@ -4764,7 +4781,7 @@ class BookmarkTree(QWidget):
                 return str(cur)
         return None
 
-    def _trash_files(self, files) -> None:
+    def _trash_files(self, files, permanent: bool = False) -> None:
         """261117-4(사진 보기 SOT §4.25.1) · 261117-6(§4.7.17.1, PDF 도 같은 길): 파일 휴지통 보내기 한 길 — 앱의
         `trash_runner`(배경 `_file_op_bg`·잠깐 잡히면 다시 `trash_when_free`)로 한 번에. 못 지운 파일은 목록에 남기고 창 하나로
         이름·까닭(셸 오류 문자열을 그대로 보이지 않는다). 지운 것은 줄 빼기 → `fileOpCompleted(경로, "")`.
@@ -4784,10 +4801,19 @@ class BookmarkTree(QWidget):
             if released:
                 QApplication.processEvents()
         runner = self.trash_runner if callable(self.trash_runner) else self._trash_here
-        try:
-            res = runner(paths, photo=photo) or {}
-        except TypeError:
-            res = runner(paths) or {}                 # 옛 꼴 주입(검사 등)
+        if permanent:                                  # 261211-98(§4.7.17.2): 완전 삭제 — 같은 길, 지우는 함수만 `os.remove`
+            if runner is not self._trash_here:
+                try:
+                    res = runner(paths, photo=photo, permanent=True) or {}
+                except TypeError:
+                    res = self._trash_here(paths, photo=photo, permanent=True)
+            else:
+                res = self._trash_here(paths, photo=photo, permanent=True)
+        else:
+            try:
+                res = runner(paths, photo=photo) or {}
+            except TypeError:
+                res = runner(paths) or {}             # 옛 꼴 주입(검사 등)
         trashed, failed = 0, []
         for it, p in zip(files, paths):
             err = res.get(p, RuntimeError("?"))
@@ -4804,14 +4830,15 @@ class BookmarkTree(QWidget):
                 self._pdfs_flat = [q for q in self._pdfs_flat if str(q) != p]
             self.fileOpCompleted.emit(p, "")          # 삭제 — 메인 비움 유지
         if trashed:
-            self._notice(tr('파일 {trashed}개 휴지통으로 이동됨').format(trashed=trashed))
+            self._notice((tr('파일 {trashed}개 완전히 삭제됨') if permanent
+                          else tr('파일 {trashed}개 휴지통으로 이동됨')).format(trashed=trashed))
         if failed:
-            QMessageBox.warning(self, tr("휴지통 이동 실패"), _trash_fail_text(failed, photo=photo))
+            QMessageBox.warning(self, tr("삭제 실패") if permanent else tr("휴지통 이동 실패"), _trash_fail_text(failed, photo=photo))
 
     @staticmethod
-    def _trash_here(paths, photo=False) -> dict:
+    def _trash_here(paths, photo=False, permanent=False) -> dict:
         """앱이 `trash_runner` 를 주지 않은 책갈피창(앱 밖 검사 등) — 그 자리에서 한 번씩. {경로: None|예외}."""
-        trash = _trash_fn()
+        trash = os.remove if permanent else _trash_fn()
         out = {}
         for p in paths:
             try:

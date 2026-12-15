@@ -570,6 +570,11 @@ def task_name() -> str:
 #   'Parallel' 이면 두 번째 실행이 곧바로 떠 받는 창에 넘기고 끝난다(main.py `--printed`).
 TASK_POLICY = "Parallel"
 
+# 261211-97(SOT §4.4, 사용자 보고 'PPT 인쇄 뒤 책갈피창 옵션 메뉴가 몇 번 눌러도 한동안 안 떴다'): 작업 XML 에 <Priority> 가 없으면
+#   작업 스케줄러 기본 7 — 띄운 실행이 **낮은 우선순위**(CPU 보통 아래)로 돌고, 창이 없을 때는 그 `--printed` 실행이 그대로 창이 되어
+#   (그 창이 띄우는 새 창·변환 도구도 물려받아) 인쇄한 프로그램·백신이 바쁜 동안 화면 일이 밀렸다. 4 = 보통(대화형 앱과 같다).
+TASK_PRIORITY = 4
+
 
 # 261108-19(SOT §4.4): 작업은 **보이게**(작업 스케줄러에 그대로 보이고 설명이 무엇을 하는지 말한다) — 종전 `<Hidden>true` 는 숨은 지속 실행처럼 보였다.
 TASK_DESCRIPTION = ("PolyPinax virtual printer: when you print to the 'PolyPinax' printer, the printer port starts this task "
@@ -584,7 +589,7 @@ def _task_xml(exe_cmd: str, args: str) -> str:
             "  <Principals><Principal id=\"Author\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\n"
             "  <Settings><MultipleInstancesPolicy>" + TASK_POLICY + "</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>"
             "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><AllowStartOnDemand>true</AllowStartOnDemand>"
-            "<Hidden>false</Hidden></Settings>\n"
+            "<Hidden>false</Hidden><Priority>" + str(TASK_PRIORITY) + "</Priority></Settings>\n"
             "  <Actions Context=\"Author\"><Exec><Command>%s</Command><Arguments>%s</Arguments></Exec></Actions>\n"
             "</Task>\n") % (escape(exe_cmd), escape(args))
 
@@ -626,6 +631,48 @@ def _task_register(name: str, xml: str) -> bool:
         pythoncom.CoUninitialize()
 
 
+def normal_priority() -> bool:
+    """261211-97(SOT §4.4): `--printed` 실행이 맨 먼저 부른다 — 예약 작업이 낮은 우선순위로 띄웠어도(옛 작업 · 기본 7) 이 실행을
+    **보통 우선순위**(CPU·메모리·입출력)로 되돌린다. 이 실행이 창이 되고, 띄우는 새 창·변환 도구도 이 값을 물려받는다. 바꿨으면 True."""
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.GetCurrentProcess.restype = wintypes.HANDLE
+    k.GetPriorityClass.argtypes = [wintypes.HANDLE]
+    k.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    h = k.GetCurrentProcess()
+    changed = False
+    NORMAL_PRIORITY_CLASS = 0x20
+    try:
+        if k.GetPriorityClass(h) != NORMAL_PRIORITY_CLASS:
+            changed = bool(k.SetPriorityClass(h, NORMAL_PRIORITY_CLASS)) or changed
+    except Exception:
+        pass
+    try:                                                   # 메모리 우선순위 — 작업 스케줄러가 낮춘 것(MEMORY_PRIORITY_NORMAL = 5)
+        class _MPI(ctypes.Structure):
+            _fields_ = [("MemoryPriority", wintypes.ULONG)]
+        ProcessMemoryPriority = 0
+        cur = _MPI(0)
+        k.GetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        k.SetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        if k.GetProcessInformation(h, ProcessMemoryPriority, ctypes.byref(cur), ctypes.sizeof(cur)) and cur.MemoryPriority < 5:
+            changed = bool(k.SetProcessInformation(h, ProcessMemoryPriority, ctypes.byref(_MPI(5)), ctypes.sizeof(_MPI))) or changed
+    except Exception:
+        pass
+    try:                                                   # 입출력 우선순위 — ProcessIoPriority(33), 보통 = 2
+        nt = ctypes.WinDLL("ntdll")
+        io = wintypes.ULONG(0)
+        nt.NtQueryInformationProcess.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.ULONG, ctypes.c_void_p]
+        nt.NtSetInformationProcess.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.ULONG]
+        if nt.NtQueryInformationProcess(h, 33, ctypes.byref(io), ctypes.sizeof(io), None) == 0 and io.value < 2:
+            changed = nt.NtSetInformationProcess(h, 33, ctypes.byref(wintypes.ULONG(2)), ctypes.sizeof(io)) == 0 or changed
+    except Exception:
+        pass
+    return changed
+
+
 def launch_command() -> tuple:
     """예약 작업이 부를 명령 — 설치본은 <EXE_NAME>(sys.executable), 개발 실행은 python main.py."""
     if getattr(sys, "frozen", False):
@@ -643,8 +690,10 @@ def task_command():
     a = re.search(r"<Arguments>(.*?)</Arguments>", txt, re.S)
     m = re.search(r"<MultipleInstancesPolicy>(.*?)</MultipleInstancesPolicy>", txt, re.S)
     h = re.search(r"<Hidden>\s*true\s*</Hidden>", txt, re.S | re.I)
+    pr = re.search(r"<Priority>\s*(\d+)\s*</Priority>", txt, re.S)
     from xml.sax.saxutils import unescape
-    return (unescape(c.group(1)) if c else "", unescape(a.group(1)) if a else "", m.group(1).strip() if m else "", bool(h))
+    return (unescape(c.group(1)) if c else "", unescape(a.group(1)) if a else "", m.group(1).strip() if m else "", bool(h),
+            int(pr.group(1)) if pr else 7)               # 없으면 작업 스케줄러 기본 7(261211-97)
 
 
 def task_owner() -> bool:
@@ -666,6 +715,6 @@ def ensure_task() -> bool:
     exe, args = launch_command()
     cur = task_command()
     if (cur and os.path.normcase(cur[0]) == os.path.normcase(exe) and cur[1] == args and cur[2] == TASK_POLICY
-            and not cur[3]):
+            and not cur[3] and (cur[4] if len(cur) > 4 else 7) == TASK_PRIORITY):   # 261211-97: 옛 우선순위 7 작업도 여기서 바뀐다
         return False
     return _task_register(task_name(), _task_xml(exe, args))

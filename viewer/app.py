@@ -10877,7 +10877,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """현재 활성 창의 PDF·페이지를 전체화면 발표 창으로 연다(F5)."""
         cur = self.main_view.current_file() if self.main_view else None
         # 261104-7(사진 보기 SOT 4.12): 사진 모드면 사진 슬라이드쇼 — 같은 발표 창(사진 문서·사진 목록·자동 넘김)
-        photo = bool(cur) and getattr(self, "_photo_mode", False) and self._is_photo_path(cur) \
+        # 261211-103 P6(동영상 보기 SOT §4.13): 동영상에서 F5 도 슬라이드쇼 — 그림·동영상(`_is_pix_path`)
+        photo = bool(cur) and getattr(self, "_photo_mode", False) and self._is_pix_path(cur) \
             and not getattr(getattr(self.main_view, "_doc", None), "is_broken", False)
         if not cur or not (str(cur).lower().endswith(".pdf") or photo):
             QMessageBox.information(self, tr("안내"), tr("먼저 PDF를 표시하세요."))
@@ -10892,6 +10893,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if self.bookmark_tree.is_edit_mode():
                 return                       # 사용자가 '계속 편집' 선택 → 발표 취소
         from viewer.widgets.presentation import PresentationWindow, DEFAULT_POINTERS, BACK_ZONE_DEFAULT
+        if photo:
+            from viewer import video_player
+            video_player.release_all(self)   # 261211-103 P6: 본문 재생기를 놓는다 — 소리 둘이 겹치지 않게
         self._pres_rec_reset()               # 261211-34(영상·음성 SOT §2.1 ⑨-1): 지난 발표의 녹화 저장 목록·폴더 묻기 표시를 비운다
         page = self.main_view.current_page()
         pointers = self._prefs.get("presentation_pointers") or DEFAULT_POINTERS
@@ -10978,6 +10982,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._present.show_presentation()
         if photo:
             self._photo_slideshow_started()          # 261104-7: 자동 넘김·다음 사진 미리 풀기
+            from viewer import video_player
+            video_player.attach_present(self, self._present)   # 261211-103 P6(동영상 보기 SOT §4.13): 차례가 동영상이면 재생
 
     def _on_pointer_changed(self, idx: int):
         self._prefs["presentation_pointer_active"] = int(idx)

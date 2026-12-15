@@ -14,10 +14,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PyQt6.QtCore import QEvent, QObject, QRectF, QSize, QSizeF, Qt, QTimer, QUrl
+import threading
+
+from PyQt6.QtCore import QEvent, QObject, QRectF, QSize, QSizeF, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import (QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QMenu, QPushButton,
-                             QSlider, QWidget)
+from PyQt6.QtWidgets import (QFrame, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QMenu, QPushButton,
+                             QSlider, QVBoxLayout, QWidget)
 
 from viewer.i18n import tr
 
@@ -89,6 +91,8 @@ class _Seek(QSlider):
 
 
 class VideoPlayback(QObject):
+    scrubReady = pyqtSignal(int, float, list)   # §4.13(P6): (세대, 간격 초, [JPEG…]) — 배경 스레드 → 메인(큐)
+
     def __init__(self, mv, mw):
         super().__init__(mv)
         self.mv, self.mw = mv, mw
@@ -102,6 +106,12 @@ class VideoPlayback(QObject):
         self._rate = 1.0
         self.live_for = None          # §4.8: 라이브 포토 움직임을 재생 중이면 그 사진 경로(이때 path = 짝 동영상)
         self.mark_in = self.mark_out = None   # §4.11(P5): I·O 로 표시한 구간(ms) — 다른 동영상으로 넘기면 지운다
+        self._scrub = None            # §4.13(P6): 탐색바 미리보기 띠 (간격 초, [JPEG…]) — 열린 동영상 하나만
+        self._scrub_for = None
+        self._scrub_gen = 0
+        self._scrub_proc = None
+        self._scrub_pm = (-1, None)
+        self.scrubReady.connect(self._on_scrub)
         view = mv.view
         # 재생 면 — 본문 뷰포트의 자식, 마우스 통과
         self.surface = QGraphicsView(view.viewport())
@@ -187,6 +197,8 @@ class VideoPlayback(QObject):
         self.slider.sliderPressed.connect(lambda: setattr(self, "_seeking", True))
         self.slider.sliderReleased.connect(self._seek_release)
         self.slider.sliderMoved.connect(self._seek_to)
+        self.slider.setMouseTracking(True)          # §4.13(P6): 탐색바 미리보기 — 누르지 않아도 움직임이 온다
+        self.slider.installEventFilter(self)
         lay.addWidget(self.slider, 1)
         self.lbl_time = QLabel("0:00 / 0:00", bar)
         self.lbl_time.setObjectName("polyvidTime")
@@ -202,7 +214,7 @@ class VideoPlayback(QObject):
         lay.addWidget(self.vol)
         self.btn_speed = btn(None, tr("재생 속도 ([ · ])"), self._speed_menu, "1×")
         self.btn_speed.setObjectName("polyvidSpeed")
-        self.btn_loop = btn(None, tr("끝나면 처음부터 다시"), self._loop_toggled, tr("반복"))
+        self.btn_loop = btn(None, tr("끝나면 처음부터 다시 — I·O 로 구간을 표시했으면 그 구간만"), self._loop_toggled, tr("반복"))
         self.btn_loop.setObjectName("polyvidLoop")
         self.btn_loop.setCheckable(True)
         self.btn_full = btn("fullscreen", tr("전체 화면으로 재생 (Esc 로 돌아옴)"), self.fullscreen)
@@ -211,6 +223,22 @@ class VideoPlayback(QObject):
         self.btn_frame = btn(None, tr("지금 프레임을 사진으로 저장"), self._save_frame)
         self.btn_frame.setIcon(color_icon("camera", True, 18))
         self.btn_frame.setObjectName("polyvidFrame")
+        # §4.13(P6): 탐색바 미리보기 상자 — 줄과 같은 어두운 띠, 마우스 통과
+        tip = self._tip = QFrame(view)
+        tip.setObjectName("polyvidScrubTip")
+        tip.setStyleSheet("#polyvidScrubTip{background:rgba(18,18,22,0.92);border:1px solid #555;border-radius:4px;}"
+                          "QLabel{color:#eee;background:transparent;}")
+        tip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        tl = QVBoxLayout(tip)
+        tl.setContentsMargins(3, 3, 3, 2)
+        tl.setSpacing(1)
+        self._tip_img = QLabel(tip)
+        self._tip_img.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._tip_time = QLabel(tip)
+        self._tip_time.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        tl.addWidget(self._tip_img)
+        tl.addWidget(self._tip_time)
+        tip.hide()
         pic = self._pic()
         self.vol.blockSignals(True)
         self.vol.setValue(int(round(float(pic.get("video_volume", 0.8)) * 100)))
@@ -275,6 +303,7 @@ class VideoPlayback(QObject):
         self._shown_frame = False
         self.surface.hide()
         self.bar.hide()
+        self._scrub_drop()
         self.doc = self.path = None
         self.live_for = None
 
@@ -365,6 +394,7 @@ class VideoPlayback(QObject):
         if not self.path:
             return
         self._ensure_player().play()
+        self._scrub_start()                 # §4.13(P6): 미리보기 띠는 처음 쓸 때
 
     def pause(self):
         if self.player is not None:
@@ -421,6 +451,17 @@ class VideoPlayback(QObject):
         if self.player is not None:
             from PyQt6.QtMultimedia import QMediaPlayer
             self.player.setLoops(QMediaPlayer.Loops.Infinite if self._loop else 1)
+        self._set_time(self.position_ms(), self.slider.maximum())
+
+    def ab_range(self):
+        """§4.13(P6) A-B 반복 구간 (a, b|None) ms — '반복' 이 켜져 있고 I·O 중 하나라도 있을 때만, 아니면 None."""
+        if not self._loop or (self.mark_in is None and self.mark_out is None):
+            return None
+        a = int(self.mark_in or 0)
+        b = int(self.mark_out) if self.mark_out is not None else None
+        if b is not None and b <= a:
+            return None
+        return a, b
 
     def toggle_mute(self):
         pic = self._pic()
@@ -466,6 +507,12 @@ class VideoPlayback(QObject):
             self.bar.raise_()
 
     def _on_pos(self, ms):
+        ab = self.ab_range()
+        if ab is not None and not self._seeking and self.player is not None:
+            a, b = ab
+            if (b is not None and ms >= b) or ms < a - 250:     # §4.13: 끝에 닿거나 시작보다 앞(파일 끝에서 처음으로 돈 것 포함)
+                self.player.setPosition(a)
+                return
         if not self._seeking:
             self.slider.blockSignals(True)
             self.slider.setValue(int(ms))
@@ -481,7 +528,8 @@ class VideoPlayback(QObject):
             self.slider.setRange(0, int(dur))
         txt = "%s / %s" % (fmt_ms(pos), fmt_ms(dur))
         if self.mark_in is not None or self.mark_out is not None:      # P5(§4.11): 표시한 구간
-            txt += "  [%s–%s]" % (fmt_ms(self.mark_in or 0), fmt_ms(self.mark_out) if self.mark_out is not None else "…")
+            txt += "  %s[%s–%s]" % ("↻" if self.ab_range() is not None else "",
+                                   fmt_ms(self.mark_in or 0), fmt_ms(self.mark_out) if self.mark_out is not None else "…")
         self.lbl_time.setText(txt)
 
     def _on_state(self, _st):
@@ -558,10 +606,105 @@ class VideoPlayback(QObject):
     def _maybe_hide_bar(self):
         if self.playing() and not self.bar.underMouse():
             self.bar.hide()
+            self._tip.hide()
+
+    # ── §4.13(P6) 탐색바 미리보기 ──
+    def _scrub_start(self):
+        """이 동영상의 띠를 배경에서 한 번 만든다(이미 만들었거나 만드는 중이면 그대로). 클라우드 전용은 만들지 않는다."""
+        path = self.path
+        if not path or self._scrub_for == path or getattr(self.doc, "cloud", False):
+            return
+        self._scrub_drop()
+        self._scrub_for = path
+        self._scrub_gen += 1
+        gen = self._scrub_gen
+        dur = (self.slider.maximum() or 0) / 1000.0 or float(getattr(getattr(self.doc, "info", None), "duration_s", 0) or 0)
+
+        def keep(p, g=gen):
+            if g == self._scrub_gen:
+                self._scrub_proc = p
+
+        def work(path=path, dur=dur, gen=gen):
+            from viewer import video_io
+            try:
+                if dur <= 0:
+                    dur = video_io.probe(path).duration_s or 0.0
+                step, frames = video_io.scrub_frames(path, dur, on_proc=keep)
+            except Exception:
+                step, frames = 0.0, []
+            try:
+                self.scrubReady.emit(gen, float(step), frames)
+            except RuntimeError:                 # 그 사이 재생기가 지워졌다
+                pass
+
+        threading.Thread(target=work, daemon=True, name="polyvid-scrub").start()
+
+    def _on_scrub(self, gen, step, frames):
+        if gen != self._scrub_gen or self._scrub_for is None:
+            return                               # 늦게 온 앞 동영상의 띠 — 버린다
+        self._scrub_proc = None
+        self._scrub = (float(step), list(frames)) if frames and step > 0 else None
+
+    def _scrub_drop(self):
+        """띠를 버리고 만드는 중인 ffmpeg 를 죽인다(다른 동영상·놓기)."""
+        self._scrub_gen += 1
+        p, self._scrub_proc = self._scrub_proc, None
+        if p is not None and p.poll() is None:
+            try:
+                p.kill()
+            except Exception:
+                pass
+        self._scrub = self._scrub_for = None
+        self._scrub_pm = (-1, None)
+        tip = self.__dict__.get("_tip")
+        if tip is not None:
+            tip.hide()
+
+    def scrub_hover(self, x: int) -> None:
+        """탐색바 위 x(탐색바 좌표)의 시각·장면을 상자에 — 띠가 아직이면 시각만."""
+        from PyQt6.QtGui import QPixmap
+        from PyQt6.QtWidgets import QStyle
+        sl = self.slider
+        if not self.path or sl.maximum() <= 0:
+            return
+        self._scrub_start()
+        ms = QStyle.sliderValueFromPosition(sl.minimum(), sl.maximum(), max(0, min(int(x), sl.width())), sl.width())
+        pm = None
+        if self._scrub:
+            step, frames = self._scrub
+            i = max(0, min(len(frames) - 1, int(round(ms / 1000.0 / step))))
+            if self._scrub_pm[0] == i:
+                pm = self._scrub_pm[1]
+            else:
+                pm = QPixmap()
+                if not pm.loadFromData(frames[i], "JPG"):
+                    pm = None
+                self._scrub_pm = (i, pm)
+        if pm is not None:
+            self._tip_img.setPixmap(pm)
+            self._tip_img.show()
+        else:
+            self._tip_img.clear()
+            self._tip_img.hide()
+        self._tip_time.setText(fmt_ms(ms))
+        tip = self._tip
+        tip.adjustSize()
+        view = self.mv.view
+        gx = sl.mapTo(view, sl.rect().topLeft()).x() + int(x)
+        tx = max(4, min(gx - tip.width() // 2, view.width() - tip.width() - 4))
+        tip.move(tx, max(0, self.bar.y() - tip.height() - 4))
+        tip.show()
+        tip.raise_()
 
     # ── 키·마우스 ──
     def eventFilter(self, obj, ev):
         t = ev.type()
+        if obj is self.__dict__.get("slider"):     # §4.13(P6) 탐색바 미리보기
+            if t == QEvent.Type.MouseMove:
+                self.scrub_hover(int(ev.position().x()))
+            elif t in (QEvent.Type.Leave, QEvent.Type.Hide):
+                self._tip.hide()
+            return False
         if t in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease) and ev.key() == Qt.Key.Key_Shift \
                 and not ev.isAutoRepeat() and self.btn_live.isVisible():
             if t == QEvent.Type.KeyPress and not self.live_for:
@@ -606,3 +749,169 @@ class VideoPlayback(QObject):
         elif k in (K.Key_I, K.Key_O):                 # P5(§4.11): 잘라낼 구간 — 지금 자리
             self.set_mark(k == K.Key_I)
         self._show_bar(True)
+
+
+# ── §4.13(P6) 사진 슬라이드쇼(발표 창)의 동영상 재생 ─────────────────────────────────────
+PRESENT_KEYS = {Qt.Key.Key_Space, Qt.Key.Key_K, Qt.Key.Key_J, Qt.Key.Key_L, Qt.Key.Key_M}
+
+
+class PresentPlayback(QObject):
+    """발표 창 그림 칸(`_label`) 자식 재생 면 — 차례가 동영상이면 처음부터 소리와 함께 재생, 넘기면 놓는다(하나만).
+    `Space`·`K` 멈춤·재생(동영상일 때만), `J`·`L` 5초, `M` 소리. 자동 넘김이 켜져 있으면 끝난 뒤 간격을 처음부터 재고 한 걸음
+    (재생 중에는 발표 창 `_auto_free` 가 `media_busy` 를 보고 거른다 — 발표 SOT §6.4)."""
+
+    def __init__(self, mw, pres):
+        super().__init__(pres)
+        self.mw, self.pres = mw, pres
+        self.path = self.doc = None
+        self.player = self.audio = None
+        lab = pres._label
+        self.surface = QGraphicsView(lab)
+        self.surface.setObjectName("polyvidPresentSurface")
+        self.surface.setStyleSheet("background:#000;border:none;")
+        self.surface.setFrameShape(QGraphicsView.Shape.NoFrame)
+        self.surface.setInteractive(False)
+        self.surface.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.surface.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.surface.viewport().setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.surface.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.surface.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._scene = QGraphicsScene(self.surface)
+        from PyQt6.QtMultimediaWidgets import QGraphicsVideoItem
+        self.item = QGraphicsVideoItem()
+        self._scene.addItem(self.item)
+        self.surface.setScene(self._scene)
+        self.item.videoSink().videoFrameChanged.connect(self._on_frame)
+        self.surface.hide()
+        pres.media_busy = self.playing
+        pres.fileChanged.connect(lambda _p: self.sync())
+        pres.closed.connect(lambda _pg: self.release())
+        pres.installEventFilter(self)
+        lab.installEventFilter(self)
+
+    def playing(self) -> bool:
+        from PyQt6.QtMultimedia import QMediaPlayer
+        return self.player is not None and self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+
+    def sync(self) -> None:
+        """발표 창의 지금 파일에 맞춘다 — 동영상이면 재생(클라우드 전용은 저절로 재생하지 않음), 아니면 놓는다."""
+        from viewer import video_io
+        path = str(getattr(self.pres, "_path", "") or "")
+        if path == self.path:
+            return
+        self.release()
+        if not path or not video_io.is_video(path):
+            return
+        self.path, self.doc = path, getattr(self.pres, "_doc", None)
+        self._place()
+        if not getattr(self.doc, "cloud", False):
+            self.play()
+
+    def _ensure_player(self):
+        if self.player is not None:
+            return self.player
+        from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
+        p = self.player = QMediaPlayer(self)
+        a = self.audio = QAudioOutput(self)
+        try:
+            pic = self.mw._photo_prefs()
+        except Exception:
+            pic = {}
+        a.setVolume(max(0.0, min(1.0, float(pic.get("video_volume", 0.8)))))
+        a.setMuted(bool(pic.get("video_muted", False)))
+        p.setAudioOutput(a)
+        p.setVideoOutput(self.item)
+        p.mediaStatusChanged.connect(self._on_status)
+        p.setSource(QUrl.fromLocalFile(self.path))
+        return p
+
+    def play(self) -> None:
+        if self.path:
+            self._ensure_player().play()
+
+    def toggle(self) -> None:
+        if self.playing():
+            self.player.pause()
+        else:
+            self.play()
+
+    def release(self) -> None:
+        if self.player is not None:
+            p, a = self.player, self.audio
+            self.player = self.audio = None
+            try:
+                p.stop()
+                p.setVideoOutput(None)
+                p.setSource(QUrl())
+            except Exception:
+                pass
+            p.deleteLater()
+            if a is not None:
+                a.deleteLater()
+        try:
+            self.surface.hide()
+        except RuntimeError:
+            pass
+        self.path = self.doc = None
+
+    def _on_frame(self, f):
+        if f.isValid() and self.player is not None and not self.surface.isVisible():
+            self._place()
+            self.surface.show()
+
+    def _on_status(self, st) -> None:
+        from PyQt6.QtMultimedia import QMediaPlayer
+        if st == QMediaPlayer.MediaStatus.EndOfMedia and int(getattr(self.pres, "_auto_s", 0) or 0) > 0:
+            QTimer.singleShot(0, self._advance)
+
+    def _advance(self) -> None:
+        """끝났다 — 자동 넘김이면 간격을 처음부터 재고 곧바로 한 걸음(발표 창의 자동 넘김 걸음 그대로: 끝이면 멈춤)."""
+        pres = self.pres
+        try:
+            pres._auto_restart()
+            pres._auto_tick()
+        except RuntimeError:
+            pass
+
+    def _place(self) -> None:
+        lab = self.pres._label
+        r = lab.rect()
+        self.surface.setGeometry(r)
+        w, h = float(r.width()), float(r.height())
+        rot = int(getattr(self.doc, "rotation", 0) or 0) % 360
+        iw, ih = (h, w) if rot in (90, 270) else (w, h)
+        self.item.setSize(QSizeF(iw, ih))
+        self.item.setTransformOriginPoint(iw / 2.0, ih / 2.0)
+        self.item.setRotation(rot)
+        self.item.setPos((w - iw) / 2.0, (h - ih) / 2.0)
+        self._scene.setSceneRect(QRectF(0, 0, w, h))
+
+    def eventFilter(self, obj, ev):
+        t = ev.type()
+        if obj is self.pres._label:
+            if t == QEvent.Type.Resize and self.path:
+                self._place()
+            return False
+        if self.path and t in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress) and ev.key() in PRESENT_KEYS \
+                and not (ev.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier)):
+            if t == QEvent.Type.ShortcutOverride:
+                ev.accept()
+                return True
+            k = ev.key()
+            if k in (Qt.Key.Key_Space, Qt.Key.Key_K):
+                self.toggle()
+            elif k in (Qt.Key.Key_J, Qt.Key.Key_L):
+                p = self._ensure_player()
+                p.setPosition(max(0, int(p.position()) + (SEEK_S * 1000 if k == Qt.Key.Key_L else -SEEK_S * 1000)))
+            elif k == Qt.Key.Key_M and self.audio is not None:
+                self.audio.setMuted(not self.audio.isMuted())
+            return True
+        return False
+
+
+def attach_present(mw, pres) -> "PresentPlayback":
+    """사진 모드 발표 창에 동영상 재생을 붙이고 지금 차례에 맞춘다(앱 `_open_presentation`)."""
+    pb = PresentPlayback(mw, pres)
+    pres.__dict__["_polyvid_present"] = pb
+    pb.sync()
+    return pb

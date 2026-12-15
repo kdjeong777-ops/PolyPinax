@@ -3599,6 +3599,9 @@ class PresentationWindow(QWidget):
         선을 긋는 중(누른 채 끄는 획)·메뉴가 떠 있을 때는 거른다. 우측 패널·그려 둔 선은 막지 않는다(손으로 '다음' 과 같다)."""
         if getattr(self, "_read_page", None) is not None:
             return False
+        busy = getattr(self, "media_busy", None)       # 261211-103 P6(동영상 보기 SOT §4.13): 슬라이드쇼 동영상 재생 중 — 끝나면 재생기가 한 걸음
+        if busy is not None and busy():
+            return False
         if getattr(self, "_cur_stroke", None) is not None:
             return False
         from PyQt6.QtWidgets import QApplication as _QA

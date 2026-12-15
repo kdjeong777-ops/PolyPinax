@@ -9799,6 +9799,10 @@ msgid "재생 속도 ([ · ])"
 msgstr "Playback speed ([ and ])"
 
 #: viewer/video_player.py
+msgid "끝나면 처음부터 다시 — I·O 로 구간을 표시했으면 그 구간만"
+msgstr "Repeat from the start when it ends — only the I·O range if one is marked"
+
+#: viewer/video_player.py
 msgid "끝나면 처음부터 다시"
 msgstr "Start over when finished"
 

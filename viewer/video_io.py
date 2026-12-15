@@ -229,6 +229,53 @@ def poster(path, box: int = POSTER_BOX, at_s: float | None = None, allow_downloa
     return r.stdout
 
 
+SCRUB_MAX = 100           # §4.13(P6) 탐색바 미리보기 띠 장수 상한(메모리 §6.2)
+SCRUB_BOX = 160           # 띠 한 장 긴 변(px)
+SCRUB_STEP_MIN = 1.0      # 띠 간격 하한(초) — 짧은 동영상도 1초보다 촘촘히 뽑지 않는다
+
+
+def scrub_step(dur_s, n: int = SCRUB_MAX) -> float:
+    """띠 간격(초) — 길이 / n, 하한 `SCRUB_STEP_MIN`. 장 i 는 시각 i × 간격 부근."""
+    return max(SCRUB_STEP_MIN, float(dur_s or 0.0) / max(1, int(n)))
+
+
+def split_jpegs(blob: bytes) -> list:
+    """mjpeg 묶음 출력(SOI…EOI 이어 붙음)을 장마다 나눈다 — 압축 자료 안의 FF 는 FF00 으로 채워져 EOI 가 끼지 않는다."""
+    out, i = [], 0
+    while True:
+        a = blob.find(b"\xff\xd8", i)
+        if a < 0:
+            break
+        b = blob.find(b"\xff\xd9", a + 2)
+        if b < 0:
+            break
+        out.append(blob[a:b + 2])
+        i = b + 2
+    return out
+
+
+def scrub_frames(path, dur_s, box: int = SCRUB_BOX, n: int = SCRUB_MAX, on_proc=None):
+    """§4.13(P6) 탐색바 미리보기 띠 — (간격 초, [JPEG…] ≤ n). ffmpeg 한 번: 키프레임만 풀어(`-skip_frame nokey`) `fps=1/간격`.
+    클라우드 전용이면 VideoCloudOnly(내려받지 않음). `on_proc(Popen)` — 부르는 쪽이 넘기면 죽일 수 있게. 시간 제한 `FF_TIMEOUT_S` × 6."""
+    _guard(path, False)
+    ff = _ffmpeg()
+    step = scrub_step(dur_s, n)
+    vf = "fps=1/%.3f,scale='min(iw,%d)':'min(ih,%d)':force_original_aspect_ratio=decrease" % (step, box, box)
+    args = [ff, "-hide_banner", "-nostdin", "-loglevel", "error", "-skip_frame", "nokey", "-i", str(path),
+            "-an", "-sn", "-vf", vf, "-frames:v", str(int(n)), "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "5", "-"]
+    p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                         creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0)
+    if on_proc is not None:
+        on_proc(p)
+    try:
+        out, _ = p.communicate(timeout=FF_TIMEOUT_S * 6)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.communicate()
+        raise OSError("미리보기 띠 시간 넘김")
+    return step, split_jpegs(out or b"")[:int(n)]
+
+
 FILTERS = ("all", "photo", "video")   # §4.1 목록 거름 — 키 `picture.video_filter`
 
 

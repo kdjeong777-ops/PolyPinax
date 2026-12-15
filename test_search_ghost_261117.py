@@ -237,16 +237,13 @@ try:
         ("viewer/app.py", "self.toolbar_search", False),
         ("viewer/widgets/search_panel.py", "self.edit", False),
         ("viewer/widgets/bookmark_tree.py", "self.search_edit", True),
-        ("viewer/widgets/content_find_overlay.py", "self.edit", True),
+        ("viewer/widgets/body_find.py", "self.edit", True),         # 261211-100: 떠 있는 상자·세 창 find_edit 를 합침
         ("viewer/widgets/settings_dialog.py", "self.ed_search", True),
         ("viewer/widgets/tag_apply_dialog.py", "self.ed_find", True),
         ("viewer/widgets/user_terms_dialog.py", "self.ed_q", True),
         ("viewer/widgets/law_search_dialog.py", "self.ed", False),
-        ("viewer/widgets/law_search_dialog.py", "self.find_edit", True),
         ("viewer/widgets/kipo_search_dialog.py", "self.ed", False),
-        ("viewer/widgets/kipo_search_dialog.py", "self.find_edit", True),
         ("viewer/widgets/kcsc_search_dialog.py", "self.ed", False),
-        ("viewer/widgets/kcsc_search_dialog.py", "self.find_edit", True),
         ("viewer/widgets/image_search_dialog.py", "self.ed", False),
     ]
     if "SearchGhost" in open(os.path.join(HERE, "viewer/widgets/bizcard_find_dialog.py"), encoding="utf-8").read():

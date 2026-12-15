@@ -211,8 +211,7 @@ class LawSearchPanel(QWidget):
         top.addWidget(self.btn_prev)
         top.addWidget(self.btn_next)
         top.addWidget(self.btn_globe)
-        top.addStretch(1)
-        v.addLayout(top)
+        v.addLayout(top)                 # 오른쪽 끝 '본문 검색' 칸은 본문을 만든 뒤 붙인다(아래, §4.1)
 
         # 상태(간단) — 해설 문구는 제거, 검색 상태/건수만
         self.info = QLabel("")
@@ -243,49 +242,21 @@ class LawSearchPanel(QWidget):
         self._tree_w = 330
         v.addWidget(self.split, 1)
 
-        # --- 본문 내 찾기 바(Ctrl+F) — 기본 숨김 ---
-        self.find_bar = QWidget()
-        fb = QHBoxLayout(self.find_bar)
-        fb.setContentsMargins(2, 2, 2, 2)
-        self.find_edit = QLineEdit()
-        from viewer.widgets.search_ghost import SearchGhost   # 261117-42(검색창 SOT §6.1): 찾은 글은 떠나면 흐리게
-        SearchGhost(self.find_edit, instant=True)
-        self.find_edit.setPlaceholderText("내용에서 찾기")
-        self.find_edit.addAction(_search_icon("#888888"),
-                                 QLineEdit.ActionPosition.LeadingPosition)
-        self.find_edit.returnPressed.connect(lambda: self._find(False))
-        self.find_edit.textChanged.connect(lambda *_: self._find(False, True))
-        # 261205-3(디자인 SOT §2.25 C2): 툴팁 글에 (Enter)·(Esc) 를 박지 않고 key_hints.bind 로 키캡
-        #   — 찾기칸 Enter = 다음(returnPressed), Esc = 찾기 바 닫기(QShortcut). 이전은 키 없음.
-        from viewer.widgets import key_hints
-        b_prev = QPushButton(); b_prev.setIcon(themed_icon("chevron_up"))
-        b_prev.setFixedWidth(30); b_prev.setToolTip(tr("이전 일치"))
-        b_prev.clicked.connect(lambda: self._find(True))
-        b_next = QPushButton(); b_next.setIcon(themed_icon("chevron_down"))
-        b_next.setFixedWidth(30); b_next.setToolTip(tr("다음 일치"))
-        key_hints.bind(b_next, fixed="Enter")
-        b_next.clicked.connect(lambda: self._find(False))
-        b_fclose = QPushButton(); b_fclose.setIcon(themed_icon("close"))
-        b_fclose.setFixedWidth(30); b_fclose.setToolTip(tr("닫기"))
-        key_hints.bind(b_fclose, fixed="Esc")
-        b_fclose.clicked.connect(self._hide_find)
-        fb.addWidget(self.find_edit, 1)
-        fb.addWidget(b_prev)
-        fb.addWidget(b_next)
-        fb.addWidget(b_fclose)
-        # 261128-6(디자인 SOT §4.3): 아이콘 단추는 파란 라인, 테마 바뀌면 다시 칠함
+        # --- 261211-100(SOT §4.1, 사용자 지시): '본문 검색' — 검색줄 오른쪽 칸 + 그 아래 결과 목록(레이아웃 안).
+        #     종전 아래쪽 찾기 바(Ctrl+F)와 메인 창의 떠 있는 상자를 이것 하나로. 본문 복사는 한 길(261211-101).
+        from viewer.widgets.body_find import BodyFind, install_copy
+        self.body_find = BodyFind(self.viewer)
+        top.addWidget(self.body_find, 1)
+        v.insertWidget(v.indexOf(self.info), self.body_find.results)
+        install_copy(self.viewer)
+        # 261128-6(디자인 SOT §4.3): 아이콘 단추는 파란 라인, 테마 바뀌면 다시 칠함(본문 검색 단추는 BodyFind 가)
         self._accent_btns = [(self.btn_fav, "star"), (self.btn_prev, "chevron_up"),
-                             (self.btn_next, "chevron_down"), (self.btn_globe, "globe"),
-                             (b_prev, "chevron_up"), (b_next, "chevron_down"),
-                             (b_fclose, "close")]
+                             (self.btn_next, "chevron_down"), (self.btn_globe, "globe")]
         self.btn_full.setProperty("accentIcon", "fullscreen")                                   # 261128-10
-        self.find_bar.setVisible(False)
-        v.addWidget(self.find_bar)
 
         from PyQt6.QtGui import QShortcut, QKeySequence
         self._find_sc = QShortcut(QKeySequence.StandardKey.Find, self, activated=self._show_find)
-        self._find_sc.setEnabled(False)        # 260623: 내부화면은 메인 검색바 사용
-        QShortcut(QKeySequence("Esc"), self.find_edit, activated=self._hide_find)
+        self._find_sc.setEnabled(False)        # 260623: 내부화면은 메인 창 Ctrl+F 가 이 칸으로(app._open_content_find)
 
         # 260616-15: Enter 가 '닫기/기본버튼'으로 작동해 창이 닫히던 문제 방지 —
         #   모든 버튼의 autoDefault/default 해제(Enter 는 검색창/찾기창에서만 동작).
@@ -310,10 +281,9 @@ class LawSearchPanel(QWidget):
             self._find_sc.setEnabled(bool(is_full))   # 260623: 패널 Ctrl+F 는 전체화면만
 
     def _on_escape(self):
-        """260618-8: ESC — 찾기바 열려 있으면 닫고, 아니면 패널 닫기."""
-        fb = getattr(self, "find_bar", None)
-        if fb is not None and fb.isVisible():
-            fb.hide()
+        """260618-8: ESC — 본문 검색 칸에 글이 있으면 비우고(261211-100), 아니면 패널 닫기."""
+        if self.body_find.has_query():
+            self.body_find.reset()
         else:
             self.closeRequested.emit()
 
@@ -360,16 +330,9 @@ class LawSearchPanel(QWidget):
         except Exception:
             pass
 
-    # ----- 본문 내 찾기(Ctrl+F) -----
+    # ----- 본문 검색(Ctrl+F, 전체화면) — 261211-100: 검색줄 '본문 검색' 칸으로 -----
     def _show_find(self):
-        self.find_bar.setVisible(True)
-        self.find_edit.setFocus()
-        self.find_edit.selectAll()
-
-    def _hide_find(self):
-        self.find_bar.setVisible(False)
-        self.viewer.setExtraSelections([])    # 하이라이트 제거
-        self.viewer.setFocus()
+        self.body_find.activate()
 
     def _highlight_all(self, text):
         """260616-15: 본문에서 일치하는 모든 부분을 노란색으로 하이라이트."""
@@ -391,27 +354,6 @@ class LawSearchPanel(QWidget):
                 es.cursor = cur
                 sels.append(es)
         self.viewer.setExtraSelections(sels)
-
-    def _find(self, backward=False, from_cursor_keep=False):
-        from PyQt6.QtGui import QTextDocument, QTextCursor
-        text = self.find_edit.text()
-        self._highlight_all(text)             # 모든 일치 하이라이트
-        if not text:
-            return
-        flags = (QTextDocument.FindFlag.FindBackward if backward
-                 else QTextDocument.FindFlag(0))
-        if from_cursor_keep:
-            # 입력 중: 현재 선택 시작에서 다시 찾아 깜빡임 최소화
-            cur = self.viewer.textCursor()
-            cur.setPosition(cur.selectionStart())
-            self.viewer.setTextCursor(cur)
-        if not self.viewer.find(text, flags):
-            # 끝/처음으로 돌아가 재검색(순환)
-            cur = self.viewer.textCursor()
-            cur.movePosition(QTextCursor.MoveOperation.End if backward
-                             else QTextCursor.MoveOperation.Start)
-            self.viewer.setTextCursor(cur)
-            self.viewer.find(text, flags)
 
     # ----- 이전/이후 이동(종류에 따라 동작) -----
     def _nav(self, backward: bool):

@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QUrl
-from PyQt6.QtGui import (QDesktopServices, QShortcut, QKeySequence, QTextDocument,
+from PyQt6.QtGui import (QDesktopServices, QShortcut, QKeySequence,
                          QAction)
 from PyQt6.QtWidgets import (
     QVBoxLayout, QHBoxLayout, QLineEdit, QPushButton, QLabel,
@@ -206,42 +206,23 @@ class KipoSearchPanel(QWidget):
         self.split.setSizes([320, 680])
         v.addWidget(self.split, 1)
 
-        # --- 찾기 바 ---
-        self.find_bar = QWidget()
-        fb = QHBoxLayout(self.find_bar)
-        fb.setContentsMargins(2, 2, 2, 2)
-        self.find_edit = QLineEdit()
-        from viewer.widgets.search_ghost import SearchGhost   # 261117-42(검색창 SOT §6.1): 찾은 글은 떠나면 흐리게
-        SearchGhost(self.find_edit, instant=True)
-        self.find_edit.setPlaceholderText("내용에서 찾기")
-        self.find_edit.returnPressed.connect(lambda: self._find(False))
-        # 261205-3(디자인 SOT §2.25 C2): 툴팁 + key_hints.bind — 찾기칸 Enter = 다음(returnPressed), Esc = 닫기(QShortcut).
-        #   이전은 키 없음(Shift+Enter 를 따로 받지 않는다 — returnPressed 가 다음으로 간다).
-        from viewer.widgets import key_hints
-        b_prev = QPushButton(); b_prev.setIcon(themed_icon("chevron_up"))
-        b_prev.setFixedWidth(30); b_prev.clicked.connect(lambda: self._find(True))
-        b_prev.setToolTip(tr("이전 일치"))
-        b_next = QPushButton(); b_next.setIcon(themed_icon("chevron_down"))
-        b_next.setFixedWidth(30); b_next.clicked.connect(lambda: self._find(False))
-        b_next.setToolTip(tr("다음 일치")); key_hints.bind(b_next, fixed="Enter")
-        b_fclose = QPushButton(); b_fclose.setIcon(themed_icon("close"))
-        b_fclose.setFixedWidth(30); b_fclose.clicked.connect(self._hide_find)
-        b_fclose.setToolTip(tr("닫기")); key_hints.bind(b_fclose, fixed="Esc")
-        fb.addWidget(self.find_edit, 1); fb.addWidget(b_prev); fb.addWidget(b_next); fb.addWidget(b_fclose)
-        self.find_bar.setVisible(False)
-        v.addWidget(self.find_bar)
+        # --- 261211-100(법령 SOT §4.1, 사용자 지시): '본문 검색' — 검색줄 오른쪽 칸 + 그 아래 결과 목록(레이아웃 안).
+        #     종전 아래쪽 찾기 바(Ctrl+F)와 메인 창의 떠 있는 상자를 이것 하나로. 본문 복사는 한 길(261211-101).
+        from viewer.widgets.body_find import BodyFind, install_copy
+        self.body_find = BodyFind(self.viewer)
+        top.addWidget(self.body_find, 1)
+        v.insertWidget(v.indexOf(self.info), self.body_find.results)
+        install_copy(self.viewer)
 
         self._find_sc = QShortcut(QKeySequence.StandardKey.Find, self, activated=self._show_find)
-        self._find_sc.setEnabled(False)        # 260623: 내부화면은 메인 검색바 사용
-        QShortcut(QKeySequence("Esc"), self.find_edit, activated=self._hide_find)
+        self._find_sc.setEnabled(False)        # 260623: 내부화면은 메인 창 Ctrl+F 가 이 칸으로(app._open_content_find)
 
         for b in self.findChildren(QPushButton):
             b.setAutoDefault(False); b.setDefault(False)
         self.ed.setAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled, True)
         # 261128-6(디자인 SOT §4.3): 아이콘 단추는 파란 라인, 테마 바뀌면 다시 칠함
         from viewer.widgets.icons import bind_theme_refresh
-        _acc = [(self.btn_fav, "star"), (self.btn_globe, "globe"), (b_prev, "chevron_up"),
-                (b_next, "chevron_down"), (b_fclose, "close")]
+        _acc = [(self.btn_fav, "star"), (self.btn_globe, "globe")]      # 본문 검색 단추는 BodyFind 가 칠한다
         self.btn_full.setProperty("accentIcon", "fullscreen")                                   # 261128-10
         bind_theme_refresh(self, lambda: [b.setIcon(themed_icon(n, accent=True))
                                           for b, n in _acc + [(self.btn_full, self.btn_full.property("accentIcon"))]])
@@ -256,8 +237,8 @@ class KipoSearchPanel(QWidget):
             self._find_sc.setEnabled(bool(is_full))   # 260623: 패널 Ctrl+F 는 전체화면만
 
     def _on_escape(self):
-        if self.find_bar.isVisible():
-            self.find_bar.hide()
+        if self.body_find.has_query():          # 261211-100: 본문 검색 칸에 글이 있으면 비우기
+            self.body_find.reset()
         else:
             self.closeRequested.emit()
 
@@ -442,21 +423,6 @@ class KipoSearchPanel(QWidget):
             self.tree.setCurrentItem(target)
             self.tree.scrollToItem(target)
 
-    # ----- 찾기 -----
+    # ----- 본문 검색(Ctrl+F, 전체화면) — 261211-100: 검색줄 '본문 검색' 칸으로 -----
     def _show_find(self):
-        self.find_bar.setVisible(True)
-        self.find_edit.setFocus(); self.find_edit.selectAll()
-
-    def _hide_find(self):
-        self.find_bar.hide(); self.viewer.setFocus()
-
-    def _find(self, backward: bool):
-        q = self.find_edit.text()
-        if not q:
-            return
-        flags = QTextDocument.FindFlag.FindBackward if backward else QTextDocument.FindFlag(0)
-        if not self.viewer.find(q, flags):
-            cur = self.viewer.textCursor()
-            cur.movePosition(cur.MoveOperation.End if backward else cur.MoveOperation.Start)
-            self.viewer.setTextCursor(cur)
-            self.viewer.find(q, flags)
+        self.body_find.activate()

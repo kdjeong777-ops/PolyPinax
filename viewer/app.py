@@ -1940,7 +1940,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
     def _on_toolbar_search(self):
         """260616-3: 툴바 검색창 Enter — 검색 실행.
         260708: 우측창(건설기준/법령/특허) 열려 있으면 왼쪽 검색패널을 띄우지 않고
-        슬라이드 오버레이로만 그 본문을 검색."""
+        그 창의 '본문 검색' 칸으로만 그 본문을 검색(261211-100)."""
         text = self.toolbar_search.text().strip()
         if not text:
             return
@@ -9838,10 +9838,6 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self.search_bar.set_context_label(label)
         except Exception:
             pass
-        if panel is None:                       # 우측창 닫힘 → 슬라이드 오버레이도 닫기
-            ov = getattr(self, "_cf_overlay", None)
-            if ov is not None and ov.isVisible():
-                ov.close_overlay()
 
     def _goto_page_focus(self) -> bool:
         """261204-18(입력 SOT §3.2.5, 사용자 지시): Ctrl+G — 활성 본문 창 아래 쪽 번호 칸에 커서·글 전체 선택.
@@ -9853,7 +9849,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         return bool(nav is not None and nav.begin_edit())
 
     def _focus_search(self):
-        """260708: Ctrl+F — 우측 패널(건설기준/법령/특허) 열려 있으면 슬라이드 오버레이,
+        """260708: Ctrl+F — 우측 패널(건설기준/법령/특허) 열려 있으면 그 창의 '본문 검색' 칸(261211-100),
         아니면 PDF 검색바 포커스. 260825: 검색 영역이 숨겨져 있으면 먼저 표시."""
         if self._content_panel is not None:
             self._open_content_find()
@@ -9866,15 +9862,17 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self.search_bar.focus_search()
 
     def _open_content_find(self, seed=None):
-        """우측 패널 본문 검색 오버레이(슬라이드)를 연다 — 검색 입력·개수·이동·결과 목록.
-        우측창이 열려 있을 때의 유일한 검색 UI(왼쪽 검색패널은 띄우지 않음)."""
-        if self._content_panel is None:
+        """261211-100(법령 SOT §4.1): 우측 패널(건설기준/법령/특허) 검색줄의 '본문 검색' 칸으로 — 초점·글 전체 선택,
+        `seed`(메인 검색바 Enter 의 글)가 오면 그 글로 찾는다. 우측창이 열려 있을 때의 유일한 검색 UI
+        (왼쪽 검색패널은 띄우지 않음). 종전 떠 있는 슬라이드 상자(content_find_overlay)는 없앴다."""
+        bf = getattr(self._content_panel, "body_find", None) if self._content_panel is not None else None
+        if bf is None:
             return
-        if getattr(self, "_cf_overlay", None) is None:
-            from viewer.widgets.content_find_overlay import ContentFindOverlay
-            self._cf_overlay = ContentFindOverlay(self.centralWidget() or self)
-        q = seed if seed is not None else self.search_bar.current_query()
-        self._cf_overlay.open_for(self._content_panel, seed_query=q)
+        win = bf.window()
+        if win is not self:                      # 전체화면 창 — 그 창을 앞으로
+            win.raise_()
+            win.activateWindow()
+        bf.activate(seed)
 
     def _search_current_pdf(self):
         """261128-8(검색창 SOT §5.2): 지금 본문(활성 창)에 연 PDF — 없으면(빈 창·그림·사진) None."""
@@ -9921,7 +9919,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         _g = getattr(getattr(self, "search_bar", None), "ghost", None)
         if _g is not None:
             _g.mark_searched(query)                   # 261117-42(검색창 SOT §6.1): 검색 패널 칸 — 어느 길로 찾았든 이 글이 '찾은 글'
-        # 260708: 우측 패널(건설기준/법령/특허) 열려 있으면 슬라이드 오버레이로만 그 본문 검색
+        # 260708: 우측 패널(건설기준/법령/특허) 열려 있으면 그 창의 '본문 검색' 칸으로만 그 본문 검색(261211-100)
         if self._content_panel is not None:
             try:
                 from viewer.widgets import content_find as _cf
@@ -11633,12 +11631,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._open_favorites_manager("law")
 
     def _content_match(self, backward: bool) -> bool:
-        """우측 패널 본문 검색 이동(◀▶) — 슬라이드 오버레이가 열려 있으면 그쪽으로. 없으면 소비만."""
+        """우측 패널 본문 검색 이동(◀▶) — 그 창 '본문 검색' 칸에 글이 있으면 다음/이전 일치, 없으면 검색바 글로 찾기(261211-100)."""
         if self._content_panel is None:
             return False
-        ov = getattr(self, "_cf_overlay", None)
-        if ov is not None and ov.isVisible():
-            ov._nav(backward)
+        bf = getattr(self._content_panel, "body_find", None)
+        if bf is not None and bf.has_query():
+            bf.nav(backward)
         elif (self._content_query or self.search_bar.current_query()):
             self._open_content_find(self._content_query or self.search_bar.current_query())
         return True

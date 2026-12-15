@@ -74,8 +74,9 @@ app.processEvents()
 
 
 def buttons(p):
-    fb = [b for b in p.find_bar.findChildren(type(p.btn_globe))]
-    out = [("즐겨찾기", p.btn_fav), ("🌐", p.btn_globe)] + [("찾기 바 %d" % i, b) for i, b in enumerate(fb)]
+    # 261211-100(법령 SOT §4.1): 종전 아래쪽 찾기 바 → 검색줄 '본문 검색' 칸의 이전·다음
+    fb = [p.body_find.btn_prev, p.body_find.btn_next]
+    out = [("즐겨찾기", p.btn_fav), ("🌐", p.btn_globe)] + [("본문 검색 %d" % i, b) for i, b in enumerate(fb)]
     if hasattr(p, "btn_prev"):
         out += [("∧", p.btn_prev), ("∨", p.btn_next)]
     return out

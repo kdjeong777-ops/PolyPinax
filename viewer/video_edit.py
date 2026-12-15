@@ -371,10 +371,41 @@ def _done(mw, st, val, what):
     from PyQt6.QtWidgets import QMessageBox
     if st == "ok":
         mw.status.showMessage(tr("{what}: {name}").format(what=what, name=Path(str(val)).name), 8000)
+        offer_open(mw, val, what)
     elif st == "err":
         QMessageBox.warning(mw, what, tr("만들지 못했습니다: {e}").format(e=val))
     elif st == "cancelled":
         mw.status.showMessage(tr("취소했습니다."), 4000)
+
+
+def offer_open(mw, path, what) -> bool:
+    """§4.15(P8): 저장 뒤 목록에 넣고 '열까요?' — 사진·동영상·GIF 는 이 창 본문에, PDF 는 새 창에서(늘 묻는다). 열었으면 True."""
+    from PyQt6.QtWidgets import QMessageBox
+    from viewer import modal_util
+    p = Path(str(path))
+    try:
+        mw.bookmark_tree._sync_after_transfer(p.parent)          # 같은 폴더 — 새 파일이 목록에 보이게
+    except Exception:
+        pass
+    pdf = p.suffix.lower() == ".pdf"
+    msg = tr("{what}: {name}").format(what=what, name=p.name) + "\n\n" + (tr("새 창에서 열까요?") if pdf else tr("열까요?"))
+    box = QMessageBox(QMessageBox.Icon.Question, what, msg, parent=mw)
+    box.setObjectName("videoOpenAsk")
+    b_open = box.addButton(tr("새 창에서 열기") if pdf else tr("열기"), QMessageBox.ButtonRole.AcceptRole)
+    b_close = box.addButton(tr("닫기"), QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(b_open)
+    box.setEscapeButton(b_close)
+    modal_util.run_modal(box)
+    if box.clickedButton() is not b_open:
+        return False
+    if pdf:
+        from viewer import new_window
+        if not new_window.launch(new_window.build_args(files=[str(p)])):
+            QMessageBox.warning(mw, tr("새 창"), tr("새 창을 열지 못했습니다."))
+            return False
+    else:
+        mw._on_bookmark_activated(str(p), 0)
+    return True
 
 
 def ui_save_frame(mw, src, at_s=None) -> Path | None:
@@ -388,11 +419,12 @@ def ui_save_frame(mw, src, at_s=None) -> Path | None:
 
 
 def _range_dialog(mw, src, name, title, note_text, max_len=None):
-    """시작·끝 작은 창 — 표시한 I·O(없으면 처음·끝, `max_len` 이면 처음부터 그 길이)로 채운다. (시작, 끝) 초 또는 None.
-    객체 이름 `<name>Dialog`·`<name>Start`·`<name>End`(검사가 찾는다)."""
-    from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QMessageBox
+    """§4.11·§4.14·§4.15 — 시작·끝 창. 미리보기 재생(▶·탐색바·구간 재생)하며 '지금을 시작으로'·'지금을 끝으로'(I·O) 로 정하고, 칸을 손으로 고쳐도 된다.
+    표시한 I·O(없으면 처음·끝, `max_len` 이면 처음부터 그 길이)로 채운다. (시작, 끝) 초 또는 None.
+    객체 이름 `<name>Dialog`·`Start`·`End`·`Play`·`Seek`·`Time`·`SetStart`·`SetEnd`·`PlayRange`(검사가 찾는다)."""
+    from PyQt6.QtWidgets import QDialog, QMessageBox
     from viewer import video_io
-    from viewer.modal_util import run_modal
+    from viewer import modal_util
     try:
         vi = video_io.probe(src, allow_download=True)
         dur = float(vi.duration_s or 0.0)
@@ -403,30 +435,202 @@ def _range_dialog(mw, src, name, title, note_text, max_len=None):
     b = (mo / 1000.0) if mo else dur
     if max_len and (b <= a or b - a > max_len):
         b = a + max_len if not dur else min(dur, a + max_len)
-    dlg = QDialog(mw)
-    dlg.setObjectName(name + "Dialog")
-    dlg.setWindowTitle(title)
-    f = QFormLayout(dlg)
-    ed_a, ed_b = QLineEdit(fmt_time(a), dlg), QLineEdit(fmt_time(b), dlg)
-    ed_a.setObjectName(name + "Start"); ed_b.setObjectName(name + "End")
-    f.addRow(tr("시작"), ed_a)
-    f.addRow(tr("끝"), ed_b)
-    note = QLabel(note_text, dlg)
-    note.setWordWrap(True)
-    f.addRow(note)
-    bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dlg)
-    bb.accepted.connect(dlg.accept)
-    bb.rejected.connect(dlg.reject)
-    f.addRow(bb)
-    if run_modal(dlg) != QDialog.DialogCode.Accepted:
-        return None
-    s, e = parse_time(ed_a.text()), parse_time(ed_b.text())
+    pb = mw.main_view.__dict__.get("_polyvid") if getattr(mw, "main_view", None) is not None else None
+    if pb is not None:
+        pb.pause()                                       # §4.15: 창을 열면 본문 재생은 멈춘다
+    dlg = RangeDialog(mw, src, name, title, note_text, a, b, dur)
+    try:
+        if modal_util.run_modal(dlg) != QDialog.DialogCode.Accepted:
+            return None
+        s, e = parse_time(dlg.ed_a.text()), parse_time(dlg.ed_b.text())
+    finally:
+        dlg.release()
     if s is None or e is None or e <= s or (dur and s >= dur):
         QMessageBox.warning(mw, title, tr("시작·끝 시각을 확인하세요(끝이 시작보다 뒤)."))
         return None
     if dur:
         e = min(e, dur)
     return s, e
+
+
+def _range_dialog_class():
+    from PyQt6.QtCore import QRectF, QSizeF, Qt, QUrl
+    from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QLineEdit,
+                                 QPushButton, QSlider, QVBoxLayout)
+
+    class _RangeDialog(QDialog):
+        """구간 창 — 창 안 재생기 하나(닫으면 놓는다)."""
+        PREVIEW_H = 300
+
+        def __init__(self, mw, src, name, title, note_text, a, b, dur):
+            super().__init__(mw)
+            self.mw, self.src, self.dur = mw, str(src), float(dur or 0.0)
+            self._range_end = None
+            self.setObjectName(name + "Dialog")
+            self.setWindowTitle(title)
+            lay = QVBoxLayout(self)
+            self.view = QGraphicsView(self)
+            self.view.setObjectName(name + "Preview")
+            self.view.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.FullViewportUpdate)   # 261211-104 — 회전 메타 동영상 띠만 다시 그림
+            self.view.setStyleSheet("background:#000;border:none;")
+            self.view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self.view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self.view.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.view.setMinimumSize(int(self.PREVIEW_H * 16 / 9), self.PREVIEW_H)
+            self._scene = QGraphicsScene(self.view)
+            from PyQt6.QtMultimediaWidgets import QGraphicsVideoItem
+            self.item = QGraphicsVideoItem()
+            self._scene.addItem(self.item)
+            self.view.setScene(self._scene)
+            lay.addWidget(self.view, 1)
+            row = QHBoxLayout()
+            self.btn_play = QPushButton("▶", self)
+            self.btn_play.setObjectName(name + "Play")
+            self.btn_play.setToolTip(tr("재생·멈춤 (Space)"))
+            self.btn_play.clicked.connect(self.toggle)
+            self.slider = QSlider(Qt.Orientation.Horizontal, self)
+            self.slider.setObjectName(name + "Seek")
+            self.slider.setRange(0, int(self.dur * 1000))
+            self.slider.sliderMoved.connect(lambda v: self.player.setPosition(int(v)))
+            self.lbl = QLabel("0:00.0", self)
+            self.lbl.setObjectName(name + "Time")
+            row.addWidget(self.btn_play)
+            row.addWidget(self.slider, 1)
+            row.addWidget(self.lbl)
+            lay.addLayout(row)
+            row2 = QHBoxLayout()
+            self.btn_a = QPushButton(tr("[ 지금을 시작으로"), self)
+            self.btn_a.setObjectName(name + "SetStart")
+            self.btn_a.setToolTip(tr("지금 재생 자리를 시작으로 (I)"))
+            self.btn_a.clicked.connect(lambda: self.set_mark(True))
+            self.ed_a, self.ed_b = QLineEdit(fmt_time(a), self), QLineEdit(fmt_time(b), self)
+            self.ed_a.setObjectName(name + "Start"); self.ed_b.setObjectName(name + "End")
+            for ed in (self.ed_a, self.ed_b):
+                ed.setMaximumWidth(90)
+            self.btn_range = QPushButton(tr("구간 재생"), self)
+            self.btn_range.setObjectName(name + "PlayRange")
+            self.btn_range.setToolTip(tr("시작부터 끝까지만 재생하고 멈춥니다"))
+            self.btn_range.clicked.connect(self.play_range)
+            self.btn_b = QPushButton(tr("지금을 끝으로 ]"), self)
+            self.btn_b.setObjectName(name + "SetEnd")
+            self.btn_b.setToolTip(tr("지금 재생 자리를 끝으로 (O)"))
+            self.btn_b.clicked.connect(lambda: self.set_mark(False))
+            row2.addWidget(self.btn_a)
+            row2.addWidget(QLabel(tr("시작"), self))
+            row2.addWidget(self.ed_a)
+            row2.addStretch(1)
+            row2.addWidget(self.btn_range)
+            row2.addStretch(1)
+            row2.addWidget(QLabel(tr("끝"), self))
+            row2.addWidget(self.ed_b)
+            row2.addWidget(self.btn_b)
+            lay.addLayout(row2)
+            note = QLabel(note_text, self)
+            note.setWordWrap(True)
+            lay.addWidget(note)
+            bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self)
+            bb.accepted.connect(self.accept)
+            bb.rejected.connect(self.reject)
+            lay.addWidget(bb)
+            from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
+            self.player = QMediaPlayer(self)
+            self.audio = QAudioOutput(self)
+            try:
+                pic = mw._photo_prefs()
+            except Exception:
+                pic = {}
+            self.audio.setVolume(max(0.0, min(1.0, float(pic.get("video_volume", 0.8)))))
+            self.audio.setMuted(bool(pic.get("video_muted", False)))
+            self.player.setAudioOutput(self.audio)
+            self.player.setVideoOutput(self.item)
+            self.player.positionChanged.connect(self._on_pos)
+            self.player.durationChanged.connect(lambda d: self.slider.setRange(0, int(d)) if d > 0 else None)
+            self.player.playbackStateChanged.connect(lambda _s: self.btn_play.setText("❚❚" if self.playing() else "▶"))
+            self.player.setSource(QUrl.fromLocalFile(self.src))
+            self.player.setPosition(int(a * 1000))
+            self._fit()
+
+        def _fit(self):
+            r = self.view.viewport().rect()
+            w, h = float(max(1, r.width())), float(max(1, r.height()))
+            self.item.setSize(QSizeF(w, h))
+            self.item.setPos(0, 0)
+            self._scene.setSceneRect(QRectF(0, 0, w, h))
+
+        def resizeEvent(self, e):
+            super().resizeEvent(e)
+            self._fit()
+
+        def playing(self) -> bool:
+            from PyQt6.QtMultimedia import QMediaPlayer
+            return self.player is not None and self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+
+        def toggle(self):
+            self._range_end = None
+            if self.playing():
+                self.player.pause()
+            else:
+                self.player.play()
+
+        def play_range(self):
+            """시작~끝만 재생하고 멈춘다."""
+            s, e = parse_time(self.ed_a.text()), parse_time(self.ed_b.text())
+            if s is None or e is None or e <= s:
+                return
+            self._range_end = int(e * 1000)
+            self.player.setPosition(int(s * 1000))
+            self.player.play()
+
+        def position_s(self) -> float:
+            return self.player.position() / 1000.0
+
+        def set_mark(self, start: bool):
+            (self.ed_a if start else self.ed_b).setText(fmt_time(self.position_s()))
+
+        def _on_pos(self, ms):
+            if not self.slider.isSliderDown():
+                self.slider.blockSignals(True)
+                self.slider.setValue(int(ms))
+                self.slider.blockSignals(False)
+            self.lbl.setText(fmt_time(ms / 1000.0))
+            if self._range_end is not None and ms >= self._range_end:
+                self._range_end = None
+                self.player.pause()
+
+        def keyPressEvent(self, e):
+            k = e.key()
+            from PyQt6.QtWidgets import QLineEdit as _LE
+            typing = isinstance(self.focusWidget(), _LE)
+            if not typing and k == Qt.Key.Key_Space:
+                self.toggle(); return
+            if not typing and k in (Qt.Key.Key_I, Qt.Key.Key_O):
+                self.set_mark(k == Qt.Key.Key_I); return
+            super().keyPressEvent(e)
+
+        def release(self):
+            p = self.player
+            self.player = None
+            if p is not None:
+                try:
+                    p.stop()
+                    p.setVideoOutput(None)
+                    p.setSource(QUrl())
+                except Exception:
+                    pass
+                p.deleteLater()
+
+    return _RangeDialog
+
+
+_RD = None
+
+
+def RangeDialog(*a, **k):
+    """구간 창 — Qt 위젯 클래스는 처음 쓸 때 만든다(이 모듈의 순수 함수는 Qt 없이 쓰인다)."""
+    global _RD
+    if _RD is None:
+        _RD = _range_dialog_class()
+    return _RD(*a, **k)
 
 
 def ui_cut(mw, src) -> Path | None:

@@ -3894,8 +3894,9 @@ class MainView(QWidget):
             zoom = vp_w / pdf_w
         else:
             zoom = self._zoom
-        if photo and self._fit_mode != self.FIT_NONE:
+        if photo and self._fit_mode != self.FIT_NONE and not getattr(self._doc, "is_video", False):
             # 261104-2(사진 보기 SOT 4.4): 맞춤은 작은 사진을 원본보다 키우지 않는다 — 160×120 사진을 8배로 늘려 흐렸다(손 확인)
+            # 261211-103 P8(동영상 보기 SOT §4.15, 사용자 지시): 동영상은 예외 — 작은 동영상도 쪽·폭 맞춤으로 키운다
             zoom = min(zoom, PHOTO_FIT_MAX)
         return max(0.1, min(20.0, zoom))
 

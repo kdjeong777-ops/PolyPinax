@@ -2755,11 +2755,12 @@ class PhotoMixin:
         now = self.main_view.current_file() if self.main_view else None
         cur = str(path) if path else now
         is_now = bool(now) and cur is not None and str(Path(cur)) == str(Path(now))
-        if not cur or not self._is_photo_path(cur) or (is_now and self._photo_is_broken()):
+        # 261211-104(동영상 보기 SOT §4.4): 동영상도 보기 회전 — 휴대폰을 아래로 향해 찍어 방향이 틀리게 적힌 동영상을 바로잡는다
+        if not cur or not self._is_pix_path(cur) or (is_now and self._photo_is_broken() and not self._photo_is_video()):   # 동영상 문서는 '그림 작업 불가' 표시라 뺀다
             return
         if not is_now:
             from viewer.photo_io import oriented_size
-            if not oriented_size(cur)[0]:
+            if self._is_photo_path(cur) and not oriented_size(cur)[0]:
                 return                                   # 열 수 없는 파일은 돌리지 않는다(4.18)
             st = self._ensure_page_meta_store()
             old = st.photo_rotation(cur) if st else 0

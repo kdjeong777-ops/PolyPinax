@@ -48,6 +48,7 @@ def sha(p):
 
 # A — 순수
 from viewer import video_io, video_edit as VE
+VE.offer_open = lambda *a, **k: False   # 저장 뒤 '열까요?'(§4.15 P8)는 test_video_p8 이 본다 — 여기서는 묻지 않게
 SRT = "1\n00:00:01,000 --> 00:00:02,000\n첫 <i>줄</i>\n둘째 줄\n\n2\n00:00:03,500 --> 00:00:04,250\n{\\an8}다음\n"
 cues = video_io.parse_subs("\ufeff" + SRT)
 chk(cues == [(1000, 2000, "첫 줄\n둘째 줄"), (3500, 4250, "다음")], "A SRT 읽기 — 시각·여러 줄·태그 뺌", str(cues))
@@ -117,6 +118,9 @@ try:
 
     def fake_run(dlg):
         from PyQt6.QtWidgets import QLineEdit, QDialog
+        from PyQt6.QtWidgets import QMessageBox
+        if isinstance(dlg, QMessageBox):          # §4.15(P8) 저장 뒤 '열까요?' — 닫기
+            return 0
         seen["a"] = dlg.findChild(QLineEdit, "videoGifStart").text()
         seen["b"] = dlg.findChild(QLineEdit, "videoGifEnd").text()
         return QDialog.DialogCode.Accepted

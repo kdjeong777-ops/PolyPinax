@@ -49,6 +49,7 @@ def sha(p):
 
 # A — 순수
 from viewer import video_edit as VE, video_io
+VE.offer_open = lambda *a, **k: False   # 저장 뒤 '열까요?'(§4.15 P8)는 test_video_p8 이 본다 — 여기서는 묻지 않게
 chk(VE.stamp(12.7) == "0m12s" and VE.stamp(3725) == "1h02m05s", "A 프레임 이름 꼬리", VE.stamp(12.7))
 chk(VE.parse_time("1:02.5") == 62.5 and VE.parse_time("62,5") == 62.5 and VE.parse_time("1:00:01") == 3601
     and VE.parse_time("x") is None and VE.parse_time("-1") is None, "A 시각 읽기")
@@ -161,6 +162,9 @@ try:
 
     def fake_run(dlg):
         from PyQt6.QtWidgets import QLineEdit, QDialog
+        from PyQt6.QtWidgets import QMessageBox
+        if isinstance(dlg, QMessageBox):          # §4.15(P8) 저장 뒤 '열까요?' — 닫기
+            return 0
         seen["a"] = dlg.findChild(QLineEdit, "videoCutStart").text()
         seen["b"] = dlg.findChild(QLineEdit, "videoCutEnd").text()
         return QDialog.DialogCode.Accepted

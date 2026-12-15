@@ -148,6 +148,8 @@ class MediaOverlay(QWidget):
         self._scene.addItem(self._vitem)
         self._vitem.nativeSizeChanged.connect(lambda _s: self._fit_video())
         self._gview = QGraphicsView(self._scene, self)
+        # 261211-104(동영상 보기 SOT §4.4): 회전 메타 동영상은 Qt 가 그릴 범위(boundingRect)를 회전 전 가로 띠로 잡아 그 띠만 다시 그린다 — 면 전체를 늘 다시
+        self._gview.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.FullViewportUpdate)
         self._gview.setStyleSheet("background:#000;border:none;")
         self._gview.setFrameShape(QGraphicsView.Shape.NoFrame)
         self._gview.setInteractive(False)

@@ -119,6 +119,8 @@ class VideoPlayback(QObject):
         # 재생 면 — 본문 뷰포트의 자식, 마우스 통과
         self.surface = QGraphicsView(view.viewport())
         self.surface.setObjectName("polyvidSurface")
+        # 261211-104(동영상 보기 SOT §4.4): 회전 메타 동영상은 Qt 가 그릴 범위(boundingRect)를 회전 전 가로 띠로 잡아 그 띠만 다시 그린다 — 면 전체를 늘 다시
+        self.surface.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.FullViewportUpdate)
         self.surface.setStyleSheet("background:#000;border:none;")
         self.surface.setFrameShape(QGraphicsView.Shape.NoFrame)
         self.surface.setInteractive(False)
@@ -300,7 +302,7 @@ class VideoPlayback(QObject):
             self._set_time(0, int((getattr(getattr(doc, "info", None), "duration_s", 0) or 0) * 1000))
             self.btn_play.setIcon(self._ico("play_line"))
             self._update_mute_icon()
-            if self._pic().get("video_autoplay", False):
+            if self._pic().get("video_autoplay", False) and not self.elsewhere():
                 QTimer.singleShot(0, self.play)
         self.doc = doc
         self._place()
@@ -415,8 +417,19 @@ class VideoPlayback(QObject):
         p.setSource(QUrl.fromLocalFile(self.path))
         return p
 
+    def elsewhere(self) -> bool:
+        """§4.15(P8): 전체 화면 겹·슬라이드쇼(발표 창)가 보이는 중 — 본문은 재생하지 않는다(소리 둘이 겹치지 않게)."""
+        for k in ("_polyvid_full", "_present"):
+            w = self.mw.__dict__.get(k)
+            try:
+                if w is not None and w.isVisible():
+                    return True
+            except RuntimeError:
+                pass
+        return False
+
     def play(self):
-        if not self.path:
+        if not self.path or self.elsewhere():
             return
         self._ensure_player().play()
         self._scrub_start()                 # §4.13(P6): 미리보기 띠는 처음 쓸 때
@@ -893,6 +906,7 @@ class PresentPlayback(QObject):
         lab = pres._label
         self.surface = QGraphicsView(lab)
         self.surface.setObjectName("polyvidPresentSurface")
+        self.surface.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.FullViewportUpdate)   # 261211-104 — 위 면과 같은 까닭
         self.surface.setStyleSheet("background:#000;border:none;")
         self.surface.setFrameShape(QGraphicsView.Shape.NoFrame)
         self.surface.setInteractive(False)

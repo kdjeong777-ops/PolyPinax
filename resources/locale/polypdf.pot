@@ -16930,7 +16930,39 @@ msgid "접촉 시트 PDF 를 만들었습니다"
 msgstr ""
 
 #: viewer/video_edit.py
+msgid "열까요?"
+msgstr ""
+
+#: viewer/video_edit.py
 msgid "시작·끝 시각을 확인하세요(끝이 시작보다 뒤)."
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "재생·멈춤 (Space)"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "[ 지금을 시작으로"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "지금 재생 자리를 시작으로 (I)"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "구간 재생"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "시작부터 끝까지만 재생하고 멈춥니다"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "지금을 끝으로 ]"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "지금 재생 자리를 끝으로 (O)"
 msgstr ""
 
 #: viewer/video_edit.py

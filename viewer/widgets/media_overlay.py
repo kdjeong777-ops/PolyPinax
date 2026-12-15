@@ -24,7 +24,7 @@ from PyQt6.QtWidgets import (QWidget, QLabel, QPushButton, QSlider, QHBoxLayout,
 from viewer.i18n import tr, tr_noop
 
 from viewer.image_page import IMAGE_EXTS as IMAGE_EXT   # 261104-2(사진 보기 SOT §3.3): 확장자 표 하나
-VIDEO_EXT = {".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".wmv", ".mpg", ".mpeg"}
+from viewer.video_io import VIDEO_EXTS as VIDEO_EXT   # 261211-103(동영상 보기 SOT §4.1): 동영상 확장자 표 하나
 
 SUPPORTED_TEXT = tr_noop(
     "지원: MP4/MOV/MKV/WebM/AVI · H.264·H.265·VP9·AV1 · AAC·MP3·Opus (권장 MP4=H.264+AAC)")

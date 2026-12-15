@@ -1,0 +1,234 @@
+"""동영상 보기(PolyVid) 바탕 — 확장자 표·정보 읽기·포스터·라이브 포토 짝 (동영상 보기 SOT §4.1·§4.3·§4.6·§4.8, 261211-103 P0).
+
+- 새 라이브러리를 들이지 않는다(SOT §9 V6): 정보·포스터는 이미 동봉된 `ffmpeg.exe`(녹화용, `recorder.find_ffmpeg`)를
+  자식 프로세스로 부른다. 재생은 Qt 멀티미디어(FFmpeg 백엔드)가 따로 한다(P2).
+- **배경에서만 부른다** — `probe`·`poster` 는 자식 프로세스를 기다린다(파이썬은 기다리는 동안 GIL 을 놓는다, SOT §6.1).
+- **클라우드 전용 파일은 읽지 않는다**(SOT §4.3·§4.7): `allow_download` 가 거짓이면 `VideoCloudOnly` 를 내고 ffmpeg 를 부르지 않는다 —
+  읽으면 iCloud·OneDrive 가 파일을 통째로 내려받는다(사진 보기 SOT §4.37 과 같은 규칙).
+"""
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# SOT §4.1: 동영상 확장자 표는 이것 하나 — 하이퍼링크 겹(media_overlay.VIDEO_EXT)도 이 표를 쓴다
+VIDEO_EXTS = frozenset({".mov", ".mp4", ".m4v", ".3gp", ".mkv", ".webm", ".avi", ".wmv",
+                        ".mpg", ".mpeg", ".mts", ".m2ts"})
+LIVE_PHOTO_EXTS = frozenset({".heic", ".heif", ".jpg", ".jpeg"})   # §4.8 라이브 포토의 사진 쪽
+LIVE_VIDEO_EXTS = frozenset({".mov"})                              # §4.8 라이브 포토의 동영상 쪽
+
+POSTER_BOX = 512          # §4.3 포스터 긴 변(px) — 썸네일·본문 첫 그림. 본문 원본 해상도는 재생기가 그린다
+POSTER_AT_S = 0.5         # §4.3 포스터 자리(초) — 더 짧은 동영상은 첫 프레임
+FF_TIMEOUT_S = 20         # §4.3·§6.1 ffmpeg 한 번의 시간 제한 — 넘기면 죽이고 실패
+CREATE_NO_WINDOW = 0x08000000
+HDR_TRANSFERS = ("arib-std-b67", "smpte2084")   # HLG · PQ
+
+
+class VideoCloudOnly(OSError):
+    """클라우드에만 있어 읽지 않은 동영상(§4.3) — 부르는 쪽은 자리표시를 그린다."""
+
+
+class VideoToolMissing(RuntimeError):
+    """`ffmpeg.exe` 가 없는 빌드(SOT §10 R2) — 부르는 쪽은 자리표시·Qt 메타데이터로 물러선다."""
+
+
+@dataclass
+class VideoInfo:
+    duration_s: float = 0.0
+    width: int = 0            # 보이는 가로(회전 반영)
+    height: int = 0           # 보이는 세로(회전 반영)
+    rotation: int = 0         # 시계 방향으로 돌려 보일 각도(0·90·180·270)
+    vcodec: str = ""          # 'h264'·'hevc'·'prores' …
+    fps: float = 0.0
+    hdr: bool = False
+    bit10: bool = False
+    acodec: str = ""
+    created: str = ""         # 촬영 시각 — 'YYYY-MM-DD HH:MM:SS'(creationdate 현지 시각 우선, 없으면 creation_time UTC)
+    make: str = ""
+    model: str = ""
+    lat: float | None = None
+    lon: float | None = None
+    alt: float | None = None
+    content_id: str = ""      # 라이브 포토 짝 열쇠(com.apple.quicktime.content.identifier)
+    tags: dict = field(default_factory=dict)
+
+
+def is_video(path) -> bool:
+    """§4.2·§4.9: 사진 전용 기능을 끄는 판정은 이것 하나."""
+    return Path(str(path)).suffix.lower() in VIDEO_EXTS
+
+
+def find_ffmpeg() -> str:
+    from viewer.recorder import find_ffmpeg as _find
+    return _find()
+
+
+def _cloud_only(path) -> bool:
+    from viewer.photo_io import cloud_only
+    try:
+        return cloud_only(os.stat(str(path)))
+    except OSError:
+        return False
+
+
+def _guard(path, allow_download: bool) -> None:
+    if not allow_download and _cloud_only(path):
+        raise VideoCloudOnly(str(path))
+
+
+def _ffmpeg() -> str:
+    ff = find_ffmpeg()
+    if not ff:
+        raise VideoToolMissing("ffmpeg.exe")
+    return ff
+
+
+def _run(args, timeout=FF_TIMEOUT_S):
+    """자식 프로세스 한 번 — 시간 제한을 넘기면 죽인다(subprocess.run 이 kill 한다)."""
+    return subprocess.run(args, capture_output=True, timeout=timeout,
+                          creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0)
+
+
+def _dec(b: bytes) -> str:
+    try:
+        return (b or b"").decode("utf-8")
+    except UnicodeDecodeError:
+        return (b or b"").decode("cp949", errors="replace")
+
+
+# ── 해석(순수 — 검사가 출력 글자로 잰다) ──────────────────────────────────────────
+
+_ISO6709 = re.compile(r"^([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)?")
+
+
+def parse_iso6709(s: str):
+    """'+37.5665+126.9780+038.000/' → (37.5665, 126.978, 38.0). 못 읽으면 None."""
+    m = _ISO6709.match((s or "").strip())
+    if not m:
+        return None
+    lat, lon = float(m.group(1)), float(m.group(2))
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    return lat, lon, (float(m.group(3)) if m.group(3) else None)
+
+
+def parse_ffmetadata(text: str) -> dict:
+    """`-f ffmetadata` 출력(';FFMETADATA1' + key=value) → 머리(전역) 태그 dict. [STREAM]·[CHAPTER] 절은 넣지 않는다."""
+    out = {}
+    for ln in (text or "").splitlines():
+        if ln.startswith("["):
+            break
+        if not ln or ln.startswith(";") or "=" not in ln:
+            continue
+        k, v = ln.split("=", 1)
+        out[k.strip().lower()] = v.replace("\\=", "=").replace("\\;", ";").replace("\\#", "#").strip()
+    return out
+
+
+def _norm_when(s: str) -> str:
+    """'2026-12-01T10:20:30+0900' · '2026-12-01T01:20:30.000000Z' → '2026-12-01 10:20:30'(적힌 시각 그대로)."""
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})", (s or "").strip())
+    return "%s-%s-%s %s:%s:%s" % m.groups() if m else ""
+
+
+def parse_probe(stderr: str, ffmeta: str = "") -> VideoInfo:
+    """`ffmpeg -hide_banner -i <파일> -f ffmetadata -` 의 stderr(길이·흐름) + stdout(태그) → VideoInfo."""
+    info = VideoInfo()
+    err = stderr or ""
+    m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", err)
+    if m:
+        info.duration_s = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+    lines = err.splitlines()
+    vi = next((i for i, ln in enumerate(lines) if re.search(r"Stream #\d+:\d+.*: Video: ", ln)
+               and "attached pic" not in ln), -1)
+    if vi >= 0:
+        v = lines[vi]
+        m = re.search(r"Video: (\w+)", v)
+        info.vcodec = m.group(1).lower() if m else ""
+        m = re.search(r",\s*(\d{2,5})x(\d{2,5})[\s,\[]", v + " ")
+        w, h = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+        m = re.search(r"([\d.]+)\s*fps", v)
+        info.fps = float(m.group(1)) if m else 0.0
+        pix = re.search(r"Video: [^,]+,\s*([a-z0-9_]+)(?:\(([^)]*)\))?", v)
+        if pix:
+            info.bit10 = bool(re.search(r"(p010|10le|10be|p210|12le)", pix.group(1)))
+            info.hdr = any(t in (pix.group(2) or "") for t in HDR_TRANSFERS)
+        info.hdr = info.hdr or any(t in v for t in HDR_TRANSFERS)
+        # 회전: 흐름 아래 'displaymatrix: rotation of -90.00 degrees' (반시계가 +) — 그 흐름 블록 안만 본다
+        rot = 0.0
+        for ln in lines[vi + 1:]:
+            if re.search(r"Stream #\d+:\d+", ln):
+                break
+            m = re.search(r"rotation of (-?[\d.]+) degrees", ln)
+            if m:
+                rot = float(m.group(1))
+                break
+        info.rotation = int(round(-rot)) % 360
+        if info.rotation in (90, 270):
+            w, h = h, w
+        info.width, info.height = w, h
+    m = re.search(r"Stream #\d+:\d+.*: Audio: (\w+)", err)
+    info.acodec = m.group(1).lower() if m else ""
+    tags = parse_ffmetadata(ffmeta)
+    info.tags = tags
+    created = tags.get("com.apple.quicktime.creationdate", "")
+    if not created:
+        m = re.search(r"^\s*creation_time\s*:\s*(\S+)", err, re.M)
+        created = m.group(1) if m else ""
+    info.created = _norm_when(created)
+    info.make = tags.get("com.apple.quicktime.make", "") or tags.get("make", "")
+    info.model = tags.get("com.apple.quicktime.model", "") or tags.get("model", "")
+    loc = parse_iso6709(tags.get("com.apple.quicktime.location.iso6709", "") or tags.get("location", ""))
+    if loc:
+        info.lat, info.lon, info.alt = loc
+    info.content_id = tags.get("com.apple.quicktime.content.identifier", "")
+    return info
+
+
+# ── 파일을 읽는 길(배경에서만) ─────────────────────────────────────────────────
+
+def probe(path, allow_download: bool = False) -> VideoInfo:
+    """동영상 정보(§4.6). 클라우드 전용이면 VideoCloudOnly, ffmpeg 가 없으면 VideoToolMissing."""
+    _guard(path, allow_download)
+    r = _run([_ffmpeg(), "-hide_banner", "-nostdin", "-i", str(path), "-f", "ffmetadata", "-"])
+    info = parse_probe(_dec(r.stderr), _dec(r.stdout))
+    if not info.vcodec and not info.duration_s:
+        raise OSError("동영상으로 읽지 못함: %s" % Path(str(path)).name)
+    return info
+
+
+def poster(path, box: int = POSTER_BOX, at_s: float | None = None, allow_download: bool = False) -> bytes:
+    """포스터 한 장(§4.3) — JPEG 바이트, 긴 변 ≤ box, 회전 반영(ffmpeg 자동). 못 만들면 OSError."""
+    _guard(path, allow_download)
+    ff = _ffmpeg()
+    at = POSTER_AT_S if at_s is None else max(0.0, float(at_s))
+    vf = "scale=%d:%d:force_original_aspect_ratio=decrease" % (box, box)
+    base = [ff, "-hide_banner", "-nostdin", "-loglevel", "error"]
+    tail = ["-frames:v", "1", "-vf", vf, "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "3", "-"]
+    r = _run(base + ["-ss", "%.3f" % at, "-i", str(path)] + tail)
+    if not r.stdout and at > 0:          # 그 자리보다 짧은 동영상 — 첫 프레임
+        r = _run(base + ["-i", str(path)] + tail)
+    if not r.stdout:
+        raise OSError("포스터를 만들지 못함: %s" % _dec(r.stderr)[-200:])
+    return r.stdout
+
+
+def live_partner(path, names) -> str:
+    """§4.8 라이브 포토 짝 — 같은 폴더 이름 목록 `names`(파일 이름들)에서 같은 줄기의 반대쪽 파일 이름. 없으면 ''.
+    사진이면 .mov 짝을, .mov 이면 사진 짝을 찾는다(대소문자 무시, 사진 쪽은 HEIC > HEIF > JPG 차례)."""
+    p = Path(str(path))
+    ext = p.suffix.lower()
+    stem = p.stem.lower()
+    if ext in LIVE_PHOTO_EXTS:
+        want = LIVE_VIDEO_EXTS
+    elif ext in LIVE_VIDEO_EXTS:
+        want = LIVE_PHOTO_EXTS
+    else:
+        return ""
+    order = (".heic", ".heif", ".jpg", ".jpeg", ".mov")
+    hits = [n for n in names if Path(n).stem.lower() == stem and Path(n).suffix.lower() in want]
+    hits.sort(key=lambda n: order.index(Path(n).suffix.lower()))
+    return hits[0] if hits else ""

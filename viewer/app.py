@@ -7934,7 +7934,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if kind:
                 self._deco_context_menu(global_pos, kind)
                 return
-        if getattr(self, "_photo_mode", False) and self._is_photo_path(cur):
+        if getattr(self, "_photo_mode", False) and self._is_pix_path(cur):   # 261211-103: 동영상은 동영상 메뉴(동영상 보기 SOT §4.9)
             self._photo_context_menu(global_pos)          # 사진 보기 SOT §4.20 — 사진 세 메뉴 한 함수
             return
         if not str(cur).lower().endswith(".pdf"):
@@ -8300,7 +8300,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if self._mix_pdf_locked():                    # 261116-29(사진 보기 SOT §4.47): 섞은 PDF 칸은 보기만 — 흐리게 막기
             return
         _cur = self.main_view.current_file() if self.main_view else None
-        if _cur and getattr(self, "_photo_mode", False) and self._is_photo_path(_cur):
+        if _cur and getattr(self, "_photo_mode", False) and self._is_pix_path(_cur):   # 261211-103: 동영상도(동영상 보기 SOT §4.2)
             mv0 = self.main_view
             sh = getattr(mv0, "del_shift", None) if mv0 is not None else None
             if mv0 is not None:
@@ -8747,7 +8747,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self._refresh_recent_files_menu()
             self.status.showMessage(tr('파일이 없어 최근 파일에서 뺐습니다: {path_str}').format(path_str=path_str), 5000)
             return
-        if getattr(self, "_photo_mode", False) and self._is_photo_path(path_str):
+        if getattr(self, "_photo_mode", False) and self._is_pix_path(path_str):   # 261211-103: 동영상도
             self._photo_open_file(path_str)        # 261104-2(사진 보기 SOT 4.7): 사진 모드의 최근 파일
             return
         self.open_pdf(Path(path_str))
@@ -10582,7 +10582,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                     return
                 self._photo_open_zip(path)            # 261104-4(사진 보기 SOT 4.24): 사진이 든 zip — 꺼내 썸네일 줄에
                 return
-            elif self._pane_photo_kind() and self._is_photo_path(path):   # 261116-13: 섞은 사진 칸도(사진 보기 SOT §4.47)
+            elif self._pane_photo_kind() and self._is_pix_path(path):   # 261116-13: 섞은 사진 칸도(사진 보기 SOT §4.47) · 261211-103: 동영상도
                 # 261104-2(사진 보기 SOT 4.4 (다)): 사진 모드 — 사진 문서로(경로는 원본, 그림은 Pillow 로 필요한 크기만)
                 from viewer.photo_doc import PhotoFormatMissing
                 try:
@@ -13548,7 +13548,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         PDF 는 옮긴 파일 전부를 새 창의 파일 모드 목록으로, 사진은 사진 모드 새 창에 첫 사진. 열 것이 없으면 묻지 않고 False."""
         from viewer import new_window
         if photo:
-            files = [str(p) for p in paths or [] if p and os.path.isfile(str(p)) and self._is_photo_path(p)]
+            files = [str(p) for p in paths or [] if p and os.path.isfile(str(p)) and self._is_pix_path(p)]   # 261211-103: 동영상도(동영상 보기 SOT §4.2)
         else:
             files = [str(p) for p in paths or [] if p and str(p).lower().endswith(".pdf") and os.path.isfile(str(p))]
         if not files:
@@ -13691,7 +13691,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """260615-4: ⑪⑫ 개별 파일을 즐겨찾기로 등록(열면 책갈피에 그 파일만 표시)."""
         from viewer.widgets.favorites_dialog import AddFavoriteDialog, make_unique_name
         p = Path(file_path)
-        _photo_ok = getattr(self, "_photo_mode", False) and self._is_photo_path(p)   # 261104-2(사진 보기 SOT 4.7)
+        _photo_ok = getattr(self, "_photo_mode", False) and self._is_pix_path(p)   # 261104-2(사진 보기 SOT 4.7) · 261211-103: 동영상도
         if not (p.exists() and (p.suffix.lower() == ".pdf" or _photo_ok)):
             QMessageBox.information(self, tr("안내"), tr("PDF 파일을 선택하세요."))
             return
@@ -13769,7 +13769,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self._refresh_favorites_menu()
             return
         kind = fav.get("kind", "folder")
-        if kind == "file" and getattr(self, "_photo_mode", False) and self._is_photo_path(target):
+        if kind == "file" and getattr(self, "_photo_mode", False) and self._is_pix_path(target):   # 261211-103: 동영상도(동영상 보기 SOT §4.2)
             self._photo_open_file(str(target))     # 261104-2(사진 보기 SOT 4.7): 사진 즐겨찾기 — 그 폴더를 열고 그 사진
             return
         if kind == "file":

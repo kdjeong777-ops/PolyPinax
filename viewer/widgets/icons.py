@@ -1583,13 +1583,17 @@ FILE_KIND_COLOR = {"PDF": {False: "#d93025", True: "#ef5350"}, "JPG": ACCENT["pl
                    #   한글은 워드 파랑보다 밝은 하늘색(글자 H 로도 갈린다), 텍스트는 회색
                    "PPTX": {False: "#c4501c", True: "#f08a55"},
                    "HWPX": {False: "#1b8ec2", True: "#5bb8e6"},
-                   "TXT": FILE_GRAY}
+                   "TXT": FILE_GRAY,
+                   # 261211-103(동영상 보기 SOT §4.1): 사진 모드 목록의 동영상 — 아이폰 .mov 는 짙은 남색, mp4 는 자주, 그 밖은 회색 VID
+                   "MOV": {False: "#283593", True: "#7986cb"}, "MP4": {False: "#ad1457", True: "#f06292"}, "VID": FILE_GRAY}
 FILE_KIND_TEXT = {"XLSX": "X", "DOCX": "W", "PPTX": "P", "HWPX": "H", "TXT": "T"}   # 그리는 글자가 형식 이름과 다른 것 — 오피스·한글·텍스트는 한 글자
 # 261128-10(디자인 SOT §4.8): 내보내기·변환 결과 확장자 → 배지 형식(`EXT_KIND` 는 목록 줄용이라 문서 형식을 넣지 않는다)
 EXPORT_KIND = {".docx": "DOCX", ".xlsx": "XLSX", ".pptx": "PPTX", ".hwpx": "HWPX", ".txt": "TXT",
                ".pdf": "PDF", ".jpg": "JPG", ".jpeg": "JPG", ".png": "PNG", ".webp": "WEBP"}
 EXT_KIND = {".pdf": "PDF", ".jpg": "JPG", ".jpeg": "JPG", ".png": "PNG", ".heic": "HEIC", ".heif": "HEIC",
-            ".gif": "GIF", ".tif": "TIF", ".tiff": "TIF", ".bmp": "BMP", ".webp": "WEBP", ".zip": "ZIP"}   # 같은 형식의 다른 확장자는 한 아이콘
+            ".gif": "GIF", ".tif": "TIF", ".tiff": "TIF", ".bmp": "BMP", ".webp": "WEBP", ".zip": "ZIP",   # 같은 형식의 다른 확장자는 한 아이콘
+            ".mov": "MOV", ".mp4": "MP4", ".m4v": "MP4", ".3gp": "VID", ".mkv": "VID", ".webm": "VID", ".avi": "VID",
+            ".wmv": "VID", ".mpg": "VID", ".mpeg": "VID", ".mts": "VID", ".m2ts": "VID"}   # 261211-103: 동영상(video_io.VIDEO_EXTS)
 FILE_KIND_LINE = {False: "#9aa3ad", True: "#6b737c"}     # 종이 테두리
 INK_DARK = "#1e1f22"                                      # 밝은 띠 위 글자
 _FILE_KIND_CACHE: dict = {}

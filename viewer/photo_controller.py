@@ -143,7 +143,7 @@ class PhotoMixin:
             fp = str(p)
         if not fp:                                        # 마지막 본 사진 — 그 폴더 안의 사진 최근 파일 맨 앞
             fp = next((str(t) for t in (self._recent_files or [])
-                       if self._is_photo_path(t) and Path(str(t)).parent == folder and os.path.isfile(str(t))), "")
+                       if self._is_pix_path(t) and Path(str(t)).parent == folder and os.path.isfile(str(t))), "")
         if fp and os.path.isfile(fp) and folder in Path(fp).parents:
             from viewer.history import HistoryItem
             self._load_main(HistoryItem(fp, 0, "", "bookmark"))
@@ -179,6 +179,8 @@ class PhotoMixin:
     def _photo_apply_view_kind(self, restore: bool = False):
         """보기 종류에 맞춘다 — PDF 전용이면 단추를 숨기고 사진 모드였으면 곧바로 PDF 모드로(4.10)."""
         self._photo_sync_backup_dir()                    # 환경설정의 백업 폴더(261106-15) — 목록 거르기·대체 저장이 쓴다
+        from viewer import video_io                     # 261211-103(동영상 보기 SOT §4.1): 사진 모드 목록에 동영상도(켬·끔 바로)
+        self.bookmark_tree.set_video_on(video_io.video_on(self._photo_prefs()))
         on = self._photo_enabled()
         self._photo_btn.setVisible(on)
         o = getattr(self, "_photo_other_btn", None)
@@ -345,7 +347,7 @@ class PhotoMixin:
                 return False
 
         def kind_ok(t) -> bool:
-            return self._is_photo_path(t) if on else str(t).lower().endswith(".pdf")
+            return self._is_pix_path(t) if on else str(t).lower().endswith(".pdf")
 
         target, page = None, 0
         cands = []
@@ -779,7 +781,7 @@ class PhotoMixin:
         bt = self.bookmark_tree_right if other == 1 else self.bookmark_tree
         cur = mv.current_file()
         lst = [str(it.data(0, bt.DATA_FILE)) for it in bt._iter_file_nodes()
-               if it.data(0, bt.DATA_FILE) and self._is_photo_path(it.data(0, bt.DATA_FILE)) and not it.isHidden()]
+               if it.data(0, bt.DATA_FILE) and self._is_pix_path(it.data(0, bt.DATA_FILE)) and not it.isHidden()]
         norm = [str(Path(p)) for p in lst]
         if not cur or str(Path(cur)) not in norm:
             return
@@ -1186,7 +1188,7 @@ class PhotoMixin:
         """기본 사진 앱으로 두 번 누른 사진 — **사진 모드로 바로** 그 폴더·그 사진. 보기 종류가 PDF 전용이면 혼용으로 바꾼다
         (사진을 두 번 누른 뜻이 사진 보기다). 모드 전환이 막히면(저장 안 한 편집 → 취소) False."""
         p = Path(str(path))
-        if not p.is_file() or not self._is_photo_path(p):
+        if not p.is_file() or not self._is_pix_path(p):
             return False
         if not self._photo_enabled():
             self._photo_prefs()["view_kind"] = VIEW_MIXED
@@ -1202,7 +1204,7 @@ class PhotoMixin:
 
     def _photo_peer_open(self, path) -> dict:
         """다른 실행이 넘긴 사진(`instance_link.send_photo`) — **사진 모드인 창만** 받는다(PDF 모드 창의 문서·편집을 바꾸지 않게)."""
-        if not getattr(self, "_photo_mode", False) or not path or not os.path.isfile(str(path)) or not self._is_photo_path(path):
+        if not getattr(self, "_photo_mode", False) or not path or not os.path.isfile(str(path)) or not self._is_pix_path(path):
             return {"ok": False}
 
         def _go(p=str(path)):
@@ -1338,7 +1340,7 @@ class PhotoMixin:
             self._photo_search_paths = None          # 새 목록 — 앞 검색 결과는 내려놓는다
         self._photo_watch_update()                   # 폴더가 바뀌었으면 감시도 그 폴더로(4.27)
         cur = self.main_view.current_file() if self.main_view else None
-        if cur and self._is_photo_path(cur):
+        if cur and self._is_pix_path(cur):
             strip = self._photo_strip_widget()
             strip.set_paths(self._photo_strip_source(), current=str(cur))
             self._photo_sync_tree(cur)               # 다시 읽은 목록에서도 그 줄(4.26)
@@ -1357,7 +1359,7 @@ class PhotoMixin:
         paths = []
         for it in bt._iter_file_nodes():
             p = str(it.data(0, bt.DATA_FILE) or "")
-            if p and (self._is_photo_path(p) or p.lower().endswith(".zip")):
+            if p and (self._is_pix_path(p) or p.lower().endswith(".zip")):
                 paths.append(p)
         bt.photo_sort_time = self._photo_sort_time       # '수정일 순' 정렬도 같은 값(§4.37)
         self._photo_label_nodes = None
@@ -1540,7 +1542,7 @@ class PhotoMixin:
             nodes = {}                                   # 경로 → 줄(목록을 다시 채우면 새로) — 알림마다 모든 줄을 훑지 않게
             for it in bt._iter_file_nodes():
                 p = str(it.data(0, bt.DATA_FILE) or "")
-                if p and (self._is_photo_path(p) or p.lower().endswith(".zip")):
+                if p and (self._is_pix_path(p) or p.lower().endswith(".zip")):
                     nodes[os.path.normcase(p)] = it
             self._photo_label_nodes = nodes
         todo = nodes.items() if only is None else ((k, nodes[k]) for k in only if k in nodes)
@@ -2198,6 +2200,13 @@ class PhotoMixin:
         from viewer.image_page import PHOTO_EXTS
         return _P(str(path)).suffix.lower() in PHOTO_EXTS
 
+    def _is_pix_path(self, path) -> bool:
+        """261211-103(동영상 보기 SOT §4.2·§4.9): 사진 모드가 **보이는** 파일 — 그림 + (켰으면) 동영상. 목록·넘김·열기·파일 작업은 이것,
+        그림 작업(방향 저장·크롭·OCR·꾸밈·변환·PDF·인쇄)은 `_is_photo_path`(그림만) 그대로 — 동영상에 닿지 않는다."""
+        from pathlib import Path as _P
+        from viewer import video_io
+        return _P(str(path)).suffix.lower() in video_io.pix_exts(video_io.video_on(self._photo_prefs()))
+
     def _photo_list(self) -> list:
         """넘김 원천 하나(4.12) — 사진 썸네일 줄의 차례(없으면 책갈피창 차례)."""
         s = self._photo_strip_widget(create=False)
@@ -2211,7 +2220,7 @@ class PhotoMixin:
         out = []
         for it in bt._iter_file_nodes():
             p = it.data(0, bt.DATA_FILE)
-            if p and self._is_photo_path(p) and not it.isHidden():
+            if p and self._is_pix_path(p) and not it.isHidden():
                 out.append(str(p))
         return out
 
@@ -2251,7 +2260,7 @@ class PhotoMixin:
         if str(Path(path)) in lst:                    # 쪽 칸 = 넘김 원천 안의 순번(4.12) — 사진은 늘 1쪽이라 '1 / 1' 은 뜻이 없다
             self.main_view.set_photo_position(lst.index(str(Path(path))), len(lst))
         self._photo_preload_neighbors(str(path))
-        self._photo_deco_gate(not self._photo_is_broken())
+        self._photo_deco_gate(not self._photo_is_broken() and not self._photo_is_video())   # 261211-103: 동영상은 꾸미지 않는다
         self._photo_info_request(path)
         self._photo_sync_tree(path)                   # 261104-4(4.26, 사용자 지시): 책갈피창도 그 사진 줄을
         self._photo_anim_check(path)                  # 움직이는 GIF·WebP 면 ▶(4.31, 261104-7 B6)
@@ -2271,7 +2280,7 @@ class PhotoMixin:
         for it in bt._iter_file_nodes():
             if it.isSelected():
                 p = it.data(0, bt.DATA_FILE)
-                if p and self._is_photo_path(p):
+                if p and self._is_pix_path(p):
                     sel.append(str(p))
         if len(sel) > 1:
             return sel
@@ -2303,7 +2312,7 @@ class PhotoMixin:
     # ── 보기 회전 (4.11 '보기 회전'·4.16, 261104-3) ─────────────────
     def _photo_rot_for(self, path) -> int:
         """사진의 보기 회전(시계 방향 도) — 폴더 사이드카의 `photo_rot`(PDF 쪽 회전 대기값과 다른 자리)."""
-        if not self._is_photo_path(path):
+        if not self._is_pix_path(path):
             return 0
         st = self._meta_store_for(path)                  # 261116-25: 섞은 칸의 다른 폴더 사진도 그 사이드카
         return st.photo_rotation(path) if st else 0
@@ -2773,6 +2782,10 @@ class PhotoMixin:
     def _photo_is_broken(self) -> bool:
         return bool(getattr(getattr(self.main_view, "_doc", None), "is_broken", False))
 
+    def _photo_is_video(self) -> bool:
+        """261211-103(동영상 보기 SOT §4.9): 본문이 동영상(포스터 문서)인가 — 꾸밈 막대를 끄고 정보 줄은 동영상 값으로."""
+        return bool(getattr(getattr(self.main_view, "_doc", None), "is_video", False))
+
     # ── 사진 정보 — 본문 창 왼쪽 끝 정보 한 줄·세부 정보 창 (4.18, 261104-3 → 261107-3 사용자 지시) ─────────
     def _photo_info_button(self, create: bool = True):
         """사진을 보이는 본문 창의 정보 한 줄(`PageNavHost.info_line` — 디자인 SOT §2.8.6.1). PDF 정보와 같은 단추·같은 자리."""
@@ -2811,6 +2824,10 @@ class PhotoMixin:
         if self._photo_is_broken():
             from viewer.photo_doc import broken_reason_text
             self._photo_info_set(tr("열 수 없는 파일") + " · " + broken_reason_text(self.main_view._doc.reason))
+            return
+        if self._photo_is_video():                       # 261211-103(동영상 보기 SOT §4.6): 열 때 읽은 정보로 한 줄(배경 일 없음)
+            from viewer.video_doc import info_line
+            self._photo_info_set(info_line(self.main_view._doc))
             return
         self._photo_info_set(self._photo_display_name(path))
         w = PhotoInfoWorker(self._photo_info_gen, str(path))
@@ -2967,6 +2984,10 @@ class PhotoMixin:
         mv = self.main_view
         now = mv.current_file() if mv else None
         photos = [str(p) for p in (paths or []) if p and self._is_photo_path(str(p))]
+        from viewer import video_io                               # 261211-103(동영상 보기 SOT §4.9): 동영상만 고르면 동영상 메뉴
+        if not photos and any(p and video_io.is_video(str(p)) for p in (paths or [])):
+            from viewer import video_menu
+            return video_menu.fill(self, menu, [str(p) for p in paths if p and video_io.is_video(str(p))], where, extra)
         n = len(photos)
         one = photos[0] if n == 1 else None
         many = n > 1
@@ -3990,7 +4011,7 @@ class PhotoMixin:
     def _photo_delete(self, paths, permanent=None):
         """사진 지우기(4.25, 사용자 지시) — 편집 모드에서만. 사진은 쪽이 하나라 **파일을 휴지통으로**.
         책갈피창의 삭제 한 길(`_op_delete` — 확인 창·핸들 놓기·목록에서 빼기)을 그대로 쓰고, 지운 사진이 보던 것이면 다음 사진을 연다."""
-        paths = [str(p) for p in (paths or []) if p and self._is_photo_path(p)]
+        paths = [str(p) for p in (paths or []) if p and self._is_pix_path(p)]
         if not paths:
             return
         bt = self.bookmark_tree
@@ -4061,7 +4082,7 @@ class PhotoMixin:
     def _photo_xfer_menu(self, menu, paths) -> None:
         """우클릭 메뉴에 '폴더로 복사 ▸'·'폴더로 이동 ▸' — 최근 폴더 `PHOTO_XFER_RECENT` 개 + '다른 폴더…'. zip·휴대 장치 사진은 복사만."""
         from PyQt6.QtCore import QTimer
-        paths = [str(p) for p in (paths or []) if p and self._is_photo_path(p)]
+        paths = [str(p) for p in (paths or []) if p and self._is_pix_path(p)]
         if not paths:
             return
         cached = self._photo_any_cached(paths)
@@ -4098,7 +4119,7 @@ class PhotoMixin:
             return []
         from viewer.pathutil import norm_key
         dst = Path(str(dst))
-        paths = [str(p) for p in (paths or []) if p and self._is_photo_path(p)]
+        paths = [str(p) for p in (paths or []) if p and self._is_pix_path(p)]
         if not paths:
             return []
         if not dst.is_dir():
@@ -4408,7 +4429,7 @@ class PhotoMixin:
         cur = self.main_view.current_file() if self.main_view else None
         if not cur:
             return
-        if self._is_photo_path(cur) and isinstance(getattr(self.main_view, "_doc", None), _photo_doc_cls()):
+        if self._is_pix_path(cur) and isinstance(getattr(self.main_view, "_doc", None), _photo_doc_cls()):
             self._photo_rotate(delta)
         elif str(cur).lower().endswith(".pdf"):
             self._rotate_pages([self.main_view.current_page()], delta)
@@ -5144,8 +5165,8 @@ class PhotoWatchScanWorker(QObject):
     def run(self):
         sig = None
         try:
-            from viewer.image_page import PHOTO_EXTS
-            exts = tuple(PHOTO_EXTS) + (".zip",)
+            from viewer.video_io import pix_exts         # 261211-103(동영상 보기 SOT §4.1): 동영상도 — 켬·끔과 상관없이(지문만)
+            exts = tuple(pix_exts(True)) + (".zip",)
             items = []
             with os.scandir(self.folder) as it:
                 for e in it:

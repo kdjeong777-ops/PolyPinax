@@ -39,6 +39,10 @@ def _tag(path: Path) -> str:
 def _decode(path: Path, box: int):
     """긴 변 `box` 이상으로(원본보다 크게는 안 함) 방향을 세워 푼다 — 배경·메인 어디서든(Pillow 는 해독 중 GIL 을 놓는다)."""
     from PIL import Image, ImageOps
+    from viewer import video_io
+    if video_io.is_video(path):                            # 261211-103(동영상 보기 SOT §4.2): 동영상은 포스터 한 장
+        from viewer.video_doc import poster_pil
+        return poster_pil(path, box)
     photo_io._prep(path)                                   # HEIC 면 해독기를 처음 한 번 등록
     with Image.open(str(path)) as im:
         icc = im.info.get("icc_profile")
@@ -303,6 +307,7 @@ def broken_reason_text(reason: str) -> str:
     return {photo_io.UNREADABLE_VIDEO: tr("사진이 아니라 동영상 파일입니다(그림 이름으로 저장됨 — 예: 라이브 포토의 영상)."),
             photo_io.UNREADABLE_EMPTY: tr("빈 파일입니다."),
             photo_io.UNREADABLE_TRUNCATED: tr("그림 자료가 잘렸거나 깨졌습니다."),
+            "video_bad": tr("동영상을 읽을 수 없습니다 — 파일이 깨졌거나 이 형식을 풀 수 없습니다."),   # 261211-103(동영상 보기 SOT §4.2)
             "format": tr("이 형식을 읽는 구성 요소가 없습니다.")}.get(
         reason, tr("그림 형식이 아니거나 파일이 깨졌습니다."))
 
@@ -360,6 +365,10 @@ def open_document(file_path, cache: PageCache | None = None):
     그림으로 열리지 않으면 **알림 쪽**(`BrokenPhotoDocument`) — 본문이 멈추거나 앞 사진에 머물지 않는다(4.18)."""
     from viewer.image_page import PHOTO_EXTS
     from viewer.pdf_doc import PdfDocument
+    from viewer import video_io
+    if video_io.is_video(file_path):                       # 261211-103(동영상 보기 SOT §4.2): 포스터 한 장짜리 문서
+        from viewer.video_doc import open_video
+        return open_video(file_path, cache)
     if Path(file_path).suffix.lower() in PHOTO_EXTS:
         try:
             return PhotoDocument(file_path, cache)

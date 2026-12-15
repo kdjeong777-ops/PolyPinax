@@ -1119,6 +1119,13 @@ class SettingsDialog(QDialog):
         self.chk_photo_on = grp_vk
         self.chk_photo_on.setChecked(self._pic.get("view_kind") != "pdf")   # 값이 없으면 혼용(261114-7)
         vl.addWidget(_small(tr("PDF 모드 ↔ 사진 모드 — 리본 맨 왼쪽 단추로 사진 모드를 켜고 끕니다. 끄면 PDF 전용입니다.")))
+        # 261211-103(동영상 보기 SOT §4.1): PolyVid — 사진 모드 목록에 동영상도(키 `picture.video_on`, 없으면 켬)
+        self.chk_video_on = QCheckBox("PolyVid :: " + tr("동영상도 보기"))
+        self.chk_video_on.setObjectName("chk_video_on")
+        self.chk_video_on.setChecked(bool(self._pic.get("video_on", True)))
+        self.chk_video_on.setToolTip(tr("사진 모드 목록에 동영상(아이폰 .mov·.mp4 등)도 보입니다. 원본 동영상은 바꾸지 않고, "
+                                        "클라우드에만 있는 동영상은 목록·썸네일 때문에 내려받지 않습니다."))
+        vl.addWidget(self.chk_video_on)
         # 261114-7(사진 보기 SOT §4.10·§4.45) · 261211-94: 묶음 안 [기본 앱 설정] — 도구 탭 `설치·설정 ▾` 의 같은 항목과
         #   같은 함수. 지금 제목 체크대로(켬 = PDF + 사진 — 끄면 묶음과 함께 꺼진다) — [확인] 전이라도
         vk_row = QHBoxLayout()
@@ -1713,6 +1720,7 @@ class SettingsDialog(QDialog):
             "lite_flip": str(self.cmb_lite_flip.currentData() or "auto"),  # 261021-1(응답성 SOT §4.7)
             "picture": dict(self._pic, view_kind=self._view_kind(),          # 261104-2 · 261211-94 제목 체크
                             bizcard_on=self.chk_bizcard_on.isChecked(),     # 261211-94(명함 SOT §5.27) — 자동 넘김은 발표 메뉴(발표 SOT §6.9)
+                            video_on=self.chk_video_on.isChecked(),         # 261211-103(동영상 보기 SOT §4.1)
                             warp_backup_dir=self.ed_warp_backup.text().strip(),    # 261106-15
                             bizcard_folder=self.ed_bizcard.text().strip()),        # 261117-10(명함 SOT §5.12) — 번호 꼴은 명함 환경설정(§5.24.9)
             "page_scroll_mode": self.cmb_page_scroll_mode.currentData() or "page",

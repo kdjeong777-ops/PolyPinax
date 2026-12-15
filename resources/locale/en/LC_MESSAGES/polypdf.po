@@ -7264,6 +7264,10 @@ msgid "그림 자료가 잘렸거나 깨졌습니다."
 msgstr "The picture data is truncated or damaged."
 
 #: viewer/photo_doc.py
+msgid "동영상을 읽을 수 없습니다 — 파일이 깨졌거나 이 형식을 풀 수 없습니다."
+msgstr "Cannot read the video — the file is damaged or this format cannot be decoded."
+
+#: viewer/photo_doc.py
 msgid "이 형식을 읽는 구성 요소가 없습니다."
 msgstr "The component that reads this format is missing."
 
@@ -9735,6 +9739,27 @@ msgid ""
 msgstr ""
 "The update could not be completed. {n} file(s) could not be replaced (possibly a permission problem).\n"
 "Run the latest installer ({setup}) as administrator."
+
+#: viewer/video_doc.py
+msgid "클라우드에만 있음"
+msgstr "Cloud only"
+
+#: viewer/video_doc.py
+msgid "클라우드에만 있는 동영상"
+msgstr "Cloud-only video"
+
+#: viewer/video_doc.py
+msgid "목록·썸네일에서는 내려받지 않습니다. 파일 탐색기에서 '이 장치에 항상 유지' 로 받으면 볼 수 있습니다."
+msgstr "The list and thumbnails do not download it. Choose 'Always keep on this device' in File Explorer to view it."
+
+#: viewer/video_menu.py
+msgid "하나를 고르면 이름을 바꿉니다."
+msgstr "Choose one item to rename."
+
+#: viewer/video_menu.py
+#, python-brace-format
+msgid "삭제 ({n}개)"
+msgstr "Delete ({n} items)"
 
 #: viewer/vprinter_controller.py
 msgid "PolyPinax 프린터"
@@ -18111,6 +18136,10 @@ msgid "기본으로"
 msgstr "Set as Default"
 
 #: viewer/widgets/settings_dialog.py
+msgid "사진 모드 목록에 동영상(아이폰 .mov·.mp4 등)도 보입니다. 원본 동영상은 바꾸지 않고, 클라우드에만 있는 동영상은 목록·썸네일 때문에 내려받지 않습니다."
+msgstr "Videos (iPhone .mov, .mp4, etc.) also appear in the photo mode list. Original videos are never changed, and cloud-only videos are not downloaded just to show the list or thumbnails."
+
+#: viewer/widgets/settings_dialog.py
 msgid "페이지 이동"
 msgstr "Page navigation"
 
@@ -18410,6 +18439,10 @@ msgstr "View Photos"
 #: viewer/widgets/settings_dialog.py
 msgid "PDF 모드 ↔ 사진 모드 — 리본 맨 왼쪽 단추로 사진 모드를 켜고 끕니다. 끄면 PDF 전용입니다."
 msgstr "PDF mode ↔ photo mode — the leftmost ribbon button turns photo mode on and off. When off, PDF only."
+
+#: viewer/widgets/settings_dialog.py
+msgid "동영상도 보기"
+msgstr "Show videos too"
 
 #: viewer/widgets/settings_dialog.py
 msgid "텍스트 탭 왼쪽에 노트 탭 — PDF 마다 노트 하나."

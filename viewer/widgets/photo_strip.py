@@ -62,9 +62,14 @@ def load_thumb(path: str, box: int = THUMB_BOX, cloud: bool = False) -> QImage:
     if cloud:
         from viewer.photo_io import shell_thumb_cached
         return shell_thumb_cached(path, box)
-    from viewer.photo_io import read_scaled
-    img, _w, _h = read_scaled(path, box, auto_transform=True)
-    if f is not None and not img.isNull():
+    from viewer import video_io
+    if video_io.is_video(path):                            # 261211-103(동영상 보기 SOT §4.3): 포스터 + '▶ 길이'
+        from viewer.video_doc import thumb_qimage
+        img = thumb_qimage(path, box)
+    else:
+        from viewer.photo_io import read_scaled
+        img, _w, _h = read_scaled(path, box, auto_transform=True)
+    if f is not None and not img.isNull() and not img.text("polyvid_placeholder"):   # 자리표시는 남기지 않는다(다음에 다시)
         try:
             f.parent.mkdir(parents=True, exist_ok=True)
             tmp = f.with_suffix(".tmp")

@@ -519,8 +519,8 @@ class BookmarkTree(QWidget):
 
     def _list_exts(self) -> tuple:
         if self._photo_on():
-            from viewer.image_page import PHOTO_EXTS
-            return tuple(sorted(PHOTO_EXTS)) + (".zip",)       # 261104-4(사진 보기 SOT 4.24): 사진이 든 zip 도
+            from viewer.video_io import pix_exts                 # 261211-103(동영상 보기 SOT §4.1): 켰으면 동영상도
+            return tuple(sorted(pix_exts(self.__dict__.get("_video", True)))) + (".zip",)   # 261104-4(사진 보기 SOT 4.24): 사진이 든 zip 도
         return (".pdf", ".zip")                                # 261106-5(사진 보기 SOT §4.24.1): PDF 가 든 zip 도
 
     def _list_keep(self, unknown=None):
@@ -641,6 +641,15 @@ class BookmarkTree(QWidget):
         a.triggered.connect(lambda _=False, z=str(zp): self._reveal_in_explorer(z))
         menu.exec(self.tree.viewport().mapToGlobal(pos))
         return True
+
+    def set_video_on(self, on: bool) -> None:
+        """261211-103(동영상 보기 SOT §4.1): 사진 모드 목록에 동영상도 — 바뀌었고 사진 모드면 지금 폴더를 같은 길로 다시 훑는다."""
+        on = bool(on)
+        if on == bool(self.__dict__.get("_video", True)):
+            return
+        self.__dict__["_video"] = on
+        if self._photo_on() and self._root_dir is not None:
+            self.load_folder(self._root_dir)
 
     def set_photo_mode(self, on: bool) -> None:
         """사진 모드를 켜고 끈다 — 그림 파일만 보이고(확장자는 이름에서 빼고 형식 아이콘), 정렬에 '확장자 순'.

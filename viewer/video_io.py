@@ -61,6 +61,18 @@ def is_video(path) -> bool:
     return Path(str(path)).suffix.lower() in VIDEO_EXTS
 
 
+def video_on(pic) -> bool:
+    """§4.1 사진 모드에서 동영상도 보기 — 환경설정 `picture.video_on`(값이 없으면 켬). `pic` 은 prefs 의 picture 묶음."""
+    pic = pic if isinstance(pic, dict) else {}
+    return bool(pic.get("video_on", True))
+
+
+def pix_exts(video: bool) -> frozenset:
+    """§4.1 사진 모드가 보이는 파일의 확장자 — 그림 표 + (켰으면) 동영상 표. 그림 전용 작업은 `image_page.PHOTO_EXTS` 그대로."""
+    from viewer.image_page import PHOTO_EXTS
+    return frozenset(PHOTO_EXTS) | VIDEO_EXTS if video else frozenset(PHOTO_EXTS)
+
+
 def find_ffmpeg() -> str:
     from viewer.recorder import find_ffmpeg as _find
     return _find()
@@ -205,7 +217,8 @@ def poster(path, box: int = POSTER_BOX, at_s: float | None = None, allow_downloa
     _guard(path, allow_download)
     ff = _ffmpeg()
     at = POSTER_AT_S if at_s is None else max(0.0, float(at_s))
-    vf = "scale=%d:%d:force_original_aspect_ratio=decrease" % (box, box)
+    # 원본보다 크게 키우지 않는다 — 'decrease' 만으로는 작은 동영상이 box 까지 커진다(본문 포스터가 흐려짐)
+    vf = "scale='min(iw,%d)':'min(ih,%d)':force_original_aspect_ratio=decrease" % (box, box)
     base = [ff, "-hide_banner", "-nostdin", "-loglevel", "error"]
     tail = ["-frames:v", "1", "-vf", vf, "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "3", "-"]
     r = _run(base + ["-ss", "%.3f" % at, "-i", str(path)] + tail)

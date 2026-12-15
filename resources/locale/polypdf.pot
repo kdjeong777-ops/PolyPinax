@@ -7091,6 +7091,10 @@ msgid "그림 자료가 잘렸거나 깨졌습니다."
 msgstr ""
 
 #: viewer/photo_doc.py
+msgid "동영상을 읽을 수 없습니다 — 파일이 깨졌거나 이 형식을 풀 수 없습니다."
+msgstr ""
+
+#: viewer/photo_doc.py
 msgid "이 형식을 읽는 구성 요소가 없습니다."
 msgstr ""
 
@@ -9474,6 +9478,27 @@ msgstr ""
 msgid ""
 "업데이트를 완료하지 못했습니다. {n}개 파일을 교체하지 못했습니다(권한 문제일 수 있음).\n"
 "최신 설치본({setup})을 '관리자 권한으로 실행'해 주세요."
+msgstr ""
+
+#: viewer/video_doc.py
+msgid "클라우드에만 있음"
+msgstr ""
+
+#: viewer/video_doc.py
+msgid "클라우드에만 있는 동영상"
+msgstr ""
+
+#: viewer/video_doc.py
+msgid "목록·썸네일에서는 내려받지 않습니다. 파일 탐색기에서 '이 장치에 항상 유지' 로 받으면 볼 수 있습니다."
+msgstr ""
+
+#: viewer/video_menu.py
+msgid "하나를 고르면 이름을 바꿉니다."
+msgstr ""
+
+#: viewer/video_menu.py
+#, python-brace-format
+msgid "삭제 ({n}개)"
 msgstr ""
 
 #: viewer/vprinter_controller.py
@@ -17741,6 +17766,10 @@ msgid "기본으로"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py
+msgid "사진 모드 목록에 동영상(아이폰 .mov·.mp4 등)도 보입니다. 원본 동영상은 바꾸지 않고, 클라우드에만 있는 동영상은 목록·썸네일 때문에 내려받지 않습니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
 msgid "페이지 이동"
 msgstr ""
 
@@ -18039,6 +18068,10 @@ msgstr ""
 
 #: viewer/widgets/settings_dialog.py
 msgid "PDF 모드 ↔ 사진 모드 — 리본 맨 왼쪽 단추로 사진 모드를 켜고 끕니다. 끄면 PDF 전용입니다."
+msgstr ""
+
+#: viewer/widgets/settings_dialog.py
+msgid "동영상도 보기"
 msgstr ""
 
 #: viewer/widgets/settings_dialog.py

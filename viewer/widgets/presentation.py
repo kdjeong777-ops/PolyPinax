@@ -628,6 +628,8 @@ class PresentationWindow(QWidget):
     sidePanelChanged = pyqtSignal(bool)         # 261205-9(발표 SOT §6.5): 띠 '우측 패널' — 영속
     sideOptionsChanged = pyqtSignal(object)     # 261205-9(§6.5): {"kind", "font", "pin"} — 영속
     pageColorChanged = pyqtSignal(str)          # 261205-33(발표 SOT §6.7): 띠 '바탕색' — 영속(본화면과 따로)
+    videoFitChanged = pyqtSignal()              # 261211-116(§6.4): 화면 채움·보기 크롭이 바뀜 — 동영상 재생 면이 다시 놓는다
+    videoNextChanged = pyqtSignal(bool)         # 261211-116(§6.4): '동영상 끝나면 다음 파일' — 영속(picture.slide_video_next)
     autoIntervalChanged = pyqtSignal(int)       # 261211-94(발표 SOT §6.9 '자동 넘김'): 초, 0 = 끔 — 영속(picture.slide_interval_s, PDF·사진 한 값)
 
     def __init__(self, file_path, page0: int = 0, parent=None,
@@ -646,7 +648,7 @@ class PresentationWindow(QWidget):
                  side_panel: bool = False, side_kind: str = "translate", side_font: int = SIDE_FONT_DEFAULT,
                  side_pin: bool = False, side_text_resolver=None, side_vocab_resolver=None,
                  side_tr_dir: str = "auto", split_mode=None, page_color=None, auto_s: int = 0,
-                 sibling_list=None):
+                 sibling_list=None, video_next: bool = False):
         super().__init__(parent)
         # 261205-33·-44·-68(발표 SOT §6.7·디자인 SOT §2.26): 바탕색 — 본화면과 따로 고른 값(_pchoice, 맨 위 자동),
         #   없으면(설정 null) 흰색 — 본화면 값을 이어받지 않는다(점검 261205-66 J3). `_pcolor` 는 그리는 값(자동을 앱 테마로 푼 것)
@@ -723,6 +725,7 @@ class PresentationWindow(QWidget):
         self._sibling_list = sibling_list
         # 261211-94(발표 SOT §6.9 '자동 넘김'): 간격마다 '다음' — PDF·사진 한 타이머(종전 사진만 앱 쪽 타이머)
         self._auto_s = self._clamp_auto(auto_s)
+        self._video_next = bool(video_next)   # 261211-116(§6.4): 동영상 끝나면 차례대로 다음 파일(자동 넘김 간격과 따로)
         self._auto_timer = QTimer(self)
         self._auto_timer.timeout.connect(self._auto_tick)
         self._armed = 0                       # 0=없음, +1=다음 파일, -1=이전 파일
@@ -1853,7 +1856,10 @@ class PresentationWindow(QWidget):
 
         260905(§4.2.2): DPI 는 **크롭하고 남는 크기** 기준으로 산정한다. 종전에는 전체
         페이지를 맞춘 뒤 잘라서, 크롭해도 글자가 커지지 않고 검은 여백만 늘었다."""
-        if self._dual_mode:
+        if self._dual_mode and getattr(self, "_photo", False):
+            if not self._is_video_now():
+                return self._photo_pair_fit(sw, sh)     # 261211-116(§4.1 '사진 두 장'): 차례의 사진 두 장
+        elif self._dual_mode:
             return self._dual_pixmap_fit(sw, sh)
         vw, vh = self._crop_points()
         self._page_xf = {}
@@ -2010,6 +2016,143 @@ class PresentationWindow(QWidget):
         if self._dual_mode:
             return [p for p in self._dual_pages() if p is not None]
         return [self._page]
+
+    # ===== 261211-116(발표 SOT §4.1 '사진 두 장', 사용자 결정): 사진 슬라이드쇼 좌우 2쪽 = 차례의 사진 두 장 =====
+    def _photo_order(self) -> list:
+        fn = getattr(self, "_sibling_list", None)
+        try:
+            return [str(Path(p)) for p in (fn() or [])] if callable(fn) else []
+        except Exception:
+            return []
+
+    @staticmethod
+    def _is_video_path(p) -> bool:
+        try:
+            from viewer import video_io
+            return bool(video_io.is_video(p))
+        except Exception:
+            return False
+
+    def _photo_pair(self, path=None):
+        """(왼쪽, 오른쪽) 경로 — 동영상 사이 연속 사진 묶음 안에서 짝(맞쪽이면 묶음 첫 사진이 오른쪽에 홀로). 동영상은 (그것, None)."""
+        lst = self._photo_order()
+        cur = str(Path(str(self._path if path is None else path)))
+        if cur not in lst or self._is_video_path(cur):
+            return (cur, None)
+        i = lst.index(cur)
+        s0 = i
+        while s0 - 1 >= 0 and not self._is_video_path(lst[s0 - 1]):
+            s0 -= 1
+        e = i
+        while e + 1 < len(lst) and not self._is_video_path(lst[e + 1]):
+            e += 1
+        r = i - s0
+        if self._facing:
+            k = (r + 1) // 2
+            li, ri = (None, 0) if k == 0 else (2 * k - 1, 2 * k)
+        else:
+            li, ri = 2 * (r // 2), 2 * (r // 2) + 1
+
+        def _at(x):
+            return lst[s0 + x] if (x is not None and s0 + x <= e) else None
+        return (_at(li), _at(ri))
+
+    def _photo_pair_step(self, direction: int) -> bool:
+        """짝 단위 넘김 — 다음은 짝 뒤 첫 파일, 이전은 앞 파일의 짝 첫 사진. 끝이면 False."""
+        lst = self._photo_order()
+        pair = [p for p in self._photo_pair() if p is not None]
+        idx = [lst.index(p) for p in pair if p in lst]
+        if not idx:
+            return False
+        if direction > 0:
+            j = max(idx) + 1
+            if j >= len(lst):
+                return False
+            target = lst[j]
+        else:
+            j = min(idx) - 1
+            if j < 0:
+                return False
+            target = next(p for p in self._photo_pair(lst[j]) if p is not None)
+        self._switch_file(target, to_end=False)
+        return True
+
+    def _as_doc(self, path):
+        """짝의 다른 사진을 잠깐 이 창의 문서로 — 그리기 길(크롭·회전·캐시 열쇠가 경로)을 그대로 쓴다. 다른 사진은 한 장만 들고 있다."""
+        from contextlib import contextmanager
+
+        @contextmanager
+        def _cm():
+            if str(Path(str(path))) == str(Path(str(self._path))):
+                yield
+                return
+            held = self.__dict__.get("_pair_doc")
+            if held is None or held[0] != str(path):
+                if held is not None:
+                    try:
+                        held[1].close()
+                    except Exception:
+                        pass
+                held = self.__dict__["_pair_doc"] = (str(path), self._open_doc(path))
+            saved = (self._doc, self._path)
+            self._doc, self._path = held[1], Path(str(path))
+            try:
+                yield
+            finally:
+                self._doc, self._path = saved
+        return _cm()
+
+    def _photo_pair_fit(self, sw, sh):
+        """사진 두 장을 각자의 크롭으로 나란히(§4.1.2 와 같은 합성·채움). 그리기 칸(`_dual_rects`)은 지금 파일 칸만."""
+        self._dual_rects = {}
+        self._page_xf = {}
+        left, right = self._photo_pair()
+        cur = str(Path(str(self._path)))
+        sides = [p for p in (left, right) if p is not None]
+        try:
+            szs = {}
+            for p in sides:
+                with self._as_doc(p):
+                    szs[p] = self._crop_points(0)
+            ref = szs[sides[0]]
+            wl, hl = szs.get(left, ref)
+            wr, hr = szs.get(right, ref)
+            gap = self.DUAL_GAP_PX
+            tot_w, tot_h = wl + wr, max(hl, hr)
+            scale = min(max(1, sw - gap) / tot_w, sh / tot_h)
+            dpi = max(self._dpi_min, min(400, int(scale * 72.0)))
+            pms = {}
+            for p in sorted(sides, key=lambda x: x == cur):      # 지금 파일을 마지막에 — `_crop_meta[0]` 이 지금 파일 것
+                with self._as_doc(p):
+                    pms[p] = self._render_cropped(dpi, 0)
+            pw_l = pms[left].width() if left is not None else int(wl * dpi / 72.0)
+            pw_r = pms[right].width() if right is not None else int(wr * dpi / 72.0)
+            cw, ch = max(1, pw_l + gap + pw_r), max(1, max(pm.height() for pm in pms.values()))
+            if self._fill_screen:
+                sx, sy = sw / cw, sh / ch
+            else:
+                sx = sy = min(1.0, sw / cw, sh / ch)
+            canvas = QPixmap(cw, ch)
+            canvas.fill(QColor(0, 0, 0, 0))
+            painter = QPainter(canvas)
+            ox, oy = (sw - int(cw * sx)) // 2, (sh - int(ch * sy)) // 2
+            for p, x in ((left, 0), (right, pw_l + gap)):
+                if p is None:
+                    continue
+                pm = pms[p]
+                y = (ch - pm.height()) // 2
+                painter.drawPixmap(x, y, pm)
+                if p == cur:
+                    self._dual_rects[0] = (ox + x * sx, oy + y * sy, pm.width() * sx, pm.height() * sy)
+                    self._record_xf(0, self._crop_meta.get(0), x, y, sx, sy, ox, oy, QRectF(*self._dual_rects[0]))
+            painter.end()
+            if abs(sx - 1.0) > 1e-6 or abs(sy - 1.0) > 1e-6:
+                canvas = canvas.scaled(max(1, int(cw * sx)), max(1, int(ch * sy)),
+                                       Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            return canvas
+        except Exception:
+            self._dual_rects = {}
+            return None
 
     def _dual_pixmap_fit(self, sw, sh):
         """두 쪽을 각자의 크롭으로 자른 뒤 나란히 합성(§4.1.2). 쪽별 화면 사각형을 기록."""
@@ -2194,6 +2337,7 @@ class PresentationWindow(QWidget):
         self._fill_screen = on
         self._dual_rects = {}
         self._render()
+        self.videoFitChanged.emit()           # 261211-116(§6.4): 동영상 재생 면도 채움(비율 무시)
 
     def set_facing(self, on: bool):
         """260905(§4.1): 맞쪽 — 맨 앞에 빈 칸 한 장을 끼워 실제 책의 펼침과 맞춘다."""
@@ -2310,6 +2454,7 @@ class PresentationWindow(QWidget):
             self._go(self._page)            # 현재가 숨겨졌으면 보이는 페이지로
         else:
             self._render()
+        self.videoFitChanged.emit()           # 261211-116(§6.4): 보기 크롭이 바뀌면 동영상 재생 면도
 
     # --- 260609-14(D5): 숨김 페이지 ---
     def _is_hidden(self, page0) -> bool:
@@ -2367,6 +2512,9 @@ class PresentationWindow(QWidget):
             self._split_half = 1
             self._render()
             return
+        if self._dual_mode and getattr(self, "_photo", False):
+            self._photo_pair_step(+1)             # 261211-116(§4.1 '사진 두 장'): 짝 단위
+            return
         if self._dual_mode:                       # 260905(§4.1.1): 펼침 단위 이동
             if self._dual_step(+1):
                 return
@@ -2395,6 +2543,9 @@ class PresentationWindow(QWidget):
         if self._page_is_split() and self._split_half == 1:
             self._split_half = 0
             self._render()
+            return
+        if self._dual_mode and getattr(self, "_photo", False):
+            self._photo_pair_step(-1)             # 261211-116(§4.1 '사진 두 장'): 짝 단위
             return
         if self._dual_mode:                       # 260905(§4.1.1): 펼침 단위 이동
             if self._dual_step(-1):
@@ -2510,7 +2661,8 @@ class PresentationWindow(QWidget):
             self._go(self._doc.page_count - 1)
             return
         if plain and k == Qt.Key.Key_S:       # 260609-6: 상하 2분할 토글
-            self.set_split(not self._split_mode)
+            if not self._is_video_now():      # 261211-116(§6.4): 동영상에는 2분할이 없다
+                self.set_split(not self._split_mode)
             return
         if plain and k == Qt.Key.Key_D:       # 260905(§4.1): 좌우 2쪽 보기 토글
             self.set_dual(not self._dual_mode)
@@ -3617,7 +3769,7 @@ class PresentationWindow(QWidget):
         켜고 끄는 항목은 모두 메뉴의 체크 항목(✓ 칸·글 시작이 '선 남김'·'타이머…' 와 한 줄 — 261211-27 보완, 사용자 지시 '체크버튼과 좌측 정렬 통일'),
         숫자칸 줄(중앙겹침·뒤로 가기 영역 설정)만 위젯 줄이며 글 시작을 보통 항목 글에 맞춘다(`_align_menu_rows`).
         동작은 항목 신호에 바로 잇는다(두 메뉴가 따로 놀지 않게). 숫자칸을 바꾸는 동안 그 영역을 칠한다(§3.1, 261211-27·-28)."""
-        from PyQt6.QtWidgets import QWidgetAction, QWidget, QHBoxLayout, QSpinBox, QLabel
+        from PyQt6.QtWidgets import QWidgetAction, QWidget, QHBoxLayout, QLabel
         rows = []
 
         def _num_row(text, name, spin):
@@ -3637,6 +3789,21 @@ class PresentationWindow(QWidget):
             a.toggled.connect(slot)
             return a
         menu.setToolTipsVisible(True)
+        video = self._is_video_now()           # 261211-116(§6.4): 동영상 칸에는 PDF 전용 넷(2분할·중앙겹침·좌우 2쪽·맞쪽)을 넣지 않는다
+        if not video:
+            self._add_layout_items(menu, _check, _num_row)
+        # 260905(§4.1.3): 화면 채움(비율 변경)
+        _check(tr("화면 채움 (비율 변경)"), self._fill_screen, self.set_fill_screen,
+               tr("페이지 비율을 무시하고 화면을 꽉 채웁니다. 저장하지 않습니다(기본 꺼짐)."))
+        self._add_crop_and_more(menu, _check, _num_row, rows)
+
+    def _is_video_now(self) -> bool:
+        """261211-116(§6.4): 지금 차례가 동영상인가(사진 모드 슬라이드쇼)."""
+        return bool(getattr(self, "_photo", False) and getattr(getattr(self, "_doc", None), "is_video", False))
+
+    def _add_layout_items(self, menu, _check, _num_row) -> None:
+        """상하 2분할·중앙겹침·좌우 2쪽·맞쪽 — 쪽(사진 두 장 포함)이 있을 때만(261211-116 나눔)."""
+        from PyQt6.QtWidgets import QSpinBox
         # 260611-26: 상하 2분할 보기 + 중앙겹침(숫자칸 줄)
         a_split = _check(tr("상하 2분할 보기"), self._split_mode, self.set_split)
         sp_ov = QSpinBox(); sp_ov.setRange(0, round(OVERLAP_MAX * 100)); sp_ov.setSuffix(" %"); sp_ov.setFixedWidth(72)   # 상한 한 곳(점검 261205-91 N3)
@@ -3651,12 +3818,13 @@ class PresentationWindow(QWidget):
                         tr("맨 앞에 빈 페이지 1장을 넣어 실제 책의 펼침과 맞춥니다."))
         a_face.setEnabled(self._dual_mode)
         a_dual.toggled.connect(a_face.setEnabled)
-        # 260905(§4.1.3): 화면 채움(비율 변경)
-        _check(tr("화면 채움 (비율 변경)"), self._fill_screen, self.set_fill_screen,
-               tr("페이지 비율을 무시하고 화면을 꽉 채웁니다. 저장하지 않습니다(기본 꺼짐)."))
         # 상호배타(§4.1)를 메뉴에서도 즉시 보이게
         a_split.toggled.connect(lambda on: on and a_dual.setChecked(False))
         a_dual.toggled.connect(lambda on: on and a_split.setChecked(False))
+
+    def _add_crop_and_more(self, menu, _check, _num_row, rows) -> None:
+        """보기 크롭 설정 · 뒤로 가기 영역 · 자동 넘김 · (사진 모드) 동영상 끝나면 다음 · 발표시간 · 녹화 — 261211-116 나눔."""
+        from PyQt6.QtWidgets import QSpinBox
         menu.addSeparator()
         # 260611-26: '보기 설정'(상단 띠 높이 + 크롭) → 261211-40(§6.9, 사용자 지시): '보기 크롭 설정'
         act_view_set = menu.addAction(tr("보기 크롭 설정"))
@@ -3680,6 +3848,11 @@ class PresentationWindow(QWidget):
         sp_auto.setToolTip(tr("이 간격마다 다음 쪽(사진이면 다음 사진)으로 넘어갑니다. 끝에서 멈춥니다. 0 이면 넘기지 않습니다."))
         sp_auto.valueChanged.connect(self.set_auto_interval)
         _num_row(tr("자동 넘김"), "pres_auto_label", sp_auto)
+        if getattr(self, "_photo", False):
+            # 261211-116(§6.4, 사용자 지시·결정): 동영상이 끝나면 차례대로 다음 파일 — 자동 넘김 간격과 따로 켠다(기억)
+            a_vn = _check(tr("동영상 끝나면 다음 파일"), self._video_next, self.set_video_next,
+                          tr("동영상이 끝나면 다음 파일 첫 화면에서 이름을 잠깐 보인 뒤 재생합니다. 받지 않은 동영상은 건너뛰고, 마지막 뒤에는 처음으로."))
+            a_vn.setObjectName("pres_video_next")
         menu.addSeparator()
         # 260611-26: '발표시간 설정'
         tm = menu.addMenu(tr("발표시간 설정"))
@@ -3717,6 +3890,14 @@ class PresentationWindow(QWidget):
         self._auto_restart()
         if emit and changed:
             self.autoIntervalChanged.emit(v)
+
+    def set_video_next(self, on, emit: bool = True) -> None:
+        """261211-116(§6.4): '동영상 끝나면 다음 파일' — 기억은 앱(`videoNextChanged`)."""
+        on = bool(on)
+        changed = on != self._video_next
+        self._video_next = on
+        if changed and emit:
+            self.videoNextChanged.emit(on)
 
     def _auto_restart(self) -> None:
         t = self.__dict__.get("_auto_timer")

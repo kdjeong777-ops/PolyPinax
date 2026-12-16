@@ -1062,8 +1062,9 @@ class EditMixin:
             self.__dict__.pop("_page_meta_other", None)
 
     def _crop_for(self, path, page0):
-        """260905(발표 SOT §4.2.1): (top%, bottom%, left%, right%) 4원소."""
-        st = self._ensure_page_meta_store()
+        """260905(발표 SOT §4.2.1): (top%, bottom%, left%, right%) 4원소.
+        261211-116(§6.4): 그 파일의 사이드카(`_meta_store_for`) — 사진 모드에는 창 PDF 폴더가 없어 종전 늘 0(크롭이 걸리지 않음)."""
+        st = self._meta_store_for(path)
         return st.get_crop(path, page0) if st else (0.0, 0.0, 0.0, 0.0)
 
     def _hidden_for(self, path):

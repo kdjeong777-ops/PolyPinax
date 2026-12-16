@@ -24299,3 +24299,11 @@ msgstr "Clear the range and play from start to end"
 #: viewer/widgets/pres_video_bar.py
 msgid "구간 지움"
 msgstr "Clear range"
+
+#: viewer/widgets/presentation.py
+msgid "동영상 끝나면 다음 파일"
+msgstr "Next file when a video ends"
+
+#: viewer/widgets/presentation.py
+msgid "동영상이 끝나면 다음 파일 첫 화면에서 이름을 잠깐 보인 뒤 재생합니다. 받지 않은 동영상은 건너뛰고, 마지막 뒤에는 처음으로."
+msgstr "When a video ends, go to the next file, briefly show its name on the first frame, then play. Videos not downloaded are skipped; after the last file it starts over."

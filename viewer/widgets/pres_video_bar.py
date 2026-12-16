@@ -276,7 +276,10 @@ class PresVideoBar(QWidget):
         """반복 없이 구간 끝에 닿았다 — 자동 넘김이 켜져 있으면 동영상이 끝난 것과 같이 한 걸음(발표 SOT §6.9)."""
         pres = self.pres
         try:
-            if int(getattr(pres, "_auto_s", 0) or 0) > 0:
+            if getattr(pres, "_video_next", False):       # 261211-116(§6.4): '동영상 끝나면 다음 파일' — 구간 끝도 끝
+                from viewer.widgets import pres_video_next
+                pres_video_next.step(pres)
+            elif int(getattr(pres, "_auto_s", 0) or 0) > 0:
                 pres._auto_restart()
                 pres._auto_tick()
         except RuntimeError:

@@ -10958,12 +10958,15 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                                            # 261211-94(발표 SOT §6.9 '자동 넘김'): PDF·사진 한 값 — 종전 사진 키 그대로
                                            auto_s=self._auto_interval_s(),
                                            # 261211-109(발표 SOT §10 '사진 모드'): 왼쪽 패널에 앞뒤 사진·동영상 — 넘김 원천 차례
-                                           sibling_list=(self._photo_list if photo else None))
+                                           sibling_list=(self._photo_list if photo else None),
+                                           # 261211-116(발표 SOT §6.4): 동영상 끝나면 다음 파일 — picture.slide_video_next
+                                           video_next=bool(photo and (self._prefs.get("picture") or {}).get("slide_video_next")))
         self._present.otherScreenChanged.connect(self._on_present_other_screen)
         self._present.backZoneChanged.connect(self._on_present_back_zone)
         self._present.vocabChanged.connect(self._on_present_vocab)
         self._present.pageColorChanged.connect(self._on_present_page_color)    # 261205-33(발표 SOT §6.7)
         self._present.autoIntervalChanged.connect(self._on_present_auto)       # 261211-94(발표 SOT §6.9)
+        self._present.videoNextChanged.connect(self._on_present_video_next)  # 261211-116(발표 SOT §6.4)
         self._present.sidePanelChanged.connect(self._on_present_side)          # 261205-9(발표 SOT §6.5)
         self._present.sideOptionsChanged.connect(self._on_present_side_opts)   # 261205-9
         self._present.viewStateLeft.connect(self._pres_view_put)              # 261205-31(§6.6): 파일별 보기 기억
@@ -11037,6 +11040,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         pic["slide_interval_s"] = int(sec)
         self._save_settings_now()
 
+    def _on_present_video_next(self, on: bool):
+        """261211-116(발표 SOT §6.4): '동영상 끝나면 다음 파일' 켬·끔 기억."""
+        pic = self._prefs.get("picture") if isinstance(self._prefs.get("picture"), dict) else None
+        if pic is None:
+            pic = self._prefs["picture"] = {}
+        pic["slide_video_next"] = bool(on)
+        self._save_settings_now()
+
     def _back_zone_pct(self, default: int) -> int:
         """261025-5 보완: 저장된 뒤로 가기 폭 — 없거나 읽을 수 없으면 `presentation.BACK_ZONE_DEFAULT`(값은 한 곳)."""
         try:
@@ -11067,10 +11078,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from PyQt6.QtWidgets import QDialog
         from viewer.widgets.view_settings_dialog import ViewSettingsDialog
         w = getattr(self, "_present", None)
-        st = self._ensure_page_meta_store()
-        if w is None or st is None:
+        if w is None:
             return
         path = str(w._path)
+        # 261211-116(발표 SOT §6.4): 그 파일의 사이드카 — 사진 모드(사진·동영상)에는 창 PDF 폴더가 없어 종전 창이 열리지 않았다
+        st = self._meta_store_for(path)
+        if st is None:
+            return
         page0 = int(w._page)
         # 미리보기 구성 — 좌우 2쪽이면 펼침 그대로, 상하 2분할은 반영하지 않는다(§4.2.3).
         #   쪽 이동 규칙(펼침 단위·숨김 건너뜀)은 발표창 것을 그대로 쓴다.

@@ -963,6 +963,10 @@ class PresentPlayback(QObject):
         self._sub_choice = None                     # ('track', i) · ('file', i) · None(끔) — 본문 VideoPlayback 과 같은 꼴
         self.surface.hide()
         pres.media_busy = self.playing
+        # 261211-116(발표 SOT §6.4): 화면 채움·보기 크롭이 바뀌면, 영상 크기를 알게 되면 다시 놓는다
+        if hasattr(pres, "videoFitChanged"):
+            pres.videoFitChanged.connect(lambda: self.path and self._place())
+        self.item.nativeSizeChanged.connect(lambda _s: self.path and self._place())
         pres.fileChanged.connect(lambda _p: self.sync())
         pres.closed.connect(lambda _pg: self.release())
         pres.installEventFilter(self)
@@ -988,7 +992,11 @@ class PresentPlayback(QObject):
         self._subs.load(path, on, getattr(self.doc, "cloud", False))
         self._sub_choice = ("file", 0) if self._subs.index is not None else None
         self._place()
-        if not getattr(self.doc, "cloud", False):
+        if getattr(self.doc, "cloud", False):
+            return
+        if self.pres.__dict__.get("_video_hold"):
+            self._ensure_player().pause()          # 261211-116(발표 SOT §6.4 '끝나면 다음'): 첫 화면에서 멈춘 채 — 이름 상자 뒤 재생
+        else:
             self.play()
 
     def _prefetch(self, path) -> None:
@@ -1137,7 +1145,12 @@ class PresentPlayback(QObject):
 
     def _on_status(self, st) -> None:
         from PyQt6.QtMultimedia import QMediaPlayer
-        if st == QMediaPlayer.MediaStatus.EndOfMedia and int(getattr(self.pres, "_auto_s", 0) or 0) > 0:
+        if st != QMediaPlayer.MediaStatus.EndOfMedia:
+            return
+        if getattr(self.pres, "_video_next", False):     # 261211-116(발표 SOT §6.4): 끝나면 차례대로 다음 파일(자동 넘김 간격과 따로)
+            from viewer.widgets import pres_video_next
+            QTimer.singleShot(0, lambda: pres_video_next.step(self.pres))
+        elif int(getattr(self.pres, "_auto_s", 0) or 0) > 0:
             QTimer.singleShot(0, self._advance)
 
     def _advance(self) -> None:
@@ -1150,18 +1163,40 @@ class PresentPlayback(QObject):
             pass
 
     def _place(self) -> None:
+        """재생 면을 칸에 놓는다 — 261211-116(발표 SOT §6.4): 발표 창의 화면 채움(비율 무시)·보기 크롭(그 파일 상·하·좌·우 %)을 건다.
+        크롭으로 남는 부분을 칸에 맞추고(채움이면 늘려) 나머지는 장면 밖으로 잘린다. 자막 층은 보이는 영상 자리 아래에."""
         lab = self.pres._label
         r = lab.rect()
         self.surface.setGeometry(r)
         w, h = float(r.width()), float(r.height())
         rot = int(getattr(self.doc, "rotation", 0) or 0) % 360
-        iw, ih = (h, w) if rot in (90, 270) else (w, h)
+        ns = self.item.nativeSize()
+        if ns.width() > 0 and ns.height() > 0:
+            dw, dh = (ns.height(), ns.width()) if rot in (90, 270) else (ns.width(), ns.height())
+        else:
+            dw, dh = (getattr(self.doc, "size", None) or (w, h))
+        dw, dh = max(1.0, float(dw)), max(1.0, float(dh))
+        try:
+            ct, cb, cl, cr = (float(x) for x in self.pres._get_crop(0))
+        except Exception:
+            ct = cb = cl = cr = 0.0
+        cw = dw * max(0.05, 1.0 - (cl + cr) / 100.0)
+        ch = dh * max(0.05, 1.0 - (ct + cb) / 100.0)
+        if getattr(self.pres, "_fill_screen", False):
+            sx, sy = w / cw, h / ch
+        else:
+            sx = sy = min(w / cw, h / ch)
+        vx, vy = (w - cw * sx) / 2.0, (h - ch * sy) / 2.0           # 보이는 영상 자리
+        fw, fh = dw * sx, dh * sy                                    # 자르기 전 영상 전체
+        cx, cy = vx - dw * cl / 100.0 * sx + fw / 2.0, vy - dh * ct / 100.0 * sy + fh / 2.0
+        iw, ih = (fh, fw) if rot in (90, 270) else (fw, fh)
+        self.item.setAspectRatioMode(Qt.AspectRatioMode.IgnoreAspectRatio)
         self.item.setSize(QSizeF(iw, ih))
         self.item.setTransformOriginPoint(iw / 2.0, ih / 2.0)
         self.item.setRotation(rot)
-        self.item.setPos((w - iw) / 2.0, (h - ih) / 2.0)
+        self.item.setPos(cx - iw / 2.0, cy - ih / 2.0)
         self._scene.setSceneRect(QRectF(0, 0, w, h))
-        self._subs.layout()
+        self._subs.layout(QRectF(vx, vy, cw * sx, ch * sy))
 
     def eventFilter(self, obj, ev):
         t = ev.type()

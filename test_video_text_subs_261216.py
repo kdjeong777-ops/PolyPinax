@@ -164,7 +164,8 @@ try:
     tp.set_translate_mode("side")
     tp.set_translate_enabled(True); pump(timeout=0.3)
     chk(tp.btn_sub_apply.isVisible(), "C 번역이 켜지면 '자막으로 적용' 단추")
-    tp.tr_pane.text_of = lambda k: ""
+    from viewer.widgets.translate_pane import PENDING
+    tp.tr_pane.text_of = lambda k: PENDING                  # 번역창이 아직 채우는 줄(…) — 261211-137 부터 '덜 됨' 은 이것만
     tp.tr_pane._pick_pair = lambda: "en-ko"
     QTest.mouseClick(tp.btn_sub_apply, Qt.MouseButton.LeftButton); pump(timeout=0.3)
     K = tmp / "clip.ko.srt"
@@ -206,6 +207,61 @@ try:
     bg = lay.bg.rect()
     chk(bg.left() >= sr.left() - 1 and bg.right() <= sr.right() + 1, "D 긴 두 줄 띠도 영상 폭 안(줄바꿈)", str((bg, sr)))
     pb.subs_refresh_view(); pump(timeout=0.1)
+
+    # F — 261211-136 '상태 줄 글자 겹침': 알림이 떠 있는 동안 본문 정보 줄(떠 있는 단추)은 숨고, 알림이 사라지면
+    #     텍스트 창 정보 줄(상태 줄 왼쪽 일반 칸) 글을 덮지 않는 자리로(자리가 없으면 숨음) — 실제 알림을 띄워 본다
+    host = mw.page_nav_host
+    ib = host.info_line(0)
+    mw.status.clearMessage(); pump(timeout=0.4)
+    tp.info.setText("자막 " + "가" * 40 + " · 99줄"); pump(timeout=0.4)
+
+    def _overlap():
+        pi = mw._panel_info
+        if not (ib.isVisible() and pi.isVisible() and tp.info.isVisible()):
+            return False
+        x0 = tp.info.mapTo(mw.status, tp.info.rect().topLeft()).x() + tp.info.contentsMargins().left()
+        x1 = x0 + tp.info.fontMetrics().horizontalAdvance(tp.info.text())
+        return ib.geometry().left() < x1 and ib.geometry().right() > x0
+    chk(tp.info.isVisible() and not _overlap(), "F 알림이 없을 때 — 본문 정보 줄이 텍스트 창 정보 줄 글을 덮지 않음",
+        str((ib.isVisible(), ib.geometry().getRect(), tp.info.text()[:10])))
+    mw.status.showMessage("알림 " * 3, 600); pump(timeout=0.2)
+    chk(not ib.isVisible() and not mw._panel_info.isVisible(), "F 알림이 뜨면 상시 글(본문 정보 줄·텍스트 창 정보 줄)은 숨음",
+        str((ib.isVisible(), mw._panel_info.isVisible())))
+    pump(lambda: not mw.status.currentMessage(), 3); pump(timeout=0.3)
+    chk(mw._panel_info.isVisible() and not _overlap(), "F 알림이 사라지면 상시 글이 돌아오고 겹치지 않음")
+
+    # G — 261211-137 '번역이 끝났는데 아직이라 함': 번역 모델이 빈 글을 돌려준 줄은 끝난 줄 — 실제 번역 일꾼 길(rowDone → 번역창)로
+    from viewer.study import offline_mt as MT
+    if MT.engine_importable() and MT.model_ready("en-ko"):
+        del tp.tr_pane.text_of
+        del tp.tr_pane._pick_pair
+        real_ts = MT.translate_styled
+        MT.translate_styled = lambda eng, text, pair, terms=(), style=None: "" if "second" in text else real_ts(eng, text, pair, terms, style)
+        try:
+            K.unlink()
+            tp.set_translate_enabled(True); tp._pick_translate_mode("side"); pump(timeout=0.3)
+            if not tp.btn_tr.isChecked():
+                QTest.mouseClick(tp.btn_tr, Qt.MouseButton.LeftButton)
+            tp.tr_pane.set_direction("en-ko")
+            tp.tr_pane.retranslate()
+            pump(lambda: tp.tr_pane._out and PENDING not in tp.tr_pane._out, 90); pump(timeout=0.3)
+            out = list(tp.tr_pane._out)
+            msgs = []
+            real_sm = mw.status.showMessage
+            mw.status.showMessage = lambda m, ms=0: (msgs.append(m), real_sm(m, ms))
+            try:
+                QTest.mouseClick(tp.btn_sub_apply, Qt.MouseButton.LeftButton)
+                pump(lambda: K.exists(), 5); pump(timeout=0.3)
+            finally:
+                del mw.status.showMessage
+            subs = video_io.read_subs(K) if K.exists() else None
+            chk(len(out) == 2 and out[1] == "" and K.exists() and subs is not None and len(subs) == 2 and subs[1][2] == "second line",
+                "G 번역이 빈 줄이 있어도 '아직' 이 아니라 적용 — 그 줄은 원문 그대로", str((out, subs, msgs)))
+            chk(any("1" in m for m in msgs) and not any("아직" in m for m in msgs), "G 원문으로 둔 줄 수를 알림", str(msgs))
+        finally:
+            MT.translate_styled = real_ts
+    else:
+        print("SKIP - 번역 모델 없음 — G")
 
     # E — 사진으로 넘기면 거둔다
     mw._photo_open_file(str(tmp / "photo.png"))

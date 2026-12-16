@@ -110,7 +110,7 @@ class PageNavHost(QWidget):
             n.setParent(self)
         self._info = [None] * len(self._views)          # 창마다 정보 한 줄(디자인 SOT §2.8.6.1) — 처음 쓸 때 만든다
         self._info_click = None                          # 누르면 부를 함수(창 번호)
-        self._left_widget = None                         # 상태 막대 왼쪽 일반 칸 글(개수 칸) — 정보 줄이 그 글을 덮지 않게
+        self._left_widgets = []                          # 상태 막대 왼쪽 일반 칸들(개수 칸·텍스트 창 정보 줄) — 정보 줄이 그 글을 덮지 않게(261211-136)
         status.messageChanged.connect(lambda _m: self._place_info())
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self._want_w = self._nav_need()
@@ -154,28 +154,68 @@ class PageNavHost(QWidget):
         self._info_click = fn
 
     def set_left_widget(self, w) -> None:
-        self._left_widget = w
-        w.installEventFilter(self)           # 글 폭·보임이 바뀌면 정보 줄 자리를 다시 본다
+        """상태 막대 왼쪽 일반 칸 하나를 더한다 — 정보 줄은 이 칸들의 글 뒤에서(겹치면 숨는다, 261211-136).
+        묶음 칸(텍스트 창 정보 줄을 담은 `panelInfo`)이면 그 안 글 칸들도 지켜본다."""
+        if w in self._left_widgets:
+            return
+        self._left_widgets.append(w)
+        if len(self._left_widgets) == 1:
+            w.installEventFilter(self)       # 글 폭·보임이 바뀌면 정보 줄 자리를 다시 본다(첫 칸 — 종전 그대로)
+            return
+        # 더한 칸은 정보 줄 자리만 다시 본다 — 쪽 이동 묶음 자리(relayout)는 건드리지 않는다(2단 배치가 흔들렸다)
+        watch = getattr(self, "_left_watch", None)
+        if watch is None:
+            from PyQt6.QtCore import QObject
+
+            class _Watch(QObject):
+                def eventFilter(s, obj, ev):
+                    if ev.type() in (QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.Show, QEvent.Type.Hide):
+                        self._place_info()
+                    return False
+            watch = self._left_watch = _Watch(self)
+        from PyQt6.QtWidgets import QLabel
+        for o in [w] + w.findChildren(QLabel):
+            o.installEventFilter(watch)
 
     def _status_x(self, w) -> int:
         win = self.window()
         return self._status.mapFrom(win, w.mapTo(win, QPoint(0, 0))).x()
 
-    def _left_text_end(self) -> int:
-        """상태 막대 왼쪽 글이 끝나는 x — 임시 메시지(있으면, 첫 고정 칸 앞까지) 아니면 개수 칸 글."""
+    def _spans_of(self, w) -> list:
+        """일반 칸 w 의 글이 차지하는 (시작 x, 끝 x) 들(상태 막대 좌표) — 안 보이거나 글이 없으면 없음.
+        묶음 칸(`panelInfo`)이면 안의 보이는 글 칸·단추마다."""
+        from PyQt6.QtWidgets import QLabel
+        if w is None or not w.isVisible():
+            return []
+        if isinstance(w, QLabel):
+            if not w.text():
+                return []
+            x0 = self._status_x(w) + w.contentsMargins().left()
+            return [(x0, x0 + w.fontMetrics().horizontalAdvance(w.text()))]
+        out = []
+        for c in w.findChildren(QWidget):
+            if c.parentWidget() is not w or not c.isVisible():
+                continue
+            if isinstance(c, QLabel):
+                out += self._spans_of(c)
+            else:
+                x0 = self._status_x(c)
+                out.append((x0, x0 + c.width()))
+        return out
+
+    def _left_spans(self) -> list:
+        """상태 막대 일반 칸 글의 자리들 — 임시 메시지가 떠 있으면 QStatusBar 가 그 칸들을 숨기므로 메시지 하나."""
         msg = self._status.currentMessage()
         if msg:
-            end = MSG_X + self._status.fontMetrics().horizontalAdvance(msg)
-            return min(end, self.x())
-        w = self._left_widget
-        if w is not None and w.isVisible() and w.text():
-            m = w.contentsMargins()
-            return w.x() + m.left() + w.fontMetrics().horizontalAdvance(w.text())
-        return 0
+            return [(0, min(MSG_X + self._status.fontMetrics().horizontalAdvance(msg), self.x()))]
+        out = []
+        for w in self._left_widgets:
+            out += self._spans_of(w)
+        return out
 
     def _place_info(self) -> None:
         msg_on = bool(self._status.currentMessage())
-        end = self._left_text_end()
+        spans = self._left_spans()
         for i, b in enumerate(self._info):
             if b is None:
                 continue
@@ -184,11 +224,16 @@ class PageNavHost(QWidget):
                 continue
             left = self._status_x(self._views[i])
             right = self.x() + self._navs[i].geometry().x() - INFO_GAP     # 쪽 이동이 먼저
-            if end and end + INFO_GAP > left:
-                if msg_on:
-                    b.hide()                     # 긴 메시지 — 떠 있는 동안만 숨는다
+            if msg_on:
+                b.hide()                         # 261211-136(사용자 지시): 알림이 떠 있는 동안은 숨고, 사라지면 돌아온다 — 겹쳐 그리지 않는다
+                continue
+            for x0, x1 in sorted(spans):         # 일반 칸 글(개수 칸·텍스트 창 정보 줄)과 겹치지 않게 — 왼쪽에 걸리면 그 뒤에서, 오른쪽에 걸리면 그 앞까지
+                if x1 + INFO_GAP <= left or x0 - INFO_GAP >= right:
                     continue
-                left = end + INFO_GAP            # 개수 칸 글 뒤에서
+                if x0 <= left:
+                    left = x1 + INFO_GAP
+                else:
+                    right = min(right, x0 - INFO_GAP)
             w = min(b.sizeHint().width(), right - left)
             if w < INFO_MIN_W:
                 b.hide()

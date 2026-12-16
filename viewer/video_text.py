@@ -260,10 +260,16 @@ def apply_translation(mw, ask: bool = True):
     flush(mw)
     wait(mw)
     f, cues = pb._side_subs[i]
+    # 261211-137: '덜 됨' 은 번역창이 아직 채우는 줄(…)로만 가린다 — 번역 모델이 빈 글을 돌려준 줄('Shh.'·'Yep' 등,
+    #   번역창에는 빈 줄로 보여 다 된 것처럼 보인다)은 끝난 줄이다. 그런 줄은 원문을 그대로 쓴다(빈 자막을 만들지 않게).
+    from viewer.widgets.translate_pane import PENDING
     outs = [tp.tr_pane.text_of(k) for k in range(len(cues))]
-    if any(c[2].strip() and not (o or "").strip() for c, o in zip(cues, outs)):
-        mw.status.showMessage(tr("번역이 아직 끝나지 않았습니다 — 번역창이 다 채워진 뒤 다시 누르세요."), 6000)
+    left = sum(1 for c, o in zip(cues, outs) if c[2].strip() and o == PENDING)
+    if left:
+        mw.status.showMessage(tr("번역이 아직 끝나지 않았습니다({n}줄 남음) — 번역창이 다 채워진 뒤 다시 누르세요.").format(n=left), 6000)
         return None
+    kept = [k for k, (c, o) in enumerate(zip(cues, outs)) if c[2].strip() and not (o or "").strip()]
+    outs = [c[2] if k in kept else o for k, (c, o) in enumerate(zip(cues, outs))]
     pair = tp.tr_pane._pick_pair()
     lang = pair.split("-")[-1] if "-" in pair else "ko"
     dst = tr_target(pb.path, lang)
@@ -300,7 +306,10 @@ def apply_translation(mw, ask: bool = True):
         mw.bookmark_tree._sync_after_transfer(Path(str(dst)).parent)
     except Exception:
         pass
-    mw.status.showMessage(tr("번역 자막을 저장했습니다: {name}").format(name=dst.name), 6000)
+    if kept:
+        mw.status.showMessage(tr("번역 자막을 저장했습니다: {name} — 번역이 비어 원문 그대로 둔 줄 {n}").format(name=dst.name, n=len(kept)), 8000)
+    else:
+        mw.status.showMessage(tr("번역 자막을 저장했습니다: {name}").format(name=dst.name), 6000)
     return dst
 
 

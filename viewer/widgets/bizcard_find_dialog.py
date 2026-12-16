@@ -39,12 +39,7 @@ LIST_ROW_H = 28                     # 목록 표 줄 높이 — 원형 얼굴이
 FACE_TIP = 96                       # 목록 얼굴 풍선(크게 보기) 한 변
 FAV_ROWS = 2                        # 즐겨찾기 줄 최대 높이(줄 수) — 넘치면 그 칸 안에서 굴림
 PHOTO_ICON = 72                     # 인물 사진 썸네일 줄(큰 화면은 그 위 — §5.24 사진창)
-DETAIL_BG = {                        # 세부내용 카드·목록 표 — 띠(머리말)·띠 글·테두리 / 본문 / 메모 / 고른 줄 — 회색 톤(디자인 SOT §2.5 '명함 세부 카드', 261120-4)
-    "light": {"head": "#e4e4e4", "head_fg": "#1a1a1a", "border": "#c8c8c8", "body": "#f5f5f5", "memo": "#ffffff",
-              "sel": "#d8d8d8", "sel_fg": "#1a1a1a"},
-    "dark": {"head": "#2b2b2e", "head_fg": "#e6e6e6", "border": "#4a4a50", "body": "#2e2e31", "memo": "#1e1e20",
-             "sel": "#424247", "sel_fg": "#ffffff"},
-}
+from viewer.widgets.list_table import LIST_TABLE_COLORS as DETAIL_BG, table_css as _table_css   # 세부내용 카드·목록 표 색 — 공용 목록 표 한 벌(디자인 SOT §2.8, 261211-135)
 DETAIL_W = 330                     # 처음 너비 — 세부 칸(§5.24 '처음 너비': 목록은 네 열 최소 폭, 나머지는 사진창)
 FIND_DELAY_MS = 250
 AUTO_SYNC_DELAY_MS = 3000            # 시작 때 자동 싱크 — 창이 뜬 뒤 이만큼 뒤(첫 화면·시작 시간 측정을 막지 않게, 261128-36)
@@ -2760,16 +2755,7 @@ class BizcardFindDialog(QDialog):
             self.detail_box.setStyleSheet(css)
             # 목록 표 = 세부내용 카드와 한 벌(§5.24.1 '목록 표 꾸밈', 261120-7·-8, 사용자 지시 261120 '전반적으로 어울리게'):
             #   머리말 = 띠 색, 테두리 = 카드 테, 줄은 메모 바탕·본문 바탕 번갈아, 세로 선 없음, 고른 줄 = 고른 줄 색(회색 톤 — 사용자 결정 261120)
-            self.table.setStyleSheet(
-                "QTableView{background:%(memo)s;alternate-background-color:%(body)s;border:1px solid %(border)s;"
-                "gridline-color:%(border)s;selection-background-color:%(sel)s;selection-color:%(sel_fg)s;outline:0;}"
-                "QTableView::item{padding:2px 4px;border:none;}"
-                "QTableView::item:selected{background:%(sel)s;color:%(sel_fg)s;}"   # 창이 뒤로 가도 같은 고른 줄
-                "QTableView QHeaderView::section{background:%(head)s;color:%(head_fg)s;border:none;"
-                "border-right:1px solid %(border)s;border-bottom:1px solid %(border)s;padding:4px 6px;}"
-                # 정렬 화살표는 글 오른쪽(windows11 스타일은 글 위에 그려 머리말이 높아진다)
-                "QTableView QHeaderView::up-arrow, QTableView QHeaderView::down-arrow"
-                "{subcontrol-origin:padding;subcontrol-position:center right;width:9px;height:9px;}" % c)
+            self.table.setStyleSheet(_table_css(c))     # 공용 목록 표 꾸밈(viewer/widgets/list_table.py, 261211-135)
             self.fav.setStyleSheet("QListWidget{border:1px solid %(border)s;}" % c)   # 즐겨찾기 칸 테두리도 같은 테
             if getattr(self, "photo_split", None) is not None and self.photo_split.count() > 1:
                 self.photo_split.handle(1).update()     # 사진창 구분선(손잡이가 그림 — 테마가 바뀌면 다시, §5.24.3)

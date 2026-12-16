@@ -364,11 +364,12 @@ try:
     dlg.resize(1600, 700); pump(timeout=0.4)
     one = max(fm.lineSpacing(), tb.cellWidget(tb.currentRow(), 0).sizeHint().height() if tb.cellWidget(tb.currentRow(), 0) else 0)
     fits = fm.horizontalAdvance(long1) + 16 < tb.columnWidth(2)
-    chk(fits and tb.rowHeight(1) <= fm.lineSpacing() * 1.5 + 8 and tb.rowHeight(0) <= one + 10,
+    chk(fits and tb.rowHeight(1) <= fm.lineSpacing() * 1.5 + 12 and tb.rowHeight(0) <= one + 14,   # +4 = 공용 표 줄 안쪽 여백(261211-135)
         "D 줄 높이가 글 높이를 크게 넘지 않음", str((tb.rowHeight(0), tb.rowHeight(1), fm.lineSpacing(), tb.columnWidth(2))))
     # 시간 칸 단추 — 고른 줄이어도 파란 강조가 비치지 않는다
     sp_a = tb.cellWidget(tb.currentRow(), 0)
-    hl = tb.palette().color(QPalette.ColorGroup.Active, QPalette.ColorRole.Highlight)
+    from PyQt6.QtWidgets import QApplication as _QA0
+    hl = _QA0.palette().color(QPalette.ColorGroup.Active, QPalette.ColorRole.Highlight)   # 표는 고른 줄 회색(261211-135) — 앱 강조색(파랑)과 견준다
     blue = 0
     if sp_a is not None:
         img = tb.viewport().grab(sp_a.geometry()).toImage()
@@ -487,6 +488,55 @@ try:
     dlg._dirty = False; dlg.close(); pump(timeout=0.3); dlg.deleteLater()
     hb.stop()
     pb.play(); pump(lambda: pb.player is not None and pb.playing(), 5); pb.pause(); pump(timeout=0.2)   # release_all 이 본문 재생기도 놓았다 — 아래 CC 검사용
+
+    # F — 261211-135 '테이블이 예전 스타일이야. 명함의 테이블 스타일로': 공용 목록 표 꾸밈(격자선 없음·옅게 번갈아·고른 줄 회색), 시간 칸은 고른 줄에 녹게, 다크도
+    from PyQt6.QtGui import QColor as _QC, QPalette as _QP
+    from PyQt6.QtWidgets import QApplication as _QA
+    try:
+        from viewer.widgets import list_table as LT
+    except ImportError:
+        LT = None
+    dlg = SE.SubEditDialog(mw, str(V), str(S), [(500, 2500, "하나"), (3000, 6000, "둘"), (6500, 7500, "셋")], 8.0)
+    dlg.resize(900, 500); dlg.show(); pump(timeout=0.6)
+    tb = dlg.findChild(QTableWidget, "subEditTable")
+    lc = LT.LIST_TABLE_COLORS["light"] if LT else {}
+    chk(LT is not None and not tb.showGrid() and tb.alternatingRowColors() and tb.styleSheet() == LT.table_css(lc),
+        "F 자막 표 = 명함찾기 목록 표와 같은 공용 꾸밈(격자선 없음·번갈아 줄)", tb.styleSheet()[:60])
+    from viewer.widgets import bizcard_find_dialog as _BF
+    chk(LT is not None and _BF.DETAIL_BG is LT.LIST_TABLE_COLORS, "F 명함찾기도 같은 색 표를 쓴다(한 벌)")
+    QTest.mouseClick(tb.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, cell_pt(1, 2))
+    pump(timeout=0.4)
+    dlg.player.pause(); pump(timeout=0.2)
+    img = tb.viewport().grab().toImage()
+    r2 = tb.visualRect(tb.model().index(1, 2))
+    px = _QC(img.pixel(r2.right() - 6, r2.center().y()))
+    want = _QC(lc.get("sel", "#000000"))
+    hi = tb.palette().color(_QP.ColorRole.Highlight)
+    chk(abs(px.red() - want.red()) + abs(px.green() - want.green()) + abs(px.blue() - want.blue()) < 24,
+        "F 고른 줄 = 옅은 회색(진한 파랑 아님)", "%s vs %s (강조 %s)" % (px.name(), want.name(), hi.name()))
+    sp = tb.cellWidget(1, 0)
+    chk(sp is not None and not sp.hasFrame() and sp.palette().color(_QP.ColorRole.Base).name() == want.name(),
+        "F 시간 칸은 테두리 없이 고른 줄 색에 녹는다")
+    old = _QA.palette()
+    dark = _QP(old)
+    for role, col in ((_QP.ColorRole.Window, "#202124"), (_QP.ColorRole.Base, "#1e1e20"), (_QP.ColorRole.Text, "#e6e6e6"),
+                      (_QP.ColorRole.WindowText, "#e6e6e6")):
+        dark.setColor(role, _QC(col))
+    _QA.setPalette(dark); pump(timeout=0.5)
+    dc = LT.LIST_TABLE_COLORS["dark"] if LT else {}
+    sp = tb.cellWidget(dlg.row(), 0)
+    chk(LT is not None and tb.styleSheet() == LT.table_css(dc) and sp is not None
+        and sp.palette().color(_QP.ColorRole.Base).name() == _QC(dc["sel"]).name(),
+        "F 다크 테마로 바꾸면 표·시간 칸도 다크 색",
+        str((tb.styleSheet()[11:30], sp is not None and sp.palette().color(_QP.ColorRole.Base).name(), dlg.row())))
+    pump(timeout=0.2)                                  # 새 QSS 가 그려질 때까지
+    sp = tb.cellWidget(dlg.row(), 0)
+    pxd = _QC(tb.viewport().grab(sp.geometry()).toImage().pixel(1, sp.height() // 2)) if sp is not None else _QC("#ffffff")
+    wd = _QC(dc.get("sel", "#000000"))
+    chk(abs(pxd.red() - wd.red()) + abs(pxd.green() - wd.green()) + abs(pxd.blue() - wd.blue()) < 24,
+        "F 다크 — 시간 칸 그려진 바탕도 다크 고른 줄 색(안쪽 글 칸 포함)", "%s vs %s" % (pxd.name(), wd.name()))
+    _QA.setPalette(old); pump(timeout=0.3)
+    dlg._dirty = False; dlg.close(); pump(timeout=0.3); dlg.deleteLater()
 
     # CC 메뉴 '자막 편집…' → 저장하면 본문에 곧바로
     pb._subs_load(); pb.subs_choose(("file", 0)); pump(timeout=0.2)

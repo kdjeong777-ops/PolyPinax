@@ -36,6 +36,8 @@ class DocInfoMixin:
         host = self.page_nav_host
         host.set_info_handler(self._doc_info_clicked)
         host.set_left_widget(self._bk_count)
+        if getattr(self, "_panel_info", None) is not None:
+            host.set_left_widget(self._panel_info)          # 텍스트 창 정보 줄(261211-88)도 — 정보 줄이 덮지 않게(261211-136)
         self._doc_info_state = [{} for _ in self._mv]          # 창마다 {path, gen, facts, info}
         self._doc_info_gen = 0
         self._doc_info_keep = []

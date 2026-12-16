@@ -119,8 +119,8 @@ try:
         #   검사 메시지를 덮었다(원인 후보, 검사 작성 SOT §14.7.6). 상태 줄이 빌 때까지 기다리고, 판정도 조건으로 기다린다.
         pump(lambda: not st.currentMessage(), timeout=15)
         st.showMessage("짧음", 15000)
-        pump(lambda: b0.isVisible(), timeout=3)
-        chk(b0.isVisible(), "B 짧은 메시지는 정보 줄과 함께 보인다", repr(st.currentMessage()[:40]))
+        pump(lambda: not b0.isVisible(), timeout=3)
+        chk(not b0.isVisible(), "B 짧은 메시지도 떠 있는 동안은 정보 줄을 숨긴다(261211-136 — 겹쳐 그리지 않게)", repr(st.currentMessage()[:40]))
         st.showMessage("아주 긴 진행 메시지 " * 30, 15000)
         pump(lambda: not b0.isVisible(), timeout=3)
         chk(not b0.isVisible(), "B 정보 줄 자리까지 닿는 메시지가 떠 있는 동안 숨김", repr(st.currentMessage()[:40]))

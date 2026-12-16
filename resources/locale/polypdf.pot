@@ -10357,6 +10357,11 @@ msgstr ""
 
 #: viewer/video_text.py
 #, python-brace-format
+msgid "번역이 아직 끝나지 않았습니다({n}줄 남음) — 번역창이 다 채워진 뒤 다시 누르세요."
+msgstr ""
+
+#: viewer/video_text.py
+#, python-brace-format
 msgid "원본 자막과 같은 이름이라 쓰지 않습니다: {name}"
 msgstr ""
 
@@ -10365,6 +10370,11 @@ msgstr ""
 msgid ""
 "번역 자막이 이미 있습니다. 덮어쓸까요?\n"
 "{name}"
+msgstr ""
+
+#: viewer/video_text.py
+#, python-brace-format
+msgid "번역 자막을 저장했습니다: {name} — 번역이 비어 원문 그대로 둔 줄 {n}"
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py

@@ -153,7 +153,7 @@ _CLS = None
 
 def _dialog_class():
     from PyQt6.QtCore import QEvent, QRectF, QSize, QSizeF, Qt, QTimer, QUrl
-    from PyQt6.QtGui import QKeySequence, QPalette, QShortcut
+    from PyQt6.QtGui import QColor, QKeySequence, QPalette, QShortcut
     from PyQt6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QCheckBox, QDialog, QFrame, QGraphicsScene,
                                  QGraphicsView, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox,
                                  QPlainTextEdit, QPushButton, QSlider, QSplitter, QStyledItemDelegate, QTableWidget,
@@ -363,6 +363,8 @@ def _dialog_class():
                                        | QAbstractItemView.EditTrigger.SelectedClicked)   # 아무 글쇠로 열면 Space 재생과 겹친다
             self.table.installEventFilter(self)
             self.table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+            from viewer.widgets.list_table import style_list_table
+            style_list_table(self.table)                # 명함찾기 목록 표와 같은 꾸밈 — 격자선 없음·옅게 번갈아·고른 줄 회색(디자인 SOT §2.8, 261211-135)
             hh = self.table.horizontalHeader()
             hh.setSectionResizeMode(C_A, QHeaderView.ResizeMode.Fixed)
             hh.setSectionResizeMode(C_B, QHeaderView.ResizeMode.Fixed)
@@ -518,6 +520,19 @@ def _dialog_class():
             if self.__dict__.get("table") is not None:
                 self.table.resizeRowsToContents()
 
+        def changeEvent(self, e):
+            from PyQt6.QtCore import QEvent
+            if e.type() in (QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange, QEvent.Type.StyleChange) \
+                    and getattr(self, "table", None) is not None and not getattr(self, "_restyling", False):
+                self._restyling = True                   # 테마를 바꾸면 표 꾸밈·시간 칸 색도(261211-135)
+                try:
+                    from viewer.widgets.list_table import style_list_table
+                    style_list_table(self.table)
+                    QTimer.singleShot(0, lambda: [self._tint_spin(s) for s in self.spins() if s is not None])   # 팔레트 바뀜이 다 지나간 뒤
+                finally:
+                    self._restyling = False
+            super().changeEvent(e)
+
         def showEvent(self, e):
             super().showEvent(e)
             self._rows_timer.start()
@@ -533,6 +548,21 @@ def _dialog_class():
             QTimer.singleShot(0, lambda: self._place_spins(self.row()))
             if 0 <= i < len(self.cues) and not self._follow and not self.__dict__.get("_quiet"):
                 self.play_range(i)
+
+        def _tint_spin(self, sp):
+            """시간 칸 바탕·글 = 지금 테마의 고른 줄 색(공용 목록 표, 261211-135)."""
+            from viewer.widgets.list_table import theme_colors
+            c = theme_colors()
+            pal = sp.palette()
+            pal.setColor(QPalette.ColorRole.Base, QColor(c["sel"]))
+            pal.setColor(QPalette.ColorRole.Text, QColor(c["sel_fg"]))
+            sp.setPalette(pal)
+            le = sp.lineEdit()
+            if le is not None:                        # 안쪽 글 칸 — 앱 테마 QSS 가 팔레트를 덮으므로 칸 자체 QSS 로(단추는 앱 모양 그대로)
+                le.setPalette(pal)
+                css = "QLineEdit{background:%(sel)s;color:%(sel_fg)s;border:none;}" % c
+                if le.styleSheet() != css:
+                    le.setStyleSheet(css)
 
         def _place_spins(self, i):
             """고른 줄에만 시작·끝 위·아래 단추 칸(줄마다 늘 두면 긴 영상에서 무겁다)."""
@@ -552,6 +582,8 @@ def _dialog_class():
                 sp.setObjectName(name)
                 sp.setAutoFillBackground(True)        # 투명하면 고른 줄의 파란 강조가 단추 뒤로 비친다(261211-133, 디자인 SOT §2.8)
                 sp.setBackgroundRole(QPalette.ColorRole.Base)
+                sp.setFrame(False)                    # 고른 줄(회색)에 녹게 — 테두리 없이 바탕·글은 고른 줄 색(261211-135)
+                self._tint_spin(sp)
                 sp.valueChanged.connect(self._on_time)
                 self.table.setCellWidget(i, c, sp)
             self._spin_row = i

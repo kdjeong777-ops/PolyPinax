@@ -10617,6 +10617,11 @@ msgstr "Could not save the subtitles: {e}"
 
 #: viewer/video_text.py
 #, python-brace-format
+msgid "번역이 아직 끝나지 않았습니다({n}줄 남음) — 번역창이 다 채워진 뒤 다시 누르세요."
+msgstr "Translation is not finished yet ({n} lines left) — press again once the translation pane is filled."
+
+#: viewer/video_text.py
+#, python-brace-format
 msgid "원본 자막과 같은 이름이라 쓰지 않습니다: {name}"
 msgstr "Not written — same name as the original subtitles: {name}"
 
@@ -10628,6 +10633,11 @@ msgid ""
 msgstr ""
 "Translated subtitles already exist. Overwrite?\n"
 "{name}"
+
+#: viewer/video_text.py
+#, python-brace-format
+msgid "번역 자막을 저장했습니다: {name} — 번역이 비어 원문 그대로 둔 줄 {n}"
+msgstr "Saved translated subtitles: {name} — {n} lines kept in the original because the translation was empty"
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 #: viewer/widgets/bizcard_newdupe_dialog.py

@@ -26,6 +26,8 @@ MEDIA_BAR_BG = "rgba(18,18,22,0.86)"   # 261211-145 C12: 띠 바탕(반투명 �
 MEDIA_BTN = "#333333"         # 단추 바탕
 MEDIA_FG = "#ffffff"          # 단추 글자·탐색바 손잡이
 MEDIA_LABEL = "#eeeeee"       # 시각 등 글
+SWATCH_BORDER = "#808080"     # 261211-152: 메뉴 색 견본 테두리 — 밝은·다크 메뉴 바탕 모두에서 흰 견본이 보이게(중간 회색)
+SWATCH_CHECK = "#202020"      # 261211-152: 견본 안 체크 — 견본 색(자막 줄 색)은 모두 밝아 짙은 체크가 보인다
 
 
 def media_bar_css(obj_name: str) -> str:

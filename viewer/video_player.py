@@ -900,7 +900,8 @@ class VideoPlayback(QObject):
         if not ed.isEnabled():
             ed.setToolTip(tr("옆 자막 파일을 고르면 고칠 수 있습니다 — 동영상 안에 들어 있는 자막은 고치지 않습니다"))
         ed.triggered.connect(lambda _=False: self.subs_edit())
-        dl = m.addAction(tr("이 자막 파일 지우기"))
+        dl = m.addAction(tr("이 자막 파일 지우기: {name}").format(name=Path(self._side_subs[c[1]][0]).name)   # 261211-151: 여럿 체크면 어느 것인지
+                         if c and c[0] == "file" and 0 <= c[1] < len(self._side_subs) else tr("이 자막 파일 지우기"))
         dl.setObjectName("polyvidSubsDelete")
         dl.setEnabled(bool(c and c[0] == "file"))
         if not dl.isEnabled():
@@ -1046,7 +1047,8 @@ class VideoPlayback(QObject):
         return True
 
     def subs_delete(self, ask: bool = True) -> bool:
-        """고른 옆 자막 파일을 휴지통으로(확인 뒤, 배경) — 동영상 안 트랙은 지우지 않는다."""
+        """고른 옆 자막 파일(여럿 체크면 첫째 — 메뉴 글에 이름)을 휴지통으로(확인 뒤, 배경) — 동영상 안 트랙은 지우지 않는다.
+        지운 파일만 체크에서 빠지고 나머지 체크·기억은 그대로(261211-151, 종전 모두 풀고 처음 파일로)."""
         c = self._sub_choice
         if not (c and c[0] == "file" and 0 <= c[1] < len(self._side_subs)):
             return False
@@ -1065,9 +1067,14 @@ class VideoPlayback(QObject):
         if st != "ok":
             QMessageBox.warning(self.mw, tr("자막 지우기"), tr("지우지 못했습니다: {e}").format(e=val))
             return False
-        del self._side_subs[c[1]]
+        k = c[1]
+        left = [i - (i > k) for i in self._sub_files if i != k]     # 261211-151: 지운 파일만 체크에서 빼고 나머지 체크는 그대로(차례는 당겨짐)
+        del self._side_subs[k]
         self._subs_layer.files = self._side_subs
-        self.subs_choose(("file", 0) if self._side_subs else (("track", 0) if self._tracks() else None))
+        if left:
+            self.subs_set(files=left)                                 # 기억(video_sub_pick)도 남은 것으로
+        else:                                                         # 남은 체크가 없을 때만 종전처럼 처음 파일(없으면 트랙)
+            self.subs_choose(("file", 0) if self._side_subs else (("track", 0) if self._tracks() else None))
         self.mw.status.showMessage(tr("자막 파일을 휴지통으로 보냈습니다: {name}").format(name=f.name), 6000)
         return True
 
@@ -1695,11 +1702,17 @@ def subs_pick_actions(m, pb, after=None) -> list:
     고른 것 모두 차례대로 줄, 누를 때 메뉴가 닫히지 않음). 본문·슬라이드쇼 조절 바가 같은 것을 쓴다. `after()` — 바뀐 뒤(단추 상태 등)."""
     acts = []
 
+    from PyQt6.QtGui import QIcon
+    from viewer import video_subs
+
     def refresh():
-        cur, files = pb._sub_choice, set(pb.subs_files())
+        cur, order = pb._sub_choice, list(pb.subs_files())
+        files = set(order)
         for a in acts:
             ch = a.data()
             a.setChecked(cur is None if ch is None else (ch[1] in files if ch[0] == "file" else ch == cur))
+            if ch is not None and ch[0] == "file":           # 261211-152: 체크한 줄에 화면 줄 색 견본(체크 차례 = 색 차례)
+                a.setIcon(video_subs.swatch_icon(video_subs.line_color(order.index(ch[1]))) if ch[1] in files else QIcon())
 
     def pick(ch):
         if ch is None:

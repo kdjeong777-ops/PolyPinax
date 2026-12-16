@@ -9,6 +9,8 @@ B. 본문 CC 메뉴 실제 클릭 — 옛 세 항목 없음 · .ja 체크 → �
 C. 텍스트 창 보기 — 나란히·번역만이 번역창 언어(ja)의 자막을 체크
 D. 슬라이드쇼 조절 바 CC — 같은 여럿 체크
 E. (261211-150 C1) CC·속도 메뉴를 여러 번 열어도 메뉴·QActionGroup 이 쌓이지 않음(본문·슬라이드쇼)
+F. (261211-151) 여럿 체크한 채 지우기 — 지운 파일만 체크에서 빠짐·메뉴 글에 이름 · 하나였으면 처음 파일
+G. (261211-152) 체크한 자막 줄 앞 화면 줄 색 견본(체크 차례 = 색 차례)·체크를 바꾸면 갱신·안 한 줄은 없음
 실제 MainWindow·실제 클릭(오프스크린, 실제 설정 폴더를 쓰지 않는다). 표본은 ffmpeg 로 만든다.
 """
 import os, sys, tempfile, shutil, time, subprocess
@@ -207,6 +209,26 @@ try:
         QMenu.exec = real_exec
     chk(n1 == n0, "E CC·속도 메뉴를 다섯 번 열어도 바 아래 메뉴·묶음이 늘지 않음", "%s → %s" % (n0, n1))
 
+    # G — 261211-152: 체크한 자막 줄 앞에 화면 줄 색 견본(체크 차례 = 색 차례), 체크를 바꾸면 갱신, 체크 안 한 줄은 견본 없음
+    from viewer import video_subs as VS2
+
+    def swatch(a):
+        if a.icon().isNull():
+            return None
+        return a.icon().pixmap(32, 32).toImage().pixelColor(8, 8).name()
+    pb.subs_set(files=[org, ja]); pump(timeout=0.2)
+    gm = pb.subs_menu(pb.bar)
+    acts = {x.objectName(): x for x in gm.actions()}
+    want = {org: VS2.line_color(sorted([org, ja]).index(org)), ja: VS2.line_color(sorted([org, ja]).index(ja))}
+    chk(swatch(acts["polyvidSubsFile%d" % org]) == want[org] and swatch(acts["polyvidSubsFile%d" % ja]) == want[ja]
+        and swatch(acts["polyvidSubsFile%d" % ko]) is None,
+        "G 체크한 줄에 그 줄이 화면에 그려지는 색 견본·안 한 줄은 없음", str([(k, swatch(acts["polyvidSubsFile%d" % k])) for k in (org, ja, ko)]))
+    acts["polyvidSubsFile%d" % ko].trigger(); pump(timeout=0.2)
+    order = pb.subs_files()
+    chk(all(swatch(acts["polyvidSubsFile%d" % k]) == VS2.line_color(order.index(k)) for k in order) and len(order) == 3,
+        "G 체크를 더하면 견본도 차례대로 다시", str([(k, swatch(acts["polyvidSubsFile%d" % k])) for k in order]))
+    gm.deleteLater()
+
     # D — 슬라이드쇼 조절 바
     pb.subs_set(files=[org]); pump(timeout=0.2)
     mw.activateWindow(); mv.view.setFocus()
@@ -246,6 +268,40 @@ try:
         QMenu.exec = real_exec
     chk(k1 == k0, "E 슬라이드쇼 CC 메뉴도 쌓이지 않음", "%d → %d" % (k0, k1))
     pres.close(); pump(timeout=0.5)
+
+    # F — 261211-151: 여럿 체크한 채 '이 자막 파일 지우기' → 지운 파일만 체크에서 빠지고 나머지 체크·기억은 그대로(종전 모두 풀고 처음 파일)
+    import send2trash as _s2t
+    from PyQt6.QtWidgets import QMessageBox
+    from viewer import video_subs as VS
+    real_q, real_t = QMessageBox.question, _s2t.send2trash
+    QMessageBox.question = lambda *a, **k: QMessageBox.StandardButton.Yes
+    _s2t.send2trash = lambda p: os.remove(p)                 # 휴지통 대신 지움(검사 임시 폴더)
+    try:
+        pb.subs_set(files=[ja, ko]); pump(timeout=0.2)
+        first = min(ja, ko)
+        gone = Path(str(pb._side_subs[first][0])).name
+        keep = Path(str(pb._side_subs[max(ja, ko)][0])).name
+        menu = pb.subs_menu(pb.bar)
+        dl = [x for x in menu.actions() if x.objectName() == "polyvidSubsDelete"][0]
+        chk(gone in dl.text(), "F 지우기 메뉴 글에 지울 파일 이름", dl.text())
+        dl.trigger(); pump(timeout=0.5)
+        menu.deleteLater()
+    finally:
+        QMessageBox.question, _s2t.send2trash = real_q, real_t
+    names2 = [Path(str(f)).name for f, _c in pb._side_subs]
+    left = [names2[i] for i in pb.subs_files()]
+    chk(gone not in names2 and left == [keep] and VS.picked_tags(mw) == [VS.tag_of(keep, V)],
+        "F 지운 파일만 체크에서 빠지고 남은 체크·기억 그대로", str((left, VS.picked_tags(mw))))
+    pb.subs_set(files=[0]); pump(timeout=0.2)
+    menu = pb.subs_menu(pb.bar)
+    QMessageBox.question = lambda *a, **k: QMessageBox.StandardButton.Yes
+    _s2t.send2trash = lambda p: os.remove(p)
+    try:
+        [x for x in menu.actions() if x.objectName() == "polyvidSubsDelete"][0].trigger(); pump(timeout=0.5)
+        menu.deleteLater()
+    finally:
+        QMessageBox.question, _s2t.send2trash = real_q, real_t
+    chk(pb.subs_files() == [0] and len(pb._side_subs) == 1, "F 하나만 체크였으면 종전처럼 남은 처음 파일", str(pb.subs_files()))
     mw._set_photo_mode(False)
     mw.close()
 except SystemExit:

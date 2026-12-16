@@ -78,6 +78,41 @@ def _relayout() -> None:
 LINE_COLORS = ("#ffffff", TR_COLOR, "#a8dcff", "#c8f0a0")    # 261211-144: 고른 자막 차례대로 — 흰·연노랑·연파랑·연초록(넷 넘으면 되풀이)
 
 
+_SWATCH = {}
+
+
+def line_color(k: int) -> str:
+    """고른 자막의 k 번째(0부터) 줄이 화면에 그려지는 색 — `SubLayer.set_texts` 와 같은 차례."""
+    return LINE_COLORS[k % len(LINE_COLORS)]
+
+
+def swatch_icon(color: str):
+    """CC 메뉴 자막 줄 앞 색 견본(261211-152, 사용자 지시 'U2 줄 색 견본도 고쳐') — 채운 네모 + 중간 회색 테두리(`theme.SWATCH_BORDER`,
+    흰 견본이 밝은 메뉴에서도 보이게) + 안에 짙은 체크(Fusion 은 아이콘이 있으면 체크 표시 자리를 아이콘이 차지한다 — 체크한 줄에만 붙이므로
+    견본 = 체크됨, 줄 색은 모두 밝아 짙은 체크가 보인다). 색마다 한 번 만든다."""
+    ic = _SWATCH.get(color)
+    if ic is None:
+        from PyQt6.QtCore import Qt, QRectF
+        from PyQt6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+        from viewer.theme import SWATCH_BORDER, SWATCH_CHECK
+        pm = QPixmap(32, 32)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QPen(QColor(SWATCH_BORDER), 2))
+        p.setBrush(QColor(color))
+        p.drawRoundedRect(QRectF(5, 5, 22, 22), 4, 4)
+        from PyQt6.QtCore import QPointF
+        pen = QPen(QColor(SWATCH_CHECK), 3)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.drawPolyline([QPointF(10, 16.5), QPointF(14.5, 21), QPointF(22, 11)])
+        p.end()
+        ic = _SWATCH[color] = QIcon(pm)
+    return ic
+
+
 def tag_of(path, video) -> str:
     """옆 자막의 꼬리 — `<동영상 이름>.srt` 는 '', `<동영상 이름>.ja.srt` 는 'ja', 다른 이름(다른 자막 파일 열기)은 '~파일 이름'.
     고른 자막을 동영상이 바뀌어도 기억하는 열쇠(261211-144)."""
@@ -274,7 +309,7 @@ class SubLayer:
             for k, x in enumerate(texts):
                 if not x:
                     continue
-                col = LINE_COLORS[k % len(LINE_COLORS)]
+                col = line_color(k)
                 parts.append("<div align='center'%s>%s</div>" % ("" if k == 0 else " style='color:%s'" % col, _h(x)))
             self.txt.setHtml("".join(parts))
         else:

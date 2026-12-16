@@ -16954,6 +16954,11 @@ msgstr ""
 
 #: viewer/video_player.py
 #, python-brace-format
+msgid "이 자막 파일 지우기: {name}"
+msgstr ""
+
+#: viewer/video_player.py
+#, python-brace-format
 msgid "자막을 읽지 못했습니다: {name}"
 msgstr ""
 

@@ -1,8 +1,8 @@
 """자막 글 고치기 (동영상 보기 SOT §4.17, 261211-124).
 
 - 순수 함수(Qt 없음): 나누기·합치기·넣기·지우기·전체 시간 밀기·찾아 바꾸기·저장 자리 — 편집 창과 본문 바로 고침이 같은 것을 쓴다.
-- `SubEditDialog`: 영상 + 문장 목록(유튜브 스튜디오·Vrew 방식 — 초보자 기준, 사용자 결정). 왼쪽 영상·고르는 줄의 시간·글 칸,
-  오른쪽 줄 목록(재생을 따라 지금 줄 강조), 위 줄 되돌리기·다시하기·찾아 바꾸기·전체 시간 밀기, 아래 저장·닫기.
+- `SubEditDialog`: 영상 + 목록 표(유튜브 스튜디오·Vrew 방식 — 초보자 기준, 사용자 결정). 왼쪽 영상, 오른쪽 표(체크·시작·끝·내용 —
+  261211-131: 표에서 바로 고침, 줄을 고르면 그 줄 재생, 추가하기 → 끝 설정, 체크로 합치기·지우기), 위 줄 되돌리기·다시하기(아이콘)·찾아 바꾸기·전체 시간 밀기, 아래 저장·닫기.
 - 저장은 늘 `.srt`: 고친 것이 `.srt` 면 그 파일, `.smi`·`.vtt`·`.ass` 면 동영상과 같은 이름 `.srt`(있으면 `(1)`).
   동영상 안에 들어 있는 자막 트랙은 고치지 않는다(사용자 결정 — 재생기가 그려 글을 짚을 수 없다).
 - 쓰기는 배경(`video_edit._job`) — `~` 임시 → `os.replace`(`video_asr.write_srt`).
@@ -152,16 +152,60 @@ _CLS = None
 
 
 def _dialog_class():
-    from PyQt6.QtCore import QEvent, QRectF, QSize, QSizeF, Qt, QUrl
+    from PyQt6.QtCore import QEvent, QRectF, QSize, QSizeF, Qt, QTimer, QUrl
     from PyQt6.QtGui import QKeySequence, QShortcut
-    from PyQt6.QtWidgets import (QDialog, QGraphicsScene, QGraphicsView, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-                                 QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QSlider,
-                                 QSplitter, QVBoxLayout, QWidget, QCheckBox)
+    from PyQt6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QCheckBox, QDialog, QFrame, QGraphicsScene,
+                                 QGraphicsView, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox,
+                                 QPlainTextEdit, QPushButton, QSlider, QSplitter, QStyledItemDelegate, QTableWidget,
+                                 QTableWidgetItem, QVBoxLayout, QWidget)
     from viewer import video_edit
     _MarkSlider, _TimeSpin = video_edit.range_parts()
+    C_CHK, C_A, C_B, C_T = 0, 1, 2, 3
+    TIME_W = 112                                  # 시작·끝 열 — 위·아래 단추 칸이 들어가는 폭
+
+    class _TextDelegate(QStyledItemDelegate):
+        """내용 칸 — 칸 안 여러 줄 글. Enter 확정 · Shift+Enter 줄바꿈 · Esc 취소(§4.17, 261211-131)."""
+
+        def __init__(self, dlg):
+            super().__init__(dlg.table)
+            self.dlg = dlg
+
+        def createEditor(self, parent, option, index):
+            ed = QPlainTextEdit(parent)
+            ed.setObjectName("subEditCellText")
+            ed.setTabChangesFocus(True)          # 뷰가 이 대리자를 편집 칸의 이벤트 거르개로 단다(아래 eventFilter)
+            self.dlg._editing(ed, index.row())
+            return ed
+
+        def setEditorData(self, ed, index):
+            ed.setPlainText(index.data(Qt.ItemDataRole.EditRole) or "")
+            ed.moveCursor(ed.textCursor().MoveOperation.End)
+
+        def setModelData(self, ed, model, index):
+            self.dlg._commit_text(index.row(), ed.toPlainText())
+
+        def updateEditorGeometry(self, ed, option, index):
+            r = option.rect
+            r.setHeight(max(r.height(), 64))
+            ed.setGeometry(r)
+
+        def destroyEditor(self, ed, index):
+            self.dlg._editor_gone(ed)
+            super().destroyEditor(ed, index)
+
+        def eventFilter(self, ed, e):
+            if e.type() == QEvent.Type.KeyPress:
+                if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not (e.modifiers() & Qt.KeyboardModifier.ShiftModifier):
+                    self.commitData.emit(ed)
+                    self.closeEditor.emit(ed, QStyledItemDelegate.EndEditHint.NoHint)
+                    return True
+                if e.key() == Qt.Key.Key_Escape:
+                    self.closeEditor.emit(ed, QStyledItemDelegate.EndEditHint.RevertModelCache)
+                    return True
+            return super().eventFilter(ed, e)
 
     class SubEditDialog(QDialog):
-        """자막 편집 창 — 영상 + 문장 목록(§4.17)."""
+        """자막 편집 창 — 영상 + 목록 표(체크·시작·끝·내용, §4.17 — 261211-131)."""
         PREVIEW_H = 280
 
         def __init__(self, mw, video, sub_file, cues, dur_s=0.0):
@@ -172,25 +216,48 @@ def _dialog_class():
             self._base = list(self.cues)     # 고친 말 기억(§4.18) — 열 때·저장할 때의 글과 견준다
             self.saved_to = None
             self._undo, self._redo = [], []
-            self._typing_row = None          # 글 칸 입력을 한 되돌리기로 묶는다
+            self._time_row = None            # 시간 칸 고침을 한 줄에 한 되돌리기로 묶는다
             self._loading = False
             self._dirty = False
+            self._follow = False
+            self._range_end = None           # 줄을 고르면 그 줄 범위만 재생 — 끝에서 멈춤
+            self._adding = None              # '추가하기' 중인 줄의 시작 ms
+            self._ed, self._ed_row = None, -1
+            self._spin_row = -1
             self.setObjectName("videoSubEditDialog")
             self.setWindowTitle(tr("자막 편집 — {name}").format(name=Path(self.video).name))
-            self.resize(1100, 640)
+            self.resize(1180, 660)
             root = QVBoxLayout(self)
-            # 위 줄
+            from viewer.widgets.icons import themed_icon
+            self._ico = lambda n, s=18: themed_icon(n, None, s)
+            # 위 줄 — 되돌리기·다시 하기(앱 공용 라인 아이콘) | 찾아 바꾸기 · 전체 시간 밀기 · 용어로 고치기 … 줄 수
             top = QHBoxLayout()
+            top.setSpacing(6)
+
+            def ibtn(icon, tip, fn, name):
+                b = QPushButton(self._ico(icon, 16), "", self)
+                b.setFixedSize(28, 28)
+                b.setToolTip(tip)
+                b.setObjectName(name)
+                b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                b.clicked.connect(fn)
+                top.addWidget(b)
+                return b
 
             def tbtn(text, tip, fn, name):
                 b = QPushButton(text, self)
                 b.setToolTip(tip)
                 b.setObjectName(name)
+                b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
                 b.clicked.connect(fn)
                 top.addWidget(b)
                 return b
-            self.btn_undo = tbtn(tr("되돌리기"), tr("되돌리기 (Ctrl+Z)"), self.undo, "subEditUndo")
-            self.btn_redo = tbtn(tr("다시 하기"), tr("다시 하기 (Ctrl+Y)"), self.redo, "subEditRedo")
+            self.btn_undo = ibtn("undo", tr("되돌리기 (Ctrl+Z)"), self.undo, "subEditUndo")
+            self.btn_redo = ibtn("redo", tr("다시 하기 (Ctrl+Y)"), self.redo, "subEditRedo")
+            sep = QFrame(self)
+            sep.setFrameShape(QFrame.Shape.VLine)
+            sep.setFrameShadow(QFrame.Shadow.Sunken)
+            top.addWidget(sep)
             tbtn(tr("찾아 바꾸기"), tr("찾아 바꾸기 (Ctrl+H)"), self.toggle_find, "subEditFind")
             tbtn(tr("전체 시간 밀기…"), tr("자막이 소리보다 빠르거나 느리면 모든 줄을 한꺼번에 옮깁니다"), self.ask_shift, "subEditShift")
             tbtn(tr("용어로 고치기"), tr("비슷하게 잘못 들은 말을 내 단어장·전문 용어집의 말로 고칩니다"), self.fix_terms, "subEditTerms")
@@ -219,7 +286,7 @@ def _dialog_class():
                 fr.addWidget(w)
             self.find_row.hide()
             root.addWidget(self.find_row)
-            # 가운데: 왼쪽 영상·편집 칸, 오른쪽 목록
+            # 가운데: 왼쪽 영상, 오른쪽 목록 표
             sp = QSplitter(Qt.Orientation.Horizontal, self)
             left = QWidget(sp)
             ll = QVBoxLayout(left)
@@ -240,81 +307,71 @@ def _dialog_class():
             self.view.viewport().installEventFilter(self)
             ll.addWidget(self.view, 1)
             row = QHBoxLayout()
-            from viewer.widgets.icons import themed_icon
-            self._ico = lambda n: themed_icon(n, None, 18)
             self.btn_play = QPushButton(left)
             self.btn_play.setIcon(self._ico("play_line"))
             self.btn_play.setIconSize(QSize(18, 18))
             self.btn_play.setObjectName("subEditPlay")
             self.btn_play.setToolTip(tr("재생·멈춤 (Space)"))
+            self.btn_play.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             self.btn_play.clicked.connect(self.toggle)
             self.slider = QSlider(Qt.Orientation.Horizontal, left)
             self.slider.setObjectName("subEditSeek")
             self.slider.setRange(0, int(self.dur * 1000))
-            self.slider.sliderMoved.connect(self.seek)
+            self.slider.sliderMoved.connect(self._seek_user)
             self.lbl_time = QLabel("0:00.0", left)
             row.addWidget(self.btn_play)
             row.addWidget(self.slider, 1)
             row.addWidget(self.lbl_time)
             ll.addLayout(row)
-            # 고르는 줄
-            tr_row = QHBoxLayout()
-            topv = self.dur if self.dur > 0 else 24 * 3600.0
-            self.ed_a, self.ed_b = _TimeSpin(left, 0.0, topv), _TimeSpin(left, 0.0, topv)
-            self.ed_a.setObjectName("subEditStart")
-            self.ed_b.setObjectName("subEditEnd")
-            b_a = QPushButton(tr("[ 시작으로"), left)
-            b_a.setObjectName("subEditSetStart")
-            b_a.setToolTip(tr("지금 재생 자리를 시작으로 (I)"))
-            b_a.clicked.connect(lambda: self.set_time_now(True))
-            b_b = QPushButton(tr("끝으로 ]"), left)
-            b_b.setObjectName("subEditSetEnd")
-            b_b.setToolTip(tr("지금 재생 자리를 끝으로 (O)"))
-            b_b.clicked.connect(lambda: self.set_time_now(False))
-            tr_row.addWidget(b_a)
-            tr_row.addWidget(QLabel(tr("시작"), left))
-            tr_row.addWidget(self.ed_a)
-            tr_row.addStretch(1)
-            tr_row.addWidget(QLabel(tr("끝"), left))
-            tr_row.addWidget(self.ed_b)
-            tr_row.addWidget(b_b)
-            ll.addLayout(tr_row)
-            for ed in (self.ed_a, self.ed_b):
-                ed.setMinimumWidth(96)
-                ed.valueChanged.connect(self._on_time)
-            self.ed_text = QPlainTextEdit(left)
-            self.ed_text.setObjectName("subEditText")
-            self.ed_text.setPlaceholderText(tr("자막 글 — 쓰는 동안 영상은 멈춥니다"))
-            self.ed_text.setMaximumHeight(90)
-            self.ed_text.textChanged.connect(self._on_text)
-            ll.addWidget(self.ed_text)
+            # 오른쪽 — 목록 표 + 단추 줄
+            right = QWidget(sp)
+            rl = QVBoxLayout(right)
+            rl.setContentsMargins(0, 0, 0, 0)
+            self.table = QTableWidget(0, 4, right)
+            self.table.setObjectName("subEditTable")
+            self.table.setHorizontalHeaderLabels(["", tr("시작"), tr("끝"), tr("내용")])
+            self.table.verticalHeader().hide()
+            self.table.setWordWrap(True)
+            self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+            self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+            self.table.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked | QAbstractItemView.EditTrigger.EditKeyPressed
+                                       | QAbstractItemView.EditTrigger.SelectedClicked)   # 아무 글쇠로 열면 Space 재생과 겹친다
+            self.table.installEventFilter(self)
+            self.table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+            hh = self.table.horizontalHeader()
+            hh.setSectionResizeMode(C_CHK, QHeaderView.ResizeMode.ResizeToContents)
+            hh.setSectionResizeMode(C_A, QHeaderView.ResizeMode.Fixed)
+            hh.setSectionResizeMode(C_B, QHeaderView.ResizeMode.Fixed)
+            hh.setSectionResizeMode(C_T, QHeaderView.ResizeMode.Stretch)
+            self.table.setColumnWidth(C_A, TIME_W)
+            self.table.setColumnWidth(C_B, TIME_W)
+            self._delegate = _TextDelegate(self)
+            self.table.setItemDelegateForColumn(C_T, self._delegate)
+            self.table.currentCellChanged.connect(lambda r, _c, pr, _pc: self._on_row(r) if r != pr else None)
+            self.table.itemChanged.connect(self._on_item)
+            rl.addWidget(self.table, 1)
             ops = QHBoxLayout()
 
             def obtn(text, tip, fn, name):
-                b = QPushButton(text, left)
+                b = QPushButton(text, right)
                 b.setToolTip(tip)
                 b.setObjectName(name)
+                b.setFocusPolicy(Qt.FocusPolicy.NoFocus)          # 내용 칸을 고치는 중에 눌러도 글자 커서가 남는다
                 b.clicked.connect(fn)
                 ops.addWidget(b)
                 return b
-            obtn(tr("나누기"), tr("글 칸의 글자 커서 자리에서 이 줄을 둘로 나눕니다(시각은 지금 재생 자리 또는 글자 수 비례)"),
-                 self.split, "subEditSplit")
-            obtn(tr("다음 줄과 합치기"), tr("이 줄과 다음 줄을 하나로"), self.merge, "subEditMerge")
-            obtn(tr("지금 자리에 넣기"), tr("지금 재생 자리에 새 줄을 넣습니다"), self.insert, "subEditInsert")
-            obtn(tr("이 줄 지우기"), tr("고른 줄을 지웁니다"), self.delete, "subEditDelete")
+            self.btn_add = obtn(tr("추가하기"), tr("지금 재생 자리를 시작으로 새 줄 — 끝 자리에서 '끝 설정'"), self.add_click, "subEditAdd")
+            obtn(tr("나누기"), tr("내용 칸의 글자 커서 자리에서 이 줄을 둘로 나눕니다"), self.split, "subEditSplit")
+            obtn(tr("합치기"), tr("체크한 줄들을 하나로 — 체크가 없으면 고른 줄과 다음 줄"), self.merge, "subEditMerge")
+            obtn(tr("지우기"), tr("체크한 줄 모두 — 체크가 없으면 고른 줄 (Delete)"), self.delete, "subEditDelete")
             ops.addStretch(1)
-            ll.addLayout(ops)
-            self.list = QListWidget(sp)
-            self.list.setObjectName("subEditList")
-            self.list.setWordWrap(True)
-            self.list.setAlternatingRowColors(True)
-            self.list.currentRowChanged.connect(self._on_row)
+            rl.addLayout(ops)
             sp.addWidget(left)
-            sp.addWidget(self.list)
-            sp.setStretchFactor(0, 3)
-            sp.setStretchFactor(1, 2)
+            sp.addWidget(right)
+            sp.setStretchFactor(0, 5)
+            sp.setStretchFactor(1, 6)
             root.addWidget(sp, 1)
-            note = QLabel(tr("줄을 누르면 그 자리로 갑니다. 저장하면 같은 이름의 .srt 파일에 씁니다."), self)
+            note = QLabel(tr("줄을 고르면 그 줄을 재생합니다. 내용은 두 번 눌러 고치고 Enter 로 확정(Shift+Enter 줄바꿈). 저장하면 같은 이름의 .srt 파일에 씁니다."), self)
             note.setWordWrap(True)
             root.addWidget(note)
             bot = QHBoxLayout()
@@ -331,7 +388,8 @@ def _dialog_class():
             bot.addWidget(b_close)
             root.addLayout(bot)
             for seq, fn in (("Ctrl+Z", self.undo), ("Ctrl+Y", self.redo), ("Ctrl+Shift+Z", self.redo),
-                            ("Ctrl+H", self.toggle_find), ("Ctrl+F", self.toggle_find), ("Ctrl+S", self.save)):
+                            ("Ctrl+H", self.toggle_find), ("Ctrl+F", self.toggle_find), ("Ctrl+S", self.save),
+                            ("Delete", self._del_key)):
                 sc = QShortcut(QKeySequence(seq), self)
                 sc.activated.connect(fn)
             # 재생기 — 구간 창과 같은 꼴, 닫으면 놓는다(§6.1)
@@ -356,28 +414,41 @@ def _dialog_class():
             self.player.setSource(QUrl.fromLocalFile(self.video))
             self.player.pause()
             self._fit()
-            self._fill()
-            if self.cues:
-                self.list.setCurrentRow(0)
+            self._quiet = True                       # 처음 고름은 재생하지 않는다
+            self._fill(keep=0 if self.cues else None)
+            self._quiet = False
             self._buttons()
 
-        # ── 목록 ──
-        def _row_text(self, c) -> str:
-            a, b, t = c
-            return "%s → %s\n%s" % (fmt_ms(a), fmt_ms(b), t)
-
+        # ── 목록 표 ──
         def _fill(self, keep=None):
             self._loading = True
-            self.list.clear()
-            for c in self.cues:
-                QListWidgetItem(self._row_text(c), self.list)
+            self._spin_row = -1
+            self.table.clearContents()
+            self.table.setRowCount(len(self.cues))
+            for r, (a, b, t) in enumerate(self.cues):
+                ck = QTableWidgetItem()
+                ck.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+                ck.setCheckState(Qt.CheckState.Unchecked)
+                self.table.setItem(r, C_CHK, ck)
+                for c, ms in ((C_A, a), (C_B, b)):
+                    it = QTableWidgetItem(fmt_ms(ms))
+                    it.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+                    self.table.setItem(r, c, it)
+                it = QTableWidgetItem(t)
+                it.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEditable)
+                self.table.setItem(r, C_T, it)
+            self.table.resizeRowsToContents()
             self._loading = False
             self._subs.files = [(self.sub_file or self.video, self.cues)]
             self.lbl_count.setText(tr("{n}줄").format(n=len(self.cues)))
             if keep is not None and self.cues:
-                self.list.setCurrentRow(max(0, min(keep, len(self.cues) - 1)))
-            elif not self.cues:
-                self._load_row(-1)
+                k = max(0, min(keep, len(self.cues) - 1))
+                q, self._quiet = self._quiet, True
+                try:
+                    self.table.setCurrentCell(k, C_T)
+                finally:
+                    self._quiet = q
+                self._place_spins(k)
             self._subs_now()
 
         def _subs_now(self):
@@ -386,29 +457,54 @@ def _dialog_class():
                 self._subs.update(self.player.position())
 
         def row(self) -> int:
-            return self.list.currentRow()
+            return self.table.currentRow()
+
+        def checked(self) -> list:
+            return [r for r in range(self.table.rowCount())
+                    if self.table.item(r, C_CHK) is not None and self.table.item(r, C_CHK).checkState() == Qt.CheckState.Checked]
+
+        def set_checked(self, rows) -> None:
+            for r in rows:
+                if 0 <= r < self.table.rowCount():
+                    self.table.item(r, C_CHK).setCheckState(Qt.CheckState.Checked)
+
+        def _on_item(self, it):
+            pass                                     # 체크는 그때그때 읽는다(합치기·지우기)
 
         def _on_row(self, i):
             if self._loading:
                 return
-            self._typing_row = None
-            self._load_row(i)
-            if 0 <= i < len(self.cues) and not self.__dict__.get("_follow"):
-                self.seek(self.cues[i][0])
+            self._time_row = None
+            self._place_spins(i)
+            if 0 <= i < len(self.cues) and not self._follow and not self.__dict__.get("_quiet"):
+                self.play_range(i)
 
-        def _load_row(self, i):
-            self._loading = True
-            ok = 0 <= i < len(self.cues)
-            for w in (self.ed_a, self.ed_b, self.ed_text):
-                w.setEnabled(ok)
-            if ok:
-                a, b, t = self.cues[i]
-                self.ed_a.setValue(a / 1000.0)
-                self.ed_b.setValue(b / 1000.0)
-                self.ed_text.setPlainText(t)
-            else:
-                self.ed_text.setPlainText("")
-            self._loading = False
+        def _place_spins(self, i):
+            """고른 줄에만 시작·끝 위·아래 단추 칸(줄마다 늘 두면 긴 영상에서 무겁다)."""
+            old = self._spin_row
+            if old == i and old >= 0 and self.table.cellWidget(old, C_A) is not None:
+                return
+            if 0 <= old < self.table.rowCount():
+                for c in (C_A, C_B):
+                    self.table.removeCellWidget(old, c)
+            self._spin_row = -1
+            if not 0 <= i < len(self.cues):
+                return
+            top = self.dur if self.dur > 0 else 24 * 3600.0
+            a, b, _t = self.cues[i]
+            for c, ms, name in ((C_A, a, "subEditStart"), (C_B, b, "subEditEnd")):
+                sp = _TimeSpin(None, ms / 1000.0, max(top, ms / 1000.0))
+                sp.setObjectName(name)
+                sp.setFrame(False)
+                sp.valueChanged.connect(self._on_time)
+                self.table.setCellWidget(i, c, sp)
+            self._spin_row = i
+
+        def spins(self):
+            i = self._spin_row
+            if i < 0:
+                return None, None
+            return self.table.cellWidget(i, C_A), self.table.cellWidget(i, C_B)
 
         # ── 되돌리기 ──
         def _push(self):
@@ -426,98 +522,247 @@ def _dialog_class():
         def undo(self):
             if not self._undo:
                 return
+            self._end_add()
+            self._close_editor()
             self._redo.append((list(self.cues), self.row()))
             self.cues, r = self._undo.pop()
-            self._typing_row = None
+            self._time_row = None
             self._dirty = True
-            self._fill(keep=r)
+            self._refill(r)
             self._buttons()
 
         def redo(self):
             if not self._redo:
                 return
+            self._end_add()
+            self._close_editor()
             self._undo.append((list(self.cues), self.row()))
             self.cues, r = self._redo.pop()
-            self._typing_row = None
+            self._time_row = None
             self._dirty = True
-            self._fill(keep=r)
+            self._refill(r)
             self._buttons()
 
-        def _apply(self, cues, keep):
+        def _refill(self, keep):
+            q, self._quiet = self._quiet, True
+            try:
+                self._fill(keep=keep)
+            finally:
+                self._quiet = q
+
+        def _apply(self, cues, keep, adding=False):
+            if not adding:
+                self._end_add()
+            self._close_editor()
             self._push()
             self.cues = cues
-            self._typing_row = None
-            self._fill(keep=keep)
+            self._time_row = None
+            self._refill(keep)
 
-        # ── 고치기 ──
-        def _on_text(self):
-            if self._loading:
-                return
-            i = self.row()
-            if not 0 <= i < len(self.cues):
-                return
+        # ── 내용 칸 ──
+        def _editing(self, ed, row):
+            self._ed, self._ed_row = ed, row
             if self.playing():
                 self.player.pause()                  # 쓰는 동안 영상은 멈춘다
-            if self._typing_row != i:
-                self._push()
-                self._typing_row = i
-            a, b, _t = self.cues[i]
-            self.cues[i] = (a, b, self.ed_text.toPlainText())
-            self.list.item(i).setText(self._row_text(self.cues[i]))
-            self._dirty = True
+            self._range_end = None
+            ed.textChanged.connect(lambda e=ed, r=row: self._preview(r, e.toPlainText()))
+
+        def _editor_gone(self, ed):
+            if self._ed is ed:
+                self._ed, self._ed_row = None, -1
+                self._subs.files = [(self.sub_file or self.video, self.cues)]
+                self._subs_now()
+
+        def _preview(self, r, text):
+            if 0 <= r < len(self.cues):
+                tmp = list(self.cues)
+                a, b, _t = tmp[r]
+                tmp[r] = (a, b, text)
+                self._subs.files = [(self.sub_file or self.video, tmp)]
+                self._subs_now()
+
+        def _close_editor(self, keep_text=False):
+            """열린 내용 칸을 닫는다(표를 다시 채우기 전에) — `keep_text` 면 글을 그 줄에 먼저 넣는다(되돌리기 단계 없이)."""
+            ed, r = self._ed, self._ed_row
+            if ed is None:
+                return
+            if keep_text and 0 <= r < len(self.cues) and ed.toPlainText() != self.cues[r][2]:
+                a, b, _t = self.cues[r]
+                self.cues[r] = (a, b, ed.toPlainText())
+                self._dirty = True
+                self._loading = True
+                try:
+                    it = self.table.item(r, C_T)
+                    if it is not None:
+                        it.setText(self.cues[r][2])
+                finally:
+                    self._loading = False
+            self._ed, self._ed_row = None, -1
+            try:
+                self._delegate.closeEditor.emit(ed, QStyledItemDelegate.EndEditHint.NoHint)
+            except RuntimeError:
+                pass
+
+        def _commit_text(self, r, text):
+            if not 0 <= r < len(self.cues):
+                return
+            a, b, t = self.cues[r]
+            if text == t:
+                return
+            self._push()
+            self.cues[r] = (a, b, text)
+            self._loading = True
+            try:
+                it = self.table.item(r, C_T)
+                if it is not None:
+                    it.setText(text)
+            finally:
+                self._loading = False
+            self.table.resizeRowToContents(r)
+            self._subs.files = [(self.sub_file or self.video, self.cues)]
             self._subs_now()
 
+        def edit_text(self, r=None):
+            r = self.row() if r is None else r
+            it = self.table.item(r, C_T) if 0 <= r < self.table.rowCount() else None
+            if it is not None:
+                if self.row() != r:
+                    q, self._quiet = self._quiet, True       # 쓰려고 고른 것 — 재생하지 않는다
+                    try:
+                        self.table.setCurrentCell(r, C_T)
+                    finally:
+                        self._quiet = q
+                self.table.editItem(it)
+
+        # ── 시간 칸 ──
         def _on_time(self, _v=None):
             if self._loading:
                 return
-            i = self.row()
-            if not 0 <= i < len(self.cues):
+            i = self._spin_row
+            sa, sb = self.spins()
+            if not 0 <= i < len(self.cues) or sa is None:
                 return
-            a, b = int(round(self.ed_a.value() * 1000)), int(round(self.ed_b.value() * 1000))
+            a, b = int(round(sa.value() * 1000)), int(round(sb.value() * 1000))
             if b <= a:
                 b = a + MIN_MS
             _a, _b, t = self.cues[i]
             if (a, b) == (_a, _b):
                 return
+            if self._time_row != i:
+                self._push()
+                self._time_row = i
             new = list(self.cues)
             new[i] = (a, b, t)
             new = norm(new)
             k = new.index((a, b, t))
-            self._apply(new, k)
+            self.cues = new
+            self._dirty = True
+            if k == i:                               # 차례 그대로 — 칸을 다시 만들지 않는다(누르고 있는 단추가 살아 있게)
+                self._loading = True
+                try:
+                    self.table.item(i, C_A).setText(fmt_ms(a))
+                    self.table.item(i, C_B).setText(fmt_ms(b))
+                    if b != int(round(sb.value() * 1000)):
+                        sb.setValue(b / 1000.0)
+                finally:
+                    self._loading = False
+                self._subs.files = [(self.sub_file or self.video, self.cues)]
+            else:                                    # 차례가 바뀜 — 신호를 보낸 칸을 지우게 되므로 다음 차례에 다시 채운다
+                QTimer.singleShot(0, lambda kk=k: (self._refill(kk), setattr(self, "_time_row", kk)))
             if not self.playing():
                 self.seek(a)
 
-        def set_time_now(self, start: bool):
+        # ── 줄 일 ──
+        def add_click(self):
+            """'추가하기' → 지금 자리를 시작으로 새 줄·단추는 '끝 설정' → 누르면 그때를 끝으로, 내용 칸을 연다."""
             if self.player is None:
                 return
-            (self.ed_a if start else self.ed_b).setValue(self.player.position() / 1000.0)
+            ms = int(self.player.position())
+            if self._adding is None:
+                new = norm(list(self.cues) + [(ms, ms + MIN_MS, "")])
+                k = max(i for i, c in enumerate(new) if c == (ms, ms + MIN_MS, ""))
+                self._apply(new, k, adding=True)
+                self._adding = ms
+                self.btn_add.setText(tr("끝 설정"))
+                self.btn_add.setToolTip(tr("지금 재생 자리를 이 줄의 끝으로 — 그 뒤 내용을 씁니다"))
+                self._range_end = None
+                if not self.playing():
+                    self.player.play()
+                return
+            start = self._adding
+            hit = [i for i, c in enumerate(self.cues) if c[0] == start and c[2] == ""]
+            self._end_add()
+            if not hit:
+                return
+            i = hit[0]
+            end = max(ms, start + MIN_MS)
+            if self.playing():
+                self.player.pause()
+            new = list(self.cues)
+            new[i] = (start, end, "")
+            new = norm(new)
+            self.cues = new                           # 추가와 한 되돌리기 단계
+            self._dirty = True
+            k = new.index((start, end, ""))
+            self._refill(k)
+            QTimer.singleShot(0, lambda kk=k: self.edit_text(kk))
+
+        def _end_add(self):
+            if self._adding is not None:
+                self._adding = None
+                self.btn_add.setText(tr("추가하기"))
+                self.btn_add.setToolTip(tr("지금 재생 자리를 시작으로 새 줄 — 끝 자리에서 '끝 설정'"))
 
         def split(self):
             i = self.row()
             if not 0 <= i < len(self.cues):
                 return
-            pos = self.ed_text.textCursor().position()
+            ed = self._ed if self._ed_row == i else None
+            if ed is not None:
+                text = ed.toPlainText()
+                pos = ed.textCursor().position()
+            else:
+                text = self.cues[i][2]
+                pos = _mid(text)
             at = self.player.position() if self.player is not None else None
-            new = split_cue(self.cues, i, pos, at)
-            if new != self.cues:
+            a, b, _t = self.cues[i]
+            base = list(self.cues)
+            base[i] = (a, b, text)
+            new = split_cue(base, i, pos, at)
+            if new != base:
                 self._apply(new, i + 1)
+            elif ed is not None:
+                self.mw.status.showMessage(tr("나눌 수 없습니다 — 글자 커서를 글 가운데에 두세요(한 줄은 0.3초 이상)."), 5000)
 
         def merge(self):
+            rows = self.checked()
+            if len(rows) >= 2:
+                take = [self.cues[r] for r in rows]
+                a = min(c[0] for c in take)
+                b = max(c[1] for c in take)
+                text = " ".join(c[2].strip() for c in take if c[2].strip())
+                rest = [c for r, c in enumerate(self.cues) if r not in set(rows)]
+                new = norm(rest + [(a, b, text)])
+                self._apply(new, new.index((a, b, text)))
+                return
             i = self.row()
             new = merge_next(self.cues, i)
             if new != self.cues:
                 self._apply(new, i)
 
-        def insert(self):
-            ms = self.player.position() if self.player is not None else 0
-            new, k = insert_at(self.cues, ms)
-            self._apply(new, k)
-            self.ed_text.setFocus()
-
         def delete(self):
-            i = self.row()
-            if 0 <= i < len(self.cues):
-                self._apply(delete_cue(self.cues, i), i)
+            rows = self.checked() or ([self.row()] if 0 <= self.row() < len(self.cues) else [])
+            if not rows:
+                return
+            drop = set(rows)
+            new = [c for r, c in enumerate(self.cues) if r not in drop]
+            self._apply(new, min(rows))
+
+        def _del_key(self):
+            fw = self.focusWidget()
+            if isinstance(fw, (QLineEdit, QPlainTextEdit, QAbstractSpinBox)):
+                return
+            self.delete()
 
         def ask_shift(self):
             v, ok = QInputDialog.getDouble(self, tr("전체 시간 밀기"),
@@ -538,11 +783,17 @@ def _dialog_class():
         def find_next(self):
             i = find_next(self.cues, self.ed_find.text(), self.row(), self.chk_case.isChecked())
             if i is not None:
-                self.list.setCurrentRow(i)
+                q, self._quiet = self._quiet, True
+                try:
+                    self.table.setCurrentCell(i, C_T)
+                finally:
+                    self._quiet = q
+                self.seek(self.cues[i][0])
 
         def fix_terms(self, ask: bool = True) -> int:
             """§4.18 단어장 용어로 고치기 — 배경에서 맞추고, 고칠 곳을 보여 준 뒤 한꺼번에(되돌리기 됨)."""
             from viewer import video_edit, video_terms
+            self._close_editor(keep_text=True)
             snap = list(self.cues)
 
             def work(progress):
@@ -567,6 +818,7 @@ def _dialog_class():
             return len(changes)
 
         def replace_all(self):
+            self._close_editor(keep_text=True)
             new, n = replace_all(self.cues, self.ed_find.text(), self.ed_repl.text(), self.chk_case.isChecked())
             if n:
                 self._apply(new, self.row())
@@ -581,10 +833,24 @@ def _dialog_class():
         def toggle(self):
             if self.player is None:
                 return
+            self._range_end = None
             if self.playing():
                 self.player.pause()
             else:
                 self.player.play()
+
+        def play_range(self, i):
+            """줄을 고르면 그 줄 범위를 재생(끝에서 멈춤)."""
+            if self.player is None or not 0 <= i < len(self.cues):
+                return
+            a, b, _t = self.cues[i]
+            self.seek(a)
+            self._range_end = b
+            self.player.play()
+
+        def _seek_user(self, ms):
+            self._range_end = None
+            self.seek(ms)
 
         def seek(self, ms):
             if self.player is None:
@@ -600,8 +866,9 @@ def _dialog_class():
             if d > 0:
                 self.dur = d / 1000.0
                 self.slider.setRange(0, int(d))
-                for ed in (self.ed_a, self.ed_b):
-                    ed.setMaximum(self.dur)
+                for sp_ in self.spins():
+                    if sp_ is not None:
+                        sp_.setMaximum(max(self.dur, sp_.value()))
 
         def _on_pos(self, ms):
             if not self.slider.isSliderDown():
@@ -610,18 +877,29 @@ def _dialog_class():
                 self.slider.blockSignals(False)
             self.lbl_time.setText(fmt_time_s(ms))
             self._subs.update(ms)
-            if self.playing():                       # 재생을 따라 지금 줄을 고른다(자리는 옮기지 않는다)
+            if self._range_end is not None and self.playing() and ms >= self._range_end:
+                self._range_end = None
+                self.player.pause()
+                return
+            if self.playing() and self._range_end is None and self._ed is None:   # 재생을 따라 지금 줄을 고른다(자리는 옮기지 않는다)
                 k = cue_at(self.cues, int(ms))
                 if k is not None and k != self.row():
                     self._follow = True
                     try:
-                        self.list.setCurrentRow(k)
+                        self.table.setCurrentCell(k, C_T)
                     finally:
                         self._follow = False
 
         def eventFilter(self, obj, e):
             if e.type() == QEvent.Type.Resize and obj is self.view.viewport():
                 self._fit()
+            elif obj is self.__dict__.get("table") and e.type() == QEvent.Type.KeyPress and self._ed is None:
+                if e.key() == Qt.Key.Key_Space:                  # 표가 Space 를 고르기로 먹지 않게 — 재생·멈춤
+                    self.toggle()
+                    return True
+                if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):   # 고른 줄의 내용을 쓴다
+                    self.edit_text()
+                    return True
             return super().eventFilter(obj, e)
 
         def _fit(self):
@@ -636,9 +914,10 @@ def _dialog_class():
         def resizeEvent(self, e):
             super().resizeEvent(e)
             self._fit()
+            if self.__dict__.get("table") is not None:
+                self.table.resizeRowsToContents()
 
         def keyPressEvent(self, e):
-            from PyQt6.QtWidgets import QAbstractSpinBox
             typing = isinstance(self.focusWidget(), (QLineEdit, QPlainTextEdit, QAbstractSpinBox))
             if not typing and e.key() == Qt.Key.Key_Space:
                 self.toggle()
@@ -649,6 +928,7 @@ def _dialog_class():
 
         # ── 저장·닫기 ──
         def save(self) -> bool:
+            self._close_editor(keep_text=True)
             dst = save_target(self.video, self.sub_file)
             st, val = save(self.mw, self.cues, dst)
             if st != "ok":
@@ -664,6 +944,8 @@ def _dialog_class():
             return True
 
         def closeEvent(self, e):
+            if self._ed is not None:
+                self._close_editor(keep_text=True)
             if self._dirty:
                 box = QMessageBox(QMessageBox.Icon.Question, tr("자막 편집"), tr("고친 자막을 저장할까요?"), parent=self)
                 box.setObjectName("subEditAskSave")
@@ -698,6 +980,16 @@ def _dialog_class():
     return SubEditDialog
 
 
+def _mid(text: str) -> int:
+    """글 가운데에 가장 가까운 띄어쓰기 자리(없으면 가운데) — 내용 칸을 열지 않고 나눌 때."""
+    n = len(text)
+    if n < 2:
+        return n
+    m = n // 2
+    sp = [i for i, ch in enumerate(text) if ch.isspace()]
+    return min(sp, key=lambda i: abs(i - m)) if sp else m
+
+
 def fmt_time_s(ms) -> str:
     from viewer.video_edit import fmt_time
     return fmt_time(int(ms) / 1000.0)
@@ -710,8 +1002,9 @@ def SubEditDialog(*a, **k):
     return _CLS(*a, **k)
 
 
-def ui_edit(mw, pb) -> Path | None:
-    """CC 메뉴 '자막 편집…' — 본문 재생기 `pb` 가 고른 옆 자막 파일을 창에서 고친다. 저장했으면 그 경로."""
+def ui_edit(mw, pb, row=None) -> Path | None:
+    """CC 메뉴 '자막 편집…' — 본문 재생기 `pb` 가 고른 옆 자막 파일을 창에서 고친다. 저장했으면 그 경로.
+    `row` — 처음 고를 줄(261211-132: 텍스트 창 시각 여백에서 열 때 그 줄)."""
     from viewer import modal_util, video_edit
     c = pb._sub_choice
     if not (c and c[0] == "file" and 0 <= c[1] < len(pb._side_subs)):
@@ -723,6 +1016,8 @@ def ui_edit(mw, pb) -> Path | None:
     if pb.player is not None and pb.player.duration() > 0:
         dur = pb.player.duration() / 1000.0
     dlg = SubEditDialog(mw, pb.path, f, cues, dur)
+    if row is not None and 0 <= int(row) < len(dlg.cues):
+        dlg._refill(int(row))
     try:
         modal_util.run_modal(dlg)
         saved = dlg.saved_to

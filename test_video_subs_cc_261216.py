@@ -2,6 +2,7 @@
 """자막 잘림·CC 메뉴 (동영상 보기 SOT §4.14·§4.16, 261211-123 사용자 지시).
 
 A. 긴 자막 — 화면 폭 안에서 줄을 바꾸고 양옆이 잘리지 않음: 글자 층 혼자(좁은 창) · 본문 재생 · 본문 확대(재생 면이 창보다 커짐)
+C. CC 누름(261211-130) — 실제 왼쪽 클릭 = 켬·끔(마지막 고른 것으로 다시 켬, 메뉴 안 뜸) · 오른쪽 클릭 = 옵션 메뉴 · 툴팁 안내
 B. CC 메뉴 — '자막 만들기' 단추 없음 · 메뉴에 자막 만들기/다시 만들기·고르기·지우기 · 자막이 없을 때 CC → '자막이 없습니다. 만들까요?'
    · 지우기는 확인 뒤 휴지통(옆 파일) · 들어 있는 트랙은 지우기 없음
 실제 MainWindow·실제 단추(오프스크린, 실제 설정 폴더를 쓰지 않는다). 표본은 ffmpeg 로 만든다.
@@ -133,6 +134,30 @@ try:
     O.parent.mkdir()
     O.write_text("1\n00:00:00,500 --> 00:00:05,500\n다른 자막\n\n", encoding="utf-8")
     chk(pb.subs_open_file(str(O)) and pb.sub_text() == "다른 자막" and len(pb._side_subs) == 2, "B 다른 자막 파일 열기 → 곧바로 그 글", repr(pb.sub_text()))
+    # C — 261211-130: 왼쪽 클릭 = 켬·끔(마지막 고른 것 기억), 오른쪽 클릭 = 옵션 메뉴
+    from PyQt6.QtTest import QTest
+    from PyQt6.QtCore import Qt as _Qt, QPoint
+    from PyQt6.QtGui import QContextMenuEvent
+    from PyQt6.QtWidgets import QMenu
+    menus = []
+    real_exec = QMenu.exec
+    QMenu.exec = lambda self, *a, **k: (menus.append(self.objectName()), None)[1]
+    try:
+        pb._show_bar(True); pump(timeout=0.2)
+        pb.subs_choose(("file", 1)); pump(timeout=0.2)
+        QTest.mouseClick(pb.btn_subs, _Qt.MouseButton.LeftButton); pump(timeout=0.3)
+        chk(pb._sub_choice is None and not pb.btn_subs.isChecked() and pb.sub_text() == "" and not menus,
+            "C 왼쪽 클릭 → 자막 끔(메뉴 안 뜸)·단추 꺼짐", str((pb._sub_choice, menus)))
+        QTest.mouseClick(pb.btn_subs, _Qt.MouseButton.LeftButton); pump(timeout=0.3)
+        chk(pb._sub_choice == ("file", 1) and pb.btn_subs.isChecked() and pb.sub_text() == "다른 자막" and not menus,
+            "C 다시 왼쪽 클릭 → 마지막에 고른 자막으로 켬", str((pb._sub_choice, repr(pb.sub_text()))))
+        c = pb.btn_subs.rect().center()
+        QApplication.sendEvent(pb.btn_subs, QContextMenuEvent(QContextMenuEvent.Reason.Mouse, c, pb.btn_subs.mapToGlobal(c)))
+        pump(timeout=0.3)
+        chk(menus == ["polyvidSubsMenu"] and pb._sub_choice == ("file", 1), "C 오른쪽 클릭 → 옵션 메뉴(켬·끔은 그대로)", str(menus))
+        chk("오른쪽 클릭" in pb.btn_subs.toolTip(), "C 툴팁에 '오른쪽 클릭: 옵션'", pb.btn_subs.toolTip())
+    finally:
+        QMenu.exec = real_exec
     pb.subs_choose(("file", 0)); pump(timeout=0.2)
     import send2trash as S2T
     gone = []

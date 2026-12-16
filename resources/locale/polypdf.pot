@@ -9561,6 +9561,10 @@ msgid "삭제 ({n}개)"
 msgstr ""
 
 #: viewer/video_player.py
+msgid "자막 크기"
+msgstr ""
+
+#: viewer/video_player.py
 msgid "라이브 포토 — 누르면(또는 Shift 를 누르는 동안) 움직임을 봅니다"
 msgstr ""
 
@@ -10199,6 +10203,10 @@ msgid "나누기"
 msgstr ""
 
 #: viewer/video_subedit.py
+msgid "내용 칸의 글자 커서 자리에서 이 줄을 둘로 나눕니다"
+msgstr ""
+
+#: viewer/video_subedit.py
 msgid "글 칸의 글자 커서 자리에서 이 줄을 둘로 나눕니다(시각은 지금 재생 자리 또는 글자 수 비례)"
 msgstr ""
 
@@ -10261,6 +10269,10 @@ msgid "{n}줄"
 msgstr ""
 
 #: viewer/video_subedit.py
+msgid "나눌 수 없습니다 — 글자 커서를 글 가운데에 두세요(한 줄은 0.3초 이상)."
+msgstr ""
+
+#: viewer/video_subedit.py
 #, python-brace-format
 msgid "{n}곳을 바꿨습니다."
 msgstr ""
@@ -10286,6 +10298,69 @@ msgstr ""
 #: viewer/video_terms.py
 #, python-brace-format
 msgid "내 단어장에 {n}개를 넣었습니다."
+msgstr ""
+
+#: viewer/video_text.py
+msgid "시작–끝 시각(보기만) — 누르면 자막 편집 창에서 고칠 수 있습니다"
+msgstr ""
+
+#: viewer/video_text.py
+msgid "자막 시각"
+msgstr ""
+
+#: viewer/video_text.py
+msgid "시작·끝 시각은 텍스트 창에서 고치지 않습니다 — 자막 편집 창에서 고칩니다. 열까요?"
+msgstr ""
+
+#: viewer/video_text.py
+msgid "자막 편집 열기"
+msgstr ""
+
+#: viewer/video_text.py viewer/widgets/text_panel.py
+msgid "자막으로 적용"
+msgstr ""
+
+#: viewer/video_text.py
+msgid "동영상의 자막을 읽는 중…"
+msgstr ""
+
+#: viewer/video_text.py
+msgid "동영상 안에 든 자막은 텍스트 창에 보이지 않습니다 — 옆 자막 파일을 열거나 만드세요."
+msgstr ""
+
+#: viewer/video_text.py
+msgid "이 동영상에는 자막 파일이 없습니다 — CC 를 눌러 자막을 만드세요."
+msgstr ""
+
+#: viewer/video_text.py
+msgid "번역이 아직 끝나지 않았습니다 — 번역창이 다 채워진 뒤 다시 누르세요."
+msgstr ""
+
+#: viewer/video_text.py
+#, python-brace-format
+msgid "자막 {name} · {n}줄 — 시작·끝 시각은 '자막 편집…' 에서 고칩니다"
+msgstr ""
+
+#: viewer/video_text.py
+#, python-brace-format
+msgid "번역 자막을 저장했습니다: {name}"
+msgstr ""
+
+#: viewer/video_text.py
+#, python-brace-format
+msgid "자막을 저장하지 못했습니다: {e}"
+msgstr ""
+
+#: viewer/video_text.py
+#, python-brace-format
+msgid "원본 자막과 같은 이름이라 쓰지 않습니다: {name}"
+msgstr ""
+
+#: viewer/video_text.py
+#, python-brace-format
+msgid ""
+"번역 자막이 이미 있습니다. 덮어쓸까요?\n"
+"{name}"
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py
@@ -10771,6 +10846,14 @@ msgstr ""
 msgid "내용"
 msgstr ""
 
+#: viewer/video_subedit.py
+msgid "끝 설정"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "지금 재생 자리를 이 줄의 끝으로 — 그 뒤 내용을 씁니다"
+msgstr ""
+
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "다른 탭에 복사"
 msgstr ""
@@ -10923,6 +11006,18 @@ msgstr ""
 #: viewer/widgets/bizcard_history_dialog.py
 #: viewer/widgets/bizcard_newdupe_dialog.py
 msgid "합치기"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "체크한 줄들을 하나로 — 체크가 없으면 고른 줄과 다음 줄"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "체크한 줄 모두 — 체크가 없으면 고른 줄 (Delete)"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "줄을 고르면 그 줄을 재생합니다. 내용은 두 번 눌러 고치고 Enter 로 확정(Shift+Enter 줄바꿈). 저장하면 같은 이름의 .srt 파일에 씁니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_find_dialog.py
@@ -16566,6 +16661,10 @@ msgid "반복"
 msgstr ""
 
 #: viewer/video_player.py
+msgid "자막 켬·끔 — 오른쪽 클릭: 옵션(고르기·만들기·편집·지우기)"
+msgstr ""
+
+#: viewer/video_player.py
 msgid "자막 — 켬·끔·고르기·만들기·지우기"
 msgstr ""
 
@@ -16611,6 +16710,10 @@ msgstr ""
 
 #: viewer/video_player.py
 msgid "클라우드에만 있는 동영상입니다 — 본문에서 ▶ 로 내려받은 뒤 보세요."
+msgstr ""
+
+#: viewer/video_player.py
+msgid "아주 크게"
 msgstr ""
 
 #: viewer/video_player.py
@@ -16885,6 +16988,18 @@ msgstr ""
 
 #: viewer/video_player.py
 msgid "자막 파일 열기"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "원본 자막"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "번역 자막"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "함께 보기"
 msgstr ""
 
 #: viewer/video_player.py
@@ -17961,6 +18076,14 @@ msgstr ""
 
 #: viewer/video_subedit.py
 msgid "모두 바꾸기"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "추가하기"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "지금 재생 자리를 시작으로 새 줄 — 끝 자리에서 '끝 설정'"
 msgstr ""
 
 #: viewer/video_subedit.py
@@ -20452,6 +20575,10 @@ msgid "번역 — 이 쪽의 번역을 보입니다(내부 번역, 인터넷·�
 msgstr ""
 
 #: viewer/widgets/text_panel.py
+msgid "번역창의 번역을 같은 시각의 자막 파일(<이름>.<언어>.srt)로 저장하고 동영상에 씁니다"
+msgstr ""
+
+#: viewer/widgets/text_panel.py
 msgid "이 명함의 메모 — 명함찾기 창과 같은 칸입니다"
 msgstr ""
 
@@ -22341,6 +22468,10 @@ msgstr ""
 
 #: viewer/widgets/pres_video_bar.py
 msgid "구간 설정"
+msgstr ""
+
+#: viewer/widgets/pres_video_bar.py
+msgid "자막 켬·끔 — 오른쪽 클릭: 고르기"
 msgstr ""
 
 #: viewer/photo_controller.py

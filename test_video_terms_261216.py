@@ -112,8 +112,8 @@ try:
     chk(n == 2 and dlg.cues[0][2] == "아스팔트 포장을 깔고", "C '용어로 고치기'", str(dlg.cues))
     dlg.undo()
     chk(dlg.cues[0][2] == "아스팔트 포진을 깔고", "C 되돌리기 됨")
-    dlg.list.setCurrentRow(1); dlg.ed_text.setPlainText("교량 위 콘크리트")
-    dlg.list.setCurrentRow(0); dlg.ed_text.setPlainText("아스팔트 포진을 깔고 새말임")
+    dlg._commit_text(1, "교량 위 콘크리트")      # 261211-131: 고치기는 표의 내용 칸(칸이 확정하면 이 길)
+    dlg._commit_text(0, "아스팔트 포진을 깔고 새말임")
     dlg._apply([(500, 2000, "아스팔트 포진을 깔고 슈퍼페이브"), (2000, 3000, "교령 위")], 0)
     dlg._base = [(500, 2000, "아스팔트 포진을 깔고 수퍼패이브"), (2000, 3000, "교령 위")]
     asked = []

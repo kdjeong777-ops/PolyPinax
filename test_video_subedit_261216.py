@@ -4,8 +4,10 @@
 A. 순수 함수 — 나누기·합치기·넣기·지우기·전체 시간 밀기·찾아 바꾸기·지금 줄·저장 자리(.srt 그대로 · .smi → 같은 이름 .srt · 있으면 (1))
 B. 본문 바로 고침 — 재생 중 자막 글을 실제로 누르면 멈추고 글 칸 · 글 쓰고 Enter → 그 .srt 에 곧바로 · Esc 취소 ·
    두 번 누름이 쪽 맞춤으로 새지 않음 · 글 밖을 누르면 글 칸 없음 · .smi 를 고치면 같은 이름 .srt 가 생기고 그것으로
-C. 편집 창 — 줄 누르면 그 자리 · 글을 쓰면 영상 멈춤·목록·영상 위 글 바뀜 · 나누기·합치기·넣기·지우기·되돌리기·다시 하기 ·
-   찾아 바꾸기 · 전체 시간 밀기 · 저장 → .srt · 고친 채 닫으면 저장할지 묻기 · CC 메뉴 '자막 편집…' → 저장하면 본문에 곧바로
+C. 편집 창(261211-131 목록 표) — 열(체크·시작·끝·내용) · 종전 고치기 칸·[ 시작으로·끝으로 ] 없음 · 되돌리기·다시 하기 아이콘 ·
+   줄을 누르면 그 줄 범위 재생(끝에서 멈춤) · 고른 줄 시간 칸 위 단추 · 내용 두 번 누름 → 칸 안 편집(멈춤·Shift+Enter·Enter·Esc) ·
+   글자 커서 자리 나누기 · 체크 → 합치기·지우기 · 추가하기 → 끝 설정 → 내용 · 찾아 바꾸기 · 전체 시간 밀기 · 저장 → .srt ·
+   고친 채 닫으면 저장할지 묻기 · CC 메뉴 '자막 편집…' → 저장하면 본문에 곧바로
 실제 MainWindow·실제 클릭·키(오프스크린, 실제 설정 폴더를 쓰지 않는다). 표본은 ffmpeg 로 만든다.
 """
 import os, sys, tempfile, shutil, time, subprocess
@@ -113,6 +115,8 @@ try:
 
     # B — 본문 바로 고침
     chk(pb.playing() and pb._sub_bg.isVisible(), "B 재생 중 자막 보임")
+    pb.player.setPosition(800)                  # 누르기 바로 앞에 줄 안쪽으로 — 기다리는 동안 재생이 줄 끝(3초)을 넘으면 다른 글을 누른다(흔들림)
+    pump(lambda: pb.sub_text() == "처음 자막" and pb.position_ms() < 2000, 3)
     QTest.mouseClick(vp, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, sub_point())
     pump(lambda: editor() is not None and editor().isVisible(), 3)
     ed = editor()
@@ -168,44 +172,122 @@ try:
         "B .smi 를 고치면 같은 이름 .srt 가 생기고 그것으로(.smi 는 그대로)", repr(pb.sub_text()))
     M.unlink()
 
-    # C — 편집 창
+    # C — 편집 창(261211-131 목록 표: 체크 · 시작 · 끝 · 내용 — 실제 클릭·키)
+    from PyQt6.QtWidgets import QPushButton, QTableWidget, QAbstractSpinBox
     cues = [(500, 3000, "하나 둘"), (3000, 6000, "셋 apple")]
     dlg = SE.SubEditDialog(mw, str(V), str(S), cues, 8.0)
     dlg.show(); pump(timeout=0.6)
-    chk(dlg.list.count() == 2 and dlg.list.currentRow() == 0, "C 목록 두 줄·첫 줄 고름")
-    dlg.list.setCurrentRow(1); pump(lambda: dlg.player.position() >= 2900, 3)
-    chk(abs(dlg.player.position() - 3000) < 150, "C 줄 누르면 그 자리", str(dlg.player.position()))
+    tb = dlg.findChild(QTableWidget, "subEditTable")
+
+    def btn(name):
+        return dlg.findChild(QPushButton, name)
+
+    def cell_pt(r, c, dx=None):
+        rc = tb.visualRect(tb.model().index(r, c))
+        return QPoint(rc.left() + dx, rc.center().y()) if dx is not None else rc.center()
+
+    def cell_ed():                      # 닫힌 칸은 deleteLater 전까지 남는다 — 보이는 것만
+        eds = [e for e in tb.findChildren(QPlainTextEdit, "subEditCellText") if e.isVisible()]
+        return eds[-1] if eds else None
+
+    def check_row(r):
+        QTest.mouseClick(tb.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, cell_pt(r, 0, 11))
+        pump(timeout=0.1)
+
+    def open_ed(r):
+        QTest.mouseDClick(tb.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, cell_pt(r, 3))
+        pump(lambda: cell_ed() is not None and cell_ed().isVisible(), 3)
+        return cell_ed()
+    hdr = [tb.horizontalHeaderItem(c).text() for c in range(tb.columnCount())]
+    chk(tb is not None and tb.rowCount() == 2 and hdr[1:] == ["시작", "끝", "내용"] and dlg.row() == 0 and not dlg.playing(),
+        "C 표 열(체크·시작·끝·내용)·두 줄·첫 줄 고름(열 때는 재생 안 함)", str(hdr))
+    chk(all(dlg.findChild(QWidget_, n) is None for QWidget_ in (QPushButton, QPlainTextEdit) for n in
+            ("subEditSetStart", "subEditSetEnd", "subEditText", "subEditInsert")) and dlg.findChild(QTableWidget, "subEditList") is None,
+        "C 종전 아래 고치기 칸·[ 시작으로·끝으로 ] 없음")
+    chk(btn("subEditUndo").text() == "" and not btn("subEditUndo").icon().isNull() and not btn("subEditRedo").icon().isNull(),
+        "C 되돌리기·다시 하기는 아이콘 단추")
+    # 줄을 누르면 그 줄 범위를 재생(끝에서 멈춤)
+    QTest.mouseClick(tb.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, cell_pt(1, 3))
+    pump(lambda: dlg.playing() and dlg.player.position() >= 2900, 4)
+    chk(dlg.row() == 1 and dlg.playing() and dlg.player.position() < 4000, "C 줄을 누르면 그 줄 시작부터 재생", str(dlg.player.position()))
+    pump(lambda: not dlg.playing(), 6)
+    chk(not dlg.playing() and 5800 <= dlg.player.position() <= 6400, "C 그 줄 끝에서 멈춤", str(dlg.player.position()))
+    # 시간 칸 — 고른 줄의 위·아래 단추 칸
+    sp_a = tb.cellWidget(1, 1)
+    chk(isinstance(sp_a, QAbstractSpinBox) and sp_a.objectName() == "subEditStart" and tb.cellWidget(0, 1) is None,
+        "C 고른 줄에만 시작·끝 위·아래 단추 칸")
+    if sp_a is not None:
+        sp_a.setFocus(); QTest.keyClick(sp_a, Qt.Key.Key_Up); pump(timeout=0.2)
+    chk(dlg.cues[1][0] == 3100 and tb.item(1, 1).text() == SE.fmt_ms(3100), "C 시작 칸 위 단추(0.1초) → 표·자막 바뀜", str(dlg.cues))
+    # 내용 칸 — 두 번 누르면 칸 안에서 고침, 쓰면 영상 멈춤, Enter 확정
     dlg.player.play(); pump(lambda: dlg.playing(), 3)
-    dlg.ed_text.setFocus()
-    QTest.keyClick(dlg.ed_text, Qt.Key.Key_End)
-    QTest.keyClicks(dlg.ed_text, "!")
-    pump(timeout=0.2)
-    chk(not dlg.playing() and dlg.cues[1][2] == "셋 apple!" and "셋 apple!" in dlg.list.item(1).text(), "C 글을 쓰면 영상 멈춤·목록 바뀜")
-    dlg.undo(); pump(timeout=0.1)
-    chk(dlg.cues[1][2] == "셋 apple" and dlg.ed_text.toPlainText() == "셋 apple", "C 되돌리기")
-    dlg.redo(); pump(timeout=0.1)
-    chk(dlg.cues[1][2] == "셋 apple!", "C 다시 하기")
-    dlg.list.setCurrentRow(0); pump(timeout=0.2)
-    cur = dlg.ed_text.textCursor(); cur.setPosition(2); dlg.ed_text.setTextCursor(cur)
+    ed = open_ed(1)
+    chk(ed is not None and not dlg.playing(), "C 내용 두 번 누르면 칸 안 편집·영상 멈춤")
+    if ed is not None:
+        QTest.keyClick(ed, Qt.Key.Key_End); QTest.keyClicks(ed, "!")
+        QTest.keyClick(ed, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier); QTest.keyClicks(ed, "x")
+        QTest.keyClick(ed, Qt.Key.Key_Return); pump(timeout=0.2)
+    chk(dlg.cues[1][2] == "셋 apple!\nx" and tb.item(1, 3).text() == "셋 apple!\nx" and (cell_ed() is None or not cell_ed().isVisible()),
+        "C Shift+Enter 줄바꿈·Enter 확정 → 표에", repr(dlg.cues[1][2]))
+    QTest.mouseClick(btn("subEditUndo"), Qt.MouseButton.LeftButton); pump(timeout=0.1)
+    chk(dlg.cues[1][2] == "셋 apple" and tb.item(1, 3).text() == "셋 apple", "C 되돌리기 아이콘", str(dlg.cues))
+    QTest.mouseClick(btn("subEditRedo"), Qt.MouseButton.LeftButton); pump(timeout=0.1)
+    chk(dlg.cues[1][2] == "셋 apple!\nx", "C 다시 하기 아이콘")
+    ed = open_ed(1)
+    if ed is not None:
+        QTest.keyClick(ed, Qt.Key.Key_End); QTest.keyClicks(ed, "zzz"); QTest.keyClick(ed, Qt.Key.Key_Escape); pump(timeout=0.2)
+    chk(dlg.cues[1][2] == "셋 apple!\nx", "C Esc 취소")
+    # 나누기 — 내용 칸의 글자 커서 자리
+    ed = open_ed(0)
+    if ed is not None:
+        cur = ed.textCursor(); cur.setPosition(2); ed.setTextCursor(cur)
     dlg.player.setPosition(100); pump(timeout=0.2)
-    QTest.mouseClick(dlg.findChild(type(dlg.btn_save), "subEditSplit"), Qt.MouseButton.LeftButton)
-    pump(timeout=0.2)
-    chk(len(dlg.cues) == 3 and dlg.cues[0][2] == "하나" and dlg.cues[1][2] == "둘", "C 나누기 단추", str(dlg.cues))
-    dlg.list.setCurrentRow(0)
-    dlg.merge(); pump(timeout=0.1)
-    chk(len(dlg.cues) == 2 and dlg.cues[0][2] == "하나 둘", "C 합치기")
-    dlg.player.setPosition(7000); pump(lambda: abs(dlg.player.position() - 7000) < 100, 3)
-    dlg.insert(); pump(timeout=0.1)
-    chk(len(dlg.cues) == 3 and dlg.cues[dlg.list.currentRow()][0] == 7000, "C 지금 자리에 넣기", str(dlg.cues))
-    dlg.delete(); pump(timeout=0.1)
-    chk(len(dlg.cues) == 2, "C 이 줄 지우기")
+    QTest.mouseClick(btn("subEditSplit"), Qt.MouseButton.LeftButton); pump(timeout=0.2)
+    chk(len(dlg.cues) == 3 and dlg.cues[0][2] == "하나" and dlg.cues[1][2] == "둘" and tb.rowCount() == 3, "C 나누기 — 글자 커서 자리", str(dlg.cues))
+    # 체크 → 합치기
+    check_row(0); check_row(1)
+    chk(dlg.checked() == [0, 1], "C 줄 앞 체크 칸", str(dlg.checked()))
+    QTest.mouseClick(btn("subEditMerge"), Qt.MouseButton.LeftButton); pump(timeout=0.2)
+    chk(len(dlg.cues) == 2 and dlg.cues[0] == (500, 3000, "하나 둘") and dlg.checked() == [], "C 체크한 줄 합치기", str(dlg.cues))
+    # 추가하기 → 끝 설정 → 내용 입력
+    dlg.player.pause(); dlg.player.setPosition(6500); pump(lambda: abs(dlg.player.position() - 6500) < 100, 3)
+    QTest.mouseClick(btn("subEditAdd"), Qt.MouseButton.LeftButton); pump(timeout=0.2)
+    chk(len(dlg.cues) == 3 and dlg.cues[2][0] == 6500 and btn("subEditAdd").text() == "끝 설정" and dlg.playing(),
+        "C 추가하기 → 지금 자리 새 줄·단추 '끝 설정'·재생", str((dlg.cues, btn("subEditAdd").text())))
+    pump(lambda: dlg.player.position() >= 7300, 4)
+    QTest.mouseClick(btn("subEditAdd"), Qt.MouseButton.LeftButton)
+    pump(lambda: cell_ed() is not None and cell_ed().isVisible(), 3)
+    end = dlg.cues[2][1]
+    chk(7200 <= end <= 7900 and btn("subEditAdd").text() == "추가하기" and not dlg.playing() and cell_ed() is not None,
+        "C 끝 설정 → 그때가 끝·내용 칸 열림", str((dlg.cues, dlg.playing())))
+    if cell_ed() is not None:
+        QTest.keyClicks(cell_ed(), "new line"); QTest.keyClick(cell_ed(), Qt.Key.Key_Return); pump(timeout=0.2)
+    chk(dlg.cues[2] == (6500, end, "new line"), "C 추가한 줄에 내용", str(dlg.cues))
+    dlg.undo(); pump(timeout=0.1)
+    dlg.undo(); pump(timeout=0.1)
+    chk(len(dlg.cues) == 2, "C 추가는 되돌리기 두 번(내용·추가)", str(dlg.cues))
+    dlg.redo(); dlg.redo(); pump(timeout=0.1)
+    chk(len(dlg.cues) == 3 and dlg.cues[2][2] == "new line", "C 다시 하기로 돌아옴", str(dlg.cues))
+    # 찾아 바꾸기·전체 시간 밀기
     dlg.toggle_find(); dlg.ed_find.setText("apple"); dlg.ed_repl.setText("사과")
-    chk(dlg.replace_all() == 1 and dlg.cues[1][2] == "셋 사과!", "C 찾아 바꾸기", str(dlg.cues))
+    chk(dlg.replace_all() == 1 and dlg.cues[1][2] == "셋 사과!\nx", "C 찾아 바꾸기", str(dlg.cues))
+    dlg.toggle_find()
     dlg.shift(1000)
-    chk(dlg.cues[0][0] == 1500 and dlg.cues[1][1] == 7000, "C 전체 시간 밀기", str(dlg.cues))
-    chk(dlg.save() and video_io.read_subs(S) == [(1500, 4000, "하나 둘"), (4000, 7000, "셋 사과!")], "C 저장 → .srt", str(video_io.read_subs(S)))
-    # 고친 채 닫으면 묻기 → [저장]
-    dlg.ed_text.setFocus(); QTest.keyClicks(dlg.ed_text, "?")
+    chk(dlg.cues[0][0] == 1500 and dlg.cues[1] == (4100, 7000, "셋 사과!\nx"), "C 전체 시간 밀기", str(dlg.cues))
+    # 체크 여럿 → 지우기
+    check_row(0); check_row(2)
+    QTest.mouseClick(btn("subEditDelete"), Qt.MouseButton.LeftButton); pump(timeout=0.2)
+    chk(dlg.cues == [(4100, 7000, "셋 사과!\nx")] and tb.rowCount() == 1, "C 체크한 줄 함께 지우기", str(dlg.cues))
+    # 줄이 많으면 스크롤
+    chk(tb.verticalScrollBarPolicy() != Qt.ScrollBarPolicy.ScrollBarAlwaysOff, "C 표 세로 스크롤")
+    chk(dlg.save() and video_io.read_subs(S) == [(4100, 7000, "셋 사과!\nx")], "C 저장 → .srt", str(video_io.read_subs(S)))
+    # 고친 채(내용 칸 열린 채) 닫으면 묻기 → [저장] — 표에서 Enter 로 고른 줄 내용 쓰기
+    tb.setFocus(); QTest.keyClick(tb, Qt.Key.Key_Return)
+    pump(lambda: cell_ed() is not None, 3)
+    ed = cell_ed()
+    chk(ed is not None, "C 표에서 Enter → 고른 줄 내용 칸")
+    if ed is not None:
+        QTest.keyClick(ed, Qt.Key.Key_End); QTest.keyClicks(ed, "?")
     from PyQt6.QtWidgets import QMessageBox
     asked = []
     real_exec = QMessageBox.exec
@@ -232,14 +314,14 @@ try:
     real_run = modal_util.run_modal
 
     def fake_run(d):
-        d.list.setCurrentRow(0); d.ed_text.setPlainText("창에서 고침"); d.save()
+        d._commit_text(0, "창에서 고침"); d.save()
         return 0
     modal_util.run_modal = fake_run
     try:
         ea[0].trigger(); pump(timeout=0.5)
     finally:
         modal_util.run_modal = real_run
-    pb.player.setPosition(2000); pump(lambda: pb.sub_text() == "창에서 고침", 4)
+    pb.player.setPosition(5000); pump(lambda: pb.sub_text() == "창에서 고침", 4)
     chk(video_io.read_subs(S)[0][2] == "창에서 고침" and pb.sub_text() == "창에서 고침", "C 창에서 저장 → 본문 자막 곧바로", repr(pb.sub_text()))
     pb.subs_choose(None)
     m = pb.subs_menu(pb.bar)

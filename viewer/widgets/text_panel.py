@@ -164,6 +164,93 @@ class _LockedLinesEdit(QTextEdit):
         self.textCursor().insertText(flat)
 
 
+class _Gutter(QWidget):
+    """261211-132(SOT §2.4): 글 칸 왼쪽 여백 — 줄(블록)마다 보기만 하는 글(동영상 자막의 시작–끝). 글 칸 밖이라 고칠 수 없다."""
+
+    def __init__(self, view, on_click):
+        super().__init__(view)
+        self.view = view
+        self.labels = None
+        self._on_click = on_click
+        self.setObjectName("textGutter")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        view.verticalScrollBar().valueChanged.connect(lambda _v: self.update())
+        view.document().documentLayout().documentSizeChanged.connect(lambda _s: self.update())
+        view.installEventFilter(self)
+        self.hide()
+
+    def set_labels(self, labels, tip="") -> None:
+        self.labels = list(labels) if labels is not None else None
+        self.setToolTip(tip or "")
+        on = self.labels is not None
+        w = 0
+        if on:
+            f = self.font()
+            f.setPointSizeF(max(7.0, f.pointSizeF() * 0.85))
+            self.setFont(f)
+            sample = max(self.labels, key=len) if self.labels else "0:00.0–0:00.0"
+            w = self.fontMetrics().horizontalAdvance(sample) + 12
+        self.view.setViewportMargins(w, 0, 0, 0)
+        self.setVisible(on)
+        self._place()
+        self.update()
+
+    def _place(self) -> None:
+        vr = self.view.viewport().geometry()
+        m = self.view.viewportMargins().left()
+        self.setGeometry(vr.left() - m, vr.top(), m, vr.height())
+
+    def eventFilter(self, obj, ev):
+        from PyQt6.QtCore import QEvent
+        if obj is self.view and ev.type() == QEvent.Type.Resize:
+            self._place()
+        return False
+
+    def block_at(self, y: int) -> int:
+        doc = self.view.document()
+        lay = doc.documentLayout()
+        off = self.view.verticalScrollBar().value()
+        blk = doc.begin()
+        while blk.isValid():
+            r = lay.blockBoundingRect(blk)
+            if r.top() - off <= y < r.bottom() - off:
+                return blk.blockNumber()
+            blk = blk.next()
+        return -1
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and self.labels is not None:
+            i = self.block_at(int(e.position().y()))
+            if i >= 0:
+                self._on_click(i)
+                e.accept()
+                return
+        super().mousePressEvent(e)
+
+    def paintEvent(self, e):
+        if not self.labels:
+            return
+        from PyQt6.QtGui import QPainter
+        p = QPainter(self)
+        p.setPen(QColor("#888"))
+        doc = self.view.document()
+        lay = doc.documentLayout()
+        off = self.view.verticalScrollBar().value()
+        h = self.height()
+        blk = doc.begin()
+        fm = self.fontMetrics()
+        while blk.isValid():
+            r = lay.blockBoundingRect(blk)
+            top = r.top() - off
+            if top > h:
+                break
+            n = blk.blockNumber()
+            if r.bottom() - off >= 0 and n < len(self.labels):
+                p.drawText(6, int(top + fm.ascent() + 2), self.labels[n])
+            blk = blk.next()
+        p.end()
+
+
 class TextPanel(QWidget):
     """페이지 본문 표시·편집 창."""
 
@@ -192,6 +279,9 @@ class TextPanel(QWidget):
     # 261203-5(SOT §11.5 폭): 보이게 됐거나 보기가 바뀌었다 — 앱이 본문 : 오른쪽 창 폭을 `width_ratio()` 로 맞춘다
     widthWanted = pyqtSignal()
     stylesEdited = pyqtSignal()                   # 261204-31(SOT §3.4): '스타일 수정' 창 [확인] — 앱이 설정에 저장
+    gutterClicked = pyqtSignal(int)               # 261211-132(SOT §2.4): 왼쪽 여백(보기만 하는 시각)을 눌렀다 — 줄
+    applySubsRequested = pyqtSignal()             # 261211-132(SOT §2.4): '자막으로 적용'
+    trViewChanged = pyqtSignal(str)               # 261211-132(SOT §2.4): 보기 — orig(원문만)·side(나란히)·only(번역만)
     # 261203-12: 쪽 넘김 상수(FLIP_WAIT_MS·SWALLOW_MAX_MS·LAND_MS)는 공용 도우미 `wheel_pager.EdgeWheelPager` 가 갖는다
 
     def __init__(self, parent=None):
@@ -345,6 +435,14 @@ class TextPanel(QWidget):
         self.btn_tr.setMenu(mt)
         self.btn_tr.toggled.connect(self._on_translate_toggled)
         bar3.addWidget(self.btn_tr)
+        # 261211-132(SOT §2.4, 동영상 보기 SOT §4.19 의 2): 자막 목록일 때만 — 번역을 같은 시각의 자막 파일로
+        self.btn_sub_apply = QPushButton(tr("자막으로 적용"))
+        self.btn_sub_apply.setObjectName("textSubsApply")
+        self.btn_sub_apply.setToolTip(tr("번역창의 번역을 같은 시각의 자막 파일(<이름>.<언어>.srt)로 저장하고 동영상에 씁니다"))
+        self.btn_sub_apply.clicked.connect(self.applySubsRequested.emit)
+        self.btn_sub_apply.hide()
+        bar3.addWidget(self.btn_sub_apply)
+        self._sub_mode = False
         bar3.addWidget(self.btn_ocr)                    # 261205-2: 재OCR 은 Word 저장 바로 왼쪽
         bar3.addWidget(self.btn_word)                   # 261204-8: Word 저장은 번역 ▾ 오른쪽
         bind_theme_refresh(self.bar3_widget, self._paint_icon_btns)
@@ -418,6 +516,8 @@ class TextPanel(QWidget):
         self.edit.document().documentLayout().documentSizeChanged.connect(lambda _s: self._repaint_current_soon())
         self.tr_pane.statusChanged.connect(self._on_tr_status)
         self.split.addWidget(self.tr_pane)
+        self._gutter = _Gutter(self.edit, self.gutterClicked.emit)              # 261211-132(SOT §2.4)
+        self._gutter_tr = _Gutter(self.tr_pane.view, self.gutterClicked.emit)   # 번역만 보기에서도 시각이 보이게
         self.tr_pane.setVisible(False)
         self.split.setStretchFactor(0, 1)
         self.split.setStretchFactor(1, 1)
@@ -669,6 +769,45 @@ class TextPanel(QWidget):
         self.edit.setVisible(not (on and self._tr_mode == "only"))
         if self.isVisible():
             self.widthWanted.emit()               # 261203-5(SOT §11.5 폭): 보기가 바뀌면 그 비로 다시
+        self._sub_buttons()
+        self.trViewChanged.emit(self.view_key())          # 261211-132(SOT §2.4)
+
+    def view_key(self) -> str:
+        """261211-132(SOT §2.4): orig(원문만)·side(나란히)·only(번역만)."""
+        if not self.btn_tr.isChecked():
+            return "orig"
+        return "only" if self._tr_mode == "only" else "side"
+
+    def set_gutter(self, labels, tip: str = "") -> None:
+        """261211-132(SOT §2.4): 줄마다 보기만 하는 왼쪽 글(None = 여백 없음). 번역만 보기면 번역창에도."""
+        self._gutter.set_labels(labels, tip)
+        self._gutter_tr.set_labels(labels if labels is not None else None, tip)
+
+    def gutter_labels(self):
+        return self._gutter.labels
+
+    def set_sub_mode(self, on: bool) -> None:
+        """261211-132(SOT §2.4): 동영상 자막 목록 — PDF·사진 전용 단추를 숨기고 '자막으로 적용'."""
+        on = bool(on)
+        if on == self._sub_mode:
+            self._sub_buttons()
+            return
+        self._sub_mode = on
+        for b in (self.btn_ocr, self.btn_hl, self.btn_bm, self.btn_word):
+            b.setVisible(not on)
+        if on:
+            self.btn_apply.setVisible(False)
+        else:
+            self.set_gutter(None)
+        self._sub_buttons()
+
+    def sub_mode(self) -> bool:
+        return self._sub_mode
+
+    def _sub_buttons(self) -> None:
+        b = getattr(self, "btn_sub_apply", None)
+        if b is not None:
+            b.setVisible(bool(getattr(self, "_sub_mode", False) and self.btn_tr.isChecked()))
 
     def width_ratio(self) -> float:
         """261203-5(SOT §11.5 폭): 본문 몫 — 나란히 0.5, 그 밖(번역만·원문만) 0.6(261203-9 — 처음 0.7)."""

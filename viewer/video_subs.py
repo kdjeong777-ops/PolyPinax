@@ -34,6 +34,114 @@ def load_files(path, cloud: bool = False) -> list:
 
 
 SUB_WIDTH = 0.9          # 261211-123: 자막 글 폭 상한 — 보이는 폭의 90%
+SIZE_STEPS = (75, 100, 125, 150)      # 261211-132(§4.19 의 5): 자막 크기 % — 작게·보통·크게·아주 크게
+TR_COLOR = "#ffe680"     # 261211-132: 함께 보기의 번역 줄
+_scale = 1.0
+_layers = None           # 열린 층(약한 참조) — 크기를 바꾸면 곧바로 다시 놓는다
+
+
+def size_pct(mw) -> int:
+    try:
+        v = int(mw._photo_prefs().get("video_sub_size", 100))
+    except Exception:
+        v = 100
+    return v if v in SIZE_STEPS else 100
+
+
+def sync_size(mw) -> None:
+    """설정의 자막 크기를 모든 층에 — 보기가 열릴 때."""
+    global _scale
+    s = size_pct(mw) / 100.0
+    if s != _scale:
+        _scale = s
+        _relayout()
+
+
+def set_size(mw, pct: int) -> None:
+    """CC '자막 크기'(§4.19 의 5) — 기억하고 열린 층을 곧바로 다시 놓는다."""
+    pct = int(pct) if int(pct) in SIZE_STEPS else 100
+    try:
+        mw._photo_prefs()["video_sub_size"] = pct
+    except Exception:
+        pass
+    sync_size(mw)
+
+
+def _relayout() -> None:
+    for lay in list(_layers or ()):
+        try:
+            lay.layout(lay._rect)
+        except RuntimeError:
+            pass
+
+
+SHOW_KEYS = ("orig", "tr", "both")
+
+
+def show_mode(mw) -> str:
+    """번역 자막 짝이 있을 때 보이는 자막(§4.19 의 3) — orig·tr·both."""
+    try:
+        v = str(mw._photo_prefs().get("video_sub_show", "orig"))
+    except Exception:
+        v = "orig"
+    return v if v in SHOW_KEYS else "orig"
+
+
+def set_show(mw, key: str) -> None:
+    try:
+        mw._photo_prefs()["video_sub_show"] = key if key in SHOW_KEYS else "orig"
+    except Exception:
+        pass
+
+
+def lang_tag(path) -> str:
+    """`이름.ko.srt` → 'ko' (꼬리가 ko·en 이 아니면 '')."""
+    p = Path(str(path))
+    tag = Path(p.stem).suffix.lower().lstrip(".")
+    return tag if tag in ("ko", "en") else ""
+
+
+def tr_index(files, video, i):
+    """원본(옆 파일 차례 `i`)의 번역 자막 차례(§4.19 의 3) — 이름이 `<동영상 이름>.ko.srt`·`.en.srt` 이고
+    원본 언어 꼬리와 다른 첫 다른 파일. 없으면 None(이름만 — 파일을 열지 않는다)."""
+    if video is None or i is None or not (0 <= i < len(files)):
+        return None
+    stem = Path(str(video)).stem.lower()
+    own = lang_tag(files[i][0])
+    for j, (f, _c) in enumerate(files):
+        p = Path(str(f))
+        if j == i or p.suffix.lower() != ".srt":
+            continue
+        tag = lang_tag(p)
+        if tag and tag != own and Path(p.stem).stem.lower() == stem:
+            return j
+    return None
+
+
+def orig_index(files, video, i):
+    """고른 것이 번역 자막이면 그 원본 차례(아니면 그대로) — 텍스트 창은 원본을 보인다."""
+    if i is None or not (0 <= i < len(files)):
+        return i
+    for k in range(len(files)):
+        if k != i and tr_index(files, video, k) == i:
+            return k
+    return i
+
+
+def pair_for(mw, files, video, i):
+    """(위 줄 차례, 아래 줄 차례 또는 None) — 보이는 자막 값대로."""
+    if i is None or not (0 <= i < len(files)):
+        return None, None
+    o = orig_index(files, video, i)
+    j = tr_index(files, video, o)
+    if j is None:
+        return i, None
+    mode = show_mode(mw)
+    if mode == "tr":
+        return j, None
+    if mode == "both":
+        return o, j
+    return o, None
 
 
 def clipped_rect(w):
@@ -62,6 +170,13 @@ class SubLayer:
         self.scene = scene
         self.files: list = []
         self.index = None             # 보이는 옆 파일 차례(None = 끔)
+        self.index2 = None            # 261211-132(§4.19 의 3): 함께 보기의 아래 줄(번역 자막) 차례
+        self._shown2 = ""
+        global _layers
+        if _layers is None:
+            import weakref
+            _layers = weakref.WeakSet()
+        _layers.add(self)
         self._shown = ""
         self._rect = None
         self.bg = QGraphicsRectItem()
@@ -87,7 +202,7 @@ class SubLayer:
         self.set_text("")
 
     def clear(self) -> None:
-        self.files, self.index = [], None
+        self.files, self.index, self.index2 = [], None, None
         self.set_text("")
 
     def choose(self, index) -> None:
@@ -98,19 +213,30 @@ class SubLayer:
     def update(self, ms) -> None:
         """그 시각 글(재생기 positionChanged 에서)."""
         from viewer import video_io
-        if self.index is None:
+        if self.index is None or not (0 <= self.index < len(self.files)):
             self.set_text("")
             return
-        self.set_text(video_io.sub_at(self.files[self.index][1], int(ms)))
+        j = self.index2
+        t2 = video_io.sub_at(self.files[j][1], int(ms)) if (j is not None and 0 <= j < len(self.files)) else ""
+        self.set_text(video_io.sub_at(self.files[self.index][1], int(ms)), t2)
 
     def text(self) -> str:
-        return self._shown
+        """보이는 글 — 함께 보기면 위 줄 + 줄바꿈 + 아래 줄."""
+        return self._shown + ("\n" + self._shown2 if self._shown2 else "")
 
-    def set_text(self, text: str) -> None:
-        if text == self._shown:
+    def set_text(self, text: str, text2: str = "") -> None:
+        if text == self._shown and text2 == self._shown2:
             return
-        self._shown = text
-        self.txt.setPlainText(text)
+        self._shown, self._shown2 = text, text2
+        if text2:                                   # 261211-132: 아래 줄(번역)은 연한 노랑 — 두 줄 모두 같은 폭에서 줄을 바꾼다(§4.19 의 4)
+            import html
+            def _h(s):
+                return html.escape(s).replace("\n", "<br>")
+            self.txt.setHtml("<div align='center'>%s</div><div align='center' style='color:%s'>%s</div>"
+                             % (_h(text), TR_COLOR, _h(text2)) if text else
+                             "<div align='center' style='color:%s'>%s</div>" % (TR_COLOR, _h(text2)))
+        else:
+            self.txt.setPlainText(text)
         self.layout(self._rect)
 
     def visible_rect(self, rect=None):
@@ -139,7 +265,7 @@ class SubLayer:
         """`rect`(장면 좌표 — 없으면 장면 전체)의 보이는 곳 아래쪽 가운데에, 보이는 폭 안에서 줄을 바꿔 놓는다."""
         from PyQt6.QtGui import QFont
         self._rect = rect
-        on = bool(self._shown)
+        on = bool(self._shown or self._shown2)
         self.bg.setVisible(on)
         self.txt.setVisible(on)
         if not on:
@@ -149,7 +275,7 @@ class SubLayer:
         x0, y0 = r.x(), r.y()
         w, h = max(1.0, r.width()), max(1.0, r.height())
         f = QFont(self.txt.font())
-        f.setPixelSize(max(12, int(max(1.0, full.height()) / 20)))     # 글자 크기는 면 높이로(확대해도 같은 비율)
+        f.setPixelSize(max(10, int(max(1.0, full.height()) / 20 * _scale)))     # 글자 크기는 면 높이로(확대해도 같은 비율) × 자막 크기(§4.19 의 5)
         self.txt.setFont(f)
         pad = f.pixelSize() * 0.3
         avail = max(f.pixelSize() * 2.0, w * SUB_WIDTH - 2 * pad)

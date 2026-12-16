@@ -112,7 +112,10 @@ class PresVideoBar(QWidget):
         self.btn_range = btn("presVideoRange", None, tr("구간 설정 — 탐색바의 [ ] 를 끌거나 시작·끝 칸으로 정한 구간만 재생합니다(저장하지 않음)"),
                              self._range_toggled, tr("구간 설정"), checkable=True)
         # 261211-110 연결: 자막 — 본문 조작 줄 CC 와 같은 꼴·같은 기억(picture.video_subs), 자막이 있을 때만 보인다
-        self.btn_subs = btn("presVideoSubs", None, tr("자막 — 켬·끔과 고르기"), self._subs_menu, "CC", checkable=True)
+        # 261211-130(동영상 보기 SOT §4.14): 본문 CC 와 같은 누름 — 왼쪽 클릭 켬·끔, 오른쪽 클릭 고르기 메뉴
+        self.btn_subs = btn("presVideoSubs", None, tr("자막 켬·끔 — 오른쪽 클릭: 고르기"), self._subs_toggle, "CC", checkable=True)
+        self.btn_subs.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.btn_subs.customContextMenuRequested.connect(lambda _p: self._subs_menu())
         self.btn_subs.hide()
         self._build_range_row()
         self._hide_timer = QTimer(self)
@@ -498,6 +501,12 @@ class PresVideoBar(QWidget):
         except RuntimeError:
             self.btn_subs.hide()
 
+    def _subs_toggle(self) -> None:
+        pb = self._pb()
+        if pb is not None and hasattr(pb, "subs_toggle"):
+            pb.subs_toggle()
+        self._subs_button()
+
     def _subs_menu(self) -> None:
         from PyQt6.QtWidgets import QMenu
         pb = self._pb()
@@ -510,6 +519,9 @@ class PresVideoBar(QWidget):
             a.setCheckable(True)
             a.setChecked(ch == cur)
             a.triggered.connect(lambda _=False, c=ch: (pb.subs_choose(c), self._subs_button()))
+        if hasattr(pb, "has_tr"):                    # 261211-132(동영상 보기 SOT §4.19 의 3·5): 원본·번역·함께 · 자막 크기 — 본문 CC 메뉴와 같은 것
+            from viewer.video_player import subs_view_menu
+            subs_view_menu(m, pb)
         self._subs_button()
         self._hide_timer.stop()
         m.exec(self.btn_subs.mapToGlobal(self.btn_subs.rect().topLeft()))

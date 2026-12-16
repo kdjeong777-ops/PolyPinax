@@ -9821,6 +9821,10 @@ msgid "삭제 ({n}개)"
 msgstr "Delete ({n} items)"
 
 #: viewer/video_player.py
+msgid "자막 크기"
+msgstr "Subtitle size"
+
+#: viewer/video_player.py
 msgid "라이브 포토 — 누르면(또는 Shift 를 누르는 동안) 움직임을 봅니다"
 msgstr "Live Photo — click (or hold Shift) to see the motion"
 
@@ -10459,6 +10463,10 @@ msgid "나누기"
 msgstr "Split"
 
 #: viewer/video_subedit.py
+msgid "내용 칸의 글자 커서 자리에서 이 줄을 둘로 나눕니다"
+msgstr "Split this line in two at the text cursor in the text cell"
+
+#: viewer/video_subedit.py
 msgid "글 칸의 글자 커서 자리에서 이 줄을 둘로 나눕니다(시각은 지금 재생 자리 또는 글자 수 비례)"
 msgstr "Split this line in two at the text cursor (the time is the current playback position, or proportional to the text)"
 
@@ -10521,6 +10529,10 @@ msgid "{n}줄"
 msgstr "{n} lines"
 
 #: viewer/video_subedit.py
+msgid "나눌 수 없습니다 — 글자 커서를 글 가운데에 두세요(한 줄은 0.3초 이상)."
+msgstr "Cannot split — put the text cursor inside the text (each line needs at least 0.3 seconds)."
+
+#: viewer/video_subedit.py
 #, python-brace-format
 msgid "{n}곳을 바꿨습니다."
 msgstr "Replaced {n}."
@@ -10547,6 +10559,71 @@ msgstr "Add the corrected words to your dictionary? From the next subtitles on, 
 #, python-brace-format
 msgid "내 단어장에 {n}개를 넣었습니다."
 msgstr "Added {n} to your dictionary."
+
+#: viewer/video_text.py
+msgid "시작–끝 시각(보기만) — 누르면 자막 편집 창에서 고칠 수 있습니다"
+msgstr "Start–end time (view only) — click to edit it in the subtitle editor"
+
+#: viewer/video_text.py
+msgid "자막 시각"
+msgstr "Subtitle time"
+
+#: viewer/video_text.py
+msgid "시작·끝 시각은 텍스트 창에서 고치지 않습니다 — 자막 편집 창에서 고칩니다. 열까요?"
+msgstr "Start and end times are not edited in the text pane — use the subtitle editor. Open it?"
+
+#: viewer/video_text.py
+msgid "자막 편집 열기"
+msgstr "Open subtitle editor"
+
+#: viewer/video_text.py viewer/widgets/text_panel.py
+msgid "자막으로 적용"
+msgstr "Apply as subtitles"
+
+#: viewer/video_text.py
+msgid "동영상의 자막을 읽는 중…"
+msgstr "Reading the video subtitles…"
+
+#: viewer/video_text.py
+msgid "동영상 안에 든 자막은 텍스트 창에 보이지 않습니다 — 옆 자막 파일을 열거나 만드세요."
+msgstr "Subtitles embedded in the video are not shown in the text pane — open or make a subtitle file."
+
+#: viewer/video_text.py
+msgid "이 동영상에는 자막 파일이 없습니다 — CC 를 눌러 자막을 만드세요."
+msgstr "This video has no subtitle file — click CC to make subtitles."
+
+#: viewer/video_text.py
+msgid "번역이 아직 끝나지 않았습니다 — 번역창이 다 채워진 뒤 다시 누르세요."
+msgstr "The translation is not finished — click again once the translation pane is filled."
+
+#: viewer/video_text.py
+#, python-brace-format
+msgid "자막 {name} · {n}줄 — 시작·끝 시각은 '자막 편집…' 에서 고칩니다"
+msgstr "Subtitles {name} · {n} lines — edit start/end times in 'Edit subtitles…'"
+
+#: viewer/video_text.py
+#, python-brace-format
+msgid "번역 자막을 저장했습니다: {name}"
+msgstr "Saved translated subtitles: {name}"
+
+#: viewer/video_text.py
+#, python-brace-format
+msgid "자막을 저장하지 못했습니다: {e}"
+msgstr "Could not save the subtitles: {e}"
+
+#: viewer/video_text.py
+#, python-brace-format
+msgid "원본 자막과 같은 이름이라 쓰지 않습니다: {name}"
+msgstr "Not written — same name as the original subtitles: {name}"
+
+#: viewer/video_text.py
+#, python-brace-format
+msgid ""
+"번역 자막이 이미 있습니다. 덮어쓸까요?\n"
+"{name}"
+msgstr ""
+"Translated subtitles already exist. Overwrite?\n"
+"{name}"
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 #: viewer/widgets/bizcard_newdupe_dialog.py
@@ -11031,6 +11108,14 @@ msgstr "Due"
 msgid "내용"
 msgstr "Content"
 
+#: viewer/video_subedit.py
+msgid "끝 설정"
+msgstr "Set end"
+
+#: viewer/video_subedit.py
+msgid "지금 재생 자리를 이 줄의 끝으로 — 그 뒤 내용을 씁니다"
+msgstr "Make the current playback position this line's end — then type its text"
+
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "다른 탭에 복사"
 msgstr "Copy to Another Tab"
@@ -11188,6 +11273,18 @@ msgstr ""
 #: viewer/widgets/bizcard_newdupe_dialog.py
 msgid "합치기"
 msgstr "Merge"
+
+#: viewer/video_subedit.py
+msgid "체크한 줄들을 하나로 — 체크가 없으면 고른 줄과 다음 줄"
+msgstr "Merge the checked lines into one — with none checked, the selected line and the next"
+
+#: viewer/video_subedit.py
+msgid "체크한 줄 모두 — 체크가 없으면 고른 줄 (Delete)"
+msgstr "Delete all checked lines — with none checked, the selected line (Delete)"
+
+#: viewer/video_subedit.py
+msgid "줄을 고르면 그 줄을 재생합니다. 내용은 두 번 눌러 고치고 Enter 로 확정(Shift+Enter 줄바꿈). 저장하면 같은 이름의 .srt 파일에 씁니다."
+msgstr "Selecting a line plays it. Double-click the text to edit it and press Enter to confirm (Shift+Enter for a new line). Saving writes a .srt file with the same name."
 
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "그림을 풀 명함 폴더를 고르세요"
@@ -16937,6 +17034,10 @@ msgid "반복"
 msgstr "Repeat"
 
 #: viewer/video_player.py
+msgid "자막 켬·끔 — 오른쪽 클릭: 옵션(고르기·만들기·편집·지우기)"
+msgstr "Subtitles on/off — right-click: options (choose · make · edit · delete)"
+
+#: viewer/video_player.py
 msgid "자막 — 켬·끔·고르기·만들기·지우기"
 msgstr "Subtitles — on/off, choose, make, delete"
 
@@ -16983,6 +17084,10 @@ msgstr "Delete subtitles"
 #: viewer/video_player.py
 msgid "클라우드에만 있는 동영상입니다 — 본문에서 ▶ 로 내려받은 뒤 보세요."
 msgstr "This video is only in the cloud — download it with ▶ in the main view first."
+
+#: viewer/video_player.py
+msgid "아주 크게"
+msgstr "Extra large"
 
 #: viewer/video_player.py
 msgid "재생"
@@ -17259,6 +17364,18 @@ msgstr "Choose a subtitle file next to the video to delete it — subtitles embe
 #: viewer/video_player.py
 msgid "자막 파일 열기"
 msgstr "Open subtitle file"
+
+#: viewer/video_player.py
+msgid "원본 자막"
+msgstr "Original subtitles"
+
+#: viewer/video_player.py
+msgid "번역 자막"
+msgstr "Translated subtitles"
+
+#: viewer/video_player.py
+msgid "함께 보기"
+msgstr "Show both"
 
 #: viewer/video_player.py
 msgid "자막 다시 만들기…"
@@ -18339,6 +18456,14 @@ msgstr "Find next"
 #: viewer/video_subedit.py
 msgid "모두 바꾸기"
 msgstr "Replace all"
+
+#: viewer/video_subedit.py
+msgid "추가하기"
+msgstr "Add"
+
+#: viewer/video_subedit.py
+msgid "지금 재생 자리를 시작으로 새 줄 — 끝 자리에서 '끝 설정'"
+msgstr "New line starting at the current playback position — press 'Set end' at its end"
 
 #: viewer/video_subedit.py
 msgid "자막 글 — 쓰는 동안 영상은 멈춥니다"
@@ -20833,6 +20958,10 @@ msgstr "Save as Word — current page, page range or whole document"
 #: viewer/widgets/text_panel.py
 msgid "번역 — 이 쪽의 번역을 보입니다(내부 번역, 인터넷·비용 없음) — ▾ 에서 나란히·번역만"
 msgstr "Translate — Show this page's translation (built-in translation, no internet or cost) — ▾ for side by side or translation only"
+
+#: viewer/widgets/text_panel.py
+msgid "번역창의 번역을 같은 시각의 자막 파일(<이름>.<언어>.srt)로 저장하고 동영상에 씁니다"
+msgstr "Save the translation as a subtitle file with the same times (<name>.<language>.srt) and use it on the video"
 
 #: viewer/widgets/text_panel.py
 msgid "이 명함의 메모 — 명함찾기 창과 같은 칸입니다"
@@ -24688,6 +24817,10 @@ msgstr "Set range — drag [ ] on the seek bar or use the start/end boxes to pla
 #: viewer/widgets/pres_video_bar.py
 msgid "구간 설정"
 msgstr "Set range"
+
+#: viewer/widgets/pres_video_bar.py
+msgid "자막 켬·끔 — 오른쪽 클릭: 고르기"
+msgstr "Subtitles on/off — right-click: choose"
 
 #: viewer/photo_controller.py
 msgid "지우지 못했습니다"

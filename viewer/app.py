@@ -4358,6 +4358,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 260912-7(§2.7) → 261204-9(SOT §6.1): 토글 — 전부 칠해져 있으면 잘라 지우고 아니면 칠한다
         tp.highlightToggled.connect(lambda pg, rs: self._hl_toggle(pg, rs))
         tp.lineEdited.connect(self._on_text_line_edited)
+        # 261211-132(동영상 보기 SOT §4.19, 텍스트 창 SOT §2.4): 동영상 자막 목록 — 시각 여백·자막으로 적용·보기·줄 옮김
+        from viewer import video_text as _vt
+        tp.gutterClicked.connect(lambda i: _vt.on_gutter(self, i))
+        tp.applySubsRequested.connect(lambda: _vt.apply_translation(self))
+        tp.trViewChanged.connect(lambda k: _vt.on_view(self, k))
+        tp.edit.cursorPositionChanged.connect(lambda: _vt.on_cursor(self, tp))
         tp.applyToPdfRequested.connect(self._on_text_apply_pdf)
         tp.bookmarkFromHighlight.connect(self._on_text_make_bookmarks)
         tp.exportWordRequested.connect(self._on_text_export_word)
@@ -4422,6 +4428,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return
         mv = self.main_view
         cur = mv.current_file() if mv else None
+        from viewer import video_text
+        if cur and mv._doc is not None and video_text.is_video(self):     # 261211-132(동영상 보기 SOT §4.19 의 1): 동영상 — 자막 목록
+            self._text_card_sync(None)
+            video_text.fill(self, tp)
+            return
+        tp.set_sub_mode(False)
         is_photo = bool(cur and mv._doc is not None and getattr(self, "_photo_mode", False) and self._is_photo_path(cur))
         self._text_card_sync(cur if is_photo else None)    # 261118(텍스트 창 SOT §2.2): 명함 정리본이면 메모 칸
         if is_photo:
@@ -4625,6 +4637,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if tp is not None:
             try:
                 tp.set_card(None)
+                tp.set_sub_mode(False)                    # 261211-132: 동영상 자막 목록이던 것도 거둔다
                 tp.set_page("", 0, [], tr("PDF 를 먼저 여세요."))
             except Exception:
                 pass
@@ -5423,6 +5436,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return 'kor+eng'
 
     def _on_text_line_edited(self, page, line, text, orig="", rect=None):
+        if self.text_panel.sub_mode():                   # 261211-132(동영상 보기 SOT §4.19 의 1): 동영상 자막 — 자막 파일로(PDF 고침 저장소 아님)
+            from viewer import video_text
+            video_text.on_edit(self, line, text)
+            return
         cur = self.main_view.current_file() if self.main_view else None
         if not cur:
             return

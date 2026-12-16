@@ -190,6 +190,22 @@ try:
         pp.subs_choose(None); bar._subs_button()
         chk(not bsubs.isChecked() and mw._photo_prefs().get("video_subs") is False, "E 자막 끔 — 단추·기억")
         pp.subs_choose(("file", 0)); bar._subs_button()
+        # 261211-130(동영상 보기 SOT §4.14): 본문 CC 와 같은 누름 — 왼쪽 클릭 켬·끔, 오른쪽 클릭 고르기 메뉴
+        from PyQt6.QtGui import QContextMenuEvent
+        from PyQt6.QtWidgets import QMenu
+        menus = []
+        real_mexec = QMenu.exec
+        QMenu.exec = lambda self, *a, **k: (menus.append(1), None)[1]
+        try:
+            QTest.mouseClick(bsubs, Qt.MouseButton.LeftButton); pump(timeout=0.2)
+            chk(pp.subs_choice() is None and not bsubs.isChecked() and not menus, "E 왼쪽 클릭 → 끔(메뉴 안 뜸)")
+            QTest.mouseClick(bsubs, Qt.MouseButton.LeftButton); pump(timeout=0.2)
+            chk(pp.subs_choice() == ("file", 0) and bsubs.isChecked() and not menus, "E 다시 왼쪽 클릭 → 마지막 고른 것으로 켬")
+            c = bsubs.rect().center()
+            QApplication.sendEvent(bsubs, QContextMenuEvent(QContextMenuEvent.Reason.Mouse, c, bsubs.mapToGlobal(c))); pump(timeout=0.2)
+            chk(menus == [1], "E 오른쪽 클릭 → 고르기 메뉴")
+        finally:
+            QMenu.exec = real_mexec
     else:
         chk(bsubs is not None and not bsubs.isVisible(), "E 자막 API 가 없으면 CC 단추 숨김")
 

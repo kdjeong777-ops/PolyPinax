@@ -195,11 +195,11 @@ try:
 
     # ── D ──
     pp.player.setPosition(1000); pump(lambda: abs(pp.player.position() - 1000) < 200, 5)
-    QTest.mouseClick(bar.findChild(QWidget, "presVideoA"), Qt.MouseButton.LeftButton)
+    QTest.keyClick(pres, Qt.Key.Key_I); pump(timeout=0.1)          # 261211-121: A·B 단추는 구간 줄로 — 키 I·O 는 그대로
     pp.player.setPosition(2500); pump(lambda: abs(pp.player.position() - 2500) < 200, 5)
     QTest.keyClick(pres, Qt.Key.Key_O); pump(timeout=0.1)
     rng = bar.range() if hasattr(bar, "range") else None
-    chk(rng is not None and "[" in bar.findChild(QWidget, "presVideoTime").text(), "D 단추 A·키 O 로 구간", str(rng))
+    chk(rng is not None and "[" in bar.findChild(QWidget, "presVideoTime").text(), "D 키 I·O 로 구간", str(rng))
     seen = []
     pp.player.positionChanged.connect(seen.append)
     pp.player.setPosition(1000)

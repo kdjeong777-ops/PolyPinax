@@ -24285,14 +24285,6 @@ msgid "끝나면 처음부터 다시 — 구간이 있으면 그 구간만(자�
 msgstr "Repeat from the start when it ends — only the marked range if there is one (no auto-advance)"
 
 #: viewer/widgets/pres_video_bar.py
-msgid "구간 시작 — 지금 자리 (I)"
-msgstr "Range start — current position (I)"
-
-#: viewer/widgets/pres_video_bar.py
-msgid "구간 끝 — 지금 자리 (O)"
-msgstr "Range end — current position (O)"
-
-#: viewer/widgets/pres_video_bar.py
 msgid "구간을 지우고 처음부터 끝까지"
 msgstr "Clear the range and play from start to end"
 
@@ -24307,3 +24299,15 @@ msgstr "Next file when a video ends"
 #: viewer/widgets/presentation.py
 msgid "동영상이 끝나면 다음 파일 첫 화면에서 이름을 잠깐 보인 뒤 재생합니다. 받지 않은 동영상은 건너뛰고, 마지막 뒤에는 처음으로."
 msgstr "When a video ends, go to the next file, briefly show its name on the first frame, then play. Videos not downloaded are skipped; after the last file it starts over."
+
+#: viewer/widgets/pres_video_bar.py
+msgid "처음부터 (Home)"
+msgstr "From the start (Home)"
+
+#: viewer/widgets/pres_video_bar.py
+msgid "구간 설정 — 탐색바의 [ ] 를 끌거나 시작·끝 칸으로 정한 구간만 재생합니다(저장하지 않음)"
+msgstr "Set range — drag [ ] on the seek bar or use the start/end boxes to play only that range (nothing is saved)"
+
+#: viewer/widgets/pres_video_bar.py
+msgid "구간 설정"
+msgstr "Set range"

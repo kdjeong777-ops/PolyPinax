@@ -823,10 +823,19 @@ def _range_dialog_class():
                     pass
                 p.deleteLater()
 
+    _RangeDialog.MarkSlider, _RangeDialog.TimeSpin = _MarkSlider, _TimeSpin   # 261211-121: 슬라이드쇼 구간 줄이 함께 쓴다
     return _RangeDialog
 
 
 _RD = None
+
+
+def range_parts():
+    """261211-121(발표 SOT §6.4 '구간 설정'): 구간 창 부품 (MarkSlider, TimeSpin) — 슬라이드쇼 조절 바의 보기 전용 구간 줄이 같은 것을 쓴다."""
+    global _RD
+    if _RD is None:
+        _RD = _range_dialog_class()
+    return _RD.MarkSlider, _RD.TimeSpin
 
 
 def RangeDialog(*a, **k):

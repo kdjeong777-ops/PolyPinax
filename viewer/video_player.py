@@ -94,6 +94,7 @@ def sync(mw) -> None:
 def release_all(mw) -> None:
     """파일 작업 입구(`MainWindow._file_op_bg` — 지우기·옮기기·복사·이름 바꾸기·저장이 모두 지나는 배경 길) 앞에서 모든 본문 창의
     재생기를 놓는다(§4.4·R3) — 사진 모드 지우기는 '사진은 파일을 잡지 않는다' 로 핸들 놓기를 건너뛰므로 여기서 한 번 더."""
+    drop_player(free_now=True)                       # 261211-134: 본문이 동영상이 아니어도 — 쉬는 자막 편집 창 재생기가 파일을 쥐고 있을 수 있다
     for mv in getattr(mw, "_mv", None) or [getattr(mw, "main_view", None)]:
         pb = mv.__dict__.get("_polyvid") if mv is not None else None
         if pb is not None and pb.player is None:

@@ -153,15 +153,14 @@ _CLS = None
 
 def _dialog_class():
     from PyQt6.QtCore import QEvent, QRectF, QSize, QSizeF, Qt, QTimer, QUrl
-    from PyQt6.QtGui import QKeySequence, QShortcut
+    from PyQt6.QtGui import QKeySequence, QPalette, QShortcut
     from PyQt6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QCheckBox, QDialog, QFrame, QGraphicsScene,
                                  QGraphicsView, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox,
                                  QPlainTextEdit, QPushButton, QSlider, QSplitter, QStyledItemDelegate, QTableWidget,
                                  QTableWidgetItem, QVBoxLayout, QWidget)
     from viewer import video_edit
     _MarkSlider, _TimeSpin = video_edit.range_parts()
-    C_CHK, C_A, C_B, C_T = 0, 1, 2, 3
-    TIME_W = 112                                  # 시작·끝 열 — 위·아래 단추 칸이 들어가는 폭
+    C_A, C_B, C_T = 0, 1, 2                      # 체크 열은 없앴다 — 줄을 Ctrl·Shift 로 여럿 고른다(261211-133)
 
     class _TextDelegate(QStyledItemDelegate):
         """내용 칸 — 칸 안 여러 줄 글. Enter 확정 · Shift+Enter 줄바꿈 · Esc 취소(§4.17, 261211-131)."""
@@ -174,6 +173,8 @@ def _dialog_class():
             ed = QPlainTextEdit(parent)
             ed.setObjectName("subEditCellText")
             ed.setTabChangesFocus(True)          # 뷰가 이 대리자를 편집 칸의 이벤트 거르개로 단다(아래 eventFilter)
+            ed.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)   # 우클릭 — 글 고치기 + 나누기·합치기·지우기·추가하기(261211-133)
+            ed.customContextMenuRequested.connect(lambda p, e=ed: self.dlg._editor_menu(e, p))
             self.dlg._editing(ed, index.row())
             return ed
 
@@ -227,6 +228,11 @@ def _dialog_class():
             self.setObjectName("videoSubEditDialog")
             self.setWindowTitle(tr("자막 편집 — {name}").format(name=Path(self.video).name))
             self.resize(1180, 660)
+            # 크게 보기(261211-133) — 최대화 단추 + F11 전체 화면(Esc 로 돌아옴), 명함 OCR 관리·중복 검토 창과 같은 꼴
+            self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint | Qt.WindowType.WindowMinimizeButtonHint)
+            QShortcut(QKeySequence("F11"), self, activated=self.toggle_full)
+            self._range_start = None         # 고른 줄 범위의 시작 — '반복' 이면 끝에서 여기로 되돌아간다
+            self._resume_row = -1            # '연속' 에서 고치려고 멈춘 줄 — 고침이 끝나면 그 줄 처음부터 다시 재생
             root = QVBoxLayout(self)
             from viewer.widgets.icons import themed_icon
             self._ico = lambda n, s=18: themed_icon(n, None, s)
@@ -319,36 +325,65 @@ def _dialog_class():
             self.slider.setRange(0, int(self.dur * 1000))
             self.slider.sliderMoved.connect(self._seek_user)
             self.lbl_time = QLabel("0:00.0", left)
+            # '연속'(261211-133) — 켜져 있으면 고른·고치는 줄을 끝에서 시작으로 되풀이(기본 켬, 기억)
+            # '연속'·'반복'(261211-133 — 사용자 결정 '하나만 켜짐'·'연속 기본') — 둘 다 끄면 고른 줄만 한 번 재생하고 멈춤
+            self.btn_cont = QPushButton(tr("연속"), left)
+            self.btn_cont.setObjectName("subEditCont")
+            self.btn_cont.setToolTip(tr("켜면 고른 줄과 상관없이 목록을 이어서 재생합니다 — 고치는 동안 멈췄다가, 다 고치면 그 줄 처음부터 다시"))
+            self.btn_loop = QPushButton(tr("반복"), left)
+            self.btn_loop.setObjectName("subEditRepeat")
+            self.btn_loop.setToolTip(tr("켜면 고른 줄(고치는 줄)을 끝에서 처음으로 되풀이해 재생합니다 — 고치는 동안에도"))
+            try:
+                mode = mw._photo_prefs().get("video_subedit_play", "cont")
+            except Exception:
+                mode = "cont"
+            for b_, m_ in ((self.btn_cont, "cont"), (self.btn_loop, "loop")):
+                b_.setCheckable(True)
+                b_.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                b_.setChecked(mode == m_)
+                b_.toggled.connect(lambda on, m=m_: self._mode_toggled(m, on))
             row.addWidget(self.btn_play)
             row.addWidget(self.slider, 1)
             row.addWidget(self.lbl_time)
+            row.addWidget(self.btn_cont)
+            row.addWidget(self.btn_loop)
             ll.addLayout(row)
             # 오른쪽 — 목록 표 + 단추 줄
             right = QWidget(sp)
             rl = QVBoxLayout(right)
             rl.setContentsMargins(0, 0, 0, 0)
-            self.table = QTableWidget(0, 4, right)
+            self.table = QTableWidget(0, 3, right)
             self.table.setObjectName("subEditTable")
-            self.table.setHorizontalHeaderLabels(["", tr("시작"), tr("끝"), tr("내용")])
+            self.table.setHorizontalHeaderLabels([tr("시작"), tr("끝"), tr("내용")])
             self.table.verticalHeader().hide()
             self.table.setWordWrap(True)
             self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-            self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+            self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)   # Ctrl·Shift 로 여럿 — 합치기·지우기
             self.table.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked | QAbstractItemView.EditTrigger.EditKeyPressed
                                        | QAbstractItemView.EditTrigger.SelectedClicked)   # 아무 글쇠로 열면 Space 재생과 겹친다
             self.table.installEventFilter(self)
             self.table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
             hh = self.table.horizontalHeader()
-            hh.setSectionResizeMode(C_CHK, QHeaderView.ResizeMode.ResizeToContents)
             hh.setSectionResizeMode(C_A, QHeaderView.ResizeMode.Fixed)
             hh.setSectionResizeMode(C_B, QHeaderView.ResizeMode.Fixed)
             hh.setSectionResizeMode(C_T, QHeaderView.ResizeMode.Stretch)
-            self.table.setColumnWidth(C_A, TIME_W)
-            self.table.setColumnWidth(C_B, TIME_W)
+            self._time_cols()
+            # 줄 높이는 내용 열 폭이 정해진 뒤 다시 잰다(디자인 SOT §2.8, 261211-133) — 자리 잡기 전 좁은 폭으로 재면 한 줄 글이 몇 줄 높이
+            self._rows_timer = QTimer(self)
+            self._rows_timer.setSingleShot(True)
+            self._rows_timer.setInterval(30)            # 열 폭이 여러 번 바뀌어도 한 번만
+            self._rows_timer.timeout.connect(self._rows_fit)
+            self._time_resume = QTimer(self)                 # 연속 — 시각을 고치다 손을 떼면(700ms) 그 줄 처음부터 다시
+            self._time_resume.setSingleShot(True)
+            self._time_resume.setInterval(700)
+            self._time_resume.timeout.connect(lambda: self.play_range(self.row()) if self.cont_on() and self.player is not None else None)
+            hh.sectionResized.connect(lambda c, _o, _n: self._rows_timer.start() if c == C_T else None)
             self._delegate = _TextDelegate(self)
             self.table.setItemDelegateForColumn(C_T, self._delegate)
             self.table.currentCellChanged.connect(lambda r, _c, pr, _pc: self._on_row(r) if r != pr else None)
             self.table.itemChanged.connect(self._on_item)
+            self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)   # 줄 우클릭 — 나누기·합치기·지우기·추가하기(261211-133)
+            self.table.customContextMenuRequested.connect(self._table_menu)
             rl.addWidget(self.table, 1)
             ops = QHBoxLayout()
 
@@ -362,8 +397,8 @@ def _dialog_class():
                 return b
             self.btn_add = obtn(tr("추가하기"), tr("지금 재생 자리를 시작으로 새 줄 — 끝 자리에서 '끝 설정'"), self.add_click, "subEditAdd")
             obtn(tr("나누기"), tr("내용 칸의 글자 커서 자리에서 이 줄을 둘로 나눕니다"), self.split, "subEditSplit")
-            obtn(tr("합치기"), tr("체크한 줄들을 하나로 — 체크가 없으면 고른 줄과 다음 줄"), self.merge, "subEditMerge")
-            obtn(tr("지우기"), tr("체크한 줄 모두 — 체크가 없으면 고른 줄 (Delete)"), self.delete, "subEditDelete")
+            obtn(tr("합치기"), tr("고른 줄들을 하나로(Ctrl·Shift 로 여럿 고르기) — 하나만 골랐으면 다음 줄과"), self.merge, "subEditMerge")
+            obtn(tr("지우기"), tr("고른 줄 모두 (Delete)"), self.delete, "subEditDelete")
             ops.addStretch(1)
             rl.addLayout(ops)
             sp.addWidget(left)
@@ -371,7 +406,7 @@ def _dialog_class():
             sp.setStretchFactor(0, 5)
             sp.setStretchFactor(1, 6)
             root.addWidget(sp, 1)
-            note = QLabel(tr("줄을 고르면 그 줄을 재생합니다. 내용은 두 번 눌러 고치고 Enter 로 확정(Shift+Enter 줄바꿈). 저장하면 같은 이름의 .srt 파일에 씁니다."), self)
+            note = QLabel(tr("줄을 고르면 그 줄부터 재생합니다('연속' 은 목록을 이어서, '반복' 은 그 줄을 되풀이). 여러 줄은 Ctrl·Shift 로 골라 합치기·지우기, 우클릭으로 나누기·합치기·지우기·추가하기. 내용은 두 번 눌러 고치고 Enter 로 확정(Shift+Enter 줄바꿈). F11 전체 화면. 저장하면 같은 이름의 .srt 파일에 씁니다."), self)
             note.setWordWrap(True)
             root.addWidget(note)
             bot = QHBoxLayout()
@@ -392,26 +427,27 @@ def _dialog_class():
                             ("Delete", self._del_key)):
                 sc = QShortcut(QKeySequence(seq), self)
                 sc.activated.connect(fn)
-            # 재생기 — 구간 창과 같은 꼴, 닫으면 놓는다(§6.1)
-            from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
-            self.player = QMediaPlayer(self)
-            self.audio = QAudioOutput(self)
+            # 재생기 — 창마다 만들고 지우지 않고 하나를 다시 쓴다(§6.1, 261211-134 — 재생하던 재생기를 지우면 메인이 0.3~2.5초 섰다)
+            self.player, self.audio, reused = _take_player(self.video)
+            self._conns = []
             try:
                 pic = mw._photo_prefs()
             except Exception:
                 pic = {}
             self.audio.setVolume(max(0.0, min(1.0, float(pic.get("video_volume", 0.8)))))
             self.audio.setMuted(bool(pic.get("video_muted", False)))
-            self.player.setAudioOutput(self.audio)
             self.player.setVideoOutput(self.item)
-            self.player.positionChanged.connect(self._on_pos)
-            self.player.durationChanged.connect(self._on_dur)
-            self.player.playbackStateChanged.connect(
-                lambda _s: self.btn_play.setIcon(self._ico("pause" if self.playing() else "play_line")))
+            self._conns = [self.player.positionChanged.connect(self._on_pos),
+                           self.player.durationChanged.connect(self._on_dur),
+                           self.player.playbackStateChanged.connect(
+                               lambda _s: self.btn_play.setIcon(self._ico("pause" if self.playing() else "play_line")))]
             from viewer import video_subs
             self._subs = video_subs.SubLayer(self._scene)    # 고치는 글이 곧바로 영상 위에
             self._subs.files, self._subs.index = [(self.sub_file or self.video, self.cues)], 0
-            self.player.setSource(QUrl.fromLocalFile(self.video))
+            if not reused:                          # 다시 쓰는 재생기는 같은 동영상이 이미 들어 있다 — setSource 는 먼저 stop() 을 부른다(§6.1)
+                self.player.setSource(QUrl.fromLocalFile(self.video))
+            else:
+                self._on_dur(self.player.duration())
             self.player.pause()
             self._fit()
             self._quiet = True                       # 처음 고름은 재생하지 않는다
@@ -426,10 +462,6 @@ def _dialog_class():
             self.table.clearContents()
             self.table.setRowCount(len(self.cues))
             for r, (a, b, t) in enumerate(self.cues):
-                ck = QTableWidgetItem()
-                ck.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-                ck.setCheckState(Qt.CheckState.Unchecked)
-                self.table.setItem(r, C_CHK, ck)
                 for c, ms in ((C_A, a), (C_B, b)):
                     it = QTableWidgetItem(fmt_ms(ms))
                     it.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
@@ -460,13 +492,35 @@ def _dialog_class():
             return self.table.currentRow()
 
         def checked(self) -> list:
-            return [r for r in range(self.table.rowCount())
-                    if self.table.item(r, C_CHK) is not None and self.table.item(r, C_CHK).checkState() == Qt.CheckState.Checked]
+            """고른 줄들(Ctrl·Shift 로 여럿 — 261211-133, 종전 체크 칸)."""
+            return sorted({ix.row() for ix in self.table.selectionModel().selectedRows()})
 
         def set_checked(self, rows) -> None:
+            from PyQt6.QtCore import QItemSelection, QItemSelectionModel
+            sel = QItemSelection()
+            m = self.table.model()
             for r in rows:
                 if 0 <= r < self.table.rowCount():
-                    self.table.item(r, C_CHK).setCheckState(Qt.CheckState.Checked)
+                    sel.select(m.index(r, C_A), m.index(r, C_T))
+            self.table.selectionModel().select(sel, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+
+        def _time_cols(self):
+            """시작·끝 열 = 가장 긴 시각 글 + 위·아래 단추 폭(261211-133 — 종전 고정 112px 는 너무 넓었다)."""
+            top = self.dur if self.dur > 0 else 0.0
+            sp = _TimeSpin(None, top, max(0.1, top))
+            w = sp.sizeHint().width() + 2
+            sp.deleteLater()
+            hw = self.table.horizontalHeader().fontMetrics().horizontalAdvance(tr("시작")) + 16
+            for c in (C_A, C_B):
+                self.table.setColumnWidth(c, max(w, hw))
+
+        def _rows_fit(self):
+            if self.__dict__.get("table") is not None:
+                self.table.resizeRowsToContents()
+
+        def showEvent(self, e):
+            super().showEvent(e)
+            self._rows_timer.start()
 
         def _on_item(self, it):
             pass                                     # 체크는 그때그때 읽는다(합치기·지우기)
@@ -475,7 +529,8 @@ def _dialog_class():
             if self._loading:
                 return
             self._time_row = None
-            self._place_spins(i)
+            # 시간 단추 칸은 누름이 끝난 뒤에 얹는다(261211-133) — 누르는 중에 그 칸에 얹으면 Ctrl+누르기 고르기가 곧바로 풀린다
+            QTimer.singleShot(0, lambda: self._place_spins(self.row()))
             if 0 <= i < len(self.cues) and not self._follow and not self.__dict__.get("_quiet"):
                 self.play_range(i)
 
@@ -495,7 +550,8 @@ def _dialog_class():
             for c, ms, name in ((C_A, a, "subEditStart"), (C_B, b, "subEditEnd")):
                 sp = _TimeSpin(None, ms / 1000.0, max(top, ms / 1000.0))
                 sp.setObjectName(name)
-                sp.setFrame(False)
+                sp.setAutoFillBackground(True)        # 투명하면 고른 줄의 파란 강조가 단추 뒤로 비친다(261211-133, 디자인 SOT §2.8)
+                sp.setBackgroundRole(QPalette.ColorRole.Base)
                 sp.valueChanged.connect(self._on_time)
                 self.table.setCellWidget(i, c, sp)
             self._spin_row = i
@@ -562,9 +618,15 @@ def _dialog_class():
         # ── 내용 칸 ──
         def _editing(self, ed, row):
             self._ed, self._ed_row = ed, row
-            if self.playing():
-                self.player.pause()                  # 쓰는 동안 영상은 멈춘다
-            self._range_end = None
+            if self.loop_on() and 0 <= row < len(self.cues):   # 반복 — 고치는 줄을 되풀이해 들으며 쓴다(261211-133)
+                a, b, _t = self.cues[row]
+                if not (self.playing() and (self._range_start, self._range_end) == (a, b)):
+                    self.play_range(row)
+            else:
+                if self.playing():
+                    self.player.pause()              # 쓰는 동안 영상은 멈춘다(연속도 — 다 고치면 그 줄 처음부터)
+                self._range_end = self._range_start = None
+                self._resume_row = row if self.cont_on() else -1
             ed.textChanged.connect(lambda e=ed, r=row: self._preview(r, e.toPlainText()))
 
         def _editor_gone(self, ed):
@@ -572,6 +634,9 @@ def _dialog_class():
                 self._ed, self._ed_row = None, -1
                 self._subs.files = [(self.sub_file or self.video, self.cues)]
                 self._subs_now()
+                r, self._resume_row = self._resume_row, -1
+                if self.cont_on() and 0 <= r < len(self.cues):   # 연속 — 고침이 끝났다: 그 줄 처음부터 다시(이어서 목록)
+                    QTimer.singleShot(0, lambda rr=r: self.play_range(rr) if self.player is not None else None)
 
         def _preview(self, r, text):
             if 0 <= r < len(self.cues):
@@ -669,7 +734,16 @@ def _dialog_class():
                 self._subs.files = [(self.sub_file or self.video, self.cues)]
             else:                                    # 차례가 바뀜 — 신호를 보낸 칸을 지우게 되므로 다음 차례에 다시 채운다
                 QTimer.singleShot(0, lambda kk=k: (self._refill(kk), setattr(self, "_time_row", kk)))
-            if not self.playing():
+            if self.loop_on() and self._range_end is not None and self.playing():   # 반복 — 바뀐 범위로(261211-133)
+                self._range_start, self._range_end = a, b
+                if not a <= self.player.position() < b:
+                    self.player.setPosition(a)
+            elif self.cont_on():                     # 연속 — 시각을 고치는 동안 멈춤, 손을 떼면(잠시 뒤) 그 줄 처음부터
+                if self.playing():
+                    self.player.pause()
+                self.seek(a)
+                self._time_resume.start()
+            elif not self.playing():
                 self.seek(a)
 
         # ── 줄 일 ──
@@ -685,7 +759,7 @@ def _dialog_class():
                 self._adding = ms
                 self.btn_add.setText(tr("끝 설정"))
                 self.btn_add.setToolTip(tr("지금 재생 자리를 이 줄의 끝으로 — 그 뒤 내용을 씁니다"))
-                self._range_end = None
+                self._range_end = self._range_start = None
                 if not self.playing():
                     self.player.play()
                 return
@@ -720,7 +794,8 @@ def _dialog_class():
             ed = self._ed if self._ed_row == i else None
             if ed is not None:
                 text = ed.toPlainText()
-                pos = ed.textCursor().position()
+                cur = ed.textCursor()
+                pos = cur.selectionStart() if cur.hasSelection() else cur.position()   # 글을 골랐으면 고른 글 앞에서(261211-133)
             else:
                 text = self.cues[i][2]
                 pos = _mid(text)
@@ -733,6 +808,43 @@ def _dialog_class():
                 self._apply(new, i + 1)
             elif ed is not None:
                 self.mw.status.showMessage(tr("나눌 수 없습니다 — 글자 커서를 글 가운데에 두세요(한 줄은 0.3초 이상)."), 5000)
+
+        # ── 우클릭 메뉴(261211-133, 사용자 지시 '텍스트에서 마우스 옵션으로 나누기 등 … 합치기, 지우기, 추가하기도') ──
+        def _ops_menu(self, m):
+            from PyQt6.QtGui import QAction
+            n = len(self.checked())
+            for name, text, fn, on in (
+                    ("subEditMenuSplit", tr("여기서 나누기"), self.split, 0 <= self.row() < len(self.cues)),
+                    ("subEditMenuMerge", tr("고른 줄 합치기") if n >= 2 else tr("다음 줄과 합치기"), self.merge,
+                     n >= 2 or 0 <= self.row() < len(self.cues) - 1),
+                    ("subEditMenuDelete", tr("고른 줄 지우기"), self.delete, n >= 1),
+                    ("subEditMenuAdd", self.btn_add.text(), self.add_click, self.player is not None)):
+                a = QAction(text, m)
+                a.setObjectName(name)
+                a.setEnabled(bool(on))
+                a.triggered.connect(lambda _c=False, f=fn: QTimer.singleShot(0, f))   # 칸을 닫는 일은 메뉴가 끝난 뒤(§4.17 ★)
+                m.addAction(a)
+            return m
+
+        def _table_menu(self, p):
+            from PyQt6.QtWidgets import QMenu
+            if self.table.indexAt(p).row() < 0:
+                return
+            m = QMenu(self)
+            m.setObjectName("subEditRowMenu")
+            self._ops_menu(m)
+            m.exec(self.table.viewport().mapToGlobal(p))
+
+        def _editor_menu(self, ed, p):
+            """내용 칸 우클릭 — 글을 고르지 않았으면 누른 자리로 글자 커서를 옮긴다(그 자리에서 나누기)."""
+            cur = ed.textCursor()
+            if not cur.hasSelection():
+                ed.setTextCursor(ed.cursorForPosition(p))
+            m = ed.createStandardContextMenu()
+            m.setObjectName("subEditTextMenu")
+            m.addSeparator()
+            self._ops_menu(m)
+            m.exec(ed.viewport().mapToGlobal(p))
 
         def merge(self):
             rows = self.checked()
@@ -833,23 +945,57 @@ def _dialog_class():
         def toggle(self):
             if self.player is None:
                 return
-            self._range_end = None
             if self.playing():
-                self.player.pause()
+                self.player.pause()                  # 범위는 남긴다 — 다시 누르면 이어서(연속이면 그 줄을 되풀이)
+                return
+            if self._range_end is not None and self.loop_on() and self._range_start is not None:
+                if not self._range_start <= self.player.position() < self._range_end:
+                    self.player.setPosition(self._range_start)
             else:
-                self.player.play()
+                self._range_end = self._range_start = None
+            self._time_resume.stop()
+            self.player.play()
 
         def play_range(self, i):
-            """줄을 고르면 그 줄 범위를 재생(끝에서 멈춤)."""
+            """줄을 고르면 그 줄 처음부터 재생 — 반복이면 그 줄을 되풀이, 연속이면 목록을 이어서, 둘 다 꺼져 있으면 그 줄 끝에서 멈춤."""
             if self.player is None or not 0 <= i < len(self.cues):
                 return
             a, b, _t = self.cues[i]
+            self._time_resume.stop()
             self.seek(a)
-            self._range_end = b
+            if self.cont_on():
+                self._range_start = self._range_end = None
+            else:
+                self._range_start, self._range_end = a, b
             self.player.play()
 
+        def loop_on(self) -> bool:
+            return self.btn_loop.isChecked()
+
+        def cont_on(self) -> bool:
+            return self.btn_cont.isChecked()
+
+        def play_mode(self) -> str:
+            return "loop" if self.loop_on() else ("cont" if self.cont_on() else "once")
+
+        def _mode_toggled(self, mode, on):
+            """연속·반복은 하나만(둘 다 끌 수는 있다) — 고른 것을 기억(`picture.video_subedit_play`)."""
+            if on:
+                other = self.btn_loop if mode == "cont" else self.btn_cont
+                if other.isChecked():
+                    other.blockSignals(True)
+                    other.setChecked(False)
+                    other.blockSignals(False)
+            m = self.play_mode()
+            if m == "cont":                           # 이어 재생 — 줄 범위를 거둔다
+                self._range_start = self._range_end = None
+            try:
+                self.mw._photo_prefs()["video_subedit_play"] = m
+            except Exception:
+                pass
+
         def _seek_user(self, ms):
-            self._range_end = None
+            self._range_end = self._range_start = None
             self.seek(ms)
 
         def seek(self, ms):
@@ -866,6 +1012,7 @@ def _dialog_class():
             if d > 0:
                 self.dur = d / 1000.0
                 self.slider.setRange(0, int(d))
+                self._time_cols()
                 for sp_ in self.spins():
                     if sp_ is not None:
                         sp_.setMaximum(max(self.dur, sp_.value()))
@@ -878,12 +1025,15 @@ def _dialog_class():
             self.lbl_time.setText(fmt_time_s(ms))
             self._subs.update(ms)
             if self._range_end is not None and self.playing() and ms >= self._range_end:
-                self._range_end = None
+                if self.loop_on() and self._range_start is not None:   # 반복 — 처음으로 되돌아가 되풀이(261211-133)
+                    self.player.setPosition(self._range_start)
+                    return
+                self._range_end = self._range_start = None
                 self.player.pause()
                 return
             if self.playing() and self._range_end is None and self._ed is None:   # 재생을 따라 지금 줄을 고른다(자리는 옮기지 않는다)
                 k = cue_at(self.cues, int(ms))
-                if k is not None and k != self.row():
+                if k is not None and k != self.row() and len(self.checked()) <= 1:   # 여러 줄을 골라 두었으면 고름을 깨지 않는다
                     self._follow = True
                     try:
                         self.table.setCurrentCell(k, C_T)
@@ -915,9 +1065,18 @@ def _dialog_class():
             super().resizeEvent(e)
             self._fit()
             if self.__dict__.get("table") is not None:
-                self.table.resizeRowsToContents()
+                self._rows_timer.start()
+
+        def toggle_full(self):
+            if self.isFullScreen():
+                self.showNormal()
+            else:
+                self.showFullScreen()
 
         def keyPressEvent(self, e):
+            if e.key() == Qt.Key.Key_Escape and self.isFullScreen():
+                self.toggle_full()                    # 전체 화면에서 Esc 는 창을 닫지 않고 돌아온다
+                return
             typing = isinstance(self.focusWidget(), (QLineEdit, QPlainTextEdit, QAbstractSpinBox))
             if not typing and e.key() == Qt.Key.Key_Space:
                 self.toggle()
@@ -973,11 +1132,66 @@ def _dialog_class():
         def release(self):
             p, a = self.player, getattr(self, "audio", None)
             self.player = self.audio = None
+            self._range_end = self._range_start = None
             if p is not None:
-                from viewer.video_player import drop_player   # §6.1(261211-117): stop() 을 부르지 않는다
-                drop_player(p, a)
+                for c in self.__dict__.get("_conns") or ():
+                    try:
+                        p.disconnect(c)
+                    except (TypeError, RuntimeError):
+                        pass
+                self._conns = []
+                _give_back(p, a, self.video)
 
     return SubEditDialog
+
+
+_POOL = []        # 쉬는 편집 창 재생기 [(재생기, 소리 출력, 동영상 경로)] — 하나만
+
+
+def _take_player(video: str):
+    """편집 창 재생기 — 같은 동영상을 열어 둔 채 쉬는 것이 있으면 그대로 다시 쓰고(정리 없음), 아니면 새로 만든다.
+    다른 동영상이 들어 있는 쉬는 재생기는 놓는다(`drop_player` — 멈춘 것이라 파이썬이 FFmpeg 를 기다리지 않는다)."""
+    from PyQt6 import sip
+    from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
+    from PyQt6.QtWidgets import QApplication
+    from viewer.pathutil import norm_key
+    from viewer.video_player import _DYING, drop_player
+    while _POOL:
+        p, a, v = _POOL.pop()
+        if sip.isdeleted(p) or sip.isdeleted(a):
+            continue
+        if p in _DYING:
+            _DYING.remove(p)
+        if v is not None and norm_key(v) == norm_key(video) and not p.source().isEmpty():
+            return p, a, True
+        drop_player(p, a)
+    app = QApplication.instance()
+    p, a = QMediaPlayer(app), QAudioOutput(app)
+    p.setAudioOutput(a)
+    return p, a, False
+
+
+def _give_back(p, a, video: str) -> None:
+    """닫은 편집 창의 재생기를 쉬게 한다(261211-134, 동영상 보기 SOT §6.1) — 지우지도 소스를 비우지도 않는다.
+    재생하던 FFmpeg 재생기를 지우거나 소스를 비우면(정리) 메인이 0.3~2.5초 섰다(실측 — '자막 수정하고 나서 응답 없음').
+    멈춤(pause)만 하고 그 동영상을 열어 둔 채 둔다 — 같은 동영상 편집 창을 다시 열면 그대로 쓴다.
+    동영상 파일 손잡이는 쥐고 있으므로 `_DYING` 에 올려 파일 작업 앞(`drop_player(free_now=True)`)에 함께 놓게 한다."""
+    from PyQt6 import sip
+    from viewer.video_player import _DYING
+    if sip.isdeleted(p):
+        return
+    try:
+        p.pause()
+    except RuntimeError:
+        return
+    _POOL[:] = [x for x in _POOL if x[0] is not p]
+    if _POOL:                                     # 쉬는 것은 하나만 — 먼저 쉬던 것을 놓는다
+        from viewer.video_player import drop_player
+        op, oa, _v = _POOL.pop()
+        drop_player(op, oa)
+    _POOL.append((p, a, str(video)))
+    if p not in _DYING:
+        _DYING.append(p)
 
 
 def _mid(text: str) -> int:

@@ -10533,6 +10533,10 @@ msgid "나눌 수 없습니다 — 글자 커서를 글 가운데에 두세요(�
 msgstr "Cannot split — put the text cursor inside the text (each line needs at least 0.3 seconds)."
 
 #: viewer/video_subedit.py
+msgid "고른 줄 합치기"
+msgstr "Join selected lines"
+
+#: viewer/video_subedit.py
 #, python-brace-format
 msgid "{n}곳을 바꿨습니다."
 msgstr "Replaced {n}."
@@ -11116,6 +11120,14 @@ msgstr "Set end"
 msgid "지금 재생 자리를 이 줄의 끝으로 — 그 뒤 내용을 씁니다"
 msgstr "Make the current playback position this line's end — then type its text"
 
+#: viewer/video_subedit.py
+msgid "여기서 나누기"
+msgstr "Split here"
+
+#: viewer/video_subedit.py
+msgid "고른 줄 지우기"
+msgstr "Delete selected lines"
+
 #: viewer/widgets/bizcard_find_dialog.py
 msgid "다른 탭에 복사"
 msgstr "Copy to Another Tab"
@@ -11273,6 +11285,18 @@ msgstr ""
 #: viewer/widgets/bizcard_newdupe_dialog.py
 msgid "합치기"
 msgstr "Merge"
+
+#: viewer/video_subedit.py
+msgid "고른 줄들을 하나로(Ctrl·Shift 로 여럿 고르기) — 하나만 골랐으면 다음 줄과"
+msgstr "Join the selected lines into one (select several with Ctrl·Shift) — with one line selected, join it with the next"
+
+#: viewer/video_subedit.py
+msgid "고른 줄 모두 (Delete)"
+msgstr "All selected lines (Delete)"
+
+#: viewer/video_subedit.py
+msgid "줄을 고르면 그 줄부터 재생합니다('연속' 은 목록을 이어서, '반복' 은 그 줄을 되풀이). 여러 줄은 Ctrl·Shift 로 골라 합치기·지우기, 우클릭으로 나누기·합치기·지우기·추가하기. 내용은 두 번 눌러 고치고 Enter 로 확정(Shift+Enter 줄바꿈). F11 전체 화면. 저장하면 같은 이름의 .srt 파일에 씁니다."
+msgstr "Selecting a line plays from it ('Continuous' keeps playing the list, 'Repeat' repeats that line). Select several lines with Ctrl·Shift to join or delete them; right-click to split, join, delete or add. Double-click the text to edit it and press Enter to confirm (Shift+Enter for a line break). F11 for full screen. Saving writes a .srt file with the same name."
 
 #: viewer/video_subedit.py
 msgid "체크한 줄들을 하나로 — 체크가 없으면 고른 줄과 다음 줄"
@@ -18058,6 +18082,14 @@ msgstr "Once"
 #: viewer/widgets/read_aloud.py
 msgid "연속"
 msgstr "Continuous"
+
+#: viewer/video_subedit.py
+msgid "켜면 고른 줄과 상관없이 목록을 이어서 재생합니다 — 고치는 동안 멈췄다가, 다 고치면 그 줄 처음부터 다시"
+msgstr "When on, the list keeps playing regardless of the selected line — it pauses while you edit and replays that line from its start when you finish"
+
+#: viewer/video_subedit.py
+msgid "켜면 고른 줄(고치는 줄)을 끝에서 처음으로 되풀이해 재생합니다 — 고치는 동안에도"
+msgstr "When on, the selected line (the line being edited) replays from its end back to its start — even while you edit"
 
 #: viewer/widgets/read_aloud.py
 msgid "전체연속"

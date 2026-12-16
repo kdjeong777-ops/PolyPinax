@@ -220,9 +220,39 @@ try:
     gm = pb.subs_menu(pb.bar)
     acts = {x.objectName(): x for x in gm.actions()}
     want = {org: VS2.line_color(sorted([org, ja]).index(org)), ja: VS2.line_color(sorted([org, ja]).index(ja))}
-    chk(swatch(acts["polyvidSubsFile%d" % org]) == want[org] and swatch(acts["polyvidSubsFile%d" % ja]) == want[ja]
-        and swatch(acts["polyvidSubsFile%d" % ko]) is None,
-        "G 체크한 줄에 그 줄이 화면에 그려지는 색 견본·안 한 줄은 없음", str([(k, swatch(acts["polyvidSubsFile%d" % k])) for k in (org, ja, ko)]))
+    chk(swatch(acts["polyvidSubsFile%d" % org]) == want[org] and swatch(acts["polyvidSubsFile%d" % ja]) == want[ja],
+        "G 체크한 줄에 그 줄이 화면에 그려지는 색 견본", str([(k, swatch(acts["polyvidSubsFile%d" % k])) for k in (org, ja, ko)]))
+
+    # G2 — 261211-156: 체크 안 한 줄에도 체크하면 받을 색을 옅게(반투명·체크 없음) — 진한 견본(불투명·안에 체크)과 구분
+    from PyQt6.QtGui import QColor
+
+    def px(a, x, y):
+        return a.icon().pixmap(32, 32).toImage().pixelColor(x, y) if not a.icon().isNull() else None
+    ak = acts["polyvidSubsFile%d" % ko]
+    will = VS2.line_color(sorted({org, ja, ko}).index(ko))      # 체크하면 파일 차례로 그 자리 색
+    p0, p1 = px(ak, 8, 8), px(ak, 18, 16)
+    chk(p0 is not None and 30 <= p0.alpha() <= 170 and max(abs(p0.red() - QColor(will).red()), abs(p0.green() - QColor(will).green()),
+                                                         abs(p0.blue() - QColor(will).blue())) <= 24,
+        "G2 체크 안 한 줄에 받을 색 옅은 견본(반투명)", "%s %s" % (will, p0 and (p0.name(), p0.alpha())))
+    pc = px(acts["polyvidSubsFile%d" % org], 18, 16)
+    chk(p1 is not None and pc is not None and pc.lightness() < 90 and p1.alpha() <= 170 and p1.lightness() > 120,
+        "G2 옅은 견본에는 체크 없음·진한 견본에는 체크(구분)", "%s %s" % (pc and (pc.name(), pc.alpha()), p1 and (p1.name(), p1.alpha())))
+    ok_full = px(acts["polyvidSubsFile%d" % org], 8, 8)
+    chk(ok_full is not None and ok_full.alpha() == 255, "G2 체크한 줄 견본은 불투명", str(ok_full and ok_full.alpha()))
+    VS2.LINE_COLORS, real_lc = VS2.LINE_COLORS[:2], VS2.LINE_COLORS   # 색보다 파일이 많을 때(되풀이) — 셋째 파일은 첫 색
+    try:
+        pb.subs_set(files=[org, ja]); pump(timeout=0.2)
+        gm.deleteLater(); gm = pb.subs_menu(pb.bar)
+        acts = {x.objectName(): x for x in gm.actions()}
+        pk = px(acts["polyvidSubsFile%d" % ko], 8, 8)
+        w3 = VS2.line_color(sorted({org, ja, ko}).index(ko))
+        chk(pk is not None and pk.alpha() <= 170 and abs(pk.red() - QColor(w3).red()) <= 24 and abs(pk.blue() - QColor(w3).blue()) <= 24,
+            "G2 색 수를 넘으면 되풀이 색으로 옅은 견본", "%s %s" % (w3, pk and pk.name()))
+    finally:
+        VS2.LINE_COLORS = real_lc
+    pb.subs_set(files=[org, ja]); pump(timeout=0.2)
+    gm.deleteLater(); gm = pb.subs_menu(pb.bar)
+    acts = {x.objectName(): x for x in gm.actions()}
     acts["polyvidSubsFile%d" % ko].trigger(); pump(timeout=0.2)
     order = pb.subs_files()
     chk(all(swatch(acts["polyvidSubsFile%d" % k]) == VS2.line_color(order.index(k)) for k in order) and len(order) == 3,
@@ -277,21 +307,39 @@ try:
     QMessageBox.question = lambda *a, **k: QMessageBox.StandardButton.Yes
     _s2t.send2trash = lambda p: os.remove(p)                 # 휴지통 대신 지움(검사 임시 폴더)
     try:
+        # 261211-155: 여럿 체크면 '자막 파일 지우기' 하위 메뉴 — 체크한 파일마다 이름·견본, 고른 파일을 지운다(종전 늘 첫째)
         pb.subs_set(files=[ja, ko]); pump(timeout=0.2)
-        first = min(ja, ko)
-        gone = Path(str(pb._side_subs[first][0])).name
-        keep = Path(str(pb._side_subs[max(ja, ko)][0])).name
+        order = pb.subs_files()
+        gone = Path(str(pb._side_subs[order[1]][0])).name        # 둘째 체크 파일을 지운다
+        keep = Path(str(pb._side_subs[order[0]][0])).name
         menu = pb.subs_menu(pb.bar)
-        dl = [x for x in menu.actions() if x.objectName() == "polyvidSubsDelete"][0]
-        chk(gone in dl.text(), "F 지우기 메뉴 글에 지울 파일 이름", dl.text())
-        dl.trigger(); pump(timeout=0.5)
+        sub = [x.menu() for x in menu.actions() if x.menu() is not None and x.menu().objectName() == "polyvidSubsDeleteMenu"]
+        chk(len(sub) == 1 and not any(x.objectName() == "polyvidSubsDelete" for x in menu.actions()),
+            "F 둘 체크 → '자막 파일 지우기' 하위 메뉴(한 줄 항목 없음)", str([x.objectName() or x.text() for x in menu.actions()]))
+        items = [x for x in sub[0].actions() if x.objectName() == "polyvidSubsDeleteFile"] if sub else []
+        chk([x.text() for x in items] == [keep, gone], "F 하위 메뉴에 체크한 파일마다 이름(체크 차례)", str([x.text() for x in items]))
+        chk(len(items) == 2 and all(swatch(x) == VS2.line_color(k) for k, x in enumerate(items)),
+            "F 하위 메뉴 항목에 화면 줄 색 견본", str([swatch(x) for x in items]))
+        sm = sub[0] if sub else None
+        if items:
+            items[1].trigger(); pump(timeout=0.5)
         menu.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        from PyQt6 import sip
+        chk(sm is not None and sip.isdeleted(sm),"F 메뉴를 지우면 하위 메뉴도 함께 지워짐(응답성 SOT §9.2)")
     finally:
         QMessageBox.question, _s2t.send2trash = real_q, real_t
     names2 = [Path(str(f)).name for f, _c in pb._side_subs]
     left = [names2[i] for i in pb.subs_files()]
     chk(gone not in names2 and left == [keep] and VS.picked_tags(mw) == [VS.tag_of(keep, V)],
-        "F 지운 파일만 체크에서 빠지고 남은 체크·기억 그대로", str((left, VS.picked_tags(mw))))
+        "F 고른(둘째) 파일만 지우고 남은 체크·기억 그대로", str((left, VS.picked_tags(mw))))
+    pb.subs_set(files=[0]); pump(timeout=0.2)
+    menu = pb.subs_menu(pb.bar)
+    dl = [x for x in menu.actions() if x.objectName() == "polyvidSubsDelete"]
+    chk(len(dl) == 1 and dl[0].text().endswith(Path(str(pb._side_subs[0][0])).name)
+        and not any(x.menu() is not None for x in menu.actions() if x.menu() is not None and x.menu().objectName() == "polyvidSubsDeleteMenu"),
+        "F 하나 체크 → 종전처럼 한 줄 '이 자막 파일 지우기: <이름>'", str([x.text() for x in dl]))
+    menu.deleteLater()
     pb.subs_set(files=[0]); pump(timeout=0.2)
     menu = pb.subs_menu(pb.bar)
     QMessageBox.question = lambda *a, **k: QMessageBox.StandardButton.Yes

@@ -86,11 +86,15 @@ def line_color(k: int) -> str:
     return LINE_COLORS[k % len(LINE_COLORS)]
 
 
-def swatch_icon(color: str):
+SWATCH_FAINT_ALPHA = 100      # 261211-156: 체크 안 한 줄의 옅은 견본 채움 불투명도(0~255)
+
+
+def swatch_icon(color: str, faint: bool = False):
     """CC 메뉴 자막 줄 앞 색 견본(261211-152, 사용자 지시 'U2 줄 색 견본도 고쳐') — 채운 네모 + 중간 회색 테두리(`theme.SWATCH_BORDER`,
-    흰 견본이 밝은 메뉴에서도 보이게) + 안에 짙은 체크(Fusion 은 아이콘이 있으면 체크 표시 자리를 아이콘이 차지한다 — 체크한 줄에만 붙이므로
-    견본 = 체크됨, 줄 색은 모두 밝아 짙은 체크가 보인다). 색마다 한 번 만든다."""
-    ic = _SWATCH.get(color)
+    흰 견본이 밝은 메뉴에서도 보이게) + 안에 짙은 체크(Fusion 은 아이콘이 있으면 체크 표시 자리를 아이콘이 차지한다 — 체크한 줄은
+    진한 견본 = 체크됨, 줄 색은 모두 밝아 짙은 체크가 보인다). `faint` — 체크 안 한 줄(261211-156, 'U2 체크 안 한 줄 옅은 색 견본도 고쳐'):
+    체크하면 받을 색을 반투명(`SWATCH_FAINT_ALPHA`)으로 채우고 테두리는 점선·체크 없음 — 빈 체크 칸 구실도 한다. 색·종류마다 한 번 만든다."""
+    ic = _SWATCH.get((color, faint))
     if ic is None:
         from PyQt6.QtCore import Qt, QRectF
         from PyQt6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
@@ -99,17 +103,24 @@ def swatch_icon(color: str):
         pm.fill(Qt.GlobalColor.transparent)
         p = QPainter(pm)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(QPen(QColor(SWATCH_BORDER), 2))
-        p.setBrush(QColor(color))
+        border = QPen(QColor(SWATCH_BORDER), 2)
+        fill = QColor(color)
+        if faint:
+            border.setStyle(Qt.PenStyle.CustomDashLine)
+            border.setDashPattern([2.0, 1.5])
+            fill.setAlpha(SWATCH_FAINT_ALPHA)
+        p.setPen(border)
+        p.setBrush(fill)
         p.drawRoundedRect(QRectF(5, 5, 22, 22), 4, 4)
-        from PyQt6.QtCore import QPointF
-        pen = QPen(QColor(SWATCH_CHECK), 3)
-        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        p.setPen(pen)
-        p.drawPolyline([QPointF(10, 16.5), QPointF(14.5, 21), QPointF(22, 11)])
+        if not faint:
+            from PyQt6.QtCore import QPointF
+            pen = QPen(QColor(SWATCH_CHECK), 3)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            p.setPen(pen)
+            p.drawPolyline([QPointF(10, 16.5), QPointF(14.5, 21), QPointF(22, 11)])
         p.end()
-        ic = _SWATCH[color] = QIcon(pm)
+        ic = _SWATCH[(color, faint)] = QIcon(pm)
     return ic
 
 

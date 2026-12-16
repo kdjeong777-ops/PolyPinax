@@ -900,13 +900,24 @@ class VideoPlayback(QObject):
         if not ed.isEnabled():
             ed.setToolTip(tr("옆 자막 파일을 고르면 고칠 수 있습니다 — 동영상 안에 들어 있는 자막은 고치지 않습니다"))
         ed.triggered.connect(lambda _=False: self.subs_edit())
-        dl = m.addAction(tr("이 자막 파일 지우기: {name}").format(name=Path(self._side_subs[c[1]][0]).name)   # 261211-151: 여럿 체크면 어느 것인지
-                         if c and c[0] == "file" and 0 <= c[1] < len(self._side_subs) else tr("이 자막 파일 지우기"))
-        dl.setObjectName("polyvidSubsDelete")
-        dl.setEnabled(bool(c and c[0] == "file"))
-        if not dl.isEnabled():
-            dl.setToolTip(tr("옆 자막 파일을 고르면 지울 수 있습니다 — 동영상 안에 들어 있는 자막은 지우지 않습니다"))
-        dl.triggered.connect(lambda _=False: self.subs_delete())
+        checked = [i for i in self.subs_files() if 0 <= i < len(self._side_subs)] if c and c[0] == "file" else []
+        if len(checked) >= 2:                                # 261211-155: 여럿 체크면 하위 메뉴에서 지울 파일을 고른다(종전 늘 첫째)
+            from viewer import video_subs
+            dm = m.addMenu(tr("자막 파일 지우기"))           # m 의 자식 — m.deleteLater 로 함께 지워진다(응답성 SOT §9.2)
+            dm.setObjectName("polyvidSubsDeleteMenu")
+            for k, i in enumerate(checked):
+                a = dm.addAction(video_subs.swatch_icon(video_subs.line_color(k)), Path(self._side_subs[i][0]).name)
+                a.setObjectName("polyvidSubsDeleteFile")
+                a.setData(i)
+                a.triggered.connect(lambda _=False, i=i: self.subs_delete(idx=i))
+        else:
+            dl = m.addAction(tr("이 자막 파일 지우기: {name}").format(name=Path(self._side_subs[checked[0]][0]).name)   # 261211-151
+                             if checked else tr("이 자막 파일 지우기"))
+            dl.setObjectName("polyvidSubsDelete")
+            dl.setEnabled(bool(checked))
+            if not dl.isEnabled():
+                dl.setToolTip(tr("옆 자막 파일을 고르면 지울 수 있습니다 — 동영상 안에 들어 있는 자막은 지우지 않습니다"))
+            dl.triggered.connect(lambda _=False, i=(checked[0] if checked else None): self.subs_delete(idx=i))
         subs_view_menu(m, self)                              # 261211-132(§4.19 의 5): 자막 크기 — 원본·번역·함께는 261211-144 에 없앰(여럿 체크로)
         return m
 
@@ -1046,13 +1057,17 @@ class VideoPlayback(QObject):
         self.subs_choose(("file", len(self._side_subs) - 1))
         return True
 
-    def subs_delete(self, ask: bool = True) -> bool:
-        """고른 옆 자막 파일(여럿 체크면 첫째 — 메뉴 글에 이름)을 휴지통으로(확인 뒤, 배경) — 동영상 안 트랙은 지우지 않는다.
+    def subs_delete(self, ask: bool = True, idx=None) -> bool:
+        """옆 자막 파일 `idx`(없으면 고른 것 — 여럿 체크면 첫째)를 휴지통으로(확인 뒤, 배경) — 동영상 안 트랙은 지우지 않는다.
+        여럿 체크면 메뉴의 '자막 파일 지우기' 하위 메뉴에서 고른 파일(261211-155).
         지운 파일만 체크에서 빠지고 나머지 체크·기억은 그대로(261211-151, 종전 모두 풀고 처음 파일로)."""
         c = self._sub_choice
         if not (c and c[0] == "file" and 0 <= c[1] < len(self._side_subs)):
             return False
-        f = Path(self._side_subs[c[1]][0])
+        k = c[1] if idx is None else idx
+        if not 0 <= k < len(self._side_subs):
+            return False
+        f = Path(self._side_subs[k][0])
         from PyQt6.QtWidgets import QMessageBox
         if ask and QMessageBox.question(self.mw, tr("자막 지우기"),
                                         tr("자막 파일을 휴지통으로 보낼까요?\n{name}").format(name=f.name)) != QMessageBox.StandardButton.Yes:
@@ -1067,7 +1082,6 @@ class VideoPlayback(QObject):
         if st != "ok":
             QMessageBox.warning(self.mw, tr("자막 지우기"), tr("지우지 못했습니다: {e}").format(e=val))
             return False
-        k = c[1]
         left = [i - (i > k) for i in self._sub_files if i != k]     # 261211-151: 지운 파일만 체크에서 빼고 나머지 체크는 그대로(차례는 당겨짐)
         del self._side_subs[k]
         self._subs_layer.files = self._side_subs
@@ -1702,7 +1716,6 @@ def subs_pick_actions(m, pb, after=None) -> list:
     고른 것 모두 차례대로 줄, 누를 때 메뉴가 닫히지 않음). 본문·슬라이드쇼 조절 바가 같은 것을 쓴다. `after()` — 바뀐 뒤(단추 상태 등)."""
     acts = []
 
-    from PyQt6.QtGui import QIcon
     from viewer import video_subs
 
     def refresh():
@@ -1711,8 +1724,11 @@ def subs_pick_actions(m, pb, after=None) -> list:
         for a in acts:
             ch = a.data()
             a.setChecked(cur is None if ch is None else (ch[1] in files if ch[0] == "file" else ch == cur))
-            if ch is not None and ch[0] == "file":           # 261211-152: 체크한 줄에 화면 줄 색 견본(체크 차례 = 색 차례)
-                a.setIcon(video_subs.swatch_icon(video_subs.line_color(order.index(ch[1]))) if ch[1] in files else QIcon())
+            if ch is not None and ch[0] == "file":           # 261211-152: 체크한 줄에 화면 줄 색 견본(파일 차례 = 색 차례)
+                if ch[1] in files:
+                    a.setIcon(video_subs.swatch_icon(video_subs.line_color(order.index(ch[1]))))
+                else:                                        # 261211-156: 안 한 줄은 체크하면 받을 색(그 파일이 들어갈 자리)을 옅게
+                    a.setIcon(video_subs.swatch_icon(video_subs.line_color(sorted(files | {ch[1]}).index(ch[1])), faint=True))
 
     def pick(ch):
         if ch is None:

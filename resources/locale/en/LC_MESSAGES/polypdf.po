@@ -17599,6 +17599,10 @@ msgid "옆 자막 파일을 고르면 고칠 수 있습니다 — 동영상 안�
 msgstr "Choose a subtitle file next to the video to edit it — subtitles embedded in the video are not edited"
 
 #: viewer/video_player.py
+msgid "자막 파일 지우기"
+msgstr "Delete subtitle file"
+
+#: viewer/video_player.py
 msgid "옆 자막 파일을 고르면 지울 수 있습니다 — 동영상 안에 들어 있는 자막은 지우지 않습니다"
 msgstr "Choose a subtitle file next to the video to delete it — subtitles embedded in the video are not deleted"
 

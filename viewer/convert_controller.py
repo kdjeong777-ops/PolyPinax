@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-"""형식 변환 진입 (형식 변환 SOT §2, 261014-11) — 메뉴 넷이 모두 `action_convert` 하나로 들어온다.
+"""형식 변환 진입 (형식 변환 SOT §2, 261014-11) — 진입 다섯(SOT §2.1)이 모두 `action_convert` 하나로 들어온다.
 
-- 파일·도구 탭 '변환...'(261025-5, 종전 '변환해서 내보내기') · 책갈피창 우클릭 '변환...'(하위 메뉴 없음, 여러 파일이면 일괄) · 썸네일 우클릭 '선택한 쪽 변환 ▸'.
+- 파일·도구·모음 탭 '변환'(261025-5, 종전 '변환해서 내보내기') · 책갈피창·본문 우클릭 `저장 ▸` '변환'(하위 메뉴 없음 — 변환 창, 여러 파일이면 일괄)
+  · 썸네일 우클릭 `저장 ▸` '변환 (N쪽) ▸'(형식 하위 메뉴는 이것만 — `PageThumbs.convert_menu` 한 벌, 261211-159).
 - 실행은 `_run_merge_job`(배경 스레드 + 진행창 + 취소, 응답성 SOT §4). 문서·DB 는 그 스레드에서 `PageSource` 가 연다.
 
 방식은 §11.11 표준: **본문 그대로 옮긴 믹스인**(`class MainWindow(ConvertMixin, ...)`).
@@ -12,24 +13,13 @@ import os
 from viewer.modal_util import run_modal
 from pathlib import Path
 
-from PyQt6.QtWidgets import QMenu, QMessageBox
+from PyQt6.QtWidgets import QMessageBox
 
 from viewer.i18n import tr
 
 
 class ConvertMixin:
-    def convert_format_menu(self, parent, title: str, on_pick) -> QMenu:
-        """형식 하위 메뉴 — 다 만든 형식만(SOT §1). `on_pick(형식 키)`."""
-        from viewer import convert
-        m = QMenu(title, parent)
-        m.setToolTipsVisible(True)
-        for f in convert.ready_formats():
-            a = m.addAction(tr(f.label))
-            if not convert.available(f.key):      # 261113-3(§5): Word 가 없으면 흐리게 + 까닭
-                a.setEnabled(False)
-                a.setToolTip(tr(convert.WORD_REQUIRED))
-            a.triggered.connect(lambda _=False, k=f.key: on_pick(k))
-        return m
+    # 형식 하위 메뉴는 한 벌 — `PageThumbs.convert_menu`(썸네일 '변환 (N쪽) ▸', 형식 변환 SOT §2.1). 다른 입구는 변환 창(261211-159)
 
     def _convert_ext_ai(self) -> tuple:
         """'문서 번역'(형식 변환 SOT §2.6) 외부 AI 를 고를 수 있나 — (된다, 안 되는 까닭). `_translate_auth_ready_or_warn` 과 같은 기준."""

@@ -1169,7 +1169,8 @@ class PageThumbs(QWidget):
             self.rotatePages.emit(sel_pages, 180)
 
     def convert_menu(self, pages, staged: bool):
-        """'변환 ▸'(고른 쪽 — 형식 변환 SOT §2.1·§2.2) — 저장 ▸ 안에 넣는다(261107-2). 저장 전 쪽 편집이 섞이면 '저장 뒤' 알림."""
+        """'변환 ▸'(고른 쪽 — 형식 변환 SOT §2.1·§2.2) — 저장 ▸ 안에 넣는다(261107-2). 저장 전 쪽 편집이 섞이면 '저장 뒤' 알림.
+        형식 하위 메뉴를 짓는 곳은 여기 하나(261211-159 — 다른 입구는 변환 창). 부모는 받는 `CtxMenu._add` 가 그 메뉴로 옮겨 함께 지운다(261211-154)."""
         from viewer.widgets.ctx_menu import CtxMenu
         from viewer import convert as _cv
         cm = CtxMenu(self)

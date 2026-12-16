@@ -166,13 +166,17 @@ def _menu_leaks():
     """응답성 SOT §9.2(261211-154, 점검 261211-153): 함수 안에서 부모를 주고 새로 지은 팝업 메뉴를 `X.exec()` 하고 지우지 않는 곳.
     메뉴 = `QMenu`·이름이 `…Menu` 인 클래스(`CtxMenu`·`_HelpMenu` 등, 부모 인자가 있을 때)·이름에 `menu` 가 든 함수가 돌려준 것
     (`self._build_settings_menu()`·`keep_open_menu(…)`). `modal_util.run_menu(X, …)`·`X.deleteLater()`·`WA_DeleteOnClose` 면 됨.
-    이름 없이 바로 부르는 `QMenu(self).exec(…)`·`f(QMenu(self)).exec(…)` 도 잡는다. 이름으로 메뉴임을 알 수 없는 곳
-    (`m = fn()` — 리본 우클릭 공급 함수)은 잡지 못한다."""
+    이름 없이 바로 부르는 `QMenu(self).exec(…)`·`f(QMenu(self)).exec(…)` 도 잡는다.
+    261211-161(점검 261211-158 K3): 이름으로 메뉴임을 알 수 없는 것(`m = fn()` — 리본 우클릭 공급 함수가 돌려준 메뉴)은
+    **자리를 받는 `m.exec(자리)`** 로 메뉴로 본다 — 대화상자의 `exec()` 는 인자가 없다. 인자를 받는 다른 exec(`QDrag.exec(동작)`)는 뺀다.
+    한 번 만들어 다시 쓰는 메뉴를 돌려주는 함수를 이렇게 부르는 곳은 없어야 한다(그런 메뉴는 `self.x_menu.exec` 로 — 이름이 속성이라 보지 않는다)."""
     import ast
     out = []
 
     def _none(x):
         return isinstance(x, ast.Constant) and x.value is None
+
+    _NOT_MENU_EXEC = ("QDrag",)        # 인자를 받지만 메뉴가 아닌 exec
 
     def _menu_cls(cn):
         return cn == "QMenu" or ((cn[:1].isupper() or cn.startswith("_")) and cn.endswith("Menu"))
@@ -194,7 +198,10 @@ def _menu_leaks():
                     fn = n.value.func
                     cn = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", "")
                     is_cls = _menu_cls(cn)
-                    if not (is_cls or "menu" in cn.lower()):
+                    at_pos = cn not in _NOT_MENU_EXEC and not cn.endswith("Dialog") and any(
+                        isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "exec"
+                        and ast.unparse(c.func.value) == name and c.args for c in ast.walk(f))
+                    if not (is_cls or "menu" in cn.lower() or at_pos):
                         continue
                     if is_cls:
                         a = [x for x in n.value.args if not (isinstance(x, ast.Constant) and isinstance(x.value, str))]

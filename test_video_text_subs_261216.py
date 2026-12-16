@@ -55,16 +55,7 @@ chk(VS.orig_index(F, "d/v.mp4", 1) == 0 and VS.orig_index(F, "d/v.mp4", 0) == 0,
 chk(VS.tr_index([(Path("v.srt"), [])], "d/v.mp4", 0) is None, "A 짝이 없으면 None")
 
 
-class _MW:
-    def __init__(self, show):
-        self.p = {"video_sub_show": show}
-
-    def _photo_prefs(self):
-        return self.p
-
-
-chk(VS.pair_for(_MW("orig"), F, "d/v.mp4", 0) == (0, None) and VS.pair_for(_MW("tr"), F, "d/v.mp4", 0) == (1, None)
-    and VS.pair_for(_MW("both"), F, "d/v.mp4", 1) == (0, 1), "A 보이는 자막 값 — 원본·번역·함께")
+chk(VS.index_of_tag(F, "d/v.mp4", "ko") == 1 and VS.index_of_tag(F, "d/v.mp4", "ja") is None, "A 꼬리로 번역 자막 찾기(261211-144 — 원본·번역·함께 값은 여럿 체크로)")
 
 FF = video_io.find_ffmpeg()
 tmp = Path(tempfile.mkdtemp(prefix="polypdf_video_text_subs_"))
@@ -88,7 +79,7 @@ try:
     mw.resize(1300, 800); mw.show(); pump(timeout=0.5)
     pic = mw._photo_prefs()
     pic["view_kind"] = "mixed"
-    for kk in ("video_on", "video_autoplay", "video_filter", "video_subs", "video_sub_show", "video_sub_size"):
+    for kk in ("video_on", "video_autoplay", "video_filter", "video_subs", "video_sub_show", "video_sub_pick", "video_sub_size"):
         pic.pop(kk, None)
     pic["video_muted"] = True
     mw._photo_apply_view_kind()
@@ -159,6 +150,29 @@ try:
         modal_util.run_modal, video_subedit.ui_edit = real_run, real_edit
     chk(asked == ["polyvidTextTimeAsk", "polyvidTextTimeAsk"] and opened == [1], "B 여백(시각)을 누르면 '자막 편집 창에서' 안내 → 열면 그 줄",
         str((asked, opened)))
+    # 261211-145 C7: 배경 쓰기가 느려도 여백 누름이 메인을 세우지 않는다(종전 th.join(5.0)) — 쓰기가 끝난 뒤 창
+    from viewer import video_asr as VA
+    real_ws = VA.write_srt
+    VA.write_srt = lambda cues, dst: (time.sleep(1.2), real_ws(cues, dst))[1]
+    opened.clear()
+    try:
+        tp.edit.setFocus()
+        QTest.keyClick(tp.edit, Qt.Key.Key_End)
+        QTest.keyClicks(tp.edit, "Y"); pump(timeout=0.1)
+        modal_util.run_modal = lambda box: fake_run(box, "yes")
+        video_subedit.ui_edit = lambda mw_, pb_, row=None: opened.append(row)
+        t0 = time.monotonic()
+        VT.on_gutter(mw, 1)
+        took = time.monotonic() - t0
+        early = list(opened)
+        pump(lambda: opened, 5)
+    finally:
+        VA.write_srt = real_ws
+        modal_util.run_modal, video_subedit.ui_edit = real_run, real_edit
+    chk(took < 0.5 and early == [] and opened == [1] and video_io.read_subs(S)[1][2] == "second lineY",
+        "B 느린 배경 쓰기 — 여백 누름은 기다리지 않고, 쓰기가 끝난 뒤 편집 창(261211-145 C7)", "%.2fs %s %s" % (took, early, opened))
+    QTest.keyClick(tp.edit, Qt.Key.Key_Backspace)
+    pump(timeout=VT.SAVE_MS / 1000.0 + 0.4); VT.wait(mw); pump(timeout=0.3)
 
     # C — 번역 → 자막으로 적용
     tp.set_translate_mode("side")
@@ -176,11 +190,12 @@ try:
     pump(lambda: K.exists(), 5); pump(timeout=0.4)
     chk(K.exists() and video_io.read_subs(K) == [(500, 3000, "안녕 세상"), (3000, 6000, "둘째 줄")], "C 실제 클릭 → <이름>.ko.srt(같은 시각)",
         str(video_io.read_subs(K) if K.exists() else None))
-    chk(pb.has_tr() and tp.sub_mode() and [r["text"] for r in tp.rows()][0] == "hello worldX", "C 짝 생김 · 텍스트 창은 원본 그대로", str(tp.rows()))
+    kn = [Path(str(f)).name for f, _c in pb._side_subs]
+    chk(len(pb._side_subs) == 2 and tp.sub_mode() and [r["text"] for r in tp.rows()][0] == "hello worldX", "C 짝 생김 · 텍스트 창은 원본 그대로", str(tp.rows()))
     pb.player.setPosition(1500); pump(lambda: "안녕" in pb.sub_text(), 4)
     chk(pb.sub_text() == "hello worldX\n안녕 세상", "C 나란히 = 두 자막", repr(pb.sub_text()))
     tp._pick_translate_mode("only"); pump(timeout=0.2)
-    chk(pb.sub_text() == "안녕 세상" and VS.show_mode(mw) == "tr", "C 번역만 = 번역 자막", repr(pb.sub_text()))
+    chk(pb.sub_text() == "안녕 세상" and [kn[i] for i in pb.subs_files()] == ["clip.ko.srt"], "C 번역만 = 번역 자막", repr(pb.sub_text()))
     chk(tp._gutter_tr.isVisible(), "C 번역만 보기에서도 시각 여백")
     QTest.mouseClick(tp.btn_tr, Qt.MouseButton.LeftButton); pump(timeout=0.2)
     chk(not tp.btn_tr.isChecked() and pb.sub_text() == "hello worldX" and not tp.btn_sub_apply.isVisible(),
@@ -189,9 +204,9 @@ try:
     # D — CC 메뉴
     m = pb.subs_menu(pb.bar)
     names = [a.objectName() for a in m.actions()]
-    chk(all(n in names for n in ("polyvidSubsShowOrig", "polyvidSubsShowTr", "polyvidSubsShowBoth")), "D CC 메뉴 원본·번역·함께", str(names))
-    [a for a in m.actions() if a.objectName() == "polyvidSubsShowBoth"][0].trigger(); pump(timeout=0.2)
-    chk(pb.sub_text() == "hello worldX\n안녕 세상" and VS.show_mode(mw) == "both", "D '함께 보기' → 두 자막", repr(pb.sub_text()))
+    chk(not any(n.startswith("polyvidSubsShow") for n in names) and "polyvidSubsFile1" in names, "D CC 메뉴 — 옛 원본·번역·함께 없음, 자막 줄 체크(261211-144)", str(names))
+    [a for a in m.actions() if a.objectName() == "polyvidSubsFile%d" % kn.index("clip.ko.srt")][0].trigger(); pump(timeout=0.2)
+    chk(pb.sub_text() == "hello worldX\n안녕 세상", "D 번역 자막도 체크 → 두 자막", repr(pb.sub_text()))
     lay = pb._subs_layer
     px0 = lay.txt.font().pixelSize()
     sm = [a for a in m.actions() if a.menu() is not None and a.menu().objectName() == "polyvidSubsSize"]

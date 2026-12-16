@@ -254,36 +254,63 @@ def changed_words(old_cues, new_cues) -> list:
     return out
 
 
-def offer_learn(mw, old_cues, new_cues, parent=None) -> int:
-    """바꾼 낱말 중 단어장에 없는 것을 내 단어장에 넣을지 묻는다 — 넣은 수."""
-    pairs = changed_words(old_cues, new_cues)
-    if not pairs:
-        return 0
+LEARN_MAX = 20     # 한 번에 묻는 고친 말 수
+
+
+def _unknown(pairs, limit=LEARN_MAX) -> list:
+    """단어장에 없는 (고치기 전, 고친 말) — 배경에서(자기 연결), `limit` 개를 찾으면 멈춘다(261211-145 C10 — 종전 모두 찾은 뒤 잘랐다)."""
+    from viewer.study.dict_store import DictStore
+    ds = DictStore()
     try:
-        from viewer.study.dict_store import DictStore
-        ds = DictStore()
-    except Exception:
-        return 0
+        out = []
+        for x, y in pairs:
+            if not ds.lookup(y):
+                out.append((x, y))
+                if len(out) >= limit:
+                    break
+        return out
+    finally:
+        ds.close()
+
+
+def _learn(words) -> int:
+    """고친 말을 내 단어장에 — 배경에서(자기 연결, 한 커밋)."""
+    from viewer.study.dict_store import DictStore
+    ds = DictStore()
     try:
-        new = [(x, y) for x, y in pairs if not ds.lookup(y)][:20]
-        if not new:
-            return 0
-        from PyQt6.QtWidgets import QMessageBox
-        body = "\n".join("· %s → %s" % (x, y) for x, y in new)
-        q = QMessageBox.question(parent or mw, tr("내 단어장에 넣기"),
-                                 tr("고친 말을 내 단어장에 넣을까요? 다음 자막부터 비슷하게 잘못 들은 말을 이 말로 고칩니다.") + "\n\n" + body)
-        if q != QMessageBox.StandardButton.Yes:
-            return 0
-        for _x, y in new:
+        for y in words:
             if _HANGUL.search(y):
                 ds.add_entry(term_ko=y, commit=False)
             else:
                 ds.add_entry(term_en=y, commit=False)
         ds.conn.commit()
-        mw.status.showMessage(tr("내 단어장에 {n}개를 넣었습니다.").format(n=len(new)), 6000)
-        return len(new)
+        return len(words)
     finally:
-        try:
-            ds.close()
-        except Exception:
-            pass
+        ds.close()
+
+
+def offer_learn(mw, old_cues, new_cues, parent=None) -> int:
+    """바꾼 낱말 중 단어장에 없는 것을 내 단어장에 넣을지 묻는다 — 넣은 수.
+    단어장 찾기·넣기는 배경 일(`video_edit._job`)에서 — 메인에서 DictStore 를 열고 찾지 않는다(261211-145 C10)."""
+    pairs = changed_words(old_cues, new_cues)
+    if not pairs:
+        return 0
+    from viewer import video_edit
+    title = tr("내 단어장에 넣기")
+    st, new = video_edit._job(mw, lambda _progress: _unknown(pairs), title, cancellable=False)
+    if st != "ok" or not new:
+        return 0
+    from PyQt6.QtWidgets import QMessageBox
+    body = "\n".join("· %s → %s" % (x, y) for x, y in new)
+    q = QMessageBox.question(parent or mw, title,
+                             tr("고친 말을 내 단어장에 넣을까요? 다음 자막부터 비슷하게 잘못 들은 말을 이 말로 고칩니다.") + "\n\n" + body)
+    if q != QMessageBox.StandardButton.Yes:
+        return 0
+    words = [y for _x, y in new]
+    st, n = video_edit._job(mw, lambda _progress: _learn(words), title, cancellable=False)
+    if st != "ok":
+        if st == "err":
+            mw.status.showMessage(tr("내 단어장에 넣지 못했습니다: {e}").format(e=n), 6000)
+        return 0
+    mw.status.showMessage(tr("내 단어장에 {n}개를 넣었습니다.").format(n=n), 6000)
+    return n

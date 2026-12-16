@@ -32,12 +32,12 @@ def fill(mw, menu, videos: list, where: str, extra: dict) -> None:
     from viewer import video_edit
     act(tr("지금 프레임을 사진으로"), (lambda p=one: video_edit.ui_save_frame(mw, p)) if one else None, bool(one),
         tr("본문에서 보고 있는 자리(아니면 앞부분)의 한 장면을 원본 해상도 사진으로 — 촬영 시각·장비·위치를 옮깁니다."))
-    act(tr("구간 잘라 새 파일로…"), (lambda p=one: video_edit.ui_cut(mw, p)) if one else None, bool(one),
+    act(tr("구간 잘라 새 파일로"), (lambda p=one: video_edit.ui_cut(mw, p)) if one else None, bool(one),
         tr("다시 압축하지 않고(화질 그대로) 시작~끝을 새 파일로 — 본문에서 I·O 로 표시한 구간이 먼저 채워집니다."))
-    act(tr("GIF 로 저장…"), (lambda p=one: video_edit.ui_gif(mw, p)) if one else None, bool(one),
+    act(tr("GIF 로 저장"), (lambda p=one: video_edit.ui_gif(mw, p)) if one else None, bool(one),
         tr("구간(최대 {n}초)을 움직이는 그림으로 — 본문에서 I·O 로 표시한 구간이 먼저 채워집니다.").format(n=int(video_edit.GIF_MAX_S)))
     # §4.16(261211-119) · 261211-129: 여럿 고르면 고른 동영상 모두 차례로
-    act(tr("자막 만들기 ({n}개)…").format(n=n) if many else tr("자막 만들기…"),
+    act(tr("자막 만들기 ({n}개)").format(n=n) if many else tr("자막 만들기"),
         (lambda ps=list(videos): video_edit.ui_make_subs_many(mw, ps)) if many else (lambda p=one: video_edit.ui_make_subs(mw, p)), True,
         tr("말소리를 인식해 같은 이름의 자막 파일(.srt)을 만듭니다 — 이 PC 안에서만(인터넷 없음).")
         + ("\n" + tr("고른 동영상 모두를 한 번에 하나씩 차례로 만듭니다.") if many else ""))

@@ -154,7 +154,8 @@ class VideoPlayback(QObject):
         self._scrub_pm = (-1, None)
         self.scrubReady.connect(self._on_scrub)
         self._side_subs = []          # §4.14(P7): 옆 자막 [(경로, [(시작 ms, 끝 ms, 글)])] — 동영상을 열 때 한 번 읽음
-        self._sub_choice = None       # ('track', i) · ('file', i) · None(끔)
+        self._sub_choice = None       # ('track', i) · ('file', i — 고른 것 가운데 첫째) · None(끔)
+        self._sub_files = []          # 261211-144: 고른 옆 자막 차례들(여럿 체크 — 모두 보임)
         self._sub_shown = ""
         self._play_after = None       # §4.7(261211-105): 받은 뒤 다시 연 이 동영상을 곧바로 재생
         self._fetching = False
@@ -222,11 +223,8 @@ class VideoPlayback(QObject):
         bar = self.bar = QWidget(view)
         bar.setObjectName("polyvidBar")
         bar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        from viewer.theme import MEDIA_ACCENT, MEDIA_HOVER, MEDIA_TRACK   # 261211-112(디자인 SOT §2.5 '동영상 조작 줄' 토큰)
-        bar.setStyleSheet("#polyvidBar{background:rgba(18,18,22,0.86);border-radius:6px;}"
-                          "QPushButton{background:#333;color:#fff;border:none;border-radius:4px;min-width:30px;min-height:26px;padding:0 6px;}"
-                          "QPushButton:hover{background:%s;}QPushButton:checked{background:%s;}"
-                          "QLabel{color:#eee;}" % (MEDIA_HOVER, MEDIA_ACCENT))
+        from viewer.theme import MEDIA_LABEL, MEDIA_TRACK, media_bar_css, media_seek_css   # 261211-145 C12(디자인 SOT §2.5 '동영상 조작 줄' — 슬라이드쇼 바와 한 곳)
+        bar.setStyleSheet(media_bar_css("polyvidBar"))
         lay = QHBoxLayout(bar)
         lay.setContentsMargins(8, 4, 8, 4)
         lay.setSpacing(6)
@@ -246,9 +244,7 @@ class VideoPlayback(QObject):
         self.slider = _Seek(Qt.Orientation.Horizontal, bar)
         self.slider.setObjectName("polyvidSeek")
         self.slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.slider.setStyleSheet("QSlider::groove:horizontal{height:6px;background:%s;border-radius:3px;}"
-                                  "QSlider::sub-page:horizontal{background:%s;border-radius:3px;}"
-                                  "QSlider::handle:horizontal{background:#fff;width:12px;margin:-4px 0;border-radius:6px;}" % (MEDIA_TRACK, MEDIA_ACCENT))
+        self.slider.setStyleSheet(media_seek_css())
         self.slider.sliderPressed.connect(lambda: setattr(self, "_seeking", True))
         self.slider.sliderReleased.connect(self._seek_release)
         self.slider.sliderMoved.connect(self._seek_to)
@@ -274,7 +270,7 @@ class VideoPlayback(QObject):
         self.btn_loop.setCheckable(True)
         # §4.14(P7) · §4.16: 동영상을 열면 늘 보인다 — 261211-123: 자막 만들기·고르기·지우기는 모두 이 단추의 메뉴(따로 단추 없음)
         # 261211-130: 왼쪽 클릭 = 켬·끔(자막이 없으면 '만들까요?'), 오른쪽 클릭 = 옵션 메뉴
-        self.btn_subs = btn(None, tr("자막 켬·끔 — 오른쪽 클릭: 옵션(고르기·만들기·편집·지우기)"), self._subs_click, "CC")
+        self.btn_subs = btn(None, cc_tip(True), self._subs_click, "CC")      # 261211-145 C11: 슬라이드쇼 바와 같은 꼴
         self.btn_subs.setObjectName("polyvidSubs")
         self.btn_subs.setCheckable(True)
         self.btn_subs.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -292,7 +288,7 @@ class VideoPlayback(QObject):
         tip = self._tip = QFrame(view)
         tip.setObjectName("polyvidScrubTip")
         tip.setStyleSheet("#polyvidScrubTip{background:rgba(18,18,22,0.92);border:1px solid %s;border-radius:4px;}"
-                          "QLabel{color:#eee;background:transparent;}" % MEDIA_TRACK)
+                          "QLabel{color:%s;background:transparent;}" % (MEDIA_TRACK, MEDIA_LABEL))
         tip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         tl = QVBoxLayout(tip)
         tl.setContentsMargins(3, 3, 3, 2)
@@ -335,12 +331,14 @@ class VideoPlayback(QObject):
         self.btn_live.hide()
         if not getattr(doc, "is_video", False) or not getattr(self.mw, "_photo_mode", False):
             self.release()
+            _pool_release(None)                              # 261211-145 C9: 쉬는 편집 창 재생기의 동영상 손잡이도
             return
         path = str(doc.path)
         if path == self.path and doc is not self.doc and getattr(self.doc, "cloud", False) and not getattr(doc, "cloud", False):
             self.path = None                                 # 261211-112: 받은 뒤 배경 열기로 다시 연 같은 파일 — 새 문서로 본다(▶ 뒤 재생)
         if path != self.path:
             self.release()
+            _pool_release(path)                              # 261211-145 C9: 다른 동영상을 쥔 쉬는 편집 창 재생기는 놓는다
             self.mark_in = self.mark_out = None
             self.doc, self.path = doc, path
             self._subs_load()
@@ -369,7 +367,7 @@ class VideoPlayback(QObject):
         self.surface.hide()
         self.bar.hide()
         self._scrub_drop()
-        self._side_subs, self._sub_choice = [], None
+        self._side_subs, self._sub_choice, self._sub_files = [], None, []
         self._sub_set("")
         self.btn_subs.hide()
         self.doc = self.path = None
@@ -391,7 +389,7 @@ class VideoPlayback(QObject):
                 self.mark_in = None
         self._set_time(pos, self.slider.maximum())
         try:
-            self.mw.status.showMessage(tr("구간 {a}–{b} — 동영상 메뉴 '구간 잘라 새 파일로…' 로 저장합니다.").format(
+            self.mw.status.showMessage(tr("구간 {a}–{b} — 동영상 메뉴 '구간 잘라 새 파일로' 로 저장합니다.").format(
                 a=fmt_ms(self.mark_in or 0), b=fmt_ms(self.mark_out) if self.mark_out is not None else "…"), 6000)
         except Exception:
             pass
@@ -655,11 +653,10 @@ class VideoPlayback(QObject):
             if (b is not None and ms >= b) or ms < a - 250:     # §4.13: 끝에 닿거나 시작보다 앞(파일 끝에서 처음으로 돈 것 포함)
                 self.player.setPosition(a)
                 return
-        if self._sub_choice and self._sub_choice[0] == "file":     # §4.14(P7) 옆 자막 — 그 시각 글
-            from viewer import video_io, video_subs
-            a, b = video_subs.pair_for(self.mw, self._side_subs, self.path, self._sub_choice[1])   # 261211-132(§4.19 의 3): 원본·번역·함께
-            self._sub_set(video_io.sub_at(self._side_subs[a][1], ms) if a is not None else "",
-                          video_io.sub_at(self._side_subs[b][1], ms) if b is not None else "")
+        if self._sub_files:                                        # §4.14(P7) 옆 자막 — 그 시각 글, 고른 것 모두(261211-144)
+            from viewer import video_io
+            self._subs_layer.set_texts([video_io.sub_at(self._side_subs[i][1], ms)
+                                        for i in self._sub_files if 0 <= i < len(self._side_subs)])
         if not self._seeking:
             self.slider.blockSignals(True)
             self.slider.setValue(int(ms))
@@ -764,7 +761,9 @@ class VideoPlayback(QObject):
         video_subs.sync_size(self.mw)                       # 261211-132(§4.19 의 5): 자막 크기
         self._side_subs = video_subs.load_files(self.path, getattr(self.doc, "cloud", False))
         self._subs_layer.files = self._side_subs
-        self._sub_choice = ("file", 0) if (self._side_subs and self._pic().get("video_subs", True)) else None
+        on = bool(self._side_subs and self._pic().get("video_subs", True))
+        self._sub_files = video_subs.initial_pick(self.mw, self._side_subs, self.path) if on else []   # 261211-144: 기억한 꼬리들
+        self._sub_choice = ("file", self._sub_files[0]) if self._sub_files else None
         self._subs_button()
         _text_follow(self)                                   # 261211-132(§4.19 의 1)
 
@@ -775,32 +774,24 @@ class VideoPlayback(QObject):
         """재생기가 트랙을 알았다 — 켬이면 들어 있는 첫 트랙을 옆 파일보다 먼저."""
         if self._tracks() and self._pic().get("video_subs", True) and (self._sub_choice is None or self._sub_choice[0] == "file"):
             self._sub_choice = ("track", 0)
+            self._sub_files = []
         self._subs_apply()
 
     def _subs_apply(self) -> None:
         if self.player is not None:
             c = self._sub_choice
             self.player.setActiveSubtitleTrack(c[1] if c and c[0] == "track" else -1)
-        if not (self._sub_choice and self._sub_choice[0] == "file"):
+        if not self._sub_files:
             self._sub_set("")
         elif self.player is not None:
             self._on_pos(self.player.position())
         self._subs_button()
         _text_follow(self)                                   # 261211-132(§4.19 의 1): 텍스트 창 자막 목록도 고른 자막으로
 
-    def has_tr(self) -> bool:
-        """§4.19 의 3 — 고른 옆 자막에 번역 자막 짝이 있나."""
-        from viewer import video_subs
-        c = self._sub_choice
-        if not (c and c[0] == "file"):
-            return False
-        o = video_subs.orig_index(self._side_subs, self.path, c[1])
-        return video_subs.tr_index(self._side_subs, self.path, o) is not None
-
     def subs_refresh_view(self) -> None:
         """보이는 자막 값·크기가 바뀌었다 — 지금 시각 글을 다시."""
         self._sub_shown = None
-        if self.player is not None and self._sub_choice and self._sub_choice[0] == "file":
+        if self.player is not None and self._sub_files:
             self._on_pos(self.player.position())
 
     def _subs_button(self) -> None:
@@ -828,9 +819,21 @@ class VideoPlayback(QObject):
         QTimer.singleShot(0, lambda p=str(self.path): video_edit.ui_make_subs(self.mw, p))
 
     def subs_choose(self, choice) -> None:
-        """자막 고름(None = 끔) — 켬·끔은 기억한다(`picture.video_subs`)."""
-        self._sub_choice = choice
-        self._pic()["video_subs"] = choice is not None
+        """자막 하나 고름(None = 끔) — `subs_set` 의 짧은 길(옆 파일 하나만 또는 트랙)."""
+        _subs_choose(self, choice)
+
+    def subs_files(self) -> list:
+        return list(self._sub_files)
+
+    def subs_set(self, files=(), track=None) -> None:
+        """보이는 자막(261211-144) — 옆 파일 차례들(여럿, 모두 보임) 또는 들어 있는 트랙 하나, 둘 다 없으면 끔.
+        켬·끔(`picture.video_subs`)과 고른 꼬리(`video_sub_pick`)를 기억한다."""
+        from viewer import video_subs
+        files = sorted({int(i) for i in files if 0 <= int(i) < len(self._side_subs)})
+        self._sub_files = [] if track is not None else files
+        self._sub_choice = ("track", track) if track is not None else (("file", files[0]) if files else None)
+        self._pic()["video_subs"] = self._sub_choice is not None
+        video_subs.set_picked(self.mw, self._side_subs, self.path, files)
         self._subs_apply()
 
     def subs_toggle(self) -> None:
@@ -857,7 +860,7 @@ class VideoPlayback(QObject):
                               tr("이 동영상에는 자막이 없습니다. 말소리를 인식해 자막을 만들까요?"), parent=self.mw)
             box.setObjectName("polyvidSubsAsk")
             yes = box.addButton(tr("자막 만들기"), QMessageBox.ButtonRole.AcceptRole)
-            box.addButton(tr("다른 자막 파일 열기…"), QMessageBox.ButtonRole.ActionRole).setObjectName("polyvidSubsAskOpen")
+            box.addButton(tr("다른 자막 파일 열기"), QMessageBox.ButtonRole.ActionRole).setObjectName("polyvidSubsAskOpen")
             box.addButton(QMessageBox.StandardButton.Cancel)
             box.setDefaultButton(yes)
             from viewer import modal_util
@@ -873,39 +876,35 @@ class VideoPlayback(QObject):
 
     def subs_menu(self, parent) -> QMenu:
         """CC 메뉴(261211-123) — 끔·트랙·옆 파일(하나 고름) · 만들기/다시 만들기 · 다른 자막 파일 열기 · 지우기."""
-        m = QMenu(parent)
+        m = keep_open_menu(parent)
         m.setObjectName("polyvidSubsMenu")
-        for text, ch in self.subs_options():
-            a = m.addAction(text)
-            a.setCheckable(True)
-            a.setChecked(ch == self._sub_choice)
-            a.triggered.connect(lambda _=False, c=ch: self.subs_choose(c))
+        subs_pick_actions(m, self)                           # 261211-144: 끔 · 트랙(하나) · 옆 파일(여럿 체크 — 메뉴가 닫히지 않음)
         m.addSeparator()
         if not self.live_for:
-            mk = m.addAction(tr("자막 다시 만들기…") if self._side_subs else tr("자막 만들기…"))   # §4.16 — 있으면 덮어쓸지 묻는다
+            mk = m.addAction(tr("자막 다시 만들기") if self._side_subs else tr("자막 만들기"))   # §4.16 — 있으면 덮어쓸지 묻는다
             mk.setObjectName("polyvidSubsMake")
             mk.triggered.connect(lambda _=False: self.make_subs())
-            wk = m.addAction(tr("자막 만들기 창…"))              # §4.20(261211-142) — 1차 문장·나누기·번역·엑셀
+            wk = m.addAction(tr("자막 만들기 창"))              # §4.20(261211-142) — 1차 문장·나누기·번역·엑셀
             wk.setObjectName("polyvidSubsWork")
             wk.setToolTip(tr("1차 문장 자막을 고치고 번역·엑셀·나누기로 최종 자막을 만듭니다 — 1차가 없으면 지금 자막을 문장으로 이어서"))
             wk.triggered.connect(lambda _=False: self.subs_work())
-        op = m.addAction(tr("다른 자막 파일 열기…"))
+        op = m.addAction(tr("다른 자막 파일 열기"))
         op.setObjectName("polyvidSubsOpen")
         op.triggered.connect(lambda _=False: self.subs_open_file())
         c = self._sub_choice
-        ed = m.addAction(tr("자막 편집…"))                    # §4.17(261211-124) — 영상 + 문장 목록 창
+        ed = m.addAction(tr("자막 편집"))                    # §4.17(261211-124) — 영상 + 문장 목록 창
         ed.setObjectName("polyvidSubsEdit")
         ed.setEnabled(bool(c and c[0] == "file"))
         if not ed.isEnabled():
             ed.setToolTip(tr("옆 자막 파일을 고르면 고칠 수 있습니다 — 동영상 안에 들어 있는 자막은 고치지 않습니다"))
         ed.triggered.connect(lambda _=False: self.subs_edit())
-        dl = m.addAction(tr("이 자막 파일 지우기…"))
+        dl = m.addAction(tr("이 자막 파일 지우기"))
         dl.setObjectName("polyvidSubsDelete")
         dl.setEnabled(bool(c and c[0] == "file"))
         if not dl.isEnabled():
             dl.setToolTip(tr("옆 자막 파일을 고르면 지울 수 있습니다 — 동영상 안에 들어 있는 자막은 지우지 않습니다"))
         dl.triggered.connect(lambda _=False: self.subs_delete())
-        subs_view_menu(m, self)                              # 261211-132(§4.19 의 3·5): 원본·번역·함께 · 자막 크기
+        subs_view_menu(m, self)                              # 261211-132(§4.19 의 5): 자막 크기 — 원본·번역·함께는 261211-144 에 없앰(여럿 체크로)
         return m
 
     def subs_edit(self):
@@ -1283,6 +1282,7 @@ class PresentPlayback(QObject):
         from viewer.video_subs import SubLayer
         self._subs = SubLayer(self._scene)          # 261211-110(§4.14): 옆 자막도 슬라이드쇼에서 — 본문과 같은 층
         self._sub_choice = None                     # ('track', i) · ('file', i) · None(끔) — 본문 VideoPlayback 과 같은 꼴
+        self._sub_files = []                        # 261211-144: 고른 옆 자막 차례들
         self.surface.hide()
         pres.media_busy = self.playing
         # 261211-116(발표 SOT §6.4): 화면 채움·보기 크롭이 바뀌면, 영상 크기를 알게 되면 다시 놓는다
@@ -1313,7 +1313,8 @@ class PresentPlayback(QObject):
         on = video_subs.enabled(self.mw)
         video_subs.sync_size(self.mw)                       # 261211-132(§4.19 의 5)
         self._subs.load(path, on, getattr(self.doc, "cloud", False))
-        self._sub_choice = ("file", 0) if self._subs.index is not None else None
+        self._sub_files = video_subs.initial_pick(self.mw, self._subs.files, path) if on else []   # 261211-144
+        self._sub_choice = ("file", self._sub_files[0]) if self._sub_files else None
         self._place()
         if getattr(self.doc, "cloud", False):
             return
@@ -1365,30 +1366,22 @@ class PresentPlayback(QObject):
         from viewer import video_subs
         if self._tracks() and video_subs.enabled(self.mw) and (self._sub_choice is None or self._sub_choice[0] == "file"):
             self._sub_choice = ("track", 0)
+            self._sub_files = []
         self._subs_apply()
 
     def _subs_apply(self) -> None:
         c = self._sub_choice
         if self.player is not None:
             self.player.setActiveSubtitleTrack(c[1] if c and c[0] == "track" else -1)
-        if c and c[0] == "file":                       # 261211-132(§4.19 의 3): 원본·번역·함께 — 본문과 같은 값
-            from viewer import video_subs
-            a, b = video_subs.pair_for(self.mw, self._subs.files, self.path, c[1])
-            self._subs.choose(a)
-            self._subs.index2 = b
+        if self._sub_files:                            # 261211-144: 고른 옆 자막 모두 — 본문과 같은 값
+            self._subs.index = self._sub_files[0]
+            self._subs.picks = list(self._sub_files)
         else:
+            self._subs.picks = None
             self._subs.choose(None)
             self._subs.index2 = None
-        if c and c[0] == "file" and self.player is not None:
+        if self._sub_files and self.player is not None:
             self._subs.update(self.player.position())
-
-    def has_tr(self) -> bool:
-        from viewer import video_subs
-        c = self._sub_choice
-        if not (c and c[0] == "file"):
-            return False
-        o = video_subs.orig_index(self._subs.files, self.path, c[1])
-        return video_subs.tr_index(self._subs.files, self.path, o) is not None
 
     def subs_refresh_view(self) -> None:
         self._subs_apply()
@@ -1411,12 +1404,23 @@ class PresentPlayback(QObject):
         return out
 
     def subs_choose(self, choice) -> None:
-        """자막 고름(None = 끔) — 켬·끔은 본문과 같은 값으로 기억한다."""
-        self._sub_choice = choice
+        """자막 하나 고름(None = 끔) — `subs_set` 의 짧은 길."""
+        _subs_choose(self, choice)
+
+    def subs_files(self) -> list:
+        return list(self._sub_files)
+
+    def subs_set(self, files=(), track=None) -> None:
+        """보이는 자막(261211-144) — 본문 `VideoPlayback.subs_set` 과 같은 값·기억."""
+        from viewer import video_subs
+        files = sorted({int(i) for i in files if 0 <= int(i) < len(self._subs.files)})
+        self._sub_files = [] if track is not None else files
+        self._sub_choice = ("track", track) if track is not None else (("file", files[0]) if files else None)
         try:
-            self.mw._photo_prefs()["video_subs"] = choice is not None
+            self.mw._photo_prefs()["video_subs"] = self._sub_choice is not None
         except Exception:
             pass
+        video_subs.set_picked(self.mw, self._subs.files, self.path, files)
         self._subs_apply()
 
     def subs_toggle(self) -> None:
@@ -1475,6 +1479,7 @@ class PresentPlayback(QObject):
         except RuntimeError:
             pass
         self._sub_choice = None
+        self._sub_files = []
         self.path = self.doc = None
 
     def _on_frame(self, f):
@@ -1567,24 +1572,21 @@ class PresentPlayback(QObject):
         return False
 
 
+def cc_tip(full: bool) -> str:
+    """CC 단추 툴팁 한 곳(261211-145 C11 — 본문·슬라이드쇼가 따로 적어 어긋났다). 본문은 만들기·편집·지우기까지(`full`)."""
+    if full:
+        return tr("자막 켬·끔 — 오른쪽 클릭: 옵션(자막 여럿 체크·크기·만들기·편집·지우기)")
+    return tr("자막 켬·끔 — 오른쪽 클릭: 옵션(자막 여럿 체크·크기)")
+
+
 def subs_view_menu(m, pb) -> None:
-    """CC 오른쪽 클릭 메뉴 끝(§4.19 의 3·5, 261211-132) — 번역 자막 짝이 있으면 원본·번역·함께(하나 고름), 늘 '자막 크기'.
-    본문(`VideoPlayback.subs_menu`)·슬라이드쇼 조절 바가 같은 것을 붙인다 — 값은 `picture.video_sub_show`·`video_sub_size` 하나."""
+    """CC 오른쪽 클릭 메뉴 끝(§4.19 의 5, 261211-132) — '자막 크기'. 종전 원본·번역·함께(하나 고름)는 261211-144 에 없앴다
+    (사용자 지시 '원본자막~함께보기 항목을 삭제해. 체크박스를 다중선택' — 옆 자막 줄을 여럿 체크, `subs_pick_actions`).
+    본문(`VideoPlayback.subs_menu`)·슬라이드쇼 조절 바가 같은 것을 붙인다 — 값은 `picture.video_sub_size` 하나."""
     from PyQt6.QtGui import QActionGroup
     from viewer import video_subs
     mw = pb.mw
-    if pb.has_tr():
-        m.addSeparator()
-        g = QActionGroup(m)
-        cur = video_subs.show_mode(mw)
-        for key, text, name in (("orig", tr("원본 자막"), "polyvidSubsShowOrig"), ("tr", tr("번역 자막"), "polyvidSubsShowTr"),
-                                ("both", tr("함께 보기"), "polyvidSubsShowBoth")):
-            a = m.addAction(text)
-            a.setObjectName(name)
-            a.setCheckable(True)
-            a.setChecked(key == cur)
-            g.addAction(a)
-            a.triggered.connect(lambda _=False, k=key: (video_subs.set_show(mw, k), _subs_view_all(mw)))
+    m.addSeparator()
     sm = m.addMenu(tr("자막 크기"))
     sm.setObjectName("polyvidSubsSize")
     g2 = QActionGroup(sm)
@@ -1610,6 +1612,14 @@ def _subs_view_all(mw) -> None:
         pp.subs_refresh_view()
 
 
+def _pool_release(keep) -> None:
+    """편집 창의 쉬는 재생기(`video_subedit._POOL`)를 — 편집 창을 한 번도 열지 않았으면 불러오지 않는다."""
+    import sys
+    m = sys.modules.get("viewer.video_subedit")
+    if m is not None and m._POOL:
+        m.release_pool(keep)
+
+
 def _text_follow(pb) -> None:
     """본문 재생기의 자막이 바뀌었다 — 텍스트 창이 이 동영상 자막을 보이고 있으면 다시 채운다(§4.19 의 1)."""
     try:
@@ -1620,17 +1630,99 @@ def _text_follow(pb) -> None:
 
 
 def _subs_toggle(pb) -> None:
-    """§4.14(261211-130) 두 재생(본문 `VideoPlayback`·슬라이드쇼 `PresentPlayback`)의 CC 왼쪽 클릭 한 길."""
+    """§4.14(261211-130) 두 재생(본문 `VideoPlayback`·슬라이드쇼 `PresentPlayback`)의 CC 왼쪽 클릭 한 길 —
+    끌 때 고른 묶음(옆 파일 여럿·트랙)을 기억하고, 켤 때 그 묶음으로(261211-144). 없거나 사라졌으면 기억한 꼬리들, 그도 없으면 첫 자막."""
+    from viewer import video_subs
     cur = pb._sub_choice
     if cur is not None:
-        pb.__dict__["_sub_last"] = cur
-        pb.subs_choose(None)
+        pb.__dict__["_sub_last"] = (cur, pb.subs_files())
+        pb.subs_set()
         return
     opts = [ch for _t, ch in pb.subs_options() if ch is not None]
     if not opts:
         return
     last = pb.__dict__.get("_sub_last")
-    pb.subs_choose(last if last in opts else opts[0])
+    nfiles = len(_files_of(pb))
+    if last is not None:
+        ch, files = last
+        files = [i for i in files if 0 <= i < nfiles]
+        if files:
+            pb.subs_set(files=files)
+            return
+        if ch in opts and ch[0] == "track":
+            pb.subs_set(track=ch[1])
+            return
+    if nfiles:
+        pb.subs_set(files=video_subs.initial_pick(pb.mw, _files_of(pb), pb.path))
+    else:
+        _subs_choose(pb, opts[0])
+
+
+def _files_of(pb) -> list:
+    return pb._side_subs if hasattr(pb, "_side_subs") else pb._subs.files
+
+
+def _subs_choose(pb, choice) -> None:
+    """옛 한 고름 길 — None(끔) · ('track', i) · ('file', i)(그것 하나만)."""
+    if choice is None:
+        pb.subs_set()
+    elif choice[0] == "track":
+        pb.subs_set(track=choice[1])
+    else:
+        pb.subs_set(files=[choice[1]])
+
+
+def keep_open_menu(parent):
+    """옆 자막 줄을 눌러도 닫히지 않는 메뉴(261211-144 — 여럿 체크). 그 밖의 항목은 보통 메뉴처럼 닫힌다."""
+    from PyQt6.QtWidgets import QMenu
+
+    class _KeepOpenMenu(QMenu):
+        def mouseReleaseEvent(self, e):
+            a = self.actionAt(e.position().toPoint())
+            if a is not None and a.isEnabled() and a.property("polyvidKeepOpen"):
+                a.trigger()
+                return
+            super().mouseReleaseEvent(e)
+    return _KeepOpenMenu(parent)
+
+
+def subs_pick_actions(m, pb, after=None) -> list:
+    """CC 오른쪽 클릭 메뉴의 고름 줄(261211-144, 사용자 지시 '체크박스를 다중선택가능하도록하여 선택된 자막이 보이도록해.
+    2개를 선택하면 2개 자막이 나오도록해') — 끔(모두 해제) · 들어 있는 트랙(하나만, 옆 파일과 함께 보이지 않음) · 옆 파일(여럿 체크 —
+    고른 것 모두 차례대로 줄, 누를 때 메뉴가 닫히지 않음). 본문·슬라이드쇼 조절 바가 같은 것을 쓴다. `after()` — 바뀐 뒤(단추 상태 등)."""
+    acts = []
+
+    def refresh():
+        cur, files = pb._sub_choice, set(pb.subs_files())
+        for a in acts:
+            ch = a.data()
+            a.setChecked(cur is None if ch is None else (ch[1] in files if ch[0] == "file" else ch == cur))
+
+    def pick(ch):
+        if ch is None:
+            pb.subs_set()
+        elif ch[0] == "track":
+            pb.subs_set(track=ch[1])
+        else:
+            files = set(pb.subs_files())
+            files ^= {ch[1]}
+            pb.subs_set(files=sorted(files))
+        refresh()
+        if after is not None:
+            after()
+    for text, ch in pb.subs_options():
+        a = m.addAction(text)
+        a.setCheckable(True)
+        a.setData(ch)
+        if ch is None:
+            a.setObjectName("polyvidSubsOff")
+        elif ch[0] == "file":
+            a.setObjectName("polyvidSubsFile%d" % ch[1])
+            a.setProperty("polyvidKeepOpen", True)
+        a.triggered.connect(lambda _=False, c=ch: pick(c))
+        acts.append(a)
+    refresh()
+    return acts
 
 
 def attach_present(mw, pres) -> "PresentPlayback":

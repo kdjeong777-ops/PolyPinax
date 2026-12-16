@@ -22,6 +22,27 @@ ERROR_RED_ON_DARK = "#e05545"  # 같은 것의 다크 짝(색 아이콘 정지 �
 MEDIA_ACCENT = "#1e88e5"      # 탐색바 지난 쪽·눌린 단추
 MEDIA_TRACK = "#555555"       # 탐색바 홈
 MEDIA_HOVER = "#4a4a4a"       # 단추 가리킴
+MEDIA_BAR_BG = "rgba(18,18,22,0.86)"   # 261211-145 C12: 띠 바탕(반투명 검정)
+MEDIA_BTN = "#333333"         # 단추 바탕
+MEDIA_FG = "#ffffff"          # 단추 글자·탐색바 손잡이
+MEDIA_LABEL = "#eeeeee"       # 시각 등 글
+
+
+def media_bar_css(obj_name: str) -> str:
+    """동영상 조작 줄 스타일 글 한 곳(261211-145 C12 — 종전 본문 `polyvidBar`·슬라이드쇼 `presVideoBar` 가 따로 적어 어긋났다)."""
+    return ("#%s{background:%s;border-radius:6px;}"
+            "QPushButton{background:%s;color:%s;border:none;border-radius:4px;min-width:30px;min-height:26px;padding:0 6px;}"
+            "QPushButton:hover{background:%s;}QPushButton:checked{background:%s;}"
+            "QLabel{color:%s;}"
+            "QAbstractSpinBox{background:#222;color:%s;border:1px solid %s;border-radius:3px;padding:1px 4px;}") % (
+        obj_name, MEDIA_BAR_BG, MEDIA_BTN, MEDIA_FG, MEDIA_HOVER, MEDIA_ACCENT, MEDIA_LABEL, MEDIA_FG, MEDIA_TRACK)
+
+
+def media_seek_css() -> str:
+    """동영상 탐색바 스타일 글 한 곳(본문·슬라이드쇼)."""
+    return ("QSlider::groove:horizontal{height:6px;background:%s;border-radius:3px;}"
+            "QSlider::sub-page:horizontal{background:%s;border-radius:3px;}"
+            "QSlider::handle:horizontal{background:%s;width:12px;margin:-4px 0;border-radius:6px;}") % (MEDIA_TRACK, MEDIA_ACCENT, MEDIA_FG)
 
 
 def error_color(dark=None) -> str:

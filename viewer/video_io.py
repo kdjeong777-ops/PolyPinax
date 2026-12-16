@@ -124,6 +124,56 @@ def _ffmpeg() -> str:
     return ff
 
 
+PIPE_STALL_S = 90.0      # 261211-145 C4: ffmpeg 가 이만큼 아무것도 내지 않으면 멈춘 것으로 보고 죽인다(장면 감지·음성 인식 소리 읽기)
+
+
+class VideoStalled(RuntimeError):
+    """ffmpeg 가 `PIPE_STALL_S` 동안 아무것도 내지 않았다."""
+
+
+def pipe_items(p, stream, cancelled=None, size=None, stall_s=None):
+    """`stream`(p 의 stdout·stderr)을 읽는 쪽 스레드가 따로 읽고, 여기서는 0.2초마다 취소·멈춤을 본다(261211-145 C4 —
+    종전에는 읽기에서 막히면 취소도 멈춤도 못 봤다). `size` 가 있으면 그 바이트씩, 없으면 줄씩 낸다.
+    `cancelled()` 가 참이면 ffmpeg 를 죽이고 None 을 한 번 낸 뒤 끝. 멈추면 죽이고 `VideoStalled`."""
+    import queue
+    import threading
+    import time
+    q = queue.Queue(maxsize=8)
+
+    def pump():
+        try:
+            while True:
+                b = stream.read(size) if size else stream.readline()
+                if not b:
+                    break
+                q.put(b)
+        except (OSError, ValueError):
+            pass
+        finally:
+            q.put(b"")
+    threading.Thread(target=pump, name="polyvid-pipe", daemon=True).start()
+    stall = PIPE_STALL_S if stall_s is None else stall_s
+    last = time.monotonic()
+    while True:
+        if cancelled is not None and cancelled():
+            if p.poll() is None:
+                p.kill()
+            yield None
+            return
+        try:
+            b = q.get(timeout=0.2)
+        except queue.Empty:
+            if time.monotonic() - last > stall:
+                if p.poll() is None:
+                    p.kill()
+                raise VideoStalled("ffmpeg")
+            continue
+        if not b:
+            return
+        last = time.monotonic()
+        yield b
+
+
 def _run(args, timeout=FF_TIMEOUT_S):
     """자식 프로세스 한 번 — 시간 제한을 넘기면 죽인다(subprocess.run 이 kill 한다)."""
     return subprocess.run(args, capture_output=True, timeout=timeout,
@@ -345,23 +395,45 @@ def sub_at(cues: list, ms: int) -> str:
     return ""
 
 
+def _sub_names(folder) -> list:
+    """폴더의 자막 파일 이름(한 번 훑음) — 읽을 수 없으면 None."""
+    try:
+        return [e.name for e in os.scandir(folder) if e.name.lower().endswith(SUB_EXTS) and e.is_file()]
+    except OSError:
+        return None
+
+
+def _match_subs(p: Path, names) -> list:
+    stem = p.stem.lower()
+    out = []
+    for n in names:
+        low = n.lower()
+        core = low[:low.rfind(".")]
+        if core == stem or (core.startswith(stem + ".") and "." not in core[len(stem) + 1:]):
+            out.append(str(p.parent / n))
+    return sorted(out, key=lambda x: (Path(x).stem.lower() != stem, x.lower()))
+
+
 def find_subs(path) -> list:
     """같은 폴더 옆 자막 — `<이름>.srt`·`<이름>.<언어>.srt`·`.vtt`(이름 차례, 꼭 맞는 이름 먼저)."""
     p = Path(str(path))
-    stem = p.stem.lower()
+    names = _sub_names(p.parent)
+    return _match_subs(p, names) if names is not None else []
+
+
+def subs_owners(paths) -> list:
+    """옆 자막 파일이 있는 동영상들(주어진 차례) — 폴더마다 **한 번만** 훑는다(261211-145 C5 — 종전 동영상마다 폴더를 훑었다).
+    배경에서 부른다."""
+    seen = {}
     out = []
-    try:
-        for e in os.scandir(p.parent):
-            n = e.name
-            low = n.lower()
-            if not e.is_file() or not low.endswith(SUB_EXTS):
-                continue
-            core = low[:low.rfind(".")]
-            if core == stem or (core.startswith(stem + ".") and "." not in core[len(stem) + 1:]):
-                out.append(str(p.parent / n))
-    except OSError:
-        return []
-    return sorted(out, key=lambda x: (Path(x).stem.lower() != stem, x.lower()))
+    for s in paths:
+        p = Path(str(s))
+        key = str(p.parent).lower()
+        if key not in seen:
+            seen[key] = _sub_names(p.parent) or []
+        if _match_subs(p, seen[key]):
+            out.append(s)
+    return out
 
 
 _SMI_SYNC = re.compile(r"<\s*sync\b[^>]*?\bstart\s*=\s*[\"']?(\d+)[^>]*>", re.I)

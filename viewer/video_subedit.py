@@ -231,6 +231,8 @@ def _dialog_class():
     _MarkSlider, _TimeSpin = video_edit.range_parts()
     C_A, C_B, C_T = 0, 1, 2                      # 체크 열은 없앴다 — 줄을 Ctrl·Shift 로 여럿 고른다(261211-133)
     C_T2 = 3                                     # 함께 보기의 짝 자막 칸(261211-139) — 열 차례 = 줄 튜플 차례
+    FIT_SYNC_MAX = 300                           # 이보다 많은 줄은 줄 높이를 나눠 잰다(261211-148)
+    FIT_TICK_S = 0.04                            # 한 번에 재는 시간 — 사이사이 이벤트(응답성 SOT 최장 정지 < 1초)
     CELL_PAD_W, CELL_PAD_H = 20, 10              # 내용 칸 글 둘레(목록 표 꾸밈 여백 2·4px + 스타일 글 여백 + 넉넉히, 261211-141)
 
     class _TextDelegate(QStyledItemDelegate):
@@ -356,7 +358,7 @@ def _dialog_class():
             sep.setFrameShadow(QFrame.Shadow.Sunken)
             top.addWidget(sep)
             tbtn(tr("찾아 바꾸기"), tr("찾아 바꾸기 (Ctrl+H)"), self.toggle_find, "subEditFind")
-            tbtn(tr("전체 시간 밀기…"), tr("자막이 소리보다 빠르거나 느리면 모든 줄을 한꺼번에 옮깁니다"), self.ask_shift, "subEditShift")
+            tbtn(tr("전체 시간 밀기"), tr("자막이 소리보다 빠르거나 느리면 모든 줄을 한꺼번에 옮깁니다"), self.ask_shift, "subEditShift")
             tbtn(tr("용어로 고치기"), tr("비슷하게 잘못 들은 말을 내 단어장·전문 용어집의 말로 고칩니다"), self.fix_terms, "subEditTerms")
             self.cmb_pick = self.btn_together = self.cmb_partner = None
             if len(self._sides) >= 2:                 # 자막이 둘 이상 — 고칠 자막 고르기 · 두 자막 함께(261211-139)
@@ -449,7 +451,7 @@ def _dialog_class():
             self.btn_cont.setToolTip(tr("켜면 고른 줄과 상관없이 목록을 이어서 재생합니다 — 고치는 동안 멈췄다가, 다 고치면 그 줄 처음부터 다시"))
             self.btn_loop = QPushButton(tr("반복"), left)
             self.btn_loop.setObjectName("subEditRepeat")
-            self.btn_loop.setToolTip(tr("켜면 고른 줄(고치는 줄)을 끝에서 처음으로 되풀이해 재생합니다 — 고치는 동안에도"))
+            self.btn_loop.setToolTip(tr("이 줄 반복 — 켜면 고른 줄(고치는 줄)만 끝에서 처음으로 되풀이해 재생합니다, 고치는 동안에도(조작 줄 '반복' 은 영상 전체)"))
             try:
                 mode = mw._photo_prefs().get("video_subedit_play", "cont")
             except Exception:
@@ -493,6 +495,12 @@ def _dialog_class():
             self._rows_timer.setSingleShot(True)
             self._rows_timer.setInterval(30)            # 열 폭이 여러 번 바뀌어도 한 번만
             self._rows_timer.timeout.connect(self._rows_fit)
+            self._fit_timer = QTimer(self)                   # 줄 높이 나눠 재기(261211-148) — 한 번에 FIT_TICK_S 만큼, 사이에 이벤트
+            self._fit_timer.setSingleShot(True)
+            self._fit_timer.setInterval(10)                 # 0 이 아닌 틈 — 사이에 입력·그리기(SOT 준수 ⑥)
+            self._fit_timer.timeout.connect(self._fit_step)
+            self._fit_next = 0
+            self.table.verticalScrollBar().valueChanged.connect(lambda _v: self._fit_visible() if self._fit_timer.isActive() else None)
             self._time_resume = QTimer(self)                 # 연속 — 시각을 고치다 손을 떼면(700ms) 그 줄 처음부터 다시
             self._time_resume.setSingleShot(True)
             self._time_resume.setInterval(700)
@@ -576,22 +584,53 @@ def _dialog_class():
             self._buttons()
 
         # ── 목록 표 ──
+        def _set_row(self, r, cue, ncol):
+            for c, ms in ((C_A, cue[0]), (C_B, cue[1])):
+                it = QTableWidgetItem(fmt_ms(ms))
+                it.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+                self.table.setItem(r, c, it)
+            for c in range(C_T, ncol):                  # 내용 칸(함께 보기면 둘 — 열 차례 = 줄 튜플 차례)
+                it = QTableWidgetItem(cue[c] if c < len(cue) else "")
+                it.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEditable)
+                self.table.setItem(r, c, it)
+
         def _fill(self, keep=None):
+            """표 = `self.cues`. 261211-145 C8: 표가 이미 같은 열로 그 앞 줄들을 보이고 있으면 **바뀐 가운데 줄만** 고친다
+            (앞뒤 같은 줄은 그대로 — 한 줄 고침·나누기·합치기·지우기가 줄 수와 상관없이 빠르다. 실측 5000줄 1.76초 → `_review` 측정 기록)."""
             self._loading = True
-            self._spin_row = -1
-            self.table.clearContents()
-            self.table.setRowCount(len(self.cues))
+            spin, self._spin_row = self._spin_row, -1
             ncol = self.table.columnCount()
-            for r, cue in enumerate(self.cues):
-                for c, ms in ((C_A, cue[0]), (C_B, cue[1])):
-                    it = QTableWidgetItem(fmt_ms(ms))
-                    it.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-                    self.table.setItem(r, c, it)
-                for c in range(C_T, ncol):              # 내용 칸(함께 보기면 둘 — 열 차례 = 줄 튜플 차례)
-                    it = QTableWidgetItem(cue[c] if c < len(cue) else "")
-                    it.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEditable)
-                    self.table.setItem(r, c, it)
-            self.table.resizeRowsToContents()
+            new = [tuple(c) for c in self.cues]
+            old = self.__dict__.get("_shown")
+            if old is not None and self.__dict__.get("_shown_ncol") == ncol and self.table.rowCount() == len(old):
+                if 0 <= spin < self.table.rowCount():            # 시작·끝 단추 칸 — 종전 clearContents 가 지우던 것
+                    for c in (C_A, C_B):
+                        self.table.removeCellWidget(spin, c)
+                n0, n1 = len(old), len(new)
+                pre = 0
+                while pre < min(n0, n1) and old[pre] == new[pre]:
+                    pre += 1
+                suf = 0
+                while suf < min(n0, n1) - pre and old[n0 - 1 - suf] == new[n1 - 1 - suf]:
+                    suf += 1
+                for _k in range(n0 - pre - suf - (n1 - pre - suf)):     # 줄어든 만큼 가운데에서 지운다
+                    self.table.removeRow(pre)
+                for _k in range(n1 - pre - suf - (n0 - pre - suf)):     # 늘어난 만큼 가운데에 넣는다
+                    self.table.insertRow(pre)
+                for r in range(pre, n1 - suf):
+                    self._set_row(r, new[r], ncol)
+                    self.table.resizeRowToContents(r)
+                if self._fit_timer.isActive():              # 나눠 재는 중 줄이 밀렸으면 바뀐 자리부터 다시(건너뛰는 줄 없게)
+                    self._fit_next = min(self._fit_next, pre)
+                else:
+                    self._fit_next = n1
+            else:
+                self.table.clearContents()
+                self.table.setRowCount(len(new))
+                for r, cue in enumerate(new):
+                    self._set_row(r, cue, ncol)
+                self._rows_fit()                            # 많으면 보이는 줄만 곧바로, 나머지는 나눠서(261211-148)
+            self._shown, self._shown_ncol = new, ncol
             self._loading = False
             self._layer()
             self.lbl_count.setText(tr("{n}줄").format(n=len(self.cues)))
@@ -760,8 +799,54 @@ def _dialog_class():
                 self.table.setColumnWidth(c, max(w, hw))
 
         def _rows_fit(self):
-            if self.__dict__.get("table") is not None:
-                self.table.resizeRowsToContents()
+            """줄 높이를 다시 잰다 — 보이는 줄은 곧바로, 나머지는 나눠서(`_fit_step`, 261211-148: 5000줄 창 첫 열기 1.7초 정지 →
+            한 번에 `FIT_TICK_S` 남짓). 줄 높이 재기는 줄마다 줄 바꿈 글 높이를 재는 일이라 표 전체를 한 번에 하면 줄 수에 비례해 메인이 선다."""
+            tb = self.__dict__.get("table")
+            if tb is None:
+                return
+            n = tb.rowCount()
+            if n <= FIT_SYNC_MAX:
+                tb.resizeRowsToContents()
+                self._fit_next = n
+                return
+            self._fit_visible()
+            self._fit_next = 0
+            self._fit_timer.start()
+
+        def _fit_visible(self):
+            """보이는 줄(과 앞뒤 조금)만 곧바로 잰다 — 처음 열 때·나눠 재는 도중 끌어 내렸을 때."""
+            tb = self.__dict__.get("table")
+            if tb is None or tb.rowCount() == 0:
+                return
+            top = max(0, tb.rowAt(0))
+            r, end = top, min(tb.rowCount(), top + 200)
+            vh = tb.viewport().height()
+            while r < end:
+                tb.resizeRowToContents(r)
+                if tb.rowViewportPosition(r) > vh:
+                    break
+                r += 1
+
+        def _fit_step(self):
+            tb = self.__dict__.get("table")
+            if tb is None:
+                return
+            import time as _t
+            n = tb.rowCount()
+            r = self.__dict__.get("_fit_next", n)
+            stop = _t.perf_counter() + FIT_TICK_S
+            while r < n:
+                tb.resizeRowToContents(r)
+                r += 1
+                if (r & 15) == 0 and _t.perf_counter() > stop:
+                    break
+            self._fit_next = r
+            if r < n:
+                self._fit_timer.start()
+
+        def fit_pending(self) -> bool:
+            """줄 높이를 아직 나눠 재는 중인가(검사용)."""
+            return self._fit_timer.isActive()
 
         def changeEvent(self, e):
             from PyQt6.QtCore import QEvent
@@ -1511,6 +1596,24 @@ def _give_back(p, a, video: str) -> None:
         _DYING.append(p)
 
 
+def release_pool(keep=None) -> int:
+    """쉬는 편집 창 재생기를 놓는다 — `keep`(동영상 경로)을 열어 둔 것만 남긴다(261211-145 C9: 본문이 다른 파일로 가면
+    그 동영상 손잡이를 쥘 까닭이 없다 — 종전에는 파일 작업 앞에서만 놓아 탐색기에서 지우기·옮기기가 막혔다). 놓은 수."""
+    from PyQt6 import sip
+    from viewer.pathutil import norm_key
+    from viewer.video_player import drop_player
+    n = 0
+    for x in list(_POOL):
+        p, a, v = x
+        if keep is not None and v is not None and norm_key(v) == norm_key(str(keep)) and not sip.isdeleted(p):
+            continue
+        _POOL.remove(x)
+        if not sip.isdeleted(p):
+            drop_player(p, a)                     # deleteLater 만 — 이벤트 고리에서 지워지며 손잡이를 놓는다(메인 0.02초, §6.1)
+            n += 1
+    return n
+
+
 def _mid(text: str) -> int:
     """글 가운데에 가장 가까운 띄어쓰기 자리(없으면 가운데) — 내용 칸을 열지 않고 나눌 때."""
     n = len(text)
@@ -1539,7 +1642,7 @@ def SubEditDialog(*a, **k):
 
 
 def ui_edit(mw, pb, row=None) -> Path | None:
-    """CC 메뉴 '자막 편집…' — 본문 재생기 `pb` 가 고른 옆 자막 파일을 창에서 고친다. 저장했으면 그 경로.
+    """CC 메뉴 '자막 편집' — 본문 재생기 `pb` 가 고른 옆 자막 파일을 창에서 고친다. 저장했으면 그 경로.
     `row` — 처음 고를 줄(261211-132: 텍스트 창 시각 여백에서 열 때 그 줄)."""
     from viewer import modal_util, video_edit
     c = pb._sub_choice

@@ -75,35 +75,68 @@ def _relayout() -> None:
             pass
 
 
-SHOW_KEYS = ("orig", "tr", "both")
+LINE_COLORS = ("#ffffff", TR_COLOR, "#a8dcff", "#c8f0a0")    # 261211-144: 고른 자막 차례대로 — 흰·연노랑·연파랑·연초록(넷 넘으면 되풀이)
 
 
-def show_mode(mw) -> str:
-    """번역 자막 짝이 있을 때 보이는 자막(§4.19 의 3) — orig·tr·both."""
+def tag_of(path, video) -> str:
+    """옆 자막의 꼬리 — `<동영상 이름>.srt` 는 '', `<동영상 이름>.ja.srt` 는 'ja', 다른 이름(다른 자막 파일 열기)은 '~파일 이름'.
+    고른 자막을 동영상이 바뀌어도 기억하는 열쇠(261211-144)."""
+    p = Path(str(path))
+    stem = Path(str(video)).stem.lower() if video else ""
+    name = p.stem.lower()
+    if stem and name == stem:
+        return ""
+    if stem and name.startswith(stem + "."):
+        return name[len(stem) + 1:]
+    return "~" + p.name.lower()
+
+
+def picked_tags(mw) -> list:
+    """기억한 고른 자막 꼬리들(`picture.video_sub_pick`, 261211-144 — 여럿 체크).
+    옛 값 올림: `video_sub_show`(원본 orig·번역 tr·함께 both, -132) → [''] · ['ko'] · ['', 'ko'] 로 바꾸고 옛 키는 지운다."""
     try:
-        v = str(mw._photo_prefs().get("video_sub_show", "orig"))
+        pic = mw._photo_prefs()
     except Exception:
-        v = "orig"
-    return v if v in SHOW_KEYS else "orig"
+        return [""]
+    v = pic.get("video_sub_pick")
+    if isinstance(v, list):
+        return [str(x) for x in v]
+    old = pic.pop("video_sub_show", None)
+    tags = {"tr": ["ko"], "both": ["", "ko"]}.get(str(old), [""])
+    pic["video_sub_pick"] = tags
+    return tags
 
 
-def set_show(mw, key: str) -> None:
-    try:
-        mw._photo_prefs()["video_sub_show"] = key if key in SHOW_KEYS else "orig"
-    except Exception:
-        pass
+def set_picked(mw, files, video, idx) -> None:
+    """고른 옆 자막(차례들)을 꼬리로 기억 — 빈 고름(끔)은 기억하지 않는다(CC 왼쪽 켬이 마지막 고름으로)."""
+    tags = [tag_of(files[i][0], video) for i in idx if 0 <= i < len(files)]
+    if tags:
+        try:
+            mw._photo_prefs()["video_sub_pick"] = tags
+        except Exception:
+            pass
+
+
+def initial_pick(mw, files, video) -> list:
+    """이 동영상에서 처음 보일 옆 자막 차례들 — 기억한 꼬리와 같은 것(파일 차례대로), 하나도 없으면 첫 파일."""
+    if not files:
+        return []
+    tags = set(picked_tags(mw))
+    idx = [i for i, (f, _c) in enumerate(files) if tag_of(f, video) in tags]
+    return idx or [0]
 
 
 def lang_tag(path) -> str:
-    """`이름.ko.srt` → 'ko' (꼬리가 ko·en 이 아니면 '')."""
+    """`이름.ko.srt` → 'ko' — 언어 꼬리(영문 2~3자, `zh-tw` 꼴 포함, 261211-144 부터 ko·en 만이 아님). 아니면 ''."""
+    import re
     p = Path(str(path))
     tag = Path(p.stem).suffix.lower().lstrip(".")
-    return tag if tag in ("ko", "en") else ""
+    return tag if re.fullmatch(r"[a-z]{2,3}(?:-[a-z0-9]{2,4})?", tag) and tag != "srt" else ""
 
 
 def tr_index(files, video, i):
-    """원본(옆 파일 차례 `i`)의 번역 자막 차례(§4.19 의 3) — 이름이 `<동영상 이름>.ko.srt`·`.en.srt` 이고
-    원본 언어 꼬리와 다른 첫 다른 파일. 없으면 None(이름만 — 파일을 열지 않는다)."""
+    """원본(옆 파일 차례 `i`)의 번역 자막 차례 — 이름이 `<동영상 이름>.<언어>.srt` 이고
+    원본 언어 꼬리와 다른 첫 다른 파일. 없으면 None(이름만 — 파일을 열지 않는다). 편집 창의 처음 짝(§4.17)이 쓴다."""
     if video is None or i is None or not (0 <= i < len(files)):
         return None
     stem = Path(str(video)).stem.lower()
@@ -119,29 +152,21 @@ def tr_index(files, video, i):
 
 
 def orig_index(files, video, i):
-    """고른 것이 번역 자막이면 그 원본 차례(아니면 그대로) — 텍스트 창은 원본을 보인다."""
-    if i is None or not (0 <= i < len(files)):
+    """고른 것이 번역 자막(`<이름>.<언어>.srt`)이면 그 원본(`<이름>.srt`) 차례(없거나 아니면 그대로) — 텍스트 창은 원본을 보인다."""
+    if i is None or not (0 <= i < len(files)) or not lang_tag(files[i][0]):
         return i
-    for k in range(len(files)):
-        if k != i and tr_index(files, video, k) == i:
+    for k, (f, _c) in enumerate(files):
+        if k != i and tag_of(f, video) == "":
             return k
     return i
 
 
-def pair_for(mw, files, video, i):
-    """(위 줄 차례, 아래 줄 차례 또는 None) — 보이는 자막 값대로."""
-    if i is None or not (0 <= i < len(files)):
-        return None, None
-    o = orig_index(files, video, i)
-    j = tr_index(files, video, o)
-    if j is None:
-        return i, None
-    mode = show_mode(mw)
-    if mode == "tr":
-        return j, None
-    if mode == "both":
-        return o, j
-    return o, None
+def index_of_tag(files, video, tag):
+    """그 꼬리의 옆 자막 차례(없으면 None)."""
+    for k, (f, _c) in enumerate(files):
+        if tag_of(f, video) == tag:
+            return k
+    return None
 
 
 def clipped_rect(w):
@@ -171,6 +196,8 @@ class SubLayer:
         self.files: list = []
         self.index = None             # 보이는 옆 파일 차례(None = 끔)
         self.index2 = None            # 261211-132(§4.19 의 3): 함께 보기의 아래 줄(번역 자막) 차례
+        self.picks = None             # 261211-144: 고른 옆 자막 차례들(여럿 — 차례대로 줄). None 이면 index·index2(편집 창)
+        self._lines = ()
         self._shown2 = ""
         global _layers
         if _layers is None:
@@ -202,7 +229,7 @@ class SubLayer:
         self.set_text("")
 
     def clear(self) -> None:
-        self.files, self.index, self.index2 = [], None, None
+        self.files, self.index, self.index2, self.picks = [], None, None, None
         self.set_text("")
 
     def choose(self, index) -> None:
@@ -213,6 +240,9 @@ class SubLayer:
     def update(self, ms) -> None:
         """그 시각 글(재생기 positionChanged 에서)."""
         from viewer import video_io
+        if self.picks is not None:                  # 261211-144: 고른 자막 모두 — 차례대로 줄
+            self.set_texts([video_io.sub_at(self.files[i][1], int(ms)) for i in self.picks if 0 <= i < len(self.files)])
+            return
         if self.index is None or not (0 <= self.index < len(self.files)):
             self.set_text("")
             return
@@ -225,18 +255,30 @@ class SubLayer:
         return self._shown + ("\n" + self._shown2 if self._shown2 else "")
 
     def set_text(self, text: str, text2: str = "") -> None:
-        if text == self._shown and text2 == self._shown2:
+        self.set_texts([text, text2])
+
+    def set_texts(self, texts) -> None:
+        """고른 자막 줄들(261211-144) — 첫째는 흰 글, 둘째부터 `LINE_COLORS` 차례 색(빈 줄은 건너뜀, 색은 고른 차례 그대로)."""
+        texts = tuple(str(x or "") for x in texts) or ("",)
+        if texts == self._lines:
             return
-        self._shown, self._shown2 = text, text2
-        if text2:                                   # 261211-132: 아래 줄(번역)은 연한 노랑 — 두 줄 모두 같은 폭에서 줄을 바꾼다(§4.19 의 4)
+        self._lines = texts
+        self._shown = texts[0]
+        self._shown2 = "\n".join(x for x in texts[1:] if x)
+        if self._shown2:                            # 둘째부터 색 — 모든 줄이 같은 폭에서 줄을 바꾼다(§4.19 의 4)
             import html
+
             def _h(s):
                 return html.escape(s).replace("\n", "<br>")
-            self.txt.setHtml("<div align='center'>%s</div><div align='center' style='color:%s'>%s</div>"
-                             % (_h(text), TR_COLOR, _h(text2)) if text else
-                             "<div align='center' style='color:%s'>%s</div>" % (TR_COLOR, _h(text2)))
+            parts = []
+            for k, x in enumerate(texts):
+                if not x:
+                    continue
+                col = LINE_COLORS[k % len(LINE_COLORS)]
+                parts.append("<div align='center'%s>%s</div>" % ("" if k == 0 else " style='color:%s'" % col, _h(x)))
+            self.txt.setHtml("".join(parts))
         else:
-            self.txt.setPlainText(text)
+            self.txt.setPlainText(self._shown)
         self.layout(self._rect)
 
     def visible_rect(self, rect=None):

@@ -24,17 +24,11 @@ AB_BACK_MS = 250           # 시작보다 이만큼 앞이면 시작으로(파�
 AB_STEP_MS = 1000          # 앞 위치에서 이만큼 안으로 늘어난 것만 '이어 재생' — 되감은 뒤 재생기가 옛 위치를 한 번 늦게 알리는 것(실측)으로 끝 판정하지 않게
 
 # 본문 조작 줄(`video_player.VideoPlayback._build_bar`, objectName polyvidBar)과 같은 띠·단추·탐색바 꼴 — 디자인 SOT §4.8 '어두운 바탕 위'
-from viewer.theme import MEDIA_ACCENT, MEDIA_HOVER, MEDIA_TRACK
+# 261211-145 C12: 스타일 글은 `theme.media_bar_css`·`media_seek_css` 한 곳(본문 조작 줄과 같은 것)
+from viewer.theme import media_bar_css, media_seek_css
 
-BAR_CSS = ("#presVideoBar{background:rgba(18,18,22,0.86);border-radius:6px;}"
-           "QPushButton{background:#333;color:#fff;border:none;border-radius:4px;min-width:30px;min-height:26px;padding:0 6px;}"
-           "QPushButton:hover{background:%s;}QPushButton:checked{background:%s;}"
-           "QLabel{color:#eee;}"
-           "QAbstractSpinBox{background:#222;color:#fff;border:1px solid %s;border-radius:3px;padding:1px 4px;}") % (
-    MEDIA_HOVER, MEDIA_ACCENT, MEDIA_TRACK)
-SEEK_CSS = ("QSlider::groove:horizontal{height:6px;background:%s;border-radius:3px;}"
-            "QSlider::sub-page:horizontal{background:%s;border-radius:3px;}"
-            "QSlider::handle:horizontal{background:#fff;width:12px;margin:-4px 0;border-radius:6px;}") % (MEDIA_TRACK, MEDIA_ACCENT)
+BAR_CSS = media_bar_css("presVideoBar")
+SEEK_CSS = media_seek_css()
 
 
 class PresVideoBar(QWidget):
@@ -113,7 +107,8 @@ class PresVideoBar(QWidget):
                              self._range_toggled, tr("구간 설정"), checkable=True)
         # 261211-110 연결: 자막 — 본문 조작 줄 CC 와 같은 꼴·같은 기억(picture.video_subs), 자막이 있을 때만 보인다
         # 261211-130(동영상 보기 SOT §4.14): 본문 CC 와 같은 누름 — 왼쪽 클릭 켬·끔, 오른쪽 클릭 고르기 메뉴
-        self.btn_subs = btn("presVideoSubs", None, tr("자막 켬·끔 — 오른쪽 클릭: 고르기"), self._subs_toggle, "CC", checkable=True)
+        from viewer.video_player import cc_tip
+        self.btn_subs = btn("presVideoSubs", None, cc_tip(False), self._subs_toggle, "CC", checkable=True)   # 261211-145 C11: 본문과 같은 꼴
         self.btn_subs.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.btn_subs.customContextMenuRequested.connect(lambda _p: self._subs_menu())
         self.btn_subs.hide()
@@ -508,20 +503,13 @@ class PresVideoBar(QWidget):
         self._subs_button()
 
     def _subs_menu(self) -> None:
-        from PyQt6.QtWidgets import QMenu
         pb = self._pb()
         if pb is None or not hasattr(pb, "subs_options"):
             return
-        m = QMenu(self)
-        cur = pb.subs_choice()
-        for text, ch in pb.subs_options():
-            a = m.addAction(text)
-            a.setCheckable(True)
-            a.setChecked(ch == cur)
-            a.triggered.connect(lambda _=False, c=ch: (pb.subs_choose(c), self._subs_button()))
-        if hasattr(pb, "has_tr"):                    # 261211-132(동영상 보기 SOT §4.19 의 3·5): 원본·번역·함께 · 자막 크기 — 본문 CC 메뉴와 같은 것
-            from viewer.video_player import subs_view_menu
-            subs_view_menu(m, pb)
+        from viewer.video_player import keep_open_menu, subs_pick_actions, subs_view_menu
+        m = keep_open_menu(self)                     # 261211-144(동영상 보기 SOT §4.19 의 3): 본문 CC 메뉴와 같은 여럿 체크 · 자막 크기
+        subs_pick_actions(m, pb, self._subs_button)
+        subs_view_menu(m, pb)
         self._subs_button()
         self._hide_timer.stop()
         m.exec(self.btn_subs.mapToGlobal(self.btn_subs.rect().topLeft()))

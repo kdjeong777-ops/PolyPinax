@@ -127,11 +127,22 @@ try:
     asked = []
     real_q = QMessageBox.question
     QMessageBox.question = lambda *a, **k: (asked.append(a[2] if len(a) > 2 else ""), QMessageBox.StandardButton.Yes)[1]
+    import threading
+    from viewer.study import dict_store as _DS
+    opened_on = []
+    real_init = _DS.DictStore.__init__
+
+    def spy_init(self, *a, **k):
+        opened_on.append(threading.current_thread() is threading.main_thread())
+        return real_init(self, *a, **k)
+    _DS.DictStore.__init__ = spy_init
     try:
         dlg.save()
     finally:
         QMessageBox.question = real_q
+        _DS.DictStore.__init__ = real_init
     chk(asked and "수퍼패이브 → 슈퍼페이브" in asked[0], "C 저장 때 고친 말을 내 단어장에 넣을지 묻기", str(asked))
+    chk(opened_on and not any(opened_on), "C 단어장 찾기·넣기는 배경 스레드(261211-145 C10 — 종전 메인에서)", str(opened_on))
     ds = DictStore()
     chk(bool(ds.lookup("슈퍼페이브")), "C 넣은 말이 내 단어장에")
     ds.close()

@@ -3,7 +3,7 @@
 
 실제 MainWindow 로(오프스크린, 실제 설정 폴더를 쓰지 않는다). 표본은 검사가 만든다(ffmpeg.exe — 없으면 명시적 SKIP).
 인식 엔진은 바꿔 끼운다(모델이 없는 기계에서도 — 실제 인식은 test_video_asr_261216 E).
-A. 동영상 메뉴(사진 메뉴 채우기 한 길) — 하나면 '자막 만들기…', 여럿이면 '자막 만들기 (n개)…'(켜짐)
+A. 동영상 메뉴(사진 메뉴 채우기 한 길) — 하나면 '자막 만들기', 여럿이면 '자막 만들기 (n개)'(켜짐)
 B. 여럿 — 실제 메뉴 항목 → 언어 한 번 → 이미 자막 있는 것 한 번 묻기([건너뛰기]) → 한 번에 하나씩 차례로(엔진은 한 번만 싣기)·
    말소리 없음·한 파일 실패는 건너뛰고 나머지 계속 → 요약 창(만든·건너뜀·말소리 없음·실패 수) · 동영상 아닌 것은 뺌 · 클라우드 확인은 한 번에
 C. [덮어쓰기] → 이미 자막 있는 것도 .srt
@@ -87,10 +87,10 @@ try:
 
     # A — 메뉴
     _m1, one = menu_for([VB])
-    chk("자막 만들기…" in one and one["자막 만들기…"].isEnabled(), "A 하나 — '자막 만들기…'", str(list(one)))
+    chk("자막 만들기" in one and one["자막 만들기"].isEnabled(), "A 하나 — '자막 만들기'", str(list(one)))
     m4, many = menu_for([VA, VB, VC, VD])
-    key = "자막 만들기 (4개)…"
-    chk(key in many and many[key].isEnabled(), "A 여럿 — '자막 만들기 (4개)…' 켜짐", str(list(many)))
+    key = "자막 만들기 (4개)"
+    chk(key in many and many[key].isEnabled(), "A 여럿 — '자막 만들기 (4개)' 켜짐", str(list(many)))
 
     # 바꿔 끼우기
     real = (A.model_ready, A.recognizer, A.transcribe, VE._subs_lang, video_fetch.ensure_local, MU.run_modal)
@@ -125,10 +125,17 @@ try:
     VE._subs_lang = lambda mw_, n=1: (langs.append(n), "ko")[1]
     video_fetch.ensure_local = lambda mw_, paths, what="", parent=None: (fetch.append(list(paths)), True)[1]
     MU.run_modal = fake_run
+    import threading
+    from viewer import video_io as VI
+    scans = []
+    real_sn = VI._sub_names
+    VI._sub_names = lambda folder: (scans.append(threading.current_thread() is threading.main_thread()), real_sn(folder))[1]
     try:
         # B — 실제 메뉴 항목(동영상 아닌 것 섞어 부름은 함수로)
         many[key].trigger()
         pump(lambda: any(b[0] == "videoSubsManyDone" for b in boxes), 15)
+        VI._sub_names = real_sn
+        chk(scans[:1] == [False] and len(scans) == 1, "B 이미 자막 있는지는 배경에서 폴더 한 번만 훑음(261211-145 C5 — 종전: 메인에서 동영상마다)", str(scans))
         done = [b for b in boxes if b[0] == "videoSubsManyDone"]
         chk(langs == [4] and len(fetch) == 1 and len(fetch[0]) == 4, "B 언어 창 한 번(4개)·클라우드 확인 한 번에", "%s %s" % (langs, fetch))
         chk([b[0] for b in boxes][:1] == ["videoSubsManyExists"] and "1개" in boxes[0][1], "B 이미 자막 있는 것 한 번 묻기", str(boxes[:1]))
@@ -162,6 +169,25 @@ try:
             and done and "취소" in done[0][1], "D 중간 취소 → 그 앞까지 만든 것만·요약에 취소", "%s %s" % (calls, done))
     finally:
         A.model_ready, A.recognizer, A.transcribe, VE._subs_lang, video_fetch.ensure_local, MU.run_modal = real
+        VI._sub_names = real_sn
+    # E — 261211-145 C14: 모델 파일이 있어도 엔진(sherpa_onnx)이 없으면 시작 전에 알림
+    from PyQt6.QtWidgets import QMessageBox as _QMB
+    infos = []
+    real_e = (A.model_ready, A.engine_importable, A.transcribe, _QMB.information)
+    A.model_ready = lambda d=None: True
+    A.engine_importable = lambda: False
+    A.transcribe = lambda *a, **k: infos.append("ran") or []
+    _QMB.information = lambda *a, **k: infos.append(a[2] if len(a) > 2 else "") or _QMB.StandardButton.Ok
+    try:
+        r1 = VE.ui_make_subs(mw, str(VB))
+        r2 = VE.ui_make_subs_many(mw, [str(VB), str(VC)])
+    finally:
+        A.model_ready, A.engine_importable, A.transcribe, _QMB.information = real_e
+    chk(r1 is None and r2 is None and len(infos) == 2 and all("엔진" in x for x in infos), "E 엔진이 없으면 하나·여럿 모두 시작 전에 '엔진이 없습니다'", str(infos))
+    # 261211-146 U1: 할 일은 판에 맞게 — 휴대용은 zip 덮어쓰기, 설치본(앱 안 업데이트 포함)은 설치 프로그램 다시, 개발은 stage-asr
+    hp, hs, hd = VE.asr_fix_hint("portable"), VE.asr_fix_hint("setup"), VE.asr_fix_hint("dev")
+    chk("zip" in hp and "설치 프로그램" in hs and "업데이트" in hs and "stage-asr" in hd and VE.asr_fix_hint() in infos[0],
+        "E 모델·엔진 없음 안내가 판에 맞게(휴대용·설치본·개발)", infos[0])
     mw._set_photo_mode(False)
     mw.close()
 finally:

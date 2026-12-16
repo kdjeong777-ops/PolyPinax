@@ -3,7 +3,7 @@
 
 실제 MainWindow 로(오프스크린, 실제 설정 폴더를 쓰지 않는다 — 검사 작성 SOT §14.7.2 의 3). 표본은 검사가 만든다(ffmpeg.exe — 없으면 명시적 SKIP).
 A. 순수 — SRT·VTT 읽기(시각·여러 줄·태그 뺌·CP949)·그 시각 글·옆 파일 찾기(이름·언어 꼬리)·GIF 이름
-B. 동영상 메뉴 'GIF 로 저장…'·'지도에서 위치 보기' → GIF(실제 ui_gif 길 — 창이 처음부터 15초로 채워짐·길이 ≤ 15초·긴 변 ≤ 480·여러 장·원본 그대로)
+B. 동영상 메뉴 'GIF 로 저장'·'지도에서 위치 보기' → GIF(실제 ui_gif 길 — 창이 처음부터 15초로 채워짐·길이 ≤ 15초·긴 변 ≤ 480·여러 장·원본 그대로)
 C. 옆 .srt — 재생 중 그 시각 글자가 장면 위에 보이고 지나면 사라짐, CC 단추 보임
 D. 들어 있는 자막 트랙 — 켬이면 첫 트랙을 고름, 끄면 기억해 다음에 열 때도 끔
 E. 지도 — 일꾼이 동영상 위치를 읽고(위치 없는 사진은 셈), 페이지 자료에 ▶ 표식
@@ -111,7 +111,7 @@ try:
     # B — 메뉴·GIF
     m1 = CtxMenu(mw); mw._photo_menu_fill(m1, [str(LONG)], "strip")
     en = {a.text().split("\t")[0]: a.isEnabled() for a in m1.actions() if a.text()}
-    chk(en.get("GIF 로 저장…") and "지도에서 위치 보기" in en, "B 동영상 메뉴 'GIF 로 저장…'·'지도에서 위치 보기'", str(list(en)))
+    chk(en.get("GIF 로 저장") and "지도에서 위치 보기" in en, "B 동영상 메뉴 'GIF 로 저장'·'지도에서 위치 보기'", str(list(en)))
     import viewer.modal_util as MU
     seen = {}
     real_run = MU.run_modal

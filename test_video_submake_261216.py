@@ -8,10 +8,11 @@ B. 창 — 실제 클릭: 1차 열 · 번역 추가(내장 번역은 가짜) · 
    엑셀로 저장 → 밖에서 열 더함 → 불러오기(최종에도 그 언어) · 단계 오가기 · 최종에서 합치기(모든 언어) · 저장(.srt·.ko.srt·.fr.srt·subwork,
    있던 파일은 한 번 묻기) · 내장 번역 없는 언어는 엑셀 안내
 C. 자막 만들기 길 — 음성 인식(가짜, 낱말 시각) → 장면 감지(실제) → 1차 → subwork → 창(바꿔 끼움)
-D. CC 메뉴 '자막 만들기 창…' — 1차 파일이 없으면 지금 자막을 문장으로 이어 연다
+D. CC 메뉴 '자막 만들기 창' — 1차 파일이 없으면 지금 자막을 문장으로 이어 연다
+E. 261211-145 — 더 새 판 1차는 읽기만·저장·새로 만들기 모두 덮어쓰지 않음(C2) · 1차 읽기는 배경·큰 파일은 읽지 않음(C6) · 숨김 속성(C13)
 실제 MainWindow·실제 클릭(오프스크린, 실제 설정 폴더를 쓰지 않는다). 표본은 ffmpeg 로 만든다.
 """
-import os, sys, tempfile, shutil, time, subprocess
+import os, sys, json, tempfile, shutil, time, subprocess
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 if os.path.isdir(r"C:\Windows\Fonts"):
     os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
@@ -119,8 +120,9 @@ try:
     back = M.load_work(V0)
     chk(back is not None and back["langs"] == work["langs"] and len(back["final"]) == len(work["final"])
         and (tmp / "v.subwork.json").is_file() and not any(p.name.startswith("~") for p in tmp.iterdir()), "A subwork 저장·읽기(임시 파일 없음)")
+    (tmp / "v.subwork.json").unlink()                     # 숨은 파일 — 그 위에 바로 쓰기(open 'w')는 Windows 가 거절한다
     (tmp / "v.subwork.json").write_text('{"version": 99, "sentences": []}', encoding="utf-8")
-    chk(M.load_work(V0) is None, "A 더 새 판 subwork 는 읽지 않음")
+    chk(M.readonly(M.load_work(V0)) == "newer", "A 더 새 판 subwork 는 읽기만(261211-145 C2 — 종전 None 이면 새 1차가 덮어씀)")
     if not FF:
         print("SKIP - ffmpeg.exe 없음 — 장면·B·C·D")
         raise SystemExit
@@ -166,7 +168,7 @@ try:
         x2 = tmp / "밖에서.xlsx"
         dlg._ask_save_path = lambda default: str(x2)
         QTest.mouseClick(btn("subMakeExcelOut"), Qt.MouseButton.LeftButton); pump(timeout=0.5)
-        chk(x2.is_file(), "B [엑셀로 저장…]")
+        chk(x2.is_file(), "B [엑셀로 저장]")
         wb = load_workbook(x2)
         sh = wb.active
         sh.cell(1, 6, "fr")
@@ -176,7 +178,7 @@ try:
         dlg._ask_open_path = lambda: str(x2)
         QTest.mouseClick(btn("subMakeExcelIn"), Qt.MouseButton.LeftButton); pump(timeout=0.5)
         chk(dlg.table.columnCount() == 5 and dlg.table.horizontalHeaderItem(4).text() == "fr" and len(dlg.cues) == n_final
-            and all(c[4].strip() for c in dlg.cues), "B [엑셀 불러오기…] → 'fr' 열이 최종에도 나눠 들어감", str([c[4] for c in dlg.cues]))
+            and all(c[4].strip() for c in dlg.cues), "B [엑셀 불러오기] → 'fr' 열이 최종에도 나눠 들어감", str([c[4] for c in dlg.cues]))
         QTest.mouseClick(btn("subMakeStageSent"), Qt.MouseButton.LeftButton); pump(timeout=0.3)
         chk(dlg.stage == "sent" and len(dlg.cues) == 2 and dlg.cues[0][4] == "Bienvenue à la nouvelle bibliothèque.", "B [1차 문장]으로 돌아감(언어 열 그대로)")
         QTest.mouseClick(btn("subMakeStageFinal"), Qt.MouseButton.LeftButton); pump(timeout=0.3)
@@ -264,13 +266,105 @@ try:
     try:
         m = pb.subs_menu(pb.bar)
         act = [a for a in m.actions() if a.objectName() == "polyvidSubsWork"]
-        chk(bool(act) and act[0].isEnabled(), "D CC 메뉴 '자막 만들기 창…'")
+        chk(bool(act) and act[0].isEnabled(), "D CC 메뉴 '자막 만들기 창'")
         if act:
             act[0].trigger(); pump(lambda: opened, 3)
     finally:
         UI.open_window = real3
     chk(opened and [s["text"] for s in opened[0]["sentences"]] == ["Hello there, this is a test.", "And more words here."],
         "D 1차 파일이 없으면 지금 자막을 문장으로 이어 연다", str(opened[0]["sentences"] if opened else None))
+
+    # E — 261211-145 C2(더 새 판 1차는 읽기만·덮어쓰지 않음)·C6(1차 읽기는 배경·큰 파일)·C13(숨김 속성)
+    import threading
+    WP = M.work_path(str(V))
+    newer = json.dumps({"version": M.WORK_VERSION + 1, "lang": "en", "sentences": [{"a": 0, "b": 900, "text": "From the future.", "words": []}],
+                        "langs": {}, "scenes": [], "final": None, "future_key": [1, 2]}, ensure_ascii=False)
+    WP.write_text(newer, encoding="utf-8")
+    wn = M.load_work(str(V))
+    chk(wn is not None and M.readonly(wn) == "newer" and wn["sentences"][0]["text"] == "From the future.", "E 더 새 판 1차 → 읽기만(내용은 보임)")
+    try:
+        M.save_work(str(V), M.new_work("en"))
+        raised = False
+    except M.WorkReadOnly:
+        raised = True
+    chk(raised and WP.read_text(encoding="utf-8") == newer, "E 이미 있는 더 새 판 파일은 새 1차로도 덮어쓰지 않음(종전: 판 1로 덮어씀)")
+    seen, threads = [], []
+    real_lw = M.load_work
+    M.load_work = lambda v: (threads.append(threading.current_thread() is threading.main_thread()), real_lw(v))[1]
+    UI.open_window = lambda mw_, src, wk, orig_dst=None, dur_s=0.0: seen.append(wk)
+    try:
+        UI.ui_open(mw, pb); pump(lambda: seen, 5)
+    finally:
+        UI.open_window, M.load_work = real3, real_lw
+    chk(threads == [False], "E CC '자막 만들기 창' — 1차 파일 읽기는 배경 스레드", str(threads))
+    chk(seen and M.readonly(seen[0]) == "newer", "E 그 길로 연 창의 1차도 읽기만")
+    infos2 = []
+    real_inf = QMessageBox.information
+    QMessageBox.information = lambda *a, **k: infos2.append(a[2] if len(a) > 2 else "") or QMessageBox.StandardButton.Ok
+    try:
+        dn = UI.SubMakeDialog(mw, str(V), wn, 7.0)
+        dn.show(); pump(timeout=0.3)
+        sb = dn.findChild(QPushButton, "subEditSave")
+        chk(sb is not None and not sb.isEnabled() and "새 판" in dn.note.text(), "E 창 — 저장 단추 꺼짐·까닭 안내")
+        chk(dn.save() is False and WP.read_text(encoding="utf-8") == newer and infos2, "E 저장 길(단축키 등)도 막힘 · 파일 그대로")
+        dn._dirty = False
+        dn.reject(); pump(timeout=0.2)
+        called = []
+        real4 = (A.model_ready, A.transcribe, VE.subs_options, VF.ensure_local)
+        A.model_ready = lambda d=None: True
+        A.transcribe = lambda *a, **k: called.append(1) or []
+        VE.subs_options = lambda mw_, src: ("en", False)
+        VF.ensure_local = lambda *a, **k: True
+        infos2.clear()
+        try:
+            VE.ui_make_subs(mw, str(V)); pump(timeout=0.5)
+        finally:
+            A.model_ready, A.transcribe, VE.subs_options, VF.ensure_local = real4
+        chk(not called and infos2 and "새 판" in infos2[0] and WP.read_text(encoding="utf-8") == newer,
+            "E 자막 만들기도 인식 전에 멈추고 알림 · 파일 그대로", str(infos2))
+    finally:
+        QMessageBox.information = real_inf
+    real_max = M.WORK_MAX_BYTES
+    M.WORK_MAX_BYTES = 10
+    try:
+        chk(M.readonly(M.load_work(str(V))) == "big", "E 너무 큰 1차 파일은 읽지 않고 읽기만")
+    finally:
+        M.WORK_MAX_BYTES = real_max
+    WP.unlink()
+    M.save_work(str(V), M.new_work("en", [W("One.", 0)]))
+    if os.name == "nt":
+        import ctypes
+        att = ctypes.windll.kernel32.GetFileAttributesW(str(WP))
+        chk(att != -1 and att & 0x02, "E 1차 파일은 숨김 속성", hex(att))
+        M.save_work(str(V), M.new_work("en", [W("Two.", 0)]))
+        att2 = ctypes.windll.kernel32.GetFileAttributesW(str(WP))
+        chk(M.load_work(str(V))["sentences"][0]["text"] == "Two." and att2 & 0x02, "E 숨은 파일 위에 다시 저장 — 바뀌고 숨김 그대로")
+
+    # F — 261211-145 C4: 읽기에서 막혀도 곧바로 취소 · 아무것도 내지 않으면 죽임 · 장면 감지 진행
+    from viewer import video_io as VI
+    slow = [sys.executable, "-c", "import time; time.sleep(30)"]
+    p = subprocess.Popen(slow, stdout=subprocess.PIPE, creationflags=0x08000000 if os.name == "nt" else 0)
+    t0 = time.monotonic()
+    try:
+        list(VI.pipe_items(p, p.stdout, stall_s=0.6))
+        stalled = False
+    except VI.VideoStalled:
+        stalled = True
+    p.wait(5)
+    chk(stalled and time.monotonic() - t0 < 5 and p.poll() is not None, "F 아무것도 내지 않는 ffmpeg — 멈춤으로 보고 죽임(종전: 끝없이 기다림)",
+        "%.1fs" % (time.monotonic() - t0))
+    p = subprocess.Popen(slow, stdout=subprocess.PIPE, creationflags=0x08000000 if os.name == "nt" else 0)
+    t0 = time.monotonic()
+    got = list(VI.pipe_items(p, p.stdout, cancelled=lambda: time.monotonic() - t0 > 0.3, size=4096))
+    p.wait(5)
+    chk(got == [None] and time.monotonic() - t0 < 3 and p.poll() is not None, "F 읽기에서 기다리는 동안에도 취소 — 곧바로 죽임",
+        "%.1fs" % (time.monotonic() - t0))
+    seen_p = []
+    sc = M.scene_cuts(str(V), lambda d, tot: seen_p.append((d, tot)), 7.0)
+    chk(any(3800 <= s <= 4200 for s in sc) and seen_p and max(d for d, _t in seen_p) > 1.0, "F 장면 감지 — 진행(-progress)을 내며 같은 결과",
+        str((sc, seen_p[-1:] if seen_p else None)))
+    t0 = time.monotonic()
+    chk(M.scene_cuts(str(V), lambda d, tot: False, 7.0) is None and time.monotonic() - t0 < 3, "F 장면 감지 취소는 곧바로")
     mw._set_photo_mode(False)
     mw.close()
 except SystemExit:

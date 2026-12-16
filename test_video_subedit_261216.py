@@ -7,7 +7,7 @@ B. 본문 바로 고침 — 재생 중 자막 글을 실제로 누르면 멈추�
 C. 편집 창(261211-131 목록 표) — 열(체크·시작·끝·내용) · 종전 고치기 칸·[ 시작으로·끝으로 ] 없음 · 되돌리기·다시 하기 아이콘 ·
    줄을 누르면 그 줄 범위 재생(끝에서 멈춤) · 고른 줄 시간 칸 위 단추 · 내용 두 번 누름 → 칸 안 편집(멈춤·Shift+Enter·Enter·Esc) ·
    글자 커서 자리 나누기 · 체크 → 합치기·지우기 · 추가하기 → 끝 설정 → 내용 · 찾아 바꾸기 · 전체 시간 밀기 · 저장 → .srt ·
-   고친 채 닫으면 저장할지 묻기 · CC 메뉴 '자막 편집…' → 저장하면 본문에 곧바로
+   고친 채 닫으면 저장할지 묻기 · CC 메뉴 '자막 편집' → 저장하면 본문에 곧바로
 실제 MainWindow·실제 클릭·키(오프스크린, 실제 설정 폴더를 쓰지 않는다). 표본은 ffmpeg 로 만든다.
 """
 import os, sys, tempfile, shutil, time, subprocess
@@ -116,7 +116,7 @@ try:
     # B — 본문 바로 고침
     chk(pb.playing() and pb._sub_bg.isVisible(), "B 재생 중 자막 보임")
     pb.player.setPosition(800)                  # 누르기 바로 앞에 줄 안쪽으로 — 기다리는 동안 재생이 줄 끝(3초)을 넘으면 다른 글을 누른다(흔들림)
-    pump(lambda: pb.sub_text() == "처음 자막" and pb.position_ms() < 2000, 3)
+    pump(lambda: pb.sub_text() == "처음 자막" and pb.position_ms() < 2000 and pb.surface.isVisible(), 6)   # 첫 그림이 와야 자막 누름을 받는다(_sub_hit — 느린 기계에서 흔들림)
     QTest.mouseClick(vp, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, sub_point())
     pump(lambda: editor() is not None and editor().isVisible(), 3)
     ed = editor()
@@ -485,6 +485,59 @@ try:
     chk(p.source().isEmpty(), "E 파일 작업 앞(release_all)에는 쉬는 재생기도 동영상 손잡이를 놓는다")
     dlg = SE.SubEditDialog(mw, str(V), str(S), [(500, 2500, "하나")], 8.0)
     chk(dlg.player is not p and not dlg.player.source().isEmpty(), "E 놓은 뒤 다시 열면 새 재생기에 동영상")
+    p2 = dlg.player
+    dlg._dirty = False; dlg.close(); pump(timeout=0.3); dlg.deleteLater()
+    # 261211-145 C9: 본문이 다른 파일로 가면 쉬는 편집 창 재생기(그 동영상 손잡이)를 놓는다 — 같은 동영상이면 그대로
+    V2 = tmp / "다른 영상.mp4"
+    shutil.copyfile(str(V), str(V2))
+    mw.bookmark_tree.load_folder(tmp); pump(timeout=0.5)
+    VPm._pool_release(str(V))
+    kept = any(x[0] is p2 for x in SE._POOL)
+    beat["t"], beat["max"] = time.monotonic(), 0.0
+    mw._photo_open_file(str(V2))
+    pump(lambda: str(getattr(getattr(mv, "_doc", None), "path", "")) == str(V2))
+    from PyQt6.QtCore import QEvent as _QE                # deleteLater 는 바깥 이벤트 고리에서 — 검사의 processEvents 는 따로 보낸다
+    pump(lambda: (QCoreApplication.sendPostedEvents(None, _QE.Type.DeferredDelete), sip.isdeleted(p2))[1], 3)
+    chk(kept and not SE._POOL and sip.isdeleted(p2) and beat["max"] < 1.0,
+        "E 본문이 다른 동영상으로 가면 쉬는 편집 창 재생기를 놓음(같은 동영상이면 남김, 메인 정지 < 1초)", "%s %s %.2fs" % (kept, SE._POOL, beat["max"]))
+    mw._photo_open_file(str(V))
+    pump(lambda: str(getattr(getattr(mv, "_doc", None), "path", "")) == str(V))
+    pump(lambda: pb.path == str(V) and pb._side_subs, 5)
+    # 261211-145 C8: 고칠 때마다 표 전체를 다시 만들지 않는다 — 바뀐 줄만(앞뒤 같은 줄의 칸은 그대로), 줄 수가 바뀌어도 표 = 자막
+    many = [(i * 1000, i * 1000 + 800, "줄 %d" % i) for i in range(300)]
+    dlg = SE.SubEditDialog(mw, str(V), str(S), many, 300.0)
+    dlg.show(); pump(timeout=0.3)
+    tb = dlg.findChild(QTableWidget, "subEditTable")
+    first, last = tb.item(0, 2), tb.item(299, 2)
+    new = list(dlg.cues)
+    new[150] = (new[150][0], new[150][1], "고친 줄")
+    dlg._apply(new, 150); pump(timeout=0.1)
+    chk(tb.item(0, 2) is first and tb.item(299, 2) is last and tb.item(150, 2).text() == "고친 줄",
+        "E 한 줄 고침 — 그 줄만 다시(다른 줄 칸은 그대로, 종전: 표 전체)")
+    new = [c for k, c in enumerate(dlg.cues) if k not in (10, 11)]
+    new.insert(200, (200500, 200700, "넣은 줄"))
+    dlg._apply(SE.norm(new), 10); pump(timeout=0.1)
+    same = tb.rowCount() == len(dlg.cues) and all(tb.item(r, 2).text() == dlg.cues[r][2] and tb.item(r, 0).text() == SE.fmt_ms(dlg.cues[r][0])
+                                                   for r in range(len(dlg.cues)))
+    chk(same and tb.rowCount() == 299 and tb.cellWidget(10, 0) is not None and sum(
+        1 for r in range(tb.rowCount()) if tb.cellWidget(r, 0) is not None) == 1,
+        "E 지우기·넣기로 줄 수가 바뀌어도 표 = 자막 · 시간 단추 칸은 고른 줄에만", str(tb.rowCount()))
+    dlg.undo(); pump(timeout=0.1)
+    chk(tb.rowCount() == 300 and all(tb.item(r, 2).text() == dlg.cues[r][2] for r in range(300)), "E 되돌리기도 표 = 자막")
+    dlg._dirty = False; dlg.close(); pump(timeout=0.3); dlg.deleteLater()
+    # 261211-148: 많은 줄 창 첫 열기 — 줄 높이를 한 번에 재지 않고 나눠서(열기 정지 < 1초), 다 재면 긴 끝 줄도 줄 바꿈 높이
+    import time as _tm
+    big = [(i * 1000, i * 1000 + 800, "줄 %d" % i) for i in range(3000)]
+    big[-1] = (big[-1][0], big[-1][1], "아주 긴 끝 줄 " * 40)
+    t0 = _tm.perf_counter()
+    dlg = SE.SubEditDialog(mw, str(V), str(S), big, 3000.0)
+    dlg.show(); QApplication.processEvents()
+    took = _tm.perf_counter() - t0
+    tb = dlg.findChild(QTableWidget, "subEditTable")
+    chk(dlg.fit_pending() and took < 1.0, "E 3000줄 첫 열기 — 줄 높이는 나눠 재는 중·열기 정지 < 1초(종전 한 번에 — 5000줄 1.7초)", "%.3f" % took)
+    pump(lambda: not dlg.fit_pending(), 10)
+    one = tb.rowHeight(0)
+    chk(not dlg.fit_pending() and tb.rowHeight(2999) > one * 2, "E 다 재면 긴 끝 줄도 줄 바꿈 높이", "%d %d" % (one, tb.rowHeight(2999)))
     dlg._dirty = False; dlg.close(); pump(timeout=0.3); dlg.deleteLater()
     hb.stop()
     pb.play(); pump(lambda: pb.player is not None and pb.playing(), 5); pb.pause(); pump(timeout=0.2)   # release_all 이 본문 재생기도 놓았다 — 아래 CC 검사용
@@ -765,11 +818,11 @@ try:
     _QA.setPalette(old); pump(timeout=0.3)
     dlg._dirty = False; dlg.close(); pump(timeout=0.3); dlg.deleteLater()
 
-    # CC 메뉴 '자막 편집…' → 저장하면 본문에 곧바로
+    # CC 메뉴 '자막 편집' → 저장하면 본문에 곧바로
     pb._subs_load(); pb.subs_choose(("file", 0)); pump(timeout=0.2)
     m = pb.subs_menu(pb.bar)
     ea = [a for a in m.actions() if a.objectName() == "polyvidSubsEdit"]
-    chk(ea and ea[0].isEnabled(), "C CC 메뉴에 '자막 편집…'")
+    chk(ea and ea[0].isEnabled(), "C CC 메뉴에 '자막 편집'")
     from viewer import modal_util
     real_run = modal_util.run_modal
 

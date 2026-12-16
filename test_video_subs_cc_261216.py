@@ -127,7 +127,7 @@ try:
     m = pb.subs_menu(pb.bar)
     acts = {a.objectName(): a for a in m.actions() if a.objectName()}
     texts = [a.text() for a in m.actions()]
-    chk("현장 영상.srt" in texts and acts.get("polyvidSubsMake") is not None and acts["polyvidSubsMake"].text() == "자막 다시 만들기…"
+    chk("현장 영상.srt" in texts and acts.get("polyvidSubsMake") is not None and acts["polyvidSubsMake"].text() == "자막 다시 만들기"
         and "polyvidSubsOpen" in acts and acts.get("polyvidSubsDelete") is not None and acts["polyvidSubsDelete"].isEnabled(),
         "B 메뉴 — 옆 파일·다시 만들기·다른 자막 파일 열기·지우기", str(texts))
     O = tmp / "다른 곳" / "번역.srt"

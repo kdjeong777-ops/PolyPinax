@@ -52,6 +52,16 @@ def model_ready(d=None) -> bool:
     return all((d / n).is_file() for n in MODEL_FILES)
 
 
+def engine_importable() -> bool:
+    """음성 인식 엔진(sherpa_onnx)이 있는가 — 싣지 않고 찾기만(261211-145 C14 — 종전에는 모델 파일만 보고 시작했다가
+    배경 일 안에서 ImportError 로 '만들지 못했습니다: No module named …' 이 됐다)."""
+    import importlib.util
+    try:
+        return importlib.util.find_spec("sherpa_onnx") is not None
+    except Exception:
+        return False
+
+
 def threads() -> int:
     return max(1, min(4, (os.cpu_count() or 2) - 1))
 
@@ -419,14 +429,13 @@ def pcm_blocks(src, progress=None):
     p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                          creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0)
     want = int(ASR_BLOCK_S * SR) * 2
+    from viewer.video_io import pipe_items
     try:
-        while True:
-            if progress is not None and progress() is False:
+        # 261211-145 C4: 읽기는 따로 — 기다리는 동안에도 취소를 보고, ffmpeg 가 멈추면(PIPE_STALL_S) 죽인다
+        for buf in pipe_items(p, p.stdout, (lambda: progress() is False) if progress is not None else None, size=want):
+            if buf is None:
                 yield None
                 return
-            buf = p.stdout.read(want)
-            if not buf:
-                break
             yield np.frombuffer(buf[:len(buf) // 2 * 2], np.int16).astype(np.float32) / 32768.0
     finally:
         if p.poll() is None:

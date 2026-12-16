@@ -63,15 +63,22 @@ def _make_class():
             row.addWidget(sep)
             btn(tr("번역 추가"), tr("1차 문장을 내장 번역으로 옮겨 언어 열을 더합니다(영어↔한국어, 인터넷 없음)"),
                 self.add_translation, "subMakeAddLang")
-            btn(tr("엑셀로 저장…"), tr("1차 문장을 엑셀로 — 오른쪽 열에 다른 언어 번역을 더해 다시 불러올 수 있습니다"),
+            btn(tr("엑셀로 저장"), tr("1차 문장을 엑셀로 — 오른쪽 열에 다른 언어 번역을 더해 다시 불러올 수 있습니다"),
                 self.excel_out, "subMakeExcelOut")
-            btn(tr("엑셀 불러오기…"), tr("밖에서 번역한 엑셀의 언어 열(다섯째 열부터, 머리글 = 언어)을 1차 번역으로 넣습니다"),
+            btn(tr("엑셀 불러오기"), tr("밖에서 번역한 엑셀의 언어 열(다섯째 열부터, 머리글 = 언어)을 1차 번역으로 넣습니다"),
                 self.excel_in, "subMakeExcelIn")
             row.addStretch(1)
             self.layout().insertLayout(1, row)
             self.note.setText(tr("먼저 1차 문장(전체 문장)을 확인·고치고, 필요하면 번역을 더한 뒤 '최종 자막으로 나누기' 를 누르세요. "
                                  "최종 자막에서 나누기·합치기·지우기·시간을 고치면 모든 언어 열이 함께 바뀝니다. "
                                  "저장하면 최종 자막을 같은 이름의 .srt(번역은 .<언어>.srt)로 씁니다 — 1차는 동영상 옆 숨은 파일에 남아 다시 열 수 있습니다."))
+            ro = M.readonly(self.work)
+            if ro:                                   # 261211-145 C2: 더 새 판·클라우드 전용·너무 큰 1차 — 읽기만, 저장 막음(릴리스 SOT §2.4 ③)
+                self.note.setText({"newer": tr("이 1차 파일은 더 새 판 PolyPinax 가 만들었습니다 — 이 판에서는 읽기만 하고 저장하지 않습니다(새 판에서 고치세요)."),
+                                   "cloud": tr("이 1차 파일은 클라우드에만 있습니다 — 먼저 받은 뒤 다시 여세요. 지금은 읽기만 합니다."),
+                                   "big": tr("이 1차 파일이 너무 커서 읽지 않았습니다 — 저장하지 않습니다.")}.get(ro, ""))
+                self.btn_save.setEnabled(False)
+                self.btn_save.setToolTip(self.note.text())
             self._show("sent")
 
         # ── 열·단계 ──
@@ -166,7 +173,7 @@ def _make_class():
                 QMessageBox.information(self, title, tr("1차 문장이 없습니다."))
                 return None
             pair = M.pair_of(self.work)
-            hint = tr("'엑셀로 저장…' 으로 1차 문장을 내보내 밖에서 번역한 뒤 '엑셀 불러오기…' 로 넣으세요.")
+            hint = tr("'엑셀로 저장' 으로 1차 문장을 내보내 밖에서 번역한 뒤 '엑셀 불러오기' 로 넣으세요.")
             if not pair:
                 QMessageBox.information(self, title, tr("내장 번역은 영어↔한국어만 됩니다.") + " " + hint)
                 return None
@@ -268,8 +275,11 @@ def _make_class():
         # ── 저장 ──
         def save(self) -> bool:
             from viewer import video_asr, video_edit
-            self._sync()
             title = tr("자막 저장")
+            if M.readonly(self.work):                # 261211-145 C2 — 단추가 꺼져 있어도 단축키·닫기 '저장' 길까지 막는다
+                QMessageBox.information(self, title, self.note.text())
+                return False
+            self._sync()
             files = M.final_files(self.video, self.work, self.orig_dst) if self.work.get("final") is not None else []
             exist = [p for p, _c in files if p.exists() and str(p) not in self._ok_over]
             if exist and QMessageBox.question(self, title, tr("다음 자막 파일을 덮어씁니다: {names}\n저장할까요?").format(
@@ -286,6 +296,8 @@ def _make_class():
                 return out
             st, val = video_edit._job(self.mw, work, title, cancellable=False)
             if st != "ok":
+                if str(val) in ("newer", "cloud", "big"):   # M.WorkReadOnly — 그 사이 더 새 판이 같은 자리에, 덮어쓰지 않았다
+                    val = tr("더 새 판이 만든 1차 파일이 있어 덮어쓰지 않았습니다")
                 QMessageBox.warning(self, title, tr("저장하지 못했습니다: {e}").format(e=val))
                 return False
             self._ok_over.update(val)
@@ -330,7 +342,7 @@ def open_window(mw, src, work, orig_dst=None, dur_s=0.0):
 
 
 def work_for(path, side_subs=(), choice=None) -> dict:
-    """CC '자막 만들기 창…' — 숨은 1차 파일이 있으면 그것, 없으면 고른(없으면 첫) 옆 자막을 문장으로 이어(§4.20 의 7), 둘 다 없으면 빈 1차."""
+    """CC '자막 만들기 창' — 숨은 1차 파일이 있으면 그것, 없으면 고른(없으면 첫) 옆 자막을 문장으로 이어(§4.20 의 7), 둘 다 없으면 빈 1차."""
     w = M.load_work(path)
     if w is not None:
         return w
@@ -346,10 +358,19 @@ def work_for(path, side_subs=(), choice=None) -> dict:
 
 
 def ui_open(mw, pb):
-    """CC 메뉴 '자막 만들기 창…'(`polyvidSubsWork`) — 지금 동영상."""
+    """CC 메뉴 '자막 만들기 창'(`polyvidSubsWork`) — 지금 동영상."""
     if not pb.path:
         return None
     if pb.playing():
         pb.pause()
     dur = pb.player.duration() / 1000.0 if (pb.player is not None and pb.player.duration() > 0) else 0.0
-    return open_window(mw, pb.path, work_for(pb.path, pb._side_subs, pb._sub_choice), dur_s=dur)
+    from viewer import video_edit
+    path, subs, sel = pb.path, list(pb._side_subs), pb.subs_files()
+    # 261211-145 C6: 숨은 1차 파일 읽기는 배경에서(클라우드 전용·큰 파일이 메인을 세우지 않게)
+    st, w = video_edit._job(mw, lambda _progress: work_for(path, subs, ("file", sel[0]) if sel else None),
+                            tr("자막 만들기 창"), cancellable=False, reads=[str(path)])
+    if st != "ok":
+        if st == "err":
+            mw.status.showMessage(tr("1차 파일을 읽지 못했습니다: {e}").format(e=w), 6000)
+        return None
+    return open_window(mw, path, w, dur_s=dur)

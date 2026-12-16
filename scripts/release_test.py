@@ -269,9 +269,11 @@ def exe_skip_install(out: Path, rec: dict, prev: str = None) -> Path:
 # 261114-8(SOT 점검): 이름·이사 스위치(viewer/branding.py)도 — MOVED 한 줄이 실행 파일·설치 폴더·설정 폴더·업데이트 저장소를 바꾼다(U26)
 # 261203-20(SOT 점검): 구성요소 받기·풀기·묶기(components — 빌드가 bundle-*·check-* 로 부른다)·번역·수식 OCR 의 모델 자리·해시(offline_mt·math_ocr)·
 #   빌드 뒤 덜어내기(prune_dist)도 — 고치면 설치본에 모델·DLL 이 빠질 수 있는데 빌드·설치 시험 없이 나갈 뻔했다
+# 261211-145(점검 -143 C3): 음성 인식 모델 자리·확인(viewer/video_asr.py — offline_mt 와 같은 꼴)도
 INSTALL_PATHS = ("installer/", "build_ci.bat", "scripts/i18n.py", ".github/workflows/release.yml", "viewer/updater.py",
                  "viewer/update_controller.py", "viewer/vprinter.py", "printer/", "requirements.txt", "viewer/branding.py",
-                 "viewer/components.py", "viewer/study/offline_mt.py", "viewer/math_ocr.py", "scripts/prune_dist.py")
+                 "viewer/components.py", "viewer/study/offline_mt.py", "viewer/math_ocr.py", "scripts/prune_dist.py",
+                 "viewer/video_asr.py")
 BUILD_PATHS = ("main.py", "viewer/workers.py", "viewer/index_proc.py", "viewer/kiwi_space.py",
                "viewer/child_job.py", "viewer/indexer.py", "viewer/settings_store.py", "viewer/open_gather.py",
                "viewer/widgets/thumbs_list.py")

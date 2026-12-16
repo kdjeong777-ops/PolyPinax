@@ -17,11 +17,26 @@ import re
 from pathlib import Path
 
 WORK_VERSION = 1
+WORK_MAX_BYTES = 16 * 1024 * 1024   # 261211-145 C6: 이보다 큰 1차 파일은 읽지 않는다(문장 수천 줄도 수 MB — 망가진 파일·다른 것)
 SCENE_THR = 0.3          # ffmpeg 장면 점수 문턱(0~1) — 넘으면 장면 바뀜
 _BAD_NAME = re.compile(r'[\\/:*?"<>|\s]+')
 
 
 # ── subwork 파일 ──
+def hide(p) -> None:
+    """Windows 숨김 속성(FILE_ATTRIBUTE_HIDDEN 0x02) — 실패는 넘어간다(다른 OS·권한)."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        a = k.GetFileAttributesW(str(p))
+        if a != -1 and a != 0xFFFFFFFF and not a & 0x02:
+            k.SetFileAttributesW(str(p), a | 0x02)
+    except Exception:
+        pass
+
+
 def work_path(video) -> Path:
     p = Path(str(video))
     return p.with_name(p.stem + ".subwork.json")
@@ -39,33 +54,85 @@ def sent_of(ws) -> dict:
     return {"a": ws[0][2], "b": ws[-1][3], "text": video_asr.join_words(ws), "words": ws}
 
 
+class WorkReadOnly(Exception):
+    """이 판이 쓰면 안 되는 1차 파일(더 새 판·클라우드 전용·너무 큼) — 저장을 막는다(261211-145 C2, 릴리스 SOT §2.4 ③)."""
+
+
+def _peek_version(p) -> int:
+    """있는 1차 파일의 판(없거나 읽을 수 없으면 0) — 배경에서만."""
+    try:
+        if os.path.getsize(p) > WORK_MAX_BYTES:
+            return 0
+        with open(p, encoding="utf-8") as f:
+            w = json.load(f)
+        return int(w.get("version", 0) or 0) if isinstance(w, dict) else 0
+    except (OSError, ValueError, TypeError):
+        return 0
+
+
 def load_work(video):
-    """dict 또는 None(없음·읽을 수 없음·더 새 판)."""
+    """dict 또는 None(없음·읽을 수 없음). **배경에서 부른다**(261211-145 C6 — 큰 파일·클라우드 전용이 메인을 세우지 않게).
+    더 새 판(`version` > `WORK_VERSION`)·클라우드 전용·`WORK_MAX_BYTES` 넘음이면 `_readonly` 가 있는 dict — 창은 읽기만,
+    저장은 막는다(261211-145 C2 — 종전에는 None 을 돌려 새 1차를 만들고 저장이 더 새 판을 판 1로 덮어썼다)."""
     p = work_path(video)
+    try:
+        st = os.stat(p)
+    except OSError:
+        return None
+    from viewer import video_io
+    if video_io.is_cloud(p):
+        return _ro("cloud")
+    if st.st_size > WORK_MAX_BYTES:
+        return _ro("big")
     try:
         with open(p, encoding="utf-8") as f:
             w = json.load(f)
     except (OSError, ValueError):
         return None
-    if not isinstance(w, dict) or int(w.get("version", 0) or 0) > WORK_VERSION or not isinstance(w.get("sentences"), list):
+    if not isinstance(w, dict):
         return None
+    newer = int(w.get("version", 0) or 0) > WORK_VERSION
+    if not isinstance(w.get("sentences"), list):
+        return _ro("newer") if newer else None
     w.setdefault("lang", "")
     w.setdefault("langs", {})
     w.setdefault("scenes", [])
     w.setdefault("final", None)
-    for s in w["sentences"]:
-        s["words"] = [list(x) + [0] * (5 - len(x)) for x in s.get("words") or []]
+    try:
+        for s in w["sentences"]:
+            s["words"] = [list(x) + [0] * (5 - len(x)) for x in s.get("words") or []]
+    except (TypeError, AttributeError):
+        return _ro("newer") if newer else None
+    if newer:
+        w["_readonly"] = "newer"
     return w
 
 
+def _ro(why) -> dict:
+    w = new_work("")
+    w["_readonly"] = why
+    return w
+
+
+def readonly(work) -> str:
+    """'' 이면 저장해도 된다 — 아니면 까닭('newer'·'cloud'·'big')."""
+    return str((work or {}).get("_readonly") or "")
+
+
 def save_work(video, work: dict) -> Path:
-    """배경에서 — `~` 임시 → os.replace."""
+    """배경에서 — `~` 임시 → os.replace. 읽기 전용 1차·이미 있는 더 새 판 파일은 덮어쓰지 않는다(`WorkReadOnly`, 261211-145 C2).
+    쓴 뒤 숨김 속성(261211-145 C13 — '동영상 옆 숨은 파일', §4.20 의 1)."""
     dst = work_path(video)
+    if readonly(work):
+        raise WorkReadOnly(readonly(work))
+    if dst.exists() and _peek_version(dst) > WORK_VERSION:
+        raise WorkReadOnly("newer")
     tmp = dst.with_name("~" + dst.name)
     try:
         with open(tmp, "w", encoding="utf-8", newline="\n") as f:
             json.dump(work, f, ensure_ascii=False)
         os.replace(tmp, dst)
+        hide(dst)
     finally:
         if tmp.exists():
             try:
@@ -435,12 +502,13 @@ def translate(texts, pair: str, progress=None):
 
 
 # ── 장면 바뀜(배경) ──
-def scene_cuts(src, progress=None) -> list:
-    """동영상의 장면 바뀜 ms 목록 — ffmpeg `select=gt(scene,SCENE_THR)` + showinfo. 실패하면 [](말 쉼·길이로만 나눈다).
-    `progress()` 가 False 면 멈추고 None."""
+def scene_cuts(src, progress=None, duration_s: float = 0.0) -> list:
+    """동영상의 장면 바뀜 ms 목록 — ffmpeg `select=gt(scene,SCENE_THR)` + showinfo. 실패·멈춤이면 [](말 쉼·길이로만 나눈다).
+    `progress(done_s, total_s)` 가 False 면 곧바로 멈추고 None(261211-145 C4 — `-progress` 로 1초마다 진행, 기다리는 동안에도 취소,
+    `PIPE_STALL_S` 동안 아무것도 없으면 죽인다)."""
     import subprocess
-    from viewer.video_io import _ffmpeg, CREATE_NO_WINDOW
-    args = [_ffmpeg(), "-hide_banner", "-nostdin", "-i", str(src), "-an", "-sn",
+    from viewer.video_io import _ffmpeg, CREATE_NO_WINDOW, pipe_items, VideoStalled
+    args = [_ffmpeg(), "-hide_banner", "-nostdin", "-nostats", "-progress", "pipe:2", "-stats_period", "1", "-i", str(src), "-an", "-sn",
             "-vf", "scale=160:-2,select='gt(scene,%s)',showinfo" % SCENE_THR, "-f", "null", "-"]
     try:
         p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
@@ -448,13 +516,28 @@ def scene_cuts(src, progress=None) -> list:
     except OSError:
         return []
     out = []
+    done = [0.0]
+    stop = [False]
+
+    def cancelled():
+        if progress is not None and progress(done[0], max(duration_s, done[0])) is False:
+            stop[0] = True
+        return stop[0]
     try:
-        for line in iter(p.stderr.readline, b""):
-            if progress is not None and progress() is False:
+        for line in pipe_items(p, p.stderr, cancelled):
+            if line is None:
                 return None
+            if line.startswith(b"out_time_us=") or line.startswith(b"out_time_ms="):
+                try:
+                    done[0] = max(done[0], int(line.split(b"=", 1)[1]) / 1e6)
+                except ValueError:
+                    pass
+                continue
             m = re.search(rb"pts_time:\s*([0-9.]+)", line)
             if m and b"Parsed_showinfo" in line:
                 out.append(int(round(float(m.group(1)) * 1000)))
+    except VideoStalled:
+        return []
     finally:
         if p.poll() is None:
             p.kill()

@@ -5,7 +5,7 @@
 - `on_edit` — 고친 글은 재생 자막에 곧바로, 마지막 글자 뒤 `SAVE_MS` 에 그 자막 파일에(배경 스레드).
 - `on_gutter` — 여백(시각)을 누르면 '자막 편집 창에서 고칩니다 — 열까요?'.
 - `apply_translation` — '자막으로 적용': 번역창의 번역을 같은 시각으로 `<동영상 이름>.<언어>.srt` 에.
-- `on_view` — 텍스트 창 보기(원문만·나란히·번역만)를 보이는 자막(원본·함께·번역)으로.
+- `on_view` — 텍스트 창 보기(원문만·나란히·번역만)를 보이는 자막 체크(원본 · 원본+번역 · 번역 — 번역 언어는 번역창 방향, 261211-144)로.
 """
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ from pathlib import Path
 from viewer.i18n import tr
 
 SAVE_MS = 800
-VIEW_TO_SHOW = {"orig": "orig", "side": "both", "only": "tr"}
 
 
 def _state(mw) -> dict:
@@ -39,14 +38,30 @@ def is_video(mw) -> bool:
 
 
 def source(pb):
-    """텍스트 창이 보일 옆 자막 차례 — 고른 옆 파일(트랙·끔이면 첫 파일), 번역 자막이면 그 원본. 없으면 None."""
+    """텍스트 창이 보일 옆 자막 차례 — 고른 옆 파일 가운데 첫째(트랙·끔이면 첫 파일), 번역 자막이면 그 원본. 없으면 None."""
     from viewer import video_subs
     files = pb._side_subs
     if not files:
         return None
-    c = pb._sub_choice
-    i = c[1] if (c and c[0] == "file" and 0 <= c[1] < len(files)) else 0
+    sel = [k for k in pb.subs_files() if 0 <= k < len(files)]
+    i = sel[0] if sel else 0
     return video_subs.orig_index(files, pb.path, i)
+
+
+def _tr_lang(tp) -> str:
+    """번역창 방향의 목표 언어('en-ko' → 'ko')."""
+    try:
+        pair = tp.tr_pane._pick_pair()
+    except Exception:
+        pair = ""
+    return pair.split("-")[-1] if "-" in pair else "ko"
+
+
+def view_files(key: str, i, j) -> list:
+    """텍스트 창 보기 → 보일 옆 자막 체크(261211-144) — 원문만 [원본] · 나란히 [원본, 번역] · 번역만 [번역]. 번역이 없으면 [원본]."""
+    if j is None:
+        return [i]
+    return {"side": [i, j], "only": [j]}.get(key, [i])
 
 
 def _fmt(ms) -> str:
@@ -75,7 +90,7 @@ def fill(mw, tp) -> None:
         return
     f, cues = pb._side_subs[i]
     rows = [{"text": c[2], "style": "body", "cue": k} for k, c in enumerate(cues)]
-    tp.set_page(str(f), 0, rows, tr("자막 {name} · {n}줄 — 시작·끝 시각은 '자막 편집…' 에서 고칩니다").format(name=Path(str(f)).name, n=len(cues)))
+    tp.set_page(str(f), 0, rows, tr("자막 {name} · {n}줄 — 시작·끝 시각은 '자막 편집' 에서 고칩니다").format(name=Path(str(f)).name, n=len(cues)))
     tp.set_gutter(["%s–%s" % (_fmt(a), _fmt(b)) for a, b, _t in cues],
                   tr("시작–끝 시각(보기만) — 누르면 자막 편집 창에서 고칠 수 있습니다"))
     st.update(video=str(pb.path), index=i, file=str(f), cues_id=id(cues), line=tp.current_line())
@@ -179,10 +194,24 @@ def flush(mw) -> None:
 
 
 def wait(mw, timeout: float = 5.0) -> None:
-    """쓰는 중이면 끝날 때까지(검사·닫기)."""
+    """쓰는 중이면 끝날 때까지 — **검사 전용**(261211-145 C7: 앱 길에서는 메인을 세우지 않게 `after_saved` 로 미룬다)."""
     th = _state(mw).get("thread")
     if th is not None:
         th.join(timeout)
+
+
+def busy(mw) -> bool:
+    th = _state(mw).get("thread")
+    return bool(th is not None and th.is_alive())
+
+
+def after_saved(mw, fn, _left: int = 200) -> None:
+    """남은 배경 쓰기가 끝난 뒤 `fn()` — 기다리지 않고 50ms 뒤 다시 본다(최대 10초, 그 뒤엔 그냥 부른다)."""
+    if busy(mw) and _left > 0:
+        from PyQt6.QtCore import QTimer
+        QTimer.singleShot(50, lambda: after_saved(mw, fn, _left - 1))
+        return
+    fn()
 
 
 def _saved(mw, video, dst, err) -> None:
@@ -229,16 +258,20 @@ def on_gutter(mw, line: int) -> bool:
     if box.clickedButton() is not yes:
         return False
     flush(mw)
-    wait(mw)
     pb = _pb(mw)
     i = _state(mw)["index"]
     if pb is None or i is None:
         return False
-    if pb._sub_choice != ("file", i):
-        pb.subs_choose(("file", i))
-    from viewer import video_subedit
-    pb.sub_edit_end(False)
-    video_subedit.ui_edit(mw, pb, row=line)
+
+    def go():                                    # 261211-145 C7: 남은 쓰기를 메인에서 기다리지 않는다(종전 th.join(5.0))
+        if _pb(mw) is not pb or not pb.path:
+            return
+        if not pb.subs_files()[:1] == [i]:       # 편집 창은 고른 첫째 자막 — 이 자막이 첫째가 아니면 이것만(261211-144)
+            pb.subs_choose(("file", i))
+        from viewer import video_subedit
+        pb.sub_edit_end(False)
+        video_subedit.ui_edit(mw, pb, row=line)
+    after_saved(mw, go)
     return True
 
 
@@ -257,8 +290,7 @@ def apply_translation(mw, ask: bool = True):
     i = st["index"]
     if pb is None or i is None or not (0 <= i < len(pb._side_subs)) or not tp.translate_enabled():
         return None
-    flush(mw)
-    wait(mw)
+    flush(mw)                                    # 원본 쓰기는 배경 — 여기서는 메모리의 줄만 쓴다(261211-145 C7: 기다리지 않음)
     f, cues = pb._side_subs[i]
     # 261211-137: '덜 됨' 은 번역창이 아직 채우는 줄(…)로만 가린다 — 번역 모델이 빈 글을 돌려준 줄('Shh.'·'Yep' 등,
     #   번역창에는 빈 줄로 보여 다 된 것처럼 보인다)은 끝난 줄이다. 그런 줄은 원문을 그대로 쓴다(빈 자막을 만들지 않게).
@@ -268,7 +300,7 @@ def apply_translation(mw, ask: bool = True):
     if left:
         mw.status.showMessage(tr("번역이 아직 끝나지 않았습니다({n}줄 남음) — 번역창이 다 채워진 뒤 다시 누르세요.").format(n=left), 6000)
         return None
-    kept = [k for k, (c, o) in enumerate(zip(cues, outs)) if c[2].strip() and not (o or "").strip()]
+    kept = {k for k, (c, o) in enumerate(zip(cues, outs)) if c[2].strip() and not (o or "").strip()}   # 261211-145 C15: 집합(줄마다 찾음)
     outs = [c[2] if k in kept else o for k, (c, o) in enumerate(zip(cues, outs))]
     pair = tp.tr_pane._pick_pair()
     lang = pair.split("-")[-1] if "-" in pair else "ko"
@@ -287,7 +319,7 @@ def apply_translation(mw, ask: bool = True):
         modal_util.run_modal(box)
         if box.clickedButton() is not yes:
             return None
-    from viewer import video_subedit, video_subs
+    from viewer import video_subedit
     new = [(a, b, o.strip()) for (a, b, _t), o in zip(cues, outs) if (o or "").strip()]
     r, val = video_subedit.save(mw, new, dst, tr("자막으로 적용"))
     if r != "ok":
@@ -296,12 +328,9 @@ def apply_translation(mw, ask: bool = True):
         return None
     orig = str(f)
     pb._subs_load()
-    for k, (g, _c) in enumerate(pb._side_subs):          # 텍스트 창은 원본 그대로 — 원본을 고른다
-        if norm_key(str(g)) == norm_key(orig):
-            pb._sub_choice = ("file", k)
-            break
-    video_subs.set_show(mw, VIEW_TO_SHOW.get(tp.view_key(), "orig"))
-    pb.subs_choose(pb._sub_choice)
+    i2 = next((k for k, (g, _c) in enumerate(pb._side_subs) if norm_key(str(g)) == norm_key(orig)), 0)   # 텍스트 창은 원본 그대로
+    j2 = next((k for k, (g, _c) in enumerate(pb._side_subs) if norm_key(str(g)) == norm_key(str(dst))), None)
+    pb.subs_set(files=view_files(tp.view_key(), i2, j2))     # 261211-144: 보기대로 체크(나란히면 둘)
     try:
         mw.bookmark_tree._sync_after_transfer(Path(str(dst)).parent)
     except Exception:
@@ -314,11 +343,15 @@ def apply_translation(mw, ask: bool = True):
 
 
 def on_view(mw, key: str) -> None:
-    """텍스트 창 보기가 바뀌었다 — 자막 목록을 보이는 중이고 번역 자막 짝이 있으면 보이는 자막을 따라 바꾼다(§4.19 의 3)."""
+    """텍스트 창 보기가 바뀌었다 — 자막 목록을 보이는 중이고 번역창 언어의 번역 자막(`<이름>.<언어>.srt`)이 있으면
+    보이는 자막 체크를 따라 바꾼다(§4.19 의 3, 261211-144 — 종전 '원본·번역·함께' 값 대신 체크; 언어는 ko 고정이 아니라 번역창 방향)."""
     tp = getattr(mw, "text_panel", None)
     pb = _pb(mw)
-    if tp is None or pb is None or not tp.sub_mode() or not pb.has_tr():
+    if tp is None or pb is None or not tp.sub_mode():
         return
-    from viewer import video_player, video_subs
-    video_subs.set_show(mw, VIEW_TO_SHOW.get(key, "orig"))
-    video_player._subs_view_all(mw)
+    from viewer import video_subs
+    i = source(pb)
+    j = video_subs.index_of_tag(pb._side_subs, pb.path, _tr_lang(tp))
+    if i is None or j is None or j == i:
+        return
+    pb.subs_set(files=view_files(key, i, j))

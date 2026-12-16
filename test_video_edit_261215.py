@@ -116,11 +116,11 @@ try:
     # B
     m1 = CtxMenu(mw); mw._photo_menu_fill(m1, [str(V)], "strip")
     t1 = [a.text().split("\t")[0] for a in m1.actions() if a.text()]
-    want = ("지금 프레임을 사진으로", "구간 잘라 새 파일로…", "접촉 시트 PDF 만들기")
+    want = ("지금 프레임을 사진으로", "구간 잘라 새 파일로", "접촉 시트 PDF 만들기")
     chk(all(w in t1 for w in want), "B 동영상 메뉴에 세 항목", str(t1))
     m2 = CtxMenu(mw); mw._photo_menu_fill(m2, [str(V), str(V2)], "strip")
     en = {a.text().split("\t")[0]: a.isEnabled() for a in m2.actions() if a.text()}
-    chk(en.get("접촉 시트 PDF 만들기") and not en.get("지금 프레임을 사진으로") and not en.get("구간 잘라 새 파일로…"),
+    chk(en.get("접촉 시트 PDF 만들기") and not en.get("지금 프레임을 사진으로") and not en.get("구간 잘라 새 파일로"),
         "B 여럿이면 접촉 시트만", str(en))
 
     mv = mw.main_view

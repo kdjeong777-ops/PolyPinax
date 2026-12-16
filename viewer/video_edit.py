@@ -1097,6 +1097,33 @@ def subs_options(mw, src):
     return lang, other
 
 
+def asr_fix_hint(kind=None) -> str:
+    """모델·엔진이 없을 때 할 일 — 판에 맞게(261211-146 U1). kind: 'portable'·'setup'·'dev'(None 이면 이 실행본을 본다)."""
+    if kind is None:
+        from viewer import updater
+        from viewer.settings_store import has_portable_marker
+        inst = updater.install_dir()
+        kind = ("portable" if has_portable_marker(inst) else "setup") if updater.is_frozen() else "dev"
+    if kind == "portable":
+        return tr("휴대용 판입니다 — 새 휴대용 zip 을 받아 지금 폴더에 그대로 덮어쓰세요(설정·자료는 Data 폴더라 남습니다).")
+    if kind == "dev":
+        return tr("개발 실행입니다 — components.py stage-asr 로 모델을 asr 폴더에 풀고 requirements.txt 를 다시 설치하세요.")
+    return tr("설치 프로그램을 다시 실행해 주세요 — 앱 안 업데이트로 올라왔으면 '업데이트 확인'으로 받은 설치 프로그램을 한 번 더 실행하면 됩니다(설정·자료는 그대로).")
+
+
+def _asr_ready(mw, title) -> bool:
+    """음성 인식 엔진·모델이 있으면 True — 없으면 무엇이 없는지와 판에 맞는 할 일을 알린다(261211-146 U1)."""
+    from PyQt6.QtWidgets import QMessageBox
+    from viewer import video_asr
+    if not video_asr.model_ready():          # 검사가 바꿔 끼우는 자리(모델) — 먼저
+        QMessageBox.information(mw, title, tr("음성 인식 모델이 없습니다.") + "\n\n" + asr_fix_hint())
+        return False
+    if not video_asr.engine_importable():
+        QMessageBox.information(mw, title, tr("음성 인식 엔진(sherpa-onnx)이 없습니다.") + "\n\n" + asr_fix_hint())
+        return False
+    return True
+
+
 def ui_make_subs(mw, src) -> Path | None:
     """§4.16(261211-119) — 음성 인식으로 `<이름>.srt`. 배경·진행·취소, 끝나면 보고 있는 동영상의 자막을 다시 읽어 켠다."""
     from PyQt6.QtWidgets import QMessageBox
@@ -1104,8 +1131,7 @@ def ui_make_subs(mw, src) -> Path | None:
     title = tr("자막 만들기")
     if not src:
         return None
-    if not video_asr.model_ready():
-        QMessageBox.information(mw, title, tr("음성 인식 모델이 없습니다 — 설치본에 들어 있습니다. 다시 설치해 주세요."))
+    if not _asr_ready(mw, title):                             # 261211-145 C14: 엔진(sherpa_onnx)도 — 모델 파일만 보지 않는다
         return None
     if not video_fetch.ensure_local(mw, [src], title):        # §4.7: 클라우드 전용이면 먼저 받기
         return None
@@ -1122,6 +1148,8 @@ def ui_make_subs(mw, src) -> Path | None:
 
     def work(progress):
         from viewer import video_submake as M
+        if M.work_path(src).exists() and M._peek_version(M.work_path(src)) > M.WORK_VERSION:
+            return ("newer", 0)                          # 261211-145 C2: 더 새 판 1차를 덮어쓰지 않는다(인식 전에 — 헛일 없게)
         label = tr("자막 만드는 중: {name}").format(name=name)
         progress(0, 1, tr("음성 인식 모델을 싣는 중…"))
         words = []
@@ -1134,7 +1162,7 @@ def ui_make_subs(mw, src) -> Path | None:
         # 261211-142(§4.20): 1차 = 전체 문장 — 장면 바뀜도 같은 배경 일에서(실패하면 없이)
         sents = video_asr.sentences(words) if words else M.sentences_from_cues(cues)
         scan = tr("장면 바뀜을 찾는 중…")
-        scenes = M.scene_cuts(src, lambda: progress(1, 1, scan))
+        scenes = M.scene_cuts(src, lambda d, tot: progress(int(d * 10), int(max(tot, d, 0.1) * 10), scan), dur)
         if scenes is None:
             return None
         lg = lang
@@ -1159,6 +1187,9 @@ def ui_make_subs(mw, src) -> Path | None:
     st, val = _job(mw, work, title, reads=[str(src)])
     if st == "ok" and val and val[0] == "empty":
         mw.status.showMessage(tr("말소리를 찾지 못했습니다 — 자막 파일을 만들지 않았습니다."), 8000)
+        return None
+    if (st == "ok" and val and val[0] == "newer") or (st == "err" and str(val) == "newer"):
+        QMessageBox.information(mw, title, tr("이 동영상의 1차 자막 파일은 더 새 판 PolyPinax 가 만들었습니다 — 덮어쓰지 않았습니다. 새 판에서 만드세요."))
         return None
     if st != "ok":
         _done(mw, st, val, title)
@@ -1187,7 +1218,10 @@ def subs_options_many(mw, srcs):
     lang = _subs_lang(mw, len(srcs))
     if lang is None:
         return None
-    has = [s for s in srcs if video_io.find_subs(s)]
+    # 261211-145 C5: 옆 자막 찾기는 배경에서, 폴더마다 한 번(종전: 메인에서 동영상마다 폴더를 훑었다 — 수백 개·네트워크 폴더면 섰다)
+    st, has = _job(mw, lambda _progress: video_io.subs_owners(list(srcs)), tr("자막 만들기"), cancellable=True)
+    if st != "ok":
+        return None
     if not has:
         return lang, list(srcs), []
     box = QMessageBox(QMessageBox.Icon.Question, tr("자막 만들기"),
@@ -1220,8 +1254,7 @@ def ui_make_subs_many(mw, srcs) -> dict | None:
     if len(srcs) == 1:
         r = ui_make_subs(mw, srcs[0])
         return {"made": [str(r)] if r else [], "empty": [], "failed": [], "skipped": [], "cancelled": r is None}
-    if not video_asr.model_ready():
-        QMessageBox.information(mw, title, tr("음성 인식 모델이 없습니다 — 설치본에 들어 있습니다. 다시 설치해 주세요."))
+    if not _asr_ready(mw, title):                             # 261211-145 C14: 엔진(sherpa_onnx)도 — 모델 파일만 보지 않는다
         return None
     if not video_fetch.ensure_local(mw, srcs, title):          # §4.7: 클라우드 전용은 묶어 한 번 묻기
         return None

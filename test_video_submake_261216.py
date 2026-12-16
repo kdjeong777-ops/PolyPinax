@@ -1,0 +1,283 @@
+# -*- coding: utf-8 -*-
+"""자막 만들기 창 (동영상 보기 SOT §4.20, 261211-142 사용자 지시·결정).
+
+A. 데이터(Qt 없음) — 1차 문장(문장 끝·긴 쉼에서만) · 나누기(장면 바뀜·말 쉼·두 줄) · 번역 열은 원문과 같은 시간(글자 비율) ·
+   나눈 뒤 더한 언어도 최종에 · 1차 글 고침 → 낱말 시각 다시 놓기 · 엑셀 저장·불러오기(오른쪽 열 = 언어) · 시각 읽기 ·
+   최종 → .srt 파일들 · 끊어진 자막 → 문장 · subwork 저장·읽기 · 엑셀만으로 1차 · 장면 바뀜 감지(ffmpeg)
+B. 창 — 실제 클릭: 1차 열 · 번역 추가(내장 번역은 가짜) · 최종 자막으로 나누기(장면 자리에서 끊김·번역 열 함께) ·
+   엑셀로 저장 → 밖에서 열 더함 → 불러오기(최종에도 그 언어) · 단계 오가기 · 최종에서 합치기(모든 언어) · 저장(.srt·.ko.srt·.fr.srt·subwork,
+   있던 파일은 한 번 묻기) · 내장 번역 없는 언어는 엑셀 안내
+C. 자막 만들기 길 — 음성 인식(가짜, 낱말 시각) → 장면 감지(실제) → 1차 → subwork → 창(바꿔 끼움)
+D. CC 메뉴 '자막 만들기 창…' — 1차 파일이 없으면 지금 자막을 문장으로 이어 연다
+실제 MainWindow·실제 클릭(오프스크린, 실제 설정 폴더를 쓰지 않는다). 표본은 ffmpeg 로 만든다.
+"""
+import os, sys, tempfile, shutil, time, subprocess
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+if os.path.isdir(r"C:\Windows\Fonts"):
+    os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
+sys.stdout.reconfigure(encoding="utf-8")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from PyQt6.QtCore import QStandardPaths, QCoreApplication, Qt
+QStandardPaths.setTestModeEnabled(True)             # 검사 작성 SOT §14.7.2 의 3
+from PyQt6.QtWidgets import QApplication, QMessageBox, QPushButton
+from PyQt6.QtTest import QTest
+from pathlib import Path
+
+app = QApplication.instance() or QApplication(sys.argv[:1])
+QCoreApplication.setApplicationName("polypdf_video_submake_%d" % os.getpid())
+import modal_guard
+modal_guard.install(label=lambda: "자막 만들기 창", echo=False)   # 검사 작성 SOT §14.7.2 의 6
+fails = []
+
+
+def chk(cond, msg, extra=""):
+    print(("PASS" if cond else "FAIL"), "-", msg, extra if not cond else "")
+    if not cond:
+        fails.append(msg)
+
+
+def pump(cond=None, timeout=10.0):
+    t = time.monotonic()
+    while time.monotonic() - t < timeout:
+        app.processEvents()
+        if cond is not None and cond():
+            return True
+        time.sleep(0.01)
+    return cond is None
+
+
+from viewer import video_io, video_asr as A, video_submake as M
+
+
+def W(text, a, step=300, span=0):
+    return [[tk, " ", a + k * step, a + k * step + step - 40, span] for k, tk in enumerate(text.split())]
+
+
+S1 = "Welcome to the new library tour."
+S2 = "Today we will look at the reading rooms and the study areas on the second floor of the building."
+WORDS = W(S1, 500) + W(S2, 2600, span=1)
+
+# A — 데이터
+sents = A.sentences(WORDS)
+chk([A.join_words(s) for s in sents] == [S1, S2], "A 1차 = 문장마다 하나(길이로 나누지 않음)", str([A.join_words(s) for s in sents]))
+chk(len(A.sentences(W("one two three", 0) + W("four five.", 2500, span=1))) == 2, "A 1초 넘는 쉼은 1차에서도 나눔")
+work = M.new_work("en", sents, scenes=[4000])
+M.set_lang(work, "ko", ["새 도서관 둘러보기에 오신 것을 환영합니다.", "오늘은 건물 2층의 열람실과 공부 공간을 함께 보겠습니다."])
+chk(M.codes(work) == ["ko"] and M.sent_rows(work)[1][3].startswith("오늘은"), "A 번역 열(문장마다)")
+fin = M.split_all(work)
+chk(len(fin) >= 3 and fin[0][2] == S1, "A 나누기 — 첫 문장 그대로, 긴 문장은 여럿", str([r[2] for r in fin]))
+cut = [r[0] for r in fin if 3800 <= r[0] <= 4300]
+chk(bool(cut), "A 장면 바뀜(4초) 자리에서 끊김", str([(r[0], r[1]) for r in fin]))
+chk(all(len(r) == 4 and r[3].strip() for r in fin), "A 번역 열이 최종 줄마다(원문과 같은 시간)", str([r[3] for r in fin]))
+chk(" ".join(" ".join(r[3].split()) for r in fin[1:]) == "오늘은 건물 2층의 열람실과 공부 공간을 함께 보겠습니다.", "A 번역 조각을 이으면 원래 문장",
+    str([r[3] for r in fin[1:]]))
+chk(all(fin[k][1] <= fin[k + 1][0] for k in range(len(fin) - 1)), "A 최종 줄이 겹치지 않음")
+chk(fin[0][0] == 500 and fin[0][1] < 2600, "A 시각은 말소리(쉼을 메우지 않음)", str(fin[0][:2]))
+ov = A.cues_of([[["a", " ", 0, 1020, 0], ["b.", " ", 1020, 2000, 0]], [["c", " ", 1980, 3000, 1], ["d.", " ", 3000, 4000, 1]]])
+chk(ov[0][1] <= ov[1][0], "A 이웃 낱말 소리 틀이 겹쳐도 자막은 겹치지 않음", str(ov))
+work["final"] = fin
+M.set_lang(work, "ja", ["ようこそ。", "今日は二階の閲覧室と学習スペースを見ます。"])
+chk(all(len(r) == 5 for r in work["final"]) and "".join(r[4] for r in work["final"][1:]) == "今日は二階の閲覧室と学習スペースを見ます。",
+    "A 나눈 뒤 더한 언어는 그 언어만 최종에 나눠 넣음", str([r[4] for r in work["final"]]))
+rows = M.sent_rows(work)
+rows[1] = (rows[1][0], rows[1][1], "Today we see rooms.") + rows[1][3:]
+M.apply_sent_rows(work, rows)
+ws2 = work["sentences"][1]["words"]
+chk([w[0] for w in ws2] == ["Today", "we", "see", "rooms."] and ws2[0][2] >= 2600 and ws2[-1][3] <= rows[1][1]
+    and all(ws2[k][2] <= ws2[k + 1][2] for k in range(3)), "A 1차 글을 고치면 원래 소리 시각에 다시 놓음", str(ws2))
+chk(work["langs"]["ko"][1].startswith("오늘은"), "A 1차 고침에도 번역 열 그대로")
+chk(M.parse_ms("0:00:01.500") == 1500 and M.parse_ms("01:02,3") == 62300 and M.parse_ms(2.5) == 2500 and M.parse_ms("") is None,
+    "A 엑셀 시각 읽기")
+chk(M.code_of(" ZH-tw ") == "zh-tw" and M.code_of("a/b") == "ab", "A 엑셀 머리글 → 언어 꼬리")
+sc = M.sentences_from_cues([(0, 1000, "Hello there, this is"), (1100, 2000, "a test. And"), (2100, 3000, "more words here.")])
+chk([A.join_words(s) for s in sc] == ["Hello there, this is a test.", "And more words here."], "A 끊어진 자막 → 문장으로 이음",
+    str([A.join_words(s) for s in sc]))
+ff = M.final_files(r"C:\x\강의.mp4", work)
+chk([p.name for p, _c in ff] == ["강의.srt", "강의.ko.srt", "강의.ja.srt"], "A 최종 → .srt·.<언어>.srt", str([p.name for p, _c in ff]))
+
+FF = video_io.find_ffmpeg()
+tmp = Path(tempfile.mkdtemp(prefix="polypdf_video_submake_"))
+try:
+    x = M.excel_out(work, tmp / "a.xlsx", ["자막", "번호", "시작", "끝"])
+    from openpyxl import load_workbook
+    wb = load_workbook(x)
+    sh = wb.active
+    head = [c.value for c in sh[1]]
+    chk(head[:4] == ["번호", "시작", "끝", "en"] and head[4:] == ["ko", "ja"] and sh.cell(2, 4).value == S1,
+        "A 엑셀 저장 — 번호·시작·끝·원문·번역 열", str(head))
+    sh.cell(1, 7, "fr")
+    sh.cell(2, 7, "Bienvenue.")
+    sh.cell(3, 7, "Aujourd'hui nous voyons les salles.")
+    wb.save(x)
+    got = M.excel_in(x)
+    lg = M.excel_langs_for(work, got)
+    chk(got["order"] == ["ko", "ja", "fr"] and lg["fr"] == ["Bienvenue.", "Aujourd'hui nous voyons les salles."], "A 엑셀 불러오기 — 오른쪽 열을 언어로", str(lg))
+    w2 = M.work_from_excel(got)
+    chk(len(w2["sentences"]) == 2 and w2["lang"] == "en" and w2["sentences"][0]["a"] == 500, "A 1차가 없으면 엑셀 시작·끝·원문으로", str(w2["sentences"][:1]))
+    V0 = tmp / "v.mp4"
+    M.save_work(V0, work)
+    back = M.load_work(V0)
+    chk(back is not None and back["langs"] == work["langs"] and len(back["final"]) == len(work["final"])
+        and (tmp / "v.subwork.json").is_file() and not any(p.name.startswith("~") for p in tmp.iterdir()), "A subwork 저장·읽기(임시 파일 없음)")
+    (tmp / "v.subwork.json").write_text('{"version": 99, "sentences": []}', encoding="utf-8")
+    chk(M.load_work(V0) is None, "A 더 새 판 subwork 는 읽지 않음")
+    if not FF:
+        print("SKIP - ffmpeg.exe 없음 — 장면·B·C·D")
+        raise SystemExit
+    V = tmp / "강의 녹화.mp4"
+    subprocess.run([FF, "-y", "-hide_banner", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=4",
+                    "-f", "lavfi", "-i", "color=c=blue:size=320x180:rate=25:duration=3",
+                    "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]",
+                    "-c:v", "libx264", "-g", "25", "-pix_fmt", "yuv420p", str(V)],
+                   capture_output=True, creationflags=0x08000000 if os.name == "nt" else 0, timeout=120)
+    scenes = M.scene_cuts(str(V))
+    chk(any(3800 <= s <= 4200 for s in scenes) and len(scenes) <= 3, "A 장면 바뀜 감지(4초)", str(scenes))
+
+    # B — 창
+    from viewer.app import MainWindow
+    from viewer import video_submake_ui as UI
+    from viewer.study import offline_mt as MT
+    mw = MainWindow(); mw._skip_save_on_close = True
+    mw.resize(1100, 760); mw.show(); pump(timeout=0.5)
+    mw._photo_prefs()["video_muted"] = True
+    w = M.new_work("en", A.sentences(WORDS), scenes=[4000])
+    dlg = UI.SubMakeDialog(mw, str(V), w, 7.0)
+    dlg.show(); pump(timeout=0.5)
+    btn = lambda n: dlg.findChild(QPushButton, n)
+    chk(dlg.table.columnCount() == 3 and len(dlg.cues) == 2 and dlg.cues[1][2] == S2, "B 1차 — 문장 두 줄(시작·끝·원문)", str(dlg.cues))
+    chk(btn("subMakeStageSent").isChecked() and not btn("subMakeStageFinal").isEnabled(), "B 처음은 1차, 최종은 나누기 전 꺼짐")
+    real = (MT.engine_importable, MT.model_ready, M.translate, QMessageBox.question, QMessageBox.information)
+    asked, infos = [], []
+    MT.engine_importable = lambda: True
+    MT.model_ready = lambda pair, d=None: True
+    M.translate = lambda texts, pair, progress=None: ["번역 %d 하나 둘 셋 넷." % (k + 1) for k in range(len(texts))] if pair == "en-ko" else None
+    QMessageBox.question = lambda *a, **k: (asked.append(a[2] if len(a) > 2 else ""), QMessageBox.StandardButton.Yes)[1]
+    QMessageBox.information = lambda *a, **k: infos.append(a[2] if len(a) > 2 else "")
+    try:
+        QTest.mouseClick(btn("subMakeAddLang"), Qt.MouseButton.LeftButton); pump(timeout=0.5)
+        chk(dlg.table.columnCount() == 4 and dlg.table.horizontalHeaderItem(3).text() == "ko" and dlg.cues[1][3] == "번역 2 하나 둘 셋 넷.",
+            "B [번역 추가] → 'ko' 열(1차 문장을 통째로)", str(dlg.cues))
+        QTest.mouseClick(btn("subMakeSplit"), Qt.MouseButton.LeftButton); pump(timeout=0.5)
+        chk(dlg.stage == "final" and btn("subMakeStageFinal").isChecked() and len(dlg.cues) >= 3, "B [최종 자막으로 나누기] → 최종 단계", str(dlg.cues))
+        chk(any(3800 <= c[0] <= 4300 for c in dlg.cues) and all(c[3].strip() for c in dlg.cues),
+            "B 장면 자리에서 끊기고 번역 열도 같은 줄에", str([(c[0], c[3]) for c in dlg.cues]))
+        n_final = len(dlg.cues)
+        x2 = tmp / "밖에서.xlsx"
+        dlg._ask_save_path = lambda default: str(x2)
+        QTest.mouseClick(btn("subMakeExcelOut"), Qt.MouseButton.LeftButton); pump(timeout=0.5)
+        chk(x2.is_file(), "B [엑셀로 저장…]")
+        wb = load_workbook(x2)
+        sh = wb.active
+        sh.cell(1, 6, "fr")
+        sh.cell(2, 6, "Bienvenue à la nouvelle bibliothèque.")
+        sh.cell(3, 6, "Aujourd'hui nous regardons les salles de lecture et les espaces d'étude.")
+        wb.save(x2)
+        dlg._ask_open_path = lambda: str(x2)
+        QTest.mouseClick(btn("subMakeExcelIn"), Qt.MouseButton.LeftButton); pump(timeout=0.5)
+        chk(dlg.table.columnCount() == 5 and dlg.table.horizontalHeaderItem(4).text() == "fr" and len(dlg.cues) == n_final
+            and all(c[4].strip() for c in dlg.cues), "B [엑셀 불러오기…] → 'fr' 열이 최종에도 나눠 들어감", str([c[4] for c in dlg.cues]))
+        QTest.mouseClick(btn("subMakeStageSent"), Qt.MouseButton.LeftButton); pump(timeout=0.3)
+        chk(dlg.stage == "sent" and len(dlg.cues) == 2 and dlg.cues[0][4] == "Bienvenue à la nouvelle bibliothèque.", "B [1차 문장]으로 돌아감(언어 열 그대로)")
+        QTest.mouseClick(btn("subMakeStageFinal"), Qt.MouseButton.LeftButton); pump(timeout=0.3)
+        chk(dlg.stage == "final" and len(dlg.cues) == n_final, "B [최종 자막] 다시 — 나눈 것 그대로")
+        dlg.set_checked([1, 2]); pump(timeout=0.1)
+        before = [c[3] for c in dlg.cues[1:3]]
+        QTest.mouseClick(btn("subEditMerge"), Qt.MouseButton.LeftButton); pump(timeout=0.3)
+        chk(len(dlg.cues) == n_final - 1 and dlg.cues[1][3] == " ".join(before), "B 최종에서 합치기 — 모든 언어 열이 함께", str(dlg.cues[1]))
+        (tmp / "강의 녹화.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\n옛것\n\n", encoding="utf-8")
+        asked.clear()
+        QTest.mouseClick(btn("subEditSave"), Qt.MouseButton.LeftButton); pump(timeout=0.5)
+        names = sorted(p.name for p in tmp.iterdir() if p.name.startswith("강의 녹화"))
+        chk(names == ["강의 녹화.fr.srt", "강의 녹화.ko.srt", "강의 녹화.mp4", "강의 녹화.srt", "강의 녹화.subwork.json"], "B 저장 — .srt·언어별 .srt·subwork", str(names))
+        chk(len(asked) == 1 and "강의 녹화.srt" in asked[0], "B 있던 자막 파일은 덮어쓸지 한 번 묻기", str(asked))
+        chk(len(video_io.read_subs(tmp / "강의 녹화.ko.srt")) == n_final - 1 and video_io.read_subs(tmp / "강의 녹화.srt")[0][2] == S1,
+            "B 저장한 자막 = 최종 줄")
+        asked.clear()
+        QTest.mouseClick(btn("subEditSave"), Qt.MouseButton.LeftButton); pump(timeout=0.5)
+        chk(not asked and not dlg._dirty, "B 이 창이 쓴 파일은 다시 저장할 때 묻지 않음", str(asked))
+        dlg.reject(); pump(timeout=0.3)
+        chk(not dlg.isVisible(), "B 닫기")
+        back = UI.work_for(str(V))
+        chk(back["final"] is not None and M.codes(back) == ["ko", "fr"] and len(back["sentences"]) == 2, "B 다시 열면 1차·최종·언어 그대로")
+        # 내장 번역 없는 언어
+        wj = M.new_work("ja", [W("こんにちは。", 0)])
+        dj = UI.SubMakeDialog(mw, str(V), wj, 7.0)
+        dj.show(); pump(timeout=0.3)
+        infos.clear()
+        QTest.mouseClick(dj.findChild(QPushButton, "subMakeAddLang"), Qt.MouseButton.LeftButton); pump(timeout=0.3)
+        chk(dj.table.columnCount() == 3 and infos and "엑셀" in infos[0], "B 내장 번역이 없는 언어 → 엑셀로 밖에서 번역 안내", str(infos))
+        dj.reject(); pump(timeout=0.2)
+    finally:
+        MT.engine_importable, MT.model_ready, M.translate, QMessageBox.question, QMessageBox.information = real
+
+    # C — 자막 만들기 길(음성 인식만 가짜)
+    from viewer import video_edit as VE, video_fetch as VF
+    got_work = []
+
+    def fake_tr(src, lang="", progress=None, duration_s=0.0, rec=None, words_out=None):
+        if words_out is not None:
+            words_out.extend(WORDS)
+        return A.build_cues(WORDS)
+    real2 = (A.model_ready, A.transcribe, VE.subs_options, VE.open_make, VF.ensure_local)
+    A.model_ready = lambda d=None: True
+    A.transcribe = fake_tr
+    VE.subs_options = lambda mw_, src: ("en", False)
+    VE.open_make = lambda mw_, src, wk, dst, dur=0.0: got_work.append((wk, dst)) or None
+    VF.ensure_local = lambda *a, **k: True
+    mw._photo_prefs()["video_asr_terms"] = False
+    (tmp / "강의 녹화.subwork.json").unlink()
+    try:
+        VE.ui_make_subs(mw, str(V)); pump(timeout=0.5)
+    finally:
+        A.model_ready, A.transcribe, VE.subs_options, VE.open_make, VF.ensure_local = real2
+    gw = got_work[0][0] if got_work else {}
+    chk(got_work and [s["text"] for s in gw["sentences"]] == [S1, S2], "C 음성 인식 → 1차 = 전체 문장 → 창", str(gw.get("sentences", "")[:1]))
+    chk(gw and any(3800 <= s <= 4200 for s in gw["scenes"]), "C 장면 바뀜도 같은 일에서", str(gw.get("scenes")))
+    chk((tmp / "강의 녹화.subwork.json").is_file() and got_work and Path(str(got_work[0][1])).name == "강의 녹화.srt",
+        "C 1차는 숨은 파일에 · 원문 자막 자리를 창에")
+
+    # D — CC 메뉴
+    pic = mw._photo_prefs()
+    pic["view_kind"] = "mixed"
+    for kk in ("video_on", "video_autoplay", "video_filter", "video_subs"):
+        pic.pop(kk, None)
+    mw._photo_apply_view_kind()
+    (tmp / "강의 녹화.subwork.json").unlink()
+    for p in tmp.iterdir():
+        if p.suffix in (".srt", ".xlsx") or p.name.startswith("v."):
+            p.unlink()
+    (tmp / "강의 녹화.srt").write_text("1\n00:00:00,500 --> 00:00:01,500\nHello there, this is\n\n"
+                                      "2\n00:00:01,600 --> 00:00:02,500\na test. And\n\n"
+                                      "3\n00:00:02,600 --> 00:00:03,500\nmore words here.\n\n", encoding="utf-8")
+    mw._set_photo_mode(True)
+    mw.bookmark_tree.load_folder(tmp)
+    pump(timeout=1.0)
+    mv = mw.main_view
+    mw._photo_open_file(str(V))
+    pump(lambda: str(getattr(getattr(mv, "_doc", None), "path", "")) == str(V))
+    pb = mv.__dict__.get("_polyvid")
+    pump(lambda: pb is not None and pb._side_subs, 5)
+    opened = []
+    real3 = UI.open_window
+    UI.open_window = lambda mw_, src, wk, orig_dst=None, dur_s=0.0: opened.append(wk)
+    try:
+        m = pb.subs_menu(pb.bar)
+        act = [a for a in m.actions() if a.objectName() == "polyvidSubsWork"]
+        chk(bool(act) and act[0].isEnabled(), "D CC 메뉴 '자막 만들기 창…'")
+        if act:
+            act[0].trigger(); pump(lambda: opened, 3)
+    finally:
+        UI.open_window = real3
+    chk(opened and [s["text"] for s in opened[0]["sentences"]] == ["Hello there, this is a test.", "And more words here."],
+        "D 1차 파일이 없으면 지금 자막을 문장으로 이어 연다", str(opened[0]["sentences"] if opened else None))
+    mw._set_photo_mode(False)
+    mw.close()
+except SystemExit:
+    pass
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
+
+print()
+print("ALL PASS" if not fails else "FAILURES: %d" % len(fails))
+sys.stdout.flush(); os._exit(1 if fails else 0)

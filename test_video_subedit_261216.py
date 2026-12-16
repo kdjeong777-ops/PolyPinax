@@ -489,6 +489,233 @@ try:
     hb.stop()
     pb.play(); pump(lambda: pb.player is not None and pb.playing(), 5); pb.pause(); pump(timeout=0.2)   # release_all 이 본문 재생기도 놓았다 — 아래 CC 검사용
 
+    # J — 261211-141 '자막편집창에서 자막내용 뒷부분을 ...로 숨기지 마. 다 보여줘': 내용 칸 글이 칸 폭에 거의 꽉 찰 때도
+    #     줄 높이가 여백을 뺀 폭에서 바꾼 줄 수만큼이고 '…' 로 줄이지 않는다
+    from PyQt6.QtCore import QRect as _QR
+    dj = SE.SubEditDialog(mw, str(V), str(S), [(500, 2500, "x")], 8.0)
+    dj.resize(900, 600); dj.show(); pump(timeout=0.6)
+    tj = dj.table
+    fmj = tj.fontMetrics()
+    cw = tj.columnWidth(2)
+    words, line = ["reading", "rooms", "study", "areas", "second", "floor", "library", "students"], ""
+    k = 0
+    while fmj.horizontalAdvance(line + " " + words[k % len(words)]) < cw - 4:   # 칸 폭에서 여백만큼 모자란 한 줄
+        line = (line + " " + words[k % len(words)]).strip()
+        k += 1
+    texts_j = [line, line + "\n" + line, " ".join([line] * 3)]
+    dj._apply([(500 + i * 2000, 2400 + i * 2000, x) for i, x in enumerate(texts_j)], 0)
+    pump(timeout=0.4)
+    need = []
+    for r in range(tj.rowCount()):
+        h = fmj.boundingRect(_QR(0, 0, cw - 16, 1 << 20), int(Qt.TextFlag.TextWordWrap.value), tj.item(r, 2).text()).height() + 4
+        need.append((tj.rowHeight(r), h))
+    chk(tj.textElideMode() == Qt.TextElideMode.ElideNone and all(rh >= h for rh, h in need),
+        "J 내용 칸 글을 '…' 로 줄이지 않고 줄 높이가 다 보이는 만큼(칸에 거의 꽉 찬 글)", "%s %s" % (tj.textElideMode(), need))
+    dj._dirty = False
+    dj.done(0); dj.release(); dj.deleteLater(); pump(timeout=0.2)
+
+    # I — 261211-139 '자막 종류가 2개 이상일 때 편집할 자막 종류를 선택하거나, 2개의 자막을 같이 보면서 편집 … 합쳐지거나, 삭제하거나,
+    #     새로 생기면 서로 같이 수정': 자막 고르기·함께(같은 시각끼리 짝·짝 없는 줄 따로)·지우기·합치기·나누기(짝은 글 비율)·추가하기·
+    #     되돌리기 한 단계·두 파일 저장(시각 한 벌) — 실제 클릭
+    import shutil as _sh
+    from PyQt6.QtWidgets import QPushButton as _QPB2, QComboBox as _QCB, QTableWidget as _QTW
+    from viewer import video_subs as _VS, modal_util as _mu2
+    V2 = tmp / "강의 녹화.mp4"
+    _sh.copyfile(V, V2)
+    SA, SB = tmp / "강의 녹화.srt", tmp / "강의 녹화.ko.srt"
+    SA.write_text("1\n00:00:00,500 --> 00:00:02,000\none two three four\n\n2\n00:00:02,000 --> 00:00:04,000\nsecond line\n\n"
+                  "3\n00:00:04,000 --> 00:00:06,000\nthird\n\n", encoding="utf-8")
+    SB.write_text("1\n00:00:00,600 --> 00:00:02,000\n하나 둘 셋 넷\n\n2\n00:00:02,100 --> 00:00:04,000\n둘째 줄\n\n"
+                  "3\n00:00:06,500 --> 00:00:07,500\n번역만 있는 줄\n\n", encoding="utf-8")
+    sides = _VS.load_files(str(V2))
+    cuesA = [c for f, c in sides if Path(f).name == SA.name][0]
+    try:
+        d = SE.SubEditDialog(mw, str(V2), str(SA), cuesA, 8.0, sides=sides)
+    except TypeError as ex:
+        d = None
+        chk(False, "I 자막 편집 창이 옆 자막 목록을 받는다(고르기·함께)", str(ex))
+    if d is not None:
+        d.show(); pump(timeout=0.6)
+        dt = d.findChild(_QTW, "subEditTable")
+        pick, partner = d.findChild(_QCB, "subEditPick"), d.findChild(_QCB, "subEditPartner")
+        tog = d.findChild(_QPB2, "subEditTogether")
+
+        def B(name):
+            return d.findChild(_QPB2, name)
+
+        def texts(col):
+            return [(dt.item(r, col).text() if dt.item(r, col) else None) for r in range(dt.rowCount())]
+
+        def pt(r, c):
+            return dt.visualRect(dt.model().index(r, c)).center()
+
+        def click_row(r, mod=Qt.KeyboardModifier.NoModifier):
+            QTest.mouseClick(dt.viewport(), Qt.MouseButton.LeftButton, mod, pt(r, 0))
+            pump(timeout=0.15)
+
+        def open_ed(r, c):
+            QTest.mouseClick(dt.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pt(r, c))
+            pump(timeout=0.5)                    # 사람처럼 그 칸을 먼저 고르고(그 사이 이벤트가 돈다) 두 번 누른다
+            QTest.mouseDClick(dt.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, pt(r, c))
+            pump(lambda: d._ed is not None and d._ed.isVisible(), 3)
+            return d._ed
+        chk(pick is not None and pick.isVisible() and pick.count() == 2 and tog is not None and tog.isVisible()
+            and partner is not None and not partner.isVisible() and pick.currentText() == SA.name,
+            "I 자막이 둘이면 위 줄에 자막 고르기·함께(짝 칸은 함께일 때만)", str((pick and pick.count(), pick and pick.currentText())))
+        QTest.mouseClick(tog, Qt.MouseButton.LeftButton); pump(timeout=0.3)
+        hdr = [dt.horizontalHeaderItem(c).text() for c in range(dt.columnCount())]
+        chk(dt.columnCount() == 4 and hdr[2:] == [SA.name, SB.name] and partner.isVisible() and partner.currentText() == SB.name,
+            "I 함께 — 네 열(머리글 파일 이름)·처음 짝은 번역 짝", str(hdr))
+        chk(texts(2) == ["one two three four", "second line", "third", ""] and texts(3) == ["하나 둘 셋 넷", "둘째 줄", "", "번역만 있는 줄"],
+            "I 같은 시각(0.3초 안)끼리 짝·짝 없는 줄은 따로 한 줄", str((texts(2), texts(3))))
+        # 지우기 → 두 자막에서 함께, 되돌리기 한 번에 둘 다
+        click_row(1); QTest.mouseClick(B("subEditDelete"), Qt.MouseButton.LeftButton); pump(timeout=0.2)
+        chk(dt.rowCount() == 3 and "second line" not in texts(2) and "둘째 줄" not in texts(3), "I 지우기 — 짝 줄도 함께", str(texts(3)))
+        QTest.mouseClick(B("subEditUndo"), Qt.MouseButton.LeftButton); pump(timeout=0.2)
+        chk(dt.rowCount() == 4 and texts(2)[1] == "second line" and texts(3)[1] == "둘째 줄", "I 되돌리기 한 번에 두 자막", str(texts(3)))
+        # 합치기(여럿 고름) → 칸마다 띄어 잇는다
+        click_row(1); click_row(2, Qt.KeyboardModifier.ControlModifier)
+        QTest.mouseClick(B("subEditMerge"), Qt.MouseButton.LeftButton); pump(timeout=0.2)
+        chk(dt.rowCount() == 3 and texts(2)[1] == "second line third" and texts(3)[1] == "둘째 줄", "I 합치기 — 짝 줄도 함께", str((texts(2), texts(3))))
+        # 나누기 — 글자 커서 자리, 짝 칸은 같은 비율의 띄어쓰기
+        ed = open_ed(0, 2)
+        if ed is not None:
+            cur = ed.textCursor(); cur.setPosition(13); ed.setTextCursor(cur)
+        QTest.mouseClick(B("subEditSplit"), Qt.MouseButton.LeftButton); pump(timeout=0.3)
+        chk(texts(2)[:2] == ["one two three", "four"] and texts(3)[:2] == ["하나 둘 셋", "넷"], "I 나누기 — 짝 칸 글은 같은 비율의 띄어쓰기에서",
+            str((texts(2), texts(3))))
+        # 추가하기 → 두 칸 빈 줄, 두 칸 모두 써 넣는다
+        d.player.pause(); pump(timeout=0.1); d.seek(7600); pump(lambda: abs(d.player.position() - 7600) < 100, 3)
+        QTest.mouseClick(B("subEditAdd"), Qt.MouseButton.LeftButton); pump(timeout=0.2)
+        chk(dt.rowCount() == 5 and any(texts(2)[r] == "" and texts(3)[r] == "" for r in range(5)), "I 추가하기 — 두 자막에 함께 빈 줄", str(texts(3)))
+        QTest.mouseClick(B("subEditAdd"), Qt.MouseButton.LeftButton)
+        pump(lambda: d._ed is not None and d._ed.isVisible(), 3)
+        if d._ed is not None:
+            ed1 = d._ed
+            QTest.keyClicks(ed1, "added"); QTest.keyClick(ed1, Qt.Key.Key_Return); pump(timeout=0.3)
+        ra = texts(2).index("added") if "added" in texts(2) else -1
+        ed2 = open_ed(ra, 3) if ra >= 0 else None
+        if ed2 is not None:
+            from PyQt6.QtGui import QInputMethodEvent as _IME
+            _ime = _IME(); _ime.setCommitString("추가됨")
+            QApplication.sendEvent(ed2, _ime)               # 한글은 입력기 이벤트로(검사 작성 SOT §14.7.2 함정 24 — QTest 글쇠는 프로세스가 127 로 꺼짐)
+            QTest.keyClick(ed2, Qt.Key.Key_Return); pump(timeout=0.3)
+        chk(ra >= 0 and texts(3)[ra] == "추가됨", "I 새 줄의 짝 칸도 두 번 눌러 고침", str(texts(3)))
+        # 저장 → 두 파일, 시각은 한 벌
+        QTest.mouseClick(B("subEditSave"), Qt.MouseButton.LeftButton)
+        pump(lambda: video_io.read_subs(SB) and video_io.read_subs(SB)[-1][2] == "추가됨", 5)
+        fa, fb = video_io.read_subs(SA), video_io.read_subs(SB)
+        chk([c[2] for c in fa] == ["one two three", "four", "second line third", "added"], "I 저장 — 고른 자막 파일", str(fa))
+        chk([c[2] for c in fb] == ["하나 둘 셋", "넷", "둘째 줄", "번역만 있는 줄", "추가됨"], "I 저장 — 짝 자막 파일도(짝 없는 줄은 그 파일에만)", str(fb))
+        chk(fb[2][0] == fa[2][0] == 2000 and fb[3][0] == 6500 and fa[-1][0] == fb[-1][0], "I 짝 줄 시각은 한 벌·짝 없는 줄은 제 시각",
+            str((fa, fb)))
+        # 함께 끔 → 하나만, 다른 자막을 고르면 그 자막
+        QTest.mouseClick(tog, Qt.MouseButton.LeftButton); pump(timeout=0.3)
+        pick.setCurrentIndex(pick.findText(SB.name)); pump(timeout=0.3)
+        chk(dt.columnCount() == 3 and texts(2) == ["하나 둘 셋", "넷", "둘째 줄", "번역만 있는 줄", "추가됨"] and not partner.isVisible(),
+            "I 자막 고르기 — 고른 자막만 세 열로", str(texts(2)))
+        asked9 = []
+        real9 = _mu2.run_modal
+
+        def _ans9(role):
+            def run(box):
+                asked9.append(box.objectName())
+                for bb in box.buttons():
+                    if box.buttonRole(bb) == role:
+                        bb.click()
+                return 0
+            return run
+        try:
+            d._commit_text(0, "고친 글")
+            _mu2.run_modal = _ans9(QMessageBox.ButtonRole.RejectRole)
+            pick.setCurrentIndex(pick.findText(SA.name)); pump(timeout=0.3)
+            chk(asked9 == ["subEditAskSave"] and pick.currentText() == SB.name and texts(2)[0] == "고친 글",
+                "I 고친 채 다른 자막을 고르면 물음 — 취소면 그대로", str((asked9, pick.currentText())))
+            _mu2.run_modal = _ans9(QMessageBox.ButtonRole.DestructiveRole)
+            pick.setCurrentIndex(pick.findText(SA.name)); pump(timeout=0.3)
+            chk(pick.currentText() == SA.name and texts(2)[0] == "one two three" and video_io.read_subs(SB)[0][2] == "하나 둘 셋",
+                "I '저장 안 함' 이면 바뀌고 그 파일은 그대로", str(texts(2)))
+        finally:
+            _mu2.run_modal = real9
+        d.done(0); d.release(); d.deleteLater(); pump(timeout=0.2)
+
+    # H — 261211-138 '닫기 버튼이 기능을 안해': 모달 창(실제 exec 처럼 setModal)에서 [닫기]·제목 줄 X·Esc 로 닫히고(finished),
+    #     고친 것이 있으면 묻고(저장 안 함 → 닫힘·취소 → 남음), 재생하던 창을 닫아도 메인 정지 < 1초(-134)
+    from PyQt6.QtCore import QTimer as _QT
+    from PyQt6.QtWidgets import QPushButton as _QPB, QMessageBox as _QMB
+    from viewer import modal_util as _mu
+
+    def _modal_dlg(dirty=False):
+        d = SE.SubEditDialog(mw, str(V), str(S), [(500, 2500, "하나"), (3000, 6000, "둘")], 8.0)
+        d.setModal(True)
+        fin = []
+        d.finished.connect(lambda r: fin.append(r))
+        d.show(); pump(timeout=0.5)
+        if dirty:
+            d._dirty = True
+        return d, fin
+
+    for how in ("button", "x", "esc"):
+        d, fin = _modal_dlg()
+        if how == "button":
+            b = [w for w in d.findChildren(_QPB) if w.text() == "닫기"]
+            QTest.mouseClick(b[0], Qt.MouseButton.LeftButton) if b else None
+        elif how == "x":
+            d.close()                                   # 제목 줄 X = 닫기 이벤트
+        else:
+            d.table.setFocus(); QTest.keyClick(d.table, Qt.Key.Key_Escape)
+        pump(lambda: not d.isVisible(), 2)
+        chk(not d.isVisible() and fin and d.player is None, "H 모달 창 %s 로 닫힘(finished·재생기 놓음)" % how,
+            str((d.isVisible(), fin, d.player is None)))
+        if d.isVisible():
+            d.done(0); pump(timeout=0.2)
+        d.deleteLater()
+    asked = []
+    real_run_h = _mu.run_modal
+
+    def _ans(which):
+        def run(box):
+            asked.append(box.objectName())
+            for bb in box.buttons():
+                if box.buttonRole(bb) == which:
+                    bb.click()
+                    return 0
+            return 0
+        return run
+    try:
+        d, fin = _modal_dlg(dirty=True)
+        _mu.run_modal = _ans(_QMB.ButtonRole.RejectRole)          # 취소
+        d.close(); pump(timeout=0.3)
+        chk(d.isVisible() and not fin and asked == ["subEditAskSave"], "H 고친 것이 있으면 묻고 — 취소면 창이 남음", str((asked, fin)))
+        _mu.run_modal = _ans(_QMB.ButtonRole.DestructiveRole)     # 저장 안 함
+        b = [w for w in d.findChildren(_QPB) if w.text() == "닫기"]
+        QTest.mouseClick(b[0], Qt.MouseButton.LeftButton)
+        pump(lambda: not d.isVisible(), 2)
+        chk(not d.isVisible() and fin and asked.count("subEditAskSave") == 2, "H '저장 안 함' 이면 닫힘(한 번만 물음)", str((asked, fin)))
+        if d.isVisible():
+            d.done(0)
+        d.deleteLater()
+    finally:
+        _mu.run_modal = real_run_h
+    # 재생하던 모달 창을 [닫기] — 메인 정지
+    import time as _t
+    beat = {"t": _t.monotonic(), "max": 0.0}
+
+    def _tick():
+        now = _t.monotonic(); beat["max"] = max(beat["max"], now - beat["t"]); beat["t"] = now
+    hb = _QT(); hb.setInterval(20); hb.timeout.connect(_tick); hb.start()
+    d, fin = _modal_dlg()
+    d.play_range(0); pump(lambda: d.playing(), 3); pump(timeout=0.5)
+    beat["t"], beat["max"] = _t.monotonic(), 0.0
+    b = [w for w in d.findChildren(_QPB) if w.text() == "닫기"]
+    QTest.mouseClick(b[0], Qt.MouseButton.LeftButton)
+    pump(timeout=1.2)
+    hb.stop()
+    chk(not d.isVisible() and beat["max"] < 1.0, "H 재생하던 창을 [닫기] — 닫히고 메인 정지 < 1초", "%.2fs %s" % (beat["max"], d.isVisible()))
+    if d.isVisible():
+        d.done(0)
+    d.deleteLater(); pump(timeout=0.2)
+
     # F — 261211-135 '테이블이 예전 스타일이야. 명함의 테이블 스타일로': 공용 목록 표 꾸밈(격자선 없음·옅게 번갈아·고른 줄 회색), 시간 칸은 고른 줄에 녹게, 다크도
     from PyQt6.QtGui import QColor as _QC, QPalette as _QP
     from PyQt6.QtWidgets import QApplication as _QA

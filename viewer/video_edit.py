@@ -1121,25 +1121,41 @@ def ui_make_subs(mw, src) -> Path | None:
     use_terms = bool(pic.get("video_asr_terms", True))
 
     def work(progress):
+        from viewer import video_submake as M
         label = tr("자막 만드는 중: {name}").format(name=name)
         progress(0, 1, tr("음성 인식 모델을 싣는 중…"))
-        cues = video_asr.transcribe(src, lang, duration_s=dur,
+        words = []
+        cues = video_asr.transcribe(src, lang, duration_s=dur, words_out=words,
                                     progress=lambda d, tot: progress(int(d), int(max(tot, d, 1)), label))
         if cues is None:
             return None
         if not cues:
             return ("empty", 0)
+        # 261211-142(§4.20): 1차 = 전체 문장 — 장면 바뀜도 같은 배경 일에서(실패하면 없이)
+        sents = video_asr.sentences(words) if words else M.sentences_from_cues(cues)
+        scan = tr("장면 바뀜을 찾는 중…")
+        scenes = M.scene_cuts(src, lambda: progress(1, 1, scan))
+        if scenes is None:
+            return None
+        lg = lang
+        if not lg:
+            from viewer.study import offline_mt
+            p = offline_mt.detect_pair([video_asr.join_words(s) for s in sents])
+            lg = p.split("-")[0] if p else ""
+        w = M.new_work(lg, sents, scenes)
         fixed = []
         if use_terms:                                    # §4.18(261211-127): 단어장 용어로 고치기(이 배경 스레드의 자기 연결)
             from viewer import video_terms
             progress(1, 1, tr("단어장 용어로 고치는 중…"))
             tm = video_terms.load_terms()
             try:
-                cues, fixed = video_terms.fix_cues(cues, tm)
+                rows, fixed = video_terms.fix_cues([(r[0], r[1], r[2]) for r in M.sent_rows(w)], tm)
             finally:
                 tm.close()
-        video_asr.write_srt(cues, dst)
-        return (str(dst), len(cues), len(fixed))
+            if fixed:
+                M.apply_sent_rows(w, rows)
+        M.save_work(src, w)
+        return ("work", w, len(fixed))
     st, val = _job(mw, work, title, reads=[str(src)])
     if st == "ok" and val and val[0] == "empty":
         mw.status.showMessage(tr("말소리를 찾지 못했습니다 — 자막 파일을 만들지 않았습니다."), 8000)
@@ -1147,13 +1163,19 @@ def ui_make_subs(mw, src) -> Path | None:
     if st != "ok":
         _done(mw, st, val, title)
         return None
-    path, n, k = val
-    msg = tr("자막을 만들었습니다: {name} ({n}줄)").format(name=Path(path).name, n=n)
+    _kind, w, k = val
+    msg = tr("1차 문장 자막을 만들었습니다 ({n}문장) — '최종 자막으로 나누기' 뒤 저장하면 자막 파일이 됩니다.").format(n=len(w["sentences"]))
     if k:
         msg += " · " + tr("단어장 용어로 {k}곳 고침").format(k=k)
     mw.status.showMessage(msg, 8000)
-    _subs_refresh(mw, src, path)
-    return Path(path)
+    saved = open_make(mw, src, w, dst, dur)
+    return Path(str(saved)) if saved else None
+
+
+def open_make(mw, src, work, dst, dur=0.0):
+    """§4.20(261211-142) 자막 만들기 창 — 검사는 이 함수를 바꿔 끼운다(창 없이)."""
+    from viewer import video_submake_ui
+    return video_submake_ui.open_window(mw, src, work, orig_dst=dst, dur_s=dur)
 
 
 def subs_options_many(mw, srcs):

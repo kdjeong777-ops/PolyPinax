@@ -10519,6 +10519,22 @@ msgid "고친 자막을 저장할까요?"
 msgstr "Save the edited subtitles?"
 
 #: viewer/video_subedit.py
+msgid "고칠 자막 파일"
+msgstr "Subtitle file to edit"
+
+#: viewer/video_subedit.py
+msgid "함께"
+msgstr "Together"
+
+#: viewer/video_subedit.py
+msgid "두 자막을 나란히 보며 고칩니다 — 지우기·합치기·나누기·추가하기·시간은 두 자막에 함께, 저장도 둘 다"
+msgstr "Edit two subtitles side by side — delete, merge, split, add and timing apply to both, and both are saved"
+
+#: viewer/video_subedit.py
+msgid "함께 볼 자막 파일"
+msgstr "Subtitle file shown alongside"
+
+#: viewer/video_subedit.py
 #, python-brace-format
 msgid "자막 편집 — {name}"
 msgstr "Edit subtitles — {name}"
@@ -10543,6 +10559,11 @@ msgstr "Replaced {n}."
 
 #: viewer/video_subedit.py
 #, python-brace-format
+msgid "자막 두 개를 저장했습니다: {a} · {b}"
+msgstr "Saved two subtitle files: {a} · {b}"
+
+#: viewer/video_subedit.py
+#, python-brace-format
 msgid "자막을 저장했습니다: {name}"
 msgstr "Subtitles saved: {name}"
 
@@ -10550,6 +10571,82 @@ msgstr "Subtitles saved: {name}"
 #, python-brace-format
 msgid "{n}곳을 고칠까요?"
 msgstr "Fix {n} places?"
+
+#: viewer/video_submake_ui.py
+msgid "번역 추가"
+msgstr "Add translation"
+
+#: viewer/video_submake_ui.py
+msgid "'엑셀로 저장…' 으로 1차 문장을 내보내 밖에서 번역한 뒤 '엑셀 불러오기…' 로 넣으세요."
+msgstr "Use 'Save as Excel…' to export the sentences, translate them elsewhere, then bring them in with 'Load Excel…'."
+
+#: viewer/video_submake_ui.py
+msgid "번역하는 중…"
+msgstr "Translating…"
+
+#: viewer/video_submake_ui.py
+msgid "엑셀 불러오기"
+msgstr "Load Excel"
+
+#: viewer/video_submake_ui.py
+msgid "1차 문장"
+msgstr "Sentences"
+
+#: viewer/video_submake_ui.py
+msgid "음성 인식한 전체 문장 — 번역은 이 문장을 통째로 옮깁니다"
+msgstr "Whole sentences from speech recognition — translation works on these full sentences"
+
+#: viewer/video_submake_ui.py
+msgid "최종 자막"
+msgstr "Final subtitles"
+
+#: viewer/video_submake_ui.py
+msgid "읽기 쉽게 나눈 자막 — 저장하면 .srt 파일이 됩니다"
+msgstr "Subtitles split for easy reading — saving writes them as .srt files"
+
+#: viewer/video_submake_ui.py
+msgid "최종 자막으로 나누기"
+msgstr "Split into final subtitles"
+
+#: viewer/video_submake_ui.py
+msgid "1차 문장을 장면 바뀜·말 쉼·두 줄 길이로 나눠 최종 자막을 만듭니다 — 번역 열도 원문과 같은 시간으로"
+msgstr "Splits the sentences at scene changes, pauses and a two-line length to make the final subtitles — translation columns get the same timing as the original"
+
+#: viewer/video_submake_ui.py
+msgid "1차 문장을 내장 번역으로 옮겨 언어 열을 더합니다(영어↔한국어, 인터넷 없음)"
+msgstr "Translates the sentences with the built-in translator and adds a language column (English↔Korean, offline)"
+
+#: viewer/video_submake_ui.py
+msgid "엑셀로 저장…"
+msgstr "Save as Excel…"
+
+#: viewer/video_submake_ui.py
+msgid "1차 문장을 엑셀로 — 오른쪽 열에 다른 언어 번역을 더해 다시 불러올 수 있습니다"
+msgstr "Saves the sentences to Excel — add translations in columns on the right and load them back"
+
+#: viewer/video_submake_ui.py
+msgid "엑셀 불러오기…"
+msgstr "Load Excel…"
+
+#: viewer/video_submake_ui.py
+msgid "밖에서 번역한 엑셀의 언어 열(다섯째 열부터, 머리글 = 언어)을 1차 번역으로 넣습니다"
+msgstr "Brings in the language columns of an Excel file translated elsewhere (from the fifth column, header = language) as sentence translations"
+
+#: viewer/video_submake_ui.py
+msgid "먼저 1차 문장(전체 문장)을 확인·고치고, 필요하면 번역을 더한 뒤 '최종 자막으로 나누기' 를 누르세요. 최종 자막에서 나누기·합치기·지우기·시간을 고치면 모든 언어 열이 함께 바뀝니다. 저장하면 최종 자막을 같은 이름의 .srt(번역은 .<언어>.srt)로 씁니다 — 1차는 동영상 옆 숨은 파일에 남아 다시 열 수 있습니다."
+msgstr "First check and fix the sentences (whole sentences), add translations if needed, then click 'Split into final subtitles'. In the final subtitles, splitting, merging, deleting and time changes apply to all language columns. Saving writes the final subtitles as .srt with the same name (translations as .<language>.srt) — the sentences stay in a hidden file next to the video so you can reopen them."
+
+#: viewer/video_submake_ui.py
+msgid "엑셀 파일 (*.xlsx)"
+msgstr "Excel files (*.xlsx)"
+
+#: viewer/video_submake_ui.py
+msgid "번호"
+msgstr "No."
+
+#: viewer/video_submake_ui.py
+msgid "1차 문장이 없습니다."
+msgstr "There are no sentences."
 
 #: viewer/video_terms.py
 msgid "내 단어장에 넣기"
@@ -15849,6 +15946,48 @@ msgstr "{done} / {total} files"
 msgid "원문"
 msgstr "Original"
 
+#: viewer/video_submake_ui.py
+msgid "내장 번역은 영어↔한국어만 됩니다."
+msgstr "The built-in translator only does English↔Korean."
+
+#: viewer/video_submake_ui.py
+msgid "내장 번역 모델이 없습니다."
+msgstr "The built-in translation model is missing."
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "번역하지 못했습니다: {e}"
+msgstr "Could not translate: {e}"
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "자막을 저장했습니다: {names}"
+msgstr "Subtitles saved: {names}"
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "'{code}' 번역 열이 이미 있습니다. 새로 번역해 바꿀까요?"
+msgstr "A '{code}' translation column already exists. Translate again and replace it?"
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "읽지 못했습니다: {e}"
+msgstr "Could not read: {e}"
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "이미 있는 번역 열을 엑셀 것으로 바꿀까요? {codes}"
+msgstr "Replace the existing translation columns with the ones from Excel? {codes}"
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid ""
+"다음 자막 파일을 덮어씁니다: {names}\n"
+"저장할까요?"
+msgstr ""
+"These subtitle files will be overwritten: {names}\n"
+"Save?"
+
 #: viewer/widgets/kipo_search_dialog.py
 msgid "명세서 PDF — 선택 특허의 전자명세서 PDF 를 받아 뷰어로 열기(지정 폴더에 저장)"
 msgstr "Specification PDF — downloads the selected patent's electronic specification PDF and opens it in the viewer (saved to the chosen folder)"
@@ -17388,6 +17527,14 @@ msgid "이 동영상에는 자막이 없습니다. 말소리를 인식해 자막
 msgstr "This video has no subtitles. Recognize the speech and make subtitles?"
 
 #: viewer/video_player.py
+msgid "자막 만들기 창…"
+msgstr "Subtitle maker…"
+
+#: viewer/video_player.py
+msgid "1차 문장 자막을 고치고 번역·엑셀·나누기로 최종 자막을 만듭니다 — 1차가 없으면 지금 자막을 문장으로 이어서"
+msgstr "Edit the sentence subtitles and build final subtitles with translation, Excel and splitting — without sentence subtitles, the current subtitles are joined into sentences"
+
+#: viewer/video_player.py
 msgid "옆 자막 파일을 고르면 고칠 수 있습니다 — 동영상 안에 들어 있는 자막은 고치지 않습니다"
 msgstr "Choose a subtitle file next to the video to edit it — subtitles embedded in the video are not edited"
 
@@ -17720,6 +17867,10 @@ msgstr "Spoken language"
 msgid "단어장 용어로 고치기 — 비슷하게 잘못 들은 말을 내 단어장·전문 용어집의 말로"
 msgstr "Fix with glossary terms — replace misheard words with terms from your dictionary and specialist glossaries"
 
+#: viewer/video_edit.py
+msgid "장면 바뀜을 찾는 중…"
+msgstr "Finding scene changes…"
+
 #: viewer/video_edit.py viewer/video_menu.py
 msgid "접촉 시트 PDF 만들기"
 msgstr "Make contact sheet PDF"
@@ -17763,6 +17914,11 @@ msgstr "Loading the speech recognition model…"
 #: viewer/video_edit.py
 msgid "말소리를 찾지 못했습니다 — 자막 파일을 만들지 않았습니다."
 msgstr "No speech found — no subtitle file was created."
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "1차 문장 자막을 만들었습니다 ({n}문장) — '최종 자막으로 나누기' 뒤 저장하면 자막 파일이 됩니다."
+msgstr "Made sentence subtitles ({n} sentences) — click 'Split into final subtitles', then save to create the subtitle file."
 
 #: viewer/video_edit.py
 msgid "재생·멈춤 (Space)"
@@ -21880,6 +22036,42 @@ msgstr "Korean → English"
 #: viewer/widgets/translate_pane.py
 msgid "번역 모델을 싣는 중…"
 msgstr "Loading translation model…"
+
+#: viewer/video_submake_ui.py
+msgid "엑셀에 번역 열이 없습니다 — 원문 오른쪽(다섯째 열부터)에 머리글을 언어(ko·en·ja …)로 넣으세요."
+msgstr "The Excel file has no translation columns — add them to the right of the original (from the fifth column) with the language (ko, en, ja …) as the header."
+
+#: viewer/video_submake_ui.py
+msgid "1차 문장을 저장했습니다 — 자막 파일(.srt)은 '최종 자막으로 나누기' 뒤에 만듭니다."
+msgstr "Sentences saved — the subtitle files (.srt) are made after 'Split into final subtitles'."
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "자막 만들기 — {name}"
+msgstr "Subtitle maker — {name}"
+
+#: viewer/video_submake_ui.py
+msgid "최종 자막을 다시 나눌까요? 최종 자막에서 고친 것은 사라집니다."
+msgstr "Split the final subtitles again? Changes made in the final subtitles will be lost."
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "'{code}' 번역 자막을 더했습니다 ({n}문장)."
+msgstr "Added '{code}' translated subtitles ({n} sentences)."
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "1차 문장을 엑셀로 저장했습니다: {name}"
+msgstr "Sentences saved to Excel: {name}"
+
+#: viewer/video_submake_ui.py
+msgid "엑셀에 시작·끝·원문이 있는 줄이 없습니다."
+msgstr "The Excel file has no rows with a start, end and original text."
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "엑셀에서 번역 열을 불러왔습니다: {codes}"
+msgstr "Loaded translation columns from Excel: {codes}"
 
 #: viewer/widgets/translate_pane.py
 msgid "번역 엔진이 없습니다 — 다시 설치해 주세요"

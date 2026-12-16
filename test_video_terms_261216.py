@@ -81,9 +81,17 @@ try:
     mw = MainWindow(); mw._skip_save_on_close = True
     V = tmp / "현장.mp4"
     V.write_bytes(b"\0" * 100)
-    real = (A.model_ready, A.transcribe, VE.subs_options)
+    real = (A.model_ready, A.transcribe, VE.subs_options, VE.open_make)
     A.model_ready = lambda d=None: True
-    A.transcribe = lambda src, lang="", progress=None, duration_s=0.0, rec=None: [(500, 2000, "아스팔트 포진을 깔고"), (2000, 3000, "교령 위")]
+    A.transcribe = lambda src, lang="", progress=None, duration_s=0.0, rec=None, words_out=None: [(500, 2000, "아스팔트 포진을 깔았다."), (2000, 3000, "교령 위다.")]
+
+    def fake_make(mw_, src, wk, dst, dur=0.0):          # 261211-142: 자막 만들기 창 — 나누기·저장을 누른 것처럼
+        from viewer import video_submake as SM
+        wk["final"] = SM.split_all(wk)
+        for p, c in SM.final_files(src, wk, dst):
+            A.write_srt(c, p)
+        return dst
+    VE.open_make = fake_make
     VE.subs_options = lambda mw_, src: ("ko", False)
     try:
         import viewer.video_fetch as VF
@@ -93,14 +101,14 @@ try:
         VE.ui_make_subs(mw, str(V)); pump(timeout=0.3)
         from viewer import video_io
         got = [c[2] for c in video_io.read_subs(tmp / "현장.srt")]
-        chk(got == ["아스팔트 포장을 깔고", "교량 위"], "B 자막 만들기가 용어로 고쳐 씀", str(got))
+        chk(got == ["아스팔트 포장을 깔았다.", "교량 위다."], "B 자막 만들기가 용어로 고쳐 씀(1차 문장에서)", str(got))
         chk("2곳" in mw.status.currentMessage(), "B 고친 곳 수를 알림", mw.status.currentMessage())
         mw._photo_prefs()["video_asr_terms"] = False
         VE.ui_make_subs(mw, str(V)); pump(timeout=0.3)
         got = [c[2] for c in video_io.read_subs(tmp / "현장.srt")]
-        chk(got == ["아스팔트 포진을 깔고", "교령 위"], "B 끔이면 그대로", str(got))
+        chk(got == ["아스팔트 포진을 깔았다.", "교령 위다."], "B 끔이면 그대로", str(got))
     finally:
-        A.model_ready, A.transcribe, VE.subs_options = real
+        A.model_ready, A.transcribe, VE.subs_options, VE.open_make = real
         VF.ensure_local = real_el
 
     # C — 편집 창
@@ -109,9 +117,9 @@ try:
     dlg = SE.SubEditDialog(mw, str(V), str(S), video_io.read_subs(S), 4.0)
     dlg.show(); pump(timeout=0.3)
     n = dlg.fix_terms(ask=False)
-    chk(n == 2 and dlg.cues[0][2] == "아스팔트 포장을 깔고", "C '용어로 고치기'", str(dlg.cues))
+    chk(n == 2 and dlg.cues[0][2] == "아스팔트 포장을 깔았다.", "C '용어로 고치기'", str(dlg.cues))
     dlg.undo()
-    chk(dlg.cues[0][2] == "아스팔트 포진을 깔고", "C 되돌리기 됨")
+    chk(dlg.cues[0][2] == "아스팔트 포진을 깔았다.", "C 되돌리기 됨")
     dlg._commit_text(1, "교량 위 콘크리트")      # 261211-131: 고치기는 표의 내용 칸(칸이 확정하면 이 길)
     dlg._commit_text(0, "아스팔트 포진을 깔고 새말임")
     dlg._apply([(500, 2000, "아스팔트 포진을 깔고 슈퍼페이브"), (2000, 3000, "교령 위")], 0)

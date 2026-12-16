@@ -146,6 +146,39 @@ try:
         "B 쓴 srt 를 앱이 그대로 읽음·임시 파일 없음")
     (tmp / "r.srt").unlink()
 
+    # G — 261211-140 자막 나누기(사용자 지시 '문장이 끝나면 다음 문장은 다음 자막에 · 문장이 이어지는데 단어 1개나 몇개만 하나의
+    #     자막으로 만들어지지 않게 · 말소리가 없는데 자막이 미리 시작하지 않게 … 실제 영상에 맞춰')
+    if not hasattr(A, "build_cues"):
+        chk(False, "G 자막을 문장·소리 시각으로 나누는 build_cues 가 있다")
+    else:
+        def vo(*rngs):                                    # 소리 나는 틀(20ms) 시각 목록
+            return [ms for a, b in rngs for ms in range(a, b, 20)]
+
+        def span(text, *rngs, n=0):
+            return [w + (n,) for w in A.word_times(text, vo(*rngs), 20)]
+        g1 = A.build_cues(span("Welcome to the new library tour. Today we will look at the reading rooms.", (1000, 2600), (2900, 5600)))
+        chk([c[2] for c in g1] == ["Welcome to the new library tour.", "Today we will look at the reading rooms."]
+            and g1[0][1] <= 2700 and g1[1][0] >= 2880, "G 한 구간 안 두 문장 — 문장마다 자막·경계는 숨 쉬는 틈", str(g1))
+        g2 = A.build_cues(span("The children's room is on the", (1000, 3000), n=0) + span("left.", (3500, 4000), n=1)
+                          + span("Next we go upstairs. And", (5000, 7000), n=2) + span("then we see the roof garden.", (7400, 9400), n=3))
+        chk([c[2] for c in g2] == ["The children's room is on the left.", "Next we go upstairs.", "And then we see the roof garden."],
+            "G 문장 중간 쉼으로 떨어진 몇 낱말은 같은 문장에 붙는다(앞 문장에 붙지 않음)", str(g2))
+        g3 = A.build_cues(span("We stopped here and", (1000, 3000), n=0) + span("resumed.", (5000, 5600), n=1))
+        chk(len(g3) == 2 and g3[0][1] <= 3300 and g3[1][0] >= 5000, "G 긴 쉼(1초 넘음)은 잇지 않고 빈 곳에 자막을 걸지 않는다", str(g3))
+        g4 = A.build_cues(span("The children's room is on the left.", (1000, 3000), n=0) + span("and the quiet zone is on the right.", (3600, 5600), n=1))
+        chk([c[2] for c in g4] == ["The children's room is on the left", "and the quiet zone is on the right."],
+            "G 다음 말이 소문자면 인식기가 찍은 마침표는 문장 끝이 아님(빼고 쉼에서 나눔)", str(g4))
+        long_s = ("Today we will look at the reading rooms and the study areas on the second floor where students can "
+                  "work quietly during the exam period.")
+        g5 = A.build_cues(span(long_s, (1000, 9000)))
+        lens = [len(c[2].replace("\n", " ")) for c in g5]
+        chk(len(g5) == 2 and min(lens) / max(lens) > 0.6 and all(len(c[2].split()) > 3 for c in g5)
+            and all(len(l) <= A.ASR_LINE_CHARS for c in g5 for l in c[2].split("\n")), "G 긴 문장은 고르게 나눔(몇 낱말 꼬리 없음)", str(g5))
+        g6 = A.build_cues(span("Mr. Smith met Dr. Lee in the U.S. yesterday.", (1000, 4000)))
+        chk(len(g6) == 1, "G 줄임말(Mr.·Dr.·U.S.)은 문장 끝이 아님", str(g6))
+        g7 = A.build_cues(span("Hi.", (1000, 1200)) + span("Fine.", (3000, 3200), n=1))
+        chk(g7[0][1] - g7[0][0] >= 800 and g7[0][1] <= 3000, "G 너무 짧은 자막은 다음 자막 앞까지만 늘림", str(g7))
+
     if not FF:
         print("SKIP - ffmpeg.exe 없음 — 이하")
         raise SystemExit
@@ -166,7 +199,7 @@ try:
             return _Stream()
 
         def decode_stream(self, s):
-            s.result.text = "길이 %.1f" % s.n
+            s.result.text = "길이 %.1f 초입니다." % s.n     # 문장으로 끝낸다 — 끝 없는 몇 낱말 조각은 이웃과 잇는다(261211-140)
 
     sig = np.concatenate([quiet(0.5), tone(1.2), quiet(0.6), tone(1.4), quiet(0.6), tone(1.0), quiet(0.6), tone(2.4), quiet(0.6)])
     VC = tmp / "흘림.mp4"
@@ -219,11 +252,21 @@ try:
     real_ready, real_tr, real_opt = A.model_ready, A.transcribe, VE.subs_options
     calls = []
 
-    def fake_tr(src, lang="", progress=None, duration_s=0.0, rec=None):
+    def fake_tr(src, lang="", progress=None, duration_s=0.0, rec=None, words_out=None):
         calls.append(lang)
         if progress is not None:
             progress(1.0, 4.0)
-        return [(500, 2000, "첫 말"), (3000, 4500, "둘째 말")]
+        return [(500, 2000, "첫 말입니다."), (3000, 4500, "둘째 말입니다.")]
+
+    def fake_make(mw_, src, wk, dst, dur=0.0):          # 261211-142: 자막 만들기 창 — [최종 자막으로 나누기]·[저장] 을 누른 것처럼
+        from viewer import video_submake as SM
+        wk["final"] = SM.split_all(wk)
+        for p, c in SM.final_files(src, wk, dst):
+            A.write_srt(c, p)
+        VE._subs_refresh(mw_, src, str(dst))
+        return dst
+    real_make = VE.open_make
+    VE.open_make = fake_make
     A.model_ready = lambda d=None: True
     A.transcribe = fake_tr
     VE.subs_options = lambda mw_, src: ("ko", False)
@@ -235,8 +278,9 @@ try:
         dst = tmp / "현장 영상.srt"
         pump(lambda: dst.is_file() and pb._side_subs, 15)
         chk(asked == ["polyvidSubsAsk"], "D 자막 없을 때 CC → '자막이 없습니다. 만들까요?'", str(asked))
-        chk(dst.is_file() and video_io.read_subs(dst) == [(500, 2000, "첫 말"), (3000, 4500, "둘째 말")] and calls == ["ko"],
-            "D [자막 만들기] → 배경 일 → '<이름>.srt'", str(calls))
+        got = video_io.read_subs(dst) if dst.is_file() else []
+        chk([c[2] for c in got] == ["첫 말입니다.", "둘째 말입니다."] and abs(got[0][0] - 500) < 50 and abs(got[1][0] - 3000) < 50
+            and calls == ["ko"], "D [자막 만들기] → 배경 일 → 1차 → 창(나누기·저장) → '<이름>.srt'", str((calls, got)))
         chk(pb._side_subs and Path(pb._side_subs[pb._sub_choice[1]][0]).name == dst.name if pb._sub_choice else False,
             "D 만든 자막이 곧바로 켜짐", str(pb._sub_choice))
         chk(pb.btn_subs.isChecked(), "D CC 단추 켜짐")
@@ -261,6 +305,7 @@ try:
     finally:
         QMessageBox.exec = real_exec
         A.model_ready, A.transcribe, VE.subs_options = real_ready, real_tr, real_opt
+        VE.open_make = real_make
     mw._set_photo_mode(False)
     mw.close()
 
@@ -297,6 +342,45 @@ try:
             err = 1 - SequenceMatcher(None, ref, hyp, autojunk=False).ratio()
             chk(len(cues) == 2 and err < 0.15 and cues[0][0] >= 900, "E 실제 Whisper 로 한국어 낭독 인식(두 자막·오류 < 15%·시각)",
                 "%s err=%.2f" % (cues, err))
+            # E2 — 261211-140: 영어로 이어 말하기(문장 사이 쉼 0.1초)·문장 중간 쉼·긴 침묵 — 문장마다 자막, 시각은 말소리에
+            PLAN = [("Welcome to the new library tour.", 0.1),
+                    ("Today we will look at the reading rooms and the study areas on the second floor.", 0.1),
+                    ("The children's room is on the left", 0.6), ("and the quiet zone is on the right.", 3.0),
+                    ("Please keep your voice down.", 0.1), ("Thank you.", 1.0)]
+            parts2, spoken = [quiet(1.0)], []
+
+            def syn2():
+                s = N.Synth()
+                at = 1.0
+                for text, gap in PLAN:
+                    y = np.frombuffer(bytes(s.generate(text, "en", 0, 8, 1.0)), np.int16).astype(np.float32) / 32768
+                    n = int(len(y) * SR / N.SAMPLE_RATE)
+                    y = np.interp(np.linspace(0, len(y) - 1, n), np.arange(len(y)), y).astype(np.float32)
+                    nz = np.nonzero(np.abs(y) > 0.02)[0]
+                    y = y[max(0, nz[0] - 800):nz[-1] + 800]           # 낭독기 앞뒤 쉼을 깎아 사람처럼 이어 말한다
+                    parts2.append(y)
+                    spoken.append((at, at + len(y) / SR))
+                    at += len(y) / SR + gap
+                    parts2.append(quiet(gap))
+            th = threading.Thread(target=syn2); th.start(); th.join()
+            VE3 = tmp / "영어 낭독.mp4"
+            mux(VE3, np.concatenate(parts2))
+            out = []
+            th = threading.Thread(target=lambda: out.append(A.transcribe(str(VE3), "en")))
+            th.start(); th.join()
+            cues = out[0] or []
+            print("   E2 자막:", cues)
+            txt = [c[2].replace("\n", " ") for c in cues]
+            chk(len(cues) >= 5 and not any(re.search(r"[.?!] \S", x) for x in txt),
+                "E2 문장이 끝나면 다음 문장은 다음 자막(한 자막에 문장 끝 + 다음 문장 앞 낱말 없음)", str(txt))
+            chk(all(len(x.split()) > 2 or x.rstrip().endswith((".", "?", "!")) for x in txt),
+                "E2 문장이 이어지는데 몇 낱말만 따로 된 자막 없음", str(txt))
+            starts = [a for a, _b in spoken]
+            early = [(c[0], c[2]) for c in cues if not any(c[0] >= (s0 - 0.25) * 1000 for s0 in starts if s0 * 1000 <= c[0] + 400)]
+            silent = [c for c in cues if 12.0 * 1000 < c[0] < spoken[4][0] * 1000 - 250 or (c[0] < spoken[3][1] * 1000 < c[1] - 400)]
+            near = [min(abs(c[0] / 1000 - s0) for s0 in starts) for c in cues if c[2].replace("\n", " ")[:1].isupper()]
+            chk(not early and not silent and max(near or [0]) < 0.3,
+                "E2 문장 첫 자막은 그 말소리 0.3초 안에 시작·3초 침묵에 자막 없음", "%s %s %s" % (near, early, silent))
 except SystemExit:
     pass
 finally:

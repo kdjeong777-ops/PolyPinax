@@ -811,6 +811,13 @@ class VideoPlayback(QObject):
     def has_subs(self) -> bool:
         return bool(self._side_subs or self._tracks())
 
+    def subs_work(self) -> None:
+        """§4.20(261211-142) — 자막 만들기 창(메뉴가 닫힌 뒤)."""
+        if not self.path or self.live_for:
+            return
+        from viewer import video_submake_ui
+        QTimer.singleShot(0, lambda: video_submake_ui.ui_open(self.mw, self))
+
     def make_subs(self) -> None:
         """§4.16 — 지금 동영상의 자막 만들기(멈추고 배경 일꾼)."""
         if not self.path or self.live_for:
@@ -878,6 +885,10 @@ class VideoPlayback(QObject):
             mk = m.addAction(tr("자막 다시 만들기…") if self._side_subs else tr("자막 만들기…"))   # §4.16 — 있으면 덮어쓸지 묻는다
             mk.setObjectName("polyvidSubsMake")
             mk.triggered.connect(lambda _=False: self.make_subs())
+            wk = m.addAction(tr("자막 만들기 창…"))              # §4.20(261211-142) — 1차 문장·나누기·번역·엑셀
+            wk.setObjectName("polyvidSubsWork")
+            wk.setToolTip(tr("1차 문장 자막을 고치고 번역·엑셀·나누기로 최종 자막을 만듭니다 — 1차가 없으면 지금 자막을 문장으로 이어서"))
+            wk.triggered.connect(lambda _=False: self.subs_work())
         op = m.addAction(tr("다른 자막 파일 열기…"))
         op.setObjectName("polyvidSubsOpen")
         op.triggered.connect(lambda _=False: self.subs_open_file())

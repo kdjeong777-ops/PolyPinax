@@ -10259,6 +10259,22 @@ msgid "고친 자막을 저장할까요?"
 msgstr ""
 
 #: viewer/video_subedit.py
+msgid "고칠 자막 파일"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "함께"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "두 자막을 나란히 보며 고칩니다 — 지우기·합치기·나누기·추가하기·시간은 두 자막에 함께, 저장도 둘 다"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "함께 볼 자막 파일"
+msgstr ""
+
+#: viewer/video_subedit.py
 #, python-brace-format
 msgid "자막 편집 — {name}"
 msgstr ""
@@ -10283,12 +10299,93 @@ msgstr ""
 
 #: viewer/video_subedit.py
 #, python-brace-format
+msgid "자막 두 개를 저장했습니다: {a} · {b}"
+msgstr ""
+
+#: viewer/video_subedit.py
+#, python-brace-format
 msgid "자막을 저장했습니다: {name}"
 msgstr ""
 
 #: viewer/video_subedit.py
 #, python-brace-format
 msgid "{n}곳을 고칠까요?"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "번역 추가"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "'엑셀로 저장…' 으로 1차 문장을 내보내 밖에서 번역한 뒤 '엑셀 불러오기…' 로 넣으세요."
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "번역하는 중…"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "엑셀 불러오기"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "1차 문장"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "음성 인식한 전체 문장 — 번역은 이 문장을 통째로 옮깁니다"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "최종 자막"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "읽기 쉽게 나눈 자막 — 저장하면 .srt 파일이 됩니다"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "최종 자막으로 나누기"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "1차 문장을 장면 바뀜·말 쉼·두 줄 길이로 나눠 최종 자막을 만듭니다 — 번역 열도 원문과 같은 시간으로"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "1차 문장을 내장 번역으로 옮겨 언어 열을 더합니다(영어↔한국어, 인터넷 없음)"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "엑셀로 저장…"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "1차 문장을 엑셀로 — 오른쪽 열에 다른 언어 번역을 더해 다시 불러올 수 있습니다"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "엑셀 불러오기…"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "밖에서 번역한 엑셀의 언어 열(다섯째 열부터, 머리글 = 언어)을 1차 번역으로 넣습니다"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "먼저 1차 문장(전체 문장)을 확인·고치고, 필요하면 번역을 더한 뒤 '최종 자막으로 나누기' 를 누르세요. 최종 자막에서 나누기·합치기·지우기·시간을 고치면 모든 언어 열이 함께 바뀝니다. 저장하면 최종 자막을 같은 이름의 .srt(번역은 .<언어>.srt)로 씁니다 — 1차는 동영상 옆 숨은 파일에 남아 다시 열 수 있습니다."
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "엑셀 파일 (*.xlsx)"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "번호"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "1차 문장이 없습니다."
 msgstr ""
 
 #: viewer/video_terms.py
@@ -15502,6 +15599,46 @@ msgstr ""
 msgid "원문"
 msgstr ""
 
+#: viewer/video_submake_ui.py
+msgid "내장 번역은 영어↔한국어만 됩니다."
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "내장 번역 모델이 없습니다."
+msgstr ""
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "번역하지 못했습니다: {e}"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "자막을 저장했습니다: {names}"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "'{code}' 번역 열이 이미 있습니다. 새로 번역해 바꿀까요?"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "읽지 못했습니다: {e}"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "이미 있는 번역 열을 엑셀 것으로 바꿀까요? {codes}"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid ""
+"다음 자막 파일을 덮어씁니다: {names}\n"
+"저장할까요?"
+msgstr ""
+
 #: viewer/widgets/kipo_search_dialog.py
 msgid "명세서 PDF — 선택 특허의 전자명세서 PDF 를 받아 뷰어로 열기(지정 폴더에 저장)"
 msgstr ""
@@ -17013,6 +17150,14 @@ msgid "이 동영상에는 자막이 없습니다. 말소리를 인식해 자막
 msgstr ""
 
 #: viewer/video_player.py
+msgid "자막 만들기 창…"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "1차 문장 자막을 고치고 번역·엑셀·나누기로 최종 자막을 만듭니다 — 1차가 없으면 지금 자막을 문장으로 이어서"
+msgstr ""
+
+#: viewer/video_player.py
 msgid "옆 자막 파일을 고르면 고칠 수 있습니다 — 동영상 안에 들어 있는 자막은 고치지 않습니다"
 msgstr ""
 
@@ -17341,6 +17486,10 @@ msgstr ""
 msgid "단어장 용어로 고치기 — 비슷하게 잘못 들은 말을 내 단어장·전문 용어집의 말로"
 msgstr ""
 
+#: viewer/video_edit.py
+msgid "장면 바뀜을 찾는 중…"
+msgstr ""
+
 #: viewer/video_edit.py viewer/video_menu.py
 msgid "접촉 시트 PDF 만들기"
 msgstr ""
@@ -17383,6 +17532,11 @@ msgstr ""
 
 #: viewer/video_edit.py
 msgid "말소리를 찾지 못했습니다 — 자막 파일을 만들지 않았습니다."
+msgstr ""
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "1차 문장 자막을 만들었습니다 ({n}문장) — '최종 자막으로 나누기' 뒤 저장하면 자막 파일이 됩니다."
 msgstr ""
 
 #: viewer/video_edit.py
@@ -21487,6 +21641,42 @@ msgstr ""
 
 #: viewer/widgets/translate_pane.py
 msgid "번역 모델을 싣는 중…"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "엑셀에 번역 열이 없습니다 — 원문 오른쪽(다섯째 열부터)에 머리글을 언어(ko·en·ja …)로 넣으세요."
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "1차 문장을 저장했습니다 — 자막 파일(.srt)은 '최종 자막으로 나누기' 뒤에 만듭니다."
+msgstr ""
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "자막 만들기 — {name}"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "최종 자막을 다시 나눌까요? 최종 자막에서 고친 것은 사라집니다."
+msgstr ""
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "'{code}' 번역 자막을 더했습니다 ({n}문장)."
+msgstr ""
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "1차 문장을 엑셀로 저장했습니다: {name}"
+msgstr ""
+
+#: viewer/video_submake_ui.py
+msgid "엑셀에 시작·끝·원문이 있는 줄이 없습니다."
+msgstr ""
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "엑셀에서 번역 열을 불러왔습니다: {codes}"
 msgstr ""
 
 #: viewer/widgets/translate_pane.py

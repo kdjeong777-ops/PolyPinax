@@ -5364,20 +5364,20 @@ msgid "제목1"
 msgstr "H1"
 
 #: viewer/notes/pane.py
-msgid "제목 1 (Ctrl+1)"
-msgstr "Heading 1 (Ctrl+1)"
+msgid "제목 1 (Ctrl+1) — 오른쪽 클릭: 스타일 수정"
+msgstr "Heading 1 (Ctrl+1) — Right-click: edit style"
 
 #: viewer/notes/pane.py
 msgid "제목2"
 msgstr "H2"
 
 #: viewer/notes/pane.py
-msgid "제목 2 (Ctrl+2)"
-msgstr "Heading 2 (Ctrl+2)"
+msgid "제목 2 (Ctrl+2) — 오른쪽 클릭: 스타일 수정"
+msgstr "Heading 2 (Ctrl+2) — Right-click: edit style"
 
 #: viewer/notes/pane.py
-msgid "본문 (Ctrl+0)"
-msgstr "Body text (Ctrl+0)"
+msgid "본문 (Ctrl+0) — 오른쪽 클릭: 스타일 수정"
+msgstr "Body text (Ctrl+0) — Right-click: edit style"
 
 #: viewer/notes/pane.py
 msgid "할 일 — 체크 목록 (Ctrl+Shift+C)"

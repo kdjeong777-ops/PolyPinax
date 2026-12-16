@@ -5212,7 +5212,7 @@ msgid "제목1"
 msgstr ""
 
 #: viewer/notes/pane.py
-msgid "제목 1 (Ctrl+1)"
+msgid "제목 1 (Ctrl+1) — 오른쪽 클릭: 스타일 수정"
 msgstr ""
 
 #: viewer/notes/pane.py
@@ -5220,11 +5220,11 @@ msgid "제목2"
 msgstr ""
 
 #: viewer/notes/pane.py
-msgid "제목 2 (Ctrl+2)"
+msgid "제목 2 (Ctrl+2) — 오른쪽 클릭: 스타일 수정"
 msgstr ""
 
 #: viewer/notes/pane.py
-msgid "본문 (Ctrl+0)"
+msgid "본문 (Ctrl+0) — 오른쪽 클릭: 스타일 수정"
 msgstr ""
 
 #: viewer/notes/pane.py

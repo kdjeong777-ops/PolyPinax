@@ -92,9 +92,10 @@ class NotePane(QWidget):
             return b
 
         ed = self.editor
-        btn("h1", tr("제목1"), tr("제목 1 (Ctrl+1)"), lambda: ed.set_heading(1))
-        btn("h2", tr("제목2"), tr("제목 2 (Ctrl+2)"), lambda: ed.set_heading(2))
-        btn("body", tr("본문"), tr("본문 (Ctrl+0)"), lambda: ed.set_heading(0))
+        # 261211-147(디자인 SOT §2.7 '오른쪽 클릭 = 옵션 메뉴', 노트 SOT §6.1.1): 툴팁 끝에 오른쪽 클릭 안내
+        btn("h1", tr("제목1"), tr("제목 1 (Ctrl+1) — 오른쪽 클릭: 스타일 수정"), lambda: ed.set_heading(1))
+        btn("h2", tr("제목2"), tr("제목 2 (Ctrl+2) — 오른쪽 클릭: 스타일 수정"), lambda: ed.set_heading(2))
+        btn("body", tr("본문"), tr("본문 (Ctrl+0) — 오른쪽 클릭: 스타일 수정"), lambda: ed.set_heading(0))
         btn("todo", "", tr("할 일 — 체크 목록 (Ctrl+Shift+C)"), ed.toggle_todo, "check_box")
         b_date = btn("date", "", tr("날짜 넣기"), None, "calendar")
         b_date.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)

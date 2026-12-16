@@ -16,7 +16,7 @@ v1.6.2 변경 (v1.6.1 → v1.6.2):
 from __future__ import annotations
 
 import datetime as _dt
-from viewer.modal_util import run_modal
+from viewer.modal_util import run_modal, run_menu
 import json
 import os
 from pathlib import Path
@@ -8060,7 +8060,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             add("bm", _k(_pl(tr('책갈피 추가 (p.{page})'), tr("책갈피 추가 (붙여넣은 쪽)")), "add_bookmark"))
             add("hl", _k(_pl(tr('하이퍼링크 등록 (p.{page})'), tr("하이퍼링크 등록 (붙여넣은 쪽)")), "hyperlink"))
         # 261130-9: 끝 묶음 '도형·글쓰기 입력 설정' 은 뺐다 — 도형·글쓰기 ▾ 끝과 꾸밈 개체 메뉴에서 연다(편집 꾸밈 SOT §4.6.10)
-        chosen = menu.exec(global_pos)
+        chosen = run_menu(menu, global_pos)
         if chosen is None:
             return
         key = next((k for k, v in A.items() if v is chosen), None)
@@ -8429,7 +8429,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if kind in ("text", "leader", "line"):
             menu.group("end")
             a_cfg = menu.addAction(tr("글쓰기 입력 설정") if kind in ("text", "leader") else tr("도형 입력 설정"))
-        chosen = menu.exec(global_pos)
+        chosen = run_menu(menu, global_pos)
         if chosen is None:
             return
         if chosen is a_cut:

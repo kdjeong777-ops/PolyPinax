@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import os
-from viewer.modal_util import run_modal
+from viewer.modal_util import run_modal, run_menu
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QTimer, QRect, QPoint, QSize, pyqtSignal, QObject
@@ -944,7 +944,7 @@ class BizcardImportDialog(QDialog):
         a = m.addAction(tr("삭제"), lambda: self.delete_row(r))
         a.setToolTip(tr("이 줄의 명함만 지웁니다 — 원본 그림·PDF 와 정리본은 휴지통으로"))
         self._row_menu_obj = m                        # 검사용
-        m.exec(self.table.viewport().mapToGlobal(pos))
+        run_menu(m, self.table.viewport().mapToGlobal(pos))
 
     def memo_add_rows(self, rows, entry=None) -> int:
         """확인 표 줄에 넣을 메모(명함 SOT §5.35, 261207-18) — 그 줄의 고침 기록 `memo_add`(최신이 앞)에 두고 [적용] 때 메모 맨 위에.
@@ -1420,7 +1420,7 @@ class BizcardImportDialog(QDialog):
         labels = (("name", tr("이름")), ("company", tr("회사")), ("dept", tr("부서")), ("title", tr("직함")), ("cell", tr("휴대폰")),
                   ("tel", tr("전화")), ("email", tr("메일")))
         acts = {m.addAction(label): fld for fld, label in labels}
-        a = m.exec(gpos)
+        a = run_menu(m, gpos)
         if a is None:
             return
         self.set_region(r, (x0, y0, x1, y1), acts[a])

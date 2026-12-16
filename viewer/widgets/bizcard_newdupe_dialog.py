@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushBut
                              QComboBox, QMenu, QSizePolicy)
 
 from viewer.i18n import tr, tr_noop
+from viewer.modal_util import run_menu
 from viewer.bizcard import people as P
 from viewer.widgets.bizcard_dupe_dialog import WHY_LABEL, SHOW, _val, _phone
 
@@ -269,7 +270,7 @@ class NewDupeDialog(QDialog):
         gi, cid = it.data(0, ROLE)
         m = QMenu(self)
         m.addAction(tr("대표로"), lambda: self.set_rep(gi, cid))
-        m.exec(self.tree.viewport().mapToGlobal(pos))
+        run_menu(m, self.tree.viewport().mapToGlobal(pos))
 
     # ── 반영 ──
     def confirm(self, ask: bool = True) -> bool:

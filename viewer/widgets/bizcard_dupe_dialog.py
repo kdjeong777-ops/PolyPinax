@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import json
-from viewer.modal_util import run_modal
+from viewer.modal_util import run_modal, run_menu
 import os
 from viewer import dbutil
 from pathlib import Path
@@ -754,7 +754,7 @@ class BizcardDupeDialog(QDialog):
         m = QMenu(self)
         m.addAction(tr("그림 삭제"), lambda: self.delete_thumb())
         self._last_menu = m
-        m.exec(self.thumbs.viewport().mapToGlobal(pos))
+        run_menu(m, self.thumbs.viewport().mapToGlobal(pos))
 
     def delete_thumb(self, ask: bool = True) -> bool:
         """[그림 삭제](261207-33, D38) — 썸네일 줄에서 고른 앞면·뒷면·인물 사진 하나를 휴지통으로(`delete_card_pictures` 규칙 그대로),
@@ -855,7 +855,7 @@ class BizcardDupeDialog(QDialog):
                 m.addAction(tr("명함 사진 삭제"), lambda: self.delete_pictures(cid))
             m.addAction(tr("나누기"), lambda: self.split(cid))
             self._last_menu = m
-            m.exec(self.before.viewport().mapToGlobal(pos))
+            run_menu(m, self.before.viewport().mapToGlobal(pos))
             return
         gi, cid = d
         m = QMenu(self)
@@ -866,7 +866,7 @@ class BizcardDupeDialog(QDialog):
         if c is not None and (not V.is_contact(c) or self.fd._photo_front(c) and P.person_photos(self.fd._photo_front(c))):
             m.addAction(tr("명함 사진 삭제"), lambda: self.delete_pictures(cid))   # 고른 앞면·뒷면·인물 사진만(§5.24.8, 261120-65)
         self._last_menu = m
-        m.exec(self.before.viewport().mapToGlobal(pos))
+        run_menu(m, self.before.viewport().mapToGlobal(pos))
 
     def edit_card(self, gi, cid, dlg=None) -> bool:
         """'적용 전' 명함 하나를 고쳐 명함 DB 에 — 명함찾기 [저장] 과 같은 길(`store_card_edit`). 묶음은 그대로, 그 줄·합친 결과만 새로.

@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushBut
                              QCheckBox, QScrollArea, QStyledItemDelegate, QMenu)
 
 from viewer import toc_parse
+from viewer.modal_util import run_menu
 from viewer.i18n import tr
 
 INDENT_PX = 14          # 260904-7: 제목 열 레벨당 들여쓰기(표시만 — 제목 텍스트는 그대로)
@@ -453,7 +454,7 @@ class TocReviewDialog(QDialog):
         a_del = menu.addAction((tr("책갈피 삭제") if n <= 1 else tr('책갈피 삭제 ({n}개)').format(n=n))
                                + "\t" + QKeySequence(Qt.Key.Key_Delete).toString(QKeySequence.SequenceFormat.NativeText))
         a_del.setEnabled(n > 0)          # 지울 행이 있을 때만(추가는 빈 표에서도 가능)
-        chosen = menu.exec(self.table.viewport().mapToGlobal(pos))
+        chosen = run_menu(menu, self.table.viewport().mapToGlobal(pos))
         if chosen is a_above:
             self._add_row("above")
         elif chosen is a_below:
@@ -471,7 +472,7 @@ class TocReviewDialog(QDialog):
         else:
             act = menu.addAction(tr("이 쪽에 책갈피 추가 — '내용 보기'에서만"))
             act.setEnabled(False)
-        chosen = menu.exec(self.lbl_pv.mapToGlobal(pos))
+        chosen = run_menu(menu, self.lbl_pv.mapToGlobal(pos))
         if chosen is act and act.isEnabled():
             self.add_bookmark_at_page(int(pg))
 

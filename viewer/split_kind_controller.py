@@ -17,6 +17,7 @@ from pathlib import Path
 from PyQt6.QtWidgets import QMenu
 
 from viewer.history import HistoryItem
+from viewer.modal_util import run_menu
 from viewer.i18n import tr
 
 KINDS = ("pdf", "pix", "shot")
@@ -488,7 +489,7 @@ class SplitKindMixin:
         a.setObjectName("mix_view_in_mode")
         a.triggered.connect(lambda _checked=False, p=path: self._mix_view_in_mode(p))
         self._mix_last_menu = menu                       # 검사가 실제 항목을 누른다
-        menu.exec(gpos)
+        run_menu(menu, gpos)
 
     def _mix_tree_menu(self, path, gpos) -> None:
         """261116-19: 섞은 2단 아래 책갈피창 우클릭 — 그 칸 종류의 파일 줄이면 `그 모드로 보기` 한 줄, 그 밖(폴더·zip 줄)은 메뉴 없음."""

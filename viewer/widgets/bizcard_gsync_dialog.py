@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushBut
                              QMessageBox, QProgressBar, QCheckBox)
 
 from viewer.i18n import tr, tr_noop
+from viewer.modal_util import run_menu
 from viewer.bizcard import gsync as G
 
 _KEEP = []
@@ -347,7 +348,7 @@ class GSyncDialog(QDialog):
         m = QMenu(self)
         a = m.addAction(tr("이대로 둠(다시 묻지 않음)"), lambda: self.keep_photo(i))
         a.setToolTip(tr("이 사람의 인물 사진으로는 연락처 사진을 다시 올리자고 하지 않습니다 — 인물 사진이 바뀌면 다시 묻습니다"))
-        m.exec(self.tree.viewport().mapToGlobal(pos))
+        run_menu(m, self.tree.viewport().mapToGlobal(pos))
 
     def keep_photo(self, i) -> bool:
         """그 줄을 '이대로 둠' — 짝 기록에 표시(`gsync.photo_keep`), 미리보기에서 그 줄을 뺀다."""

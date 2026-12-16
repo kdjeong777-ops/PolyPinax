@@ -185,6 +185,8 @@ def _add(menu: QMenu, spec: dict) -> QAction | None:
     if spec.get("menu") is not None:                 # 하위 메뉴째(썸네일창 '변환 ▸')
         m = spec["menu"]
         m.setTitle(spec["text"])
+        if m.parent() is not menu:                   # 261211-154: 하위째 넘긴 메뉴(썸네일창 '변환 ▸' 는 목록이 부모)도 이 메뉴와 함께 지워지게
+            m.setParent(menu, m.windowFlags())
         a = menu.addMenu(m)
     else:
         a = menu.addAction(spec["text"])

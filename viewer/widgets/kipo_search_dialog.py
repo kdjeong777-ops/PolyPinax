@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
 )
 
 from viewer.study.kipo_api import SEARCH_FIELDS, item_label, format_item
+from viewer.modal_util import run_menu
 from viewer.widgets.toggle_splitter import ToggleSplitter
 from viewer.widgets.icons import themed_icon
 from viewer.i18n import tr                   # 261205-3 후속: 모듈 머리에서(함수 안 import 는 UnboundLocalError 위험 — test_i18n_keys F)
@@ -371,7 +372,7 @@ class KipoSearchPanel(QWidget):
         a = QAction(themed_icon("star", accent=True), "즐겨찾기에 추가", self)
         a.triggered.connect(self._add_favorite_current)
         menu.addAction(a)
-        menu.exec(self.tree.viewport().mapToGlobal(pos))
+        run_menu(menu, self.tree.viewport().mapToGlobal(pos))
 
     def _add_favorite_current(self):
         row = self._current_row()

@@ -10,7 +10,7 @@ v1.6.2: 각 PDF 파일 리프에 PDF 자체의 내부 책갈피(TOC)가 있으�
 from __future__ import annotations
 
 import json
-from viewer.modal_util import run_modal
+from viewer.modal_util import run_modal, run_menu
 import os
 from viewer.i18n import tr, tr_noop, korea_only_visible  # 261008: 화면 문구(다국어 SOT §6·§7)
 from viewer.pathutil import path_in as _path_in      # 261120-29(§4.9.4): 보기 기준 폴더 안인가
@@ -642,7 +642,7 @@ class BookmarkTree(QWidget):
         menu.group("file")
         a = menu.addAction(tr("파일 탐색기 열기"))
         a.triggered.connect(lambda _=False, z=str(zp): self._reveal_in_explorer(z))
-        menu.exec(self.tree.viewport().mapToGlobal(pos))
+        run_menu(menu, self.tree.viewport().mapToGlobal(pos))
         return True
 
     def set_video_on(self, on: bool) -> None:
@@ -4108,7 +4108,7 @@ class BookmarkTree(QWidget):
             except Exception:
                 import traceback
                 traceback.print_exc()
-            menu.exec(gpos)
+            run_menu(menu, gpos)
             return
         # ── PDF 모드(·사진 모드 폴더 줄) ──
         is_file = self._is_file_node(item)
@@ -4256,7 +4256,7 @@ class BookmarkTree(QWidget):
                       tip=tr("고른 파일을 붙여 메일로 — 명함 프로그램에서 받는 사람을 골라 Gmail 로 보냅니다."))
         if pm:                                    # 261104-13(사진 보기 SOT 4.38): 사진 모드 줄 표기 — 메뉴 끝
             self._act(menu, tr("보기설정"), lambda: self.photoActionRequested.emit("label_style_tree", []))
-        menu.exec(gpos)
+        run_menu(menu, gpos)
 
     def _bizcard_add_paths(self, item) -> list:
         """'새 명함 추가'·'주소록에 사진 추가'(명함 SOT §5.33) 로 넘길 경로 — 고른 파일 줄·폴더 줄 모두(책갈피 줄은 뺌), 누른 줄이 고른 것 밖이면 그 줄만."""

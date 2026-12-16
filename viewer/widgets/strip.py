@@ -42,6 +42,7 @@ def _abbreviate(text: str, width_chars: int = 18) -> str:
 # v1.6.0 P2: 미니카드 썸네일 LRU 캐시 (가장 큰 성능 이득).
 #   같은 (path, page) 조합이면 PyMuPDF 호출 없이 캐시된 QPixmap 재사용.
 from functools import lru_cache as _lru_cache
+from viewer.modal_util import run_menu
 
 
 @_lru_cache(maxsize=512)
@@ -714,4 +715,4 @@ class MiniStrip(QWidget):
             page = int(item.data(self.DATA_PAGE) or 0)
             act.triggered.connect(lambda: self.remove_key(path, page))
         menu.addAction(act)
-        menu.exec(self.list.mapToGlobal(pos))
+        run_menu(menu, self.list.mapToGlobal(pos))

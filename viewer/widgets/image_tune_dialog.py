@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox, Q
                              QSlider, QToolButton, QVBoxLayout, QWidget)
 
 from viewer import image_tune as it
+from viewer.modal_util import run_menu
 from viewer.i18n import tr
 from viewer.widgets.color_bar import ColorBar
 
@@ -679,7 +680,7 @@ class ImageTuneDialog(QDialog):
                 a.setToolTip(tr("투명을 담지 못합니다"))
         menu.setToolTipsVisible(True)
         self._fmt_menu = menu                    # 검사가 실제 키로 고른다
-        act = menu.exec(self.btn_save.mapToGlobal(self.btn_save.rect().bottomLeft()))
+        act = run_menu(menu, self.btn_save.mapToGlobal(self.btn_save.rect().bottomLeft()))
         self._fmt_menu = None
         return act.data() if act is not None else None
 

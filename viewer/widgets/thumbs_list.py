@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
 )
 
 from viewer.pdf_doc import PdfDocument
+from viewer.modal_util import run_menu
 from viewer.i18n import tr          # 261008: 화면 문구(다국어 SOT §6)
 from viewer.branding import APP_NAME   # 261114-6(마스터 §1.1): 보이는 이름
 
@@ -1102,7 +1103,7 @@ class PageThumbs(QWidget):
             act_hl = menu.addAction(_pk(tr('하이퍼링크 등록 (p.{page})').format(page=_pl) + ('' if own_page is not None else tr('  (저장 후)')), "hyperlink"))
         if self._doc is None or menu.isEmpty():
             return
-        chosen = menu.exec(self.list.viewport().mapToGlobal(pos))
+        chosen = run_menu(menu, self.list.viewport().mapToGlobal(pos))
         if chosen is None:
             return
         # 261016-3(사용자 지시): 붙여넣은 쪽(저장 전)이 섞였으면 파일의 쪽 번호로 하는 일은 하지 않고 까닭을 알린다

@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import os
-from viewer.modal_util import run_modal
+from viewer.modal_util import run_modal, run_menu
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QSize, QObject, pyqtSignal
@@ -745,7 +745,7 @@ class RosterDialog(QDialog):
             if len(d) > 3 and d[3] == RS.SAME_NAME:
                 m.addAction(tr("vcf 번호로"), self.vcf_numbers)
         self._last_menu = m
-        m.exec(self.tree.viewport().mapToGlobal(pos))
+        run_menu(m, self.tree.viewport().mapToGlobal(pos))
 
     # ── 일 ──
     def _after(self, cid=None):

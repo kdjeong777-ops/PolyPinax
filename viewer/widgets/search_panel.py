@@ -14,6 +14,7 @@ import re
 from PyQt6.QtCore import Qt, QSize, QTimer, QEvent, QRect, pyqtSignal
 from PyQt6.QtGui import QIcon, QFont, QFontMetrics, QPalette
 from viewer.resources_path import resource_path
+from viewer.modal_util import run_menu
 from viewer.i18n import tr, tr_noop          # 261008: 화면 문구(다국어 SOT §6)
 from PyQt6.QtWidgets import (
     QWidget,
@@ -427,7 +428,7 @@ class SearchResults(QWidget):
             a.setEnabled(has)
             if not has:
                 a.setToolTip(tr("검색 결과가 없습니다."))
-        m.exec(self.tree.viewport().mapToGlobal(pos))
+        run_menu(m, self.tree.viewport().mapToGlobal(pos))
 
     def set_bookmark_order(self, order_map: dict):
         """v1.4.0 P3: 파일 절대경로 -> 출현 순번(책갈피창 시각 순서)."""

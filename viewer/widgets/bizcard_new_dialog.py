@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QLi
                              QPushButton, QListWidget, QFileDialog, QMessageBox, QGroupBox)
 
 from viewer.i18n import tr
+from viewer.modal_util import run_menu
 from viewer.bizcard import people as P
 from viewer.bizcard import phone as PH
 from viewer.bizcard import recognize as R
@@ -427,7 +428,7 @@ class NewCardDialog(QDialog):
         m = QMenu(self)
         m.addAction(tr("사진·PDF 파일 고르기"), self.pick_read)
         m.addAction(tr("폴더째 입력"), self.pick_read_folder)
-        m.exec(self.btn_read.mapToGlobal(self.btn_read.rect().bottomLeft()))
+        run_menu(m, self.btn_read.mapToGlobal(self.btn_read.rect().bottomLeft()))
 
     def pick_read(self):
         files, _ = QFileDialog.getOpenFileNames(self, tr("명함 사진으로 입력"), self.read_start_dir(), self._read_filter)

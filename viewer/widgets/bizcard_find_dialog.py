@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import logging
-from viewer.modal_util import run_modal
+from viewer.modal_util import run_modal, run_menu
 import math
 import os
 from pathlib import Path
@@ -1492,7 +1492,7 @@ class BizcardFindDialog(QDialog):
         hl.addWidget(self.btn_add_field)
         self.detail_head.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.detail_head.customContextMenuRequested.connect(
-            lambda pos: self._extra_menu(QMenu(self)).exec(self.detail_head.mapToGlobal(pos)) if self._card else None)
+            lambda pos: run_menu(self._extra_menu(QMenu(self)), self.detail_head.mapToGlobal(pos)) if self._card else None)
         body = QWidget()
         body.setObjectName("bizDetailBody")
         body.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -3392,7 +3392,7 @@ class BizcardFindDialog(QDialog):
         _menu_act(m, tr("새 즐겨찾기 탭 ({n}명)").format(n=len(cards)), lambda: self.fav_new_tab(cards=cards))
         _menu_act(m, tr("새 할 일 ({n}명)").format(n=len(cards)), lambda: self.todo_new(cards=cards))
         self._plus_menu_obj = m                        # 검사용
-        m.exec(self.btn_fav_tab.mapToGlobal(self.btn_fav_tab.rect().bottomLeft()))
+        run_menu(m, self.btn_fav_tab.mapToGlobal(self.btn_fav_tab.rect().bottomLeft()))
 
     def _drag_cards(self, src) -> list:
         if src is self.fav:
@@ -3561,7 +3561,7 @@ class BizcardFindDialog(QDialog):
         m.addSeparator()
         _menu_act(m, tr("삭제"), lambda: self.delete_cards())
         self._table_menu_obj = m                       # 검사용
-        m.exec(self.table.viewport().mapToGlobal(pos))
+        run_menu(m, self.table.viewport().mapToGlobal(pos))
 
     def memo_add(self, cards, entry=None) -> int:
         """고른 명함들 메모 맨 위에 만난 일시·내용(명함 SOT §5.35, 261207-18) — entry 가 None 이면 창으로 묻는다. 반환 = 넣은 수."""
@@ -3656,7 +3656,7 @@ class BizcardFindDialog(QDialog):
         self._export_menu(m, gid, gid != RECENT and P.todo_info(st, gid) is not None)
         _menu_act(m, tr("해시태그 수정"), lambda: self.tags_for_cards(self._tab_members(gid)))   # 그 탭 사람 모두(261120-54)
         self._tab_menu_obj = m                         # 검사용
-        m.exec(self.fav_tabs.mapToGlobal(pos))
+        run_menu(m, self.fav_tabs.mapToGlobal(pos))
 
     # ── 할 일 내보내기 — 탭 하나를 엑셀·Word 로 (§5.24.2 '할 일 내보내기', 261120-42) ──
     def _export_icons(self):
@@ -4066,7 +4066,7 @@ class BizcardFindDialog(QDialog):
         m.addSeparator()
         _menu_act(m, tr("최근에서 빼기") if gid == RECENT else tr("탭에서 빼기"), lambda: self.fav_remove_selected())
         self._fav_menu_obj = m                         # 검사용
-        m.exec(self.fav.mapToGlobal(pos))
+        run_menu(m, self.fav.mapToGlobal(pos))
 
     # ── 인물 사진 ──
     def _pick_photos(self):
@@ -4387,7 +4387,7 @@ class BizcardFindDialog(QDialog):
         a = _menu_act(m, tr("다른 이름으로 저장"), lambda: self.save_photos_as(picks))
         a.setEnabled(bool(picks))
         self._photo_menu_obj = m                       # 검사용
-        m.exec(w.mapToGlobal(pos))
+        run_menu(m, w.mapToGlobal(pos))
 
     def _picked_photos(self, w=None) -> list:
         """우클릭·끌기의 대상 그림 — 위 명함 칸이면 보이는 면, 썸네일 줄이면 고른 썸네일(없으면 큰 화면), 큰 화면이면 그 사진."""

@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
 )
 
 from viewer.study.law_api import TARGETS, CATEGORY
+from viewer.modal_util import run_menu
 from viewer.widgets.toggle_splitter import ToggleSplitter
 from viewer.widgets.icons import themed_icon
 from viewer.i18n import tr                   # 261205-3 후속: 모듈 머리에서(함수 안 import 는 UnboundLocalError 위험 — test_i18n_keys F)
@@ -675,7 +676,7 @@ class LawSearchPanel(QWidget):
         a_web = QAction("브라우저에서 열기", self)
         a_web.triggered.connect(self._open_browser)
         menu.addAction(a_web)
-        menu.exec(self.tree.viewport().mapToGlobal(pos))
+        run_menu(menu, self.tree.viewport().mapToGlobal(pos))
 
     def _add_favorite_current(self):
         row = self._current_row()

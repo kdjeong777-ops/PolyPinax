@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QListWid
 from PyQt6.QtCore import QSize
 
 from viewer.i18n import tr
+from viewer.modal_util import run_menu
 
 ROLE = Qt.ItemDataRole.UserRole
 _KEEP = []
@@ -476,7 +477,7 @@ class CardAddWizard(QDialog):
         a = m.addAction(tr("빼기"), self.remove_selected)
         a.setEnabled(bool(files) and self.page == P_INPUT)
         self._in_menu_obj = m                              # 검사용
-        m.exec(self.lst_in.viewport().mapToGlobal(pos))
+        run_menu(m, self.lst_in.viewport().mapToGlobal(pos))
 
     def remove_selected(self) -> int:
         """1단계 목록에서 빼기 — 그 복사본은 휴지통(원본은 그대로). 직접 입력은 빼지 않는다(이미 저장됨 — 명함찾기에서 지움)."""
@@ -1227,7 +1228,7 @@ class CardAddWizard(QDialog):
         m = QMenu(self)
         m.addAction(tr("메모 추가 ({n}명)").format(n=len(rows) or len(self.final_ids)), lambda: self.memo_add())
         self._list_menu_obj = m                         # 검사용
-        m.exec(self.tbl.viewport().mapToGlobal(pos))
+        run_menu(m, self.tbl.viewport().mapToGlobal(pos))
 
     def memo_add(self, entry=None) -> int:
         """[메모 추가] — 고른 줄이 없으면 이번 명함 전체, 고르면 고른 것만(명함 SOT §5.35·§5.36, D36)."""

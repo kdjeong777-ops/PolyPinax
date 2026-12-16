@@ -161,6 +161,65 @@ bad = _modal_leaks()
 chk(not bad, "§9.2 부모를 준 모달 창은 exec 뒤 지운다(modal_util.run_modal) — 열 때마다 메인창 아래 쌓이지 않게",
     "%d곳 %s" % (len(bad), bad[:10]))
 
+
+def _menu_leaks():
+    """응답성 SOT §9.2(261211-154, 점검 261211-153): 함수 안에서 부모를 주고 새로 지은 팝업 메뉴를 `X.exec()` 하고 지우지 않는 곳.
+    메뉴 = `QMenu`·이름이 `…Menu` 인 클래스(`CtxMenu`·`_HelpMenu` 등, 부모 인자가 있을 때)·이름에 `menu` 가 든 함수가 돌려준 것
+    (`self._build_settings_menu()`·`keep_open_menu(…)`). `modal_util.run_menu(X, …)`·`X.deleteLater()`·`WA_DeleteOnClose` 면 됨.
+    이름 없이 바로 부르는 `QMenu(self).exec(…)`·`f(QMenu(self)).exec(…)` 도 잡는다. 이름으로 메뉴임을 알 수 없는 곳
+    (`m = fn()` — 리본 우클릭 공급 함수)은 잡지 못한다."""
+    import ast
+    out = []
+
+    def _none(x):
+        return isinstance(x, ast.Constant) and x.value is None
+
+    def _menu_cls(cn):
+        return cn == "QMenu" or ((cn[:1].isupper() or cn.startswith("_")) and cn.endswith("Menu"))
+
+    for p in py_files():
+        if "_vendor" in p.parts:
+            continue
+        try:
+            t = ast.parse(read(p))
+        except SyntaxError:
+            continue
+        for f in ast.walk(t):
+            if not isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            src = ast.unparse(f)
+            for n in ast.walk(f):
+                if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.value, ast.Call):
+                    name = ast.unparse(n.targets[0])
+                    fn = n.value.func
+                    cn = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", "")
+                    is_cls = _menu_cls(cn)
+                    if not (is_cls or "menu" in cn.lower()):
+                        continue
+                    if is_cls:
+                        a = [x for x in n.value.args if not (isinstance(x, ast.Constant) and isinstance(x.value, str))]
+                        if not ((a and not _none(a[0])) or any(k.arg == "parent" and not _none(k.value) for k in n.value.keywords)):
+                            continue
+                    if (name + ".exec(") not in src or (name + ".deleteLater(") in src:
+                        continue
+                    if re.search(r"run_menu\(\s*" + re.escape(name) + r"\b", src) \
+                            or re.search(re.escape(name) + r"\.setAttribute\([^\n]*WA_DeleteOnClose", src):
+                        continue
+                    out.append("%s:%d %s" % (p.relative_to(ROOT).as_posix(), n.lineno, cn))
+                elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "exec":
+                    for c in ast.walk(n.func.value):
+                        if isinstance(c, ast.Call):
+                            cn = c.func.attr if isinstance(c.func, ast.Attribute) else getattr(c.func, "id", "")
+                            if _menu_cls(cn) and c.args and not _none(c.args[0]):
+                                out.append("%s:%d %s(…).exec" % (p.relative_to(ROOT).as_posix(), n.lineno, cn))
+                                break
+    return out
+
+
+bad = _menu_leaks()
+chk(not bad, "§9.2 누를 때마다 새로 짓는 팝업 메뉴는 exec 뒤 지운다(modal_util.run_menu) — 부모 아래 쌓이지 않게",
+    "%d곳 %s" % (len(bad), bad[:10]))
+
 print(NL + "=== 응답성 SOT §4.4 — 워커는 감사표에 등재 ===")
 worker_names = sorted(set(re.findall(r"^class\s+([A-Za-z_]*Worker)\(",
                                      read(ROOT / "viewer" / "workers.py"), re.M)))

@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import os
-from viewer.modal_util import run_modal
+from viewer.modal_util import run_modal, run_menu
 
 from PyQt6.QtCore import QObject, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QMessageBox, QToolButton
@@ -3223,7 +3223,7 @@ class PhotoMixin:
             return
         menu = CtxMenu(self)
         self._photo_menu_fill(menu, [str(cur)], "body", ok=not self._photo_is_broken())
-        menu.exec(global_pos)
+        run_menu(menu, global_pos)
 
     def _photo_sync_tree(self, path):
         """본문 사진이 바뀌면(썸네일 줄·넘김·검색·지운 뒤) 책갈피창의 그 줄을 고른다 — 신호 없이(다시 열지 않게).
@@ -3744,7 +3744,7 @@ class PhotoMixin:
         targets = sel if many else [path]
         menu = CtxMenu(self)
         self._photo_menu_fill(menu, list(targets), "strip", ok=ok or many, all_paths=list(allp))
-        menu.exec(global_pos)
+        run_menu(menu, global_pos)
 
     # ── 사진 → PDF·인쇄·평탄화 (P2 ④, 4.21) ─────────────────────────────
     def _photo_needs_bake(self, path) -> tuple:

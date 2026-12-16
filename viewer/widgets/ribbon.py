@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QDialog, QDialogBu
                              QVBoxLayout, QWidget)
 
 from viewer.i18n import tr
+from viewer.modal_util import run_menu
 
 TAB_BAR_PX = 3              # 고른 탭 아래 바 두께
 TAB_BAR_COLOR = "#1456c4"   # 디자인 SOT §2.5 '강조'
@@ -531,7 +532,7 @@ class Ribbon(QWidget):
         if callable(own):
             m = own()
             if m is not None:
-                m.exec(ev.globalPos())
+                run_menu(m, ev.globalPos())          # 261211-154: 메뉴를 만드는 함수는 늘 새 메뉴 — 닫히면 지운다(응답성 SOT §9.2)
             ev.accept()
             return
         fn = self.context_menu_provider
@@ -539,7 +540,7 @@ class Ribbon(QWidget):
             return super().contextMenuEvent(ev)
         m = fn()
         if m is not None:
-            m.exec(ev.globalPos())
+            run_menu(m, ev.globalPos())
         ev.accept()
 
     def current_key(self) -> str:

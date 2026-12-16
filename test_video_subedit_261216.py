@@ -398,6 +398,13 @@ try:
     def ctx(w, p):
         QApplication.sendEvent(w, QContextMenuEvent(QContextMenuEvent.Reason.Mouse, p, w.mapToGlobal(p)))
         pump(timeout=0.3)
+    from viewer import modal_util as _mu
+    real_run, ran = _mu.run_menu, []
+
+    def count_run(menu, *a, **k):                                 # 261211-160: 우클릭 메뉴는 run_menu 한 길
+        ran.append(menu.objectName())
+        return real_run(menu, *a, **k)
+    _mu.run_menu = count_run
     QMenu.exec = fake_mexec
     try:
         dlg.player.pause(); pump(timeout=0.1)
@@ -428,8 +435,11 @@ try:
         ctx(tb.viewport(), cell_pt(0, 2))
         chk(len(dlg.cues) == 2 and btn("subEditAdd").text() == "끝 설정", "D 줄 우클릭 '추가하기'", str(dlg.cues))
         dlg._end_add()
+        chk({"subEditRowMenu", "subEditTextMenu"} <= set(ran) and len(ran) == len(menus),
+            "D 줄·내용 칸 우클릭 메뉴는 run_menu 한 길(261211-160)", str((ran, [n for n, _x in menus])))
     finally:
         QMenu.exec = real_mexec
+        _mu.run_menu = real_run
     # 크게 보기 — 최대화 단추 · F11 전체 화면 · Esc 로 돌아옴(창은 닫히지 않음)
     chk(bool(dlg.windowFlags() & Qt.WindowType.WindowMaximizeButtonHint), "D 제목 줄 최대화 단추")
     dlg.activateWindow(); tb.setFocus()

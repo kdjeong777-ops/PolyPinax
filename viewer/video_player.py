@@ -572,8 +572,8 @@ class VideoPlayback(QObject):
             a.setCheckable(True)
             a.setChecked(abs(r - self._rate) < 1e-6)
             a.triggered.connect(lambda _=False, v=r: self.set_rate(v))
-        m.exec(self.btn_speed.mapToGlobal(self.btn_speed.rect().topLeft()))
-        m.deleteLater()                  # 261211-150 C1: 같은 까닭
+        from viewer.modal_util import run_menu
+        run_menu(m, self.btn_speed.mapToGlobal(self.btn_speed.rect().topLeft()))   # 261211-160: 닫으면 지움 한 길(-150 C1)
 
     def _loop_toggled(self):
         self._loop = self.btn_loop.isChecked()
@@ -1028,8 +1028,8 @@ class VideoPlayback(QObject):
 
     def _subs_menu(self) -> None:
         m = self.subs_menu(self.bar)
-        m.exec(self.btn_subs.mapToGlobal(self.btn_subs.rect().topLeft()))
-        m.deleteLater()                  # 261211-150 C1: 누를 때마다 새로 짓는 메뉴 — 닫으면 지운다(응답성 SOT §9.2, 종전 바 아래 쌓임)
+        from viewer.modal_util import run_menu
+        run_menu(m, self.btn_subs.mapToGlobal(self.btn_subs.rect().topLeft()))     # 누를 때마다 새로 짓는 메뉴 — 닫으면 지운다(응답성 SOT §9.2, -150 C1·-160 한 길)
 
     def subs_open_file(self, path=None) -> bool:
         """다른 곳의 자막 파일을 이 동영상에 — 이번 보기에만 목록에 넣고 고른다(파일은 옮기지 않는다)."""

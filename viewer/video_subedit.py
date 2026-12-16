@@ -1196,8 +1196,8 @@ def _dialog_class():
             m = QMenu(self)
             m.setObjectName("subEditRowMenu")
             self._ops_menu(m)
-            m.exec(self.table.viewport().mapToGlobal(p))
-            m.deleteLater()                          # 261211-150 C1: 우클릭마다 새 메뉴 — 닫으면 지운다
+            from viewer.modal_util import run_menu
+            run_menu(m, self.table.viewport().mapToGlobal(p))   # 우클릭마다 새 메뉴 — 닫으면 지운다(-150 C1·-160 한 길)
 
         def _editor_menu(self, ed, p):
             """내용 칸 우클릭 — 글을 고르지 않았으면 누른 자리로 글자 커서를 옮긴다(그 자리에서 나누기)."""
@@ -1208,8 +1208,8 @@ def _dialog_class():
             m.setObjectName("subEditTextMenu")
             m.addSeparator()
             self._ops_menu(m)
-            m.exec(ed.viewport().mapToGlobal(p))
-            m.deleteLater()
+            from viewer.modal_util import run_menu
+            run_menu(m, ed.viewport().mapToGlobal(p))
 
         def merge(self):
             rows = self.checked()

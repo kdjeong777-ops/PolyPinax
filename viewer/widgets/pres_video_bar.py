@@ -512,8 +512,8 @@ class PresVideoBar(QWidget):
         subs_view_menu(m, pb)
         self._subs_button()
         self._hide_timer.stop()
-        m.exec(self.btn_subs.mapToGlobal(self.btn_subs.rect().topLeft()))
-        m.deleteLater()                              # 261211-150 C1: 누를 때마다 새로 짓는 메뉴 — 닫으면 지운다(응답성 SOT §9.2)
+        from viewer.modal_util import run_menu
+        run_menu(m, self.btn_subs.mapToGlobal(self.btn_subs.rect().topLeft()))   # 누를 때마다 새로 짓는 메뉴 — 닫으면 지운다(응답성 SOT §9.2, -150 C1·-160 한 길)
 
     def _apply_loop(self) -> None:
         p = self._player

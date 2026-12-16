@@ -197,8 +197,14 @@ try:
     def owned():
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         return len(pb.bar.findChildren(QMenu)), len(pb.bar.findChildren(QActionGroup))
-    real_exec = QMenu.exec
+    from viewer import modal_util as _mu
+    real_exec, real_run, ran = QMenu.exec, _mu.run_menu, []
+
+    def count_run(menu, *a, **k):                                 # 261211-160: run_menu 한 길
+        ran.append(menu.objectName())
+        return real_run(menu, *a, **k)
     QMenu.exec = lambda self, *a, **k: None
+    _mu.run_menu = count_run
     try:
         n0 = owned()
         for _k in range(5):
@@ -207,7 +213,9 @@ try:
         n1 = owned()
     finally:
         QMenu.exec = real_exec
+        _mu.run_menu = real_run
     chk(n1 == n0, "E CC·속도 메뉴를 다섯 번 열어도 바 아래 메뉴·묶음이 늘지 않음", "%s → %s" % (n0, n1))
+    chk(len(ran) == 10 and ran.count("polyvidSubsMenu") == 5, "E CC·속도 메뉴는 run_menu 한 길(261211-160)", str(ran))
 
     # G — 261211-152: 체크한 자막 줄 앞에 화면 줄 색 견본(체크 차례 = 색 차례), 체크를 바꾸면 갱신, 체크 안 한 줄은 견본 없음
     from viewer import video_subs as VS2
@@ -287,6 +295,8 @@ try:
         chk(pp.sub_text() == "hello world\nこんにちは" and pm.isVisible(), "D 체크 → 두 자막(메뉴 열린 채)", repr(pp.sub_text()))
         pm.close()
     QMenu.exec = lambda self, *a, **k: None
+    ran.clear()
+    _mu.run_menu = count_run
     try:
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         k0 = len(bar.findChildren(QMenu))
@@ -296,7 +306,9 @@ try:
         k1 = len(bar.findChildren(QMenu))
     finally:
         QMenu.exec = real_exec
+        _mu.run_menu = real_run
     chk(k1 == k0, "E 슬라이드쇼 CC 메뉴도 쌓이지 않음", "%d → %d" % (k0, k1))
+    chk(len(ran) == 5, "E 슬라이드쇼 CC 메뉴도 run_menu 한 길(261211-160)", str(ran))
     pres.close(); pump(timeout=0.5)
 
     # F — 261211-151: 여럿 체크한 채 '이 자막 파일 지우기' → 지운 파일만 체크에서 빠지고 나머지 체크·기억은 그대로(종전 모두 풀고 처음 파일)

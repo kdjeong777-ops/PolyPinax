@@ -19,7 +19,7 @@ if os.path.isdir(r"C:\Windows\Fonts"):
     os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 sys.stdout.reconfigure(encoding="utf-8")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from PyQt6.QtCore import QStandardPaths, QCoreApplication, Qt
+from PyQt6.QtCore import QStandardPaths, QCoreApplication, Qt, QPoint
 QStandardPaths.setTestModeEnabled(True)             # 검사 작성 SOT §14.7.2 의 3
 from PyQt6.QtWidgets import QApplication
 from pathlib import Path
@@ -145,9 +145,18 @@ try:
     pump(timeout=0.5)
     chk(page_rect().width() > before.width() * 1.2, "E 확대가 쪽 자리를 바꿨다", "%s → %s" % (before, page_rect()))
     chk(near(pb.surface.geometry(), page_rect()), "E 확대 뒤에도 재생 면 = 쪽 자리", "%s vs %s" % (pb.surface.geometry(), page_rect()))
+    # E2 — 261211-118(입력 장치 SOT·동영상 보기 SOT §4.4): 확대한 뒤 본문을 두 번 누르면 쪽 맞춤(PDF·사진과 같은 규칙) — 재생 중에도
+    pb.play(); pump(lambda: pb.playing(), 3)
+    _vp = mv.view.viewport()
+    QTest.mouseDClick(_vp, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(_vp.width() // 2, _vp.height() // 2))
+    pump(timeout=0.5)
+    chk(mv.shown_fit() == mv.FIT_PAGE and near(pb.surface.geometry(), page_rect()), "E2 확대 뒤 두 번 클릭 → 쪽 맞춤(재생 중)·재생 면 따라감", str(mv.shown_fit()))
+    pb.pause(); pump(timeout=0.2)
     # F0 — 파일 작업(지우기·이동·이름 바꾸기) 앞 핸들 놓기 한 길(`_on_release_file`)이 재생기도 놓는다(R3)
     pb.play(); pump(lambda: pb.playing(), 3)
-    mw._on_release_file(str(land))                 # 기다리지 않는다 — 실제 파일 작업도 곧바로 이어진다
+    mw._on_release_file(str(land))                 # 261211-117: 놓기는 줄 세운 호출 — 실제 파일 작업처럼 이벤트 고리를 한 번 돌린 뒤
+    from PyQt6.QtCore import QEventLoop, QTimer
+    _lp = QEventLoop(); QTimer.singleShot(300, _lp.quit); _lp.exec()
     moved = tmp / "나 가로 바꿈.mp4"
     try:
         os.rename(land, moved); os.rename(moved, land); ok = True
@@ -159,7 +168,7 @@ try:
     pb.play(); pump(timeout=0.3)
     open_(tmp / "가 사진.jpg")
     chk(pb.player is None and not pb.surface.isVisible() and not pb.bar.isVisible(), "F 다른 파일로 넘기면 재생기를 놓는다")
-    pump(timeout=0.5)
+    _lp = QEventLoop(); QTimer.singleShot(500, _lp.quit); _lp.exec()   # 261211-117: 놓은 재생기는 deleteLater — 앱처럼 이벤트 고리를 돌린 뒤
     moved = tmp / "나 가로 바꿈.mp4"
     try:
         os.rename(land, moved); os.rename(moved, land); ok = True

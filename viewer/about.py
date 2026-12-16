@@ -76,6 +76,9 @@ OSS = (
     ("ONNX Runtime 1.32.0", "MIT", tr_noop("Microsoft — 수식 OCR 자식 프로세스(--math-server)에서만 싣는다"), ("onnxruntime",)),
     (tr_noop("Pix2Text MFD·MFR 수식 모델"), "MIT",
      tr_noop("BreezeDeus — 고치지 않은 사본을 설치 폴더 mathocr 에(출처 NOTICE-PIX2TEXT.txt)"), ()),
+    # 261211-122(동영상 보기 SOT §4.16): 자막 만들기 — 엔진은 위 sherpa-onnx, 모델은 설치 폴더 asr(출처 NOTICE-WHISPER.txt, MIT 원문)
+    (tr_noop("Whisper small 음성 인식 모델 (자막 만들기)"), "MIT",
+     tr_noop("OpenAI — k2-fsa 가 ONNX int8 로 바꾼 것을 고치지 않고 설치 폴더 asr 에(출처 NOTICE-WHISPER.txt)"), ()),
     # 261104-2(사진 보기 SOT 4.9): HEIC 읽기 — 동적 링크 DLL(libheif·libde265 LGPL v3, MinGW libstdc++ GCC 런타임 예외)
     ("pi-heif · libheif · libde265", "BSD-3-Clause / LGPL v3", "Pillow-Heif contributors · struktur AG", ("pi-heif",)),
     # 261017(가상 프린터 SOT §4.2): 가상 프린터 — 포트 모니터(원본을 고쳐 우리 이름으로 빌드)·PS→PDF 변환기

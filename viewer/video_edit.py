@@ -812,16 +812,11 @@ def _range_dialog_class():
             super().keyPressEvent(e)
 
         def release(self):
-            p = self.player
-            self.player = None
+            p, a = self.player, getattr(self, "audio", None)
+            self.player = self.audio = None
             if p is not None:
-                try:
-                    p.stop()
-                    p.setVideoOutput(None)
-                    p.setSource(QUrl())
-                except Exception:
-                    pass
-                p.deleteLater()
+                from viewer.video_player import drop_player   # §6.1(261211-117): stop() 을 부르지 않는다 — 닫을 때 교착(실측)
+                drop_player(p, a)
 
     _RangeDialog.MarkSlider, _RangeDialog.TimeSpin = _MarkSlider, _TimeSpin   # 261211-121: 슬라이드쇼 구간 줄이 함께 쓴다
     return _RangeDialog
@@ -875,6 +870,121 @@ def ui_gif(mw, src) -> Path | None:
                    tr("GIF 로 저장"), reads=[str(src)])
     _done(mw, st, val, tr("GIF 로 저장했습니다"))
     return val if st == "ok" else None
+
+
+def subs_options(mw, src):
+    """§4.16 — (언어 코드, 다른 이름?) 또는 None(취소). 언어 창 `videoSubsDialog` → 같은 이름 자막이 있으면 `videoSubsExists`.
+    검사는 이 함수를 바꿔 끼운다(창 없이)."""
+    from PyQt6.QtWidgets import QDialog, QVBoxLayout, QLabel, QComboBox, QDialogButtonBox, QMessageBox
+    from viewer import modal_util, video_asr
+    from viewer.i18n import language
+    names = {"": tr("자동 판별"), "ko": tr("한국어"), "en": tr("영어"), "ja": tr("일본어"), "zh": tr("중국어")}   # 이름은 화면 언어로(OCR 창과 같다)
+    pic = mw._photo_prefs() if hasattr(mw, "_photo_prefs") else {}
+    cur = pic.get("video_asr_lang")
+    if cur not in video_asr.LANGS:
+        cur = language() if language() in video_asr.LANGS else ""
+    dlg = QDialog(mw)
+    dlg.setObjectName("videoSubsDialog")
+    dlg.setWindowTitle(tr("자막 만들기"))
+    lay = QVBoxLayout(dlg)
+    lay.addWidget(QLabel(tr("동영상의 말소리를 인식해 같은 이름의 자막 파일(.srt)을 만듭니다 — 이 PC 안에서만(인터넷 없음)."), dlg))
+    combo = QComboBox(dlg)
+    combo.setObjectName("videoSubsLang")
+    for code in video_asr.LANGS:
+        combo.addItem(names[code], code)
+    combo.setCurrentIndex(video_asr.LANGS.index(cur))
+    row = QLabel(tr("말하는 언어"), dlg)
+    lay.addWidget(row)
+    lay.addWidget(combo)
+    bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dlg)
+    bb.button(QDialogButtonBox.StandardButton.Ok).setText(tr("만들기"))
+    bb.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("취소"))
+    bb.accepted.connect(dlg.accept)
+    bb.rejected.connect(dlg.reject)
+    lay.addWidget(bb)
+    if modal_util.run_modal(dlg) != QDialog.DialogCode.Accepted:
+        return None
+    lang = combo.currentData() or ""
+    pic["video_asr_lang"] = lang
+    other = False
+    dst = video_asr.target(src)
+    if dst.exists():
+        box = QMessageBox(QMessageBox.Icon.Question, tr("자막 만들기"),
+                          tr("같은 이름의 자막 파일이 이미 있습니다: {name}").format(name=dst.name), parent=mw)
+        box.setObjectName("videoSubsExists")
+        b_over = box.addButton(tr("덮어쓰기"), QMessageBox.ButtonRole.DestructiveRole)
+        b_other = box.addButton(tr("다른 이름으로"), QMessageBox.ButtonRole.AcceptRole)
+        b_no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(b_other)
+        box.setEscapeButton(b_no)
+        modal_util.run_modal(box)
+        c = box.clickedButton()
+        if c is b_over:
+            other = False
+        elif c is b_other:
+            other = True
+        else:
+            return None
+    return lang, other
+
+
+def ui_make_subs(mw, src) -> Path | None:
+    """§4.16(261211-119) — 음성 인식으로 `<이름>.srt`. 배경·진행·취소, 끝나면 보고 있는 동영상의 자막을 다시 읽어 켠다."""
+    from PyQt6.QtWidgets import QMessageBox
+    from viewer import video_asr, video_fetch, video_doc
+    title = tr("자막 만들기")
+    if not src:
+        return None
+    if not video_asr.model_ready():
+        QMessageBox.information(mw, title, tr("음성 인식 모델이 없습니다 — 설치본에 들어 있습니다. 다시 설치해 주세요."))
+        return None
+    if not video_fetch.ensure_local(mw, [src], title):        # §4.7: 클라우드 전용이면 먼저 받기
+        return None
+    opt = subs_options(mw, src)
+    if opt is None:
+        return None
+    lang, other = opt
+    dst = video_asr.target(src, other)
+    vi = video_doc.info_cached(src)
+    dur = float(getattr(vi, "duration_s", 0) or 0.0)
+    name = Path(str(src)).name
+
+    def work(progress):
+        label = tr("자막 만드는 중: {name}").format(name=name)
+        progress(0, 1, tr("음성 인식 모델을 싣는 중…"))
+        cues = video_asr.transcribe(src, lang, duration_s=dur,
+                                    progress=lambda d, tot: progress(int(d), int(max(tot, d, 1)), label))
+        if cues is None:
+            return None
+        if not cues:
+            return ("empty", 0)
+        video_asr.write_srt(cues, dst)
+        return (str(dst), len(cues))
+    st, val = _job(mw, work, title, reads=[str(src)])
+    if st == "ok" and val and val[0] == "empty":
+        mw.status.showMessage(tr("말소리를 찾지 못했습니다 — 자막 파일을 만들지 않았습니다."), 8000)
+        return None
+    if st != "ok":
+        _done(mw, st, val, title)
+        return None
+    path, n = val
+    mw.status.showMessage(tr("자막을 만들었습니다: {name} ({n}줄)").format(name=Path(path).name, n=n), 8000)
+    _subs_refresh(mw, src, path)
+    return Path(path)
+
+
+def _subs_refresh(mw, src, made) -> None:
+    """만든 자막을 보고 있는 동영상에 곧바로 — 옆 자막을 다시 읽고 새 파일을 고른다(켬은 기억, §4.14)."""
+    from viewer.pathutil import norm_key
+    for mv in getattr(mw, "_mv", None) or [getattr(mw, "main_view", None)]:
+        pb = mv.__dict__.get("_polyvid") if mv is not None else None
+        if pb is None or not pb.path or norm_key(str(pb.path)) != norm_key(str(src)):
+            continue
+        pb._subs_load()
+        for i, (f, _c) in enumerate(pb._side_subs):
+            if norm_key(str(f)) == norm_key(str(made)):
+                pb.subs_choose(("file", i))
+                break
 
 
 def ui_contact_sheet(mw, srcs) -> Path | None:

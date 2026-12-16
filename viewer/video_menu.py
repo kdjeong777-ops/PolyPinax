@@ -36,6 +36,8 @@ def fill(mw, menu, videos: list, where: str, extra: dict) -> None:
         tr("다시 압축하지 않고(화질 그대로) 시작~끝을 새 파일로 — 본문에서 I·O 로 표시한 구간이 먼저 채워집니다."))
     act(tr("GIF 로 저장…"), (lambda p=one: video_edit.ui_gif(mw, p)) if one else None, bool(one),
         tr("구간(최대 {n}초)을 움직이는 그림으로 — 본문에서 I·O 로 표시한 구간이 먼저 채워집니다.").format(n=int(video_edit.GIF_MAX_S)))
+    act(tr("자막 만들기…"), (lambda p=one: video_edit.ui_make_subs(mw, p)) if one else None, bool(one),   # §4.16(261211-119)
+        tr("말소리를 인식해 같은 이름의 자막 파일(.srt)을 만듭니다 — 이 PC 안에서만(인터넷 없음)."))
     act(tr("접촉 시트 PDF 만들기"), lambda ps=list(videos): video_edit.ui_contact_sheet(mw, ps), True,
         tr("장면 {n}장을 시각과 함께 A4 한 쪽에 — 고른 동영상마다 한 쪽.").format(n=video_edit.SHEET_N))
     mw._photo_xfer_menu(menu, videos)                       # 폴더로 복사·이동(사진 보기 SOT §4.41 — 동영상도 같은 길)

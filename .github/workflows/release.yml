@@ -183,6 +183,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "수식 OCR 모델 확인·풀기 실패(SHA-256 불일치 등)" }
           Remove-Item .\_math -Recurse -Force
 
+      # 261211-122(동영상 보기 SOT §4.16·릴리스 SOT §14.5 U16, 사용자 결정 '설치본에 포함'): 자막 만들기 음성 인식 모델(Whisper small int8)도
+      #   번역 모델과 같은 길 — components 의 묶음을 앱과 같은 고정 SHA-256(video_asr.ASR_SHA256)으로 확인하고 public\asr\ 에 푼다.
+      - name: Stage speech recognition model (Whisper small)
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download components -R $env:COMPONENTS_REPO -p "polypdf-asr-whisper-small-int8-*.zip" -D .\_asr --clobber
+          $arc = Get-ChildItem .\_asr -Filter "polypdf-asr-whisper-small-int8-*.zip" | Select-Object -First 1
+          if (-not $arc) { throw "components 릴리스에 음성 인식 모델 묶음이 없다" }
+          python -m viewer.components stage-asr $arc.FullName .\asr
+          if ($LASTEXITCODE -ne 0) { throw "음성 인식 모델 확인·풀기 실패(SHA-256 불일치 등)" }
+          Remove-Item .\_asr -Recurse -Force
+
       - name: Stage NLTK WordNet (vocab) — optional
         continue-on-error: true
         run: python -m nltk.downloader -d nltk_data wordnet omw-1.4
@@ -277,6 +292,13 @@ jobs:
           python -m viewer.components check-math "dist\$env:APP_EXE\mathocr"
           if ($LASTEXITCODE -ne 0) { throw "dist\$env:APP_EXE\mathocr 에 수식 OCR 모델이 없습니다 - 수식 OCR 없는 배포본은 내지 않는다" }
 
+      # 261211-122(동영상 보기 SOT §4.16): 음성 인식 모델이 빠진 배포본은 내지 않는다(번역 모델과 같은 까닭)
+      - name: Verify asr bundle (fail the release if missing)
+        shell: pwsh
+        run: |
+          python -m viewer.components check-asr "dist\$env:APP_EXE\asr"
+          if ($LASTEXITCODE -ne 0) { throw "dist\$env:APP_EXE\asr 에 음성 인식 모델이 없습니다 - 자막 만들기 없는 배포본은 내지 않는다" }
+
       # 261020-2(긴급, 릴리스 SOT §5): 빌드본이 실제로 뜨는지 — 시작 때 싣는 모듈을 그대로 싣는 자가 시험.
       #   beta.293 은 PyMuPDF 2.0(빠진 레이아웃 모델 파일)으로 설치본이 시작하자마자 꺼졌는데 CI 는 성공으로 끝났다.
       - name: Self-test built exe (fail the release if it cannot start)
@@ -323,6 +345,8 @@ jobs:
           if (Test-Path "$stage\mt") { Remove-Item "$stage\mt" -Recurse -Force }
           # 261202-3(단어학습 SOT §14.26): 수식 OCR 모델(설치 폴더\mathocr, 약 160MB)도 같은 까닭으로 뺀다.
           if (Test-Path "$stage\mathocr") { Remove-Item "$stage\mathocr" -Recurse -Force }
+          # 261211-122(동영상 보기 SOT §4.16): 음성 인식 모델(설치 폴더\asr, 약 374MB)도 같은 까닭으로 뺀다.
+          if (Test-Path "$stage\asr") { Remove-Item "$stage\asr" -Recurse -Force }
           $tess = Join-Path "$stage\_internal" "tesseract"
           if (Test-Path $tess) {
             Get-ChildItem $tess -Force | Where-Object { $_.Name -ne "tessdata" } |

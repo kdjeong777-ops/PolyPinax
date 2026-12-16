@@ -644,6 +644,78 @@ def bundle_math(src, dest) -> int:
     return 0 if check_math(dst) else 1
 
 
+# --- 261211-122(동영상 보기 SOT §4.16·릴리스 SOT §14.5 U16): 자막 만들기 음성 인식 모델 — 번역 모델과 같은 길 -----------
+def check_asr(asr: Path) -> bool:
+    """`asr\\` 에 Whisper small int8 세 파일과 출처 표시 NOTICE 가 있는가."""
+    from viewer import video_asr
+    d = Path(asr)
+    return video_asr.model_ready(d / video_asr.MODEL_DIRNAME) and (d / video_asr.NOTICE).is_file()
+
+
+def _place_asr(archive: Path, base: Path) -> tuple[bool, str]:
+    """해시를 이미 확인한 묶음(zip) → `base\\`(= 설치 폴더\\asr). 임시 폴더에 풀고(zip slip 거름) 확인한 뒤 제자리로 —
+    어느 단계든 실패하면 기존 모델은 그대로(`_place_mt` 와 같은 순서)."""
+    import shutil
+    base = Path(base)
+    tmp = base.parent / ".unpack_asr"
+    old = base.parent / ".old_asr"
+    for p in (tmp, old):
+        shutil.rmtree(p, ignore_errors=True)
+    try:
+        with zipfile.ZipFile(archive) as zf:
+            root = tmp.resolve()
+            for info in zf.infolist():
+                dest = (tmp / info.filename).resolve()
+                if root != dest and root not in dest.parents:
+                    return False, "zip entry outside target"
+            zf.extractall(tmp)
+        if not check_asr(tmp):
+            shutil.rmtree(tmp, ignore_errors=True)
+            return False, "asr files missing"
+        if base.exists():
+            base.rename(old)
+        tmp.rename(base)
+        shutil.rmtree(old, ignore_errors=True)
+    except (OSError, zipfile.BadZipFile) as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        if old.exists() and not base.exists():
+            try:
+                old.rename(base)
+            except OSError:
+                pass
+        return False, "unpack failed: %s" % e
+    return True, "ok"
+
+
+def stage_asr(archive, asr, *, sha256: str = "") -> tuple[bool, str]:
+    """CI 'Stage speech recognition model' — components 의 묶음을 고정 SHA-256 으로 확인하고 `asr` 에 푼다. 다르면 아무것도 쓰지 않는다."""
+    from viewer import video_asr
+    want = (sha256 or video_asr.ASR_SHA256).lower()
+    if not want:
+        return False, "ASR_SHA256 not pinned"
+    try:
+        if _file_sha256(archive) != want:
+            return False, "asr archive SHA-256 mismatch"
+    except OSError as e:
+        return False, "read failed: %s" % e
+    Path(asr).parent.mkdir(parents=True, exist_ok=True)
+    return _place_asr(Path(archive), Path(asr))
+
+
+def bundle_asr(src_asr, dest_asr) -> int:
+    """빌드 끝에 `asr` 폴더를 `dist\\<EXE>\\asr` 로 복사(build_ci.bat). 0 복사함 · 3 원본 없음(경고) · 1 실패."""
+    import shutil
+    if not check_asr(src_asr):
+        return 3
+    dst = Path(dest_asr)
+    try:
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(Path(src_asr), dst, ignore=shutil.ignore_patterns(".*", "*.part", "~*"))
+    except OSError:
+        return 1
+    return 0 if check_asr(dst) else 1
+
+
 if __name__ == "__main__":                               # CI·build_ci.bat 가 부른다
     import sys
     a = sys.argv[1:]
@@ -687,6 +759,18 @@ if __name__ == "__main__":                               # CI·build_ci.bat 가 
     if len(a) == 2 and a[0] == "check-math":              # 261202-3: check-math <mathocr 폴더>
         ok = check_math(a[1])
         print("check-math %s: %s" % ("ok" if ok else "MISSING", a[1]))
+        sys.exit(0 if ok else 1)
+    if len(a) == 3 and a[0] == "stage-asr":               # 261211-122: stage-asr <묶음 zip> <asr 폴더>
+        ok, msg = stage_asr(a[1], a[2])
+        print("stage-asr ok" if ok else ("stage-asr FAILED: %s" % msg).encode("ascii", "replace").decode())
+        sys.exit(0 if ok else 1)
+    if len(a) == 3 and a[0] == "bundle-asr":              # 261211-122: bundle-asr <원본 asr> <dist asr>
+        rc = bundle_asr(a[1], a[2])
+        print("bundle-asr %s" % {0: "ok", 3: "SKIPPED (no model in %s)" % a[1]}.get(rc, "FAILED"))
+        sys.exit(rc)
+    if len(a) == 2 and a[0] == "check-asr":               # 261211-122: check-asr <asr 폴더>
+        ok = check_asr(a[1])
+        print("check-asr %s: %s" % ("ok" if ok else "MISSING", a[1]))
         sys.exit(0 if ok else 1)
     print("usage: python -m viewer.components verify <name> <file> | stage-voice <archive> <license> <voices>"
           " | bundle-voice <src voices> <dest voices> | check-voice <voices>")

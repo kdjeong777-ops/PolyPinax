@@ -29,6 +29,8 @@ tesseract/
 voices/
 # 261202-1: 오프라인 번역 모델(설치 폴더 mt/ — 개발 실행은 public/mt/, CI 가 components 사본을 넣는다)
 /mt/
+# 261211-119: 자막 만들기 음성 인식 모델(설치 폴더 asr/ — 개발 실행은 public/asr/, 동영상 보기 SOT §4.16)
+/asr/
 # 261202-3: 수식 OCR 모델(설치 폴더 mathocr/ — 개발 실행은 public/mathocr/, CI 가 components 사본을 넣는다)
 /mathocr/
 nltk_data/

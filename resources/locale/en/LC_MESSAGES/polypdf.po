@@ -138,6 +138,14 @@ msgid "BreezeDeus — 고치지 않은 사본을 설치 폴더 mathocr 에(출�
 msgstr "BreezeDeus — unmodified copies in the install folder mathocr (attribution NOTICE-PIX2TEXT.txt)"
 
 #: viewer/about.py
+msgid "Whisper small 음성 인식 모델 (자막 만들기)"
+msgstr "Whisper small speech recognition model (Make subtitles)"
+
+#: viewer/about.py
+msgid "OpenAI — k2-fsa 가 ONNX int8 로 바꾼 것을 고치지 않고 설치 폴더 asr 에(출처 NOTICE-WHISPER.txt)"
+msgstr "OpenAI — the ONNX int8 conversion by k2-fsa, unmodified, in the install folder asr (attribution NOTICE-WHISPER.txt)"
+
+#: viewer/about.py
 msgid "Lorenzo Monti — 고쳐 빌드한 포트 모니터(printer/monitor_src)"
 msgstr "Lorenzo Monti — modified port monitor built from source (printer/monitor_src)"
 
@@ -9760,6 +9768,10 @@ msgstr "Cloud-only video"
 msgid "목록·썸네일에서는 내려받지 않습니다. ▶ 를 누르면 내려받을지 묻습니다."
 msgstr "The list and thumbnails do not download it. Press ▶ to be asked whether to download it."
 
+#: viewer/video_edit.py viewer/video_player.py
+msgid "자막 만들기"
+msgstr "Make subtitles"
+
 #: viewer/video_doc.py
 msgid "목록·썸네일에서는 내려받지 않습니다. 파일 탐색기에서 '이 장치에 항상 유지' 로 받으면 볼 수 있습니다."
 msgstr "The list and thumbnails do not download it. Choose 'Always keep on this device' in File Explorer to view it."
@@ -16826,6 +16838,10 @@ msgid "반복"
 msgstr "Repeat"
 
 #: viewer/video_player.py
+msgid "말소리를 인식해 같은 이름의 자막 파일(.srt)을 만듭니다 — 이 PC 안에서만"
+msgstr "Recognizes the speech and creates a subtitle file (.srt) with the same name — on this PC only"
+
+#: viewer/video_player.py
 msgid "자막 — 켬·끔과 고르기"
 msgstr "Subtitles — turn on/off and choose"
 
@@ -17305,6 +17321,11 @@ msgid "끝"
 msgstr "End"
 
 #: viewer/video_edit.py
+#, python-brace-format
+msgid "같은 이름의 자막 파일이 이미 있습니다: {name}"
+msgstr "A subtitle file with the same name already exists: {name}"
+
+#: viewer/video_edit.py
 msgid ""
 "다시 압축하지 않아 빠르고 화질이 그대로입니다. 시작은 그 앞 키프레임으로 맞춰져 조금 앞에서 시작할 수 있습니다.\n"
 "원본은 그대로 두고 같은 폴더에 새 파일을 만듭니다."
@@ -17323,6 +17344,18 @@ msgstr "Save as GIF"
 #: viewer/video_edit.py
 msgid "GIF 로 저장했습니다"
 msgstr "Saved as GIF"
+
+#: viewer/video_edit.py
+msgid "자동 판별"
+msgstr "Auto-detect"
+
+#: viewer/video_edit.py
+msgid "중국어"
+msgstr "Chinese"
+
+#: viewer/video_edit.py
+msgid "말하는 언어"
+msgstr "Spoken language"
 
 #: viewer/video_edit.py viewer/video_menu.py
 msgid "접촉 시트 PDF 만들기"
@@ -17343,6 +17376,26 @@ msgstr "Save frame as photo"
 #: viewer/video_edit.py
 msgid "시작·끝 시각을 확인하세요(끝이 시작보다 뒤)."
 msgstr "Check the start and end times (the end must come after the start)."
+
+#: viewer/video_edit.py
+msgid "동영상의 말소리를 인식해 같은 이름의 자막 파일(.srt)을 만듭니다 — 이 PC 안에서만(인터넷 없음)."
+msgstr "Recognizes the speech in the video and creates a subtitle file (.srt) with the same name — on this PC only (no internet)."
+
+#: viewer/video_edit.py
+msgid "덮어쓰기"
+msgstr "Overwrite"
+
+#: viewer/video_edit.py
+msgid "음성 인식 모델이 없습니다 — 설치본에 들어 있습니다. 다시 설치해 주세요."
+msgstr "The speech recognition model is missing — it comes with the installer. Please reinstall."
+
+#: viewer/video_edit.py
+msgid "음성 인식 모델을 싣는 중…"
+msgstr "Loading the speech recognition model…"
+
+#: viewer/video_edit.py
+msgid "말소리를 찾지 못했습니다 — 자막 파일을 만들지 않았습니다."
+msgstr "No speech found — no subtitle file was created."
 
 #: viewer/video_edit.py
 msgid "재생·멈춤 (Space)"
@@ -17376,6 +17429,16 @@ msgstr "Use the current position as the end (O)"
 #, python-brace-format
 msgid "최대 {n}초 · 긴 변 {b}px · 초당 {f}장, 소리 없음 — 길면 시작부터 {n}초만 저장합니다."
 msgstr "Up to {n} s · long side {b}px · {f} frames per second, no sound — longer ranges keep only the first {n} s."
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "자막 만드는 중: {name}"
+msgstr "Making subtitles: {name}"
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "자막을 만들었습니다: {name} ({n}줄)"
+msgstr "Subtitles created: {name} ({n} lines)"
 
 #: viewer/video_edit.py
 msgid "_프레임"
@@ -17506,6 +17569,14 @@ msgstr "Saves start–end to a new file without re-encoding (same quality) — t
 #: viewer/video_menu.py
 msgid "GIF 로 저장…"
 msgstr "Save as GIF…"
+
+#: viewer/video_menu.py viewer/video_player.py
+msgid "자막 만들기…"
+msgstr "Make subtitles…"
+
+#: viewer/video_menu.py
+msgid "말소리를 인식해 같은 이름의 자막 파일(.srt)을 만듭니다 — 이 PC 안에서만(인터넷 없음)."
+msgstr "Recognizes the speech and creates a subtitle file (.srt) with the same name — on this PC only (no internet)."
 
 #: viewer/widgets/print_dialog.py
 msgid "<b>인쇄 범위</b>"

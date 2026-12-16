@@ -23,6 +23,40 @@ from PyQt6.QtWidgets import (QFrame, QGraphicsScene, QGraphicsView, QHBoxLayout,
 
 from viewer.i18n import tr
 
+
+_DYING: list = []       # §6.1(261211-117): 놓았지만 아직 지워지지 않은 재생기 — 파일 작업 앞(`free_now`)에 함께 손잡이를 놓게
+
+
+def drop_player(*objs, free_now: bool = False) -> None:
+    """재생기(와 소리 출력)를 놓는 한 길 — 동영상 보기 SOT §6.1(261211-117, 사용자 보고 '영상 뷰어 작업 중 응답 없음').
+    파이썬에서 `stop()`·`setSource(QUrl())`·`setVideoOutput(None)` 을 부르지 않는다: PyQt 는 그 호출 동안 GIL 을 쥐고 있는데,
+    FFmpeg 백엔드 스레드가 파이썬 감싸개가 있는 개체를 지우며 Qt 잠금을 쥔 채 GIL 을 기다리면 서로 기다려 끝내 멈췄다(실측 스택).
+    교착이 아니어도 `stop()` 은 매번 메인을 1초 넘게 세웠다. 보통은 `deleteLater` 만 — 이벤트 고리에서 C++ 소멸자가 정리한다(메인 0.02초).
+    `free_now`(파일 작업 바로 앞 — `release_all`·핸들 놓기): 멈춤·소스 비우기를 **줄 세운 호출**로 더한다(이벤트 고리가 C++ 에서 부른다 —
+    GIL 을 놓은 채 기다린다, 교착 없음). 그래야 파일 작업이 기다리는 중첩 이벤트 고리(`_run_merge_job`) 안에서 파일 손잡이를 놓는다 —
+    `deleteLater` 는 그 고리가 끝날 때까지 지우지 않아 이름 바꾸기가 4초 기다리다 실패했다(실측). 이때 메인은 1초 남짓 선다."""
+    from PyQt6 import sip
+    from PyQt6.QtCore import QMetaObject, Q_ARG
+    from PyQt6.QtMultimedia import QMediaPlayer
+    _DYING[:] = [p for p in _DYING if not sip.isdeleted(p)]
+    for o in objs:
+        if o is None:
+            continue
+        try:
+            if isinstance(o, QMediaPlayer):
+                _DYING.append(o)
+            o.deleteLater()
+        except RuntimeError:                               # 이미 지워진 C++ 개체
+            pass
+    if free_now:
+        q = Qt.ConnectionType.QueuedConnection
+        for p in _DYING:                                   # 방금 놓은 것 + 앞서 놓았는데 아직 안 지워진 것
+            try:
+                QMetaObject.invokeMethod(p, "stop", q)
+                QMetaObject.invokeMethod(p, "setSource", q, Q_ARG(QUrl, QUrl()))
+            except RuntimeError:
+                pass
+
 SPEEDS = (0.25, 0.5, 1.0, 1.5, 2.0)
 SEEK_S = 5            # J·L
 SEEK_BIG_S = 60       # Shift+J·L
@@ -62,11 +96,17 @@ def release_all(mw) -> None:
     재생기를 놓는다(§4.4·R3) — 사진 모드 지우기는 '사진은 파일을 잡지 않는다' 로 핸들 놓기를 건너뛰므로 여기서 한 번 더."""
     for mv in getattr(mw, "_mv", None) or [getattr(mw, "main_view", None)]:
         pb = mv.__dict__.get("_polyvid") if mv is not None else None
+        if pb is not None and pb.player is None:
+            drop_player(free_now=True)               # 앞서 놓은 것이 아직 지워지지 않았으면 그 손잡이도(§6.1)
         if pb is not None and pb.player is not None:
             keep = (pb.doc, pb.path) if not pb.live_for else (None, None)
-            pb.release()
+            pb.release(free_now=True)                # §6.1(261211-117): 파일 작업 바로 앞 — 중첩 고리 안에서 손잡이를 놓는다
             if keep[1]:                              # 동영상 문서는 그대로 — 조작 줄만 다시(재생은 다시 누르면)
-                pb.refresh()
+                pb._no_autoplay = True               # 261211-117: 자동 재생이 켜져 있어도 파일 작업 바로 앞에 다시 열지 않는다(손잡이)
+                try:
+                    pb.refresh()
+                finally:
+                    pb._no_autoplay = False
 
 
 def _live_partner(mw, doc) -> str:
@@ -230,7 +270,10 @@ class VideoPlayback(QObject):
         self.btn_loop = btn(None, tr("끝나면 처음부터 다시 — I·O 로 구간을 표시했으면 그 구간만"), self._loop_toggled, tr("반복"))
         self.btn_loop.setObjectName("polyvidLoop")
         self.btn_loop.setCheckable(True)
-        self.btn_subs = btn(None, tr("자막 — 켬·끔과 고르기"), self._subs_menu, "CC")   # §4.14(P7): 자막이 있을 때만
+        # §4.16(261211-119): 음성 인식으로 자막 만들기 — CC 왼쪽
+        self.btn_make_subs = btn(None, tr("말소리를 인식해 같은 이름의 자막 파일(.srt)을 만듭니다 — 이 PC 안에서만"), self.make_subs, tr("자막 만들기"))
+        self.btn_make_subs.setObjectName("polyvidMakeSubs")
+        self.btn_subs = btn(None, tr("자막 — 켬·끔과 고르기"), self._subs_menu, "CC")   # §4.14(P7) · §4.16: 동영상을 열면 늘 보인다
         self.btn_subs.setObjectName("polyvidSubs")
         self.btn_subs.setCheckable(True)
         self.btn_subs.hide()
@@ -303,27 +346,19 @@ class VideoPlayback(QObject):
             if self._play_after == path and not cloud:       # §4.7(261211-105): ▶ 로 받은 뒤 다시 연 것
                 self._play_after = None
                 QTimer.singleShot(0, self.play)
-            elif self._pic().get("video_autoplay", False) and not self.elsewhere() and not cloud:
+            elif self._pic().get("video_autoplay", False) and not self.elsewhere() and not cloud and not getattr(self, "_no_autoplay", False):
                 QTimer.singleShot(0, self.play)              # 자동 재생은 클라우드 전용을 받지 않는다(§4.7)
         self.doc = doc
         self._place()
         self._show_bar(True)
 
-    def release(self):
-        """재생기를 놓는다 — 파일 손잡이·디코더를 쥐지 않는다(§4.4)."""
+    def release(self, free_now: bool = False):
+        """재생기를 놓는다 — 파일 손잡이·디코더를 쥐지 않는다(§4.4). `free_now` — 파일 작업 바로 앞(§6.1 `drop_player`)."""
         self._hide_timer.stop()
-        if self.player is not None:
-            p, a = self.player, self.audio
-            self.player = self.audio = None
-            try:
-                p.stop()
-                p.setVideoOutput(None)
-                p.setSource(QUrl())
-            except Exception:
-                pass
-            p.deleteLater()
-            if a is not None:
-                a.deleteLater()
+        p, a = self.player, self.audio
+        self.player = self.audio = None
+        if p is not None or free_now:
+            drop_player(p, a, free_now=free_now)            # §6.1(261211-117): 파이썬에서 stop() 을 부르지 않는다 — 교착
         self._shown_frame = False
         self.surface.hide()
         self.bar.hide()
@@ -331,6 +366,7 @@ class VideoPlayback(QObject):
         self._side_subs, self._sub_choice = [], None
         self._sub_set("")
         self.btn_subs.hide()
+        self.btn_make_subs.hide()
         self.doc = self.path = None
         self.live_for = None
 
@@ -742,8 +778,18 @@ class VideoPlayback(QObject):
 
     def _subs_button(self) -> None:
         has = bool(self._side_subs or self._tracks())
-        self.btn_subs.setVisible(has)
+        self.btn_subs.setVisible(bool(self.path))           # §4.16(261211-119): 늘 — 자막이 없으면 메뉴에 '자막 만들기…'
         self.btn_subs.setChecked(bool(has and self._sub_choice))
+        self.btn_make_subs.setVisible(bool(self.path) and not self.live_for)
+
+    def make_subs(self) -> None:
+        """§4.16 — 지금 동영상의 자막 만들기(멈추고 배경 일꾼)."""
+        if not self.path or self.live_for:
+            return
+        if self.playing():
+            self.pause()
+        from viewer import video_edit
+        QTimer.singleShot(0, lambda p=str(self.path): video_edit.ui_make_subs(self.mw, p))
 
     def subs_choose(self, choice) -> None:
         """자막 고름(None = 끔) — 켬·끔은 기억한다(`picture.video_subs`)."""
@@ -769,6 +815,10 @@ class VideoPlayback(QObject):
             a.setCheckable(True)
             a.setChecked(ch == self._sub_choice)
             a.triggered.connect(lambda _=False, c=ch: self.subs_choose(c))
+        m.addSeparator()
+        mk = m.addAction(tr("자막 만들기…"))                   # §4.16(261211-119)
+        mk.setObjectName("polyvidSubsMake")
+        mk.triggered.connect(lambda _=False: self.make_subs())
         self._subs_button()
         m.exec(self.btn_subs.mapToGlobal(self.btn_subs.rect().topLeft()))
 
@@ -1121,15 +1171,7 @@ class PresentPlayback(QObject):
         if self.player is not None:
             p, a = self.player, self.audio
             self.player = self.audio = None
-            try:
-                p.stop()
-                p.setVideoOutput(None)
-                p.setSource(QUrl())
-            except Exception:
-                pass
-            p.deleteLater()
-            if a is not None:
-                a.deleteLater()
+            drop_player(p, a)                                # §6.1(261211-117): stop() 을 부르지 않는다 — 교착
         try:
             self.surface.hide()
             self._subs.clear()

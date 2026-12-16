@@ -310,18 +310,9 @@ class MediaOverlay(QWidget):
 
     def _teardown_player(self):
         self._subs.clear()
-        if self._player is not None:
-            try:
-                self._player.stop(); self._player.setVideoOutput(None)
-                self._player.deleteLater()
-            except Exception:
-                pass
+        from viewer.video_player import drop_player       # 동영상 보기 SOT §6.1(261211-117): stop() 을 부르지 않는다 — 교착
+        drop_player(self._player, self._audio)
         self._player = None
-        if self._audio is not None:
-            try:
-                self._audio.deleteLater()
-            except Exception:
-                pass
         self._audio = None
 
     def _toggle_play(self):

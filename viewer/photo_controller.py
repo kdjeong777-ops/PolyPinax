@@ -4020,7 +4020,8 @@ class PhotoMixin:
         else:
             err = self._file_op_bg(job, tr('휴지통으로 보내는 중: {n}개').format(n=len(paths)), tr("파일 지우기"))
         for p in paths:
-            out.setdefault(str(p), err or RuntimeError(tr("휴지통으로 보내지 못했습니다")))
+            out.setdefault(str(p), err or RuntimeError(tr("지우지 못했습니다") if permanent    # 261211-114: 완전 삭제면 휴지통 말 없이
+                                                       else tr("휴지통으로 보내지 못했습니다")))
         return out
 
     def _photo_delete(self, paths, permanent=None):

@@ -59,15 +59,17 @@ def _trash_fn():
 TRASH_FAIL_SHOW = 10    # 못 지운 사진 이름을 이만큼까지 적는다(나머지는 '외 n장')
 
 
-def _trash_fail_text(failed, photo: bool = True) -> str:
-    """261117-4(사진 보기 SOT §4.25.1) · 261117-6(PDF 도): 못 지운 파일 [(경로, 예외)] → 창 글 — 이름과 까닭. 셸 오류 문자열(OLE error 0x…)을 그대로 보이지 않는다."""
+def _trash_fail_text(failed, photo: bool = True, permanent: bool = False) -> str:
+    """261117-4(사진 보기 SOT §4.25.1) · 261117-6(PDF 도): 못 지운 파일 [(경로, 예외)] → 창 글 — 이름과 까닭. 셸 오류 문자열(OLE error 0x…)을 그대로 보이지 않는다.
+    261211-114(책갈피창·저장 SOT §4.7.17.2): 완전 삭제(`permanent`)면 까닭에 휴지통 말을 쓰지 않는다."""
     from viewer.pathutil import trash_error_kind
     why = {"busy": tr("다른 프로그램이 쓰고 있습니다"), "denied": tr("권한이 없습니다(읽기 전용·보호된 폴더)")}
     lines, kinds = [], set()
     for p, e in failed[:TRASH_FAIL_SHOW]:
         k = trash_error_kind(e)
         kinds.add(k)
-        lines.append("· %s — %s" % (Path(p).name, why.get(k) or tr("휴지통으로 보내지 못했습니다 ({err})").format(err=e)))
+        other = tr("지우지 못했습니다 ({err})") if permanent else tr("휴지통으로 보내지 못했습니다 ({err})")
+        lines.append("· %s — %s" % (Path(p).name, why.get(k) or other.format(err=e)))
     more = len(failed) - TRASH_FAIL_SHOW
     if more > 0:
         lines.append((tr("… 외 {n}장") if photo else tr("… 외 {n}개")).format(n=more))
@@ -1020,7 +1022,9 @@ class BookmarkTree(QWidget):
         row2 = QWidget()
         r2 = _Flow(row2, spacing=3, center=False, justify=True)
         self.btn_delete = self._mk_btn(tr("삭제"),
-                                       tr("선택 삭제 (책갈피=트리에서 제거 · 파일=휴지통)\nShift 를 누르고 누르면: 선택한 책갈피만 남기고 그 파일의 나머지 책갈피 삭제"),
+                                       tr("선택 삭제 (책갈피=트리에서 제거 · 파일=휴지통)\n"
+                                          "Shift 를 누르고 누르면(Shift+Del): 책갈피만 골랐으면 그 책갈피만 남기고 그 파일의 나머지 책갈피 삭제, "
+                                          "파일을 골랐으면 휴지통 없이 완전 삭제(확인 뒤 — 되돌릴 수 없음)"),   # 261211-114(§4.7.17.2)
                                        self._op_delete)
         _kh.bind(self.btn_delete, fixed="Del")     # 책갈피창 Del = 이 단추(`_on_del_key` → `_op_delete`)
         r2.addWidget(self.btn_delete)
@@ -4922,7 +4926,7 @@ class BookmarkTree(QWidget):
             self._notice((tr('파일 {trashed}개 완전히 삭제됨') if permanent
                           else tr('파일 {trashed}개 휴지통으로 이동됨')).format(trashed=trashed))
         if failed:
-            QMessageBox.warning(self, tr("삭제 실패") if permanent else tr("휴지통 이동 실패"), _trash_fail_text(failed, photo=photo))
+            QMessageBox.warning(self, tr("삭제 실패") if permanent else tr("휴지통 이동 실패"), _trash_fail_text(failed, photo=photo, permanent=permanent))
 
     @staticmethod
     def _trash_here(paths, photo=False, permanent=False) -> dict:

@@ -8,6 +8,8 @@
   C 보통 Del 은 종전대로 휴지통
   D 사진 썸네일 줄 Shift+Del — 완전 삭제, 보통 Del 은 휴지통
   E 완전 삭제는 메인 스레드에서 하지 않는다(배경 `_file_op_bg`)
+  F (261211-114) 완전 삭제가 실패하면 창 제목 '삭제 실패'·까닭 '지우지 못했습니다'(휴지통 말 없음) — PDF·`_trash_bg` 기본 까닭
+  G (261211-114) 삭제 단추 툴팁·도움말 한·영에 Shift 완전 삭제(되돌릴 수 없음)
 """
 import os, sys, tempfile, shutil, time, threading
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -71,10 +73,13 @@ def fake_send2trash(p):
 
 
 _real_remove = os.remove
+fail_on = {"v": None}
 
 
 def spy_remove(p, *a, **k):
     rm_threads.append(threading.current_thread() is threading.main_thread())
+    if fail_on["v"] and Path(p).name == fail_on["v"]:
+        raise OSError(22, "검사 — 지울 수 없음")             # 'other' 까닭(기다리지 않고 바로)
     return _real_remove(p, *a, **k)
 
 
@@ -138,6 +143,39 @@ try:
     del_rows("2.pdf", False); pump(lambda: "2.pdf" not in names(), 6)
     chk((trash / "2.pdf").exists() and questions and "휴지통" in questions[-1] and not warns,
         "C 보통 Del 은 휴지통", str((questions, warns)))
+
+    # F — 261211-114: 완전 삭제가 실패하면 까닭도 '지우지 못했다'(휴지통 말 없음)
+    fail_on["v"] = "3.pdf"; warns.clear()
+    del_rows("3.pdf", True); pump(lambda: len(warns) >= 2, 6)
+    w = warns[-1] if len(warns) >= 2 else ("", "", None)
+    chk(w[0] == "삭제 실패" and "3.pdf" in w[1] and "휴지통" not in w[1] and "지우지 못했습니다" in w[1],
+        "F 완전 삭제 실패 창 — 휴지통 말 없이 '지우지 못했습니다'", str(warns))
+    chk((pdir / "3.pdf").exists() and "3.pdf" in names(), "F 못 지운 파일은 목록에 그대로")
+    fail_on["v"] = None
+    _fob = mw._file_op_bg
+    mw._file_op_bg = lambda *a, **k: None                      # 배경 작업이 결과 없이 끝난 경우(취소 등)
+    try:
+        res = mw._trash_bg([str(pdir / "4.pdf")], photo=False, permanent=True)
+    finally:
+        mw._file_op_bg = _fob
+    e = res.get(str(pdir / "4.pdf"))
+    chk(e is not None and "휴지통" not in str(e), "F 완전 삭제 길의 기본 까닭에 휴지통 말 없음", str(e))
+    res = None
+    mw._file_op_bg = lambda *a, **k: None
+    try:
+        res = mw._trash_bg([str(pdir / "4.pdf")], photo=False)
+    finally:
+        mw._file_op_bg = _fob
+    chk("휴지통" in str(res.get(str(pdir / "4.pdf"))), "F 휴지통 길은 종전 그대로", str(res))
+
+    # G — 261211-114: 삭제 단추 툴팁·도움말(한·영)에 Shift 완전 삭제
+    tip = bt.btn_delete.toolTip()
+    chk("완전 삭제" in tip and "되돌릴 수 없" in tip, "G 삭제 단추 툴팁에 Shift 완전 삭제", tip)
+    hdir = Path(__file__).resolve().parent / "resources" / "help"
+    ko = (hdir / "help_ko.html").read_text(encoding="utf-8")
+    en = (hdir / "help_en.html").read_text(encoding="utf-8")
+    chk("휴지통 없이 완전 삭제" in ko, "G 도움말(한)에 Shift 완전 삭제")
+    chk("permanently" in en and "without the Recycle Bin" in en, "G 도움말(영)에 Shift 완전 삭제")
 
     # D — 사진 썸네일 줄
     mw._set_photo_mode(True)

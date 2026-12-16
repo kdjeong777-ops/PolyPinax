@@ -24311,3 +24311,15 @@ msgstr "Set range — drag [ ] on the seek bar or use the start/end boxes to pla
 #: viewer/widgets/pres_video_bar.py
 msgid "구간 설정"
 msgstr "Set range"
+
+#: viewer/photo_controller.py
+msgid "지우지 못했습니다"
+msgstr "Could not delete"
+
+#: viewer/widgets/bookmark_tree.py
+msgid "지우지 못했습니다 ({err})"
+msgstr "Could not delete ({err})"
+
+#: viewer/widgets/bookmark_tree.py
+msgid "선택 삭제 (책갈피=트리에서 제거 · 파일=휴지통)\nShift 를 누르고 누르면(Shift+Del): 책갈피만 골랐으면 그 책갈피만 남기고 그 파일의 나머지 책갈피 삭제, 파일을 골랐으면 휴지통 없이 완전 삭제(확인 뒤 — 되돌릴 수 없음)"
+msgstr "Delete selected (bookmark = remove from tree · file = Recycle Bin)\nWith Shift (Shift+Del): bookmarks only — keep the selected bookmarks and delete the file's others; files — delete permanently without the Recycle Bin (after confirming — cannot be undone)"

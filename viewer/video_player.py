@@ -573,6 +573,7 @@ class VideoPlayback(QObject):
             a.setChecked(abs(r - self._rate) < 1e-6)
             a.triggered.connect(lambda _=False, v=r: self.set_rate(v))
         m.exec(self.btn_speed.mapToGlobal(self.btn_speed.rect().topLeft()))
+        m.deleteLater()                  # 261211-150 C1: 같은 까닭
 
     def _loop_toggled(self):
         self._loop = self.btn_loop.isChecked()
@@ -875,7 +876,8 @@ class VideoPlayback(QObject):
         self._subs_button()
 
     def subs_menu(self, parent) -> QMenu:
-        """CC 메뉴(261211-123) — 끔·트랙·옆 파일(하나 고름) · 만들기/다시 만들기 · 다른 자막 파일 열기 · 지우기."""
+        """CC 메뉴(261211-123) — 끔·트랙(하나)·옆 파일(여럿 체크, 261211-144) · 만들기/다시 만들기 · 다른 자막 파일 열기 · 지우기.
+        부르는 쪽이 `exec` 뒤 `deleteLater`(261211-150 C1)."""
         m = keep_open_menu(parent)
         m.setObjectName("polyvidSubsMenu")
         subs_pick_actions(m, self)                           # 261211-144: 끔 · 트랙(하나) · 옆 파일(여럿 체크 — 메뉴가 닫히지 않음)
@@ -1015,6 +1017,7 @@ class VideoPlayback(QObject):
     def _subs_menu(self) -> None:
         m = self.subs_menu(self.bar)
         m.exec(self.btn_subs.mapToGlobal(self.btn_subs.rect().topLeft()))
+        m.deleteLater()                  # 261211-150 C1: 누를 때마다 새로 짓는 메뉴 — 닫으면 지운다(응답성 SOT §9.2, 종전 바 아래 쌓임)
 
     def subs_open_file(self, path=None) -> bool:
         """다른 곳의 자막 파일을 이 동영상에 — 이번 보기에만 목록에 넣고 고른다(파일은 옮기지 않는다)."""

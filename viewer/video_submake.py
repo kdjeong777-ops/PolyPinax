@@ -58,16 +58,35 @@ class WorkReadOnly(Exception):
     """이 판이 쓰면 안 되는 1차 파일(더 새 판·클라우드 전용·너무 큼) — 저장을 막는다(261211-145 C2, 릴리스 SOT §2.4 ③)."""
 
 
+_NEWER_LOGGED = set()
+
+
+def log_newer(ver: int) -> None:
+    """더 새 판 1차 파일을 만났다 — error.log 에 한 줄(판마다 프로세스에 한 번, 이름·경로는 적지 않는다).
+    릴리스 SOT §2.4 ③(261211-150 C3 — 종전 읽기만 하고 기록이 없었다)."""
+    if ver in _NEWER_LOGGED:
+        return
+    _NEWER_LOGGED.add(ver)
+    try:
+        from viewer import settings_store
+        settings_store._log_error("[subwork] newer version %d > %d — read only, not overwritten" % (ver, WORK_VERSION))
+    except Exception:
+        pass
+
+
 def _peek_version(p) -> int:
-    """있는 1차 파일의 판(없거나 읽을 수 없으면 0) — 배경에서만."""
+    """있는 1차 파일의 판(없거나 읽을 수 없으면 0) — 배경에서만. 더 새 판이면 error.log 에 한 줄(`log_newer`)."""
     try:
         if os.path.getsize(p) > WORK_MAX_BYTES:
             return 0
         with open(p, encoding="utf-8") as f:
             w = json.load(f)
-        return int(w.get("version", 0) or 0) if isinstance(w, dict) else 0
+        v = int(w.get("version", 0) or 0) if isinstance(w, dict) else 0
     except (OSError, ValueError, TypeError):
         return 0
+    if v > WORK_VERSION:
+        log_newer(v)
+    return v
 
 
 def load_work(video):
@@ -91,7 +110,13 @@ def load_work(video):
         return None
     if not isinstance(w, dict):
         return None
-    newer = int(w.get("version", 0) or 0) > WORK_VERSION
+    try:
+        ver = int(w.get("version", 0) or 0)
+    except (TypeError, ValueError):
+        ver = 0
+    newer = ver > WORK_VERSION
+    if newer:
+        log_newer(ver)
     if not isinstance(w.get("sentences"), list):
         return _ro("newer") if newer else None
     w.setdefault("lang", "")

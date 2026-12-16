@@ -10,6 +10,7 @@ B. 창 — 실제 클릭: 1차 열 · 번역 추가(내장 번역은 가짜) · 
 C. 자막 만들기 길 — 음성 인식(가짜, 낱말 시각) → 장면 감지(실제) → 1차 → subwork → 창(바꿔 끼움)
 D. CC 메뉴 '자막 만들기 창' — 1차 파일이 없으면 지금 자막을 문장으로 이어 연다
 E. 261211-145 — 더 새 판 1차는 읽기만·저장·새로 만들기 모두 덮어쓰지 않음(C2) · 1차 읽기는 배경·큰 파일은 읽지 않음(C6) · 숨김 속성(C13)
+F. 261211-145 C4 — 멈춘 ffmpeg 죽임·기다리는 동안 취소·장면 감지 진행 · 261211-150 C2 취소·예외 뒤 읽는 스레드 남지 않음
 실제 MainWindow·실제 클릭(오프스크린, 실제 설정 폴더를 쓰지 않는다). 표본은 ffmpeg 로 만든다.
 """
 import os, sys, json, tempfile, shutil, time, subprocess
@@ -122,7 +123,18 @@ try:
         and (tmp / "v.subwork.json").is_file() and not any(p.name.startswith("~") for p in tmp.iterdir()), "A subwork 저장·읽기(임시 파일 없음)")
     (tmp / "v.subwork.json").unlink()                     # 숨은 파일 — 그 위에 바로 쓰기(open 'w')는 Windows 가 거절한다
     (tmp / "v.subwork.json").write_text('{"version": 99, "sentences": []}', encoding="utf-8")
-    chk(M.readonly(M.load_work(V0)) == "newer", "A 더 새 판 subwork 는 읽기만(261211-145 C2 — 종전 None 이면 새 1차가 덮어씀)")
+    from viewer import settings_store as _SS
+    _logged, _real_log = [], _SS._log_error
+    _SS._log_error = lambda text: _logged.append(text)
+    M._NEWER_LOGGED.clear()
+    try:
+        chk(M.readonly(M.load_work(V0)) == "newer", "A 더 새 판 subwork 는 읽기만(261211-145 C2 — 종전 None 이면 새 1차가 덮어씀)")
+        M.load_work(V0)
+        M._peek_version(M.work_path(V0))
+    finally:
+        _SS._log_error = _real_log
+    chk(len(_logged) == 1 and "[subwork] newer version" in _logged[0] and "subwork.json" not in _logged[0],
+        "A 더 새 판은 error.log 에 한 줄(한 번만·이름 없이 — 261211-150 C3, 릴리스 SOT §2.4 ③)", str(_logged))
     if not FF:
         print("SKIP - ffmpeg.exe 없음 — 장면·B·C·D")
         raise SystemExit
@@ -365,6 +377,43 @@ try:
         str((sc, seen_p[-1:] if seen_p else None)))
     t0 = time.monotonic()
     chk(M.scene_cuts(str(V), lambda d, tot: False, 7.0) is None and time.monotonic() - t0 < 3, "F 장면 감지 취소는 곧바로")
+    # 261211-150 C2: 읽는 쪽이 먼저 끝나도(취소·예외) 읽는 스레드가 가득 찬 큐에서 막혀 남지 않고, 예외면 ffmpeg 도 죽인다
+    import threading
+
+    class _P:
+        killed = False
+
+        def poll(self):
+            return 0 if self.killed else None
+
+        def kill(self):
+            self.killed = True
+
+    class _Endless:
+        def __init__(self, p):
+            self.p = p
+
+        def read(self, n):
+            return b"" if self.p.killed else b"x" * n
+
+    def pipes():
+        return sum(1 for th in threading.enumerate() if th.name == "polyvid-pipe" and th.is_alive())
+    before = pipes()
+    p1, k = _P(), [0]
+    for b in VI.pipe_items(p1, _Endless(p1), cancelled=lambda: k[0] >= 1, size=1 << 16):
+        k[0] += 1
+        time.sleep(0.3)
+    p2 = _P()
+    try:
+        for b in VI.pipe_items(p2, _Endless(p2), size=1 << 16):
+            time.sleep(0.3)
+            raise RuntimeError("일이 깨짐")
+    except RuntimeError:
+        pass
+    deadline = time.monotonic() + 3
+    while pipes() > before and time.monotonic() < deadline:
+        time.sleep(0.1)
+    chk(pipes() == before and p2.killed, "F 취소·예외 뒤 읽는 스레드가 남지 않고 ffmpeg 도 죽임(종전: 큐에서 영원히 막힘)", "%d %s" % (pipes() - before, p2.killed))
     mw._set_photo_mode(False)
     mw.close()
 except SystemExit:

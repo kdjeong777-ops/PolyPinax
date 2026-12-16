@@ -8,6 +8,7 @@ B. 본문 CC 메뉴 실제 클릭 — 옛 세 항목 없음 · .ja 체크 → �
    셋 체크 → 세 줄 · '끔' → 모두 해제 · CC 왼쪽 클릭 → 마지막 체크 묶음 · 기억(다른 동영상에서도 같은 꼬리)
 C. 텍스트 창 보기 — 나란히·번역만이 번역창 언어(ja)의 자막을 체크
 D. 슬라이드쇼 조절 바 CC — 같은 여럿 체크
+E. (261211-150 C1) CC·속도 메뉴를 여러 번 열어도 메뉴·QActionGroup 이 쌓이지 않음(본문·슬라이드쇼)
 실제 MainWindow·실제 클릭(오프스크린, 실제 설정 폴더를 쓰지 않는다). 표본은 ffmpeg 로 만든다.
 """
 import os, sys, tempfile, shutil, time, subprocess
@@ -187,6 +188,25 @@ try:
     del tp.tr_pane._pick_pair
     tp.set_translate_enabled(False); pump(timeout=0.2)
 
+    # E — 261211-150 C1: 누를 때마다 새로 짓는 CC·속도 메뉴는 닫으면 지운다(종전 바 아래 메뉴·QActionGroup 이 쌓였다)
+    from PyQt6.QtCore import QEvent
+    from PyQt6.QtGui import QActionGroup
+
+    def owned():
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        return len(pb.bar.findChildren(QMenu)), len(pb.bar.findChildren(QActionGroup))
+    real_exec = QMenu.exec
+    QMenu.exec = lambda self, *a, **k: None
+    try:
+        n0 = owned()
+        for _k in range(5):
+            pb._subs_menu()
+            pb._speed_menu()
+        n1 = owned()
+    finally:
+        QMenu.exec = real_exec
+    chk(n1 == n0, "E CC·속도 메뉴를 다섯 번 열어도 바 아래 메뉴·묶음이 늘지 않음", "%s → %s" % (n0, n1))
+
     # D — 슬라이드쇼 조절 바
     pb.subs_set(files=[org]); pump(timeout=0.2)
     mw.activateWindow(); mv.view.setFocus()
@@ -214,6 +234,17 @@ try:
         pp.player.setPosition(1500); pump(lambda: "こんにちは" in pp.sub_text(), 4)
         chk(pp.sub_text() == "hello world\nこんにちは" and pm.isVisible(), "D 체크 → 두 자막(메뉴 열린 채)", repr(pp.sub_text()))
         pm.close()
+    QMenu.exec = lambda self, *a, **k: None
+    try:
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        k0 = len(bar.findChildren(QMenu))
+        for _k in range(5):
+            bar._subs_menu()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        k1 = len(bar.findChildren(QMenu))
+    finally:
+        QMenu.exec = real_exec
+    chk(k1 == k0, "E 슬라이드쇼 CC 메뉴도 쌓이지 않음", "%d → %d" % (k0, k1))
     pres.close(); pump(timeout=0.5)
     mw._set_photo_mode(False)
     mw.close()

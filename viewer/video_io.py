@@ -139,39 +139,59 @@ def pipe_items(p, stream, cancelled=None, size=None, stall_s=None):
     import threading
     import time
     q = queue.Queue(maxsize=8)
+    stop = threading.Event()
+
+    def put(b):
+        """넣기 — 읽는 쪽이 끝났으면(stop) 버리고 그만(261211-150 C2: 종전 가득 찬 큐에서 영원히 막혀 스레드·덩이가 남았다)."""
+        while not stop.is_set():
+            try:
+                q.put(b, timeout=0.2)
+                return True
+            except queue.Full:
+                continue
+        return False
 
     def pump():
+        b = b""
         try:
-            while True:
+            while not stop.is_set():
                 b = stream.read(size) if size else stream.readline()
-                if not b:
+                if not b or not put(b):
                     break
-                q.put(b)
         except (OSError, ValueError):
             pass
         finally:
-            q.put(b"")
+            put(b"")
     threading.Thread(target=pump, name="polyvid-pipe", daemon=True).start()
     stall = PIPE_STALL_S if stall_s is None else stall_s
     last = time.monotonic()
-    while True:
-        if cancelled is not None and cancelled():
-            if p.poll() is None:
-                p.kill()
-            yield None
-            return
+    done = False
+    try:
+        while True:
+            if cancelled is not None and cancelled():
+                yield None
+                return
+            try:
+                b = q.get(timeout=0.2)
+            except queue.Empty:
+                if time.monotonic() - last > stall:
+                    raise VideoStalled("ffmpeg")
+                continue
+            if not b:
+                done = True
+                return
+            last = time.monotonic()
+            yield b
+    finally:
+        # 끝까지 읽지 않고 끝남(취소·멈춤·읽는 쪽 예외·중간에 그만) — ffmpeg 를 죽이고, 읽는 스레드를 놓아 주고, 쥔 덩이를 버린다(C2)
+        stop.set()
+        if not done and p.poll() is None:
+            p.kill()
         try:
-            b = q.get(timeout=0.2)
+            while True:
+                q.get_nowait()
         except queue.Empty:
-            if time.monotonic() - last > stall:
-                if p.poll() is None:
-                    p.kill()
-                raise VideoStalled("ffmpeg")
-            continue
-        if not b:
-            return
-        last = time.monotonic()
-        yield b
+            pass
 
 
 def _run(args, timeout=FF_TIMEOUT_S):

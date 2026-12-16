@@ -8,6 +8,8 @@ SOT V6) — 부르는 일은 모두 배경(`MainWindow._run_merge_job`, 응답�
 from __future__ import annotations
 
 import os
+import re
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -37,6 +39,10 @@ def frame_target(src, at_s: float) -> Path:
     from viewer.pathutil import unique_path
     p = Path(str(src))
     return unique_path(p.with_name("%s%s_%s.jpg" % (p.stem, tr("_프레임"), stamp(at_s))))
+
+
+CUT_SUB_MIN_MS = 1          # §4.11(261211-128): 잘라 맞춘 자막 줄이 이보다 짧으면 버린다
+CUT_KEY_MAX_S = 20.0        # 무손실 자르기가 키프레임으로 앞당겨지는 최대(이보다 멀면 길이 재기가 틀린 것으로 본다)
 
 
 def cut_target(src) -> Path:
@@ -195,15 +201,24 @@ def save_frame(src, at_s: float, dst) -> Path:
     return dst
 
 
+_MP4_FAMILY = (".mov", ".mp4", ".m4v", ".3gp")
+_SUB_TRACK_CODEC = {".mov": "mov_text", ".mp4": "mov_text", ".m4v": "mov_text", ".3gp": "mov_text", ".mkv": "srt"}   # 글 자막을 다시 담을 수 있는 그릇
+_TEXT_SUBS = ("subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text")   # 그림 자막(PGS·DVD)은 글로 꺼낼 수 없다
+_PTS = re.compile(r"pts_time:\s*(-?[\d.]+)")
+_START = re.compile(r"\bstart:\s*(-?[\d.]+)")
+_SUB_STREAM = re.compile(r"Stream #0:\d+(?:\[\w+\])?(?:\((\w+)\))?: Subtitle: (\w+)")
+
+
 def cut(src, start_s: float, end_s: float, dst, progress=None) -> Path | None:
-    """§4.11 무손실 — `-c copy`(재인코딩 없음). 시작은 그 앞 키프레임으로 맞춰진다. 취소면 None(반쯤 쓴 파일 없음)."""
+    """§4.11 무손실 — `-c copy`(재인코딩 없음). 시작은 그 앞 키프레임으로 맞춰진다. 취소면 None(반쯤 쓴 파일 없음).
+    자막 트랙은 여기서 넘기지 않는다 — `-ss` 복사에 자막을 섞으면 자막 첫 줄 시각까지 당겨져 동영상 시간도 어긋난다(261211-128 실측) → `cut_inner_subs`."""
     from viewer.video_io import _ffmpeg, _dec
     src, dst = Path(str(src)), Path(str(dst))
     tmp = dst.with_name("~" + dst.stem + ".polypdf-tmp" + dst.suffix)
     args = [_ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
             "-ss", "%.3f" % max(0.0, start_s), "-i", str(src), "-t", "%.3f" % max(0.05, end_s - start_s),
             "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-map_metadata", "0", "-avoid_negative_ts", "make_zero"]
-    if src.suffix.lower() in (".mov", ".mp4", ".m4v", ".3gp"):
+    if src.suffix.lower() in _MP4_FAMILY:
         args += ["-movflags", "use_metadata_tags"]
     args.append(str(tmp))
     try:
@@ -216,6 +231,131 @@ def cut(src, start_s: float, end_s: float, dst, progress=None) -> Path | None:
         os.replace(str(tmp), str(dst))
         return dst
     finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def cut_cues(cues, k_ms: int, end_ms: int) -> list:
+    """§4.11(261211-128) 잘라낸 파일의 자막 — [k, end] 에 걸친 줄만. 걸친 줄은 구간 안으로 잘라 맞추고 k 만큼 앞당긴다."""
+    out = []
+    for a, b, text in cues:
+        if b <= k_ms or a >= end_ms:
+            continue
+        a2, b2 = max(a, k_ms) - k_ms, min(b, end_ms) - k_ms
+        if b2 - a2 >= CUT_SUB_MIN_MS:
+            out.append((a2, b2, text))
+    return out
+
+
+def cut_offset(src, dst, start_s: float) -> float:
+    """원본 시각 − 새 파일 시각(초). 새 파일 첫 장면은 원본에서 `start_s` 앞 키프레임 K 이고, 새 파일에서는 B 프레임 지연 d 뒤에 보인다(실측 0.094초)
+    → K − d. 길이로 짐작하면(끝 − 길이) 소리 꼬리 때문에 0.17초 어긋났다(261211-128 실측)."""
+    from viewer.video_io import _ffmpeg, _run, _dec
+    lo = max(0.0, start_s - CUT_KEY_MAX_S)
+    r = _run([_ffmpeg(), "-hide_banner", "-nostdin", "-copyts", "-skip_frame", "nokey", "-ss", "%.3f" % lo,
+              "-t", "%.3f" % (start_s - lo + 0.05), "-i", str(src), "-map", "0:v:0", "-vf", "showinfo", "-f", "null", "-"])
+    err = _dec(r.stderr)
+    m = _START.search(err)
+    s0 = float(m.group(1)) if m else 0.0
+    keys = [float(x) - s0 for x in _PTS.findall(err)]
+    keys = [k for k in keys if k <= start_s + 0.001]
+    if not keys:
+        return start_s
+    r = _run([_ffmpeg(), "-hide_banner", "-nostdin", "-i", str(dst), "-map", "0:v:0", "-frames:v", "1", "-vf", "showinfo", "-f", "null", "-"])
+    m = _PTS.search(_dec(r.stderr))
+    d = float(m.group(1)) if m else 0.0
+    return max(0.0, max(keys) - max(0.0, d))
+
+
+def cut_subs(src, dst, k_s: float, end_s: float) -> list:
+    """§4.11(261211-128) 옆 자막 파일마다 같은 구간을 새 파일 이름의 `.srt` 로(`<새 이름>[.언어].srt`).
+    빈 결과·이미 있는 이름은 만들지 않는다(남의 파일을 덮지 않음). 만든 경로 목록."""
+    from viewer import video_io, video_asr
+    s, d = Path(str(src)), Path(str(dst))
+    made, seen = [], set()
+    for f in video_io.find_subs(s):
+        fp = Path(f)
+        core = fp.name[:fp.name.rfind(".")]
+        target = d.with_name(d.stem + core[len(s.stem):] + ".srt")       # '.ko' 같은 언어 꼬리는 그대로
+        if target.name.lower() in seen or target.exists():
+            continue
+        cues = cut_cues(video_io.read_subs(f), int(round(k_s * 1000)), int(round(end_s * 1000)))
+        if not cues:
+            continue
+        seen.add(target.name.lower())
+        video_asr.write_srt(cues, target)
+        made.append(target)
+    return made
+
+
+def inner_subs(src) -> list:
+    """§4.11(261211-128) 들어 있는 **글** 자막 트랙 → [(언어, [(시작 ms, 끝 ms, 글)])] 차례대로. 한 번 읽어 트랙마다 임시 .srt 로."""
+    import tempfile
+    from viewer.video_io import _ffmpeg, _run, _dec, parse_subs
+    r = _run([_ffmpeg(), "-hide_banner", "-nostdin", "-i", str(src)])
+    found = [(j, (lang or "").lower(), codec) for j, (lang, codec) in enumerate(_SUB_STREAM.findall(_dec(r.stderr)))]
+    texts = [(j, lang) for j, lang, codec in found if codec.lower() in _TEXT_SUBS]
+    if not texts:
+        return []
+    d = Path(tempfile.mkdtemp(prefix="polypdf_subs_"))
+    try:
+        args = [_ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", str(src)]
+        for j, _lang in texts:
+            args += ["-map", "0:s:%d" % j, "-f", "srt", str(d / ("%d.srt" % j))]
+        _run(args)
+        out = []
+        for j, lang in texts:
+            f = d / ("%d.srt" % j)
+            try:
+                out.append((lang, parse_subs(f.read_text(encoding="utf-8", errors="replace"))))
+            except OSError:
+                pass
+        return out
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def cut_inner_subs(src, dst, off_s: float, end_s: float) -> int:
+    """잘라낸 `dst` 에 원본의 글 자막 트랙을 같은 구간으로 잘라 다시 담는다(`-c copy` 다시 싸기 — 동영상·소리는 그대로). 담은 트랙 수.
+    담을 그릇이 없는 형식(.avi 등)·그림 자막·구간에 글이 없는 트랙은 건너뛴다."""
+    import tempfile
+    from viewer.video_io import _ffmpeg, _run, _dec
+    from viewer import video_asr
+    dst = Path(str(dst))
+    codec = _SUB_TRACK_CODEC.get(dst.suffix.lower())
+    if not codec:
+        return 0
+    tracks = [(lang, cut_cues(cues, int(round(off_s * 1000)), int(round(end_s * 1000)))) for lang, cues in inner_subs(src)]
+    tracks = [(lang, cues) for lang, cues in tracks if cues]
+    if not tracks:
+        return 0
+    d = Path(tempfile.mkdtemp(prefix="polypdf_subs_"))
+    tmp = dst.with_name("~" + dst.stem + ".polypdf-tmp" + dst.suffix)
+    try:
+        args = [_ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", str(dst)]
+        for n, (_lang, cues) in enumerate(tracks):
+            video_asr.write_srt(cues, d / ("%d.srt" % n))
+            args += ["-i", str(d / ("%d.srt" % n))]
+        args += ["-map", "0:v", "-map", "0:a?"]
+        for n in range(len(tracks)):
+            args += ["-map", "%d:0" % (n + 1)]
+        args += ["-c", "copy", "-c:s", codec, "-map_metadata", "0"]
+        for n, (lang, _cues) in enumerate(tracks):
+            if lang and lang != "und":
+                args += ["-metadata:s:s:%d" % n, "language=%s" % lang]
+        if dst.suffix.lower() in _MP4_FAMILY:
+            args += ["-movflags", "use_metadata_tags"]
+        args.append(str(tmp))
+        r = _run(args)
+        if r.returncode != 0 or not tmp.is_file() or tmp.stat().st_size == 0:
+            raise OSError(_dec(r.stderr).strip()[:300] or "ffmpeg %s" % r.returncode)
+        os.replace(str(tmp), str(dst))
+        return len(tracks)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
         if tmp.exists():
             try:
                 tmp.unlink()
@@ -422,7 +562,7 @@ def ui_save_frame(mw, src, at_s=None) -> Path | None:
 
 
 def _range_dialog(mw, src, name, title, note_text, max_len=None):
-    """§4.11·§4.14·§4.15 — 시작·끝 창. 미리보기 재생(▶·탐색바·구간 재생)하며 '지금을 시작으로'·'지금을 끝으로'(I·O) 로 정하고, 칸을 손으로 고쳐도 된다.
+    """§4.11·§4.14·§4.15 — 시작·끝 창. 미리보기 재생(▶·탐색바·구간 재생)하며 '[ 시작으로'·'끝으로 ]'(지금 재생 자리 — I·O) 로 정하고, 칸을 손으로 고쳐도 된다.
     표시한 I·O(없으면 처음·끝, `max_len` 이면 처음부터 그 길이)로 채운다. (시작, 끝) 초 또는 None.
     객체 이름 `<name>Dialog`·`Start`·`End`·`Play`·`Seek`·`Time`·`SetStart`·`SetEnd`·`PlayRange`(검사가 찾는다)."""
     from PyQt6.QtWidgets import QDialog, QMessageBox
@@ -646,7 +786,7 @@ def _range_dialog_class():
             row.addWidget(self.lbl)
             lay.addLayout(row)
             row2 = QHBoxLayout()
-            self.btn_a = QPushButton(tr("[ 지금을 시작으로"), self)
+            self.btn_a = QPushButton(tr("[ 시작으로"), self)
             self.btn_a.setObjectName(name + "SetStart")
             self.btn_a.setToolTip(tr("지금 재생 자리를 시작으로 (I)"))
             self.btn_a.clicked.connect(lambda: self.set_mark(True))
@@ -661,7 +801,7 @@ def _range_dialog_class():
             self.btn_range.setObjectName(name + "PlayRange")
             self.btn_range.setToolTip(tr("시작부터 끝까지만 재생하고 멈춥니다"))
             self.btn_range.clicked.connect(self.play_range)
-            self.btn_b = QPushButton(tr("지금을 끝으로 ]"), self)
+            self.btn_b = QPushButton(tr("끝으로 ]"), self)
             self.btn_b.setObjectName(name + "SetEnd")
             self.btn_b.setToolTip(tr("지금 재생 자리를 끝으로 (O)"))
             self.btn_b.clicked.connect(lambda: self.set_mark(False))
@@ -850,9 +990,21 @@ def ui_cut(mw, src) -> Path | None:
         return None
     s, e = rg
     dst = cut_target(src)
-    st, val = _job(mw, lambda progress: cut(src, s, e, dst, progress=lambda: progress(0, 1, tr("잘라 저장하는 중: {name}").format(name=dst.name))),
-                   tr("구간 잘라 새 파일로"), reads=[str(src)])
-    _done(mw, st, val, tr("잘라 저장했습니다"))
+    subs = []
+
+    def work(progress):
+        r = cut(src, s, e, dst, progress=lambda: progress(0, 1, tr("잘라 저장하는 중: {name}").format(name=dst.name)))
+        if r is not None:                        # 261211-128: 자막도 그 구간만(옆 파일·들어 있는 글 트랙) — 실패해도 동영상은 남긴다
+            try:
+                off = cut_offset(src, r, s)
+                subs.extend(cut_subs(src, r, off, e))
+                subs.extend([None] * cut_inner_subs(src, r, off, e))
+            except OSError:
+                pass
+        return r
+
+    st, val = _job(mw, work, tr("구간 잘라 새 파일로"), reads=[str(src)])
+    _done(mw, st, val, tr("잘라 저장했습니다 (자막 함께)") if subs else tr("잘라 저장했습니다"))
     return val if st == "ok" else None
 
 
@@ -872,10 +1024,9 @@ def ui_gif(mw, src) -> Path | None:
     return val if st == "ok" else None
 
 
-def subs_options(mw, src):
-    """§4.16 — (언어 코드, 다른 이름?) 또는 None(취소). 언어 창 `videoSubsDialog` → 같은 이름 자막이 있으면 `videoSubsExists`.
-    검사는 이 함수를 바꿔 끼운다(창 없이)."""
-    from PyQt6.QtWidgets import QDialog, QVBoxLayout, QLabel, QComboBox, QDialogButtonBox, QMessageBox
+def _subs_lang(mw, n: int = 1):
+    """§4.16 언어 창 `videoSubsDialog` — 언어 코드 또는 None(취소). 고른 언어·'단어장 용어로 고치기' 는 기억한다. `n` 은 고른 동영상 수(여럿이면 한 줄 더)."""
+    from PyQt6.QtWidgets import QDialog, QVBoxLayout, QLabel, QComboBox, QDialogButtonBox, QCheckBox
     from viewer import modal_util, video_asr
     from viewer.i18n import language
     names = {"": tr("자동 판별"), "ko": tr("한국어"), "en": tr("영어"), "ja": tr("일본어"), "zh": tr("중국어")}   # 이름은 화면 언어로(OCR 창과 같다)
@@ -888,6 +1039,8 @@ def subs_options(mw, src):
     dlg.setWindowTitle(tr("자막 만들기"))
     lay = QVBoxLayout(dlg)
     lay.addWidget(QLabel(tr("동영상의 말소리를 인식해 같은 이름의 자막 파일(.srt)을 만듭니다 — 이 PC 안에서만(인터넷 없음)."), dlg))
+    if n > 1:                                     # §4.16(261211-129): 여럿 — 한 번에 하나씩 차례로
+        lay.addWidget(QLabel(tr("고른 동영상 {n}개를 차례로 만듭니다 — 한 번에 하나씩, 진행 창에서 취소할 수 있습니다.").format(n=n), dlg))
     combo = QComboBox(dlg)
     combo.setObjectName("videoSubsLang")
     for code in video_asr.LANGS:
@@ -896,6 +1049,10 @@ def subs_options(mw, src):
     row = QLabel(tr("말하는 언어"), dlg)
     lay.addWidget(row)
     lay.addWidget(combo)
+    terms = QCheckBox(tr("단어장 용어로 고치기 — 비슷하게 잘못 들은 말을 내 단어장·전문 용어집의 말로"), dlg)   # §4.18(261211-127)
+    terms.setObjectName("videoSubsTerms")
+    terms.setChecked(bool(pic.get("video_asr_terms", True)))
+    lay.addWidget(terms)
     bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dlg)
     bb.button(QDialogButtonBox.StandardButton.Ok).setText(tr("만들기"))
     bb.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("취소"))
@@ -906,6 +1063,18 @@ def subs_options(mw, src):
         return None
     lang = combo.currentData() or ""
     pic["video_asr_lang"] = lang
+    pic["video_asr_terms"] = terms.isChecked()
+    return lang
+
+
+def subs_options(mw, src):
+    """§4.16 — (언어 코드, 다른 이름?) 또는 None(취소). 언어 창 `videoSubsDialog` → 같은 이름 자막이 있으면 `videoSubsExists`.
+    검사는 이 함수를 바꿔 끼운다(창 없이)."""
+    from PyQt6.QtWidgets import QMessageBox
+    from viewer import modal_util, video_asr
+    lang = _subs_lang(mw)
+    if lang is None:
+        return None
     other = False
     dst = video_asr.target(src)
     if dst.exists():
@@ -948,6 +1117,8 @@ def ui_make_subs(mw, src) -> Path | None:
     vi = video_doc.info_cached(src)
     dur = float(getattr(vi, "duration_s", 0) or 0.0)
     name = Path(str(src)).name
+    pic = mw._photo_prefs() if hasattr(mw, "_photo_prefs") else {}
+    use_terms = bool(pic.get("video_asr_terms", True))
 
     def work(progress):
         label = tr("자막 만드는 중: {name}").format(name=name)
@@ -958,8 +1129,17 @@ def ui_make_subs(mw, src) -> Path | None:
             return None
         if not cues:
             return ("empty", 0)
+        fixed = []
+        if use_terms:                                    # §4.18(261211-127): 단어장 용어로 고치기(이 배경 스레드의 자기 연결)
+            from viewer import video_terms
+            progress(1, 1, tr("단어장 용어로 고치는 중…"))
+            tm = video_terms.load_terms()
+            try:
+                cues, fixed = video_terms.fix_cues(cues, tm)
+            finally:
+                tm.close()
         video_asr.write_srt(cues, dst)
-        return (str(dst), len(cues))
+        return (str(dst), len(cues), len(fixed))
     st, val = _job(mw, work, title, reads=[str(src)])
     if st == "ok" and val and val[0] == "empty":
         mw.status.showMessage(tr("말소리를 찾지 못했습니다 — 자막 파일을 만들지 않았습니다."), 8000)
@@ -967,10 +1147,151 @@ def ui_make_subs(mw, src) -> Path | None:
     if st != "ok":
         _done(mw, st, val, title)
         return None
-    path, n = val
-    mw.status.showMessage(tr("자막을 만들었습니다: {name} ({n}줄)").format(name=Path(path).name, n=n), 8000)
+    path, n, k = val
+    msg = tr("자막을 만들었습니다: {name} ({n}줄)").format(name=Path(path).name, n=n)
+    if k:
+        msg += " · " + tr("단어장 용어로 {k}곳 고침").format(k=k)
+    mw.status.showMessage(msg, 8000)
     _subs_refresh(mw, src, path)
     return Path(path)
+
+
+def subs_options_many(mw, srcs):
+    """§4.16(261211-129) 여럿 — (언어 코드, 만들 것, 건너뛴 것) 또는 None(취소). 언어 창 한 번 →
+    옆 자막 파일이 이미 있는 동영상이 있으면 한 번만 묻는다(`videoSubsManyExists` — [건너뛰기]·[덮어쓰기]·[취소]).
+    덮어쓰기면 `<이름>.srt` 를 새로 쓴다(다른 형식 옆 파일 .smi 등은 그대로). 검사는 이 함수를 바꿔 끼운다(창 없이)."""
+    from PyQt6.QtWidgets import QMessageBox
+    from viewer import modal_util, video_io
+    lang = _subs_lang(mw, len(srcs))
+    if lang is None:
+        return None
+    has = [s for s in srcs if video_io.find_subs(s)]
+    if not has:
+        return lang, list(srcs), []
+    box = QMessageBox(QMessageBox.Icon.Question, tr("자막 만들기"),
+                      tr("고른 동영상 {n}개 가운데 {k}개에는 이미 자막 파일이 있습니다.").format(n=len(srcs), k=len(has)), parent=mw)
+    box.setObjectName("videoSubsManyExists")
+    b_skip = box.addButton(tr("건너뛰기"), QMessageBox.ButtonRole.AcceptRole)
+    b_over = box.addButton(tr("덮어쓰기"), QMessageBox.ButtonRole.DestructiveRole)
+    b_no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(b_skip)
+    box.setEscapeButton(b_no)
+    modal_util.run_modal(box)
+    c = box.clickedButton()
+    if c is b_over:
+        return lang, list(srcs), []
+    if c is b_skip:
+        return lang, [s for s in srcs if s not in has], has
+    return None
+
+
+def ui_make_subs_many(mw, srcs) -> dict | None:
+    """§4.16(261211-129) 책갈피창에서 고른 동영상 여럿의 자막 — 배경 일 하나에서 **한 번에 하나씩** 차례로(인식 엔진은 한 번만 싣는다),
+    진행은 전체(n/총)·취소. 클라우드 전용은 한 번에 묻고 받기(§4.7), 동영상이 아닌 것은 뺀다, 단어장 용어로 고치기(§4.18)도 같은 길.
+    끝나면 요약 창(`videoSubsManyDone`). 결과 {'made': [...], 'empty': [...], 'failed': [(이름, 까닭)], 'skipped': [...], 'cancelled': bool}."""
+    from PyQt6.QtWidgets import QMessageBox
+    from viewer import video_asr, video_fetch, video_doc, video_io, modal_util
+    title = tr("자막 만들기")
+    srcs = [str(p) for p in (srcs or []) if p and video_io.is_video(str(p))]
+    if not srcs:
+        return None
+    if len(srcs) == 1:
+        r = ui_make_subs(mw, srcs[0])
+        return {"made": [str(r)] if r else [], "empty": [], "failed": [], "skipped": [], "cancelled": r is None}
+    if not video_asr.model_ready():
+        QMessageBox.information(mw, title, tr("음성 인식 모델이 없습니다 — 설치본에 들어 있습니다. 다시 설치해 주세요."))
+        return None
+    if not video_fetch.ensure_local(mw, srcs, title):          # §4.7: 클라우드 전용은 묶어 한 번 묻기
+        return None
+    opt = subs_options_many(mw, srcs)
+    if opt is None:
+        return None
+    lang, todo, skipped = opt
+    res = {"made": [], "empty": [], "failed": [], "skipped": list(skipped), "cancelled": False}
+    if todo:
+        pic = mw._photo_prefs() if hasattr(mw, "_photo_prefs") else {}
+        use_terms = bool(pic.get("video_asr_terms", True))
+        durs = [float(getattr(video_doc.info_cached(s), "duration_s", 0) or 0.0) for s in todo]
+        total = len(todo)
+
+        def work(progress):
+            rec = None
+            tm = None
+            try:
+                progress(0, total * 1000, tr("음성 인식 모델을 싣는 중…"))
+                rec = video_asr.recognizer(lang)
+                if use_terms:
+                    from viewer import video_terms
+                    tm = video_terms.load_terms()
+                for i, (src, dur) in enumerate(zip(todo, durs)):
+                    name = Path(src).name
+                    label = tr("자막 만드는 중 ({i}/{n}): {name}").format(i=i + 1, n=total, name=name)
+
+                    def tick(d, tot, i=i, label=label):
+                        return progress(i * 1000 + int(1000 * min(1.0, d / max(tot, d, 1e-6))), total * 1000, label)
+                    if tick(0, 1) is False:
+                        res["cancelled"] = True
+                        break
+                    try:
+                        cues = video_asr.transcribe(src, lang, duration_s=dur, progress=tick, rec=rec)
+                    except Exception as e:                 # 한 파일이 망가져도 나머지는 계속
+                        res["failed"].append((name, str(e)[:200]))
+                        continue
+                    if cues is None:
+                        res["cancelled"] = True
+                        break
+                    if not cues:
+                        res["empty"].append(src)
+                        continue
+                    if tm is not None:
+                        from viewer import video_terms
+                        cues, _fixed = video_terms.fix_cues(cues, tm)
+                    try:
+                        dst = video_asr.target(src)
+                        video_asr.write_srt(cues, dst)
+                        res["made"].append(str(dst))
+                    except OSError as e:
+                        res["failed"].append((name, str(e)[:200]))
+            finally:
+                if tm is not None:
+                    tm.close()
+            return res
+        st, val = _job(mw, work, title, reads=list(todo))
+        if st in ("busy", "err"):
+            _done(mw, st, val, title)
+            return None
+        if st == "cancelled":
+            res["cancelled"] = True
+        _subs_refresh_many(mw, todo, res["made"])
+    lines = [tr("만든 자막: {n}개").format(n=len(res["made"]))]
+    if res["skipped"]:
+        lines.append(tr("이미 자막이 있어 건너뜀: {n}개").format(n=len(res["skipped"])))
+    if res["empty"]:
+        lines.append(tr("말소리를 찾지 못함: {n}개").format(n=len(res["empty"])))
+    if res["failed"]:
+        lines.append(tr("만들지 못함: {n}개").format(n=len(res["failed"])))
+        lines += ["  · %s — %s" % f for f in res["failed"][:5]]
+    if res["cancelled"]:
+        lines.append(tr("중간에 취소했습니다 — 그 앞까지 만든 자막은 남습니다."))
+    box = QMessageBox(QMessageBox.Icon.Information, title, "\n".join(lines), parent=mw)
+    box.setObjectName("videoSubsManyDone")
+    modal_util.run_modal(box)
+    mw.status.showMessage(lines[0], 8000)
+    return res
+
+
+def _subs_refresh_many(mw, srcs, made) -> None:
+    """여럿 만든 뒤 — 보고 있는 동영상이 그 가운데 있으면 새 자막을 곧바로(§4.14)."""
+    by = {str(Path(m).with_suffix("")).lower(): m for m in made}
+    for s in srcs:
+        m = by.get(str(Path(s).with_suffix("")).lower())
+        if m:
+            _subs_refresh(mw, s, m)
+    try:
+        if made:
+            mw.bookmark_tree._sync_after_transfer(Path(made[0]).parent)   # 목록의 자막 표시(§4.14)가 새로 보이게
+    except Exception:
+        pass
 
 
 def _subs_refresh(mw, src, made) -> None:

@@ -127,16 +127,18 @@ try:
     chk(pb.sub_text() == WANT and pb._sub_txt.isVisible(), "C 본문 — 따로 켜지 않아도 .smi 글이 보임", repr(pb.sub_text()))
     pb.pause()
 
-    # D — 전체 화면
-    pb.fullscreen(); pump(timeout=0.5)
-    ov = mw.__dict__.get("_polyvid_full")
-    if ov is not None and ov._player is not None:
-        ov._player.setPosition(2000)
-        pump(lambda: ov._subs.text() != "", 5)
-    chk(ov is not None and getattr(getattr(ov, "_subs", None), "text", lambda: "")() == WANT, "D 전체 화면 겹에도 자막",
-        repr(getattr(getattr(ov, "_subs", None), "text", lambda: "?")()))
-    if ov is not None:
-        ov.close(); pump(timeout=0.3)
+    # D — 전체 화면 단추(261211-126: F5 와 같은 슬라이드쇼를 그 자리부터)
+    pb.player.setPosition(2000); pump(lambda: pb.position_ms() >= 1900, 3)
+    pb.fullscreen(); pump(lambda: getattr(mw, "_present", None) is not None, 5)
+    pres = getattr(mw, "_present", None)
+    pp = pres.__dict__.get("_polyvid_present") if pres is not None else None
+    if pp is not None:
+        pump(lambda: pp.playing(), 5)
+        pump(lambda: getattr(pp, "sub_text", lambda: "")() != "", 5)
+    chk(pp is not None and pp.sub_text() == WANT, "D 전체 화면(슬라이드쇼)에도 자막",
+        repr(pp.sub_text()) if pp else "발표 재생 없음")
+    if pres is not None:
+        pres.close(); pump(lambda: getattr(mw, "_present", None) is None, 3)
 
     # E — 슬라이드쇼
     mw._open_presentation(); pump(timeout=0.8)

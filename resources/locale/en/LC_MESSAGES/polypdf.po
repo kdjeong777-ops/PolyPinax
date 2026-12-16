@@ -9808,6 +9808,15 @@ msgstr "{n} scenes with times on one A4 page — one page per selected video."
 
 #: viewer/video_menu.py
 #, python-brace-format
+msgid "자막 만들기 ({n}개)…"
+msgstr "Make subtitles ({n})…"
+
+#: viewer/video_menu.py
+msgid "고른 동영상 모두를 한 번에 하나씩 차례로 만듭니다."
+msgstr "Makes them for all selected videos, one at a time."
+
+#: viewer/video_menu.py
+#, python-brace-format
 msgid "삭제 ({n}개)"
 msgstr "Delete ({n} items)"
 
@@ -10448,6 +10457,96 @@ msgstr "This is a portrait photo."
 #: viewer/widgets/mp3_save_dialog.py
 msgid "나누기"
 msgstr "Split"
+
+#: viewer/video_subedit.py
+msgid "글 칸의 글자 커서 자리에서 이 줄을 둘로 나눕니다(시각은 지금 재생 자리 또는 글자 수 비례)"
+msgstr "Split this line in two at the text cursor (the time is the current playback position, or proportional to the text)"
+
+#: viewer/video_subedit.py
+msgid "다음 줄과 합치기"
+msgstr "Merge with next line"
+
+#: viewer/video_subedit.py
+msgid "이 줄과 다음 줄을 하나로"
+msgstr "Join this line and the next one"
+
+#: viewer/video_subedit.py
+msgid "지금 자리에 넣기"
+msgstr "Insert here"
+
+#: viewer/video_subedit.py
+msgid "지금 재생 자리에 새 줄을 넣습니다"
+msgstr "Insert a new line at the current playback position"
+
+#: viewer/video_subedit.py
+msgid "이 줄 지우기"
+msgstr "Delete this line"
+
+#: viewer/video_subedit.py
+msgid "고른 줄을 지웁니다"
+msgstr "Delete the selected line"
+
+#: viewer/video_subedit.py
+msgid "줄을 누르면 그 자리로 갑니다. 저장하면 같은 이름의 .srt 파일에 씁니다."
+msgstr "Click a line to go there. Saving writes a .srt file with the same name."
+
+#: viewer/video_subedit.py
+msgid "전체 시간 밀기"
+msgstr "Shift all times"
+
+#: viewer/video_subedit.py
+msgid "모든 줄을 몇 초 옮길까요? (뒤로 +, 앞으로 −)"
+msgstr "How many seconds to move all lines? (later +, earlier −)"
+
+#: viewer/video_subedit.py
+msgid "단어장 용어로 고칠 곳이 없습니다."
+msgstr "Nothing to fix with glossary terms."
+
+#: viewer/video_subedit.py
+msgid "자막 편집"
+msgstr "Edit subtitles"
+
+#: viewer/video_subedit.py
+msgid "고친 자막을 저장할까요?"
+msgstr "Save the edited subtitles?"
+
+#: viewer/video_subedit.py
+#, python-brace-format
+msgid "자막 편집 — {name}"
+msgstr "Edit subtitles — {name}"
+
+#: viewer/video_subedit.py
+#, python-brace-format
+msgid "{n}줄"
+msgstr "{n} lines"
+
+#: viewer/video_subedit.py
+#, python-brace-format
+msgid "{n}곳을 바꿨습니다."
+msgstr "Replaced {n}."
+
+#: viewer/video_subedit.py
+#, python-brace-format
+msgid "자막을 저장했습니다: {name}"
+msgstr "Subtitles saved: {name}"
+
+#: viewer/video_subedit.py
+#, python-brace-format
+msgid "{n}곳을 고칠까요?"
+msgstr "Fix {n} places?"
+
+#: viewer/video_terms.py
+msgid "내 단어장에 넣기"
+msgstr "Add to my dictionary"
+
+#: viewer/video_terms.py
+msgid "고친 말을 내 단어장에 넣을까요? 다음 자막부터 비슷하게 잘못 들은 말을 이 말로 고칩니다."
+msgstr "Add the corrected words to your dictionary? From the next subtitles on, similar misheard words will be fixed to these."
+
+#: viewer/video_terms.py
+#, python-brace-format
+msgid "내 단어장에 {n}개를 넣었습니다."
+msgstr "Added {n} to your dictionary."
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 #: viewer/widgets/bizcard_newdupe_dialog.py
@@ -16838,6 +16937,10 @@ msgid "반복"
 msgstr "Repeat"
 
 #: viewer/video_player.py
+msgid "자막 — 켬·끔·고르기·만들기·지우기"
+msgstr "Subtitles — on/off, choose, make, delete"
+
+#: viewer/video_player.py
 msgid "말소리를 인식해 같은 이름의 자막 파일(.srt)을 만듭니다 — 이 PC 안에서만"
 msgstr "Recognizes the speech and creates a subtitle file (.srt) with the same name — on this PC only"
 
@@ -16852,6 +16955,30 @@ msgstr "Play full screen (Esc to return)"
 #: viewer/video_player.py
 msgid "지금 프레임을 사진으로 저장"
 msgstr "Save current frame as photo"
+
+#: viewer/video_player.py
+msgid "전체 화면 — 슬라이드쇼로 이어서 재생 (F5 · Esc 로 돌아옴)"
+msgstr "Full screen — continue in the slideshow (F5 · Esc to return)"
+
+#: viewer/video_player.py
+msgid "다른 자막 파일 열기…"
+msgstr "Open another subtitle file…"
+
+#: viewer/video_player.py
+msgid "자막 편집…"
+msgstr "Edit subtitles…"
+
+#: viewer/video_player.py
+msgid "이 자막 파일 지우기…"
+msgstr "Delete this subtitle file…"
+
+#: viewer/video_player.py
+msgid "Enter 저장 · Shift+Enter 줄바꿈 · Esc 취소"
+msgstr "Enter saves · Shift+Enter new line · Esc cancels"
+
+#: viewer/video_player.py
+msgid "자막 지우기"
+msgstr "Delete subtitles"
 
 #: viewer/video_player.py
 msgid "클라우드에만 있는 동영상입니다 — 본문에서 ▶ 로 내려받은 뒤 보세요."
@@ -16870,6 +16997,30 @@ msgstr "Range {a}–{b} — save it with 'Trim to new file…' in the video menu
 #, python-brace-format
 msgid "이 동영상을 재생할 수 없습니다 — {e}"
 msgstr "This video can't be played — {e}"
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid "자막을 읽지 못했습니다: {name}"
+msgstr "Could not rename: {name}"
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid "지우지 못했습니다: {e}"
+msgstr "Could not delete: {e}"
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid "자막을 고쳤습니다: {name}"
+msgstr "Subtitle fixed: {name}"
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid ""
+"자막 파일을 휴지통으로 보낼까요?\n"
+"{name}"
+msgstr ""
+"Move the subtitle file to the Recycle Bin?\n"
+"{name}"
 
 #: viewer/video_player.py
 #, python-brace-format
@@ -17088,6 +17239,43 @@ msgstr " s"
 #: viewer/widgets/presentation.py
 msgid "끔"
 msgstr "Off"
+
+#: viewer/video_player.py
+msgid "자막"
+msgstr "Subtitles"
+
+#: viewer/video_player.py
+msgid "이 동영상에는 자막이 없습니다. 말소리를 인식해 자막을 만들까요?"
+msgstr "This video has no subtitles. Recognize the speech and make subtitles?"
+
+#: viewer/video_player.py
+msgid "옆 자막 파일을 고르면 고칠 수 있습니다 — 동영상 안에 들어 있는 자막은 고치지 않습니다"
+msgstr "Choose a subtitle file next to the video to edit it — subtitles embedded in the video are not edited"
+
+#: viewer/video_player.py
+msgid "옆 자막 파일을 고르면 지울 수 있습니다 — 동영상 안에 들어 있는 자막은 지우지 않습니다"
+msgstr "Choose a subtitle file next to the video to delete it — subtitles embedded in the video are not deleted"
+
+#: viewer/video_player.py
+msgid "자막 파일 열기"
+msgstr "Open subtitle file"
+
+#: viewer/video_player.py
+msgid "자막 다시 만들기…"
+msgstr "Make subtitles again…"
+
+#: viewer/video_player.py viewer/video_subedit.py
+msgid "자막 저장"
+msgstr "Save subtitles"
+
+#: viewer/video_player.py
+msgid "자막 파일"
+msgstr "One file"
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid "자막 파일을 휴지통으로 보냈습니다: {name}"
+msgstr "Moved the subtitle file to the Recycle Bin: {name}"
 
 #: viewer/widgets/presentation.py
 msgid "이 간격마다 다음 쪽(사진이면 다음 사진)으로 넘어갑니다. 끝에서 멈춥니다. 0 이면 넘기지 않습니다."
@@ -17326,6 +17514,26 @@ msgid "같은 이름의 자막 파일이 이미 있습니다: {name}"
 msgstr "A subtitle file with the same name already exists: {name}"
 
 #: viewer/video_edit.py
+#, python-brace-format
+msgid "단어장 용어로 {k}곳 고침"
+msgstr "{k} fixed with glossary terms"
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "이미 자막이 있어 건너뜀: {n}개"
+msgstr "Skipped (already had subtitles): {n}"
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "말소리를 찾지 못함: {n}개"
+msgstr "No speech found: {n}"
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "만들지 못함: {n}개"
+msgstr "Could not make: {n}"
+
+#: viewer/video_edit.py
 msgid ""
 "다시 압축하지 않아 빠르고 화질이 그대로입니다. 시작은 그 앞 키프레임으로 맞춰져 조금 앞에서 시작할 수 있습니다.\n"
 "원본은 그대로 두고 같은 폴더에 새 파일을 만듭니다."
@@ -17357,6 +17565,10 @@ msgstr "Chinese"
 msgid "말하는 언어"
 msgstr "Spoken language"
 
+#: viewer/video_edit.py
+msgid "단어장 용어로 고치기 — 비슷하게 잘못 들은 말을 내 단어장·전문 용어집의 말로"
+msgstr "Fix with glossary terms — replace misheard words with terms from your dictionary and specialist glossaries"
+
 #: viewer/video_edit.py viewer/video_menu.py
 msgid "접촉 시트 PDF 만들기"
 msgstr "Make contact sheet PDF"
@@ -17376,6 +17588,10 @@ msgstr "Save frame as photo"
 #: viewer/video_edit.py
 msgid "시작·끝 시각을 확인하세요(끝이 시작보다 뒤)."
 msgstr "Check the start and end times (the end must come after the start)."
+
+#: viewer/video_edit.py
+msgid "잘라 저장했습니다 (자막 함께)"
+msgstr "Saved the trimmed file (with subtitles)"
 
 #: viewer/video_edit.py
 msgid "동영상의 말소리를 인식해 같은 이름의 자막 파일(.srt)을 만듭니다 — 이 PC 안에서만(인터넷 없음)."
@@ -17401,6 +17617,11 @@ msgstr "No speech found — no subtitle file was created."
 msgid "재생·멈춤 (Space)"
 msgstr "Play/pause (Space)"
 
+#: viewer/video_edit.py viewer/video_subedit.py
+#: viewer/widgets/pres_video_bar.py
+msgid "[ 시작으로"
+msgstr "[ Set start"
+
 #: viewer/video_edit.py
 msgid "[ 지금을 시작으로"
 msgstr "[ Set start here"
@@ -17416,6 +17637,11 @@ msgstr "Play range"
 #: viewer/video_edit.py
 msgid "시작부터 끝까지만 재생하고 멈춥니다"
 msgstr "Plays from start to end only, then stops"
+
+#: viewer/video_edit.py viewer/video_subedit.py
+#: viewer/widgets/pres_video_bar.py
+msgid "끝으로 ]"
+msgstr "Set end ]"
 
 #: viewer/video_edit.py
 msgid "지금을 끝으로 ]"
@@ -17435,10 +17661,28 @@ msgstr "Up to {n} s · long side {b}px · {f} frames per second, no sound — lo
 msgid "자막 만드는 중: {name}"
 msgstr "Making subtitles: {name}"
 
+#: viewer/video_edit.py viewer/video_subedit.py
+msgid "단어장 용어로 고치는 중…"
+msgstr "Fixing with glossary terms…"
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "고른 동영상 {n}개 가운데 {k}개에는 이미 자막 파일이 있습니다."
+msgstr "{k} of the {n} selected videos already have a subtitle file."
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "만든 자막: {n}개"
+msgstr "Subtitles made: {n}"
+
 #: viewer/video_edit.py
 #, python-brace-format
 msgid "자막을 만들었습니다: {name} ({n}줄)"
 msgstr "Subtitles created: {name} ({n} lines)"
+
+#: viewer/video_edit.py
+msgid "중간에 취소했습니다 — 그 앞까지 만든 자막은 남습니다."
+msgstr "Cancelled partway — subtitles made before that are kept."
 
 #: viewer/video_edit.py
 msgid "_프레임"
@@ -17465,6 +17709,16 @@ msgstr "Could not make it: {e}"
 #: viewer/video_edit.py
 msgid "프레임 저장 중…"
 msgstr "Saving frame…"
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "고른 동영상 {n}개를 차례로 만듭니다 — 한 번에 하나씩, 진행 창에서 취소할 수 있습니다."
+msgstr "Makes subtitles for the {n} selected videos in turn — one at a time; you can cancel in the progress window."
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "자막 만드는 중 ({i}/{n}): {name}"
+msgstr "Making subtitles ({i}/{n}): {name}"
 
 #: viewer/video_edit.py
 #, python-brace-format
@@ -18077,6 +18331,18 @@ msgstr "Search...  (Enter: search, Ctrl+F: focus)"
 #: viewer/widgets/search_panel.py
 msgid "대소문자 구분"
 msgstr "Match case"
+
+#: viewer/video_subedit.py
+msgid "다음 찾기"
+msgstr "Find next"
+
+#: viewer/video_subedit.py
+msgid "모두 바꾸기"
+msgstr "Replace all"
+
+#: viewer/video_subedit.py
+msgid "자막 글 — 쓰는 동안 영상은 멈춥니다"
+msgstr "Subtitle text — the video pauses while you type"
 
 #: viewer/widgets/search_panel.py
 #, python-brace-format
@@ -20229,6 +20495,46 @@ msgstr "Tag data was made by a newer version — read-only"
 #: viewer/widgets/tag_apply_dialog.py
 msgid "되돌리기 (Ctrl+Z)"
 msgstr "Undo (Ctrl+Z)"
+
+#: viewer/video_subedit.py
+msgid "다시 하기"
+msgstr "Redo"
+
+#: viewer/video_subedit.py
+msgid "다시 하기 (Ctrl+Y)"
+msgstr "Redo (Ctrl+Y)"
+
+#: viewer/video_subedit.py
+msgid "찾아 바꾸기"
+msgstr "Find and replace"
+
+#: viewer/video_subedit.py
+msgid "찾아 바꾸기 (Ctrl+H)"
+msgstr "Find and replace (Ctrl+H)"
+
+#: viewer/video_subedit.py
+msgid "전체 시간 밀기…"
+msgstr "Shift all times…"
+
+#: viewer/video_subedit.py
+msgid "자막이 소리보다 빠르거나 느리면 모든 줄을 한꺼번에 옮깁니다"
+msgstr "If subtitles run ahead of or behind the sound, move all lines at once"
+
+#: viewer/video_subedit.py
+msgid "용어로 고치기"
+msgstr "Fix with terms"
+
+#: viewer/video_subedit.py
+msgid "비슷하게 잘못 들은 말을 내 단어장·전문 용어집의 말로 고칩니다"
+msgstr "Replace misheard words with terms from your dictionary and specialist glossaries"
+
+#: viewer/video_subedit.py
+msgid "찾을 글"
+msgstr "Find"
+
+#: viewer/video_subedit.py
+msgid "바꿀 글"
+msgstr "Replace with"
 
 #: viewer/widgets/tag_apply_dialog.py
 msgid "짝 낱말"

@@ -4,7 +4,7 @@
 실제 MainWindow 로(오프스크린, 실제 설정 폴더를 쓰지 않는다 — 검사 작성 SOT §14.7.2 의 3). 표본은 검사가 만든다(ffmpeg.exe — 없으면 명시적 SKIP).
 A. 작은 동영상(160×120)은 쪽·폭 맞춤으로 커지고, 작은 사진은 원본 크기 그대로(사진 보기 SOT D8)
 B. 자동 재생 켠 채 실제 F5(슬라이드쇼)·전체 화면 단추 → 본문 재생기는 재생하지 않는다(소리 하나)
-C. 구간 창 — 창을 열면 본문 멈춤, 실제 클릭으로 재생·'지금을 시작으로'·'지금을 끝으로'·I·O 키 → 칸, 구간 재생이 끝에서 멈춤, 닫으면 창 재생기 놓음, 저장 구간 = 정한 구간
+C. 구간 창 — 창을 열면 본문 멈춤, 실제 클릭으로 재생·'[ 시작으로'·'끝으로 ]'·I·O 키 → 칸, 구간 재생이 끝에서 멈춤, 닫으면 창 재생기 놓음, 저장 구간 = 정한 구간
 D. 저장 뒤 '열까요?' — 열기면 본문에 그 파일·목록에 보임, 닫기면 그대로, 접촉 시트 PDF 는 새 창 길
 """
 import os, sys, tempfile, shutil, time, subprocess
@@ -123,16 +123,26 @@ try:
     open_(SMALL); open_(V)
     pump(lambda: pb.playing(), 5)
     pb._show_bar(True)
+    # 261211-126(§4.4): 전체 화면 단추는 조작 줄 맨 오른쪽, 누르면 F5 와 같은 슬라이드쇼(발표 창)가 그 재생 자리부터
+    lay = pb.bar.layout()
+    last = [lay.itemAt(i).widget() for i in range(lay.count()) if lay.itemAt(i).widget() is not None][-1]
+    chk(last is pb.btn_full, "B 전체 화면 단추가 조작 줄 맨 오른쪽", getattr(last, "objectName", lambda: "?")())
+    pb.player.setPosition(2500); pump(lambda: pb.position_ms() >= 2400, 3)
     QTest.mouseClick(pb.btn_full, Qt.MouseButton.LeftButton)
-    ov = mw.__dict__.get("_polyvid_full")
-    pump(timeout=1.5)
-    chk(ov is not None and ov.isVisible() and not pb.playing(), "B 전체 화면 중 본문은 재생하지 않음", "main=%s" % pb.playing())
+    pump(lambda: getattr(mw, "_present", None) is not None, 5)
+    pres = getattr(mw, "_present", None)
+    pp = pres.__dict__.get("_polyvid_present") if pres is not None else None
+    pump(lambda: pp is not None and pp.playing(), 6)
+    pump(timeout=0.8)
+    pos = pp.player.position() if pp is not None and pp.player is not None else -1
+    chk(pres is not None and pres.isVisible() and pp is not None and pp.path == str(V) and pos >= 2300,
+        "B 전체 화면 단추 → 슬라이드쇼가 그 동영상·그 자리(2.5초)부터", "pres=%s pos=%s" % (pres is not None, pos))
+    chk(mw.__dict__.get("_polyvid_full") is None, "B 종전 전체 화면 겹(MediaOverlay)은 열지 않음")
+    chk(not pb.playing(), "B 전체 화면 중 본문은 재생하지 않음", "main=%s" % pb.playing())
     mv.view.setFocus(); QTest.keyClick(mv.view, Qt.Key.Key_Space); pump(timeout=0.5)
     chk(not pb.playing(), "B 전체 화면 중 본문 Space 도 재생하지 않음")
-    try:
-        ov.close()
-    except (RuntimeError, AttributeError):
-        pass                                   # 겹은 스스로 닫히며 지워질 수 있다
+    if pres is not None:
+        pres.close(); pump(lambda: getattr(mw, "_present", None) is None, 3)
     pump(timeout=0.5)
     pic["video_autoplay"] = False
     pb.pause()
@@ -183,7 +193,7 @@ try:
     a, b, fa, fb = log.get("ab", (0, 0, None, None))
     chk(log.get("main_paused"), "C 창을 열면 본문 재생 멈춤")
     chk(fa is not None and abs(fa - a) < 0.15 and fb is not None and abs(fb - b) < 0.15 and 0.8 < a < 2.5 and abs(b - 4.2) < 0.2,
-        "C 재생하며 '지금을 시작으로'(클릭)·O 키 → 시작·끝 칸", str(log.get("ab")))
+        "C 재생하며 '[ 시작으로'(클릭)·O 키 → 시작·끝 칸", str(log.get("ab")))
     chk(abs(log.get("range_stop", 0) - b) < 0.4, "C 구간 재생이 끝에서 멈춤", "%s vs %s" % (log.get("range_stop"), b))
     dlg = log.get("dlg")
     chk(dlg is not None and dlg.player is None, "C 닫으면 창 재생기 놓음")

@@ -224,7 +224,7 @@ try:
     n = len(fetch_asks())
     pb._show_bar(True)
     QTest.mouseClick(pb.btn_full, Qt.MouseButton.LeftButton); pump(timeout=0.5)
-    chk(len(fetch_asks()) == n + 1 and mw.__dict__.get("_polyvid_full") is None, "E 전체 화면 단추 → 먼저 묻고 겹을 열지 않음")
+    chk(len(fetch_asks()) == n + 1 and mw.__dict__.get("_present") is None, "E 전체 화면 단추 → 먼저 묻고 슬라이드쇼를 열지 않음")
     n = len(fetch_asks())
     out = VE.ui_cut(mw, str(C2))
     chk(out is None and not dialogs and len(fetch_asks()) == n + 1, "E 구간 잘라 새 파일 → 먼저 묻고 구간 창을 열지 않음", "dialogs=%d" % len(dialogs))

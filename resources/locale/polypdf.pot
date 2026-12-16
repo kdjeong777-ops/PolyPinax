@@ -9548,6 +9548,15 @@ msgstr ""
 
 #: viewer/video_menu.py
 #, python-brace-format
+msgid "자막 만들기 ({n}개)…"
+msgstr ""
+
+#: viewer/video_menu.py
+msgid "고른 동영상 모두를 한 번에 하나씩 차례로 만듭니다."
+msgstr ""
+
+#: viewer/video_menu.py
+#, python-brace-format
 msgid "삭제 ({n}개)"
 msgstr ""
 
@@ -10187,6 +10196,96 @@ msgstr ""
 #: viewer/widgets/bizcard_roster_dialog.py viewer/widgets/crop_dialog.py
 #: viewer/widgets/mp3_save_dialog.py
 msgid "나누기"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "글 칸의 글자 커서 자리에서 이 줄을 둘로 나눕니다(시각은 지금 재생 자리 또는 글자 수 비례)"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "다음 줄과 합치기"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "이 줄과 다음 줄을 하나로"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "지금 자리에 넣기"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "지금 재생 자리에 새 줄을 넣습니다"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "이 줄 지우기"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "고른 줄을 지웁니다"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "줄을 누르면 그 자리로 갑니다. 저장하면 같은 이름의 .srt 파일에 씁니다."
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "전체 시간 밀기"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "모든 줄을 몇 초 옮길까요? (뒤로 +, 앞으로 −)"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "단어장 용어로 고칠 곳이 없습니다."
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "자막 편집"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "고친 자막을 저장할까요?"
+msgstr ""
+
+#: viewer/video_subedit.py
+#, python-brace-format
+msgid "자막 편집 — {name}"
+msgstr ""
+
+#: viewer/video_subedit.py
+#, python-brace-format
+msgid "{n}줄"
+msgstr ""
+
+#: viewer/video_subedit.py
+#, python-brace-format
+msgid "{n}곳을 바꿨습니다."
+msgstr ""
+
+#: viewer/video_subedit.py
+#, python-brace-format
+msgid "자막을 저장했습니다: {name}"
+msgstr ""
+
+#: viewer/video_subedit.py
+#, python-brace-format
+msgid "{n}곳을 고칠까요?"
+msgstr ""
+
+#: viewer/video_terms.py
+msgid "내 단어장에 넣기"
+msgstr ""
+
+#: viewer/video_terms.py
+msgid "고친 말을 내 단어장에 넣을까요? 다음 자막부터 비슷하게 잘못 들은 말을 이 말로 고칩니다."
+msgstr ""
+
+#: viewer/video_terms.py
+#, python-brace-format
+msgid "내 단어장에 {n}개를 넣었습니다."
 msgstr ""
 
 #: viewer/widgets/bizcard_dupe_dialog.py
@@ -16467,6 +16566,10 @@ msgid "반복"
 msgstr ""
 
 #: viewer/video_player.py
+msgid "자막 — 켬·끔·고르기·만들기·지우기"
+msgstr ""
+
+#: viewer/video_player.py
 msgid "말소리를 인식해 같은 이름의 자막 파일(.srt)을 만듭니다 — 이 PC 안에서만"
 msgstr ""
 
@@ -16480,6 +16583,30 @@ msgstr ""
 
 #: viewer/video_player.py
 msgid "지금 프레임을 사진으로 저장"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "전체 화면 — 슬라이드쇼로 이어서 재생 (F5 · Esc 로 돌아옴)"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "다른 자막 파일 열기…"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "자막 편집…"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "이 자막 파일 지우기…"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "Enter 저장 · Shift+Enter 줄바꿈 · Esc 취소"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "자막 지우기"
 msgstr ""
 
 #: viewer/video_player.py
@@ -16498,6 +16625,28 @@ msgstr ""
 #: viewer/video_player.py
 #, python-brace-format
 msgid "이 동영상을 재생할 수 없습니다 — {e}"
+msgstr ""
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid "자막을 읽지 못했습니다: {name}"
+msgstr ""
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid "지우지 못했습니다: {e}"
+msgstr ""
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid "자막을 고쳤습니다: {name}"
+msgstr ""
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid ""
+"자막 파일을 휴지통으로 보낼까요?\n"
+"{name}"
 msgstr ""
 
 #: viewer/video_player.py
@@ -16716,6 +16865,43 @@ msgstr ""
 
 #: viewer/widgets/presentation.py
 msgid "끔"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "자막"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "이 동영상에는 자막이 없습니다. 말소리를 인식해 자막을 만들까요?"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "옆 자막 파일을 고르면 고칠 수 있습니다 — 동영상 안에 들어 있는 자막은 고치지 않습니다"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "옆 자막 파일을 고르면 지울 수 있습니다 — 동영상 안에 들어 있는 자막은 지우지 않습니다"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "자막 파일 열기"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "자막 다시 만들기…"
+msgstr ""
+
+#: viewer/video_player.py viewer/video_subedit.py
+msgid "자막 저장"
+msgstr ""
+
+#: viewer/video_player.py
+msgid "자막 파일"
+msgstr ""
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid "자막 파일을 휴지통으로 보냈습니다: {name}"
 msgstr ""
 
 #: viewer/widgets/presentation.py
@@ -16953,6 +17139,26 @@ msgid "같은 이름의 자막 파일이 이미 있습니다: {name}"
 msgstr ""
 
 #: viewer/video_edit.py
+#, python-brace-format
+msgid "단어장 용어로 {k}곳 고침"
+msgstr ""
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "이미 자막이 있어 건너뜀: {n}개"
+msgstr ""
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "말소리를 찾지 못함: {n}개"
+msgstr ""
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "만들지 못함: {n}개"
+msgstr ""
+
+#: viewer/video_edit.py
 msgid ""
 "다시 압축하지 않아 빠르고 화질이 그대로입니다. 시작은 그 앞 키프레임으로 맞춰져 조금 앞에서 시작할 수 있습니다.\n"
 "원본은 그대로 두고 같은 폴더에 새 파일을 만듭니다."
@@ -16982,6 +17188,10 @@ msgstr ""
 msgid "말하는 언어"
 msgstr ""
 
+#: viewer/video_edit.py
+msgid "단어장 용어로 고치기 — 비슷하게 잘못 들은 말을 내 단어장·전문 용어집의 말로"
+msgstr ""
+
 #: viewer/video_edit.py viewer/video_menu.py
 msgid "접촉 시트 PDF 만들기"
 msgstr ""
@@ -17000,6 +17210,10 @@ msgstr ""
 
 #: viewer/video_edit.py
 msgid "시작·끝 시각을 확인하세요(끝이 시작보다 뒤)."
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "잘라 저장했습니다 (자막 함께)"
 msgstr ""
 
 #: viewer/video_edit.py
@@ -17026,6 +17240,11 @@ msgstr ""
 msgid "재생·멈춤 (Space)"
 msgstr ""
 
+#: viewer/video_edit.py viewer/video_subedit.py
+#: viewer/widgets/pres_video_bar.py
+msgid "[ 시작으로"
+msgstr ""
+
 #: viewer/video_edit.py
 msgid "[ 지금을 시작으로"
 msgstr ""
@@ -17040,6 +17259,11 @@ msgstr ""
 
 #: viewer/video_edit.py
 msgid "시작부터 끝까지만 재생하고 멈춥니다"
+msgstr ""
+
+#: viewer/video_edit.py viewer/video_subedit.py
+#: viewer/widgets/pres_video_bar.py
+msgid "끝으로 ]"
 msgstr ""
 
 #: viewer/video_edit.py
@@ -17060,9 +17284,27 @@ msgstr ""
 msgid "자막 만드는 중: {name}"
 msgstr ""
 
+#: viewer/video_edit.py viewer/video_subedit.py
+msgid "단어장 용어로 고치는 중…"
+msgstr ""
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "고른 동영상 {n}개 가운데 {k}개에는 이미 자막 파일이 있습니다."
+msgstr ""
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "만든 자막: {n}개"
+msgstr ""
+
 #: viewer/video_edit.py
 #, python-brace-format
 msgid "자막을 만들었습니다: {name} ({n}줄)"
+msgstr ""
+
+#: viewer/video_edit.py
+msgid "중간에 취소했습니다 — 그 앞까지 만든 자막은 남습니다."
 msgstr ""
 
 #: viewer/video_edit.py
@@ -17089,6 +17331,16 @@ msgstr ""
 
 #: viewer/video_edit.py
 msgid "프레임 저장 중…"
+msgstr ""
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "고른 동영상 {n}개를 차례로 만듭니다 — 한 번에 하나씩, 진행 창에서 취소할 수 있습니다."
+msgstr ""
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "자막 만드는 중 ({i}/{n}): {name}"
 msgstr ""
 
 #: viewer/video_edit.py
@@ -17701,6 +17953,18 @@ msgstr ""
 
 #: viewer/widgets/search_panel.py
 msgid "대소문자 구분"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "다음 찾기"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "모두 바꾸기"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "자막 글 — 쓰는 동안 영상은 멈춥니다"
 msgstr ""
 
 #: viewer/widgets/search_panel.py
@@ -19849,6 +20113,46 @@ msgstr ""
 
 #: viewer/widgets/tag_apply_dialog.py
 msgid "되돌리기 (Ctrl+Z)"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "다시 하기"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "다시 하기 (Ctrl+Y)"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "찾아 바꾸기"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "찾아 바꾸기 (Ctrl+H)"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "전체 시간 밀기…"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "자막이 소리보다 빠르거나 느리면 모든 줄을 한꺼번에 옮깁니다"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "용어로 고치기"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "비슷하게 잘못 들은 말을 내 단어장·전문 용어집의 말로 고칩니다"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "찾을 글"
+msgstr ""
+
+#: viewer/video_subedit.py
+msgid "바꿀 글"
 msgstr ""
 
 #: viewer/widgets/tag_apply_dialog.py

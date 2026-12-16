@@ -207,8 +207,14 @@ try:
     pb = mv.__dict__.get("_polyvid")
     pb._show_bar(True); pump(timeout=0.2)
     chk(pb.btn_subs.isVisible(), "D 자막 없는 동영상에도 CC 단추가 보임(§4.16 — 종전은 자막이 있을 때만)")
-    mk = getattr(pb, "btn_make_subs", None)
-    chk(mk is not None and mk.isVisible() and mk.objectName() == "polyvidMakeSubs", "D 조작 줄 '자막 만들기' 단추")
+    chk(getattr(pb, "btn_make_subs", None) is None, "D 따로 '자막 만들기' 단추 없음(261211-123 — CC 메뉴로)")
+    from PyQt6.QtWidgets import QMessageBox
+    asked = []
+
+    def fake_exec(box):                         # '자막이 없습니다. 만들까요?' → [자막 만들기]
+        asked.append(box.objectName())
+        [b for b in box.buttons() if box.buttonRole(b) == QMessageBox.ButtonRole.AcceptRole][0].click()
+        return 0
 
     real_ready, real_tr, real_opt = A.model_ready, A.transcribe, VE.subs_options
     calls = []
@@ -221,13 +227,16 @@ try:
     A.model_ready = lambda d=None: True
     A.transcribe = fake_tr
     VE.subs_options = lambda mw_, src: ("ko", False)
+    real_exec = QMessageBox.exec
+    QMessageBox.exec = fake_exec
     try:
-        if mk is not None:
-            mk.click()
+        pb.btn_subs.click()
+        QMessageBox.exec = real_exec
         dst = tmp / "현장 영상.srt"
         pump(lambda: dst.is_file() and pb._side_subs, 15)
+        chk(asked == ["polyvidSubsAsk"], "D 자막 없을 때 CC → '자막이 없습니다. 만들까요?'", str(asked))
         chk(dst.is_file() and video_io.read_subs(dst) == [(500, 2000, "첫 말"), (3000, 4500, "둘째 말")] and calls == ["ko"],
-            "D 단추 → 배경 일 → '<이름>.srt'", str(calls))
+            "D [자막 만들기] → 배경 일 → '<이름>.srt'", str(calls))
         chk(pb._side_subs and Path(pb._side_subs[pb._sub_choice[1]][0]).name == dst.name if pb._sub_choice else False,
             "D 만든 자막이 곧바로 켜짐", str(pb._sub_choice))
         chk(pb.btn_subs.isChecked(), "D CC 단추 켜짐")
@@ -250,6 +259,7 @@ try:
         pump(timeout=0.3)
         chk(len(calls) == n0, "D 언어 창 취소 → 인식하지 않음")
     finally:
+        QMessageBox.exec = real_exec
         A.model_ready, A.transcribe, VE.subs_options = real_ready, real_tr, real_opt
     mw._set_photo_mode(False)
     mw.close()

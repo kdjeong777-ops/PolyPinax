@@ -408,9 +408,19 @@
     and <b>#person when there are people</b> adds <code>#person</code> to photos with faces (and <code>#person1</code> for one person).
     Filter with <b>#</b> in the bookmark panel (also by the start, like <code>#2026</code> or <code>#2026-11</code>).</li>
   <li><b>zip</b>: click a zip with photos to view the photos inside (read-only — the zip itself is unchanged). Right-click <b>Extract here</b> · <b>Extract to another folder</b>; in the thumbnail strip you can extract just the chosen photos.</li>
-  <li><b>Make subtitles for a video</b>: while watching a video, <b>Make subtitles</b> on the control bar (or the <b>CC</b> menu · right-click the video › <b>Make subtitles…</b>) recognizes the speech and creates a subtitle file (<code>.srt</code>) with the same name in the same folder, shown right away —
-    it runs on this PC only (no internet; the speech recognition model comes with the installer). Pick the spoken language, and it works in the background (a few minutes for a 10-minute video; [Cancel] in the jobs window).
-    If a subtitle file with the same name exists, it asks whether to overwrite or use another name (<code>.auto.srt</code>). The <b>CC</b> button turns subtitles on or off and picks one.</li>
+  <li><b>Make subtitles for a video</b>: while watching a video, everything is on the <b>CC</b> button of the control bar — with no subtitles it asks whether to make them; otherwise its menu turns subtitles on or off, picks one,
+    and offers <b>Make subtitles…</b> (<b>Make subtitles again…</b> when some exist), <b>Open another subtitle file…</b>, <b>Edit subtitles…</b> and <b>Delete this subtitle file…</b> (to the Recycle Bin) (right-click the video › <b>Make subtitles…</b> does the same).
+    Making subtitles recognizes the speech and creates a subtitle file (<code>.srt</code>) with the same name in the same folder, shown right away — it runs on this PC only (no internet; the speech recognition model comes with the installer).
+    Pick the spoken language, and it works in the background (a few minutes for a 10-minute video; [Cancel] in the jobs window). With <b>Fix with glossary terms</b> on, words misheard as similar-sounding ones are replaced with terms from your dictionary and specialist glossaries.
+    If a subtitle file with the same name exists, it asks whether to overwrite or use another name (<code>.auto.srt</code>). Long subtitles wrap to the width of the screen.
+    Select <b>several</b> videos in the bookmark panel and right-click <b>Make subtitles (n)…</b> to make them for all of them one at a time, with a summary at the end
+    (for videos that already have subtitles it asks once whether to skip or overwrite).</li>
+  <li><b>Fix subtitles</b>: click the subtitle text on screen while watching — the video pauses and you edit it in place: <b>Enter</b> saves to the subtitle file right away, <b>Shift+Enter</b> adds a line break, <b>Esc</b> cancels.
+    In <b>CC</b> › <b>Edit subtitles…</b>, the video is on the left and the list of lines on the right: edit each line's text and start/end time (click a line to go there; the video pauses while you type),
+    split, merge, insert, delete, undo, find and replace, shift all times, and <b>Fix with terms</b>. It always saves as <code>.srt</code>, and asks whether to add the words you corrected to your dictionary.
+    Subtitles embedded inside the video are not edited.</li>
+  <li><b>Cut a video range to a new file</b>: subtitles come along for that range — a subtitle file next to the video becomes a <code>.srt</code> with the new file's name, and text subtitles inside the video keep only that range.
+    The <b>full screen</b> button at the <b>right end</b> of the control bar opens the same slideshow as F5 from that video and position (Esc returns).</li>
   <li><b>Portable devices</b> (iPhone · Android): connect with USB, unlock and tap 'Trust This Computer', and a 📱 row appears at the top of the bookmark panel.
     Click a photo folder to fetch and view its photos one by one (the device is only read); scrolling past the end of the thumbnail strip fetches the next folder. Right-click <b>Copy to PC</b> saves them on the PC.</li>
 </ul>

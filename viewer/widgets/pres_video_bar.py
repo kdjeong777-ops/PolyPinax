@@ -153,7 +153,7 @@ class PresVideoBar(QWidget):
         self._apply_loop()
 
     def _build_range_row(self) -> None:
-        """261211-121: 구간 줄 — `[ 지금을 시작으로` · 시작 칸 · `구간 지움` · 끝 칸 · `지금을 끝으로 ]` (구간 창 §4.11 과 같은 글·칸)."""
+        """261211-121: 구간 줄 — `[ 시작으로` · 시작 칸 · `구간 지움` · 끝 칸 · `끝으로 ]` (구간 창 §4.11 과 같은 글·칸)."""
         row = QHBoxLayout(self.range_row)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(6)
@@ -173,7 +173,7 @@ class PresVideoBar(QWidget):
             ed.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
             ed.valueChanged.connect(lambda _v, st=st: self._on_spin(st))
             ed.editingFinished.connect(self.pres.setFocus)     # 칸을 다 고치면 키(Space·I·O…)는 다시 발표 창으로
-        row.addWidget(b("presVideoSetStart", tr("[ 지금을 시작으로"), tr("지금 재생 자리를 시작으로 (I)"), lambda: self.set_mark(True)))
+        row.addWidget(b("presVideoSetStart", tr("[ 시작으로"), tr("지금 재생 자리를 시작으로 (I)"), lambda: self.set_mark(True)))
         row.addWidget(QLabel(tr("시작"), self.range_row))
         row.addWidget(self.ed_a)
         row.addStretch(1)
@@ -181,7 +181,7 @@ class PresVideoBar(QWidget):
         row.addStretch(1)
         row.addWidget(QLabel(tr("끝"), self.range_row))
         row.addWidget(self.ed_b)
-        row.addWidget(b("presVideoSetEnd", tr("지금을 끝으로 ]"), tr("지금 재생 자리를 끝으로 (O)"), lambda: self.set_mark(False)))
+        row.addWidget(b("presVideoSetEnd", tr("끝으로 ]"), tr("지금 재생 자리를 끝으로 (O)"), lambda: self.set_mark(False)))
 
     def _dur_ms(self) -> int:
         return int(self.slider.maximum())

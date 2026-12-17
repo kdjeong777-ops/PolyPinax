@@ -10285,8 +10285,8 @@ msgid "자막 지우기"
 msgstr "Delete subtitles"
 
 #: viewer/video_player.py
-msgid "클라우드에만 있는 동영상입니다 — 본문에서 ▶ 로 내려받은 뒤 보세요."
-msgstr "This video is only in the cloud — download it with ▶ in the main view first."
+msgid "클라우드에만 있는 동영상입니다 — 본문에서 재생 단추로 내려받은 뒤 보세요."
+msgstr "This video is only in the cloud — download it with the play button in the main view first."
 
 #: viewer/video_player.py
 msgid "아주 크게"

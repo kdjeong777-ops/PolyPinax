@@ -1484,7 +1484,7 @@ class PresentPlayback(QObject):
             self._hint_timer.setSingleShot(True)
             self._hint_timer.setInterval(3500)
             self._hint_timer.timeout.connect(h.hide)
-        h.setText(tr("클라우드에만 있는 동영상입니다 — 본문에서 ▶ 로 내려받은 뒤 보세요."))
+        h.setText(tr("클라우드에만 있는 동영상입니다 — 본문에서 재생 단추로 내려받은 뒤 보세요."))   # 261211-163: 금지 글리프 ▶ 대신 말로(디자인 SOT §4.8)
         h.setFixedWidth(max(240, min(560, lab.width() - 40)))
         h.adjustSize()
         h.move((lab.width() - h.width()) // 2, (lab.height() - h.height()) // 2)

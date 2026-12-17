@@ -91,6 +91,9 @@ try:
         def set_busy(self, *a, **k):
             pass
 
+        def set_sub_mode(self, *a, **k):          # 261211-163: 앱이 동영상 아닐 때 자막 보기를 끈다(261211-132)
+            pass
+
     class _Host(QWidget):
         _present = None
         main_view = None

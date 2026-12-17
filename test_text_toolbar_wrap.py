@@ -36,7 +36,9 @@ def spin(n=6):
 
 def items(bar):
     lay = bar.layout()
-    return [lay.itemAt(i).widget() for i in range(lay.count()) if lay.itemAt(i).widget() is not None]
+    # 261211-163: 숨긴 위젯(동영상 자막 모드에서만 보이는 '자막에 반영' 등, 261211-132)은 레이아웃이 자리를 주지 않는다 — 보이는 것만 본다
+    return [lay.itemAt(i).widget() for i in range(lay.count())
+            if lay.itemAt(i).widget() is not None and not lay.itemAt(i).widget().isHidden()]
 
 
 try:

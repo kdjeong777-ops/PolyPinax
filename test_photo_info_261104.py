@@ -87,13 +87,18 @@ try:
     txt = b.text() if b else ""
     chk("400 × 800" in txt and "PolyCam Z1" in txt and "KB" in txt, "B 크기 · 파일 크기 · 카메라", repr(txt))
     # 261107-3(디자인 SOT §2.8.6.1): 사진 정보는 본문 창 왼쪽 끝에서 — 쪽 이동(가운데) 앞에서 끝난다
+    # 261211-163: 알림(사진 색인 등)이 떠 있는 동안 정보 줄은 숨는다(261211-136, 디자인 SOT §2.8.6.1) — 알림이 사라진 뒤 자리를 본다
+    if mw.status.currentMessage():
+        chk(b is not None and not b.isVisible(), "B 알림이 떠 있는 동안 정보 줄은 숨음")
+        mw.status.clearMessage()
+    pump(lambda: b is not None and b.isVisible(), timeout=3)
     from PyQt6.QtCore import QPoint as _QP
     nv = mw.main_view.page_nav
     nx = nv.mapTo(mw, _QP(0, 0)).x() if b else -1
     bx = b.mapTo(mw, _QP(0, 0)).x() if b else -1
     vx = mw.main_view.mapTo(mw, _QP(0, 0)).x()
     chk(b is not None and b.isVisible() and abs(bx - vx) <= 1 and bx + b.width() < nx,
-        "B 본문 창 왼쪽 끝에서 시작, 쪽 이동과 겹치지 않게", "%d vs %d (쪽 이동 %d)" % (bx, vx, nx))
+        "B 본문 창 왼쪽 끝에서 시작, 쪽 이동과 겹치지 않게", "%d vs %d (쪽 이동 %d) · 폭 %d · 보임 %s" % (bx, vx, nx, b.width() if b else -1, b.isVisible() if b else None))
     rows = dict(pc.photo_info_rows(mw._photo_info))
     chk(rows.get("촬영일") == "2026-10-30 14:22" and rows.get("카메라") == "PolyCam Z1" and rows.get("방향(EXIF)") == "시계 방향 90° 회전 (6)",   # 261111-22 — 뜻 + 코드
         "B 누르면 보이는 세부 정보 표", str(rows))

@@ -503,6 +503,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self.status.addWidget(self._panel_info, 0)
         self.search_tabs.currentChanged.connect(lambda _i: self._sync_panel_info())
         self.search_tabs.installEventFilter(self._panel_info_watch())
+        QTimer.singleShot(0, self._sync_panel_info)   # 261211-163: 처음 한 번 — 탭 칸이 처음부터 숨어 있으면 보임/숨김 이벤트가 없어 텍스트 창 정보 줄이 남고, 본문 정보 줄이 그 글을 비켜 숨었다
         self._bk_progress = {}               # 책갈피창 → 그 창이 띄운 진행 글(끝나면 그 글일 때만 지운다)
         for _bt in (self.bookmark_tree, self.bookmark_tree_right):
             _bt.countChanged.connect(self._update_bk_count)

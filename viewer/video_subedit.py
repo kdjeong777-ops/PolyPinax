@@ -359,7 +359,7 @@ def _dialog_class():
             top.addWidget(sep)
             tbtn(tr("찾아 바꾸기"), tr("찾아 바꾸기 (Ctrl+H)"), self.toggle_find, "subEditFind")
             tbtn(tr("전체 시간 밀기"), tr("자막이 소리보다 빠르거나 느리면 모든 줄을 한꺼번에 옮깁니다"), self.ask_shift, "subEditShift")
-            tbtn(tr("용어로 고치기"), tr("비슷하게 잘못 들은 말을 내 단어장·전문 용어집의 말로 고칩니다"), self.fix_terms, "subEditTerms")
+            tbtn(tr("용어로 고치기"), tr("비슷하게 잘못 들은 말을 내 단어장·전문 용어집의 말로 고칩니다"), lambda _c=False: self.fix_terms(), "subEditTerms")   # 261211-163: clicked(checked=False) 가 ask 로 들어가 묻지 않던 것
             self.cmb_pick = self.btn_together = self.cmb_partner = None
             if len(self._sides) >= 2:                 # 자막이 둘 이상 — 고칠 자막 고르기 · 두 자막 함께(261211-139)
                 sep2 = QFrame(self)

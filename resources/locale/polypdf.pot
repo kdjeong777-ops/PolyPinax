@@ -10023,7 +10023,7 @@ msgid "자막 지우기"
 msgstr ""
 
 #: viewer/video_player.py
-msgid "클라우드에만 있는 동영상입니다 — 본문에서 ▶ 로 내려받은 뒤 보세요."
+msgid "클라우드에만 있는 동영상입니다 — 본문에서 재생 단추로 내려받은 뒤 보세요."
 msgstr ""
 
 #: viewer/video_player.py

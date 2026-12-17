@@ -87,7 +87,16 @@ try:
     _gi, cid = child.data(0, Qt.ItemDataRole.UserRole)
 
     menus = []
-    QMenu.exec = lambda self, *a, **k: menus.append([x.text() for x in self.actions() if not x.isSeparator()]) or None
+    pick = {"text": None}
+
+    def _menu_exec(self, *a, **k):
+        # 261211-164: 실제처럼 메뉴가 떠 있는 동안(exec 안에서) 항목을 누른다 — 메뉴는 닫히면 지워진다(run_menu, 261211-154)
+        menus.append([x.text() for x in self.actions() if not x.isSeparator()])
+        act = next((x for x in self.actions() if pick["text"] and x.text() == pick["text"]), None)
+        if act is not None:
+            act.trigger()
+        return act
+    QMenu.exec = _menu_exec
 
     def right_click(it):
         vp = dd.before.viewport()
@@ -98,7 +107,7 @@ try:
 
     print("=== A. 오른쪽 메뉴 ===")
     menus.clear()
-    m_child = right_click(child)
+    right_click(child)
     chk(menus and menus[-1] == ["대표로", "명함 고치기"], "A 하위 줄 — 대표로·명함 고치기", repr(menus[-1:] ))
     menus.clear()
     right_click(top)
@@ -127,9 +136,9 @@ try:
         QTest.mouseClick(bb.button(QDialogButtonBox.StandardButton.Save), Qt.MouseButton.LeftButton)
         return self.result()
     DD.CardEditDialog.exec = fake_exec
-    if m_child is not None:
-        act = next((a for a in m_child.actions() if a.text() == "명함 고치기"), None)
-        act.trigger() if act is not None else None
+    pick["text"] = "명함 고치기"
+    right_click(child)
+    pick["text"] = None
     pump(None)
     chk(seen.get("keys") == [k for k, _l in FD.FIELDS], "B 칸은 명함찾기 세부 칸과 같음", repr(seen.get("keys")))
     chk(seen.get("cell_typed") == "010-0000-9999", "B 휴대폰 칸 치는 대로 하이픈", repr(seen.get("cell_typed")))

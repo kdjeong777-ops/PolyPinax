@@ -1023,8 +1023,8 @@ class BookmarkTree(QWidget):
         r2 = _Flow(row2, spacing=3, center=False, justify=True)
         self.btn_delete = self._mk_btn(tr("삭제"),
                                        tr("선택 삭제 (책갈피=트리에서 제거 · 파일=휴지통)\n"
-                                          "Shift 를 누르고 누르면(Shift+Del): 책갈피만 골랐으면 그 책갈피만 남기고 그 파일의 나머지 책갈피 삭제, "
-                                          "파일을 골랐으면 휴지통 없이 완전 삭제(확인 뒤 — 되돌릴 수 없음)"),   # 261211-114(§4.7.17.2)
+                                          "Shift 를 누른 채 누르거나 Shift+Del 이면: 책갈피만 골랐으면 그 책갈피만 남기고 그 파일의 나머지 책갈피 삭제, "
+                                          "파일을 골랐으면 휴지통 없이 완전 삭제(확인 뒤 — 되돌릴 수 없음)"),   # 261211-114(§4.7.17.2) · -165 글 키 괄호 없앰(디자인 §2.9.2)
                                        self._op_delete)
         _kh.bind(self.btn_delete, fixed="Del")     # 책갈피창 Del = 이 단추(`_on_del_key` → `_op_delete`)
         r2.addWidget(self.btn_delete)

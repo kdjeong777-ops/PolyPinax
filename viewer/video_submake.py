@@ -340,10 +340,11 @@ def lang_target(video, code: str) -> Path:
     return p.with_name("%s.%s.srt" % (p.stem, code))
 
 
-def final_files(video, work: dict, orig_dst=None) -> list:
-    """[(경로, 줄)] — 원문은 `orig_dst`(없으면 `<이름>.srt`), 번역은 `<이름>.<언어>.srt`, 빈 글 줄은 빼고."""
+def final_files(video, work: dict, orig_dst=None, rows=None) -> list:
+    """[(경로, 줄)] — 원문은 `orig_dst`(없으면 `<이름>.srt`), 번역은 `<이름>.<언어>.srt`, 빈 글 줄은 빼고.
+    `rows` — 쓸 줄(없으면 최종 자막). 261211-171: 전체 문장 그대로 적용은 `sent_rows(work)` 를 준다."""
     from viewer import video_asr
-    rows = work.get("final") or []
+    rows = (work.get("final") or []) if rows is None else rows
     out = [(Path(str(orig_dst)) if orig_dst else video_asr.target(video),
             [(int(r[0]), int(r[1]), str(r[2])) for r in rows if str(r[2]).strip()])]
     for k, c in enumerate(codes(work)):
@@ -351,6 +352,45 @@ def final_files(video, work: dict, orig_dst=None) -> list:
         if cues:
             out.append((lang_target(video, c), cues))
     return out
+
+
+def align_texts(spans, cues) -> list:
+    """261211-171: 다른 자막 파일의 줄을 시간 칸들(`spans` = [(시작, 끝)])에 — 줄 가운데 시각이 든 칸에 글을 띄어 잇는다(없으면 빈 글)."""
+    out = [[] for _s in spans]
+    for c in sorted(cues, key=lambda c: c[0]):
+        m = (int(c[0]) + int(c[1])) / 2.0
+        k = next((i for i, (a, b) in enumerate(spans) if a <= m < b), None)
+        if k is None and spans:                       # 어느 칸에도 들지 않으면 가장 가까운 칸
+            k = min(range(len(spans)), key=lambda i: min(abs(spans[i][0] - m), abs(spans[i][1] - m)))
+        if k is not None and str(c[2]).strip():
+            out[k].append(" ".join(str(c[2]).split()))
+    return [" ".join(t) for t in out]
+
+
+def work_from_files(video, files, k: int = 0) -> dict:
+    """261211-171(§4.22): 1차 파일이 없는 동영상의 '자막 만들기·관리' — 옆 자막 파일 `files`([(경로, 줄)])의 `k` 번째를 원문으로,
+    1차 = 그 줄을 문장으로 이어(§4.20 의 1), **최종 = 그 파일의 줄 그대로**(지금 자막을 곧바로 고치게). 언어 꼬리가 있는 다른 파일은
+    번역 열로(최종은 시각 칸에, 1차는 문장 칸에 `align_texts`). 같은 언어 꼬리가 둘이면 앞 것만."""
+    from viewer import video_subs
+    if not files:
+        return new_work("")
+    k = k if 0 <= k < len(files) else 0
+    f0, cues0 = files[k]
+    lang = video_subs.lang_tag(f0) or ""
+    w = new_work(lang if lang in ("ko", "en", "ja", "zh") else "", sentences_from_cues(cues0))
+    rows0 = [(int(c[0]), int(c[1]), " ".join(str(c[2]).split())) for c in sorted(cues0, key=lambda c: c[0]) if str(c[2]).strip()]
+    final = [list(r) for r in rows0]
+    sspans = [(int(x["a"]), int(x["b"])) for x in w["sentences"]]
+    fspans = [(r[0], r[1]) for r in rows0]
+    for i, (f, cues) in enumerate(files):
+        c = video_subs.lang_tag(f) or ""
+        if i == k or not c or c == lang or c in w["langs"]:
+            continue
+        w["langs"][c] = align_texts(sspans, cues)
+        for row, t in zip(final, align_texts(fspans, cues)):
+            row.append(t)
+    w["final"] = final if final else None
+    return w
 
 
 # ── 기존 자막 → 1차 문장(음성 인식을 하지 않은 동영상 — §4.20 의 7) ──
@@ -446,6 +486,61 @@ def excel_in(path) -> dict:
         rows = [list(r) for r in it if r and any(x not in (None, "") for x in r)]
     finally:
         wb.close()
+    return _table(head, rows)
+
+
+CSV_ENC = "utf-8-sig"        # 261211-171: CSV 는 BOM 붙은 UTF-8 — 엑셀이 한글을 바로 읽는다
+
+
+def csv_out(work: dict, dst, heads) -> Path:
+    """261211-171(§4.22): 엑셀과 같은 열(번호·시작·끝·원문·번역 언어들)의 CSV — `~` 임시 → os.replace."""
+    import csv
+    dst = Path(str(dst))
+    tmp = dst.with_name("~" + dst.name)
+    try:
+        with open(tmp, "w", encoding=CSV_ENC, newline="") as fh:
+            wr = csv.writer(fh)
+            wr.writerow(list(heads[1:]) + [work.get("lang") or "orig"] + codes(work))
+            for k, (a, b, t, *rest) in enumerate(sent_rows(work)):
+                wr.writerow([k + 1, ms_text(a), ms_text(b), t] + list(rest))
+        os.replace(tmp, dst)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+    return dst
+
+
+def csv_in(path) -> dict:
+    """CSV → `excel_in` 과 같은 꼴. BOM·UTF-8 을 먼저, 안 되면 CP949(한글 엑셀이 'CSV' 로 저장한 것)."""
+    import csv
+    raw = Path(str(path)).read_bytes()
+    for enc in (CSV_ENC, "cp949"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        text = raw.decode("utf-8", "replace")
+    rows = [list(r) for r in csv.reader(text.splitlines())]
+    head = rows[0] if rows else []
+    body = [[None if x == "" else x for x in r] for r in rows[1:] if any(str(x).strip() for x in r)]
+    return _table(head, body)
+
+
+def table_in(path) -> dict:
+    """261211-171: 받기 한 길 — 꼬리가 .csv 면 CSV, 아니면 엑셀."""
+    return csv_in(path) if Path(str(path)).suffix.lower() == ".csv" else excel_in(path)
+
+
+def table_out(work: dict, dst, heads) -> Path:
+    return csv_out(work, dst, heads) if Path(str(dst)).suffix.lower() == ".csv" else excel_out(work, dst, heads)
+
+
+def _table(head, rows) -> dict:
     langs, order = {}, []
     for j, h in enumerate(head[4:], start=4):
         c = code_of(h)
@@ -479,6 +574,51 @@ def excel_langs_for(work: dict, got: dict) -> dict:
                 vals[no - 1] = t
         out[c] = vals
     return out
+
+
+def update_from_table(work: dict, got: dict) -> dict:
+    """261211-171(§4.22, 사용자 지시 '엑셀로 작업한 자막을 원문 자막을 포함하여 모두 업데이트하여 1차 작업을 업데이트'):
+    받은 표(엑셀·CSV)로 1차를 **원문·시각까지** 갈아 낀다 — 줄 = 표의 줄(번호 차례). 시각 칸이 비면 같은 번호의 지금 1차 시각,
+    그것도 없으면 그 줄은 뺀다. 원문을 고친 줄은 낱말 시각을 다시 놓는다(`apply_sent_rows`). 번역 열(원문 언어가 아닌 머리글)은
+    문장마다 넣고(`set_lang` — 나눈 뒤면 최종에도). 1차가 비어 있으면 `work_from_excel` 길.
+    돌려줌 {"rows": 1차 줄 수, "changed": 원문·시각이 바뀐 줄 수, "langs": [글이 있는 번역 언어]}."""
+    own = work.get("lang") or ""
+    if not work["sentences"]:
+        w = work_from_excel(got, own)
+        w["scenes"] = work.get("scenes") or []
+        work.clear()
+        work.update(w)
+        own = work.get("lang") or ""
+        changed = len(work["sentences"])
+        file_langs = excel_langs_for(work, got)
+    else:
+        old = sent_rows(work)
+        pairs = []
+        for i, (no, a, b, t) in enumerate(got["rows"]):
+            cur = old[no - 1] if 1 <= no <= len(old) else None
+            a = a if a is not None else (cur[0] if cur else None)
+            b = b if b is not None else (cur[1] if cur else None)
+            t = " ".join(str(t or "").split())
+            if a is None or b is None or b <= a or not t:
+                continue
+            row = (int(a), int(b), t) + (tuple(cur[3:]) if cur else ("",) * len(codes(work)))
+            pairs.append((row, {c: got["langs"][c][i] for c in got["order"]}))
+        if not pairs:
+            return {"rows": 0, "changed": 0, "langs": []}
+        pairs.sort(key=lambda p: (p[0][0], p[0][1]))          # apply_sent_rows 와 같은 차례(시작 순, 안정 정렬)
+        rows = [p[0] for p in pairs]
+        before = [(r[0], r[1], r[2]) for r in old]
+        after = [(r[0], r[1], r[2]) for r in rows]
+        changed = sum(1 for r in after if r not in set(before)) + max(0, len(before) - len(after))
+        if after != before:
+            apply_sent_rows(work, rows)
+            if work.get("final") is not None:
+                work["final_stale"] = True           # 원문·시각을 바꿨다 — 최종은 다시 나눠야 반영(창이 알린다)
+        file_langs = {c: [p[1][c] for p in pairs] for c in got["order"]}
+    langs = {c: v for c, v in file_langs.items() if c != own and any(v)}
+    for c, v in langs.items():
+        set_lang(work, c, v)
+    return {"rows": len(work["sentences"]), "changed": changed, "langs": list(langs)}
 
 
 def work_from_excel(got: dict, lang: str = "") -> dict:

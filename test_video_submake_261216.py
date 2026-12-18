@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""자막 만들기 창 (동영상 보기 SOT §4.20, 261211-142 사용자 지시·결정).
+"""자막 만들기·관리 창 (동영상 보기 SOT §4.20·§4.22, 261211-142 사용자 지시·결정).
 
 A. 데이터(Qt 없음) — 1차 문장(문장 끝·긴 쉼에서만) · 나누기(장면 바뀜·말 쉼·두 줄) · 번역 열은 원문과 같은 시간(글자 비율) ·
    나눈 뒤 더한 언어도 최종에 · 1차 글 고침 → 낱말 시각 다시 놓기 · 엑셀 저장·불러오기(오른쪽 열 = 언어) · 시각 읽기 ·
@@ -8,7 +8,7 @@ B. 창 — 실제 클릭: 1차 열 · 번역 추가(내장 번역은 가짜) · 
    엑셀로 저장 → 밖에서 열 더함 → 불러오기(최종에도 그 언어) · 단계 오가기 · 최종에서 합치기(모든 언어) · 저장(.srt·.ko.srt·.fr.srt·subwork,
    있던 파일은 한 번 묻기) · 내장 번역 없는 언어는 엑셀 안내
 C. 자막 만들기 길 — 음성 인식(가짜, 낱말 시각) → 장면 감지(실제) → 1차 → subwork → 창(바꿔 끼움)
-D. CC 메뉴 '자막 만들기 창' — 1차 파일이 없으면 지금 자막을 문장으로 이어 연다
+D. CC 메뉴 '자막 만들기·관리' — 1차 파일이 없으면 지금 자막을 문장으로 이어 연다
 E. 261211-145 — 더 새 판 1차는 읽기만·저장·새로 만들기 모두 덮어쓰지 않음(C2) · 1차 읽기는 배경·큰 파일은 읽지 않음(C6) · 숨김 속성(C13)
 F. 261211-145 C4 — 멈춘 ffmpeg 죽임·기다리는 동안 취소·장면 감지 진행 · 261211-150 C2 취소·예외 뒤 읽는 스레드 남지 않음
 실제 MainWindow·실제 클릭(오프스크린, 실제 설정 폴더를 쓰지 않는다). 표본은 ffmpeg 로 만든다.
@@ -28,7 +28,7 @@ from pathlib import Path
 app = QApplication.instance() or QApplication(sys.argv[:1])
 QCoreApplication.setApplicationName("polypdf_video_submake_%d" % os.getpid())
 import modal_guard
-modal_guard.install(label=lambda: "자막 만들기 창", echo=False)   # 검사 작성 SOT §14.7.2 의 6
+modal_guard.install(label=lambda: "자막 만들기·관리 창", echo=False)   # 검사 작성 SOT §14.7.2 의 6
 fails = []
 
 
@@ -160,7 +160,13 @@ try:
     dlg.show(); pump(timeout=0.5)
     btn = lambda n: dlg.findChild(QPushButton, n)
     chk(dlg.table.columnCount() == 3 and len(dlg.cues) == 2 and dlg.cues[1][2] == S2, "B 1차 — 문장 두 줄(시작·끝·원문)", str(dlg.cues))
-    chk(btn("subMakeStageSent").isChecked() and not btn("subMakeStageFinal").isEnabled(), "B 처음은 1차, 최종은 나누기 전 꺼짐")
+    # 261211-171(§4.22): 단계 창 — 1차가 있고 나누기 전이면 ② 원문 전체 자막으로 열린다
+    chk(dlg.step == UI.S_SENT and dlg.steps.currentRow() == UI.S_SENT and dlg.steps.count() == 4, "B 처음은 ② 원문 전체 자막(단계 넷)")
+
+    def step(k):
+        it = dlg.steps.item(k)
+        QTest.mouseClick(dlg.steps.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, dlg.steps.visualItemRect(it).center())
+        pump(lambda: dlg.step == k, 2)
     real = (MT.engine_importable, MT.model_ready, M.translate, QMessageBox.question, QMessageBox.information)
     asked, infos = [], []
     MT.engine_importable = lambda: True
@@ -169,16 +175,20 @@ try:
     QMessageBox.question = lambda *a, **k: (asked.append(a[2] if len(a) > 2 else ""), QMessageBox.StandardButton.Yes)[1]
     QMessageBox.information = lambda *a, **k: infos.append(a[2] if len(a) > 2 else "")
     try:
+        dlg._asked_tr = True                      # ③ 처음 물음은 새 검사(test_video_subwork_261218)가 본다
+        step(UI.S_LANG)
         QTest.mouseClick(btn("subMakeAddLang"), Qt.MouseButton.LeftButton); pump(timeout=0.5)
         chk(dlg.table.columnCount() == 4 and dlg.table.horizontalHeaderItem(3).text() == "ko" and dlg.cues[1][3] == "번역 2 하나 둘 셋 넷.",
             "B [번역 추가] → 'ko' 열(1차 문장을 통째로)", str(dlg.cues))
+        QTest.mouseClick(btn("subWorkNext"), Qt.MouseButton.LeftButton); pump(lambda: dlg.step == UI.S_FINAL, 2)
         QTest.mouseClick(btn("subMakeSplit"), Qt.MouseButton.LeftButton); pump(timeout=0.5)
-        chk(dlg.stage == "final" and btn("subMakeStageFinal").isChecked() and len(dlg.cues) >= 3, "B [최종 자막으로 나누기] → 최종 단계", str(dlg.cues))
+        chk(dlg.stage == "final" and dlg.step == UI.S_FINAL and len(dlg.cues) >= 3, "B [최종 자막으로 나누기] → ④ 나누기·적용", str(dlg.cues))
         chk(any(3800 <= c[0] <= 4300 for c in dlg.cues) and all(c[3].strip() for c in dlg.cues),
             "B 장면 자리에서 끊기고 번역 열도 같은 줄에", str([(c[0], c[3]) for c in dlg.cues]))
         n_final = len(dlg.cues)
         x2 = tmp / "밖에서.xlsx"
         dlg._ask_save_path = lambda default: str(x2)
+        step(UI.S_SENT)
         QTest.mouseClick(btn("subMakeExcelOut"), Qt.MouseButton.LeftButton); pump(timeout=0.5)
         chk(x2.is_file(), "B [엑셀로 저장]")
         wb = load_workbook(x2)
@@ -189,12 +199,11 @@ try:
         wb.save(x2)
         dlg._ask_open_path = lambda: str(x2)
         QTest.mouseClick(btn("subMakeExcelIn"), Qt.MouseButton.LeftButton); pump(timeout=0.5)
-        chk(dlg.table.columnCount() == 5 and dlg.table.horizontalHeaderItem(4).text() == "fr" and len(dlg.cues) == n_final
-            and all(c[4].strip() for c in dlg.cues), "B [엑셀 불러오기] → 'fr' 열이 최종에도 나눠 들어감", str([c[4] for c in dlg.cues]))
-        QTest.mouseClick(btn("subMakeStageSent"), Qt.MouseButton.LeftButton); pump(timeout=0.3)
-        chk(dlg.stage == "sent" and len(dlg.cues) == 2 and dlg.cues[0][4] == "Bienvenue à la nouvelle bibliothèque.", "B [1차 문장]으로 돌아감(언어 열 그대로)")
-        QTest.mouseClick(btn("subMakeStageFinal"), Qt.MouseButton.LeftButton); pump(timeout=0.3)
-        chk(dlg.stage == "final" and len(dlg.cues) == n_final, "B [최종 자막] 다시 — 나눈 것 그대로")
+        chk(dlg.step == UI.S_LANG and dlg.table.columnCount() == 5 and dlg.table.horizontalHeaderItem(4).text() == "fr" and len(dlg.cues) == 2
+            and dlg.cues[0][4] == "Bienvenue à la nouvelle bibliothèque.", "B [엑셀·CSV 받기] → 'fr' 열 · 곧바로 ③ 추가 언어", str(dlg.cues))
+        step(UI.S_FINAL)
+        chk(dlg.stage == "final" and len(dlg.cues) == n_final and all(c[4].strip() for c in dlg.cues),
+            "B ④ — 나눈 것 그대로 · 'fr' 열이 최종에도 나눠 들어감", str([c[4] for c in dlg.cues]))
         dlg.set_checked([1, 2]); pump(timeout=0.1)
         before = [c[3] for c in dlg.cues[1:3]]
         QTest.mouseClick(btn("subEditMerge"), Qt.MouseButton.LeftButton); pump(timeout=0.3)
@@ -219,37 +228,43 @@ try:
         dj = UI.SubMakeDialog(mw, str(V), wj, 7.0)
         dj.show(); pump(timeout=0.3)
         infos.clear()
+        dj.go_step(UI.S_LANG); pump(timeout=0.2)
         QTest.mouseClick(dj.findChild(QPushButton, "subMakeAddLang"), Qt.MouseButton.LeftButton); pump(timeout=0.3)
         chk(dj.table.columnCount() == 3 and infos and "엑셀" in infos[0], "B 내장 번역이 없는 언어 → 엑셀로 밖에서 번역 안내", str(infos))
         dj.reject(); pump(timeout=0.2)
     finally:
         MT.engine_importable, MT.model_ready, M.translate, QMessageBox.question, QMessageBox.information = real
 
-    # C — 자막 만들기 길(음성 인식만 가짜)
+    # C — 음성 인식 길(인식만 가짜) — 261211-171: 창의 ① 단계 [음성 인식 시작] → `video_edit.asr_work`(배경) → ② 로
     from viewer import video_edit as VE, video_fetch as VF
-    got_work = []
 
     def fake_tr(src, lang="", progress=None, duration_s=0.0, rec=None, words_out=None):
         if words_out is not None:
             words_out.extend(WORDS)
         return A.build_cues(WORDS)
-    real2 = (A.model_ready, A.transcribe, VE.subs_options, VE.open_make, VF.ensure_local)
+    real2 = (A.model_ready, A.engine_importable, A.transcribe, VF.ensure_local)
     A.model_ready = lambda d=None: True
+    A.engine_importable = lambda: True
     A.transcribe = fake_tr
-    VE.subs_options = lambda mw_, src: ("en", False)
-    VE.open_make = lambda mw_, src, wk, dst, dur=0.0: got_work.append((wk, dst)) or None
     VF.ensure_local = lambda *a, **k: True
-    mw._photo_prefs()["video_asr_terms"] = False
     (tmp / "강의 녹화.subwork.json").unlink()
     try:
-        VE.ui_make_subs(mw, str(V)); pump(timeout=0.5)
+        dc = UI.SubMakeDialog(mw, str(V), M.new_work(""), 7.0)
+        dc.show(); pump(timeout=0.3)
+        chk(dc.step == UI.S_ASR and not dc.editor.isVisible(), "C 1차가 없으면 ① 영상 음성 인식으로 열림")
+        dc.chk_terms.setChecked(False)
+        dc.cmb_lang.setCurrentIndex(dc.cmb_lang.findData("en"))
+        QTest.mouseClick(dc.findChild(QPushButton, "subWorkAsrRun"), Qt.MouseButton.LeftButton)
+        pump(lambda: dc.step == UI.S_SENT, 10)
+        gw = dc.work
+        chk(dc.step == UI.S_SENT and [s_["text"] for s_ in gw["sentences"]] == [S1, S2] and len(dc.cues) == 2,
+            "C 음성 인식 → 1차 = 전체 문장 → ② 로", str(gw.get("sentences", "")[:1]))
+        chk(any(3800 <= s_ <= 4200 for s_ in gw["scenes"]), "C 장면 바뀜도 같은 일에서", str(gw.get("scenes")))
+        chk((tmp / "강의 녹화.subwork.json").is_file(), "C 1차는 숨은 파일에")
+        dc._dirty = False
+        dc.reject(); pump(timeout=0.2)
     finally:
-        A.model_ready, A.transcribe, VE.subs_options, VE.open_make, VF.ensure_local = real2
-    gw = got_work[0][0] if got_work else {}
-    chk(got_work and [s["text"] for s in gw["sentences"]] == [S1, S2], "C 음성 인식 → 1차 = 전체 문장 → 창", str(gw.get("sentences", "")[:1]))
-    chk(gw and any(3800 <= s <= 4200 for s in gw["scenes"]), "C 장면 바뀜도 같은 일에서", str(gw.get("scenes")))
-    chk((tmp / "강의 녹화.subwork.json").is_file() and got_work and Path(str(got_work[0][1])).name == "강의 녹화.srt",
-        "C 1차는 숨은 파일에 · 원문 자막 자리를 창에")
+        A.model_ready, A.engine_importable, A.transcribe, VF.ensure_local = real2
 
     # D — CC 메뉴
     pic = mw._photo_prefs()
@@ -274,11 +289,11 @@ try:
     pump(lambda: pb is not None and pb._side_subs, 5)
     opened = []
     real3 = UI.open_window
-    UI.open_window = lambda mw_, src, wk, orig_dst=None, dur_s=0.0: opened.append(wk)
+    UI.open_window = lambda mw_, src, wk, **k: opened.append(wk)
     try:
         m = pb.subs_menu(pb.bar)
         act = [a for a in m.actions() if a.objectName() == "polyvidSubsWork"]
-        chk(bool(act) and act[0].isEnabled(), "D CC 메뉴 '자막 만들기 창'")
+        chk(bool(act) and act[0].isEnabled() and act[0].text() == "자막 만들기·관리", "D CC 메뉴 '자막 만들기·관리'")
         if act:
             act[0].trigger(); pump(lambda: opened, 3)
     finally:
@@ -303,12 +318,12 @@ try:
     seen, threads = [], []
     real_lw = M.load_work
     M.load_work = lambda v: (threads.append(threading.current_thread() is threading.main_thread()), real_lw(v))[1]
-    UI.open_window = lambda mw_, src, wk, orig_dst=None, dur_s=0.0: seen.append(wk)
+    UI.open_window = lambda mw_, src, wk, **k: seen.append(wk)
     try:
         UI.ui_open(mw, pb); pump(lambda: seen, 5)
     finally:
         UI.open_window, M.load_work = real3, real_lw
-    chk(threads == [False], "E CC '자막 만들기 창' — 1차 파일 읽기는 배경 스레드", str(threads))
+    chk(threads == [False], "E CC '자막 만들기·관리' — 1차 파일 읽기는 배경 스레드", str(threads))
     chk(seen and M.readonly(seen[0]) == "newer", "E 그 길로 연 창의 1차도 읽기만")
     infos2 = []
     real_inf = QMessageBox.information
@@ -319,21 +334,18 @@ try:
         sb = dn.findChild(QPushButton, "subEditSave")
         chk(sb is not None and not sb.isEnabled() and "새 판" in dn.note.text(), "E 창 — 저장 단추 꺼짐·까닭 안내")
         chk(dn.save() is False and WP.read_text(encoding="utf-8") == newer and infos2, "E 저장 길(단축키 등)도 막힘 · 파일 그대로")
+        chk(not dn.btn_asr.isEnabled(), "E 읽기만 창은 [음성 인식] 도 꺼짐")
         dn._dirty = False
         dn.reject(); pump(timeout=0.2)
         called = []
-        real4 = (A.model_ready, A.transcribe, VE.subs_options, VF.ensure_local)
-        A.model_ready = lambda d=None: True
+        real4 = A.transcribe
         A.transcribe = lambda *a, **k: called.append(1) or []
-        VE.subs_options = lambda mw_, src: ("en", False)
-        VF.ensure_local = lambda *a, **k: True
-        infos2.clear()
         try:
-            VE.ui_make_subs(mw, str(V)); pump(timeout=0.5)
+            r = VE.asr_work(str(V), "en", 7.0, False, lambda *a: True)
         finally:
-            A.model_ready, A.transcribe, VE.subs_options, VF.ensure_local = real4
-        chk(not called and infos2 and "새 판" in infos2[0] and WP.read_text(encoding="utf-8") == newer,
-            "E 자막 만들기도 인식 전에 멈추고 알림 · 파일 그대로", str(infos2))
+            A.transcribe = real4
+        chk(not called and r == ("newer", 0) and WP.read_text(encoding="utf-8") == newer,
+            "E 음성 인식도 인식 전에 멈춤 · 파일 그대로", str(r))
     finally:
         QMessageBox.information = real_inf
     real_max = M.WORK_MAX_BYTES

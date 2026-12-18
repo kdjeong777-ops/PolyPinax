@@ -3,7 +3,7 @@
 
 A. 긴 자막 — 화면 폭 안에서 줄을 바꾸고 양옆이 잘리지 않음: 글자 층 혼자(좁은 창) · 본문 재생 · 본문 확대(재생 면이 창보다 커짐)
 C. CC 누름(261211-130) — 실제 왼쪽 클릭 = 켬·끔(마지막 고른 것으로 다시 켬, 메뉴 안 뜸) · 오른쪽 클릭 = 옵션 메뉴 · 툴팁 안내
-B. CC 메뉴 — '자막 만들기' 단추 없음 · 메뉴에 자막 만들기/다시 만들기·고르기·지우기 · 자막이 없을 때 CC → '자막이 없습니다. 만들까요?'
+B. CC 메뉴 — '자막 만들기' 단추 없음 · 메뉴에 자막 만들기·관리·고르기·자막 삭제(261211-170) · 자막이 없을 때 CC → '자막이 없습니다. 만들까요?'
    · 지우기는 확인 뒤 휴지통(옆 파일) · 들어 있는 트랙은 지우기 없음
 실제 MainWindow·실제 단추(오프스크린, 실제 설정 폴더를 쓰지 않는다). 표본은 ffmpeg 로 만든다.
 """
@@ -127,9 +127,11 @@ try:
     m = pb.subs_menu(pb.bar)
     acts = {a.objectName(): a for a in m.actions() if a.objectName()}
     texts = [a.text() for a in m.actions()]
-    chk("현장 영상.srt" in texts and acts.get("polyvidSubsMake") is not None and acts["polyvidSubsMake"].text() == "자막 다시 만들기"
-        and "polyvidSubsOpen" in acts and acts.get("polyvidSubsDelete") is not None and acts["polyvidSubsDelete"].isEnabled(),
-        "B 메뉴 — 옆 파일·다시 만들기·다른 자막 파일 열기·지우기", str(texts))
+    chk("현장 영상.srt" in texts and acts.get("polyvidSubsWork") is not None and acts["polyvidSubsWork"].text() == "자막 만들기·관리"
+        and "polyvidSubsMake" not in acts and "polyvidSubsEdit" not in acts
+        and "polyvidSubsOpen" in acts and acts.get("polyvidSubsDelete") is not None and acts["polyvidSubsDelete"].isEnabled()
+        and acts["polyvidSubsDelete"].text() == "자막 삭제",
+        "B 메뉴 — 옆 파일·자막 만들기·관리·다른 자막 파일 열기·자막 삭제(261211-170 — 다시 만들기·편집 없음)", str(texts))
     O = tmp / "다른 곳" / "번역.srt"
     O.parent.mkdir()
     O.write_text("1\n00:00:00,500 --> 00:00:05,500\n다른 자막\n\n", encoding="utf-8")
@@ -175,7 +177,13 @@ try:
     pb.subs_choose(None)
     m = pb.subs_menu(pb.bar)
     d = [a for a in m.actions() if a.objectName() == "polyvidSubsDelete"][0]
-    chk(not d.isEnabled(), "B 끔이면 지우기 꺼짐")
+    chk(d.isEnabled(), "B 끔이어도 옆 파일이 있으면 '자막 삭제'(지울 파일은 창에서 고름 — 261211-170)")
+    m.deleteLater()
+    pb._side_subs.clear()
+    m = pb.subs_menu(pb.bar)
+    d = [a for a in m.actions() if a.objectName() == "polyvidSubsDelete"][0]
+    chk(not d.isEnabled(), "B 옆 자막 파일이 없으면 '자막 삭제' 꺼짐")
+    m.deleteLater()
     mw._set_photo_mode(False)
     mw.close()
 except SystemExit:

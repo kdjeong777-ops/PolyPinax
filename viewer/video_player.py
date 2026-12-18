@@ -631,7 +631,7 @@ class VideoPlayback(QObject):
         self._open_full(path, 0)
 
     def _open_full(self, path, pos) -> None:
-        self.mw.__dict__["_polyvid_start"] = (str(path), int(pos or 0))   # PresentPlayback.sync 가 한 번 쓰고 지운다
+        self.mw.__dict__["_polyvid_start"] = (str(path), int(pos or 0), float(self._rate))   # PresentPlayback.sync 가 한 번 쓰고 지운다
         try:
             self.mw._open_presentation()
         finally:
@@ -804,20 +804,15 @@ class VideoPlayback(QObject):
         return bool(self._side_subs or self._tracks())
 
     def subs_work(self) -> None:
-        """§4.20(261211-142) — 자막 만들기 창(메뉴가 닫힌 뒤)."""
+        """§4.22(261211-171) — 자막 만들기·관리 창(메뉴가 닫힌 뒤). 자막이 없으면 첫 단계 '영상 음성 인식' 으로 열린다."""
         if not self.path or self.live_for:
             return
         from viewer import video_submake_ui
         QTimer.singleShot(0, lambda: video_submake_ui.ui_open(self.mw, self))
 
     def make_subs(self) -> None:
-        """§4.16 — 지금 동영상의 자막 만들기(멈추고 배경 일꾼)."""
-        if not self.path or self.live_for:
-            return
-        if self.playing():
-            self.pause()
-        from viewer import video_edit
-        QTimer.singleShot(0, lambda p=str(self.path): video_edit.ui_make_subs(self.mw, p))
+        """§4.16 — 지금 동영상의 자막 만들기 = 자막 만들기·관리 창(261211-171 — 인식은 창 안 첫 단계에서)."""
+        self.subs_work()
 
     def subs_choose(self, choice) -> None:
         """자막 하나 고름(None = 끔) — `subs_set` 의 짧은 길(옆 파일 하나만 또는 트랙)."""
@@ -876,56 +871,89 @@ class VideoPlayback(QObject):
         self._subs_button()
 
     def subs_menu(self, parent) -> QMenu:
-        """CC 메뉴(261211-123) — 끔·트랙(하나)·옆 파일(여럿 체크, 261211-144) · 만들기/다시 만들기 · 다른 자막 파일 열기 · 지우기.
-        부르는 쪽이 `exec` 뒤 `deleteLater`(261211-150 C1)."""
+        """CC 메뉴(261211-123) — 끔·트랙(하나)·옆 파일(여럿 체크, 261211-144) · 자막 만들기·관리 · 다른 자막 파일 열기 · 자막 삭제 · 자막 크기.
+        261211-170(사용자 지시 '자막 만들기 창 -> 자막 만들기.관리 (기존 자막 편집 항목, 자막 다시만들기 등의 항목 삭제)', '이 자막 파일지우기 -> 자막 삭제'):
+        종전 '자막 만들기'·'자막 다시 만들기'·'자막 만들기 창'·'자막 편집'·'이 자막 파일 지우기'(하위 메뉴) 다섯을 둘로.
+        부르는 쪽이 `run_menu`(닫으면 지움 — 261211-150 C1·-160)."""
         m = keep_open_menu(parent)
         m.setObjectName("polyvidSubsMenu")
         subs_pick_actions(m, self)                           # 261211-144: 끔 · 트랙(하나) · 옆 파일(여럿 체크 — 메뉴가 닫히지 않음)
         m.addSeparator()
         if not self.live_for:
-            mk = m.addAction(tr("자막 다시 만들기") if self._side_subs else tr("자막 만들기"))   # §4.16 — 있으면 덮어쓸지 묻는다
-            mk.setObjectName("polyvidSubsMake")
-            mk.triggered.connect(lambda _=False: self.make_subs())
-            wk = m.addAction(tr("자막 만들기 창"))              # §4.20(261211-142) — 1차 문장·나누기·번역·엑셀
+            wk = m.addAction(tr("자막 만들기·관리"))            # §4.22(261211-171) — 음성 인식·원문 전체 자막·추가 언어·나누기·적용
             wk.setObjectName("polyvidSubsWork")
-            wk.setToolTip(tr("1차 문장 자막을 고치고 번역·엑셀·나누기로 최종 자막을 만듭니다 — 1차가 없으면 지금 자막을 문장으로 이어서"))
+            wk.setToolTip(tr("음성 인식으로 자막을 만들고, 원문 전체 자막·추가 언어·나누기 단계로 고쳐 자막 파일을 저장합니다"))
             wk.triggered.connect(lambda _=False: self.subs_work())
         op = m.addAction(tr("다른 자막 파일 열기"))
         op.setObjectName("polyvidSubsOpen")
         op.triggered.connect(lambda _=False: self.subs_open_file())
-        c = self._sub_choice
-        ed = m.addAction(tr("자막 편집"))                    # §4.17(261211-124) — 영상 + 문장 목록 창
-        ed.setObjectName("polyvidSubsEdit")
-        ed.setEnabled(bool(c and c[0] == "file"))
-        if not ed.isEnabled():
-            ed.setToolTip(tr("옆 자막 파일을 고르면 고칠 수 있습니다 — 동영상 안에 들어 있는 자막은 고치지 않습니다"))
-        ed.triggered.connect(lambda _=False: self.subs_edit())
-        checked = [i for i in self.subs_files() if 0 <= i < len(self._side_subs)] if c and c[0] == "file" else []
-        if len(checked) >= 2:                                # 261211-155: 여럿 체크면 하위 메뉴에서 지울 파일을 고른다(종전 늘 첫째)
-            from viewer import video_subs
-            dm = m.addMenu(tr("자막 파일 지우기"))           # m 의 자식 — m.deleteLater 로 함께 지워진다(응답성 SOT §9.2)
-            dm.setObjectName("polyvidSubsDeleteMenu")
-            for k, i in enumerate(checked):
-                a = dm.addAction(video_subs.swatch_icon(video_subs.line_color(k)), Path(self._side_subs[i][0]).name)
-                a.setObjectName("polyvidSubsDeleteFile")
-                a.setData(i)
-                a.triggered.connect(lambda _=False, i=i: self.subs_delete(idx=i))
-        else:
-            dl = m.addAction(tr("이 자막 파일 지우기: {name}").format(name=Path(self._side_subs[checked[0]][0]).name)   # 261211-151
-                             if checked else tr("이 자막 파일 지우기"))
-            dl.setObjectName("polyvidSubsDelete")
-            dl.setEnabled(bool(checked))
-            if not dl.isEnabled():
-                dl.setToolTip(tr("옆 자막 파일을 고르면 지울 수 있습니다 — 동영상 안에 들어 있는 자막은 지우지 않습니다"))
-            dl.triggered.connect(lambda _=False, i=(checked[0] if checked else None): self.subs_delete(idx=i))
+        dl = m.addAction(tr("자막 삭제"))                    # 261211-170: 지울 파일을 창에서 고르고 다시 묻는다
+        dl.setObjectName("polyvidSubsDelete")
+        dl.setEnabled(bool(self._side_subs))
+        if not dl.isEnabled():
+            dl.setToolTip(tr("옆 자막 파일이 없습니다 — 동영상 안에 들어 있는 자막은 지우지 않습니다"))
+        dl.triggered.connect(lambda _=False: QTimer.singleShot(0, self.subs_delete_ui))
         subs_view_menu(m, self)                              # 261211-132(§4.19 의 5): 자막 크기 — 원본·번역·함께는 261211-144 에 없앰(여럿 체크로)
         return m
 
     def subs_edit(self):
-        """§4.17 자막 편집 창 — 고른 옆 자막 파일."""
+        """§4.17 의 줄 고치기 — 261211-171 부터 자막 만들기·관리 창(나누기·적용 단계)."""
         self.sub_edit_end(False)
         from viewer import video_subedit
         return video_subedit.ui_edit(self.mw, self)
+
+    def subs_delete_ui(self) -> list:
+        """CC '자막 삭제'(261211-170) — 창 `polyvidSubsDeleteDialog` 에서 지울 옆 자막 파일을 체크(보이는 것은 줄 색 견본)하고 [삭제] →
+        '정말 지울까요?'(`polyvidSubsDeleteConfirm`) → 휴지통. 지운 경로들(취소면 빈 목록)."""
+        from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QListWidget, QListWidgetItem, QVBoxLayout
+        from viewer import modal_util, video_subs
+        if not self._side_subs:
+            return []
+        dlg = QDialog(self.mw)
+        dlg.setObjectName("polyvidSubsDeleteDialog")
+        dlg.setWindowTitle(tr("자막 삭제"))
+        lay = QVBoxLayout(dlg)
+        lay.addWidget(QLabel(tr("지울 자막 파일을 체크하세요 — 휴지통으로 보냅니다(동영상 안에 들어 있는 자막은 지우지 않음)."), dlg))
+        lst = QListWidget(dlg)
+        lst.setObjectName("polyvidSubsDeleteList")
+        shown = self.subs_files() if self._sub_choice and self._sub_choice[0] == "file" else []
+        for i, (f, _c) in enumerate(self._side_subs):
+            it = QListWidgetItem(Path(str(f)).name)
+            if i in shown:
+                it.setIcon(video_subs.swatch_icon(video_subs.line_color(shown.index(i))))
+            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            it.setCheckState(Qt.CheckState.Unchecked)
+            it.setData(Qt.ItemDataRole.UserRole, i)
+            lst.addItem(it)
+        lay.addWidget(lst)
+        bb = QDialogButtonBox(dlg)
+        b_del = bb.addButton(tr("삭제"), QDialogButtonBox.ButtonRole.AcceptRole)
+        b_del.setObjectName("polyvidSubsDeleteOk")
+        bb.addButton(tr("취소"), QDialogButtonBox.ButtonRole.RejectRole)
+        b_del.setEnabled(False)
+        lst.itemChanged.connect(lambda _it: b_del.setEnabled(any(lst.item(r).checkState() == Qt.CheckState.Checked for r in range(lst.count()))))
+        bb.accepted.connect(dlg.accept)
+        bb.rejected.connect(dlg.reject)
+        lay.addWidget(bb)
+        dlg.resize(460, 320)
+        if modal_util.run_modal(dlg) != QDialog.DialogCode.Accepted.value:     # exec 은 int
+            return []
+        idx = [int(lst.item(r).data(Qt.ItemDataRole.UserRole)) for r in range(lst.count()) if lst.item(r).checkState() == Qt.CheckState.Checked]
+        if not idx:
+            return []
+        from PyQt6.QtWidgets import QMessageBox
+        names = [Path(str(self._side_subs[i][0])).name for i in idx]
+        box = QMessageBox(QMessageBox.Icon.Warning, tr("자막 삭제"),
+                          tr("자막 파일 {n}개를 정말 지울까요? 휴지통으로 보냅니다.").format(n=len(idx)) + "\n\n" + "\n".join(names), parent=self.mw)
+        box.setObjectName("polyvidSubsDeleteConfirm")
+        yes = box.addButton(tr("삭제"), QMessageBox.ButtonRole.DestructiveRole)
+        no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(no)
+        box.setEscapeButton(no)
+        modal_util.run_modal(box)
+        if box.clickedButton() is not yes:
+            return []
+        return self.subs_delete_many(idx)
 
     # ── §4.17(261211-124) 본문에서 자막을 눌러 바로 고침 ──
     def _sub_hit(self, pos) -> bool:
@@ -1057,40 +1085,52 @@ class VideoPlayback(QObject):
         self.subs_choose(("file", len(self._side_subs) - 1))
         return True
 
-    def subs_delete(self, ask: bool = True, idx=None) -> bool:
-        """옆 자막 파일 `idx`(없으면 고른 것 — 여럿 체크면 첫째)를 휴지통으로(확인 뒤, 배경) — 동영상 안 트랙은 지우지 않는다.
-        여럿 체크면 메뉴의 '자막 파일 지우기' 하위 메뉴에서 고른 파일(261211-155).
-        지운 파일만 체크에서 빠지고 나머지 체크·기억은 그대로(261211-151, 종전 모두 풀고 처음 파일로)."""
-        c = self._sub_choice
-        if not (c and c[0] == "file" and 0 <= c[1] < len(self._side_subs)):
-            return False
-        k = c[1] if idx is None else idx
-        if not 0 <= k < len(self._side_subs):
-            return False
-        f = Path(self._side_subs[k][0])
+    def subs_delete_many(self, idxs) -> list:
+        """옆 자막 파일들(차례 `idxs`)을 휴지통으로(배경, 묻기는 부르는 쪽 — `subs_delete_ui`) — 동영상 안 트랙은 지우지 않는다.
+        지운 파일만 체크에서 빠지고 나머지 체크·기억은 그대로(261211-151), 남은 체크가 없을 때만 남은 처음 파일(없으면 트랙). 지운 경로들."""
+        ks = sorted({int(i) for i in idxs if 0 <= int(i) < len(self._side_subs)})
+        if not ks:
+            return []
+        fs = [Path(str(self._side_subs[k][0])) for k in ks]
         from PyQt6.QtWidgets import QMessageBox
-        if ask and QMessageBox.question(self.mw, tr("자막 지우기"),
-                                        tr("자막 파일을 휴지통으로 보낼까요?\n{name}").format(name=f.name)) != QMessageBox.StandardButton.Yes:
-            return False
         from viewer import video_edit
+        gone = []
 
         def work(progress):
             from send2trash import send2trash
-            send2trash(str(f))
+            for f in fs:
+                send2trash(str(f))
+                gone.append(f)
             return True
-        st, val = video_edit._job(self.mw, work, tr("자막 지우기"), cancellable=False)
+        st, val = video_edit._job(self.mw, work, tr("자막 삭제"), cancellable=False)
+        done = {str(f) for f in gone}
+        if done:
+            drop = [k for k, f in zip(ks, fs) if str(f) in done]
+            left = [i - sum(1 for k in drop if k < i) for i in self._sub_files if i not in drop]   # 지운 것만 체크에서 빼고 차례는 당긴다
+            for k in reversed(drop):
+                del self._side_subs[k]
+            self._subs_layer.files = self._side_subs
+            if left:
+                self.subs_set(files=left)                             # 기억(video_sub_pick)도 남은 것으로
+            else:
+                self.subs_choose(("file", 0) if self._side_subs else (("track", 0) if self._tracks() else None))
+            self.mw.status.showMessage(tr("자막 파일을 휴지통으로 보냈습니다: {names}").format(names=", ".join(f.name for f in gone)), 6000)
         if st != "ok":
-            QMessageBox.warning(self.mw, tr("자막 지우기"), tr("지우지 못했습니다: {e}").format(e=val))
+            QMessageBox.warning(self.mw, tr("자막 삭제"), tr("지우지 못했습니다: {e}").format(e=val))
+        return [str(f) for f in gone]
+
+    def subs_delete(self, ask: bool = True, idx=None) -> bool:
+        """옆 자막 파일 하나(`idx`, 없으면 고른 첫째) — 묻고(ask) `subs_delete_many`."""
+        c = self._sub_choice
+        k = (c[1] if (c and c[0] == "file") else None) if idx is None else idx
+        if k is None or not 0 <= k < len(self._side_subs):
             return False
-        left = [i - (i > k) for i in self._sub_files if i != k]     # 261211-151: 지운 파일만 체크에서 빼고 나머지 체크는 그대로(차례는 당겨짐)
-        del self._side_subs[k]
-        self._subs_layer.files = self._side_subs
-        if left:
-            self.subs_set(files=left)                                 # 기억(video_sub_pick)도 남은 것으로
-        else:                                                         # 남은 체크가 없을 때만 종전처럼 처음 파일(없으면 트랙)
-            self.subs_choose(("file", 0) if self._side_subs else (("track", 0) if self._tracks() else None))
-        self.mw.status.showMessage(tr("자막 파일을 휴지통으로 보냈습니다: {name}").format(name=f.name), 6000)
-        return True
+        if ask:
+            from PyQt6.QtWidgets import QMessageBox
+            if QMessageBox.question(self.mw, tr("자막 삭제"), tr("자막 파일을 휴지통으로 보낼까요?\n{name}").format(
+                    name=Path(str(self._side_subs[k][0])).name)) != QMessageBox.StandardButton.Yes:
+                return False
+        return bool(self.subs_delete_many([k]))
 
     def _sub_set(self, text: str, text2: str = "") -> None:
         self._sub_shown = text
@@ -1219,6 +1259,10 @@ class VideoPlayback(QObject):
                 if t == QEvent.Type.MouseButtonPress:
                     self.sub_edit_start()
                 return True
+        if obj is self.__dict__.get("_vp") and self.path and not self.live_for:
+            r = self._click_event(ev, t, pass_mid_dbl=True)   # 261211-169(§4.4): 누름 세 칸 — 누름은 보기에도 넘겨 끌기 이동은 그대로
+            if r is not None:
+                return r
         if obj is self.__dict__.get("slider"):     # §4.13(P6) 탐색바 미리보기
             if t == QEvent.Type.MouseMove:
                 self.scrub_hover(int(ev.position().x()))
@@ -1247,6 +1291,24 @@ class VideoPlayback(QObject):
                 self.key(ev.key(), bool(ev.modifiers() & Qt.KeyboardModifier.ShiftModifier))
                 return True
         return super().eventFilter(obj, ev)
+
+    def _click_rect(self):
+        """261211-169: 누름 세 칸의 영상 자리(뷰포트 좌표) — 재생 면 자리와 뷰포트가 겹친 곳."""
+        vp = self.__dict__.get("_vp")
+        if vp is None or not self.path:
+            return None
+        r = self.surface.geometry().intersected(vp.rect())
+        return r if r.width() > 0 and r.height() > 0 else None
+
+    def click_zones(self):
+        cz = self.__dict__.get("_cz")
+        if cz is None:
+            from viewer.video_click import ClickZones
+            cz = self._cz = ClickZones(self, self._vp, self._click_rect, self.toggle, self.seek_by, self.playing)
+        return cz
+
+    def _click_event(self, ev, t, pass_mid_dbl: bool):
+        return click_event(self.click_zones(), ev, t, pass_mid_dbl)
 
     def key(self, k, shift=False) -> None:
         K = Qt.Key
@@ -1307,6 +1369,7 @@ class PresentPlayback(QObject):
         self._subs = SubLayer(self._scene)          # 261211-110(§4.14): 옆 자막도 슬라이드쇼에서 — 본문과 같은 층
         self._sub_choice = None                     # ('track', i) · ('file', i) · None(끔) — 본문 VideoPlayback 과 같은 꼴
         self._sub_files = []                        # 261211-144: 고른 옆 자막 차례들
+        self._rate = 1.0                            # 261211-168: 슬라이드쇼 조절 바 속도 — 이 슬라이드쇼 동안 다음 동영상에도(기억하지 않음)
         self.surface.hide()
         pres.media_busy = self.playing
         # 261211-116(발표 SOT §6.4): 화면 채움·보기 크롭이 바뀌면, 영상 크기를 알게 되면 다시 놓는다
@@ -1344,6 +1407,8 @@ class PresentPlayback(QObject):
             return
         st = self.mw.__dict__.pop("_polyvid_start", None)  # 261211-126(동영상 보기 SOT §4.4): 본문 전체 화면 단추 — 그 재생 자리부터
         self._start_ms = int(st[1]) if st and st[0] == path and st[1] > 0 else 0   # 불러오기 전 setPosition 은 버려져 _on_status 에서
+        if st and st[0] == path and len(st) > 2:
+            self._rate = float(st[2])                       # 261211-168: 본문에서 고른 속도 그대로 이어서
         if self.pres.__dict__.get("_video_hold"):
             self._ensure_player().pause()          # 261211-116(발표 SOT §6.4 '끝나면 다음'): 첫 화면에서 멈춘 채 — 이름 상자 뒤 재생
         else:
@@ -1379,8 +1444,15 @@ class PresentPlayback(QObject):
         p.mediaStatusChanged.connect(self._on_status)
         p.tracksChanged.connect(self._subs_tracks)   # §4.14: 켜져 있으면 들어 있는 첫 트랙, 없으면 옆 파일(261211-110 — 종전 옆 파일은 본문에서만)
         p.positionChanged.connect(self._subs.update)
+        p.setPlaybackRate(self._rate)
         p.setSource(QUrl.fromLocalFile(self.path))
         return p
+
+    def set_rate(self, r: float) -> None:
+        """261211-168(§4.13): 조절 바의 재생 속도(`SPEEDS`) — 본문 조작 줄과 같은 값들."""
+        self._rate = float(r)
+        if self.player is not None:
+            self.player.setPlaybackRate(self._rate)
 
     # ── §4.14 자막(261211-110) — 본문과 같은 고름·켬 기억(`picture.video_subs`). 발표 조절 바(발표 SOT, 261211-108)의 CC 가 부른다 ──
     def _tracks(self) -> list:
@@ -1468,6 +1540,32 @@ class PresentPlayback(QObject):
             self.player.pause()
         else:
             self.play()
+
+    def seek_by(self, ms: int) -> None:
+        """261211-169: 누름 세 칸의 앞·뒤 — J·L 과 같은 길(클라우드 전용은 안내만)."""
+        from viewer import video_io
+        if not self.path:
+            return
+        if video_io.is_cloud(self.path):
+            self._cloud_hint()
+            return
+        p = self._ensure_player()
+        dur = int(p.duration() or 0)
+        p.setPosition(max(0, min(dur if dur > 0 else 1 << 30, int(p.position()) + int(ms))))
+
+    def click_zones(self):
+        cz = self.__dict__.get("_cz")
+        if cz is None:
+            from viewer.video_click import ClickZones
+            lab = self.pres._label
+            cz = self._cz = ClickZones(self, lab, lambda: lab.rect() if self.path else None,
+                                       self.toggle, self.seek_by, self.playing)
+        return cz
+
+    def _click_event(self, ev, t):
+        lab = self.pres._label
+        return click_event(self.click_zones(), ev, t, False,
+                           lambda p: lab.mapFrom(self.pres, p.toPoint()).toPointF())
 
     def _cloud_hint(self) -> None:
         from PyQt6.QtWidgets import QLabel
@@ -1575,6 +1673,12 @@ class PresentPlayback(QObject):
             if t == QEvent.Type.Resize and self.path:
                 self._place()
             return False
+        if obj is self.pres and self.path:
+            # 261211-169(§4.4): 누름 세 칸 — 그림 칸은 마우스를 통과시켜(260609-10) 누름이 발표 창에 온다. 발표 창의 누름 넘김·그리기로
+            # 보내지 않는다(파일이 넘어가지 않게). 자리는 그림 칸 좌표로 바꿔 센다.
+            r = self._click_event(ev, t)
+            if r is not None:
+                return r
         if self.path and t in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress) and ev.key() in PRESENT_KEYS \
                 and not (ev.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier)):
             if t == QEvent.Type.ShortcutOverride:
@@ -1596,10 +1700,36 @@ class PresentPlayback(QObject):
         return False
 
 
+def click_event(cz, ev, t, pass_mid_dbl: bool, to_host=None):
+    """261211-169: 마우스 이벤트 → 누름 세 칸(`video_click.ClickZones`). 받았으면 True/False(먹음 여부), 상관없으면 None.
+    본문(`pass_mid_dbl`)은 누름을 보기에도 넘기고(끌기 이동) 가운데 두 번 누름은 쪽 맞춤으로 넘긴다. 슬라이드쇼는 모두 먹는다."""
+    E = QEvent.Type
+    if t not in (E.MouseMove, E.MouseButtonPress, E.MouseButtonDblClick, E.MouseButtonRelease):
+        return None
+    pos = to_host(ev.position()) if to_host is not None else ev.position()
+    if t == E.MouseMove:
+        cz.move(pos)
+        return None
+    if t not in (E.MouseButtonPress, E.MouseButtonDblClick, E.MouseButtonRelease) \
+            or ev.button() != Qt.MouseButton.LeftButton:
+        return None
+    if t == E.MouseButtonRelease:
+        return (cz.release(pos) and not pass_mid_dbl) or None
+    if ev.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.AltModifier):
+        return None
+    if not cz.press(pos):
+        return None
+    if not pass_mid_dbl:
+        return True
+    if t == E.MouseButtonDblClick:
+        return cz._press[1] != 0           # 좌우 두 번 누름은 쪽 맞춤으로 가지 않게
+    return None
+
+
 def cc_tip(full: bool) -> str:
     """CC 단추 툴팁 한 곳(261211-145 C11 — 본문·슬라이드쇼가 따로 적어 어긋났다). 본문은 만들기·편집·지우기까지(`full`)."""
     if full:
-        return tr("자막 켬·끔 — 오른쪽 클릭: 옵션(자막 여럿 체크·크기·만들기·편집·지우기)")
+        return tr("자막 켬·끔 — 오른쪽 클릭: 옵션(자막 여럿 체크·크기·만들기·관리·삭제)")
     return tr("자막 켬·끔 — 오른쪽 클릭: 옵션(자막 여럿 체크·크기)")
 
 

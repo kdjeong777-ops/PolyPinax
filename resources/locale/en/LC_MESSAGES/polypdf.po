@@ -9816,6 +9816,15 @@ msgstr ""
 "The update could not be completed. {n} file(s) could not be replaced (possibly a permission problem).\n"
 "Run the latest installer ({setup}) as administrator."
 
+#: viewer/video_click.py
+msgid "빠르게"
+msgstr "Fast"
+
+#: viewer/video_click.py
+#, python-brace-format
+msgid "{n}초"
+msgstr "{n} s"
+
 #: viewer/video_doc.py
 msgid "클라우드에만 있음"
 msgstr "Cloud only"
@@ -9946,6 +9955,15 @@ msgstr "No speech found — no subtitle file was created."
 msgid "이 동영상의 1차 자막 파일은 더 새 판 PolyPinax 가 만들었습니다 — 덮어쓰지 않았습니다. 새 판에서 만드세요."
 msgstr "This video's sentence draft was made by a newer PolyPinax — it was not overwritten. Make subtitles in the newer version."
 
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "원문 전체 자막 {n}문장 · 장면 바뀜 {s}곳"
+msgstr "Full original subtitles: {n} sentences · {s} scene changes"
+
+#: viewer/video_submake_ui.py
+msgid "원문 전체 자막이 없습니다."
+msgstr "There are no full original subtitles."
+
 #: viewer/video_edit.py
 #, python-brace-format
 msgid "1차 문장 자막을 만들었습니다 ({n}문장) — '최종 자막으로 나누기' 뒤 저장하면 자막 파일이 됩니다."
@@ -9954,6 +9972,14 @@ msgstr "Made sentence subtitles ({n} sentences) — click 'Split into final subt
 #: viewer/video_edit.py
 msgid "중간에 취소했습니다 — 그 앞까지 만든 자막은 남습니다."
 msgstr "Cancelled partway — subtitles made before that are kept."
+
+#: viewer/video_edit.py
+msgid "장면 읽는 중…"
+msgstr "Reading the frame…"
+
+#: viewer/video_edit.py
+msgid "너무 작은 동영상이라 자를 수 없습니다."
+msgstr "The video is too small to crop."
 
 #: viewer/video_edit.py viewer/video_subedit.py
 msgid "재생·멈춤 (Space)"
@@ -10006,6 +10032,19 @@ msgstr "{k} of the {n} selected videos already have a subtitle file."
 #, python-brace-format
 msgid "만든 자막: {n}개"
 msgstr "Subtitles made: {n}"
+
+#: viewer/video_edit.py
+msgid ""
+"영상 전체(모든 장면)를 이 틀로 자릅니다. 다시 압축하므로 길이에 따라 시간이 걸립니다.\n"
+"자른 파일이 원본 자리에 들어가고, 원본은 같은 폴더의 '_원본' 폴더로 옮깁니다."
+msgstr ""
+"Crops the whole video (every frame) to this frame. It is re-encoded, so it takes time depending on the length.\n"
+"The cropped file takes the original's place, and the original moves to the backup folder in the same folder."
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "크롭했습니다 — {w}×{h}, 원본은 '_원본' 폴더에"
+msgstr "Cropped — {w}×{h}, the original is in the backup folder"
 
 #: viewer/video_edit.py
 msgid "_프레임"
@@ -10070,6 +10109,11 @@ msgstr "Could not make: {n}"
 
 #: viewer/video_edit.py
 #, python-brace-format
+msgid "자르지 못했습니다(원본은 그대로): {e}"
+msgstr "Could not crop (the original is unchanged): {e}"
+
+#: viewer/video_edit.py
+#, python-brace-format
 msgid "만들지 못했습니다: {e}"
 msgstr "Could not make it: {e}"
 
@@ -10084,6 +10128,16 @@ msgstr "Makes subtitles for the {n} selected videos in turn — one at a time; y
 
 #: viewer/video_edit.py
 #, python-brace-format
+msgid "동영상 크롭: {name}"
+msgstr "Crop video: {name}"
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "{w}×{h} → {cw}×{ch}"
+msgstr "{w}×{h} → {cw}×{ch}"
+
+#: viewer/video_edit.py
+#, python-brace-format
 msgid "자막 만드는 중 ({i}/{n}): {name}"
 msgstr "Making subtitles ({i}/{n}): {name}"
 
@@ -10091,6 +10145,11 @@ msgstr "Making subtitles ({i}/{n}): {name}"
 #, python-brace-format
 msgid "잘라 저장하는 중: {name}"
 msgstr "Saving trimmed file: {name}"
+
+#: viewer/video_edit.py
+#, python-brace-format
+msgid "크롭하는 중(다시 압축): {name}"
+msgstr "Cropping (re-encoding): {name}"
 
 #: viewer/video_edit.py
 #, python-brace-format
@@ -10184,6 +10243,18 @@ msgid "다시 압축하지 않고(화질 그대로) 시작~끝을 새 파일로 
 msgstr "Saves start–end to a new file without re-encoding (same quality) — the range marked with I·O in the viewer is filled in first."
 
 #: viewer/video_menu.py
+msgid "영상 전체를 틀로 잘라 다시 압축합니다 — 자른 파일이 원본 자리에 들어가고 원본은 '_원본' 폴더로 옮깁니다."
+msgstr "Crops the whole video to a frame and re-encodes it — the cropped file takes the original's place and the original moves to the backup folder."
+
+#: viewer/video_menu.py viewer/video_player.py viewer/video_submake_ui.py
+msgid "자막 만들기·관리"
+msgstr "Make & manage subtitles"
+
+#: viewer/video_menu.py viewer/video_player.py
+msgid "음성 인식으로 자막을 만들고, 원문 전체 자막·추가 언어·나누기 단계로 고쳐 자막 파일을 저장합니다"
+msgstr "Make subtitles by speech recognition, refine them through the full original, more languages and split steps, and save subtitle files"
+
+#: viewer/video_menu.py
 msgid "말소리를 인식해 같은 이름의 자막 파일(.srt)을 만듭니다 — 이 PC 안에서만(인터넷 없음)."
 msgstr "Recognizes the speech and creates a subtitle file (.srt) with the same name — on this PC only (no internet)."
 
@@ -10222,6 +10293,10 @@ msgstr "Delete ({n} items)"
 #: viewer/video_player.py
 msgid "자막 켬·끔 — 오른쪽 클릭: 옵션(자막 여럿 체크·크기)"
 msgstr "Subtitles on/off — right-click: options (check several subtitles · size)"
+
+#: viewer/video_player.py
+msgid "자막 켬·끔 — 오른쪽 클릭: 옵션(자막 여럿 체크·크기·만들기·관리·삭제)"
+msgstr "Subtitles on/off — right-click: options (check several, size, make & manage, delete)"
 
 #: viewer/video_player.py
 msgid "자막 켬·끔 — 오른쪽 클릭: 옵션(자막 여럿 체크·크기·만들기·편집·지우기)"
@@ -10272,6 +10347,10 @@ msgstr "Full screen — continue in the slideshow (F5 · Esc to return)"
 msgid "다른 자막 파일 열기"
 msgstr "Open another subtitle file"
 
+#: viewer/video_player.py
+msgid "자막 삭제"
+msgstr "Delete subtitles"
+
 #: viewer/video_player.py viewer/video_subedit.py
 msgid "자막 편집"
 msgstr "Edit subtitles"
@@ -10307,6 +10386,14 @@ msgstr "Subtitles"
 #: viewer/video_player.py
 msgid "이 동영상에는 자막이 없습니다. 말소리를 인식해 자막을 만들까요?"
 msgstr "This video has no subtitles. Recognize the speech and make subtitles?"
+
+#: viewer/video_player.py
+msgid "옆 자막 파일이 없습니다 — 동영상 안에 들어 있는 자막은 지우지 않습니다"
+msgstr "No subtitle files next to the video — subtitles embedded in the video are not deleted"
+
+#: viewer/video_player.py
+msgid "지울 자막 파일을 체크하세요 — 휴지통으로 보냅니다(동영상 안에 들어 있는 자막은 지우지 않음)."
+msgstr "Check the subtitle files to delete — they go to the Recycle Bin (subtitles embedded in the video are not deleted)."
 
 #: viewer/video_player.py viewer/video_submake_ui.py
 msgid "자막 만들기 창"
@@ -10370,8 +10457,18 @@ msgstr "Could not rename: {name}"
 
 #: viewer/video_player.py
 #, python-brace-format
+msgid "자막 파일을 휴지통으로 보냈습니다: {names}"
+msgstr "Sent subtitle files to the Recycle Bin: {names}"
+
+#: viewer/video_player.py
+#, python-brace-format
 msgid "지우지 못했습니다: {e}"
 msgstr "Could not delete: {e}"
+
+#: viewer/video_player.py
+#, python-brace-format
+msgid "자막 파일 {n}개를 정말 지울까요? 휴지통으로 보냅니다."
+msgstr "Really delete {n} subtitle file(s)? They go to the Recycle Bin."
 
 #: viewer/video_player.py
 #, python-brace-format
@@ -10594,8 +10691,44 @@ msgid "{n}곳을 고칠까요?"
 msgstr "Fix {n} places?"
 
 #: viewer/video_submake_ui.py
+msgid "영상 음성 인식"
+msgstr "Speech recognition"
+
+#: viewer/video_submake_ui.py
+msgid "원문 전체 자막"
+msgstr "Full original subtitles"
+
+#: viewer/video_submake_ui.py
+msgid "추가 언어"
+msgstr "More languages"
+
+#: viewer/video_submake_ui.py
+msgid "나누기·적용"
+msgstr "Split & apply"
+
+#: viewer/video_submake_ui.py
+msgid "동영상의 말소리를 이 PC 안에서 인식해 원문 전체 자막(문장 단위)을 만듭니다 — 인터넷 없음."
+msgstr "Recognizes the speech in the video on this PC and makes the full original subtitles (one sentence per line) — no internet."
+
+#: viewer/video_submake_ui.py
+msgid "문장 단위 원문 자막을 확인·고칩니다. 엑셀·CSV 로 보내 밖에서 고친 뒤 받으면 원문·시각·번역 열이 모두 갱신됩니다. 나누기 전 전체 문장 그대로 자막으로 쓸 수도 있습니다."
+msgstr "Check and fix the original subtitles sentence by sentence. Export to Excel/CSV, edit outside and import to update the original text, times and translation columns. You can also use the whole sentences as subtitles before splitting."
+
+#: viewer/video_submake_ui.py
+msgid "원문 문장마다의 다른 언어 자막입니다. 번역한 엑셀·CSV 를 올리거나 내장 번역(한국어↔영어)으로 더합니다."
+msgstr "Subtitles in other languages for each original sentence. Upload a translated Excel/CSV or add one with the built-in translator (Korean↔English)."
+
+#: viewer/video_submake_ui.py
+msgid "전체 문장을 장면 바뀜·말 쉼·두 줄 길이로 나눠 읽기 쉬운 자막으로 만들고, 고친 뒤 저장하면 자막 파일(.srt)이 됩니다."
+msgstr "Splits the sentences at scene changes, pauses and a two-line length into easy-to-read subtitles; after editing, Save writes the subtitle files (.srt)."
+
+#: viewer/video_submake_ui.py
 msgid "번역 추가"
 msgstr "Add translation"
+
+#: viewer/video_submake_ui.py
+msgid "'엑셀·CSV 보내기' 로 원문 전체 자막을 내보내 밖에서 번역한 뒤 '추가 언어 파일 올리기' 로 넣으세요."
+msgstr "Export the full original subtitles with 'Export Excel/CSV', translate them outside, then add them with 'Upload language file'."
 
 #: viewer/video_submake_ui.py
 msgid "'엑셀로 저장' 으로 1차 문장을 내보내 밖에서 번역한 뒤 '엑셀 불러오기' 로 넣으세요."
@@ -10604,6 +10737,50 @@ msgstr "Use 'Save as Excel' to export the sentences, translate them elsewhere, t
 #: viewer/video_submake_ui.py
 msgid "번역하는 중…"
 msgstr "Translating…"
+
+#: viewer/video_submake_ui.py
+msgid "엑셀·CSV 보내기"
+msgstr "Export Excel/CSV"
+
+#: viewer/video_submake_ui.py
+msgid "엑셀·CSV 받기"
+msgstr "Import Excel/CSV"
+
+#: viewer/video_submake_ui.py
+msgid "줄을 고르면 그 줄부터 재생합니다. 내용은 두 번 눌러 고치고 Enter 로 확정(Shift+Enter 줄바꿈). 여러 줄은 Ctrl·Shift 로 골라 합치기·지우기, 우클릭으로 나누기·합치기·지우기·추가하기. F11 전체 화면."
+msgstr "Selecting a line plays from it. Double-click the text to edit and press Enter to confirm (Shift+Enter for a new line). Select several lines with Ctrl/Shift to merge or delete; right-click to split, merge, delete or add. F11 for full screen."
+
+#: viewer/video_submake_ui.py
+msgid "음성 인식 시작"
+msgstr "Start recognition"
+
+#: viewer/video_submake_ui.py
+msgid "동영상의 말소리를 인식해 원문 전체 자막을 만듭니다 — 이 PC 안에서만(인터넷 없음)"
+msgstr "Recognizes the speech in the video and makes the full original subtitles — on this PC only (no internet)"
+
+#: viewer/video_submake_ui.py
+msgid "원문 전체 자막을 엑셀(.xlsx)이나 CSV 로 — 오른쪽 열에 다른 언어 번역을 더하거나 원문·시각을 고쳐 다시 받을 수 있습니다"
+msgstr "Full original subtitles to Excel (.xlsx) or CSV — add translations in columns on the right, or fix the text and times, and import it again"
+
+#: viewer/video_submake_ui.py
+msgid "밖에서 고친 엑셀·CSV 로 원문 전체 자막을 갱신합니다 — 원문·시각·번역 열(다섯째 열부터, 머리글 = 언어) 모두"
+msgstr "Updates the full original subtitles from an Excel/CSV edited outside — original text, times and translation columns (from the fifth column, header = language)"
+
+#: viewer/video_submake_ui.py
+msgid "전체 문장으로 적용"
+msgstr "Apply as full sentences"
+
+#: viewer/video_submake_ui.py
+msgid "나누지 않고 지금의 전체 문장 그대로 자막 파일(.srt, 번역은 .<언어>.srt)을 씁니다"
+msgstr "Writes subtitle files (.srt, translations .<language>.srt) from the whole sentences as they are, without splitting"
+
+#: viewer/video_submake_ui.py
+msgid "추가 언어 파일 올리기"
+msgstr "Upload language file"
+
+#: viewer/video_submake_ui.py
+msgid "번역한 엑셀·CSV — 번호·시작·끝·원문 다음 열부터 머리글을 언어(ko·en·ja …)로"
+msgstr "A translated Excel/CSV — after number, start, end and original, one column per language with the language code (ko, en, ja …) as header"
 
 #: viewer/video_submake_ui.py
 msgid "엑셀 불러오기"
@@ -10630,6 +10807,14 @@ msgid "최종 자막으로 나누기"
 msgstr "Split into final subtitles"
 
 #: viewer/video_submake_ui.py
+msgid "원문 전체 자막을 장면 바뀜·말 쉼·두 줄 길이로 나눠 최종 자막을 만듭니다 — 번역 열도 원문과 같은 시간으로"
+msgstr "Splits the full original subtitles at scene changes, pauses and a two-line length into final subtitles — translation columns with the same timing"
+
+#: viewer/video_submake_ui.py
+msgid "엑셀·CSV 파일 (*.xlsx *.csv)"
+msgstr "Excel/CSV files (*.xlsx *.csv)"
+
+#: viewer/video_submake_ui.py
 msgid "1차 문장을 장면 바뀜·말 쉼·두 줄 길이로 나눠 최종 자막을 만듭니다 — 번역 열도 원문과 같은 시간으로"
 msgstr "Splits the sentences at scene changes, pauses and a two-line length to make the final subtitles — translation columns get the same timing as the original"
 
@@ -10654,8 +10839,45 @@ msgid "엑셀 파일 (*.xlsx)"
 msgstr "Excel files (*.xlsx)"
 
 #: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "원문 전체 자막을 보냈습니다: {name}"
+msgstr "Exported the full original subtitles: {name}"
+
+#: viewer/video_submake_ui.py
 msgid "번호"
 msgstr "No."
+
+#: viewer/video_submake_ui.py
+msgid "이 동영상에는 아직 자막이 없습니다 — 말하는 언어를 고르고 [음성 인식 시작]을 누르세요."
+msgstr "This video has no subtitles yet — pick the spoken language and press [Start recognition]."
+
+#: viewer/video_submake_ui.py
+msgid "다시 인식"
+msgstr "Recognize again"
+
+#: viewer/video_submake_ui.py
+msgid "추가 언어가 없습니다. 다른 언어 자막을 엑셀·CSV 로 올릴 수 있습니다(번호·시작·끝·원문 다음 열부터, 머리글 = 언어 코드 ko·en·ja …)."
+msgstr "No other languages. You can upload subtitles in other languages as Excel/CSV (after number, start, end and original, header = language code ko, en, ja …)."
+
+#: viewer/video_submake_ui.py
+msgid "원문 전체 자막을 내장 번역으로 옮겨 언어 열을 더합니다(인터넷 없음)"
+msgstr "Translates the full original subtitles with the built-in translator and adds a language column (no internet)"
+
+#: viewer/video_submake_ui.py
+msgid "내장 번역은 영어↔한국어만 됩니다 — 번역한 엑셀·CSV 를 올리세요."
+msgstr "The built-in translator only does English↔Korean — upload a translated Excel/CSV."
+
+#: viewer/video_submake_ui.py
+msgid "다시 나누기"
+msgstr "Split again"
+
+#: viewer/video_submake_ui.py
+msgid "원문 전체 자막을 받은 뒤라 최종 자막에 아직 반영되지 않았습니다 — 다시 나누면 반영됩니다."
+msgstr "The imported full original subtitles are not in the final subtitles yet — split again to apply them."
+
+#: viewer/video_submake_ui.py
+msgid "말소리를 찾지 못했습니다 — 자막을 만들지 않았습니다."
+msgstr "No speech found — no subtitles were made."
 
 #: viewer/video_submake_ui.py
 msgid "1차 문장이 없습니다."
@@ -10666,12 +10888,42 @@ msgid "번역 모델을 싣는 중…"
 msgstr "Loading translation model…"
 
 #: viewer/video_submake_ui.py
+msgid "CSV 파일 (*.csv)"
+msgstr "CSV files (*.csv)"
+
+#: viewer/video_submake_ui.py
+msgid "받은 파일에 시작·끝·원문이 있는 줄이 없습니다."
+msgstr "The imported file has no lines with start, end and original text."
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "원문 전체 자막을 갱신했습니다 — {n}문장, 바뀐 줄 {c}"
+msgstr "Updated the full original subtitles — {n} sentences, {c} lines changed"
+
+#: viewer/video_submake_ui.py
 msgid "엑셀에 번역 열이 없습니다 — 원문 오른쪽(다섯째 열부터)에 머리글을 언어(ko·en·ja …)로 넣으세요."
 msgstr "The Excel file has no translation columns — add them to the right of the original (from the fifth column) with the language (ko, en, ja …) as the header."
 
 #: viewer/video_submake_ui.py
 msgid "더 새 판이 만든 1차 파일이 있어 덮어쓰지 않았습니다"
 msgstr "a sentence draft made by a newer version is there, so it was not overwritten"
+
+#: viewer/video_submake_ui.py
+msgid "원문 전체 자막을 저장했습니다 — 자막 파일(.srt)은 나누기 뒤나 '전체 문장으로 적용' 으로 만듭니다."
+msgstr "Saved the full original subtitles — subtitle files (.srt) are made after splitting or with 'Apply as full sentences'."
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "자막 만들기·관리 — {name}"
+msgstr "Make & manage subtitles — {name}"
+
+#: viewer/video_submake_ui.py
+msgid "아직 나누지 않았습니다 — [최종 자막으로 나누기]를 누르세요."
+msgstr "Not split yet — press [Split into final subtitles]."
+
+#: viewer/video_submake_ui.py
+msgid "다시 인식하면 지금의 원문 전체 자막·번역·최종 자막이 새로 바뀝니다(고친 것은 사라짐). 할까요?"
+msgstr "Recognizing again replaces the current full original subtitles, translations and final subtitles (your edits are lost). Continue?"
 
 #: viewer/video_submake_ui.py
 msgid "1차 문장을 저장했습니다 — 자막 파일(.srt)은 '최종 자막으로 나누기' 뒤에 만듭니다."
@@ -10685,6 +10937,11 @@ msgstr "Subtitle maker — {name}"
 #: viewer/video_submake_ui.py
 msgid "최종 자막을 다시 나눌까요? 최종 자막에서 고친 것은 사라집니다."
 msgstr "Split the final subtitles again? Changes made in the final subtitles will be lost."
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "추가 언어가 없습니다. 원문 전체 자막을 {lang}로 번역할까요? (내장 번역, 인터넷 없음)"
+msgstr "No other languages. Translate the full original subtitles into {lang}? (built-in translator, no internet)"
 
 #: viewer/video_submake_ui.py
 #, python-brace-format
@@ -10710,6 +10967,24 @@ msgstr "Loaded translation columns from Excel: {codes}"
 msgid "1차 파일을 읽지 못했습니다: {e}"
 msgstr "Could not read the sentence draft: {e}"
 
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "원문 전체 자막 {n}문장이 있습니다 — 다시 인식하면 원문·번역·최종 자막이 새로 바뀝니다."
+msgstr "There are full original subtitles ({n} sentences) — recognizing again replaces the original, translations and final subtitles."
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "추가 언어: {codes} — 표의 오른쪽 열에서 고칩니다. 더 올리거나 번역할 수 있습니다."
+msgstr "More languages: {codes} — edit them in the right-hand columns of the table. You can upload or translate more."
+
+#: viewer/video_submake_ui.py
+msgid "한국어로 번역"
+msgstr "Translate into Korean"
+
+#: viewer/video_submake_ui.py
+msgid "영어로 번역"
+msgstr "Translate into English"
+
 #: viewer/video_submake_ui.py viewer/widgets/kipo_search_dialog.py
 #: viewer/widgets/mp3_save_dialog.py viewer/widgets/read_aloud.py
 msgid "원문"
@@ -10730,6 +11005,11 @@ msgstr "Could not translate: {e}"
 
 #: viewer/video_submake_ui.py
 #, python-brace-format
+msgid "추가 언어: {codes}"
+msgstr "More languages: {codes}"
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
 msgid "자막을 저장했습니다: {names}"
 msgstr "Subtitles saved: {names}"
 
@@ -10747,6 +11027,11 @@ msgstr "This sentence draft is too large and was not read — saving is off."
 
 #: viewer/video_submake_ui.py
 #, python-brace-format
+msgid "최종 자막 {n}줄 — 고친 뒤 [저장]하면 자막 파일이 됩니다."
+msgstr "Final subtitles: {n} lines — after editing, [Save] writes the subtitle files."
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
 msgid "'{code}' 번역 열이 이미 있습니다. 새로 번역해 바꿀까요?"
 msgstr "A '{code}' translation column already exists. Translate again and replace it?"
 
@@ -10754,6 +11039,11 @@ msgstr "A '{code}' translation column already exists. Translate again and replac
 #, python-brace-format
 msgid "읽지 못했습니다: {e}"
 msgstr "Could not read: {e}"
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "이미 있는 번역 열을 받은 파일 것으로 바꿀까요? {codes}"
+msgstr "Replace the existing translation columns with those from the file? {codes}"
 
 #: viewer/video_submake_ui.py
 #, python-brace-format
@@ -10768,6 +11058,11 @@ msgid ""
 msgstr ""
 "These subtitle files will be overwritten: {names}\n"
 "Save?"
+
+#: viewer/video_submake_ui.py
+#, python-brace-format
+msgid "전체 문장 그대로 자막 파일을 썼습니다: {names}"
+msgstr "Wrote subtitle files from the whole sentences: {names}"
 
 #: viewer/video_terms.py
 msgid "내 단어장에 넣기"
@@ -10788,12 +11083,24 @@ msgid "내 단어장에 넣지 못했습니다: {e}"
 msgstr "Could not add to my dictionary: {e}"
 
 #: viewer/video_text.py
+msgid "시작–끝 시각(보기만) — 누르면 자막 만들기·관리 창에서 고칠 수 있습니다"
+msgstr "Start–end time (view only) — click to edit it in Make & manage subtitles"
+
+#: viewer/video_text.py
 msgid "시작–끝 시각(보기만) — 누르면 자막 편집 창에서 고칠 수 있습니다"
 msgstr "Start–end time (view only) — click to edit it in the subtitle editor"
 
 #: viewer/video_text.py
 msgid "자막 시각"
 msgstr "Subtitle time"
+
+#: viewer/video_text.py
+msgid "시작·끝 시각은 텍스트 창에서 고치지 않습니다 — 자막 만들기·관리 창에서 고칩니다. 열까요?"
+msgstr "Start and end times are not edited in the Text pane — edit them in Make & manage subtitles. Open it?"
+
+#: viewer/video_text.py
+msgid "자막 만들기·관리 열기"
+msgstr "Open Make & manage subtitles"
 
 #: viewer/video_text.py
 msgid "시작·끝 시각은 텍스트 창에서 고치지 않습니다 — 자막 편집 창에서 고칩니다. 열까요?"
@@ -10818,6 +11125,11 @@ msgstr "Subtitles embedded in the video are not shown in the text pane — open 
 #: viewer/video_text.py
 msgid "이 동영상에는 자막 파일이 없습니다 — CC 를 눌러 자막을 만드세요."
 msgstr "This video has no subtitle file — click CC to make subtitles."
+
+#: viewer/video_text.py
+#, python-brace-format
+msgid "자막 {name} · {n}줄 — 시작·끝 시각은 '자막 만들기·관리' 에서 고칩니다"
+msgstr "Subtitles {name} · {n} lines — edit start and end times in 'Make & manage subtitles'"
 
 #: viewer/video_text.py
 #, python-brace-format
@@ -17932,6 +18244,10 @@ msgstr "Line {i}"
 #: viewer/widgets/pres_video_bar.py
 msgid "처음부터 (Home)"
 msgstr "From the start (Home)"
+
+#: viewer/widgets/pres_video_bar.py
+msgid "재생 속도"
+msgstr "Playback speed"
 
 #: viewer/widgets/pres_video_bar.py
 msgid "끝나면 처음부터 다시 — 구간이 있으면 그 구간만(자동 넘김을 하지 않음)"

@@ -23,6 +23,10 @@ CUT_TIMEOUT_S = 900          # §4.11 무손실 자르기 한 번의 시간 제�
 GIF_MAX_S = 15.0             # §4.14(P7) GIF 길이 상한(초)
 GIF_BOX = 480                # GIF 긴 변(px) — 원본보다 키우지 않는다
 GIF_FPS = 12                 # GIF 초당 장수
+CROP_CRF = 18                # §4.21(261211-166) 크롭 다시 압축 화질(libx264 — 낮을수록 좋음, 18 = 눈으로 거의 같음)
+CROP_TIMEOUT_MIN_S = 900     # 크롭 한 번의 시간 제한 — 길이 × CROP_TIMEOUT_PER_S 와 큰 쪽
+CROP_TIMEOUT_PER_S = 8
+CROP_MIN_PX = 32             # 자른 뒤 한 변 최소(px)
 
 
 # ── 이름·시각(순수) ─────────────────────────────────────────────────────────────
@@ -1067,36 +1071,6 @@ def _subs_lang(mw, n: int = 1):
     return lang
 
 
-def subs_options(mw, src):
-    """§4.16 — (언어 코드, 다른 이름?) 또는 None(취소). 언어 창 `videoSubsDialog` → 같은 이름 자막이 있으면 `videoSubsExists`.
-    검사는 이 함수를 바꿔 끼운다(창 없이)."""
-    from PyQt6.QtWidgets import QMessageBox
-    from viewer import modal_util, video_asr
-    lang = _subs_lang(mw)
-    if lang is None:
-        return None
-    other = False
-    dst = video_asr.target(src)
-    if dst.exists():
-        box = QMessageBox(QMessageBox.Icon.Question, tr("자막 만들기"),
-                          tr("같은 이름의 자막 파일이 이미 있습니다: {name}").format(name=dst.name), parent=mw)
-        box.setObjectName("videoSubsExists")
-        b_over = box.addButton(tr("덮어쓰기"), QMessageBox.ButtonRole.DestructiveRole)
-        b_other = box.addButton(tr("다른 이름으로"), QMessageBox.ButtonRole.AcceptRole)
-        b_no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
-        box.setDefaultButton(b_other)
-        box.setEscapeButton(b_no)
-        modal_util.run_modal(box)
-        c = box.clickedButton()
-        if c is b_over:
-            other = False
-        elif c is b_other:
-            other = True
-        else:
-            return None
-    return lang, other
-
-
 def asr_fix_hint(kind=None) -> str:
     """모델·엔진이 없을 때 할 일 — 판에 맞게(261211-146 U1). kind: 'portable'·'setup'·'dev'(None 이면 이 실행본을 본다)."""
     if kind is None:
@@ -1124,89 +1098,57 @@ def _asr_ready(mw, title) -> bool:
     return True
 
 
-def ui_make_subs(mw, src) -> Path | None:
-    """§4.16(261211-119) — 음성 인식으로 `<이름>.srt`. 배경·진행·취소, 끝나면 보고 있는 동영상의 자막을 다시 읽어 켠다."""
-    from PyQt6.QtWidgets import QMessageBox
-    from viewer import video_asr, video_fetch, video_doc
-    title = tr("자막 만들기")
+def asr_work(src, lang: str, dur: float, use_terms: bool, progress):
+    """§4.16·§4.20 음성 인식 한 편(배경) — ('work', 1차, 용어로 고친 수) · ('empty', 0) · ('newer', 0) · None(취소).
+    1차 = 전체 문장 + 장면 바뀜(같은 배경 일에서), 용어로 고치기(켬일 때), 숨은 1차 파일에 저장까지.
+    261211-171(§4.22): 자막 만들기·관리 창의 첫 단계 '영상 음성 인식' 이 부른다(종전 `ui_make_subs` 안의 일)."""
+    from viewer import video_asr
+    from viewer import video_submake as M
+    if M.work_path(src).exists() and M._peek_version(M.work_path(src)) > M.WORK_VERSION:
+        return ("newer", 0)                              # 261211-145 C2: 더 새 판 1차를 덮어쓰지 않는다(인식 전에 — 헛일 없게)
+    name = Path(str(src)).name
+    label = tr("자막 만드는 중: {name}").format(name=name)
+    progress(0, 1, tr("음성 인식 모델을 싣는 중…"))
+    words = []
+    cues = video_asr.transcribe(src, lang, duration_s=dur, words_out=words,
+                                progress=lambda d, tot: progress(int(d), int(max(tot, d, 1)), label))
+    if cues is None:
+        return None
+    if not cues:
+        return ("empty", 0)
+    sents = video_asr.sentences(words) if words else M.sentences_from_cues(cues)
+    scan = tr("장면 바뀜을 찾는 중…")
+    scenes = M.scene_cuts(src, lambda d, tot: progress(int(d * 10), int(max(tot, d, 0.1) * 10), scan), dur)
+    if scenes is None:
+        return None
+    lg = lang
+    if not lg:
+        from viewer.study import offline_mt
+        p = offline_mt.detect_pair([video_asr.join_words(s) for s in sents])
+        lg = p.split("-")[0] if p else ""
+    w = M.new_work(lg, sents, scenes)
+    fixed = []
+    if use_terms:                                        # §4.18(261211-127): 단어장 용어로 고치기(이 배경 스레드의 자기 연결)
+        from viewer import video_terms
+        progress(1, 1, tr("단어장 용어로 고치는 중…"))
+        tm = video_terms.load_terms()
+        try:
+            rows, fixed = video_terms.fix_cues([(r[0], r[1], r[2]) for r in M.sent_rows(w)], tm)
+        finally:
+            tm.close()
+        if fixed:
+            M.apply_sent_rows(w, rows)
+    M.save_work(src, w)
+    return ("work", w, len(fixed))
+
+
+def ui_make_subs(mw, src):
+    """§4.16 동영상 하나의 '자막 만들기'(동영상 메뉴) — 261211-171(§4.22): 자막 만들기·관리 창을 연다(자막이 없으면 첫 단계 음성 인식부터).
+    언어·용어 고르기와 인식은 창 안의 첫 단계가 한다(종전 언어 창 → 인식 → 창)."""
+    from viewer import video_submake_ui
     if not src:
         return None
-    if not _asr_ready(mw, title):                             # 261211-145 C14: 엔진(sherpa_onnx)도 — 모델 파일만 보지 않는다
-        return None
-    if not video_fetch.ensure_local(mw, [src], title):        # §4.7: 클라우드 전용이면 먼저 받기
-        return None
-    opt = subs_options(mw, src)
-    if opt is None:
-        return None
-    lang, other = opt
-    dst = video_asr.target(src, other)
-    vi = video_doc.info_cached(src)
-    dur = float(getattr(vi, "duration_s", 0) or 0.0)
-    name = Path(str(src)).name
-    pic = mw._photo_prefs() if hasattr(mw, "_photo_prefs") else {}
-    use_terms = bool(pic.get("video_asr_terms", True))
-
-    def work(progress):
-        from viewer import video_submake as M
-        if M.work_path(src).exists() and M._peek_version(M.work_path(src)) > M.WORK_VERSION:
-            return ("newer", 0)                          # 261211-145 C2: 더 새 판 1차를 덮어쓰지 않는다(인식 전에 — 헛일 없게)
-        label = tr("자막 만드는 중: {name}").format(name=name)
-        progress(0, 1, tr("음성 인식 모델을 싣는 중…"))
-        words = []
-        cues = video_asr.transcribe(src, lang, duration_s=dur, words_out=words,
-                                    progress=lambda d, tot: progress(int(d), int(max(tot, d, 1)), label))
-        if cues is None:
-            return None
-        if not cues:
-            return ("empty", 0)
-        # 261211-142(§4.20): 1차 = 전체 문장 — 장면 바뀜도 같은 배경 일에서(실패하면 없이)
-        sents = video_asr.sentences(words) if words else M.sentences_from_cues(cues)
-        scan = tr("장면 바뀜을 찾는 중…")
-        scenes = M.scene_cuts(src, lambda d, tot: progress(int(d * 10), int(max(tot, d, 0.1) * 10), scan), dur)
-        if scenes is None:
-            return None
-        lg = lang
-        if not lg:
-            from viewer.study import offline_mt
-            p = offline_mt.detect_pair([video_asr.join_words(s) for s in sents])
-            lg = p.split("-")[0] if p else ""
-        w = M.new_work(lg, sents, scenes)
-        fixed = []
-        if use_terms:                                    # §4.18(261211-127): 단어장 용어로 고치기(이 배경 스레드의 자기 연결)
-            from viewer import video_terms
-            progress(1, 1, tr("단어장 용어로 고치는 중…"))
-            tm = video_terms.load_terms()
-            try:
-                rows, fixed = video_terms.fix_cues([(r[0], r[1], r[2]) for r in M.sent_rows(w)], tm)
-            finally:
-                tm.close()
-            if fixed:
-                M.apply_sent_rows(w, rows)
-        M.save_work(src, w)
-        return ("work", w, len(fixed))
-    st, val = _job(mw, work, title, reads=[str(src)])
-    if st == "ok" and val and val[0] == "empty":
-        mw.status.showMessage(tr("말소리를 찾지 못했습니다 — 자막 파일을 만들지 않았습니다."), 8000)
-        return None
-    if (st == "ok" and val and val[0] == "newer") or (st == "err" and str(val) == "newer"):
-        QMessageBox.information(mw, title, tr("이 동영상의 1차 자막 파일은 더 새 판 PolyPinax 가 만들었습니다 — 덮어쓰지 않았습니다. 새 판에서 만드세요."))
-        return None
-    if st != "ok":
-        _done(mw, st, val, title)
-        return None
-    _kind, w, k = val
-    msg = tr("1차 문장 자막을 만들었습니다 ({n}문장) — '최종 자막으로 나누기' 뒤 저장하면 자막 파일이 됩니다.").format(n=len(w["sentences"]))
-    if k:
-        msg += " · " + tr("단어장 용어로 {k}곳 고침").format(k=k)
-    mw.status.showMessage(msg, 8000)
-    saved = open_make(mw, src, w, dst, dur)
-    return Path(str(saved)) if saved else None
-
-
-def open_make(mw, src, work, dst, dur=0.0):
-    """§4.20(261211-142) 자막 만들기 창 — 검사는 이 함수를 바꿔 끼운다(창 없이)."""
-    from viewer import video_submake_ui
-    return video_submake_ui.open_window(mw, src, work, orig_dst=dst, dur_s=dur)
+    return video_submake_ui.ui_open_path(mw, str(src))
 
 
 def subs_options_many(mw, srcs):
@@ -1375,3 +1317,177 @@ def ui_contact_sheet(mw, srcs) -> Path | None:
     st, val = _job(mw, lambda progress: contact_sheet(srcs, dst, progress=progress), tr("접촉 시트 PDF 만들기"), reads=list(srcs))
     _done(mw, st, val, tr("접촉 시트 PDF 를 만들었습니다"))
     return val if st == "ok" else None
+# ── §4.21 크롭 — 영상 전체를 잘라 원본 대체(261211-166) ─────────────────────────────
+
+def crop_box(w: int, h: int, margins) -> tuple:
+    """보이는 크기 w×h · 여백 [위, 아래, 왼, 오른] % → ffmpeg crop (폭, 높이, x, y) — 모두 짝수(yuv420 은 홀수 크기를 못 쓴다)."""
+    t, b, l, r = (max(0.0, float(v)) / 100.0 for v in margins)
+    x = int(round(w * l)) // 2 * 2
+    y = int(round(h * t)) // 2 * 2
+    cw = int(round(w * (1.0 - l - r))) // 2 * 2
+    ch = int(round(h * (1.0 - t - b))) // 2 * 2
+    cw = max(CROP_MIN_PX, min(cw, (w - x) // 2 * 2))
+    ch = max(CROP_MIN_PX, min(ch, (h - y) // 2 * 2))
+    return cw, ch, x, y
+
+def crop_args(src, box, tmp) -> list:
+    """다시 압축 인자 — 회전 메타는 ffmpeg 가 먼저 세운다(보이는 방향의 자리 그대로), 소리·글 자막은 복사, 정보 묶음 유지."""
+    from viewer.video_io import _ffmpeg
+    cw, ch, x, y = box
+    ext = Path(str(src)).suffix.lower()
+    args = [_ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", str(src),
+            "-map", "0:v:0", "-map", "0:a?", "-map", "0:s?", "-vf", "crop=%d:%d:%d:%d" % (cw, ch, x, y)]
+    if ext == ".webm":
+        args += ["-c:v", "libvpx-vp9", "-crf", "30", "-b:v", "0"]
+    else:
+        args += ["-c:v", "libx264", "-crf", str(CROP_CRF), "-preset", "medium", "-pix_fmt", "yuv420p"]
+    args += ["-c:a", "copy", "-c:s", "copy", "-map_metadata", "0"]
+    if ext in _MP4_FAMILY:
+        args += ["-movflags", "+faststart+use_metadata_tags"]
+    args.append(str(tmp))
+    return args
+
+def crop_replace(src, box, progress=None, duration_s: float = 0.0):
+    """§4.21 — 잘라 다시 압축한 것을 같은 폴더 임시 이름에 다 쓰고 크기를 확인한 뒤, 원본은 백업 자리(`_원본`, `photo_backup`)로 옮기고
+    그 자리에 넣는다. 취소면 None(원본 그대로). 바꿔 넣기가 실패하면 원본을 제자리로. 배경에서만 부른다. 돌려줌 = (경로, 백업)."""
+    from viewer import photo_backup, video_io
+    from viewer.video_io import _dec
+    src = Path(str(src))
+    tmp = src.with_name("~" + src.stem + ".polypdf-tmp" + src.suffix)
+    limit = max(CROP_TIMEOUT_MIN_S, float(duration_s or 0) * CROP_TIMEOUT_PER_S)
+    try:
+        r = _popen(crop_args(src, box, tmp), progress, timeout=limit)
+        if r is None:
+            return None
+        code, _out, err = r
+        if code != 0 or not tmp.is_file() or tmp.stat().st_size == 0:
+            raise OSError(_dec(err).strip()[:300] or "ffmpeg %s" % code)
+        vi = video_io.probe(tmp)                       # 다 썼는지 열어 확인 — 그 전에는 원본을 건드리지 않는다
+        if (vi.width, vi.height) != (box[0], box[1]):
+            raise OSError("verify %dx%d" % (vi.width, vi.height))
+        bk = photo_backup.move_to_backup(str(src), src.name)
+        try:
+            os.replace(str(tmp), str(src))
+        except Exception:
+            photo_backup.restore(bk, str(src))
+            raise
+        return str(src), bk
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+def _crop_dialog_class():
+    from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout
+    from viewer.widgets.crop_dialog import CropCanvas
+
+    class VideoCropDialog(QDialog):
+        """§4.21 — 한 장면 위에 자를 틀(네 변·안쪽 끌기, 사진·쪽 크롭과 같은 `CropCanvas`) · 결과 크기 · 다시 압축 안내."""
+
+        def __init__(self, parent, img, w: int, h: int, name: str):
+            super().__init__(parent)
+            self.setObjectName("videoCrop")
+            self.setWindowTitle(tr("동영상 크롭: {name}").format(name=name))
+            self.w, self.h = int(w), int(h)
+            lay = QVBoxLayout(self)
+            self.canvas = CropCanvas(self)
+            self.canvas.setObjectName("videoCropCanvas")
+            self.canvas.setMinimumSize(560, 360)
+            self.canvas.set_image(img)
+            self.canvas.set_margins([0.0, 0.0, 0.0, 0.0])
+            self.canvas.marginsDragged.connect(self._dragged)
+            lay.addWidget(self.canvas, 1)
+            self.lbl_size = QLabel(self)
+            self.lbl_size.setObjectName("videoCropSize")
+            lay.addWidget(self.lbl_size)
+            note = QLabel(tr("영상 전체(모든 장면)를 이 틀로 자릅니다. 다시 압축하므로 길이에 따라 시간이 걸립니다.\n"
+                             "자른 파일이 원본 자리에 들어가고, 원본은 같은 폴더의 '_원본' 폴더로 옮깁니다."), self)
+            note.setWordWrap(True)
+            note.setObjectName("videoCropNote")
+            lay.addWidget(note)
+            bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self)
+            self.btn_ok = bb.button(QDialogButtonBox.StandardButton.Ok)
+            self.btn_ok.setText(tr("크롭"))
+            bb.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("취소"))
+            bb.accepted.connect(self.accept)
+            bb.rejected.connect(self.reject)
+            lay.addWidget(bb)
+            self.resize(760, 600)
+            self._dragged(self.canvas._m)
+
+        def margins(self) -> list:
+            return list(self.canvas._m)
+
+        def set_margins(self, m) -> None:
+            self.canvas.set_margins(list(m))
+            self._dragged(m)
+
+        def _dragged(self, m) -> None:
+            self.canvas._m = list(m)
+            cw, ch, _x, _y = crop_box(self.w, self.h, m)
+            same = not any(float(v) > 0 for v in m)
+            self.lbl_size.setText(tr("{w}×{h} → {cw}×{ch}").format(w=self.w, h=self.h, cw=cw, ch=ch))
+            self.btn_ok.setEnabled(not same)
+            self.canvas.update()
+
+    return VideoCropDialog
+
+def ui_crop(mw, src) -> str | None:
+    """§4.21 동영상 메뉴 '크롭' — 장면 하나를 배경에서 읽어 틀을 고르고, 다시 압축해 원본 자리에(원본은 `_원본`). 원본을 바꾸는 사진 작업 잠금을 같이 쓴다."""
+    from PyQt6.QtGui import QImage
+    from PyQt6.QtWidgets import QMessageBox
+    from viewer import modal_util, video_fetch, video_io
+    if not video_fetch.ensure_local(mw, [src], tr("크롭")):
+        return None
+    if not mw._photo_orig_free():
+        return None
+    at = _position_s(mw, src)
+    got = {}
+
+    def read(progress):
+        progress(0, 1, tr("장면 읽는 중…"))
+        got["vi"] = video_io.probe(src)
+        got["jpg"] = frame_jpeg(src, at)
+        return True
+    st, val = _job(mw, read, tr("크롭"), cancellable=False)
+    if st != "ok":
+        _done(mw, st, val, tr("크롭"))
+        return None
+    vi = got["vi"]
+    img = QImage.fromData(got["jpg"])
+    w, h = (img.width(), img.height()) if not img.isNull() else (vi.width, vi.height)
+    if w < CROP_MIN_PX * 2 or h < CROP_MIN_PX * 2:
+        QMessageBox.information(mw, tr("크롭"), tr("너무 작은 동영상이라 자를 수 없습니다."))
+        return None
+    dlg = _crop_dialog_class()(mw, img, w, h, Path(str(src)).name)
+    if modal_util.run_modal(dlg) != dlg.DialogCode.Accepted:
+        return None
+    box = crop_box(w, h, dlg.margins())
+    if not mw._photo_orig_lock():
+        return None
+    mw._photo_sync_backup_dir()
+    mw._close_main_view_doc()                        # 재생기·포스터가 쥔 원본을 놓는다(§4.4 R3 한 길)
+    out = {}
+    try:
+        def job(progress):
+            out["r"] = crop_replace(src, box, lambda: progress(0, 1, tr("크롭하는 중(다시 압축): {name}").format(name=Path(str(src)).name)),
+                                    vi.duration_s)
+        res = mw._run_merge_job(job, tr("크롭"), cancellable=True, counts=False, lower=False)
+    finally:
+        mw._photo_orig_busy = False
+    ok = res.get("err") is None and not res.get("cancelled") and not res.get("busy") and out.get("r")
+    try:
+        mw._photo_tune_refresh(str(src))             # 썸네일 줄 — 같은 이름으로 바뀐 파일
+    except Exception:
+        pass
+    mw._on_bookmark_activated(str(src), 0)           # 본문에 다시(놓았던 것 — 잘랐든 아니든)
+    if res.get("err") is not None:
+        QMessageBox.warning(mw, tr("크롭"), tr("자르지 못했습니다(원본은 그대로): {e}").format(e=res["err"]))
+        return None
+    if not ok:
+        mw.status.showMessage(tr("취소했습니다."), 4000)
+        return None
+    mw.status.showMessage(tr("크롭했습니다 — {w}×{h}, 원본은 '_원본' 폴더에").format(w=box[0], h=box[1]), 8000)
+    return out["r"][0]

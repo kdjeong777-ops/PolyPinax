@@ -3,7 +3,7 @@
 텍스트 창은 쓰는 쪽(텍스트 창 SOT §2.4) — 줄 목록·번역창·보기는 그 창의 틀을 그대로 쓴다.
 - `fill` — 본문이 동영상이면 고른 옆 자막(번역 자막을 고르고 있으면 그 원본)의 줄을 텍스트 창에, 시작–끝은 왼쪽 여백에 보기만.
 - `on_edit` — 고친 글은 재생 자막에 곧바로, 마지막 글자 뒤 `SAVE_MS` 에 그 자막 파일에(배경 스레드).
-- `on_gutter` — 여백(시각)을 누르면 '자막 편집 창에서 고칩니다 — 열까요?'.
+- `on_gutter` — 여백(시각)을 누르면 '자막 만들기·관리 창에서 고칩니다 — 열까요?'(261211-171).
 - `apply_translation` — '자막으로 적용': 번역창의 번역을 같은 시각으로 `<동영상 이름>.<언어>.srt` 에.
 - `on_view` — 텍스트 창 보기(원문만·나란히·번역만)를 보이는 자막 체크(원본 · 원본+번역 · 번역 — 번역 언어는 번역창 방향, 261211-144)로.
 """
@@ -90,9 +90,9 @@ def fill(mw, tp) -> None:
         return
     f, cues = pb._side_subs[i]
     rows = [{"text": c[2], "style": "body", "cue": k} for k, c in enumerate(cues)]
-    tp.set_page(str(f), 0, rows, tr("자막 {name} · {n}줄 — 시작·끝 시각은 '자막 편집' 에서 고칩니다").format(name=Path(str(f)).name, n=len(cues)))
+    tp.set_page(str(f), 0, rows, tr("자막 {name} · {n}줄 — 시작·끝 시각은 '자막 만들기·관리' 에서 고칩니다").format(name=Path(str(f)).name, n=len(cues)))
     tp.set_gutter(["%s–%s" % (_fmt(a), _fmt(b)) for a, b, _t in cues],
-                  tr("시작–끝 시각(보기만) — 누르면 자막 편집 창에서 고칠 수 있습니다"))
+                  tr("시작–끝 시각(보기만) — 누르면 자막 만들기·관리 창에서 고칠 수 있습니다"))
     st.update(video=str(pb.path), index=i, file=str(f), cues_id=id(cues), line=tp.current_line())
 
 
@@ -245,13 +245,13 @@ def on_cursor(mw, tp) -> None:
 
 
 def on_gutter(mw, line: int) -> bool:
-    """여백(시각)을 눌렀다 — 시각은 자막 편집 창에서. 열면 True."""
+    """여백(시각)을 눌렀다 — 시각은 자막 만들기·관리 창(④ 나누기·적용)에서. 열면 True."""
     from PyQt6.QtWidgets import QMessageBox
     from viewer import modal_util
     box = QMessageBox(QMessageBox.Icon.Information, tr("자막 시각"),
-                      tr("시작·끝 시각은 텍스트 창에서 고치지 않습니다 — 자막 편집 창에서 고칩니다. 열까요?"), parent=mw)
+                      tr("시작·끝 시각은 텍스트 창에서 고치지 않습니다 — 자막 만들기·관리 창에서 고칩니다. 열까요?"), parent=mw)
     box.setObjectName("polyvidTextTimeAsk")
-    yes = box.addButton(tr("자막 편집 열기"), QMessageBox.ButtonRole.AcceptRole)
+    yes = box.addButton(tr("자막 만들기·관리 열기"), QMessageBox.ButtonRole.AcceptRole)
     box.addButton(QMessageBox.StandardButton.Cancel)
     box.setDefaultButton(yes)
     modal_util.run_modal(box)

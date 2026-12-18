@@ -828,27 +828,35 @@ try:
     _QA.setPalette(old); pump(timeout=0.3)
     dlg._dirty = False; dlg.close(); pump(timeout=0.3); dlg.deleteLater()
 
-    # CC 메뉴 '자막 편집' → 저장하면 본문에 곧바로
+    # CC 메뉴 — 261211-171(사용자 결정 '두 창을 하나로'): '자막 편집' 은 없애고 '자막 만들기·관리' 창의 ④ 나누기·적용에서 고침 → 저장하면 본문에 곧바로
     pb._subs_load(); pb.subs_choose(("file", 0)); pump(timeout=0.2)
     m = pb.subs_menu(pb.bar)
     ea = [a for a in m.actions() if a.objectName() == "polyvidSubsEdit"]
-    chk(ea and ea[0].isEnabled(), "C CC 메뉴에 '자막 편집'")
+    wa = [a for a in m.actions() if a.objectName() == "polyvidSubsWork"]
+    chk(not ea and wa and wa[0].isEnabled(), "C CC 메뉴 — '자막 편집' 없음 · '자막 만들기·관리'")
+    m.deleteLater()
     from viewer import modal_util
-    real_run = modal_util.run_modal
+    from PyQt6.QtWidgets import QMessageBox as _QMB2
+    real_run, real_q2 = modal_util.run_modal, _QMB2.question
+    steps = []
 
     def fake_run(d):
+        if not hasattr(d, "go_step"):
+            return real_run(d)
+        steps.append((d.step, len(d.cues)))
         d._commit_text(0, "창에서 고침"); d.save()
         return 0
     modal_util.run_modal = fake_run
+    _QMB2.question = lambda *a, **k: _QMB2.StandardButton.Yes
     try:
-        ea[0].trigger(); pump(timeout=0.5)
+        n_cues = len(video_io.read_subs(S))
+        wa[0].trigger(); pump(lambda: steps, 5)
     finally:
-        modal_util.run_modal = real_run
+        modal_util.run_modal, _QMB2.question = real_run, real_q2
+    from viewer import video_submake_ui as _UI
+    chk(steps == [(_UI.S_FINAL, n_cues)], "C 1차 파일이 없으면 ④ 로 열리고 최종 = 지금 자막 줄 그대로", str((steps, n_cues)))
     pb.player.setPosition(5000); pump(lambda: pb.sub_text() == "창에서 고침", 4)
     chk(video_io.read_subs(S)[0][2] == "창에서 고침" and pb.sub_text() == "창에서 고침", "C 창에서 저장 → 본문 자막 곧바로", repr(pb.sub_text()))
-    pb.subs_choose(None)
-    m = pb.subs_menu(pb.bar)
-    chk(not [a for a in m.actions() if a.objectName() == "polyvidSubsEdit"][0].isEnabled(), "C 끔·트랙이면 편집 꺼짐")
     mw._set_photo_mode(False)
     mw.close()
 except SystemExit:

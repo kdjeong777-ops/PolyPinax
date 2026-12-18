@@ -9,7 +9,7 @@ B. 본문 CC 메뉴 실제 클릭 — 옛 세 항목 없음 · .ja 체크 → �
 C. 텍스트 창 보기 — 나란히·번역만이 번역창 언어(ja)의 자막을 체크
 D. 슬라이드쇼 조절 바 CC — 같은 여럿 체크
 E. (261211-150 C1) CC·속도 메뉴를 여러 번 열어도 메뉴·QActionGroup 이 쌓이지 않음(본문·슬라이드쇼)
-F. (261211-151) 여럿 체크한 채 지우기 — 지운 파일만 체크에서 빠짐·메뉴 글에 이름 · 하나였으면 처음 파일
+F. (261211-170) CC '자막 삭제' 창 — 고른 파일만·다시 묻기·여럿 한 번에 · 지운 파일만 체크에서 빠짐(261211-151)
 G. (261211-152) 체크한 자막 줄 앞 화면 줄 색 견본(체크 차례 = 색 차례)·체크를 바꾸면 갱신·안 한 줄은 없음
 실제 MainWindow·실제 클릭(오프스크린, 실제 설정 폴더를 쓰지 않는다). 표본은 ffmpeg 로 만든다.
 """
@@ -311,57 +311,89 @@ try:
     chk(len(ran) == 5, "E 슬라이드쇼 CC 메뉴도 run_menu 한 길(261211-160)", str(ran))
     pres.close(); pump(timeout=0.5)
 
-    # F — 261211-151: 여럿 체크한 채 '이 자막 파일 지우기' → 지운 파일만 체크에서 빠지고 나머지 체크·기억은 그대로(종전 모두 풀고 처음 파일)
+    # F — 261211-170: CC '자막 삭제' → 창(polyvidSubsDeleteDialog)에서 지울 파일을 체크 → [삭제] → '정말 지울까요?' → 휴지통.
+    #     지운 파일만 체크에서 빠지고 나머지 체크·기억은 그대로(261211-151), 하나였으면 남은 처음 파일
     import send2trash as _s2t
-    from PyQt6.QtWidgets import QMessageBox
-    from viewer import video_subs as VS
-    real_q, real_t = QMessageBox.question, _s2t.send2trash
-    QMessageBox.question = lambda *a, **k: QMessageBox.StandardButton.Yes
+    from PyQt6.QtWidgets import QListWidget, QMessageBox, QPushButton
+    from viewer import video_subs as VS, modal_util as MU
+    real_t, real_run = _s2t.send2trash, MU.run_modal
     _s2t.send2trash = lambda p: os.remove(p)                 # 휴지통 대신 지움(검사 임시 폴더)
+    seen = {}
+
+    def fake_run(dlg, pick=(), confirm=True):
+        """자막 삭제 창 — `pick` 이름들을 체크하고 [삭제], 확인 창은 `confirm` 이면 [삭제] 아니면 [취소]."""
+        if dlg.objectName() == "polyvidSubsDeleteDialog":
+            lst = dlg.findChild(QListWidget, "polyvidSubsDeleteList")
+            ok = dlg.findChild(QPushButton, "polyvidSubsDeleteOk")
+            rows = [lst.item(r) for r in range(lst.count())]
+            seen["names"] = [it.text() for it in rows]
+            seen["swatch"] = [not it.icon().isNull() for it in rows]
+            seen["ok_off"] = not ok.isEnabled()
+            for it in rows:
+                if it.text() in pick:
+                    it.setCheckState(Qt.CheckState.Checked)
+            seen["ok_on"] = ok.isEnabled()
+            ok.click()
+            return dlg.result()
+        if dlg.objectName() == "polyvidSubsDeleteConfirm":
+            seen["confirm"] = dlg.text()
+            want = "삭제" if confirm else "취소"
+            [b for b in dlg.buttons() if b.text() == want][0].click()
+            return 0
+        return real_run(dlg)
     try:
-        # 261211-155: 여럿 체크면 '자막 파일 지우기' 하위 메뉴 — 체크한 파일마다 이름·견본, 고른 파일을 지운다(종전 늘 첫째)
         pb.subs_set(files=[ja, ko]); pump(timeout=0.2)
         order = pb.subs_files()
         gone = Path(str(pb._side_subs[order[1]][0])).name        # 둘째 체크 파일을 지운다
         keep = Path(str(pb._side_subs[order[0]][0])).name
+        all_names = [Path(str(f)).name for f, _c in pb._side_subs]
         menu = pb.subs_menu(pb.bar)
-        sub = [x.menu() for x in menu.actions() if x.menu() is not None and x.menu().objectName() == "polyvidSubsDeleteMenu"]
-        chk(len(sub) == 1 and not any(x.objectName() == "polyvidSubsDelete" for x in menu.actions()),
-            "F 둘 체크 → '자막 파일 지우기' 하위 메뉴(한 줄 항목 없음)", str([x.objectName() or x.text() for x in menu.actions()]))
-        items = [x for x in sub[0].actions() if x.objectName() == "polyvidSubsDeleteFile"] if sub else []
-        chk([x.text() for x in items] == [keep, gone], "F 하위 메뉴에 체크한 파일마다 이름(체크 차례)", str([x.text() for x in items]))
-        chk(len(items) == 2 and all(swatch(x) == VS2.line_color(k) for k, x in enumerate(items)),
-            "F 하위 메뉴 항목에 화면 줄 색 견본", str([swatch(x) for x in items]))
-        sm = sub[0] if sub else None
-        if items:
-            items[1].trigger(); pump(timeout=0.5)
+        dl = [x for x in menu.actions() if x.objectName() == "polyvidSubsDelete"]
+        chk(len(dl) == 1 and dl[0].text() == "자막 삭제" and dl[0].isEnabled()
+            and not any(x.menu() is not None and x.menu().objectName() == "polyvidSubsDeleteMenu" for x in menu.actions()),
+            "F CC 메뉴 — 한 줄 '자막 삭제'(하위 메뉴·종전 '이 자막 파일 지우기' 없음)", str([x.objectName() or x.text() for x in menu.actions()]))
         menu.deleteLater()
-        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-        from PyQt6 import sip
-        chk(sm is not None and sip.isdeleted(sm),"F 메뉴를 지우면 하위 메뉴도 함께 지워짐(응답성 SOT §9.2)")
+        # 확인에서 취소 → 아무것도 지우지 않음
+        MU.run_modal = lambda d: fake_run(d, pick=(gone,), confirm=False)
+        r0 = pb.subs_delete_ui()
+        chk(r0 == [] and gone in [Path(str(f)).name for f, _c in pb._side_subs] and (tmp / gone).exists(),
+            "F '정말 지울까요?' 에 취소 → 그대로", str(r0))
+        chk(seen.get("names") == all_names and seen.get("ok_off") and seen.get("ok_on"),
+            "F 창 — 옆 자막 파일 모두 · 체크 전 [삭제] 꺼짐 · 체크하면 켜짐", str(seen))
+        chk([bool(x) for x in seen.get("swatch", [])] == [i in order for i in range(len(all_names))],
+            "F 창 — 보이는(체크한) 자막에만 화면 줄 색 견본", str(seen.get("swatch")))
+        chk("정말" in seen.get("confirm", "") and gone in seen.get("confirm", ""), "F 다시 묻기 — '정말' · 지울 이름", seen.get("confirm", ""))
+        MU.run_modal = lambda d: fake_run(d, pick=(gone,), confirm=True)
+        r1 = pb.subs_delete_ui()
     finally:
-        QMessageBox.question, _s2t.send2trash = real_q, real_t
+        _s2t.send2trash, MU.run_modal = real_t, real_run
     names2 = [Path(str(f)).name for f, _c in pb._side_subs]
     left = [names2[i] for i in pb.subs_files()]
-    chk(gone not in names2 and left == [keep] and VS.picked_tags(mw) == [VS.tag_of(keep, V)],
-        "F 고른(둘째) 파일만 지우고 남은 체크·기억 그대로", str((left, VS.picked_tags(mw))))
+    chk(len(r1) == 1 and not (tmp / gone).exists() and gone not in names2 and left == [keep] and VS.picked_tags(mw) == [VS.tag_of(keep, V)],
+        "F 고른(둘째) 파일만 지우고 남은 체크·기억 그대로", str((r1, left, VS.picked_tags(mw))))
+    # 여럿을 한 번에
     pb.subs_set(files=[0]); pump(timeout=0.2)
-    menu = pb.subs_menu(pb.bar)
-    dl = [x for x in menu.actions() if x.objectName() == "polyvidSubsDelete"]
-    chk(len(dl) == 1 and dl[0].text().endswith(Path(str(pb._side_subs[0][0])).name)
-        and not any(x.menu() is not None for x in menu.actions() if x.menu() is not None and x.menu().objectName() == "polyvidSubsDeleteMenu"),
-        "F 하나 체크 → 종전처럼 한 줄 '이 자막 파일 지우기: <이름>'", str([x.text() for x in dl]))
-    menu.deleteLater()
+    two = [Path(str(f)).name for f, _c in pb._side_subs][1:]
+    _s2t.send2trash = lambda p: os.remove(p)
+    MU.run_modal = lambda d: fake_run(d, pick=tuple(two), confirm=True)
+    try:
+        r2 = pb.subs_delete_ui()
+    finally:
+        _s2t.send2trash, MU.run_modal = real_t, real_run
+    chk(len(r2) == len(two) and len(pb._side_subs) == 1 and pb.subs_files() == [0], "F 여럿을 한 번에 지움 · 체크한 남은 파일 그대로", str((r2, pb.subs_files())))
+    # 하나만 체크였고 그것을 지우면 남은 처음 파일(없으면 트랙·끔)
     pb.subs_set(files=[0]); pump(timeout=0.2)
-    menu = pb.subs_menu(pb.bar)
+    QMessageBox_q = QMessageBox.question
     QMessageBox.question = lambda *a, **k: QMessageBox.StandardButton.Yes
     _s2t.send2trash = lambda p: os.remove(p)
     try:
-        [x for x in menu.actions() if x.objectName() == "polyvidSubsDelete"][0].trigger(); pump(timeout=0.5)
-        menu.deleteLater()
+        ok1 = pb.subs_delete()
     finally:
-        QMessageBox.question, _s2t.send2trash = real_q, real_t
-    chk(pb.subs_files() == [0] and len(pb._side_subs) == 1, "F 하나만 체크였으면 종전처럼 남은 처음 파일", str(pb.subs_files()))
+        QMessageBox.question, _s2t.send2trash = QMessageBox_q, real_t
+    chk(ok1 and not pb._side_subs and pb.subs_files() == [], "F 마지막 파일을 지우면 끔(옆 자막 없음)", str(pb.subs_files()))
+    menu = pb.subs_menu(pb.bar)
+    chk(not [x for x in menu.actions() if x.objectName() == "polyvidSubsDelete"][0].isEnabled(), "F 옆 자막이 없으면 '자막 삭제' 꺼짐")
+    menu.deleteLater()
     mw._set_photo_mode(False)
     mw.close()
 except SystemExit:

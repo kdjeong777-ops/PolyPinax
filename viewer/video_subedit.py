@@ -1644,26 +1644,12 @@ def SubEditDialog(*a, **k):
 
 
 def ui_edit(mw, pb, row=None) -> Path | None:
-    """CC 메뉴 '자막 편집' — 본문 재생기 `pb` 가 고른 옆 자막 파일을 창에서 고친다. 저장했으면 그 경로.
-    `row` — 처음 고를 줄(261211-132: 텍스트 창 시각 여백에서 열 때 그 줄)."""
-    from viewer import modal_util, video_edit
+    """본문 재생기 `pb` 의 자막 줄 고치기 — 261211-171(§4.22, 사용자 결정 '두 창을 하나로')부터 자막 만들기·관리 창의 나누기·적용 단계.
+    `row` — 고른 옆 자막 파일의 그 줄(261211-132: 텍스트 창 시각 여백에서 열 때) — 그 줄 시작 시각이 든 줄을 처음 고른다. 저장했으면 그 경로."""
+    from viewer import video_submake_ui
     c = pb._sub_choice
     if not (c and c[0] == "file" and 0 <= c[1] < len(pb._side_subs)):
         return None
-    f, cues = pb._side_subs[c[1]]
-    if pb.playing():
-        pb.pause()
-    dur = 0.0
-    if pb.player is not None and pb.player.duration() > 0:
-        dur = pb.player.duration() / 1000.0
-    dlg = SubEditDialog(mw, pb.path, f, cues, dur, sides=list(pb._side_subs))   # 261211-139: 옆 자막이 둘 이상이면 고르기·함께
-    if row is not None and 0 <= int(row) < len(dlg.cues):
-        dlg._refill(int(row))
-    try:
-        modal_util.run_modal(dlg)
-        saved = dlg.saved_to
-    finally:
-        dlg.release()
-    if saved is not None:
-        video_edit._subs_refresh(mw, pb.path, saved)
-    return saved
+    cues = pb._side_subs[c[1]][1]
+    at = int(cues[int(row)][0]) if row is not None and 0 <= int(row) < len(cues) else None
+    return video_submake_ui.ui_open(mw, pb, at_ms=at, step=video_submake_ui.S_FINAL)

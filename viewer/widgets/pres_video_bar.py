@@ -100,6 +100,8 @@ class PresVideoBar(QWidget):
         self.vol.setToolTip(tr("소리 크기"))
         self.vol.valueChanged.connect(self._vol_changed)
         lay.addWidget(self.vol)
+        # 261211-168(동영상 보기 SOT §4.13): 재생 속도 — 본문 조작 줄과 같은 값(`SPEEDS`)·같은 글
+        self.btn_speed = btn("presVideoSpeed", None, tr("재생 속도"), self._speed_menu, "1×")
         self.btn_loop = btn("presVideoLoop", None, tr("끝나면 처음부터 다시 — 구간이 있으면 그 구간만(자동 넘김을 하지 않음)"),
                             self._loop_toggled, tr("반복"), checkable=True)
         # 261211-121(발표 SOT §6.4): 종전 A·B·구간 지움 단추 셋 대신 — 누르면 구간 줄을 펼친다(보기 전용, 저장 없음)
@@ -267,6 +269,7 @@ class PresVideoBar(QWidget):
             return
         self._bind()
         self._sync_ui()
+        self._speed_text()
 
     # ── 나타남·숨음 ──
     def on_mouse(self, pos) -> None:
@@ -309,6 +312,7 @@ class PresVideoBar(QWidget):
 
     def _sync_ui(self) -> None:
         p = self._player
+        self._speed_text()
         pic = self._pic()
         self.vol.blockSignals(True)
         self.vol.setValue(int(round(float(pic.get("video_volume", 0.8)) * 100)))
@@ -514,6 +518,33 @@ class PresVideoBar(QWidget):
         self._hide_timer.stop()
         from viewer.modal_util import run_menu
         run_menu(m, self.btn_subs.mapToGlobal(self.btn_subs.rect().topLeft()))   # 누를 때마다 새로 짓는 메뉴 — 닫으면 지운다(응답성 SOT §9.2, -150 C1·-160 한 길)
+
+    def _speed_menu(self) -> None:
+        pb = self._pb()
+        if pb is None or not hasattr(pb, "set_rate"):
+            return
+        from PyQt6.QtWidgets import QMenu
+        from viewer.video_player import SPEEDS
+        m = QMenu(self)
+        m.setObjectName("presVideoSpeedMenu")
+        for r in SPEEDS:
+            a = m.addAction("%g×" % r)
+            a.setCheckable(True)
+            a.setChecked(abs(r - pb._rate) < 1e-6)
+            a.triggered.connect(lambda _=False, v=r: self.set_rate(v))
+        self._hide_timer.stop()
+        from viewer.modal_util import run_menu
+        run_menu(m, self.btn_speed.mapToGlobal(self.btn_speed.rect().topLeft()))   # 닫으면 지움 한 길(-160)
+
+    def set_rate(self, r: float) -> None:
+        pb = self._pb()
+        if pb is not None and hasattr(pb, "set_rate"):
+            pb.set_rate(r)
+        self._speed_text()
+
+    def _speed_text(self) -> None:
+        pb = self._pb()
+        self.btn_speed.setText("%g×" % float(getattr(pb, "_rate", 1.0) if pb is not None else 1.0))
 
     def _apply_loop(self) -> None:
         p = self._player

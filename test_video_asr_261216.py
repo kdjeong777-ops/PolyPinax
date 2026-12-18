@@ -249,7 +249,7 @@ try:
         [b for b in box.buttons() if box.buttonRole(b) == QMessageBox.ButtonRole.AcceptRole][0].click()
         return 0
 
-    real_ready, real_tr, real_opt = A.model_ready, A.transcribe, VE.subs_options
+    real_ready, real_eng, real_tr = A.model_ready, A.engine_importable, A.transcribe
     calls = []
 
     def fake_tr(src, lang="", progress=None, duration_s=0.0, rec=None, words_out=None):
@@ -258,54 +258,69 @@ try:
             progress(1.0, 4.0)
         return [(500, 2000, "첫 말입니다."), (3000, 4500, "둘째 말입니다.")]
 
-    def fake_make(mw_, src, wk, dst, dur=0.0):          # 261211-142: 자막 만들기 창 — [최종 자막으로 나누기]·[저장] 을 누른 것처럼
-        from viewer import video_submake as SM
-        wk["final"] = SM.split_all(wk)
-        for p, c in SM.final_files(src, wk, dst):
-            A.write_srt(c, p)
-        VE._subs_refresh(mw_, src, str(dst))
-        return dst
-    real_make = VE.open_make
-    VE.open_make = fake_make
+    from viewer import video_submake_ui as UI, video_fetch as VF
+    real_open, real_el = UI.open_window, VF.ensure_local
+    steps = []
+
+    def fake_open(mw_, src, wk, **k):     # 261211-171: 자막 만들기·관리 창 — ① [음성 인식 시작] · ④ [최종 자막으로 나누기] · [저장] 을 누른 것처럼
+        dlg = UI.SubMakeDialog(mw_, str(src), wk, 4.5, step=k.get("step"))
+        saved = None
+        try:
+            steps.append(dlg.step)
+            dlg.cmb_lang.setCurrentIndex(dlg.cmb_lang.findData("ko"))
+            dlg.chk_terms.setChecked(False)
+            if dlg.run_asr():
+                dlg.make_final()
+                dlg.save()
+                saved = dlg.saved_to
+        finally:
+            dlg.release()
+            dlg.deleteLater()
+        if saved is not None:
+            VE._subs_refresh(mw_, src, saved)
+        return saved
+    UI.open_window = fake_open
+    VF.ensure_local = lambda *a, **k: True
     A.model_ready = lambda d=None: True
+    A.engine_importable = lambda: True
     A.transcribe = fake_tr
-    VE.subs_options = lambda mw_, src: ("ko", False)
-    real_exec = QMessageBox.exec
+    real_exec, real_q = QMessageBox.exec, QMessageBox.question
     QMessageBox.exec = fake_exec
+    qs = []
     try:
         pb.btn_subs.click()
         QMessageBox.exec = real_exec
         dst = tmp / "현장 영상.srt"
         pump(lambda: dst.is_file() and pb._side_subs, 15)
         chk(asked == ["polyvidSubsAsk"], "D 자막 없을 때 CC → '자막이 없습니다. 만들까요?'", str(asked))
+        chk(steps == [UI.S_ASR], "D [자막 만들기] → 자막 만들기·관리 창이 ① 영상 음성 인식으로 열림(261211-171)", str(steps))
         got = video_io.read_subs(dst) if dst.is_file() else []
         chk([c[2] for c in got] == ["첫 말입니다.", "둘째 말입니다."] and abs(got[0][0] - 500) < 50 and abs(got[1][0] - 3000) < 50
-            and calls == ["ko"], "D [자막 만들기] → 배경 일 → 1차 → 창(나누기·저장) → '<이름>.srt'", str((calls, got)))
+            and calls == ["ko"], "D ① 인식(배경) → 1차 → ④ 나누기·저장 → '<이름>.srt'", str((calls, got)))
         chk(pb._side_subs and Path(pb._side_subs[pb._sub_choice[1]][0]).name == dst.name if pb._sub_choice else False,
             "D 만든 자막이 곧바로 켜짐", str(pb._sub_choice))
         chk(pb.btn_subs.isChecked(), "D CC 단추 켜짐")
-        # 이미 있으면 다른 이름
-        VE.subs_options = lambda mw_, src: ("ko", True)
-        VE.ui_make_subs(mw, str(V))
-        pump(timeout=0.5)
-        chk((tmp / "현장 영상.auto.srt").is_file() and dst.is_file(), "D 이미 있으면 '다른 이름' → .auto.srt(원래 것은 그대로)")
-        # 취소 → 파일 없음
-        (tmp / "현장 영상.auto.srt").unlink()
+        # 이미 1차·자막이 있으면 — 다시 인식할지 묻고, 저장 때 덮어쓸지 묻는다(종전 '다른 이름 .auto.srt' 는 261211-171 에 없앰)
+        QMessageBox.question = lambda *a, **k: (qs.append(a[2] if len(a) > 2 else ""), QMessageBox.StandardButton.Yes)[1]
+        steps.clear()
+        UI.ui_open_path(mw, str(V)); pump(timeout=0.5)
+        chk(steps == [UI.S_FINAL] and len(qs) >= 2 and "다시 인식" in qs[0] and any("덮어씁니다" in q for q in qs),
+            "D 다시 — ④ 로 열림 · '다시 인식' 묻기 · 덮어쓸지 묻기", str((steps, qs)))
+        # 인식 취소 → 자막 파일 그대로
+        before = dst.read_bytes()
         A.transcribe = lambda *a, **k: None
-        VE.ui_make_subs(mw, str(V))
-        pump(timeout=0.5)
-        chk(not (tmp / "현장 영상.auto.srt").exists() and not any(p.name.startswith("~") for p in tmp.iterdir()), "D 취소 → 파일 없음")
-        # 창에서 취소(옵션 None) → 일을 시작하지 않음
+        UI.ui_open_path(mw, str(V)); pump(timeout=0.5)
+        chk(dst.read_bytes() == before and not any(p.name.startswith("~") for p in tmp.iterdir()), "D 취소 → 자막 파일 그대로")
+        # '다시 인식' 에 아니오 → 인식하지 않음
         n0 = len(calls)
         A.transcribe = fake_tr
-        VE.subs_options = lambda mw_, src: None
-        VE.ui_make_subs(mw, str(V))
-        pump(timeout=0.3)
-        chk(len(calls) == n0, "D 언어 창 취소 → 인식하지 않음")
+        QMessageBox.question = lambda *a, **k: QMessageBox.StandardButton.No
+        UI.ui_open_path(mw, str(V)); pump(timeout=0.3)
+        chk(len(calls) == n0, "D '다시 인식' 아니오 → 인식하지 않음")
     finally:
-        QMessageBox.exec = real_exec
-        A.model_ready, A.transcribe, VE.subs_options = real_ready, real_tr, real_opt
-        VE.open_make = real_make
+        QMessageBox.exec, QMessageBox.question = real_exec, real_q
+        A.model_ready, A.engine_importable, A.transcribe = real_ready, real_eng, real_tr
+        UI.open_window, VF.ensure_local = real_open, real_el
     mw._set_photo_mode(False)
     mw.close()
 

@@ -27,8 +27,10 @@ FAST_STEP_MS = 1000
 MOVE_TOL = 6
 HINT_MS = 700                      # 누른 단추가 밝은 동안 · 재생을 시작한 뒤 겹이 남는 동안
 CTRL_HIDE_MS = 3000                # 움직임이 없으면 숨기기까지(재생·멈춤 모두)
-CTRL_MAX = 150                     # 가운데 원 지름의 위끝(px)
-CTRL_MIN = 34                      # 가운데 원이 이보다 작아지는 자리에는 그리지 않는다
+CTRL_MAX = 100                     # 가운데 원 지름의 위끝(px) — 261211-200: 비율·위끝·아래끝 모두 처음(1/4·1/5·150·34)의 2/3
+CTRL_H, CTRL_W = 1.0 / 6.0, 2.0 / 15.0   # 가운데 원 지름 = 영상 높이·폭의 이 비율 가운데 작은 값
+CTRL_MIN = 34 * 2.0 / 3.0          # 가운데 원이 이보다 작아지는 자리에는 그리지 않는다(나타나는 영상 크기는 종전과 같다)
+ICON_MIN = 13                      # 안쪽 그림의 아래끝(px) — '10' 을 읽을 수 있게(원의 86% 는 넘지 않는다)
 SIDE_FRAC = 2.0 / 3.0
 DIM_ALPHA = 70
 
@@ -43,8 +45,8 @@ def zone(x: float, left: float, width: float) -> int:
 
 def circles(w: float, h: float) -> dict:
     """{-1·0·1: QRectF} — 영상 자리(w×h) 안 원 셋. 좌우 원은 좌우 1/3 칸 안, 가운데 원은 가운데 칸 안. 좁으면 {}."""
-    d = min(h * 0.25, w * 0.2, CTRL_MAX)
-    if d < CTRL_MIN:
+    d = min(h * CTRL_H, w * CTRL_W, CTRL_MAX)
+    if d < CTRL_MIN - 1e-6:
         return {}
     sd = d * SIDE_FRAC
     gap = max(2.0, w * 0.02)
@@ -53,6 +55,11 @@ def circles(w: float, h: float) -> dict:
     return {-1: QRectF(lx - sd / 2.0, cy - sd / 2.0, sd, sd),
             0: QRectF((w - d) / 2.0, cy - d / 2.0, d, d),
             1: QRectF(w - lx - sd / 2.0, cy - sd / 2.0, sd, sd)}
+
+
+def icon_px(z: int, d: float) -> int:
+    """지름 d 인 원 안쪽 그림의 한 변(px)."""
+    return int(round(max(d * (0.46 if z == 0 else 0.58), min(ICON_MIN, d * 0.86))))
 
 
 class Controls(QWidget):
@@ -96,7 +103,7 @@ class Controls(QWidget):
             p.setBrush(g)
             p.setPen(QPen(QColor(255, 255, 255, 150 if lit else 80), 1.2))
             p.drawEllipse(r)
-            n = max(12, int(round(r.width() * (0.46 if z == 0 else 0.58))))
+            n = icon_px(z, r.width())
             pm = themed_icon(self.icon_name(z), True, n, dpr=dpr).pixmap(QSize(n, n), dpr)
             p.drawPixmap(QPointF(r.center().x() - n / 2.0, r.center().y() - n / 2.0), pm)
         if self.only in cs:

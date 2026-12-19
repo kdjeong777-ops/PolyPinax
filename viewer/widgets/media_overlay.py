@@ -466,6 +466,9 @@ class MediaOverlay(QWidget):
             super().mousePressEvent(e)
 
     def keyPressEvent(self, e):
+        cv = getattr(self.parentWidget(), "_covers", None)     # 261211-174(발표 SOT §6.11): 발표 중이면 Ctrl+0·Ctrl+1 이 이 겹을 덮는다
+        if cv is not None and cv.key(e, host=self):
+            return
         k = e.key()
         if k == Qt.Key.Key_Escape:
             self.close()

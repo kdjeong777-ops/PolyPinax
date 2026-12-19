@@ -22,7 +22,8 @@ PERSONAL_TOP_KEYS = ["favorites", "law_favorites", "recent_folders", "recent_fil
 #   ★ 260906-6: `last_open`(시작 시 여는 대상·형태, 260906-3 신설)도 개인 항목이다 —
 #     빠져 있으면 '기본값으로 초기화' 가 마지막으로 보던 대상을 지운다.
 #   머신 종속 환경설정(경로 등) — 기본값에서 제외, 초기화 시 유지:
-PERSONAL_PREF_KEYS = {"recording_dir", "recording_mic", "recording_system",
+PERSONAL_PREF_KEYS = {"presentation_title_dir", "presentation_title_pick",   # 261211-175(발표 SOT §6.11): 타이틀 폴더·고른 것
+                      "recording_dir", "recording_mic", "recording_system",
                       "ffmpeg_path", "recording_keys",
                       "recording_test_ok",
                       # 261008(다국어 SOT §4): 화면 언어 — 배포 기본값에 넣지 않고(첫 실행 규칙을

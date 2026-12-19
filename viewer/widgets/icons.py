@@ -347,6 +347,20 @@ def _monitor(p, c):
     p.drawLine(QPointF(4.8, 13.8), QPointF(11.2, 13.8))
 
 
+def _screen_off(p, c):
+    """화면 숨기기(261211-174) — 안을 채운 화면 + 받침."""
+    _monitor(p, c)
+    p.fillRect(QRectF(3.4, 4.2, 9.2, 5.0), c)
+
+
+def _title_card(p, c):
+    """타이틀(261211-175) — 화면 안 T."""
+    _pen(p, c)
+    p.drawRoundedRect(QRectF(1.6, 2.6, 12.8, 10.8), 1.0, 1.0)
+    p.drawLine(QPointF(5.2, 5.8), QPointF(10.8, 5.8))
+    p.drawLine(QPointF(8.0, 5.8), QPointF(8.0, 10.6))
+
+
 def _timer(p, c):
     """시간(⏱) — 둥근 판 + 위 꼭지 + 바늘."""
     _pen(p, c)
@@ -915,7 +929,7 @@ _DRAW = {
     "gear": _gear, "menu": _menu,
     # 261128-10(디자인 SOT §4.8): 이모지·글리프·옛 PNG 대신
     "pencil": _pencil, "trash": _trash, "copy": _copy, "clip_in": _clip_in, "brush": _brush,
-    "fullscreen": _fullscreen, "monitor": _monitor, "timer": _timer, "pause": _pause,
+    "fullscreen": _fullscreen, "monitor": _monitor, "screen_off": _screen_off, "title_card": _title_card, "timer": _timer, "pause": _pause,
     "play_line": _play_line, "restart": _restart, "volume": _volume, "volume_down": _volume_down,
     "volume_up": _volume_up, "mute": _mute, "eye": _eye, "two_page": _two_page, "present": _present, "page_color": _page_color,
     "book": _book, "vocab": _vocab, "pin": _pin, "check": _check, "undo": _undo, "redo": _redo,

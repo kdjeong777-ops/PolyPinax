@@ -16,7 +16,7 @@ from viewer.modal_util import run_modal
 from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QEvent, QSize, QRectF, QPointF, QPoint
 from PyQt6.QtGui import (QImage, QPixmap, QPainter, QColor, QCursor, QPen,
                          QPalette, QTransform, QIcon, QKeySequence)
-from PyQt6.QtWidgets import QWidget, QLabel, QVBoxLayout, QMenu, QLineEdit
+from PyQt6.QtWidgets import QWidget, QLabel, QVBoxLayout, QMenu, QLineEdit, QToolButton
 
 from viewer.pdf_doc import PdfDocument
 from viewer.resources_path import resource_path
@@ -45,6 +45,9 @@ BACK_HINT_MS = 800
 ZONE_PREVIEW_MS = 1500
 # 261211-40(발표 SOT §6.1, 사용자 지시 '버튼의 글자 크기를 동일하게'): 띠의 글 있는 단추(링크실행·단어장·우측 패널·읽기) 한 크기
 TB_TEXT_CSS = "font-size:15px;font-weight:bold;"
+TB_SPLIT_CSS = ("QToolButton{background:rgba(255,255,255,0.12);color:#fff;border:none;border-radius:6px;"   # 띠 분할 단추(본문 읽기·타이틀)
+                "padding:4px 10px;" + TB_TEXT_CSS + "}"
+                "QToolButton:hover{background:rgba(255,255,255,0.25);}")
 # 261211-27: 메뉴 위젯 줄(숫자칸 줄)의 글 시작 — 보통 항목('보기 크롭 설정')의 글 시작과 맞춘다(검사가 화면에서 잰다)
 MENU_TEXT_INDENT = 20
 # 261107-37(발표 SOT §6.2): 단어 위에 이만큼 머물면 뜻 풍선(사용자 결정)
@@ -862,6 +865,8 @@ class PresentationWindow(QWidget):
         self._vocab_tip_timer.setInterval(VOCAB_TIP_DELAY_MS)
         self._vocab_tip_timer.timeout.connect(self._show_vocab_tip)
 
+        from viewer.widgets.pres_cover import CoverControl
+        self._covers = CoverControl(self)     # 261211-174(§6.11): 화면 숨기기·타이틀
         self._build_topbar()
         # 260609-16(F3): 그리기 오버레이(투명, 마우스 통과 → 창이 드래그 수신)
         #   z-순서: 라벨 < 그리기 오버레이 < 상단 띠 < 힌트
@@ -961,6 +966,18 @@ class PresentationWindow(QWidget):
         row1.addSpacing(8)                       # 좌측에서 약간 띄움
         row1.addWidget(self._tb_navwrap)
         row1.addStretch(1)
+        # 261211-174(§6.11): '화면 숨기기'(검은 화면) — 오른쪽에 '타이틀 ▾'(pres_title.attach 가 끼운다), 조금 띄우고 펜 색
+        self._tb_hide = QPushButton(_ti("screen_off", True, 20, dpr=2.0), "")
+        self._tb_hide.setObjectName("pres_hide_screen")
+        self._tb_hide.setIconSize(_NAV_PX)
+        self._tb_hide.setToolTip(tr("화면 숨기기 — 검은 화면. 아무 키나 누르거나 마우스를 누르면 원래 화면"))
+        from viewer.widgets import key_hints
+        key_hints.bind(self._tb_hide, fixed="Ctrl+0")
+        self._tb_hide.setStyleSheet(nav_css)
+        self._tb_hide.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._tb_hide.clicked.connect(lambda: self._covers.show_black())
+        row1.addWidget(self._tb_hide)
+        _gap_h = QWidget(); _gap_h.setFixedWidth(16); row1.addWidget(_gap_h)
         # 260609-16(F3): 펜(선) 선택 버튼 3종
         self._tb_pen_btns = []
         for i in range(len(self._pens)):
@@ -1426,6 +1443,7 @@ class PresentationWindow(QWidget):
         nw = getattr(self, "_tb_navwrap", None)
         if nw is not None:
             nw.setMaximumWidth(max(160, self.width() // 3))
+        self._fit_topbar()
         tb.setFixedWidth(self.width())
         tb.move(0, 0)
         tb.adjustSize()
@@ -1433,6 +1451,24 @@ class PresentationWindow(QWidget):
         if tb.height() < TOPBAR_MIN_H:
             tb.setFixedHeight(TOPBAR_MIN_H)
             tb.setFixedWidth(self.width())
+
+    def _fit_topbar(self) -> None:
+        """261211-174(§6 '좁은 화면'): 첫 줄이 창 폭에 안 들어가면 글 단추를 그림만으로(이름은 툴팁) — 1080p 125% 배율(1536px)에서
+        단추가 서로 겹쳤다. 다시 넓어지면 글로."""
+        btns = [b for b in (self._tb_linkplay, self._tb_vocab, self._tb_side, getattr(self, "_tb_title", None), getattr(self, "_tb_read", None))
+                if b is not None]
+
+        def put(full):
+            for b in btns:
+                if isinstance(b, QToolButton):             # 글은 그대로 두고 보이기만 — 본문 읽기는 재생 구간이 바뀌면 글을 고친다
+                    b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon if full else Qt.ToolButtonStyle.ToolButtonIconOnly)
+                else:
+                    if b.text():
+                        b.setProperty("fullText", b.text())
+                    b.setText(b.property("fullText") if full else "")
+        put(True)
+        if self._tb_row1.minimumSize().width() + 24 > self.width():    # 24 = 띠 좌우 여백
+            put(False)
 
     def _show_topbar(self, auto: bool = False):
         tb = getattr(self, "_topbar", None)
@@ -2602,6 +2638,8 @@ class PresentationWindow(QWidget):
     # --- 이벤트 ---
     def keyPressEvent(self, e):
         self._auto_restart()                  # 261211-94(§6.9): 손으로 넘기면 간격을 처음부터
+        if self._covers.key(e):               # 261211-174·-175(§6.11): Ctrl+0 화면 숨기기 · Ctrl+1 타이틀 — 펜·녹화 단축키보다 먼저
+            return
         k = e.key()
         # 260609-16(F3): 펜 단축키(Ctrl+Shift+1/2/3 등, 261128-14) — 숫자 입력보다 우선
         if e.modifiers() != Qt.KeyboardModifier.NoModifier:
@@ -3517,9 +3555,7 @@ class PresentationWindow(QWidget):
         """띠 첫 줄 '우측 패널' 다음에 읽기 분할 단추를 끼운다(사진 슬라이드쇼에는 없다)."""
         self._tb_read = btn
         btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn.setStyleSheet("QToolButton{background:rgba(255,255,255,0.12);color:#fff;border:none;border-radius:6px;"
-                          "padding:4px 10px;" + TB_TEXT_CSS + "}"
-                          "QToolButton:hover{background:rgba(255,255,255,0.25);}")
+        btn.setStyleSheet(TB_SPLIT_CSS)
         row = self._tb_row1
         row.insertWidget(row.indexOf(self._tb_side) + 1, btn)
 
@@ -3910,6 +3946,8 @@ class PresentationWindow(QWidget):
     def _auto_free(self) -> bool:
         """261211-94(§6.9 '자동 넘김' 겹침 규칙): 지금 넘겨도 되나 — 본문 읽기가 쪽을 넘기는 중(읽기가 끝나면 간격을 처음부터)·
         선을 긋는 중(누른 채 끄는 획)·메뉴가 떠 있을 때는 거른다. 우측 패널·그려 둔 선은 막지 않는다(손으로 '다음' 과 같다)."""
+        if self._covers.active():              # 261211-174(§6.11): 검은 화면·타이틀이 덮고 있다
+            return False
         if getattr(self, "_read_page", None) is not None:
             return False
         busy = getattr(self, "media_busy", None)       # 261211-103 P6(동영상 보기 SOT §4.13): 슬라이드쇼 동영상 재생 중 — 끝나면 재생기가 한 걸음
@@ -3988,6 +4026,16 @@ class PresentationWindow(QWidget):
         menu.setStyleSheet(_MENU_CSS)        # 260609-10: 가독성(어두운 배경+흰 글씨)
         act_prev = menu.addAction(tr("이전"))
         act_next = menu.addAction(tr("다음"))
+        menu.addSeparator()
+        # 261211-174·-175(§6.11): 화면 숨기기 · 타이틀 ▸ — 메뉴가 닫힌 뒤 띄운다(포커스가 겹에 남게)
+        act_hide = menu.addAction(tr("화면 숨기기") + "\tCtrl+0")
+        act_hide.setObjectName("pres_hide_screen_act")
+        act_hide.triggered.connect(lambda: QTimer.singleShot(0, self._covers.show_black))
+        if self._covers.title is not None:
+            tm = menu.addMenu(tr("타이틀") + "\tCtrl+1")
+            tm.setObjectName("pres_title_menu")
+            tm.setStyleSheet(_MENU_CSS)
+            self._covers.title.fill_menu(tm)
         menu.addSeparator()
         # 260609-5: 포인터 선택 + 설정
         pm = menu.addMenu(tr("포인터"))
@@ -4599,6 +4647,7 @@ class PresentationWindow(QWidget):
                     return
         except Exception:
             pass
+        self._covers.close()                  # 261211-174(§6.11): 타이틀 재생기·음악을 놓는다
         self._stop_timers()                   # 261211-80 덧(K40): 닫기가 정해졌다 — '계속' 분기 뒤, 녹화 마감 창 전
         self._emit_view_left()                # 261205-31(§6.6): 닫기 — 이 파일 값을 기억
         # 260611-19: 타이머/소리 정리

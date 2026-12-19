@@ -321,6 +321,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "capture_global": False,             # 260611-3(6): 화면 캡처 전역 단축키 사용
             # 260609-17(F4): 녹화
             "recording_dir": "",
+            "presentation_title_dir": "",          # 261211-175(발표 SOT §6.11): 타이틀 저장 폴더 — 빈 값 = 문서\\PolyPinax Titles
+            "presentation_title_pick": {},         # 261211-175: 고른 타이틀 {"style","item"}
             "recording_audio_mode": "mic",   # none/mic/system/both
             "recording_mic": "",
             "recording_system": "",
@@ -11007,8 +11009,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._present.hyperlinkActivated.connect(self._launch_hyperlink)  # 260609-8
         self._present.linkPlayRequested.connect(self._on_present_link_play)  # 260611-85
         # 261205-73(발표 SOT §6.8): 띠 '본문 읽기' — 본화면과 같은 읽기(ReadAloud 하나)를 발표 창에(닫으면 멈춤)
-        from viewer.widgets import pres_read
+        from viewer.widgets import pres_read, pres_title
         pres_read.attach(self, self._present)
+        pres_title.attach(self, self._present)   # 261211-175(발표 SOT §6.11): 띠 '타이틀 ▾'·Ctrl+1·우클릭
         # 닫힐 때: 발표 중 이동한 파일·페이지를 메인 뷰에 반영
         self._present.closed.connect(lambda _pg: self._on_presentation_closed())
         # 260609-5: 포인터 선택/설정 영속
@@ -12281,6 +12284,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._prefs.setdefault("draw_highlight_alpha", 35)
         self._prefs.setdefault("capture_global", False)           # 260611-3(6)
         self._prefs.setdefault("recording_dir", "")               # 260609-17(F4)
+        self._prefs.setdefault("presentation_title_dir", "")      # 261211-175(발표 SOT §6.11)
+        self._prefs.setdefault("presentation_title_pick", {})     # 261211-175
         self._prefs.setdefault("recording_audio_mode", "mic")     # 260609-17(F4)
         self._prefs.setdefault("recording_mic", "")               # 260609-17(F4)
         self._prefs.setdefault("recording_system", "")            # 260609-17(F4)
@@ -12828,6 +12833,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 "capture_global", old.get("capture_global", False))),
             # 260609-17(F4): 녹화
             "recording_dir": str(prefs.get("recording_dir", old.get("recording_dir", ""))),
+            # 261211-175(발표 SOT §6.11): 설정창이 모르는 키라 old 로 보존
+            "presentation_title_dir": str(prefs.get("presentation_title_dir", old.get("presentation_title_dir", "")) or ""),
+            "presentation_title_pick": dict(prefs.get("presentation_title_pick", old.get("presentation_title_pick")) or {}),
             "recording_audio_mode": str(prefs.get(
                 "recording_audio_mode", old.get("recording_audio_mode", "mic"))),
             "recording_mic": str(prefs.get("recording_mic", old.get("recording_mic", ""))),

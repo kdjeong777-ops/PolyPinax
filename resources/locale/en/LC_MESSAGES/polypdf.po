@@ -25416,3 +25416,206 @@ msgstr "Getting Started"
 #~ msgid "음성 인식 모델이 없습니다 — 설치본에 들어 있습니다. 다시 설치해 주세요."
 #~ msgstr "The speech recognition model is missing — it comes with the installer. Please reinstall."
 
+#: viewer/widgets/pres_title.py viewer/widgets/presentation.py
+msgid "타이틀"
+msgstr "Title Screen"
+
+#: viewer/widgets/pres_title.py
+msgid "타이틀 — 등록한 사진·PDF·동영상을 띄웁니다. 화살표로 넘기고, 아무 키나 누르거나 마우스를 누르면 원래 화면"
+msgstr "Title screen — shows your registered photos, PDFs and videos. Use the arrow keys to move through them; press any other key or click to return."
+
+#: viewer/widgets/pres_title.py
+msgid "타이틀 관리"
+msgstr "Manage Title Screens"
+
+#: viewer/widgets/pres_title.py
+msgid "더 새 버전에서 만든 스타일이라 고칠 수 없습니다. 띄우는 것은 됩니다."
+msgstr "This style was made in a newer version and can't be edited here. It can still be shown."
+
+#: viewer/widgets/pres_title.py
+msgid "쪽 고르기"
+msgstr "Choose Pages"
+
+#: viewer/widgets/pres_title.py
+msgid "바꾼 것은 바로 저장됩니다. 자료는 저장 폴더로 복사되므로, 이 폴더를 다른 컴퓨터로 복사해 그대로 쓸 수 있습니다."
+msgstr "Changes are saved right away. Files are copied into the save folder, so you can copy that folder to another computer and use it as is."
+
+#: viewer/widgets/pres_title.py
+msgid "복사하는 중"
+msgstr "Copying"
+
+#: viewer/widgets/pres_title.py
+msgid "휴지통으로 보내는 중"
+msgstr "Moving to the Recycle Bin"
+
+#: viewer/widgets/pres_title.py
+msgid "타이틀 자료 추가"
+msgstr "Add Title Screen Files"
+
+#: viewer/widgets/pres_title.py
+msgid "쪽 수를 읽는 중"
+msgstr "Reading page count"
+
+#: viewer/widgets/pres_title.py
+msgid "음악 고르기"
+msgstr "Choose Music"
+
+#: viewer/widgets/pres_title.py
+msgid "타이틀 저장 폴더"
+msgstr "Title Screen Save Folder"
+
+#: viewer/widgets/pres_title.py
+#, python-brace-format
+msgid "열 수 없는 파일 — {name}"
+msgstr "Can't open file — {name}"
+
+#: viewer/widgets/pres_title.py viewer/widgets/pres_title_time.py
+msgid "남은 시간"
+msgstr "Time remaining"
+
+#: viewer/widgets/pres_title.py
+msgid "사진·PDF·동영상 — 위에서부터 차례대로 넘어갑니다."
+msgstr "Photos, PDFs and videos — shown in order from the top."
+
+#: viewer/widgets/pres_title.py
+msgid "음악"
+msgstr "Music"
+
+#: viewer/widgets/pres_title.py
+msgid "저장 폴더"
+msgstr "Save folder"
+
+#: viewer/widgets/pres_title.py
+msgid "폴더 바꾸기"
+msgstr "Change Folder"
+
+#: viewer/widgets/pres_title.py
+msgid "이름은 두 번 누르거나 F2 로 고칩니다"
+msgstr "Double-click or press F2 to rename"
+
+#: viewer/widgets/pres_title.py
+msgid "쓸 수 없는 이름입니다."
+msgstr "This name can't be used."
+
+#: viewer/widgets/pres_title.py
+msgid "암호가 걸린 PDF 는 넣을 수 없습니다"
+msgstr "Password-protected PDFs can't be added"
+
+#: viewer/widgets/pres_title.py
+msgid "읽을 수 없습니다"
+msgstr "Can't be read"
+
+#: viewer/widgets/pres_title.py
+msgid "사진·PDF·동영상"
+msgstr "Photos, PDFs & videos"
+
+#: viewer/widgets/pres_title.py
+#, python-brace-format
+msgid "클라우드에만 있는 파일 — {name}"
+msgstr "File only in the cloud — {name}"
+
+#: viewer/widgets/pres_title.py
+#, python-brace-format
+msgid "'{name}' 스타일과 그 안의 사본을 휴지통으로 보낼까요? 원본 파일은 그대로입니다."
+msgstr "Move the style '{name}' and the copies in it to the Recycle Bin? The original files are not affected."
+
+#: viewer/widgets/pres_title.py viewer/widgets/pres_title_pages.py
+msgid "보여줄 쪽 고르기"
+msgstr "Choose Pages to Show"
+
+#: viewer/widgets/pres_title.py
+msgid "한 쪽뿐인 PDF 입니다."
+msgstr "This PDF has only one page."
+
+#: viewer/widgets/pres_title.py
+#, python-brace-format
+msgid "파일: {name}"
+msgstr "File: {name}"
+
+#: viewer/widgets/pres_title.py
+#, python-brace-format
+msgid "같은 이름이 있습니다: {name}"
+msgstr "This name already exists: {name}"
+
+#: viewer/widgets/pres_title.py
+#, python-brace-format
+msgid "휴지통으로 보내지 못했습니다: {error}"
+msgstr "Could not move to the Recycle Bin: {error}"
+
+#: viewer/widgets/pres_title.py
+msgid "타이틀 1"
+msgstr "Title Screen 1"
+
+#: viewer/widgets/pres_title.py
+#, python-brace-format
+msgid "{name} (없음)"
+msgstr "{name} (missing)"
+
+#: viewer/widgets/pres_title.py
+#, python-brace-format
+msgid "보여줄 쪽: {pages}"
+msgstr "Pages to show: {pages}"
+
+#: viewer/widgets/pres_title.py
+#, python-brace-format
+msgid "저장하지 못했습니다: {error}"
+msgstr "Could not save: {error}"
+
+#: viewer/widgets/pres_title.py
+#, python-brace-format
+msgid "이름을 바꾸지 못했습니다: {error}"
+msgstr "Could not rename: {error}"
+
+#: viewer/widgets/pres_title_pages.py
+msgid "선택 해제"
+msgstr "Clear selection"
+
+#: viewer/widgets/pres_title_pages.py
+#, python-brace-format
+msgid "{name} — 타이틀에 보여줄 쪽을 누르세요. 고르지 않으면 모든 쪽을 보입니다."
+msgstr "{name} — click the pages to show on the title screen. If none are selected, all pages are shown."
+
+#: viewer/widgets/pres_title_pages.py
+#, python-brace-format
+msgid "고른 쪽 {n}개"
+msgstr "Selected pages: {n}"
+
+#: viewer/widgets/pres_title_time.py
+msgid "목표 시각까지"
+msgstr "Until target time"
+
+#: viewer/widgets/pres_title_time.py
+msgid "오른쪽 아래"
+msgstr "Bottom right"
+
+#: viewer/widgets/pres_title_time.py
+msgid "왼쪽 아래"
+msgstr "Bottom left"
+
+#: viewer/widgets/pres_title_time.py
+msgid "오른쪽 위"
+msgstr "Top right"
+
+#: viewer/widgets/pres_title_time.py
+msgid "왼쪽 위"
+msgstr "Top left"
+
+#: viewer/widgets/pres_title_time.py
+msgid " 분"
+msgstr " min"
+
+#: viewer/widgets/pres_title_time.py
+msgid "목표 시각"
+msgstr "Target time"
+
+#: viewer/widgets/pres_title_time.py
+msgid "자리"
+msgstr "Position"
+
+#: viewer/widgets/presentation.py
+msgid "화면 숨기기 — 검은 화면. 아무 키나 누르거나 마우스를 누르면 원래 화면"
+msgstr "Hide screen — shows a black screen. Press any key or click to return."
+
+#: viewer/widgets/presentation.py
+msgid "화면 숨기기"
+msgstr "Hide Screen"

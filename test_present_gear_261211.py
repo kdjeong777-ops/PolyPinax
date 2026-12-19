@@ -17,7 +17,7 @@
 수정 전 코드로 G1·G2·G3·G5·G6·G7 실패. 261211-40: 톱니 메뉴 맨 위는 '바탕색 설정 ▸', 그 다음이 '선 남김'.
 화면 배율 125·150 % 에서도 맞는지는 QT_SCALE_FACTOR 로 이 검사를 다시 돌린다(아래 끝 — 실제 PC 가 150 % 라 숫자칸 줄이 들어갔다)."""
 import os, sys, tempfile, time
-os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.stdout.reconfigure(encoding="utf-8")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pathlib import Path
@@ -277,9 +277,13 @@ gm.close(); spin(0.1)
 
 # ---- G9 화면 배율 — 같은 검사를 배율 1.5·1.25 로 다시(자식 프로세스, 이 PC 의 실제 배율에서 숫자칸 줄이 들어갔다) ----
 if not os.environ.get("QT_SCALE_FACTOR"):
-    import subprocess
+    import subprocess, json
+    # 261211-174: 오프스크린 기본 화면은 800px 라 1.5배면 높이 533px — 메뉴가 두 줄로 접혀 글 자리를 잴 수 없다. 실제 화면 크기(1080p)로
+    _cfg = os.path.join(tempfile.mkdtemp(prefix="polypdf_gear_scr_"), "screen.json")
+    with open(_cfg, "w", encoding="ascii") as _f:
+        json.dump({"screens": [{"name": "s", "x": 0, "y": 0, "width": 1920, "height": 1080, "logicalDpi": 96, "logicalBaseDpi": 96, "dpr": 1}]}, _f)
     for sf in ("1.5", "1.25"):
-        env = dict(os.environ, QT_SCALE_FACTOR=sf)
+        env = dict(os.environ, QT_SCALE_FACTOR=sf, QT_QPA_PLATFORM="offscreen:configfile=" + os.path.relpath(_cfg).replace("\\", "/"))
         r9 = subprocess.run([sys.executable, os.path.abspath(__file__)], env=env, capture_output=True,
                             text=True, encoding="utf-8", errors="replace", timeout=300)
         bad = [ln for ln in r9.stdout.splitlines() if ln.startswith("FAIL")]

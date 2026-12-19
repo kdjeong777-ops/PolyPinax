@@ -233,6 +233,9 @@ class MediaOverlay(QWidget):
         self._idx = max(0, min(idx, len(self._items) - 1)) if self._items else 0
         if not self._items:
             return False
+        if getattr(self.parentWidget(), "_stage_cover", None) is None and "_stage_cover" not in self.__dict__:
+            from viewer import video_cover
+            video_cover.follow(self)                           # 261211-197: 본문에서 연 겹 — 발표 창 위면 그 창의 감시가 함께 본다
         self.showFullScreen()
         self.raise_(); self.activateWindow(); self.setFocus()
         self._relayout(); self._show_current()

@@ -10949,10 +10949,19 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if self.bookmark_tree.is_edit_mode():
                 return                       # 사용자가 '계속 편집' 선택 → 발표 취소
         from viewer.widgets.presentation import PresentationWindow, DEFAULT_POINTERS, BACK_ZONE_DEFAULT
+        scr = None
+        old = self.__dict__.get("_present")
+        if old is not None:                  # 261211-196(발표 SOT §6.12): 이미 떠 있다 — 위에 하나 더 올리지 않고 그 창을 대신한다
+            if self._present_again(old, cur, photo):
+                return
+            scr = old.screen()
+            if not self._present_replace(old, cur):
+                return                       # 발표 시간이 도는 중 [계속] 을 골랐다
         if photo:
             from viewer import video_player
             video_player.release_all(self)   # 261211-103 P6: 본문 재생기를 놓는다 — 소리 둘이 겹치지 않게
-        self._pres_rec_reset()               # 261211-34(영상·음성 SOT §2.1 ⑨-1): 지난 발표의 녹화 저장 목록·폴더 묻기 표시를 비운다
+        if old is None:                      # 대신하는 중이면 앞 창의 녹화도 이 발표 것으로 센다
+            self._pres_rec_reset()           # 261211-34(영상·음성 SOT §2.1 ⑨-1): 지난 발표의 녹화 저장 목록·폴더 묻기 표시를 비운다
         page = self.main_view.current_page()
         pointers = self._prefs.get("presentation_pointers") or DEFAULT_POINTERS
         active = int(self._prefs.get("presentation_pointer_active", 0))
@@ -11039,10 +11048,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.widgets import title_view
         title_view.attach(self, self._present)   # 261211-192: 본 창 하단 안내·단추 깜박임
         # 닫힐 때: 발표 중 이동한 파일·페이지를 메인 뷰에 반영
-        self._present.closed.connect(lambda _pg: self._on_presentation_closed())
+        self._present.closed.connect(lambda _pg, w=self._present: self._on_presentation_closed(w))
         # 260609-5: 포인터 선택/설정 영속
         self._present.pointerChanged.connect(self._on_pointer_changed)
         self._present.pointerSettingsRequested.connect(self._on_pointer_settings)
+        if scr is not None:
+            self._present._target_screen = scr   # 앞 창이 있던 모니터에
         self._present.show_presentation()
         if photo:
             self._photo_slideshow_started()          # 261104-7: 자동 넘김·다음 사진 미리 풀기

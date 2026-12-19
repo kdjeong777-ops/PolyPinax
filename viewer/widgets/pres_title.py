@@ -338,11 +338,16 @@ class TitleControl(QObject):
 
     def _time_up(self) -> None:
         """0:00 — 발표 시간의 종료 알림 소리를 한 번 내고 타이틀을 닫는다(사용자 결정)."""
+        if self.pres._stage_cover.defer(self._close_title):    # 261211-197: PPT 등이 덮고 있다 — 소리 없이, 다시 보일 때 닫는다
+            return
         a = (self.pres._timer_cfg.get("alarm") or {}).get("end") or {}
         if not self.pres._alarm_muted and a.get("sound", "none") != "none":
             self.pres._tone.play(a.get("sound"), a.get("vol", 80))
+        self._close_title()
+
+    def _close_title(self) -> None:
         c = self.pres._covers.cover
-        if c is not None:
+        if isinstance(c, TitleCover):
             c.close_cover()
 
     def manage(self, host=None) -> None:

@@ -674,6 +674,8 @@ class PresentationWindow(QWidget):
         super().__init__(parent)
         from viewer import awake
         awake.follow(self)                    # 261211-186(발표 SOT §3.2): 보이는 동안 모니터 꺼짐·절전을 막는다
+        from viewer import video_cover
+        video_cover.follow(self)              # 261211-197(발표 SOT §6.13): 다른 프로그램의 전체 화면이 덮으면 영상·음악을 멈춘다
         # 261205-33·-44·-68(발표 SOT §6.7·디자인 SOT §2.26): 바탕색 — 본화면과 따로 고른 값(_pchoice, 맨 위 자동),
         #   없으면(설정 null) 흰색 — 본화면 값을 이어받지 않는다(점검 261205-66 J3). `_pcolor` 는 그리는 값(자동을 앱 테마로 푼 것)
         from viewer import page_color as _pcm
@@ -3954,7 +3956,7 @@ class PresentationWindow(QWidget):
     def _auto_free(self) -> bool:
         """261211-94(§6.9 '자동 넘김' 겹침 규칙): 지금 넘겨도 되나 — 본문 읽기가 쪽을 넘기는 중(읽기가 끝나면 간격을 처음부터)·
         선을 긋는 중(누른 채 끄는 획)·메뉴가 떠 있을 때는 거른다. 우측 패널·그려 둔 선은 막지 않는다(손으로 '다음' 과 같다)."""
-        if self._covers.active():              # 261211-174(§6.11): 검은 화면·타이틀이 덮고 있다
+        if self._covers.active() or self._stage_cover.covered:   # 261211-174(§6.11): 검은 화면·타이틀이 덮고 있다 · 261211-197: 다른 프로그램의 전체 화면
             return False
         if getattr(self, "_read_page", None) is not None:
             return False

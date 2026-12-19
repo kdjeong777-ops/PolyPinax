@@ -18,7 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 from viewer.modal_util import run_modal
 
-from PyQt6.QtCore import QObject, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal, Qt
 from PyQt6.QtWidgets import QMessageBox
 
 from viewer.workers import run_in_thread
@@ -442,7 +442,8 @@ class PresentMixin:
                 self._rec_starting = None
             # 261201-16(발표 SOT §9.1): 마감(최대 8+3초)은 배경 — 끝나면 '녹화 저장'
             self.status.showMessage(tr("녹화를 마무리하는 중…"))
-            self._stop_rec_bg_counted(r)       # 261210-5: 파일 확인 뒤 저장·실패 알림 · 261211-34: 셈 한 곳
+            nxt = getattr(self, "_pres_replacing", None)   # 261211-196: 다른 종류의 발표로 바뀌는 중 — 마감 뒤 새 창에서 이어 녹화
+            self._stop_rec_bg_counted(r, closed=(lambda _res=None, p=nxt: self._start_rec_after_switch(p)) if nxt else None)   # 261210-5: 파일 확인 뒤 저장·실패 알림 · 261211-34: 셈 한 곳
         self._update_rec_buttons()
 
     def _start_rec_test(self, done=None):
@@ -729,8 +730,57 @@ class PresentMixin:
         self._prefs["presentation_page_color"] = _pcm.norm_choice(mode)
         self._save_settings_now()
 
-    def _on_presentation_closed(self):
+    def _present_again(self, pres, cur, photo) -> bool:
+        """261211-196(발표 SOT §6.12, 사용자 지시 '기존 전체화면을 대체'): 발표 창이 떠 있는데 다시 전체 화면 — 같은 종류면 그 창이 새 문서·쪽으로
+        넘어간다(시계·녹화·모니터·모드 유지). 종류가 다르면(PDF ↔ 사진) False — 부른 쪽이 닫고 새로 연다."""
+        if bool(pres._photo) != bool(photo):
+            return False
+        from viewer.pathutil import norm_key
+        from viewer.widgets.media_overlay import MediaOverlay
+        page = self.main_view.current_page()
+        for ov in pres.findChildren(MediaOverlay):
+            if ov.isVisible():
+                ov.close()
+        if pres._covers.cover is not None:
+            pres._covers.cover.close_cover()          # '발표보기' 는 문서를 보이라는 말이다
+        if photo:
+            from viewer import video_player
+            video_player.release_all(self)
+        if norm_key(pres._path) != norm_key(cur):
+            pres._switch_file(cur, False)
+            pres._go(page)
+        else:
+            if page not in (pres._shown_pages() or [pres._page]):
+                pres._go(page)
+            pb = pres.__dict__.get("_polyvid_present")
+            if pb is not None and self.__dict__.get("_polyvid_start"):   # 본문 전체 화면 단추 — 그 재생 자리부터 다시
+                pb.release()
+                pb.sync()
+        if pres.isMinimized():
+            pres.showFullScreen()
+        pres.raise_()
+        pres.activateWindow()
+        pres.setFocus(Qt.FocusReason.OtherFocusReason)
+        return True
+
+    def _present_replace(self, pres, cur) -> bool:
+        """종류가 다른 발표 창을 정식 닫기 길로 닫는다 — 본 창의 문서는 그대로, 녹화 중이었으면 새 창에서 새 파일로 잇는다.
+        사용자가 닫지 않기를 고르면 False."""
+        if pres._timer_ctl.state != pres._timer_ctl.OFF:      # 닫을지 묻는 창이 그 창 위에 뜬다 — 다른 프로그램 뒤에 숨지 않게
+            pres.raise_()
+            pres.activateWindow()
+        self._pres_replacing = str(cur)
+        try:
+            return bool(pres.close())
+        finally:
+            self._pres_replacing = None
+
+    def _on_presentation_closed(self, win=None):
         """발표 창을 닫으면 마지막 파일·페이지를 메인 뷰에 동기화."""
+        if win is not None and getattr(self, "_present", None) is not win:
+            win.deleteLater()                       # 261211-196: 지금 발표 창이 아니다 — 지금 창의 녹화·상태를 건드리지 않는다
+            return
+        replacing = getattr(self, "_pres_replacing", None)
         # 260609-17(F4): 녹화 중이면 안전 종료(파일 마감)
         r = getattr(self, "_rec", None)
         if r is not None:                   # 261201-16: 시작하는 중이어도(아직 is_recording 아님) 멈춘다
@@ -739,8 +789,9 @@ class PresentMixin:
             self._rec_starting = None
             self._stop_rec_bg_counted(r)       # 261201-16(발표 SOT §9.1): 마감은 배경 · 261210-5 저장 확인 · 261211-34 셈 한 곳
         # 261211-25(발표 SOT §9): 녹화 폴더 묻기 — 마감이 남았으면 `_rec_stopped` 끝에서, 아니면 닫기가 끝난 뒤
-        self._pres_ask_folder = True
-        QTimer.singleShot(0, self._maybe_ask_rec_folder)
+        if not replacing:
+            self._pres_ask_folder = True
+            QTimer.singleShot(0, self._maybe_ask_rec_folder)
         w = getattr(self, "_present", None)
         self._pres_side_cancel()                # 261205-18(발표 SOT §6.5): 패널 줄 일꾼 — 늦게 오는 결과 버림
         if w is None:
@@ -752,7 +803,7 @@ class PresentMixin:
             w.deleteLater()
         except Exception:
             pass
-        if not self.main_view:
+        if not self.main_view or replacing:
             return
         try:
             path = str(w._path)

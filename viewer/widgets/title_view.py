@@ -27,7 +27,7 @@ class TitleStage(QWidget):
 
     def __init__(self, mw):
         super().__init__(mw, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
-        from viewer import awake
+        from viewer import awake, video_cover
         from viewer.widgets.pres_cover import CoverControl
         from viewer.widgets.pres_timer import ToneEngine, merge_timer_cfg
         self.mw = mw
@@ -44,6 +44,7 @@ class TitleStage(QWidget):
         self._covers.title = TitleControl(mw, self)
         self._covers.changed.connect(lambda: QTimer.singleShot(0, self._maybe_end))
         awake.follow(self)
+        video_cover.follow(self)                               # 261211-197
 
     def _hide_topbar(self): pass
     def _auto_restart(self): pass
@@ -107,6 +108,9 @@ class MainTitle(TitleControl):
             w.closed.connect(lambda w=w: self._stage_closed(w))
             self.light.watch(w)
             w.open()
+        if w._stage_cover.covered:                             # 다른 프로그램의 전체 화면에 덮여 있다 — 띄우라고 했으니 앞으로
+            w.raise_()
+            w.activateWindow()
         w._covers.title.show_title()
 
     def _stage_closed(self, w) -> None:

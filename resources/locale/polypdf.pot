@@ -1174,14 +1174,6 @@ msgid "발표 전체화면 보기"
 msgstr ""
 
 #: viewer/app.py
-msgid "타이틀 보기"
-msgstr ""
-
-#: viewer/app.py
-msgid "타이틀을 전체 화면으로 보이기 — 보이는 중이면 닫기"
-msgstr ""
-
-#: viewer/app.py
 msgid "화면에 보이는 PDF 쪽의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 인쇄·저장·캡처는 그대로"
 msgstr ""
 

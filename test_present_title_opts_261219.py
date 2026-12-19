@@ -203,12 +203,13 @@ try:
     ctl.set_timer(TS.load(st.folder), mode="off")
     ctl.pick("세미나", "안내.pdf")
     key(K.Key_1, M.ControlModifier)
-    cv = cover(); pump(timeout=0.1)
+    cv = cover()
     mid = lambda: cover().grab().toImage().pixelColor(cover().width() // 2, cover().height() // 2)
+    pump(lambda: near(mid(), RGB[3]), 15)                      # 261211-185: 다른 프로세스가 그린다
     chk(cv.page() == 3 and near(mid(), RGB[3]) and cv.time is None, "P 고른 첫 쪽부터(시간 끔이면 글 없음)", str((cv.page(), mid().name())))
-    key(K.Key_Right); chk(cv.page() == 4 and near(mid(), RGB[4]), "P 화살표는 고른 쪽만", str(cv.page()))
+    key(K.Key_Right); pump(lambda: near(mid(), RGB[4]), 15); chk(cv.page() == 4 and near(mid(), RGB[4]), "P 화살표는 고른 쪽만", str(cv.page()))
     key(K.Key_Right); chk(cv.current() == "한쪽.pdf", "P 마지막 고른 쪽 뒤는 다음 항목", cv.current())
-    key(K.Key_Left); chk(cv.current() == "안내.pdf" and cv.page() == 4, "P 앞으로 가면 마지막 고른 쪽")
+    key(K.Key_Left); pump(lambda: cv.current() == "안내.pdf" and cv.page() == 4, 15); chk(cv.current() == "안내.pdf" and cv.page() == 4, "P 앞으로 가면 마지막 고른 쪽")
     key(K.Key_A)
 
     # ── C 메뉴 ──

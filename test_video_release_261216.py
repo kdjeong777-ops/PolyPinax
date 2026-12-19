@@ -178,7 +178,8 @@ try:
         got = []
         video_io.scrub_frames(tmp / "다.mp4", 4.0, on_proc=lambda p: got.append(k32.GetPriorityClass(int(p._handle))))
         chk(got == [0x4000], "D 미리보기 띠 ffmpeg 가 낮은 우선순위로 돈다", str([hex(g) for g in got]))
-    bad = [p.name for p in Path(video_io.__file__).parent.glob("video_*.py") if p.read_text(encoding="utf-8").count("QAudioOutput(") > (p.name == "video_player.py")]
+    bad = [p.name for p in Path(video_io.__file__).parent.rglob("*.py") if "_vendor" not in p.parts
+           and p.read_text(encoding="utf-8").count("QAudioOutput(") > (p.name == "video_player.py")]      # 261211-185: viewer 전체
     chk(not bad and "audio_output" in dir(__import__("viewer.video_player", fromlist=["x"])), "D 소리 출력은 video_player.audio_output 한 길(GIL 교착)", str(bad))
 
     mw._set_photo_mode(False)

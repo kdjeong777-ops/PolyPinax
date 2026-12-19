@@ -291,9 +291,10 @@ class MediaOverlay(QWidget):
 
     # ---- 동영상 ----
     def _start_video(self, path):
-        from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
+        from PyQt6.QtMultimedia import QMediaPlayer
+        from viewer.video_player import audio_output
         self._player = QMediaPlayer(self)
-        self._audio = QAudioOutput(self)
+        self._audio = audio_output(self)                       # 261211-185: 한 길(동영상 보기 SOT §6.1 — GIL 교착)
         self._audio.setVolume(0.9)
         self._player.setAudioOutput(self._audio)
         self._player.setVideoOutput(self._vitem)

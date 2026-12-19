@@ -49,6 +49,11 @@ if __name__ == "__main__" and len(sys.argv) >= 3 and sys.argv[1] == "--math-serv
     from viewer.math_ocr import serve as _math_serve
     _math_serve(sys.argv[2])
     os._exit(0)
+# 261211-185(발표 SOT §6.11): 타이틀 PDF 쪽 그리기 자식 프로세스 — 무거운 도면이 GIL 을 쥐어 발표 창이 섰다. 창은 띄우지 않는다.
+if __name__ == "__main__" and len(sys.argv) >= 3 and sys.argv[1] == "--title-pdf-server":
+    from viewer.title_pdf import serve as _title_serve
+    _title_serve(sys.argv[2])
+    os._exit(0)
 # 261017(가상 프린터 SOT §4.5): 가상 프린터 설치·제거·상태 — 설치 프로그램과 도구 메뉴가 부른다. 창은 띄우지 않는다.
 if __name__ == "__main__" and len(sys.argv) >= 2 and sys.argv[1] == "--vprinter":
     from viewer.vprinter import run_cli as _vprinter_cli

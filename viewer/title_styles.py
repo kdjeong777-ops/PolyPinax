@@ -204,6 +204,21 @@ def _name(d) -> str:
     return "" if n in ("", ".", "..") or ":" in n else n
 
 
+_NEWER_LOGGED = set()
+
+
+def _log_newer(ver: int) -> None:
+    """더 새 판 — error.log 에 한 줄(판마다 프로세스에 한 번, 이름·경로 없이). 릴리스 SOT §2.4 ③."""
+    if ver in _NEWER_LOGGED:
+        return
+    _NEWER_LOGGED.add(ver)
+    try:
+        from viewer import settings_store
+        settings_store._log_error("[title] newer style version %d > %d — read only, not overwritten" % (ver, VERSION))
+    except Exception:                                          # noqa: BLE001 — 기록은 못 해도 띄우기는 된다
+        pass
+
+
 def load(folder) -> Style | None:
     """스타일 폴더를 읽는다 — 우리 것이 아니거나 깨졌으면 None."""
     try:
@@ -212,7 +227,10 @@ def load(folder) -> Style | None:
         return None
     if not isinstance(raw, dict) or raw.get("kind") != KIND:
         return None
-    return Style(folder, raw)
+    st = Style(folder, raw)
+    if st.read_only:
+        _log_newer(st.version)
+    return st
 
 
 def names(root) -> list:

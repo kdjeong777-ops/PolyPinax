@@ -24,17 +24,20 @@ from viewer.widgets.pres_title_time import TimeRow, TitleRuns, TitleTime, fill_t
 class TitleCover(PresCover):
     """타이틀 겹 — `start` 항목부터. 화살표는 쪽·항목을 넘기고 끝 뒤는 처음."""
     _img_ready = pyqtSignal(int, object)
+    _pdf_ready = pyqtSignal(int, object)
 
     def __init__(self, host, on_closed, style: TS.Style, start: str, volume: float = 0.8, left=None, family: str = "", on_end=None):
         self._style, self._items = style, style.present()
         self._pages, self.time = [], None                      # 보여줄 쪽(0부터) · 남은 시간 글
         self._i = self._items.index(start) if start in self._items else 0
         self._page, self._token, self._volume = 0, 0, volume
-        self._img = self._doc = self._view = self._vitem = None
+        self._img = self._view = self._vitem = None
+        self._pdf, self._wait, self._painter = None, None, None  # 보이는 PDF 이름 · 그 첫 그림을 기다리는 동안 쌓인 넘김(아니면 None) · 그리는 자식
         self._player = self._audio = self._music = self._mout = None
         self._note = ""
         super().__init__(host, on_closed)
         self._img_ready.connect(self._got_image)
+        self._pdf_ready.connect(self._got_pdf)
         self._start_music()
         self._show(0)
         if left is not None:                                   # 261211-181: 남은 시간 — 그림·동영상 위
@@ -52,36 +55,36 @@ class TitleCover(PresCover):
         return self._pages[self._page] if self._pages else 0
 
     def nav(self, step: int) -> bool:
-        if self._doc is not None and 0 <= self._page + step < len(self._pages):
+        if self._wait is not None:                             # 쪽 수를 아직 모른다 — 첫 그림이 오면 그만큼 넘긴다
+            self._wait += step
+            return True
+        if self._pdf and 0 <= self._page + step < len(self._pages):
             self._page += step
             self._render_pdf()
             return True
         if len(self._items) > 1:
             self._i = (self._i + step) % len(self._items)
             self._show(0 if step > 0 else -1)
-        elif self._doc is not None and len(self._pages) > 1:          # 항목이 PDF 하나 — 끝 뒤는 처음 쪽
+        elif self._pdf and len(self._pages) > 1:               # 항목이 PDF 하나 — 끝 뒤는 처음 쪽
             self._page = 0 if step > 0 else len(self._pages) - 1
             self._render_pdf()
         return True
 
     def _show(self, page: int) -> None:
-        self._drop_item()
         self._token += 1
         p = self._style.path(self.current())
         kind = TS.kind_of(p)
         from viewer import video_io
-        if video_io.is_cloud(p):                               # 받기를 기다리며 멈추지 않게 — §6.10 과 같이 안내만
+        cloud = video_io.is_cloud(p)
+        if kind == "pdf" and not cloud:                        # 앞 화면을 둔 채 다른 프로세스에서 열고 그린다(261211-185)
+            if self._player is not None:
+                self._player.pause()
+            self._pdf, self._pages, self._page, self._wait = self.current(), [], page, 0
+            self._render_pdf()
+            return
+        self._drop_item()
+        if cloud:                                              # 받기를 기다리며 멈추지 않게 — §6.10 과 같이 안내만
             self._note = tr("클라우드에만 있는 파일 — {name}").format(name=p.name)
-        elif kind == "pdf":
-            try:
-                import fitz
-                self._doc = fitz.open(str(p))
-                n = self._doc.page_count                       # 261211-180: 고른 쪽만 — 없는 쪽은 빼고, 남는 것이 없으면 모든 쪽
-                self._pages = [i - 1 for i in self._style.pages(self.current()) if i <= n] or list(range(n))
-                self._page = len(self._pages) - 1 if page < 0 else 0
-                self._render_pdf()
-            except Exception:
-                self._fail()
         elif kind == "video":
             self._start_video(p)
         else:
@@ -117,18 +120,39 @@ class TitleCover(PresCover):
             self.update()
 
     def _render_pdf(self) -> None:
-        import fitz
+        if self._painter is None:
+            from viewer.title_pdf import PagePainter
+            self._painter = PagePainter(self._deliver_pdf)
+        s = self._px()
+        self._painter.ask(self._token, self._style.path(self._pdf), self._style.pages(self._pdf), self._page, s.width(), s.height())
+
+    def _deliver_pdf(self, tok: int, out) -> None:             # 배경
+        if out is not None:
+            pages, at, w, h, stride, px = out
+            out = pages, at, QImage(px, w, h, stride, QImage.Format.Format_RGB888).copy() if w else None
         try:
-            pg = self._doc.load_page(self.page())
-            s = self._px()
-            k = min(s.width() / pg.rect.width, s.height() / pg.rect.height)
-            pm = pg.get_pixmap(matrix=fitz.Matrix(k, k), alpha=False)
-            self._img = QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format.Format_RGB888).copy()
+            self._pdf_ready.emit(tok, out)
+        except RuntimeError:                                   # 겹이 이미 닫혔다
+            pass
+
+    def _got_pdf(self, tok: int, out) -> None:
+        if tok != self._token or not self._open:
+            return
+        steps, self._wait = self._wait or 0, None
+        if self._view is not None or out is None:              # 첫 그림 — 앞 동영상을 이제 놓는다
+            pdf = self._pdf if out is not None else None
+            self._drop_item()
+            self._pdf = pdf
+        if out is not None:
+            self._pages, at, self._img = out
             self._note = ""
-        except Exception:
-            self._img = None
+            if not 0 <= self._page < len(self._pages):
+                self._page = at
+        if self._img is None:
             self._fail()
         self.update()
+        for _ in range(min(abs(steps), 50)):
+            self.nav(1 if steps > 0 else -1)
 
     def paintEvent(self, _e):
         p = QPainter(self)
@@ -146,15 +170,16 @@ class TitleCover(PresCover):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self._place_video()
-        if self._doc is not None:
+        if self._pdf:
             self._render_pdf()
         if self.time is not None:
             self.time.place()
 
     # ── 동영상·음악 ──
     def _make_player(self, path, muted: bool):
-        from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
-        p, a = QMediaPlayer(self), QAudioOutput(self)
+        from PyQt6.QtMultimedia import QMediaPlayer
+        from viewer.video_player import audio_output
+        p, a = QMediaPlayer(self), audio_output(self)          # 261211-185: 한 길(동영상 보기 SOT §6.1 — GIL 교착)
         a.setVolume(self._volume)
         a.setMuted(muted)
         p.setAudioOutput(a)
@@ -209,6 +234,7 @@ class TitleCover(PresCover):
     def _drop_item(self) -> None:
         from viewer.video_player import drop_player
         self._img, self._note, self._pages = None, "", []
+        self._pdf = self._wait = None
         if self._player is not None:
             drop_player(self._player, self._audio)             # stop() 을 부르지 않는다(동영상 보기 SOT §6.1)
             self._player = self._audio = None
@@ -216,12 +242,12 @@ class TitleCover(PresCover):
             self._view.hide()
             self._view.deleteLater()
             self._view = self._vitem = None
-        if self._doc is not None:
-            self._doc.close()
-            self._doc = None
 
     def release(self) -> None:
         self._token += 1
+        if self._painter is not None:
+            self._painter.close()
+            self._painter = None
         if self.time is not None:
             self.time.stop()
         self._drop_item()

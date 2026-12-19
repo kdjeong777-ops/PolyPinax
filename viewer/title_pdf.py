@@ -1,0 +1,184 @@
+# -*- coding: utf-8 -*-
+"""발표 타이틀의 PDF 쪽 그리기 — **다른 프로세스**에서(발표 SOT §6.11, 응답성 SOT §4 ③, 261211-185).
+
+선이 많은 도면은 쪽 하나에 1~7초(실측)가 걸리고, MuPDF 는 그동안 GIL 을 쥐어 배경 스레드로 옮겨도 메인이 선다(실측 1.2초).
+- `PagePainter` — 타이틀 겹 하나에 하나. 첫 PDF 에서 자식을 띄우고 겹이 닫히면 끝낸다. 달라는 것은 **가장 새 것 하나**만 기다린다.
+- 자식을 띄울 수 없으면 이 프로세스의 배경 스레드에서 그린다(물러설 길 — 무거운 쪽이면 종전처럼 선다)."""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import threading
+
+SERVER_ARG = "--title-pdf-server"
+KEY_ENV = "POLYPDF_TITLE_PDF_KEY"
+BOOT_WAIT_S = 20.0                                             # 자식이 이만큼 안에 붙지 않으면 물러선다
+
+
+class _Pages:
+    """문서 하나를 열어 두고 쪽을 그린다 — 자식(`serve`)과 물러설 길이 함께 쓴다."""
+
+    def __init__(self):
+        self._key = self._doc = None
+
+    def draw(self, path: str, chosen: list, at: int, w: int, h: int) -> tuple:
+        """→ (보여줄 쪽 목록(0부터), 그 안의 자리, 너비, 높이, 줄 바이트, RGB). `chosen` 은 고른 쪽(1부터, 빈 것 = 모두) — 없는 쪽은 빼고
+        남는 것이 없으면 모든 쪽. `at` 이 음수면 마지막. 열 수 없으면 예외."""
+        import fitz
+        if self._key != path:
+            self.close()
+            with open(path, "rb", buffering=0) as f:           # 디스크·백신을 기다리는 동안 GIL 을 쥐지 않게 먼저 훑는다
+                while f.read(4 << 20):
+                    pass
+            self._doc, self._key = fitz.open(path), path
+        n = self._doc.page_count
+        pages = [i - 1 for i in chosen if i <= n] or list(range(n))
+        at = len(pages) - 1 if at < 0 else min(at, len(pages) - 1)
+        try:
+            pg = self._doc.load_page(pages[at])
+            k = min(w / pg.rect.width, h / pg.rect.height)
+            pm = pg.get_pixmap(matrix=fitz.Matrix(k, k), alpha=False)
+            return pages, at, pm.width, pm.height, pm.stride, bytes(pm.samples)
+        except Exception:                                      # noqa: BLE001 — 이 쪽만 깨졌다(너비 0) — 다른 쪽은 넘겨 볼 수 있다
+            return pages, at, 0, 0, 0, b"-"
+
+    def close(self) -> None:
+        if self._doc is not None:
+            self._doc.close()
+        self._key = self._doc = None
+
+
+class PagePainter:
+    """`ask(token, …)` → 배경 스레드가 `deliver(token, 결과 | None)` 를 부른다(None = 열 수 없음)."""
+
+    def __init__(self, deliver):
+        self._deliver, self._cv = deliver, threading.Condition()
+        self._want, self._stop = None, False
+        self._proc = self._conn = None
+        threading.Thread(target=self._run, name="title-pdf", daemon=True).start()
+
+    def ask(self, token: int, path, chosen: list, at: int, w: int, h: int) -> None:
+        with self._cv:
+            self._want = (token, str(path), list(chosen), int(at), int(w), int(h))
+            self._cv.notify()
+
+    def close(self) -> None:
+        """기다리지 않는다 — 그리는 중이어도 자식을 바로 끝낸다(우리가 띄운 것, 파일은 읽기만 한다)."""
+        with self._cv:
+            self._stop = True
+            p = self._proc
+            self._cv.notify()
+        if p is not None:
+            try:
+                p.kill()
+            except OSError:
+                pass
+
+    # ── 배경 스레드 ──
+    def _run(self) -> None:
+        here = None
+        while True:
+            with self._cv:
+                while self._want is None and not self._stop:
+                    self._cv.wait()
+                if self._stop:
+                    break
+                job, self._want = self._want, None
+            if here is None and self._conn is None and not self._boot():
+                here = _Pages()
+            if here is None:
+                out = self._remote(job[1:])
+                if out is False and not self._stop:            # 자식이 죽었다 — 이 프로세스에서 이어 그린다
+                    here = _Pages()
+            if here is not None and not self._stop:
+                try:
+                    out = here.draw(*job[1:])
+                except Exception:                              # noqa: BLE001 — 깨진 PDF: 겹이 안내 글로
+                    out = None
+            with self._cv:
+                if self._stop:
+                    break
+                stale = self._want is not None and self._want[0] != job[0]
+            if not stale:
+                self._deliver(job[0], out)
+        if here is not None:
+            here.close()
+        if self._conn is not None:
+            self._conn.close()
+
+    def _remote(self, job):
+        """결과 · None(열 수 없음) · False(자식이 끝났다)."""
+        try:
+            self._conn.send_bytes(json.dumps(job).encode("utf-8"))
+            head = json.loads(self._conn.recv_bytes())
+            return (*head, self._conn.recv_bytes()) if head else None
+        except (OSError, EOFError, ValueError):
+            return False
+
+    def _boot(self) -> bool:
+        try:
+            from multiprocessing.connection import Client, Listener
+
+            from viewer.child_job import attach
+            from viewer.index_proc import _command
+            key = os.urandom(16)
+            ls = Listener(family="AF_PIPE", authkey=key)
+            addr, joined = ls.address, threading.Event()
+            proc = subprocess.Popen(_command(addr, SERVER_ARG), env=dict(os.environ, **{KEY_ENV: key.hex()}),
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            attach(proc)                                       # 앱이 어떻게 끝나든 자식도 끝난다
+            with self._cv:
+                self._proc = proc
+                if self._stop:                                 # 띄우는 사이 닫혔다
+                    proc.kill()
+            bad = []
+
+            def watch():                                       # accept() 에는 시간 한도가 없다 — 자식이 못 붙으면 우리가 붙어 깨운다
+                try:
+                    proc.wait(BOOT_WAIT_S)
+                except subprocess.TimeoutExpired:
+                    pass
+                if not joined.is_set():
+                    bad.append(1)
+                    proc.kill()
+                    try:
+                        Client(addr, family="AF_PIPE", authkey=key).close()
+                    except Exception:                          # noqa: BLE001
+                        pass
+            threading.Thread(target=watch, name="title-pdf-watch", daemon=True).start()
+            try:
+                conn = ls.accept()
+            finally:
+                joined.set()
+                ls.close()
+            if bad:
+                conn.close()
+                return False
+            self._conn = conn
+            return True
+        except Exception:                                      # noqa: BLE001 — 띄울 수 없는 기기
+            return False
+
+
+def serve(address: str) -> None:
+    """자식 쪽 — `main.py` 가 PyQt 를 싣기 전에 부른다. 부모 쪽 연결이 닫히면 끝난다."""
+    from multiprocessing.connection import Client
+    conn = Client(address, family="AF_PIPE", authkey=bytes.fromhex(os.environ.get(KEY_ENV, "")))
+    pages = _Pages()
+    while True:
+        try:
+            job = json.loads(conn.recv_bytes())
+        except (EOFError, OSError):
+            return
+        try:
+            *head, px = pages.draw(*job)
+        except Exception:                                      # noqa: BLE001 — 깨진 PDF
+            head, px = None, b""
+        try:
+            conn.send_bytes(json.dumps(head).encode("utf-8"))
+            if head:
+                conn.send_bytes(px)
+        except (EOFError, OSError):
+            return

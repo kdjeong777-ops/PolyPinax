@@ -82,7 +82,7 @@ try:
 
     d = VE.RangeDialog(HOST, V, "videoCut", "구간", "안내", 1.0, 6.0, 8.0)
     d.resize(900, 650); d.show()
-    pump(lambda: d.player.duration() > 0, 5); pump(timeout=0.8)
+    pump(lambda: d.player.duration() > 0, 5); pump(lambda: shown_box(d.view)[0][2] > 0, 5); pump(timeout=0.8)
 
     # A — 꽉 차게
     (W, H, bw, bh), img0 = shown_box(d.view)
@@ -146,7 +146,7 @@ try:
     # D — 재생하지 않은 채 누르기
     d = VE.RangeDialog(HOST, V, "videoCut", "구간", "안내", 0.0, 8.0, 8.0)
     d.resize(900, 650); d.show()
-    pump(lambda: d.player.duration() > 0, 5); pump(timeout=0.8)
+    pump(lambda: d.player.duration() > 0, 5); pump(lambda: shown_box(d.view)[0][2] > 0, 5); pump(timeout=0.8)
     (_, _, bw0, _), img_open = shown_box(d.view)
     chk(bw0 > 0, "D 연 채(재생 전) 첫 화면이 보임", str(bw0))
     s = d.slider

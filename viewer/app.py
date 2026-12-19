@@ -3969,6 +3969,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                new == old → 실패 (원본 재로드)
         """
         self._cold_follow([(old, new)])              # 261201-26: 아직 데우는 중인 그 파일의 열기도
+        if not new:
+            from viewer import video_resume
+            video_resume.forget(old)                 # 261211-179(동영상 보기 SOT §4.25): 지운 동영상의 이어 보기 자리
         rel = self._released_state
         if not rel:
             return
@@ -4169,6 +4172,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._pres_view_rehome(pairs)          # 261205-31(발표 SOT §6.6): 파일별 발표 보기 기억도 새 경로로
         self._rh_relocated(pairs)              # 261205-54(열람 이력 SOT §4.2): 열린 세션·본 위치 캐시도 새 경로로
         self._notes_relocated(pairs)           # 261211-57(노트 SOT §4.3): 열린 노트창도 새 경로로
+        from viewer import video_resume
+        video_resume.relocated(pairs)          # 261211-179(동영상 보기 SOT §4.25): 이어 보기 자리도 새 경로로
         # 261008-1(§4.7.14): 이동·이름 변경은 본문이 그대로다 → 색인은 **경로만** 고친다.
         #   종전에는 옛 행을 지우고 새로 색인했다 — 그 사이 검색에서 빠지고, 새 색인 작업이 진행 중인
         #   다른 색인(방금 더한 파일들)을 취소했다(한 번에 하나). 색인에 없던 파일만 새로 색인한다.

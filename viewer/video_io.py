@@ -26,6 +26,7 @@ POSTER_BOX = 512          # §4.3 포스터 긴 변(px) — 썸네일·본문 �
 POSTER_AT_S = 0.5         # §4.3 포스터 자리(초) — 더 짧은 동영상은 첫 프레임
 FF_TIMEOUT_S = 20         # §4.3·§6.1 ffmpeg 한 번의 시간 제한 — 넘기면 죽이고 실패
 CREATE_NO_WINDOW = 0x08000000
+FF_FLAGS = (CREATE_NO_WINDOW | 0x00004000) if os.name == "nt" else 0   # 261211-183(동영상 보기 SOT §6.1): 배경 ffmpeg 는 낮은 우선순위(BELOW_NORMAL) — 다른 프로그램·타이핑이 먼저
 HDR_TRANSFERS = ("arib-std-b67", "smpte2084")   # HLG · PQ
 
 
@@ -197,7 +198,7 @@ def pipe_items(p, stream, cancelled=None, size=None, stall_s=None):
 def _run(args, timeout=FF_TIMEOUT_S):
     """자식 프로세스 한 번 — 시간 제한을 넘기면 죽인다(subprocess.run 이 kill 한다)."""
     return subprocess.run(args, capture_output=True, timeout=timeout,
-                          creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0)
+                          creationflags=FF_FLAGS)
 
 
 def _dec(b: bytes) -> str:
@@ -360,7 +361,7 @@ def scrub_frames(path, dur_s, box: int = SCRUB_BOX, n: int = SCRUB_MAX, on_proc=
     args = [ff, "-hide_banner", "-nostdin", "-loglevel", "error", "-skip_frame", "nokey", "-i", str(path),
             "-an", "-sn", "-vf", vf, "-frames:v", str(int(n)), "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "5", "-"]
     p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
-                         creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0)
+                         creationflags=FF_FLAGS)
     if on_proc is not None:
         on_proc(p)
     try:

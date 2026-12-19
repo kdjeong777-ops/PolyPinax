@@ -146,7 +146,7 @@ try:
     flat = " | ".join(texts)
     chk(any("이름 변경" in t for t in texts) and any("삭제" in t for t in texts) and any("즐겨찾기" in t for t in texts),
         "G 동영상 메뉴에 이름 변경·삭제·즐겨찾기", flat)
-    bad = [t for t in texts if any(w in t for w in ("크롭", "OCR", "회전", "PDF 저장", "변환", "인쇄", "사진 복사"))]
+    bad = [t for t in texts if any(w in t for w in ("OCR", "회전", "PDF 저장", "변환", "인쇄", "사진 복사"))]   # '크롭' 은 261211-166 부터 동영상 것이 따로 있다(SOT §4.21)
     chk(not bad, "G 그림 작업은 동영상 메뉴에 없다", str(bad))
     menu2 = CtxMenu(mw)
     mw._photo_menu_fill(menu2, [str(tmp / "가 사진.jpg")], "strip")

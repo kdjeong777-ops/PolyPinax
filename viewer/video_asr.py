@@ -423,11 +423,11 @@ def recognizer(lang: str = "", model=None):
 def pcm_blocks(src, progress=None):
     """ffmpeg 로 16 kHz 한 채널 float32 덩어리(ASR_BLOCK_S)를 차례로 — `progress()` 가 False 면 죽이고 멈춤(None 을 낸다)."""
     import numpy as np
-    from viewer.video_io import _ffmpeg, CREATE_NO_WINDOW
+    from viewer.video_io import _ffmpeg, FF_FLAGS
     args = [_ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "error", "-i", str(src),
             "-vn", "-ac", "1", "-ar", str(SR), "-f", "s16le", "-"]
     p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                         creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0)
+                         creationflags=FF_FLAGS)
     want = int(ASR_BLOCK_S * SR) * 2
     from viewer.video_io import pipe_items
     try:

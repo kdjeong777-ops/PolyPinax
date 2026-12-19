@@ -101,10 +101,10 @@ def _make_class():
             b_close = QPushButton(tr("닫기"), self)
             b_close.setObjectName("subWorkClose")
             b_close.clicked.connect(self.reject)           # 닫기 한 길(261211-138)
-            bot.addWidget(self.btn_prev)
-            bot.addWidget(self.btn_next)
+            bot.addWidget(self.btn_prev)                   # 디자인 SOT §2.28: 왼쪽 끝 [이전], 오른쪽 [다음]·[닫기](새 명함 추가 창과 같게, 261211-177)
             bot.addStretch(1)
             bot.addWidget(self.btn_save)                   # 편집 창의 [저장](subEditSave)을 이 줄로
+            bot.addWidget(self.btn_next)
             bot.addWidget(b_close)
             right.addLayout(bot)
             root.addLayout(right, 1)

@@ -21,6 +21,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (QFrame, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QMenu, QPushButton,
                              QSlider, QVBoxLayout, QWidget)
 
+from viewer import video_warm
 from viewer.i18n import tr
 
 
@@ -45,6 +46,7 @@ def drop_player(*objs, free_now: bool = False) -> None:
         try:
             if isinstance(o, QMediaPlayer):
                 _DYING.append(o)
+                o.blockSignals(True)                       # 261211-179: 지워지기 전의 늦은 자리·끝 신호가 다음 파일 것으로 적히지 않게
             o.deleteLater()
         except RuntimeError:                               # 이미 지워진 C++ 개체
             pass
@@ -56,6 +58,18 @@ def drop_player(*objs, free_now: bool = False) -> None:
                 QMetaObject.invokeMethod(p, "setSource", q, Q_ARG(QUrl, QUrl()))
             except RuntimeError:
                 pass
+
+
+def audio_output(parent):
+    """재생기의 소리 출력을 만드는 한 길 — 동영상 보기 SOT §6.1(261211-183). FFmpeg 스레드는 제 개체를 지우며 이 개체의
+    `disconnectNotify` 를 부르는데, sip 은 개체마다 **처음 한 번** '파이썬에서 다시 정의했나' 를 GIL 을 잡고 찾는다 — Qt 잠금을 쥔 채라,
+    그때 메인이 GIL 을 쥐고 그 잠금을 기다리면 서로 기다려 멈췄다(py-spy 실측 스택). 만들자마자 메인에서 한 번 찾게 해 두면 그 뒤는 GIL 없이 지나간다."""
+    from PyQt6.QtMultimedia import QAudioOutput
+    a = QAudioOutput(parent)
+    a.volumeChanged.connect(a.setVolume)
+    a.volumeChanged.disconnect(a.setVolume)
+    return a
+
 
 SPEEDS = (0.25, 0.5, 1.0, 1.5, 2.0)
 SEEK_S = 5            # J·L
@@ -158,6 +172,8 @@ class VideoPlayback(QObject):
         self._sub_files = []          # 261211-144: 고른 옆 자막 차례들(여럿 체크 — 모두 보임)
         self._sub_shown = ""
         self._play_after = None       # §4.7(261211-105): 받은 뒤 다시 연 이 동영상을 곧바로 재생
+        from viewer.video_resume import Keeper        # 261211-179(§4.25): 이어 보기 — 반복·LIVE 는 쉰다
+        self.resume = Keeper(mw, lambda: mv.view.viewport(), lambda: bool(self._loop or self.live_for), self.restart)
         self._fetching = False
         view = mv.view
         # 재생 면 — 본문 뷰포트의 자식, 마우스 통과
@@ -352,12 +368,15 @@ class VideoPlayback(QObject):
             elif self._pic().get("video_autoplay", False) and not self.elsewhere() and not cloud and not getattr(self, "_no_autoplay", False):
                 QTimer.singleShot(0, self.play)              # 자동 재생은 클라우드 전용을 받지 않는다(§4.7)
         self.doc = doc
+        if not getattr(doc, "cloud", False):
+            video_warm.touch()                   # 261211-182(§6.1): 첫 재생 앞에 소리 장치를 미리 깨운다
         self._place()
         self._show_bar(True)
 
     def release(self, free_now: bool = False):
         """재생기를 놓는다 — 파일 손잡이·디코더를 쥐지 않는다(§4.4). `free_now` — 파일 작업 바로 앞(§6.1 `drop_player`)."""
         self._hide_timer.stop()
+        self.resume.end()                            # 261211-179(§4.25): 마지막 자리를 적는다
         self.sub_edit_end(False)                     # §4.17: 고치던 글 칸은 버린다
         p, a = self.player, self.audio
         self.player = self.audio = None
@@ -366,6 +385,9 @@ class VideoPlayback(QObject):
         self._shown_frame = False
         self.surface.hide()
         self.bar.hide()
+        if self.__dict__.get("_cz") is not None:
+            self._cz.cancel()
+            self._cz.hide()
         self._scrub_drop()
         self._side_subs, self._sub_choice, self._sub_files = [], None, []
         self._sub_set("")
@@ -477,9 +499,9 @@ class VideoPlayback(QObject):
             return self.player
         if self._cloud():
             return None                                    # §4.7(261211-105) — 부르는 쪽이 받기를 묻는다
-        from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
+        from PyQt6.QtMultimedia import QMediaPlayer
         p = self.player = QMediaPlayer(self)
-        a = self.audio = QAudioOutput(self)
+        a = self.audio = audio_output(self)
         pic = self._pic()
         a.setVolume(max(0.0, min(1.0, float(pic.get("video_volume", 0.8)))))
         a.setMuted(bool(pic.get("video_muted", False)))
@@ -489,6 +511,7 @@ class VideoPlayback(QObject):
         p.durationChanged.connect(self._on_dur)
         p.playbackStateChanged.connect(self._on_state)
         p.errorOccurred.connect(self._on_err)
+        p.mediaStatusChanged.connect(self._on_media)        # 261211-179(§4.25)
         p.tracksChanged.connect(self._subs_tracks)          # §4.14(P7)
         p.setLoops(QMediaPlayer.Loops.Infinite if self._loop else 1)
         p.setPlaybackRate(self._rate)
@@ -512,8 +535,18 @@ class VideoPlayback(QObject):
         if self._cloud():                     # §4.7(261211-105): 사용자가 고른 재생 — 먼저 받기를 묻고, 받으면 다시 열어 재생
             QTimer.singleShot(0, lambda p=self.path: self._fetch_then(p, self._play_fetched))
             return
+        if self.player is None and not self.live_for:
+            self.resume.begin(self.path, self.slider.maximum())   # 261211-179(§4.25): 첫 재생 — 보던 자리부터
         self._ensure_player().play()
         self._scrub_start()                 # §4.13(P6): 미리보기 띠는 처음 쓸 때
+
+    def _on_media(self, st):
+        """261211-179(§4.25): 불러오기 전의 자리 옮기기는 버려진다 — 불러온 뒤 한 번. 끝까지 봤으면 기억을 지운다."""
+        from PyQt6.QtMultimedia import QMediaPlayer
+        if st == QMediaPlayer.MediaStatus.LoadedMedia:
+            self.resume.loaded(self.player)
+        elif st == QMediaPlayer.MediaStatus.EndOfMedia:
+            self.resume.finished()
 
     def pause(self):
         if self.player is not None:
@@ -535,6 +568,9 @@ class VideoPlayback(QObject):
 
     def restart(self):
         if self.path and self._ensure_player() is not None:
+            if self.resume.path is None:
+                self.resume.begin(self.path, self.slider.maximum())
+            self.resume.restarted()                  # 261211-179(§4.25): '처음부터' — 기억도 지운다
             self.player.setPosition(0)
             self.player.play()
 
@@ -544,8 +580,15 @@ class VideoPlayback(QObject):
         p = self._ensure_player()
         if p is None:
             return
+        self._resume_manual()
         dur = p.duration() or self.slider.maximum()
         p.setPosition(max(0, min(int(dur) if dur else 1 << 30, p.position() + int(ms))))
+
+    def _resume_manual(self):
+        """261211-179(§4.25): 재생 앞에 자리를 직접 골랐다(탐색바·10초·프레임) — 이어 보기 자리로 덮지 않고, 여기부터 적는다."""
+        if self.resume.path is None and not self.live_for:
+            self.resume.begin(self.path, self.slider.maximum())
+        self.resume.cancel()
 
     def step_frame(self, n: int):
         """멈춘 채 한 프레임 앞·뒤(§4.4 `,`·`.`) — 재생 중이면 먼저 멈춘다."""
@@ -624,6 +667,7 @@ class VideoPlayback(QObject):
             return
         pos = self.player.position() if self.player is not None else 0
         self.pause()
+        self.resume.keep()                   # 261211-179(§4.25)
         self._open_full(self.path, pos)
 
     def _full_fetched(self, path) -> None:
@@ -648,12 +692,14 @@ class VideoPlayback(QObject):
             self.bar.raise_()
 
     def _on_pos(self, ms):
+        video_warm.touch()                       # 261211-182(§6.1): 재생하는 동안 소리 장치를 깨워 둔다
         ab = self.ab_range()
         if ab is not None and not self._seeking and self.player is not None:
             a, b = ab
             if (b is not None and ms >= b) or ms < a - 250:     # §4.13: 끝에 닿거나 시작보다 앞(파일 끝에서 처음으로 돈 것 포함)
                 self.player.setPosition(a)
                 return
+        self.resume.on_pos(ms, self.slider.maximum())               # 261211-179(§4.25)
         if self._sub_files:                                        # §4.14(P7) 옆 자막 — 그 시각 글, 고른 것 모두(261211-144)
             from viewer import video_io
             self._subs_layer.set_texts([video_io.sub_at(self._side_subs[i][1], ms)
@@ -682,9 +728,11 @@ class VideoPlayback(QObject):
         self.btn_play.setIcon(self._ico("pause" if on else "play_line"))
         if self.live_for:
             return
+        self.click_zones().sync()
         if on:
             self._hide_timer.start(BAR_HIDE_MS)
         else:
+            self.resume.keep()                       # 261211-179(§4.25): 멈춤 — 디스크에도
             self._show_bar(True)
 
     def _on_err(self, *_a):
@@ -700,6 +748,7 @@ class VideoPlayback(QObject):
 
     def _seek_to(self, v):
         if self.path and self._ensure_player() is not None:
+            self._resume_manual()
             self.player.setPosition(int(v))
 
     def _seek_release(self):
@@ -737,6 +786,7 @@ class VideoPlayback(QObject):
         self._sub_layout()
         if self.surface.isVisible():
             self.bar.raise_()
+        self.click_zones().sync()                    # 261211-172(§4.23): 둥근 단추도 영상 자리를 따라
 
     def _show_bar(self, on: bool):
         if not self.path or self.live_for:
@@ -1002,6 +1052,7 @@ class VideoPlayback(QObject):
         ed.selectAll()
         ed.installEventFilter(self)
         self._inline = (ed, c[1], k, cues[k])
+        self.click_zones().sync()                    # 261211-172(§4.23 의 5): 고치는 동안 둥근 단추를 감춘다
         self._sub_bg.hide()
         self._sub_txt.hide()
         ed.show()
@@ -1234,6 +1285,8 @@ class VideoPlayback(QObject):
     # ── 키·마우스 ──
     def eventFilter(self, obj, ev):
         t = ev.type()
+        if t == QEvent.Type.Hide and self.path:
+            self.resume.keep()                     # 261211-179(§4.25): 창을 닫는다 — 앱이 끝나기 전 배경 쓰기 줄에
         il = self.__dict__.get("_inline")
         if il and obj is il[0]:                    # §4.17 바로 고침 글 칸
             if t == QEvent.Type.KeyPress:
@@ -1260,6 +1313,8 @@ class VideoPlayback(QObject):
                     self.sub_edit_start()
                 return True
         if obj is self.__dict__.get("_vp") and self.path and not self.live_for:
+            if t == QEvent.Type.MouseMove:
+                self.click_zones().wake(ev.position())        # 261211-172(§4.23): 영상 위 둥근 단추
             r = self._click_event(ev, t, pass_mid_dbl=True)   # 261211-169(§4.4): 누름 세 칸 — 누름은 보기에도 넘겨 끌기 이동은 그대로
             if r is not None:
                 return r
@@ -1304,7 +1359,9 @@ class VideoPlayback(QObject):
         cz = self.__dict__.get("_cz")
         if cz is None:
             from viewer.video_click import ClickZones
-            cz = self._cz = ClickZones(self, self._vp, self._click_rect, self.toggle, self.seek_by, self.playing)
+            cz = self._cz = ClickZones(self, self._vp, self._click_rect, self.toggle, self.seek_by, self.playing,
+                                       idle=lambda: self.player is None,
+                                       blocked=lambda: bool(self.live_for or self.__dict__.get("_inline") or getattr(self.doc, "cloud", False)))
         return cz
 
     def _click_event(self, ev, t, pass_mid_dbl: bool):
@@ -1371,7 +1428,11 @@ class PresentPlayback(QObject):
         self._sub_files = []                        # 261211-144: 고른 옆 자막 차례들
         self._rate = 1.0                            # 261211-168: 슬라이드쇼 조절 바 속도 — 이 슬라이드쇼 동안 다음 동영상에도(기억하지 않음)
         self.surface.hide()
-        pres.media_busy = self.playing
+        self._holds = set()                         # 261211-173(§4.24): 잠시 멈춘 까닭들 — 모두 풀리면 재생 중이던 것만 이어서
+        self._held_play = False
+        pres.media_busy = lambda: self.playing() or self._held_play
+        from viewer.video_resume import Keeper      # 261211-179(§4.25): 본문과 같은 기억 — 조절 바의 반복·구간이면 쉰다
+        self.resume = Keeper(mw, lambda: pres, self._resume_skip, self._restart)
         # 261211-116(발표 SOT §6.4): 화면 채움·보기 크롭이 바뀌면, 영상 크기를 알게 되면 다시 놓는다
         if hasattr(pres, "videoFitChanged"):
             pres.videoFitChanged.connect(lambda: self.path and self._place())
@@ -1380,10 +1441,40 @@ class PresentPlayback(QObject):
         pres.closed.connect(lambda _pg: self.release())
         pres.installEventFilter(self)
         lab.installEventFilter(self)
+        from viewer.video_cover import CoverWatch
+        self.cover = CoverWatch(self)
 
     def playing(self) -> bool:
         from PyQt6.QtMultimedia import QMediaPlayer
         return self.player is not None and self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+
+    def _resume_skip(self) -> bool:
+        b = self.pres.__dict__.get("_video_bar")
+        try:
+            return b is not None and bool(b._loop or b.range())
+        except (RuntimeError, AttributeError):
+            return False
+
+    def _restart(self) -> None:
+        if self.path and self.player is not None:
+            self.player.setPosition(0)
+            self.play()
+
+    def hold(self, why: str) -> None:
+        """261211-173(§4.24): `why` 때문에 잠시 멈춘다 — 여러 번 불러도 같다."""
+        self._holds.add(str(why))
+        if self.playing():
+            self._held_play = True
+            self.player.pause()
+
+    def unhold(self, why: str) -> None:
+        """`why` 가 풀렸다 — 남은 까닭이 없으면 붙잡을 때 재생 중이던 것만 이어서."""
+        if str(why) not in self._holds:
+            return
+        self._holds.discard(str(why))
+        if not self._holds and self._held_play:
+            self._held_play = False
+            self.play()
 
     def sync(self) -> None:
         """발표 창의 지금 파일에 맞춘다 — 동영상이면 재생(클라우드 전용은 저절로 재생하지 않음), 아니면 놓는다."""
@@ -1409,7 +1500,15 @@ class PresentPlayback(QObject):
         self._start_ms = int(st[1]) if st and st[0] == path and st[1] > 0 else 0   # 불러오기 전 setPosition 은 버려져 _on_status 에서
         if st and st[0] == path and len(st) > 2:
             self._rate = float(st[2])                       # 261211-168: 본문에서 고른 속도 그대로 이어서
-        if self.pres.__dict__.get("_video_hold"):
+        bar = self.pres.__dict__.get("_video_bar")         # 구간은 앞 파일 것(바가 곧 지운다) — 반복만 본다
+        self.resume.begin(path, int((getattr(getattr(self.doc, "info", None), "duration_s", 0) or 0) * 1000), bool(bar is not None and bar._loop))
+        if self._start_ms or self.pres.__dict__.get("_video_hold") or self.pres.__dict__.get("_auto_stepping"):
+            self.resume.cancel()                            # 261211-179(§4.25): 본문에서 이어 온 자리가 먼저 · 자동 넘김은 처음부터(사용자 결정)
+        self.cover.sync()
+        if self._holds:
+            self._ensure_player().pause()          # 261211-173(§4.24): 가려진 동안 넘어왔다 — 첫 화면에서 멈춘 채, 풀리면 재생
+            self._held_play = True
+        elif self.pres.__dict__.get("_video_hold"):
             self._ensure_player().pause()          # 261211-116(발표 SOT §6.4 '끝나면 다음'): 첫 화면에서 멈춘 채 — 이름 상자 뒤 재생
         else:
             self.play()
@@ -1430,9 +1529,9 @@ class PresentPlayback(QObject):
     def _ensure_player(self):
         if self.player is not None:
             return self.player
-        from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
+        from PyQt6.QtMultimedia import QMediaPlayer
         p = self.player = QMediaPlayer(self)
-        a = self.audio = QAudioOutput(self)
+        a = self.audio = audio_output(self)
         try:
             pic = self.mw._photo_prefs()
         except Exception:
@@ -1444,6 +1543,10 @@ class PresentPlayback(QObject):
         p.mediaStatusChanged.connect(self._on_status)
         p.tracksChanged.connect(self._subs_tracks)   # §4.14: 켜져 있으면 들어 있는 첫 트랙, 없으면 옆 파일(261211-110 — 종전 옆 파일은 본문에서만)
         p.positionChanged.connect(self._subs.update)
+        video_warm.touch()                       # 261211-182(§6.1)
+        p.positionChanged.connect(lambda ms, pl=p: (video_warm.touch(), self.resume.on_pos(ms, pl.duration())))   # 261211-179(§4.25)
+        p.playbackStateChanged.connect(lambda _s: self.click_zones().sync())   # 261211-172(§4.23)
+        p.playbackStateChanged.connect(lambda _s: None if self.playing() else self.resume.keep())
         p.setPlaybackRate(self._rate)
         p.setSource(QUrl.fromLocalFile(self.path))
         return p
@@ -1533,11 +1636,17 @@ class PresentPlayback(QObject):
         if video_io.is_cloud(self.path):              # §4.7(261211-105): 발표 창에서는 받지 않는다 — 안내만
             self._cloud_hint()
             return
+        if self._holds:                               # 261211-173(§4.24): 붙잡힌 동안의 재생은 풀릴 때
+            self._ensure_player().pause()
+            self._held_play = True
+            return
         self._ensure_player().play()
 
     def toggle(self) -> None:
         if self.playing():
             self.player.pause()
+        elif self._held_play:
+            self._held_play = False                   # 붙잡힌 동안 사용자가 멈춤을 고름 — 풀려도 잇지 않는다
         else:
             self.play()
 
@@ -1550,6 +1659,7 @@ class PresentPlayback(QObject):
             self._cloud_hint()
             return
         p = self._ensure_player()
+        self.resume.cancel()
         dur = int(p.duration() or 0)
         p.setPosition(max(0, min(dur if dur > 0 else 1 << 30, int(p.position()) + int(ms))))
 
@@ -1559,7 +1669,8 @@ class PresentPlayback(QObject):
             from viewer.video_click import ClickZones
             lab = self.pres._label
             cz = self._cz = ClickZones(self, lab, lambda: lab.rect() if self.path else None,
-                                       self.toggle, self.seek_by, self.playing)
+                                       self.toggle, self.seek_by, self.playing,
+                                       blocked=lambda: bool(getattr(self.doc, "cloud", False)))
         return cz
 
     def _click_event(self, ev, t):
@@ -1591,6 +1702,7 @@ class PresentPlayback(QObject):
         self._hint_timer.start()
 
     def release(self) -> None:
+        self.resume.end()                                    # 261211-179(§4.25): 마지막 자리를 적는다
         if self.player is not None:
             p, a = self.player, self.audio
             self.player = self.audio = None
@@ -1603,6 +1715,11 @@ class PresentPlayback(QObject):
         self._sub_choice = None
         self._sub_files = []
         self.path = self.doc = None
+        self._held_play = False
+        if self.__dict__.get("_cz") is not None:
+            self._cz.cancel()
+            self._cz.hide()
+        self.cover.sync()
 
     def _on_frame(self, f):
         if f.isValid() and self.player is not None and not self.surface.isVisible():
@@ -1614,8 +1731,11 @@ class PresentPlayback(QObject):
         if st == QMediaPlayer.MediaStatus.LoadedMedia and getattr(self, "_start_ms", 0) and self.player is not None:
             self.player.setPosition(self._start_ms)           # 261211-126: 본문 전체 화면 단추의 재생 자리 — 한 번만
             self._start_ms = 0
+        if st == QMediaPlayer.MediaStatus.LoadedMedia:
+            self.resume.loaded(self.player)                   # 261211-179(§4.25)
         if st != QMediaPlayer.MediaStatus.EndOfMedia:
             return
+        self.resume.finished()
         if getattr(self.pres, "_video_next", False):     # 261211-116(발표 SOT §6.4): 끝나면 차례대로 다음 파일(자동 넘김 간격과 따로)
             from viewer.widgets import pres_video_next
             QTimer.singleShot(0, lambda: pres_video_next.step(self.pres))
@@ -1627,7 +1747,11 @@ class PresentPlayback(QObject):
         pres = self.pres
         try:
             pres._auto_restart()
-            pres._auto_tick()
+            pres.__dict__["_auto_stepping"] = True            # 261211-179(§4.25): 자동 넘김으로 온 동영상은 처음부터
+            try:
+                pres._auto_tick()
+            finally:
+                pres.__dict__["_auto_stepping"] = False
         except RuntimeError:
             pass
 
@@ -1666,6 +1790,7 @@ class PresentPlayback(QObject):
         self.item.setPos(cx - iw / 2.0, cy - ih / 2.0)
         self._scene.setSceneRect(QRectF(0, 0, w, h))
         self._subs.layout(QRectF(vx, vy, cw * sx, ch * sy))
+        self.click_zones().sync()
 
     def eventFilter(self, obj, ev):
         t = ev.type()
@@ -1676,6 +1801,8 @@ class PresentPlayback(QObject):
         if obj is self.pres and self.path:
             # 261211-169(§4.4): 누름 세 칸 — 그림 칸은 마우스를 통과시켜(260609-10) 누름이 발표 창에 온다. 발표 창의 누름 넘김·그리기로
             # 보내지 않는다(파일이 넘어가지 않게). 자리는 그림 칸 좌표로 바꿔 센다.
+            if t == QEvent.Type.MouseMove:
+                self.click_zones().wake(self.pres._label.mapFrom(self.pres, ev.position().toPoint()))   # 261211-172(§4.23)
             r = self._click_event(ev, t)
             if r is not None:
                 return r

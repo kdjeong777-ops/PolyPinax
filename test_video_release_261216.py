@@ -7,6 +7,7 @@
 A. 실제 구간 창 — 재생 중 닫기: 놓는 동안 파이썬에서 stop·setSource·setVideoOutput 을 부르지 않음 · 메인 최장 정지 < 0.6초(수정 전 1.0~1.4초)
 B. 실제 본문 재생기(MainWindow·사진 모드) — 재생 중 다른 파일로 넘김·놓기도 같음
 C. 앱처럼 — 이벤트 고리 안에서 놓고 파일 작업이 기다리는 중첩 고리(`_run_merge_job`) 안에서 이름 바꾸기가 된다(손잡이를 곧 놓음)
+D. 배경 ffmpeg 우선순위(261211-183 — 사용자 보고 '시스템이 전반적으로 느려지는 느낌') · 소리 출력 만드는 길 하나
 """
 import os, sys, tempfile, shutil, time, subprocess
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -169,6 +170,16 @@ try:
     QTimer.singleShot(5000, app.quit)
     app.exec()
     chk(res.get("ok") and (tmp / "다.mp4").is_file(), "C 놓은 뒤 중첩 고리 안에서 그 동영상 이름 바꾸기가 됨", str(res.get("e", "")))
+
+    # D — 배경 ffmpeg 는 낮은 우선순위 · 소리 출력은 audio_output 한 길 (261211-183, 수정 전 실패)
+    if os.name == "nt":
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32"); k32.GetPriorityClass.argtypes = [ctypes.c_void_p]
+        got = []
+        video_io.scrub_frames(tmp / "다.mp4", 4.0, on_proc=lambda p: got.append(k32.GetPriorityClass(int(p._handle))))
+        chk(got == [0x4000], "D 미리보기 띠 ffmpeg 가 낮은 우선순위로 돈다", str([hex(g) for g in got]))
+    bad = [p.name for p in Path(video_io.__file__).parent.glob("video_*.py") if p.read_text(encoding="utf-8").count("QAudioOutput(") > (p.name == "video_player.py")]
+    chk(not bad and "audio_output" in dir(__import__("viewer.video_player", fromlist=["x"])), "D 소리 출력은 video_player.audio_output 한 길(GIL 교착)", str(bad))
 
     mw._set_photo_mode(False)
     mw.close()

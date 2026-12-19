@@ -250,6 +250,8 @@ class PresVideoBar(QWidget):
             return
         rng = self.range()
         self._last_ms = None
+        if not rng:
+            pb.resume.restarted()                      # 261211-179(동영상 보기 SOT §4.25): '처음부터' — 이어 보기 기억도 지운다
         p.setPosition(rng[0] if rng else 0)
         if not self._playing():
             pb.play()

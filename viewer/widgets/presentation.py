@@ -3889,6 +3889,8 @@ class PresentationWindow(QWidget):
             a_vn = _check(tr("동영상 끝나면 다음 파일"), self._video_next, self.set_video_next,
                           tr("동영상이 끝나면 다음 파일 첫 화면에서 이름을 잠깐 보인 뒤 재생합니다. 받지 않은 동영상은 건너뛰고, 마지막 뒤에는 처음으로."))
             a_vn.setObjectName("pres_video_next")
+            from viewer import video_cover                     # 261211-173(동영상 보기 SOT §4.24): 다른 창에 가려지면 멈춤
+            video_cover.add_menu(self, _check)
         menu.addSeparator()
         # 260611-26: '발표시간 설정'
         tm = menu.addMenu(tr("발표시간 설정"))
@@ -3966,7 +3968,11 @@ class PresentationWindow(QWidget):
         if not self._auto_free():
             return                             # 이번 간격은 거른다 — 타이머는 그대로 돈다(다음 간격에 다시 본다)
         before = (str(self._path), self._page, self._split_half)
-        self._next()
+        self._auto_stepping = True             # 261211-179(동영상 보기 SOT §4.25): 자동 넘김으로 온 동영상은 처음부터
+        try:
+            self._next()
+        finally:
+            self._auto_stepping = False
         if self._armed:
             self._cancel_arm()
             self._auto_timer.stop()

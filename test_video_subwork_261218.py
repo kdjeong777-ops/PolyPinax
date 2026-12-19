@@ -126,6 +126,8 @@ try:
     btn = lambda n: dlg.findChild(QPushButton, n)
     chk(dlg.steps.count() == 4 and [dlg.steps.item(k).text().split("  ", 1)[1] for k in range(4)] == ["영상 음성 인식", "원문 전체 자막", "추가 언어", "나누기·적용"],
         "B 왼쪽 단계 넷(번호와 이름)", str([dlg.steps.item(k).text() for k in range(dlg.steps.count())]))
+    _x = [btn(n).mapTo(dlg, btn(n).rect().center()).x() for n in ("subWorkPrev", "subEditSave", "subWorkNext", "subWorkClose")]
+    chk(_x == sorted(_x) and _x[1] - _x[0] > 200 and dlg.width() - _x[2] < 260, "B 아래 줄 — [이전] 왼쪽 끝, [저장]·[다음]·[닫기] 오른쪽 끝(디자인 SOT §2.28, 261211-177)", str(_x))
     chk(dlg.step == UI.S_SENT and "원문 전체 자막" in dlg.lbl_help.text() and dlg.editor.isVisible(), "B 1차가 있으면 ② 로 · 오른쪽 위 도움말")
 
     def step(k):

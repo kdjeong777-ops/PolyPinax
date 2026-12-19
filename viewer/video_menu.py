@@ -44,6 +44,10 @@ def fill(mw, menu, videos: list, where: str, extra: dict) -> None:
     # 261211-166(동영상 보기 SOT §4.21): 영상 전체 크롭 — 다시 압축해 원본 자리에, 원본은 `_원본`
     act(tr("크롭"), (lambda p=one: video_edit.ui_crop(mw, p)) if one else None, bool(one),
         tr("영상 전체를 틀로 잘라 다시 압축합니다 — 자른 파일이 원본 자리에 들어가고 원본은 '_원본' 폴더로 옮깁니다."))
+    # 261211-178(동영상 보기 SOT §4.21): 사진과 같은 줄·같은 길 — 백업이 있을 때만 보인다
+    a = mw._photo_restore_action(menu, videos)
+    if a is not None:
+        a.triggered.connect(lambda _=False, ps=list(videos): QTimer.singleShot(0, lambda: mw._photo_restore(ps)))
     act(tr("GIF 로 저장"), (lambda p=one: video_edit.ui_gif(mw, p)) if one else None, bool(one),
         tr("구간(최대 {n}초)을 움직이는 그림으로 — 본문에서 I·O 로 표시한 구간이 먼저 채워집니다.").format(n=int(video_edit.GIF_MAX_S)))
     # §4.16(261211-119) · 261211-129: 여럿 고르면 고른 동영상 모두 차례로
@@ -71,6 +75,8 @@ def fill(mw, menu, videos: list, where: str, extra: dict) -> None:
         a.setObjectName("polyvidAutoplay")
         a.setCheckable(True)
         a.setChecked(bool(mw._photo_prefs().get("video_autoplay", False)))
+        from viewer import video_resume
+        video_resume.add_menu(mw, act)                      # 261211-179(§4.25): 이어 보기 켬·끔, 기억 지우기
     menu.group("edit")
     ren = extra.get("rename") or (lambda p=videos[0]: mw._photo_rename(p))
     act(mw._kt(tr("이름 변경"), "rename_item") if one else tr("이름 변경"), ren, bool(one),

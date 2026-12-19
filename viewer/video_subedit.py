@@ -1556,7 +1556,8 @@ def _take_player(video: str):
     """편집 창 재생기 — 같은 동영상을 열어 둔 채 쉬는 것이 있으면 그대로 다시 쓰고(정리 없음), 아니면 새로 만든다.
     다른 동영상이 들어 있는 쉬는 재생기는 놓는다(`drop_player` — 멈춘 것이라 파이썬이 FFmpeg 를 기다리지 않는다)."""
     from PyQt6 import sip
-    from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
+    from PyQt6.QtMultimedia import QMediaPlayer
+    from viewer.video_player import audio_output
     from PyQt6.QtWidgets import QApplication
     from viewer.pathutil import norm_key
     from viewer.video_player import _DYING, drop_player
@@ -1570,7 +1571,9 @@ def _take_player(video: str):
             return p, a, True
         drop_player(p, a)
     app = QApplication.instance()
-    p, a = QMediaPlayer(app), QAudioOutput(app)
+    p, a = QMediaPlayer(app), audio_output(app)
+    from viewer import video_warm
+    p.positionChanged.connect(lambda _ms: video_warm.touch())   # 261211-182(§6.1): 소리 장치를 깨워 둔다
     p.setAudioOutput(a)
     return p, a, False
 

@@ -384,6 +384,38 @@ def _play_line(p, c):
     p.drawPolygon(QPolygonF([QPointF(4.4, 2.6), QPointF(4.4, 13.4), QPointF(13.4, 8.0)]))
 
 
+def _play_solid(p, c):
+    """재생 — 속을 채운 모서리 둥근 삼각형(261211-172, 영상 위 둥근 단추)."""
+    _pen(p, c, 1.8)
+    p.setBrush(c)
+    p.drawPolygon(QPolygonF([QPointF(4.2, 2.8), QPointF(4.2, 13.2), QPointF(13.4, 8.0)]))
+
+
+def _seek10(p, c, fwd: bool):
+    """10초 앞·뒤(261211-172) — 위가 트인 둥근 화살표 안에 '10'(글꼴 없이 선으로, `_rot_90_label` 과 같은 까닭)."""
+    _pen(p, c, 1.2)
+    cx, cy, r = 8.0, 8.7, 6.0
+    p.drawArc(QRectF(cx - r, cy - r, 2 * r, 2 * r), 90 * 16, (315 if fwd else -315) * 16)   # 위 가운데(화살촉)에서 반대쪽으로 돌아 촉 앞이 트임
+    s = 1.0 if fwd else -1.0
+    _pen(p, c, 0.8)
+    p.setBrush(c)
+    p.drawPolygon(QPolygonF([QPointF(cx - s * 0.6, cy - r - 2.0), QPointF(cx - s * 0.6, cy - r + 2.0), QPointF(cx + s * 2.6, cy - r)]))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    _pen(p, c, 1.15)
+    p.drawPolyline(QPolygonF([QPointF(4.9, 7.4), QPointF(6.1, 6.6), QPointF(6.1, 11.2)]))      # 1
+    p.drawEllipse(QRectF(7.9, 6.6, 3.0, 4.6))                                                    # 0
+
+
+def _seek_back10(p, c):
+    """10초 뒤로."""
+    _seek10(p, c, False)
+
+
+def _seek_fwd10(p, c):
+    """10초 앞으로."""
+    _seek10(p, c, True)
+
+
 def _restart(p, c):
     """처음으로(⏮) — 세로 막대 + 왼쪽 삼각형."""
     _pen(p, c, 1.6)
@@ -930,6 +962,7 @@ _DRAW = {
     # 261128-10(디자인 SOT §4.8): 이모지·글리프·옛 PNG 대신
     "pencil": _pencil, "trash": _trash, "copy": _copy, "clip_in": _clip_in, "brush": _brush,
     "fullscreen": _fullscreen, "monitor": _monitor, "screen_off": _screen_off, "title_card": _title_card, "timer": _timer, "pause": _pause,
+    "play_solid": _play_solid, "seek_back10": _seek_back10, "seek_fwd10": _seek_fwd10,   # 261211-172: 영상 위 둥근 단추
     "play_line": _play_line, "restart": _restart, "volume": _volume, "volume_down": _volume_down,
     "volume_up": _volume_up, "mute": _mute, "eye": _eye, "two_page": _two_page, "present": _present, "page_color": _page_color,
     "book": _book, "vocab": _vocab, "pin": _pin, "check": _check, "undo": _undo, "redo": _redo,

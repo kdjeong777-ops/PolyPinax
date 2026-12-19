@@ -3497,8 +3497,12 @@ class PhotoMixin:
     def _photo_restore_pairs(self, paths) -> list:
         from viewer import photo_backup
         self._photo_sync_backup_dir()
-        ps = [str(p) for p in paths or [] if self._is_photo_path(str(p)) and not self._photo_any_cached([str(p)])]
-        found = photo_backup.scan(ps)                    # 백업 폴더마다 한 번만 읽는다(261106-21 — 사진마다 폴더를 읽지 않게)
+        from viewer import video_io
+        ps = [str(p) for p in paths or [] if (self._is_photo_path(str(p)) or video_io.is_video(str(p))) and not self._photo_any_cached([str(p)])]
+        found = photo_backup.scan([p for p in ps if not video_io.is_video(p)])   # 백업 폴더마다 한 번만 읽는다(261106-21 — 사진마다 폴더를 읽지 않게)
+        vids = [p for p in ps if video_io.is_video(p)]
+        if vids:                                         # 261211-178: 동영상은 확장자까지 같은 것만 — 라이브 포토 'IMG.HEIC' 의 옛 백업이 'IMG.MOV' 짝이 되지 않게
+            found.update(photo_backup.scan(vids, same_ext=True))
         return [(p, found[p]) for p in ps if p in found]
 
     def _photo_restore_action(self, menu, paths):
@@ -3508,6 +3512,11 @@ class PhotoMixin:
             return None
         a = menu.addAction(tr("원본으로 되돌리기 ({n}장)").format(n=len(pairs)) if len(pairs) > 1 else tr("원본으로 되돌리기"))
         a.setToolTip(tr("모양 펴기로 바꾼 사진을 백업해 둔 원본으로 되돌립니다 — 지금 파일은 휴지통으로 갑니다."))
+        from viewer import video_io
+        if video_io.is_video(pairs[0][0]):               # 261211-178: 동영상 메뉴(동영상만 고름)
+            if len(pairs) > 1:
+                a.setText(tr("원본으로 되돌리기 ({n}개)").format(n=len(pairs)))
+            a.setToolTip(tr("크롭으로 바꾼 동영상을 백업해 둔 원본으로 되돌립니다 — 지금 파일은 휴지통으로 갑니다."))
         return a
 
     def _photo_restore(self, paths):
@@ -3519,7 +3528,11 @@ class PhotoMixin:
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(tr("원본으로 되돌리기"))
-        box.setText((tr("이 사진을 원본으로 되돌릴까요?") if n == 1 else tr("사진 {n}장을 원본으로 되돌릴까요?").format(n=n))
+        from viewer import video_io
+        vid = video_io.is_video(pairs[0][0])             # 261211-178(동영상 보기 SOT §4.21): 같은 길, 글만 동영상으로
+        ask = ((tr("이 동영상을 원본으로 되돌릴까요?") if n == 1 else tr("동영상 {n}개를 원본으로 되돌릴까요?").format(n=n)) if vid
+               else (tr("이 사진을 원본으로 되돌릴까요?") if n == 1 else tr("사진 {n}장을 원본으로 되돌릴까요?").format(n=n)))
+        box.setText(ask
                     + "\n\n" + tr("지금 파일은 휴지통으로 보내고, 백업해 둔 원본을 제자리로 옮깁니다."))
         b_ok = box.addButton(tr("되돌리기"), QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
@@ -3529,6 +3542,9 @@ class PhotoMixin:
             return
         if not self._photo_orig_lock():
             return
+        if vid:                                          # 재생기가 쥔 파일을 놓는다(동영상 보기 SOT §4.4 R3) — 끝나면 `_photo_restored` 가 다시 연다
+            from viewer import video_player
+            video_player.release_all(self)
         from viewer.workers import run_in_thread
         w = PhotoRestoreWorker(pairs)
         w.done.connect(self._photo_restored)
@@ -3538,16 +3554,14 @@ class PhotoMixin:
     def _photo_restored(self, pairs: list, failed: list):
         """되돌린 뒤 — 사이드카 기록(크롭·보기 회전·꾸밈)을 지우고 썸네일·본문을 새로(대체 뒤 정리와 같은 길, 261106-15)."""
         self._photo_orig_busy = False
-        st = self._ensure_page_meta_store()
-        if st is not None and pairs:
-            for c, o in pairs:
-                st.drop_entry(c)
-                if os.path.normcase(o) != os.path.normcase(c):
-                    st.drop_entry(o)
-            try:
-                st.save()
-            except Exception:
-                pass
+        for c, o in pairs:                               # 261211-178: 창 폴더 밖(섞은 칸의 다른 폴더) 파일도 그 사이드카에서(`_meta_store_for`)
+            for p in {c, o}:
+                st = self._meta_store_for(p)
+                if st is not None and st.drop_entry(p):
+                    try:
+                        st.save()
+                    except Exception:
+                        pass
         renamed = [(c, o) for c, o in pairs if os.path.normcase(o) != os.path.normcase(c)]
         if renamed:
             for bt in (self.bookmark_tree, getattr(self, "bookmark_tree_right", None)):
@@ -3579,7 +3593,12 @@ class PhotoMixin:
                         self._photo_after_open(Path(o))
                         self._photo_words_changed()
                         mv._render_current()
-        if pairs and not failed:
+        from viewer import video_io
+        vid = video_io.is_video((pairs or [(failed[0] if failed else "", "")])[0][0])
+        if vid and len(pairs) + len(failed) > 1 and pairs:
+            msg = (tr("동영상 {n}개를 원본으로 되돌렸습니다 — 바꾼 파일은 휴지통에 있습니다.").format(n=len(pairs)) if not failed
+                   else tr("동영상 {n}개를 되돌리고 {m}개는 되돌리지 못했습니다.").format(n=len(pairs), m=len(failed)))
+        elif pairs and not failed:
             msg = (tr("원본으로 되돌렸습니다: {name} — 바꾼 파일은 휴지통에 있습니다.").format(name=Path(pairs[0][1]).name) if len(pairs) == 1
                    else tr("사진 {n}장을 원본으로 되돌렸습니다 — 바꾼 파일은 휴지통에 있습니다.").format(n=len(pairs)))
         elif pairs:
@@ -4626,13 +4645,16 @@ class PhotoRestoreWorker(QObject):
         pass
 
     def run(self):
-        from viewer import pacing, photo_backup
+        from viewer import pacing, photo_backup, video_io
+        from viewer.pathutil import rename_when_free
         ok, bad = [], []
         try:
             from send2trash import send2trash
             for cur, bk in self.items:
                 try:
-                    ok.append((cur, photo_backup.restore_from_backup(cur, bk, send2trash)))
+                    # 261211-178: 동영상은 막 놓은 재생기가 잠깐 더 쥘 수 있다 — PDF 처럼 풀릴 때까지 기다렸다가 비켜 둔다
+                    ok.append((cur, photo_backup.restore_from_backup(cur, bk, send2trash,
+                                                                     rename=rename_when_free if video_io.is_video(cur) else None)))
                 except Exception:
                     bad.append(cur)
                 pacing.pace(self)

@@ -147,9 +147,9 @@ def with_exif(jpeg: bytes, app1: bytes) -> bytes:
 
 def _popen(args, progress=None, timeout=CUT_TIMEOUT_S):
     """자식 프로세스 — `progress()` 가 False(취소)면 죽이고 None. 시간 제한을 넘겨도 죽이고 TimeoutError."""
-    from viewer.video_io import CREATE_NO_WINDOW
+    from viewer.video_io import FF_FLAGS
     p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                         creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0)
+                         creationflags=FF_FLAGS)
     t0 = time.monotonic()
     try:
         while True:
@@ -826,9 +826,12 @@ def _range_dialog_class():
             bb.accepted.connect(self.accept)
             bb.rejected.connect(self.reject)
             lay.addWidget(bb)
-            from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
+            from PyQt6.QtMultimedia import QMediaPlayer
+            from viewer.video_player import audio_output
             self.player = QMediaPlayer(self)
-            self.audio = QAudioOutput(self)
+            self.audio = audio_output(self)
+            from viewer import video_warm
+            self.player.positionChanged.connect(lambda _ms: video_warm.touch())   # 261211-182(§6.1): 소리 장치를 깨워 둔다
             try:
                 pic = mw._photo_prefs()
             except Exception:
@@ -1434,6 +1437,30 @@ def _crop_dialog_class():
 
     return VideoCropDialog
 
+def _crop_meta(mw, src, box, w: int, h: int) -> None:
+    """§4.21(261211-177) — 크롭이 성공한 동영상의 사이드카(경로 열쇠, 처음 화면 기준): 슬라이드쇼 보기 크롭은 지우고,
+    전체 화면에서 남긴 필기·개체는 보이던 자리 그대로 잘린 화면으로 옮긴다(사진 다듬기 `_photo_tune_meta` 와 같은 계산).
+    보기 회전은 화소에 들어가지 않아 그대로."""
+    from viewer import photo_crop
+    src = str(src)
+    try:
+        st = mw._meta_store_for(src)
+        if st is None:
+            return
+        cw, ch, x, y = box
+        boxv = (x / w, y / h, (x + cw) / w, (y + ch) / h)
+        hit = st.reset_crop(src)
+        for get, put, fn in ((st.get_drawings, st.set_drawings, photo_crop.map_strokes), (st.get_images, st.set_images, photo_crop.map_images)):
+            items = get(src, 0)
+            if items:
+                put(src, 0, fn(items, boxv))
+                hit = True
+        if hit:
+            st.save()
+    except Exception:
+        pass
+
+
 def ui_crop(mw, src) -> str | None:
     """§4.21 동영상 메뉴 '크롭' — 장면 하나를 배경에서 읽어 틀을 고르고, 다시 압축해 원본 자리에(원본은 `_원본`). 원본을 바꾸는 사진 작업 잠금을 같이 쓴다."""
     from PyQt6.QtGui import QImage
@@ -1478,6 +1505,8 @@ def ui_crop(mw, src) -> str | None:
     finally:
         mw._photo_orig_busy = False
     ok = res.get("err") is None and not res.get("cancelled") and not res.get("busy") and out.get("r")
+    if ok:
+        _crop_meta(mw, src, box, w, h)               # 261211-177: 처음 화면 기준 값 — 잘린 파일에 그대로 두면 두 번 잘리고 어긋난다
     try:
         mw._photo_tune_refresh(str(src))             # 썸네일 줄 — 같은 이름으로 바뀐 파일
     except Exception:

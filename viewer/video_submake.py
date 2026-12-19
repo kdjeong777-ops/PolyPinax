@@ -672,12 +672,12 @@ def scene_cuts(src, progress=None, duration_s: float = 0.0) -> list:
     `progress(done_s, total_s)` 가 False 면 곧바로 멈추고 None(261211-145 C4 — `-progress` 로 1초마다 진행, 기다리는 동안에도 취소,
     `PIPE_STALL_S` 동안 아무것도 없으면 죽인다)."""
     import subprocess
-    from viewer.video_io import _ffmpeg, CREATE_NO_WINDOW, pipe_items, VideoStalled
+    from viewer.video_io import _ffmpeg, FF_FLAGS, pipe_items, VideoStalled
     args = [_ffmpeg(), "-hide_banner", "-nostdin", "-nostats", "-progress", "pipe:2", "-stats_period", "1", "-i", str(src), "-an", "-sn",
             "-vf", "scale=160:-2,select='gt(scene,%s)',showinfo" % SCENE_THR, "-f", "null", "-"]
     try:
         p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                             creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0)
+                             creationflags=FF_FLAGS)
     except OSError:
         return []
     out = []

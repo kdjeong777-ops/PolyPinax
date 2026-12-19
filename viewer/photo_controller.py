@@ -214,10 +214,11 @@ class PhotoMixin:
         if self._photo_enabled():
             self._set_photo_mode(bool(on))
 
-    def _set_photo_mode(self, on: bool, remember: bool = True, load_last: bool = True):
+    def _set_photo_mode(self, on: bool, remember: bool = True, load_last: bool = True, other_folder: bool = False):
         """모드를 바꾼다. `load_last=False` — 새 모드의 마지막 문서를 열지 않는다(4.2): ① 창을 만들 때의 모드 복원 — 무엇을 열지는
         시작 복원 `_restore_session_deferred` 가 정한다(여기서 사진을 열면 그 복원이 '이미 열었다' 로 보고 시작 폴더를 건너뛰었다,
-        261104-20) ② 곧 열 파일이 정해진 전환(`open_pdf`·`open_pdfs`) — 마지막 PDF 를 한 번 더 열지 않는다."""
+        261104-20) ② 곧 열 파일이 정해진 전환(`open_pdf`·`open_pdfs`) — 마지막 PDF 를 한 번 더 열지 않는다.
+        `other_folder=True` — 부른 쪽이 곧 다른 폴더를 책갈피창에 연다(261211-202, 세미나 폴더): 뿌리를 떼고 본문을 비운다."""
         on = bool(on) and self._photo_enabled()
         if on == self._photo_mode:
             return
@@ -237,7 +238,7 @@ class PhotoMixin:
             self._photo_prefs()["mode"] = "photo" if on else "pdf"
         self._photo_swap_lists(on)
         plan = self._photo_mode_folder(on) if load_last else ("keep", None)
-        if plan[0] != "keep":                            # 다른 폴더를 연다 — 앞 모드 폴더를 새 모드로 한 번 더 훑지 않게 떼어 둔다
+        if plan[0] != "keep" or other_folder:            # 다른 폴더를 연다 — 앞 모드 폴더를 새 모드로 한 번 더 훑지 않게 떼어 둔다
             self.bookmark_tree._root_dir = None          # (set_photo_mode 는 뿌리가 없으면 목록만 비운다)
         self._photo_refresh_button()
         self._photo_on_mode_changed(on)
@@ -247,6 +248,8 @@ class PhotoMixin:
             if self._photo_swap_folder(plan):            # 그 모드의 마지막 폴더(6.1, 261105-24)
                 self._photo_swap_document(on, prev)
             self._photo_check_listed_soon()              # 본문은 늘 책갈피창 목록에 있는 파일(6.1, 261105-23)
+        elif other_folder:
+            self._photo_clear_document()
 
     def _photo_leave_guard(self) -> bool:
         """모드를 바꾸기 전 — 편집 모드의 저장 안 한 꾸밈·쪽 편집은 파일을 옮길 때와 같은 확인 창(`_confirm_edit_save`). 취소면 False."""

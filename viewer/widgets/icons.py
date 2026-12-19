@@ -361,6 +361,22 @@ def _title_card(p, c):
     p.drawLine(QPointF(8.0, 5.8), QPointF(8.0, 10.6))
 
 
+def _music(p, c):
+    """음악(261211-201) — 이은 음표 둘."""
+    _pen(p, c)
+    p.drawLine(QPointF(6.0, 11.8), QPointF(6.0, 3.8))
+    p.drawLine(QPointF(6.0, 3.8), QPointF(13.0, 2.6))
+    p.drawLine(QPointF(13.0, 2.6), QPointF(13.0, 10.6))
+    p.drawEllipse(QPointF(4.3, 11.9), 1.7, 1.5)
+    p.drawEllipse(QPointF(11.3, 10.7), 1.7, 1.5)
+
+
+def _music_off(p, c):
+    """음악 없음(261211-201) — 음표 + 빗금."""
+    _music(p, c)
+    p.drawLine(QPointF(2.0, 2.0), QPointF(14.2, 14.2))
+
+
 def _timer(p, c):
     """시간(⏱) — 둥근 판 + 위 꼭지 + 바늘."""
     _pen(p, c)
@@ -961,7 +977,7 @@ _DRAW = {
     "gear": _gear, "menu": _menu,
     # 261128-10(디자인 SOT §4.8): 이모지·글리프·옛 PNG 대신
     "pencil": _pencil, "trash": _trash, "copy": _copy, "clip_in": _clip_in, "brush": _brush,
-    "fullscreen": _fullscreen, "monitor": _monitor, "screen_off": _screen_off, "title_card": _title_card, "timer": _timer, "pause": _pause,
+    "fullscreen": _fullscreen, "monitor": _monitor, "screen_off": _screen_off, "title_card": _title_card, "music": _music, "music_off": _music_off, "timer": _timer, "pause": _pause,
     "play_solid": _play_solid, "seek_back10": _seek_back10, "seek_fwd10": _seek_fwd10,   # 261211-172: 영상 위 둥근 단추
     "play_line": _play_line, "restart": _restart, "volume": _volume, "volume_down": _volume_down,
     "volume_up": _volume_up, "mute": _mute, "eye": _eye, "two_page": _two_page, "present": _present, "page_color": _page_color,

@@ -186,7 +186,7 @@ try:
     press("title_up")
     btn = pres.findChild(QWidget, "pres_title"); m = btn.menu()
     m.aboutToShow.emit()
-    chk([a.text() for a in m.actions() if a.text()] == ["Coffee break", "한쪽.pdf", "휴식.png", "남은 시간", "스타일", "다른 컴퓨터로", "타이틀 관리"], "N 메뉴에 고친 이름",
+    chk([a.text() for a in m.actions() if a.text()] == ["Coffee break", "한쪽.pdf", "휴식.png", "남은 시간", "소리", "스타일", "다른 컴퓨터로", "타이틀 관리"], "N 메뉴에 고친 이름",
         str([a.text() for a in m.actions()]))
     dlg.ls.setCurrentRow(1); rename("x"); dlg.ls.setCurrentRow(1); rename("")
     chk(TS.load(st.folder).label("한쪽.pdf") == "한쪽.pdf" and dlg.ls.item(1).text() == "한쪽.pdf", "N 빈 글이면 파일 이름으로")

@@ -25924,3 +25924,41 @@ msgstr "Full screen: Main Viewer"
 #: viewer/widgets/title_view.py
 msgid "전체 화면: 숨김"
 msgstr "Full screen: Hidden"
+
+#: viewer/widgets/pres_title.py viewer/widgets/pres_title_sound.py
+msgid "스타일 음악"
+msgstr "Style Music"
+
+#: viewer/widgets/pres_title.py
+msgid "음악이 나므로 동영상 소리는 나지 않음"
+msgstr "Music is playing, so the video sound is off"
+
+#: viewer/widgets/pres_title.py
+msgid "동영상 소리가 남"
+msgstr "Video sound is on"
+
+#: viewer/widgets/pres_title.py
+#, python-brace-format
+msgid "{n}개 고름"
+msgstr "{n} selected"
+
+#: viewer/widgets/pres_title_sound.py
+msgid "음소거"
+msgstr "Mute"
+
+#: viewer/widgets/pres_title_sound.py
+msgid "음악 없음"
+msgstr "No Music"
+
+#: viewer/widgets/pres_title_sound.py
+msgid "다른 음악 고르기"
+msgstr "Choose Other Music"
+
+#: viewer/widgets/pres_title_sound.py
+msgid "타이틀 음악과 타이틀 동영상의 소리 크기입니다. 다른 동영상의 소리 크기와 따로입니다."
+msgstr "Volume of the title screen's music and video. It is separate from the volume of other videos."
+
+#: viewer/widgets/pres_title_sound.py
+#, python-brace-format
+msgid "스타일 음악 ({name})"
+msgstr "Style Music ({name})"

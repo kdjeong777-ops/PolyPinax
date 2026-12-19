@@ -18,6 +18,7 @@ from viewer import title_styles as TS, video_warm
 from viewer.i18n import tr
 from viewer.modal_util import run_modal
 from viewer.widgets.pres_cover import PresCover
+from viewer.widgets.pres_title_sound import ItemList, SoundRow, fill_item_music, fill_sound_menu
 from viewer.widgets.pres_title_time import TimeRow, TitleRuns, TitleTime, fill_time_menu
 
 
@@ -33,12 +34,11 @@ class TitleCover(PresCover):
         self._page, self._token, self._volume = 0, 0, volume
         self._img = self._view = self._vitem = None
         self._pdf, self._wait, self._painter = None, None, None  # 보이는 PDF 이름 · 그 첫 그림을 기다리는 동안 쌓인 넘김(아니면 None) · 그리는 자식
-        self._player = self._audio = self._music = self._mout = None
+        self._player = self._audio = self._music = self._mout = self._music_at = None
         self._note = ""
         super().__init__(host, on_closed)
         self._img_ready.connect(self._got_image)
         self._pdf_ready.connect(self._got_pdf)
-        self._start_music()
         self._show(0)
         if left is not None:                                   # 261211-181: 남은 시간 — 그림·동영상 위
             t = style.timer()
@@ -72,6 +72,7 @@ class TitleCover(PresCover):
 
     def _show(self, page: int) -> None:
         self._token += 1
+        self._sync_music()
         p = self._style.path(self.current())
         kind = TS.kind_of(p)
         from viewer import video_io
@@ -188,12 +189,32 @@ class TitleCover(PresCover):
         p.setSource(QUrl.fromLocalFile(str(path)))
         return p, a
 
-    def _start_music(self) -> None:
+    def set_volume(self, v: float) -> None:
+        """소리 크기 — 나고 있는 소리에 바로(261211-199)."""
+        self._volume = v
+        for a in (self._audio, self._mout):
+            if a is not None:
+                a.setVolume(v)
+
+    def _sync_music(self) -> None:
+        """지금 항목의 음악으로 — 같은 파일이면 끊지 않고, 다르면 앞 것을 놓고 처음부터(261211-201)."""
         from viewer import video_io
-        m = self._style.music_path()
-        if m is not None and not video_io.is_cloud(m):
+        m = self._style.music_path(self.current())
+        if m is not None and video_io.is_cloud(m):
+            m = None
+        if m == self._music_at:
+            return
+        self._drop_music()
+        self._music_at = m
+        if m is not None:
             self._music, self._mout = self._make_player(m)
             self._music.play()
+
+    def _drop_music(self) -> None:
+        if self._music is not None:
+            from viewer.video_player import drop_player
+            drop_player(self._music, self._mout)
+        self._music = self._mout = self._music_at = None
 
     def _start_video(self, path) -> None:
         from PyQt6.QtMultimediaWidgets import QGraphicsVideoItem
@@ -214,7 +235,7 @@ class TitleCover(PresCover):
         v.show()
         if self.time is not None:
             self.time.raise_()
-        self._player, self._audio = self._make_player(path, self._style.music_path() is None)   # 음악이 있으면 동영상 소리는 없다
+        self._player, self._audio = self._make_player(path, self._music is None)   # 이 항목에 음악이 있으면 동영상 소리는 없다
         self._player.setVideoOutput(self._vitem)
         self._player.errorOccurred.connect(lambda *_a: self._video_failed())
         if self._audio is None:
@@ -255,10 +276,7 @@ class TitleCover(PresCover):
         if self.time is not None:
             self.time.stop()
         self._drop_item()
-        if self._music is not None:
-            from viewer.video_player import drop_player
-            drop_player(self._music, self._mout)
-            self._music = self._mout = None
+        self._drop_music()
 
 
 class TitleControl(QObject):
@@ -314,12 +332,8 @@ class TitleControl(QObject):
         if not n:
             self.manage(host)
             return
-        try:
-            vol = max(0.0, min(1.0, float(self.mw._photo_prefs().get("video_volume", 0.8))))
-        except (AttributeError, TypeError, ValueError):
-            vol = 0.8
         fam = str((self.pres._timer_cfg.get("font") or {}).get("family") or "")
-        self.pres._covers.put(lambda h, done: TitleCover(h, done, st, n, vol, self.runs.start(st), fam, self._time_up), host)
+        self.pres._covers.put(lambda h, done: TitleCover(h, done, st, n, self.volume(st), self.runs.start(st), fam, self._time_up), host)
         from viewer.widgets.title_view import open_seminar
         open_seminar(self.mw, st)                              # 261211-193: 세미나 폴더를 책갈피창에
 
@@ -328,6 +342,33 @@ class TitleControl(QObject):
         st.set_timer(**kv)
         if "mode" in kv or "minutes" in kv:
             self.runs.reset(st)
+        self._save(st)
+
+    # ── 소리 크기(261211-199) ──
+    def level(self, st: TS.Style) -> int:
+        """0~100 — 정한 적 없는 스타일은 동영상 소리 크기."""
+        v = st.level()
+        if v is None:
+            try:
+                v = int(round(max(0.0, min(1.0, float(self.mw._photo_prefs().get("video_volume", 0.8)))) * 100))
+            except (AttributeError, TypeError, ValueError):
+                v = 80
+        return v
+
+    def volume(self, st: TS.Style) -> float:
+        return 0.0 if st.muted() else self.level(st) / 100.0
+
+    def set_volume(self, st: TS.Style, level: int | None = None, mute: bool | None = None, save: bool = True) -> None:
+        """떠 있는 타이틀에 바로. 막대를 끄는 동안은 `save=False`. 크기를 바꾸면 음소거가 풀린다."""
+        st.set_volume(self.level(st) if level is None else level, False if level is not None else mute)
+        for w in (self.mw.__dict__.get("_present"), self.mw.__dict__.get("_title_stage"), self.pres):
+            c = getattr(getattr(w, "_covers", None), "cover", None)
+            if isinstance(c, TitleCover) and c._style.folder == st.folder:
+                c.set_volume(self.volume(st))
+        if save:
+            self._save(st)
+
+    def _save(self, st: TS.Style) -> None:
         try:
             st.save()
         except OSError as e:
@@ -374,6 +415,11 @@ class TitleControl(QObject):
             sub.setStyleSheet(menu.styleSheet())
             sub.setObjectName("pres_title_time")
             fill_time_menu(sub, self, st)
+            sub.setEnabled(not st.read_only)
+            sub = menu.addMenu(tr("소리"))                      # 261211-199
+            sub.setStyleSheet(menu.styleSheet())
+            sub.setObjectName("pres_title_sound")
+            fill_sound_menu(sub, self, st)
             sub.setEnabled(not st.read_only)
             sub = menu.addMenu(tr("스타일"))
             sub.setStyleSheet(menu.styleSheet())
@@ -509,10 +555,11 @@ class TitleManageDialog(QDialog):
 
         v.addWidget(QLabel(tr("사진·PDF·동영상 — 위에서부터 차례대로 넘어갑니다.")))
         h = QHBoxLayout()
-        self.ls = QListWidget(); self.ls.setObjectName("title_items"); self.ls.setMinimumSize(420, 220)
+        self.ls = ItemList(self); self.ls.setObjectName("title_items"); self.ls.setMinimumSize(520, 220)
         self.ls.setEditTriggers(QListWidget.EditTrigger.DoubleClicked | QListWidget.EditTrigger.EditKeyPressed)   # 261211-180: 이름 고치기
         self.ls.itemChanged.connect(self._renamed)
         self.ls.currentRowChanged.connect(lambda _r: self._sync())
+        self.ls.itemSelectionChanged.connect(self._sync)
         h.addWidget(self.ls, 1)
         c = QVBoxLayout()
         self.b_add = btn(tr("추가"), self.add_items, "title_add")
@@ -520,7 +567,11 @@ class TitleManageDialog(QDialog):
         self.b_up = btn(tr("위로"), lambda: self.move_item(-1), "title_up")
         self.b_dn = btn(tr("아래로"), lambda: self.move_item(1), "title_down")
         self.b_pages = btn(tr("쪽 고르기"), self.pick_pages, "title_pages_pick")
-        for b in (self.b_add, self.b_rm, self.b_up, self.b_dn, self.b_pages):
+        self.b_imus = btn(tr("음악"), lambda: None, "title_item_music_btn")   # 261211-201: 고른 항목들의 음악
+        m = QMenu(self.b_imus)
+        m.aboutToShow.connect(lambda: fill_item_music(m, self, self.ls.rows()))
+        self.b_imus.setMenu(m)
+        for b in (self.b_add, self.b_rm, self.b_up, self.b_dn, self.b_pages, self.b_imus):
             c.addWidget(b)
         c.addStretch(1)
         h.addLayout(c)
@@ -530,13 +581,15 @@ class TitleManageDialog(QDialog):
         v.addWidget(self.lb_item)
 
         h = QHBoxLayout()
-        h.addWidget(QLabel(tr("음악")))
+        h.addWidget(QLabel(tr("스타일 음악")))
         self.lb_music = QLabel(); self.lb_music.setObjectName("title_music")
         h.addWidget(self.lb_music, 1)
         self.b_mus = btn(tr("고르기"), self.add_music, "title_music_pick")
         self.b_mus_rm = btn(tr("빼기"), self.remove_music, "title_music_remove")
         h.addWidget(self.b_mus); h.addWidget(self.b_mus_rm)
         v.addLayout(h)
+        self.sound_row = SoundRow(self.ctl)                    # 261211-199
+        v.addWidget(self.sound_row)
         self.time_row = TimeRow(self._put_time)                # 261211-181
         v.addWidget(self.time_row)
         h = QHBoxLayout()                                      # 261211-193
@@ -580,6 +633,7 @@ class TitleManageDialog(QDialog):
             self.cb.setCurrentIndex(-1)
         self.lb_dir.setText(str(self.ctl.root()))
         self.time_row.load(self.st, self.st is not None and not self.st.read_only)
+        self.sound_row.load(self.st, self.st is not None and not self.st.read_only)
         self._fill()
 
     def _fill(self, row: int = 0) -> None:
@@ -610,12 +664,17 @@ class TitleManageDialog(QDialog):
         info = [tr("파일: {name}").format(name=n) if n else ""]
         if pdf:
             info.append(tr("보여줄 쪽: {pages}").format(pages=", ".join(map(str, st.pages(n)))) if st.pages(n) else tr("모든 쪽"))
+        if n and TS.kind_of(n) == "video":
+            info.append(tr("음악이 나므로 동영상 소리는 나지 않음") if st.music_path(n) else tr("동영상 소리가 남"))
         if n and ed:
             info.append(tr("이름은 두 번 누르거나 F2 로 고칩니다"))
-        self.lb_item.setText(" · ".join(x for x in info if x))
+        many = len(self.ls.rows()) > 1
+        self.lb_item.setText(tr("{n}개 고름").format(n=len(self.ls.rows())) if many else " · ".join(x for x in info if x))
+        self.b_pages.setEnabled(self.b_pages.isEnabled() and not many)
+        self.ls.viewport().update()
         for b, on in ((self.b_as, st is not None and ed), (self.b_ren, st is not None and ed), (self.b_del, st is not None),
-                      (self.b_add, ed), (self.b_mus, ed), (self.b_rm, ed and r >= 0), (self.b_up, ed and r > 0),
-                      (self.b_dn, ed and 0 <= r < self.ls.count() - 1), (self.b_mus_rm, ed and st is not None and bool(st.music)),
+                      (self.b_add, ed), (self.b_mus, ed), (self.b_rm, ed and r >= 0), (self.b_up, ed and r > 0 and not many), (self.b_imus, ed and r >= 0 and self.ls.rows()),
+                      (self.b_dn, ed and 0 <= r < self.ls.count() - 1 and not many), (self.b_mus_rm, ed and st is not None and bool(st.music)),
                       (self.b_sem, ed and st is not None), (self.b_sem_rm, ed and sem is not None)):
             b.setEnabled(bool(on))
 
@@ -816,17 +875,44 @@ class TitleManageDialog(QDialog):
 
     def _drop_file(self, name: str) -> None:
         """사본을 휴지통으로 — 항목·음악 어디서도 쓰지 않을 때만."""
-        if name not in self.st.items and name != self.st.music and self.st.path(name).is_file():
+        if not self.st.uses(name) and self.st.path(name).is_file():
             self._trash([self.st.path(name)])
 
-    def remove_item(self) -> None:
-        r = self.ls.currentRow()
-        if r < 0:
-            return
-        n = self.st.items.pop(r)
+    # ── 항목마다 음악(261211-201) ──
+    def put_item_music(self, names, music) -> None:
+        """None = 스타일 음악, 빈 글 = 음악 없음, 그 밖은 담긴 음악 이름."""
+        old = {self.st.music_of(n) for n in names}
+        for n in names:
+            if n in self.st.items:
+                self.st.set_music_of(n, music)
         if self._save():
-            self._drop_file(n)
-        self._fill(r)
+            for m in sorted(x for x in old if x):
+                self._drop_file(m)
+        self._sync()
+
+    def pick_item_music(self, names) -> None:
+        f = self._ask_music()
+        got = self._import([f]) if f else []
+        if got:
+            self.put_item_music(names, got[0])
+
+    def _ask_music(self) -> str:
+        f, _f = QFileDialog.getOpenFileName(self, tr("음악 고르기"), self.ctl.mw._dialog_start_dir(),
+                                            tr("음악") + " (%s)" % " ".join("*" + e for e in sorted(TS.MUSIC_EXTS)))
+        return f if f and Path(f).suffix.lower() in TS.MUSIC_EXTS else ""
+
+    def remove_item(self) -> None:
+        rows = self.ls.rows() or [self.ls.currentRow()]
+        if rows[0] < 0:
+            return
+        gone = [self.st.items[r] for r in rows]
+        gone += [m for m in dict.fromkeys(self.st.music_of(n) for n in gone) if m]      # 그 항목만 쓰던 음악도
+        for r in reversed(rows):
+            self.st.items.pop(r)
+        if self._save():
+            for n in gone:
+                self._drop_file(n)
+        self._fill(rows[0])
 
     def move_item(self, step: int) -> None:
         r = self.ls.currentRow()
@@ -837,11 +923,8 @@ class TitleManageDialog(QDialog):
             self._fill(r + step)
 
     def add_music(self) -> None:
-        f, _f = QFileDialog.getOpenFileName(self, tr("음악 고르기"), self.ctl.mw._dialog_start_dir(),
-                                            tr("음악") + " (%s)" % " ".join("*" + e for e in sorted(TS.MUSIC_EXTS)))
-        if not f or Path(f).suffix.lower() not in TS.MUSIC_EXTS:
-            return
-        got = self._import([f])
+        f = self._ask_music()
+        got = self._import([f]) if f else []
         if got:
             old, self.st.music = self.st.music, got[0]
             if self._save() and old and old != got[0]:

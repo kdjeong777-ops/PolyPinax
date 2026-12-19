@@ -70,7 +70,7 @@ def free_name(folder: Path, name: str) -> str:
 
 
 class Style:
-    """스타일 하나 — `items`·`music` 은 같은 폴더의 파일 이름."""
+    """스타일 하나 — `items`·`music`(스타일 음악)은 같은 폴더의 파일 이름."""
 
     def __init__(self, folder, raw: dict | None = None):
         self.folder = Path(folder)
@@ -80,7 +80,7 @@ class Style:
         self.items = [n for n in (_name(d) for d in (its if isinstance(its, list) else [])) if n and kind_of(n)]
         m = _name(self.raw.get("music"))
         self.music = m if m and Path(m).suffix.lower() in MUSIC_EXTS else None
-        self.extra = {}                                        # 파일 이름 → 항목의 나머지 값(title·pages·모르는 키)
+        self.extra = {}                                        # 파일 이름 → 항목의 나머지 값(title·pages·music·모르는 키)
         for d in its if isinstance(its, list) else []:
             if _name(d):
                 self.extra.setdefault(_name(d), {k: v for k, v in d.items() if k != "file"})
@@ -100,9 +100,52 @@ class Style:
         """파일이 있는 항목만."""
         return [n for n in self.items if self.path(n).is_file()]
 
-    def music_path(self) -> Path | None:
-        p = self.path(self.music) if self.music else None
+    def music_path(self, name: str | None = None) -> Path | None:
+        """스타일 음악(`name` 이 있으면 그 항목에서 날 음악) — 없거나 파일이 없으면 None."""
+        m = self.music_of(name) if name is not None else None
+        m = self.music if m is None else m
+        p = self.path(m) if m else None
         return p if p is not None and p.is_file() else None
+
+    # ── 항목마다 음악(261211-201)·소리 크기(261211-199) ──
+    def music_of(self, name: str) -> str | None:
+        """항목의 음악 — None = 스타일 음악, 빈 글 = 음악 없음, 그 밖은 파일 이름."""
+        v = (self.extra.get(name) or {}).get("music")
+        if v == "none":
+            return ""
+        m = _name(v)
+        return m if m and Path(m).suffix.lower() in MUSIC_EXTS else None
+
+    def set_music_of(self, name: str, music: str | None) -> None:
+        self._put(name, "music", None if music is None else {"file": music} if music else "none")
+
+    def musics(self) -> list:
+        """쓰고 있고 파일이 있는 음악들 — 스타일 음악 먼저."""
+        return [m for m in dict.fromkeys([self.music] + [self.music_of(n) for n in self.items]) if m and self.path(m).is_file()]
+
+    def uses(self, name: str) -> bool:
+        """항목이나 음악으로 쓰는 파일인가."""
+        k = name.lower()
+        return any(x and x.lower() == k for x in self.items + [self.music] + [self.music_of(n) for n in self.items])
+
+    def level(self) -> int | None:
+        """소리 크기 0~100 — 정한 적 없으면 None."""
+        v = self.raw.get("volume")
+        v = v.get("level") if isinstance(v, dict) else None
+        return max(0, min(100, int(v))) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+
+    def muted(self) -> bool:
+        v = self.raw.get("volume")
+        return isinstance(v, dict) and v.get("mute") is True
+
+    def set_volume(self, level: int | None = None, mute: bool | None = None) -> None:
+        old = self.raw.get("volume")
+        new = dict(old) if isinstance(old, dict) else {}
+        if level is not None:
+            new["level"] = max(0, min(100, int(level)))
+        if mute is not None:
+            new["mute"] = bool(mute)
+        self.raw["volume"] = new
 
     # ── 항목마다 — 보이는 이름·보여줄 쪽(261211-180) ──
     def label(self, name: str) -> str:
@@ -379,7 +422,7 @@ def copy_style(st: Style, name: str, progress=lambda done, total: None, cancelle
     """다른 이름으로 저장 — 자료까지 복사한 새 스타일. 실패·취소면 만든 폴더를 지운다."""
     dst = st.folder.parent / name
     dst.mkdir(parents=True, exist_ok=False)
-    use = list(dict.fromkeys(st.present() + ([st.music] if st.music_path() else [])))
+    use = list(dict.fromkeys(st.present() + st.musics()))
     total = sum(st.path(n).stat().st_size for n in use)
     done = [0]
 

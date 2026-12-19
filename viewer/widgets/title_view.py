@@ -3,11 +3,12 @@
 
 - `MainTitle` 보기 탭 단추가 쓰는 조종기. 열린 문서가 있으면 그 문서의 발표 위에, 없으면 `TitleStage`(타이틀만의 전체 화면 창) 위에 띄운다.
 - `StageLight` 하단 왼쪽 안내(타이틀·본 뷰어·숨김)와 단추 깜박임. 깜박임은 본 창과 전체 화면이 서로 다른 모니터일 때만 돈다.
-- `open_seminar` 스타일의 세미나 폴더를 책갈피창에 이름 순으로."""
+- `open_seminar` 스타일의 세미나 폴더를 책갈피창에 이름 순으로, 그 내용에 맞는 모드로(261211-202)."""
 from __future__ import annotations
 
 import os
 import threading
+import time
 
 from PyQt6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QAction, QColor, QPainter, QPen
@@ -17,6 +18,7 @@ from viewer.i18n import tr
 from viewer.widgets.pres_title import TitleControl, TitleCover
 
 MSG_MS = 4000                                                  # 하단 안내를 가리는 임시 메시지를 두는 시간
+KIND_LIMIT_S = 3.0                                             # 세미나 폴더 내용을 살피는 한도
 BLINK_MS = 900                                                 # 깜박임 반 박자 — 느리고 은은하게
 GLOW = (20, 86, 196)                                           # 디자인 SOT §2.5 '강조'
 
@@ -284,7 +286,10 @@ def _follow(mw, pres, was) -> None:
         return
     src = mw._present_source()
     from viewer.pathutil import norm_key
-    if src is None or src[1] != bool(pres._photo) or norm_key(src[0]) in (norm_key(was), norm_key(pres._path)):
+    if src is None or norm_key(src[0]) in (norm_key(was), norm_key(pres._path)):
+        return
+    if src[1] != bool(pres._photo):                            # 261211-202: 슬라이드쇼 위 타이틀 → PDF 를 골랐다 — 대신한다(§6.12)
+        mw._open_presentation()
         return
     pres._switch_file(src[0], False)
     pg = mw.main_view.current_page()
@@ -294,7 +299,7 @@ def _follow(mw, pres, was) -> None:
 
 # ── 세미나 폴더(261211-193) ─────────────────────────────────────────────
 class _Probe(QObject):
-    done = pyqtSignal(bool)
+    done = pyqtSignal(bool, str)
 
 
 def open_seminar(mw, st) -> None:
@@ -302,28 +307,58 @@ def open_seminar(mw, st) -> None:
     p = st.seminar()
     if p is None:
         return
-    pr = _Probe(mw)
+    from viewer import video_io
+    pr, exts = _Probe(mw), tuple(video_io.pix_exts(video_io.video_on(mw._photo_prefs())))
+    seq = mw.__dict__["_seminar_seq"] = mw.__dict__.get("_seminar_seq", 0) + 1
 
-    def got(ok: bool) -> None:
+    def here():
+        return bool(mw._photo_mode), str(mw.main_view.current_file() or "") if mw.main_view else ""
+    was = here()
+
+    def got(ok: bool, kind: str) -> None:
         pr.deleteLater()
+        if seq != mw.__dict__["_seminar_seq"]:                 # 더 나중에 띄운 타이틀이 있다
+            return
         if ok:
-            _show_folder(mw, p)
+            _show_folder(mw, p, kind, here() != was)
         else:
             mw.status.showMessage(tr("세미나 폴더를 찾을 수 없습니다: {path}").format(path=p), 8000)
     pr.done.connect(got)
 
     def job():
         ok = os.path.isdir(p)
+        kind = folder_kind(p, exts) if ok else ""
         try:
-            pr.done.emit(ok)
+            pr.done.emit(ok, kind)
         except RuntimeError:                                   # 그사이 앱이 닫혔다
             pass
     threading.Thread(target=job, name="polypdf-title-seminar", daemon=True).start()
 
 
-def _show_folder(mw, folder) -> None:
+def folder_kind(folder, photo_exts: tuple, limit_s: float = KIND_LIMIT_S) -> str:
+    """폴더 내용 — PDF 가 하나라도 있으면 'pdf', 사진·동영상만이면 'photo', 둘 다 없으면 ''. 책갈피창 목록과 같은 길로 훑는다(배경에서 부른다)."""
+    from viewer.pathutil import iter_pdfs
+    end, kind = time.monotonic() + limit_s, ""
+    for f in iter_pdfs(folder, lambda: time.monotonic() > end, exts=(".pdf",) + tuple(photo_exts)):
+        if f.suffix.lower() == ".pdf":
+            return "pdf"
+        kind = "photo"
+        if time.monotonic() > end:
+            break
+    return kind
+
+
+def _show_folder(mw, folder, kind: str = "", moved: bool = False) -> None:
+    """`moved` — 살피는 동안 사용자가 본 창에서 다른 일을 시작했다(모드를 끌고 가지 않는다)."""
     from viewer.pathutil import norm_key
     bt = mw.bookmark_tree
+    photo = kind == "photo" and mw._photo_enabled()
+    if kind and photo != bool(mw._photo_mode):
+        if moved:
+            return
+        mw._set_photo_mode(photo, remember=False, load_last=False, other_folder=True)
+        if bool(mw._photo_mode) != photo:                      # 저장 안 한 편집 — 사용자가 취소했다
+            return
     if bt._root_dir is None or bt._is_file_mode() or bt.in_shot_list() or norm_key(bt._root_dir) != norm_key(folder):
         bt.load_folder(folder)                                 # 본문에 연 문서는 그대로(책갈피창만) — 폴더 모드로 바꾸는 길과 같다
         mw._on_view_mode_changed(True, str(folder))

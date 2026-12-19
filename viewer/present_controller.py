@@ -18,7 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 from viewer.modal_util import run_modal
 
-from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal, Qt
+from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QMessageBox
 
 from viewer.workers import run_in_thread
@@ -803,7 +803,7 @@ class PresentMixin:
             w.deleteLater()
         except Exception:
             pass
-        if not self.main_view or replacing:
+        if not self.main_view or replacing or bool(getattr(w, "_photo", False)) != bool(getattr(self, "_photo_mode", False)):   # 261211-202: 그사이 모드가 바뀌었다
             return
         try:
             path = str(w._path)

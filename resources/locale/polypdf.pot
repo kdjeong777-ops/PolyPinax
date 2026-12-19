@@ -23476,3 +23476,41 @@ msgstr ""
 #: viewer/widgets/title_view.py
 msgid "전체 화면: 숨김"
 msgstr ""
+
+#: viewer/widgets/pres_title.py viewer/widgets/pres_title_sound.py
+msgid "스타일 음악"
+msgstr ""
+
+#: viewer/widgets/pres_title.py
+msgid "음악이 나므로 동영상 소리는 나지 않음"
+msgstr ""
+
+#: viewer/widgets/pres_title.py
+msgid "동영상 소리가 남"
+msgstr ""
+
+#: viewer/widgets/pres_title.py
+#, python-brace-format
+msgid "{n}개 고름"
+msgstr ""
+
+#: viewer/widgets/pres_title_sound.py
+msgid "음소거"
+msgstr ""
+
+#: viewer/widgets/pres_title_sound.py
+msgid "음악 없음"
+msgstr ""
+
+#: viewer/widgets/pres_title_sound.py
+msgid "다른 음악 고르기"
+msgstr ""
+
+#: viewer/widgets/pres_title_sound.py
+msgid "타이틀 음악과 타이틀 동영상의 소리 크기입니다. 다른 동영상의 소리 크기와 따로입니다."
+msgstr ""
+
+#: viewer/widgets/pres_title_sound.py
+#, python-brace-format
+msgid "스타일 음악 ({name})"
+msgstr ""

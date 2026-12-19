@@ -83,7 +83,7 @@ def plan(st: TS.Style, progress=lambda done, total: None, cancelled=lambda: Fals
     까닭: 'type'(담지 않는 종류) · 'cloud'(클라우드에만 있음) · 'hidden'. `seminar` 는 담는 세미나 파일 수(폴더를 정하지 않았으면 None)."""
     from viewer.video_io import is_cloud
     files, skipped = [], []
-    for n in dict.fromkeys(st.present() + ([st.music] if st.music_path() else [])):
+    for n in dict.fromkeys(st.present() + st.musics()):
         p = st.path(n)
         if is_cloud(p):
             skipped.append((n, "cloud"))
@@ -261,6 +261,9 @@ def import_zip(src, root, name: str, replace: bool = False, progress=lambda done
         st = TS.Style(tmp / "style", info["raw"])
         st.items = st.present()
         st.music = st.music if st.music_path() else None
+        for n in st.items:                                     # zip 에 들어 있지 않은 항목 음악(261211-201)
+            if st.music_of(n) and st.music_path(n) is None:
+                st.set_music_of(n, "")
         if info["seminar"]:
             sem_dst = root / free_dir(root, name + SEMINAR_SUFFIX)
             os.rename(tmp / "seminar", sem_dst)

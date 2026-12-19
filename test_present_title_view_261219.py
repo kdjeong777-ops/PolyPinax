@@ -173,9 +173,11 @@ try:
     bt.load_folder = orig
     mw.open_folder(docs); pump(timeout=0.5)
     chk(bt._sort_combo.currentData() == bt.SORT_MTIME, "S 다른 폴더를 열면 종전 정렬로", str(bt._sort_combo.currentData()))
+    said = []
+    mw.status.messageChanged.connect(said.append)              # 색인 안내가 바로 덮어도 놓치지 않게
     s.set_seminar(tmp / "없는 폴더"); s.save()
-    act.trigger(); pump(lambda: "찾을 수 없" in mw.status.currentMessage(), 4)
-    chk("세미나 폴더를 찾을 수 없습니다" in mw.status.currentMessage() and bt._root_dir == docs and cov() is not None, "S 없는 폴더 — 안내만, 타이틀은 뜬다", mw.status.currentMessage())
+    act.trigger(); pump(lambda: any("찾을 수 없" in m for m in said), 4)
+    chk(any("세미나 폴더를 찾을 수 없습니다" in m for m in said) and bt._root_dir == docs and cov() is not None, "S 없는 폴더 — 안내만, 타이틀은 뜬다", str(said))
     act.trigger(); pump(timeout=0.2)
     (root / "휴식 세미나").mkdir()
     s.set_seminar(root / "휴식 세미나"); s.save()

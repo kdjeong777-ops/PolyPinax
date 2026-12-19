@@ -1187,6 +1187,14 @@ msgid "발표 전체화면 보기"
 msgstr "Full-screen presentation"
 
 #: viewer/app.py
+msgid "타이틀 보기"
+msgstr "Title Screen"
+
+#: viewer/app.py
+msgid "타이틀을 전체 화면으로 보이기 — 보이는 중이면 닫기"
+msgstr "Show the title screen in full screen — click again to close it"
+
+#: viewer/app.py
 msgid "화면에 보이는 PDF 쪽의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 인쇄·저장·캡처는 그대로"
 msgstr "Background color of PDF pages on screen — Auto (black when the app is dark) · White · Sepia · Black. Photos and images keep their colors; printing, saving and captures are unchanged"
 
@@ -5040,6 +5048,10 @@ msgstr "No PDF is open to add links to."
 msgid "돌릴 PDF 파일을 책갈피창에서 고르세요."
 msgstr "Select the PDF files to rotate in the bookmark pane."
 
+#: viewer/key_actions.py
+msgid "동영상은 하나만 골라 크롭하세요."
+msgstr "Select just one video to crop."
+
 #: viewer/lite_controller.py
 #, python-brace-format
 msgid "{why} '{what}' 은(는) 평소보다 오래 걸릴 수 있습니다 — Windows 전원 모드를 '균형' 이상으로 바꾸면 빨라집니다."
@@ -6470,6 +6482,14 @@ msgstr "Showing the cropped view — the original photo is unchanged."
 #: viewer/photo_controller.py
 msgid "폴더를 열어 고른 사진만 돌릴 수 있습니다."
 msgstr "Only photos selected from an opened folder can be rotated."
+
+#: viewer/photo_controller.py
+msgid "동영상에서는 글자를 읽지 않습니다 — 자막은 CC 메뉴의 '자막 만들기·관리' 로 만드세요."
+msgstr "Videos can't be read with OCR — use 'Make & manage subtitles' in the CC menu."
+
+#: viewer/photo_controller.py
+msgid "동영상에는 꾸미기를 할 수 없습니다."
+msgstr "Drawings can't be added to a video."
 
 #: viewer/photo_controller.py
 msgid "누르면 사진의 세부 정보를 봅니다."
@@ -9856,6 +9876,10 @@ msgstr "Pause video when covered by another window"
 msgid "다른 창이 이 화면을 절반 넘게 덮거나 최소화하면 동영상을 멈추고, 다시 보이면 이어서 재생합니다. 끄면 가려져도 계속 재생합니다."
 msgstr "Pauses the video when another window covers more than half of this screen or it is minimized, and resumes when it is visible again. When off, playback continues even while covered."
 
+#: viewer/video_crop_view.py
+msgid "10초 뒤로 (←)"
+msgstr "Back 10 seconds (←)"
+
 #: viewer/video_click.py
 #, python-brace-format
 msgid "{n}초"
@@ -10020,6 +10044,18 @@ msgstr "The video is too small to crop."
 #: viewer/video_edit.py viewer/video_subedit.py
 msgid "재생·멈춤 (Space)"
 msgstr "Play/pause (Space)"
+
+#: viewer/video_crop_view.py
+msgid "10초 앞으로 (→)"
+msgstr "Forward 10 seconds (→)"
+
+#: viewer/video_crop_view.py
+msgid "소리 켜기·끄기"
+msgstr "Sound on/off"
+
+#: viewer/video_crop_view.py
+msgid "잘린 결과만 보기"
+msgstr "Show only the cropped result"
 
 #: viewer/video_edit.py viewer/widgets/pres_video_bar.py
 msgid "[ 시작으로"

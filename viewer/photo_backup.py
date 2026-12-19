@@ -81,15 +81,15 @@ def _move(src: Path, dst: Path) -> None:
     os.remove(str(src))
 
 
-def move_to_backup(src, cur_name=None) -> str:
+def move_to_backup(src, cur_name=None, move=None) -> str:
     """원본을 백업 자리로 옮기고 짝을 적는다(`record` — `cur_name` = 그 자리를 대신할 파일 이름, 없으면 원본 이름) — 옮긴 경로.
-    실패하면 예외(원본은 그대로 — 짝을 못 적어도 원본을 제자리로 되돌린다)."""
+    실패하면 예외(원본은 그대로 — 짝을 못 적어도 원본을 제자리로 되돌린다). `move` 는 옮기는 함수(동영상은 잠깐 잡힌 파일을 기다린다, 261211-190)."""
     from viewer.pathutil import unique_path
     src = Path(str(src))
     d = backup_dir_for(src)
     d.mkdir(parents=True, exist_ok=True)
     dst = unique_path(d / src.name, first=2)
-    _move(src, dst)
+    (move or _move)(src, dst)
     try:
         record(dst, src.name, cur_name or src.name)
     except Exception:

@@ -2798,6 +2798,14 @@ class PhotoMixin:
         """261211-103(동영상 보기 SOT §4.9): 본문이 동영상(포스터 문서)인가 — 꾸밈 막대를 끄고 정보 줄은 동영상 값으로."""
         return bool(getattr(getattr(self.main_view, "_doc", None), "is_video", False))
 
+    def _video_no_edit(self, kind: str = "draw") -> bool:
+        """261211-189(동영상 보기 SOT §4.6): 본문이 동영상이면 안내하고 True — 꾸밈 막대는 꺼 두지만(§4.6) 단축키·리본은 그 막대를 거치지 않는다."""
+        if not self._photo_is_video():
+            return False
+        self.status.showMessage(tr("동영상에서는 글자를 읽지 않습니다 — 자막은 CC 메뉴의 '자막 만들기·관리' 로 만드세요.") if kind == "ocr"
+                                else tr("동영상에는 꾸미기를 할 수 없습니다."), 5000)
+        return True
+
     # ── 사진 정보 — 본문 창 왼쪽 끝 정보 한 줄·세부 정보 창 (4.18, 261104-3 → 261107-3 사용자 지시) ─────────
     def _photo_info_button(self, create: bool = True):
         """사진을 보이는 본문 창의 정보 한 줄(`PageNavHost.info_line` — 디자인 SOT §2.8.6.1). PDF 정보와 같은 단추·같은 자리."""

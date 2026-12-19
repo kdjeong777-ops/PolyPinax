@@ -7019,8 +7019,8 @@ class MainView(QWidget):
 
     def add_image_from_pixmap(self, pix, shape=None):
         """클립보드/파일/드롭 이미지를 현재 페이지에 삽입(중앙, 비율 유지)."""
-        if pix is None or pix.isNull() or self._is_image or self._doc is None:
-            return
+        if pix is None or pix.isNull() or self._is_image or self._doc is None or getattr(self._doc, "is_video", False):
+            return                                   # 261211-189(동영상 보기 SOT §4.9): 동영상에는 꾸미지 않는다
         # 너무 큰 이미지는 축소(JSON 비대화 방지)
         if pix.width() > 1200 or pix.height() > 1200:
             pix = pix.scaled(1200, 1200, Qt.AspectRatioMode.KeepAspectRatio,
@@ -7344,7 +7344,7 @@ class MainView(QWidget):
 
     def paste_image_from_clipboard(self):
         """260611-15: 클립보드 이미지를 현재 페이지에 삽입(Ctrl+V)."""
-        if not self._img_edit:
+        if not self._img_edit or getattr(self._doc, "is_video", False):
             return False
         from PyQt6.QtWidgets import QApplication
         cb = QApplication.clipboard()

@@ -255,11 +255,19 @@ def info(mw) -> None:
 
 
 def crop(mw) -> None:
-    """Ctrl+Shift+X — 크롭 창(사진은 사진 크롭, PDF 는 쪽 썸네일에 포커스면 고른 쪽, 아니면 지금 쪽)."""
+    """Ctrl+Shift+X — 크롭 창(사진은 사진 크롭, 동영상은 동영상 크롭, PDF 는 쪽 썸네일에 포커스면 고른 쪽, 아니면 지금 쪽)."""
     if _photo_mode(mw):
         ps = [p for p in target_paths(mw) if mw._is_photo_path(p)]
         if ps:
             mw._photo_action("crop", ps[:1])
+            return
+        from viewer import video_io                           # 261211-189(동영상 보기 SOT §4.21): 동영상은 우클릭 '크롭' 과 같은 길·같은 조건(하나만)
+        vs = [p for p in target_paths(mw) if video_io.is_video(p)]
+        if len(vs) == 1:
+            from viewer import video_edit
+            video_edit.ui_crop(mw, vs[0])
+        elif vs:
+            _status(mw, tr("동영상은 하나만 골라 크롭하세요."))
         return
     kind, w = focus_kind(mw)
     if kind == "thumbs":

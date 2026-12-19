@@ -848,8 +848,16 @@ def _range_dialog_class():
             self.player.durationChanged.connect(self._on_dur)
             self.player.playbackStateChanged.connect(
                 lambda _s: self.btn_play.setIcon(self._ico("pause" if self.playing() else "play_line")))
+            p0, st = self.player, QMediaPlayer.MediaStatus
+
+            def loaded(now):
+                # 261211-190: 파일을 읽기 전에 준 자리는 버려진다 — 표시한 시작이 있어도 처음 장면으로 열렸다
+                if now in (st.LoadedMedia, st.BufferedMedia) and self.player is p0:
+                    p0.mediaStatusChanged.disconnect(loaded)
+                    p0.setPosition(int(self.ed_a.value() * 1000))
+            if a > 0:
+                p0.mediaStatusChanged.connect(loaded)
             self.player.setSource(QUrl.fromLocalFile(self.src))
-            self.player.setPosition(int(a * 1000))
             self.player.pause()                              # 261211-107: 멈춤 상태로 열어 첫 화면을 그린다(재생 없이 자리 옮김도 그 화면)
             self._fit()
 
@@ -1354,6 +1362,7 @@ def crop_replace(src, box, progress=None, duration_s: float = 0.0):
     """§4.21 — 잘라 다시 압축한 것을 같은 폴더 임시 이름에 다 쓰고 크기를 확인한 뒤, 원본은 백업 자리(`_원본`, `photo_backup`)로 옮기고
     그 자리에 넣는다. 취소면 None(원본 그대로). 바꿔 넣기가 실패하면 원본을 제자리로. 배경에서만 부른다. 돌려줌 = (경로, 백업)."""
     from viewer import photo_backup, video_io
+    from viewer.pathutil import rename_when_free
     from viewer.video_io import _dec
     src = Path(str(src))
     tmp = src.with_name("~" + src.stem + ".polypdf-tmp" + src.suffix)
@@ -1368,7 +1377,8 @@ def crop_replace(src, box, progress=None, duration_s: float = 0.0):
         vi = video_io.probe(tmp)                       # 다 썼는지 열어 확인 — 그 전에는 원본을 건드리지 않는다
         if (vi.width, vi.height) != (box[0], box[1]):
             raise OSError("verify %dx%d" % (vi.width, vi.height))
-        bk = photo_backup.move_to_backup(str(src), src.name)
+        # 261211-190: 짧은 동영상은 재생기가 파일을 다 놓기 전에 압축이 끝난다 — 잠깐 잡힌 것은 기다린다(되돌리기 §4.21 과 같은 길)
+        bk = photo_backup.move_to_backup(str(src), src.name, move=lambda a, b: rename_when_free(a, b, move=True))
         try:
             os.replace(str(tmp), str(src))
         except Exception:
@@ -1382,60 +1392,6 @@ def crop_replace(src, box, progress=None, duration_s: float = 0.0):
             except OSError:
                 pass
 
-def _crop_dialog_class():
-    from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout
-    from viewer.widgets.crop_dialog import CropCanvas
-
-    class VideoCropDialog(QDialog):
-        """§4.21 — 한 장면 위에 자를 틀(네 변·안쪽 끌기, 사진·쪽 크롭과 같은 `CropCanvas`) · 결과 크기 · 다시 압축 안내."""
-
-        def __init__(self, parent, img, w: int, h: int, name: str):
-            super().__init__(parent)
-            self.setObjectName("videoCrop")
-            self.setWindowTitle(tr("동영상 크롭: {name}").format(name=name))
-            self.w, self.h = int(w), int(h)
-            lay = QVBoxLayout(self)
-            self.canvas = CropCanvas(self)
-            self.canvas.setObjectName("videoCropCanvas")
-            self.canvas.setMinimumSize(560, 360)
-            self.canvas.set_image(img)
-            self.canvas.set_margins([0.0, 0.0, 0.0, 0.0])
-            self.canvas.marginsDragged.connect(self._dragged)
-            lay.addWidget(self.canvas, 1)
-            self.lbl_size = QLabel(self)
-            self.lbl_size.setObjectName("videoCropSize")
-            lay.addWidget(self.lbl_size)
-            note = QLabel(tr("영상 전체(모든 장면)를 이 틀로 자릅니다. 다시 압축하므로 길이에 따라 시간이 걸립니다.\n"
-                             "자른 파일이 원본 자리에 들어가고, 원본은 같은 폴더의 '_원본' 폴더로 옮깁니다."), self)
-            note.setWordWrap(True)
-            note.setObjectName("videoCropNote")
-            lay.addWidget(note)
-            bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self)
-            self.btn_ok = bb.button(QDialogButtonBox.StandardButton.Ok)
-            self.btn_ok.setText(tr("크롭"))
-            bb.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("취소"))
-            bb.accepted.connect(self.accept)
-            bb.rejected.connect(self.reject)
-            lay.addWidget(bb)
-            self.resize(760, 600)
-            self._dragged(self.canvas._m)
-
-        def margins(self) -> list:
-            return list(self.canvas._m)
-
-        def set_margins(self, m) -> None:
-            self.canvas.set_margins(list(m))
-            self._dragged(m)
-
-        def _dragged(self, m) -> None:
-            self.canvas._m = list(m)
-            cw, ch, _x, _y = crop_box(self.w, self.h, m)
-            same = not any(float(v) > 0 for v in m)
-            self.lbl_size.setText(tr("{w}×{h} → {cw}×{ch}").format(w=self.w, h=self.h, cw=cw, ch=ch))
-            self.btn_ok.setEnabled(not same)
-            self.canvas.update()
-
-    return VideoCropDialog
 
 def _crop_meta(mw, src, box, w: int, h: int) -> None:
     """§4.21(261211-177) — 크롭이 성공한 동영상의 사이드카(경로 열쇠, 처음 화면 기준): 슬라이드쇼 보기 크롭은 지우고,
@@ -1466,11 +1422,18 @@ def ui_crop(mw, src) -> str | None:
     from PyQt6.QtGui import QImage
     from PyQt6.QtWidgets import QMessageBox
     from viewer import modal_util, video_fetch, video_io
+    if mw._photo_any_cached([src]):                  # 261211-189: zip·휴대 장치에서 꺼낸 사본은 읽기 전용 — 사진 크롭과 같은 안내
+        mw._photo_ro_notice()
+        return None
     if not video_fetch.ensure_local(mw, [src], tr("크롭")):
         return None
     if not mw._photo_orig_free():
         return None
     at = _position_s(mw, src)
+    for mv in getattr(mw, "_mv", None) or [getattr(mw, "main_view", None)]:
+        pb = mv.__dict__.get("_polyvid") if mv is not None else None
+        if pb is not None:
+            pb.pause()                               # 261211-190: 창을 열면 본문 재생은 멈춘다(§4.15 와 같게)
     got = {}
 
     def read(progress):
@@ -1488,10 +1451,16 @@ def ui_crop(mw, src) -> str | None:
     if w < CROP_MIN_PX * 2 or h < CROP_MIN_PX * 2:
         QMessageBox.information(mw, tr("크롭"), tr("너무 작은 동영상이라 자를 수 없습니다."))
         return None
-    dlg = _crop_dialog_class()(mw, img, w, h, Path(str(src)).name)
-    if modal_util.run_modal(dlg) != dlg.DialogCode.Accepted:
+    from viewer.video_crop_view import VideoCropDialog
+    dlg = VideoCropDialog(mw, img, w, h, Path(str(src)).name, src=src, at=at, dur=vi.duration_s)
+    ok = False
+    try:
+        ok = modal_util.run_modal(dlg) == dlg.DialogCode.Accepted
+        box = crop_box(w, h, dlg.margins())
+    finally:
+        dlg.release(free_now=ok)                     # 261211-190: 창의 재생기 — 자를 때는 원본을 옮길 수 있게 파일까지 놓는다
+    if not ok:
         return None
-    box = crop_box(w, h, dlg.margins())
     if not mw._photo_orig_lock():
         return None
     mw._photo_sync_backup_dir()

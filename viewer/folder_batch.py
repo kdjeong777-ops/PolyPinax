@@ -83,29 +83,17 @@ def find_files(root, exts=(".pdf",), subfolders=True, cancelled=None) -> list:
 
 # ── 절전 막기 ─────────────────────────────────────────────────────────
 
-_ES_CONTINUOUS = 0x80000000
-_ES_SYSTEM_REQUIRED = 0x00000001
-
-
-def _set_state(flags: int) -> None:
-    if sys.platform != "win32":
-        return
-    try:
-        import ctypes
-        ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(flags))
-    except Exception:
-        pass
-
-
 @contextlib.contextmanager
 def keep_awake():
     """들어가면 시스템 절전을 막고(화면은 꺼져도 된다), 나갈 때 — 예외·중단이어도 — 푼다.
     Windows 의 이 값은 부른 스레드에 붙으므로, 처리하는 그 스레드에서 건다."""
-    _set_state(_ES_CONTINUOUS | _ES_SYSTEM_REQUIRED)
+    from viewer import awake                       # 261211-186: 전체 화면과 한 부품 — 겹쳐도 남은 쪽은 풀리지 않는다
+    key = object()
+    awake.hold(key)
     try:
         yield
     finally:
-        _set_state(_ES_CONTINUOUS)
+        awake.release(key)
 
 
 # ── 남은 목록 ─────────────────────────────────────────────────────────

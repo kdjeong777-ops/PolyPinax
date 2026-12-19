@@ -224,7 +224,7 @@ try:
     btn = pres.findChild(QWidget, "pres_title")
     m = btn.menu(); m.aboutToShow.emit()
     acts = {a.text(): a for a in m.actions() if a.text()}
-    chk(list(acts) == ["시작.png", "휴식.jpg", "안내.pdf", "남은 시간", "스타일", "타이틀 관리"], "U 메뉴 차례", str(list(acts)))
+    chk(list(acts) == ["시작.png", "휴식.jpg", "안내.pdf", "남은 시간", "스타일", "다른 컴퓨터로", "타이틀 관리"], "U 메뉴 차례", str(list(acts)))
     chk(acts["시작.png"].isChecked() and not acts["안내.pdf"].isChecked(), "U 고른 항목 체크")
     acts["안내.pdf"].trigger(); pump(timeout=0.2)
     chk(cover() is not None and cover().current() == "안내.pdf", "U 고르면 바로 띄운다")
@@ -256,7 +256,7 @@ try:
         pump(lambda: cv._player is not None and cv._player.position() > 600, 8)
         back = pump(lambda: cv._player.position() < 400, 5)
         chk(back and cv._player.playbackState() == cv._player.PlaybackState.PlayingState, "V 동영상은 끝나면 처음부터 되풀이")
-        chk(cv._audio.isMuted(), "V 음악이 있으면 동영상 소리는 끔")
+        chk(cv._player.audioOutput() is None, "V 음악이 있으면 동영상 소리는 끔")
         mus = cv._music
         pump(lambda: mus.playbackState() == mus.PlaybackState.PlayingState, 3)
         time.sleep(0.2); pump(timeout=1.2)

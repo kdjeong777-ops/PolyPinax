@@ -186,7 +186,7 @@ try:
     press("title_up")
     btn = pres.findChild(QWidget, "pres_title"); m = btn.menu()
     m.aboutToShow.emit()
-    chk([a.text() for a in m.actions() if a.text()] == ["Coffee break", "한쪽.pdf", "휴식.png", "남은 시간", "스타일", "타이틀 관리"], "N 메뉴에 고친 이름",
+    chk([a.text() for a in m.actions() if a.text()] == ["Coffee break", "한쪽.pdf", "휴식.png", "남은 시간", "스타일", "다른 컴퓨터로", "타이틀 관리"], "N 메뉴에 고친 이름",
         str([a.text() for a in m.actions()]))
     dlg.ls.setCurrentRow(1); rename("x"); dlg.ls.setCurrentRow(1); rename("")
     chk(TS.load(st.folder).label("한쪽.pdf") == "한쪽.pdf" and dlg.ls.item(1).text() == "한쪽.pdf", "N 빈 글이면 파일 이름으로")
@@ -217,6 +217,16 @@ try:
         m.aboutToShow.emit()
         return m.findChild(QMenu, "pres_title_time")
     tm = tmenu()
+    chk([a.text() for a in tm.actions() if a.text()] == ["끄기", "목표 시각까지", "보이는 시간(분)", "자리", "크기"], "C 한 줄에 방식과 값 — 값만 있는 줄 없음(261211-195)", str([a.text() for a in tm.actions()]))
+    tm.popup(QPoint(200, 200)); pump(timeout=0.3)
+    for k, w in (("clock", tm.findChild(QTimeEdit, "title_time_at")), ("minutes", tm.findChild(QSpinBox, "title_time_min"))):
+        a = next(a for a in tm.actions() if a.objectName() == "title_time_" + k)
+        r = tm.actionGeometry(a)
+        tx = tm.fontMetrics().horizontalAdvance(a.text()) + 40
+        chk(w.isVisible() and r.contains(w.geometry()) and w.x() >= r.x() + tx and w.height() >= 18, "C '%s' 값이 같은 줄 오른쪽" % a.text(), str((w.geometry(), r, tx)))
+    if os.environ.get("SHOT"):
+        tm.grab().save(os.environ["SHOT"])
+    tm.close()
     tm.findChild(QSpinBox, "title_time_min").setValue(25)
     t = TS.load(st.folder).timer()
     checked = [a.objectName() for a in tm.actions() if a.isChecked()]

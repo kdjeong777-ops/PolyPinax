@@ -601,6 +601,25 @@ def _pressed_names(e) -> list:
     return [n for n in dict.fromkeys(out) if n]
 
 
+def pointer_cursor(preset) -> QCursor:
+    """채움색+테두리색 원형 포인터 커서(중앙 핫스팟)."""
+    d = 26
+    pm = QPixmap(d, d)
+    pm.fill(QColor(0, 0, 0, 0))
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    try:
+        fill = QColor(preset.get("fill", "#ff3030"))
+        border = QColor(preset.get("border", "#ffffff"))
+    except Exception:
+        fill, border = QColor("#ff3030"), QColor("#ffffff")
+    p.setPen(QPen(border, 2))
+    p.setBrush(fill)
+    p.drawEllipse(4, 4, d - 8, d - 8)
+    p.end()
+    return QCursor(pm, d // 2, d // 2)
+
+
 class PresentationWindow(QWidget):
     """현재 PDF를 전체화면으로 발표. Phase 1 = 핵심 탐색."""
 
@@ -653,6 +672,8 @@ class PresentationWindow(QWidget):
                  side_tr_dir: str = "auto", split_mode=None, page_color=None, auto_s: int = 0,
                  sibling_list=None, video_next: bool = False):
         super().__init__(parent)
+        from viewer import awake
+        awake.follow(self)                    # 261211-186(발표 SOT §3.2): 보이는 동안 모니터 꺼짐·절전을 막는다
         # 261205-33·-44·-68(발표 SOT §6.7·디자인 SOT §2.26): 바탕색 — 본화면과 따로 고른 값(_pchoice, 맨 위 자동),
         #   없으면(설정 null) 흰색 — 본화면 값을 이어받지 않는다(점검 261205-66 J3). `_pcolor` 는 그리는 값(자동을 앱 테마로 푼 것)
         from viewer import page_color as _pcm
@@ -1628,22 +1649,7 @@ class PresentationWindow(QWidget):
 
     # --- 260609-5: 포인터 ---
     def _make_pointer_cursor(self, preset) -> QCursor:
-        """채움색+테두리색 원형 포인터 커서(중앙 핫스팟)."""
-        d = 26
-        pm = QPixmap(d, d)
-        pm.fill(QColor(0, 0, 0, 0))
-        p = QPainter(pm)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        try:
-            fill = QColor(preset.get("fill", "#ff3030"))
-            border = QColor(preset.get("border", "#ffffff"))
-        except Exception:
-            fill, border = QColor("#ff3030"), QColor("#ffffff")
-        p.setPen(QPen(border, 2))
-        p.setBrush(fill)
-        p.drawEllipse(4, 4, d - 8, d - 8)
-        p.end()
-        return QCursor(pm, d // 2, d // 2)
+        return pointer_cursor(preset)
 
     def _apply_pointer(self):
         self._ptr_hidden = False

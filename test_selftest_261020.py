@@ -39,9 +39,11 @@ chk(re.search(r" mt \S+ ", first) is not None,
 _mathdir = ROOT / "mathocr"
 chk((" math ready " in first) if (_mathdir / "NOTICE-PIX2TEXT.txt").exists() else (" math nomodel " in first or " math ready " in first),
     "A5 수식 OCR 모델이 있으면 자식(--math-server)이 ready 한다, 없으면 nomodel(261203-20)", first)
+chk(" titlepdf ready " in first, "A6 타이틀 PDF 자식(--title-pdf-server)이 한 쪽을 그려 보낸다(261211-187)", first)
 _wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
 chk("* math ready *" in _wf and "* mt *" in _wf and _wf.find("* math ready *") > _wf.find("check-math"),
     "C2 CI 는 모델 확인 뒤 자가 시험 결과에 mt·math ready 를 요구한다(261203-20)")
+chk("* titlepdf ready *" in _wf, "C3 CI 는 자가 시험 결과에 titlepdf ready 를 요구한다(261211-187)")
 
 req = (ROOT / "requirements.txt").read_text(encoding="utf-8")
 m = re.search(r"^pymupdf-lite\s*([=<>!~]=?)\s*([\w.]+)", req, re.M | re.I)

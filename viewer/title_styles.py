@@ -148,6 +148,26 @@ class Style:
         new.update(kv)
         self.raw["timer"] = new
 
+    # ── 세미나 폴더(261211-193) — 경로만 기억한다 ──
+    def seminar(self) -> Path | None:
+        """이 타이틀을 띄울 때 책갈피창에 보일 폴더. 타이틀 저장 폴더 안이면 그 자리 기준(폴더째 옮겨도 맞게)."""
+        d = self.raw.get("seminar")
+        d = d if isinstance(d, dict) else {}
+        rel, p = d.get("rel"), d.get("path")
+        if isinstance(rel, str) and rel and not os.path.isabs(rel) and ":" not in rel and ".." not in re.split(r"[/\\]", rel):
+            return self.folder.parent / rel
+        return Path(p) if isinstance(p, str) and p.strip() else None
+
+    def set_seminar(self, folder) -> None:
+        if not folder:
+            self.raw.pop("seminar", None)
+            return
+        p, base = os.path.abspath(str(folder)), os.path.abspath(str(self.folder.parent))
+        if os.path.normcase(p).startswith(os.path.normcase(base).rstrip(os.sep) + os.sep):
+            self.raw["seminar"] = {"rel": os.path.relpath(p, base).replace(os.sep, "/")}
+        else:
+            self.raw["seminar"] = {"path": p}
+
     def save(self) -> None:
         if self.read_only:
             raise ReadOnlyStyle(self.name)

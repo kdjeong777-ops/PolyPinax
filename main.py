@@ -123,8 +123,11 @@ if __name__ == "__main__" and len(sys.argv) >= 3 and sys.argv[1] == "--selftest"
             _math = "math ready"
         else:
             _math = "math nomodel"
+        # 261211-187(발표 SOT §6.11): 타이틀 PDF 자식 — 못 뜨면 조용히 물러서(무거운 쪽에서 멈춤) 빌드본에서 먼저 잡는다
+        from viewer import title_pdf as _tp
+        _tp.child_check()
         with open(_out, "w", encoding="utf-8") as _f:
-            _f.write("ok %s pymupdf %s %s %s %s %s %s %s %s\n" % (_ver, _fz.VersionBind, _heif, _qimg, _sherpa, _winrt,
+            _f.write("ok %s pymupdf %s %s %s %s %s %s %s titlepdf ready %s\n" % (_ver, _fz.VersionBind, _heif, _qimg, _sherpa, _winrt,
                                                                _mt, _math, "text" if "selftest" in _txt else "notext"))
         os._exit(0)
     except BaseException:

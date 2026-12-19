@@ -214,8 +214,9 @@ try:
 
     # ── D. keep_awake ──
     flags = []
-    real_set = fb._set_state
-    fb._set_state = lambda f: flags.append(f)
+    from viewer import awake                       # 261211-186: 거는 곳은 awake 하나
+    real_set = awake._set_state
+    awake._set_state = lambda f: flags.append(f)
     try:
         with fb.keep_awake():
             raise KeyError("x")
@@ -226,8 +227,8 @@ try:
     flags.clear()
     fb.run_queue(mw, do_cancel, title="T", files=files)
     chk(flags == [ES_C | ES_S, ES_C], "D run_queue — 중단에도 풀린다", str(flags))
-    fb._set_state = real_set
-    chk(sys.platform != "win32" or callable(fb._set_state), "D 실제 SetThreadExecutionState 길이 있다")
+    awake._set_state = real_set
+    chk(sys.platform != "win32" or callable(awake._set_state), "D 실제 SetThreadExecutionState 길이 있다")
 
     # ── E. summary ──
     txt = fb.summary(res)

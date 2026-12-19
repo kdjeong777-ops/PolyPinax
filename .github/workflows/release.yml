@@ -316,6 +316,10 @@ jobs:
           if (-not ($first -like '* mt *') -or -not ($first -like '* math ready *')) {
             throw "빌드본 자가 시험 — 번역 엔진(mt) 또는 수식 OCR 자식(math ready)이 없음: $first"
           }
+          # 261211-187(릴리스 SOT §14.2): 발표 타이틀 PDF 자식이 한 쪽을 그려 보냈어야 한다
+          if (-not ($first -like '* titlepdf ready *')) {
+            throw "빌드본 자가 시험 — 타이틀 PDF 자식(titlepdf ready)이 없음: $first"
+          }
 
       - name: Package zips (full + update)
         id: pkg

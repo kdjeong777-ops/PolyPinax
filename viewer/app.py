@@ -2179,7 +2179,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 ("kcsc", tr("건설기준(KCSC)"), tr("건설기준"), tr("국가건설기준센터(KCSC) KDS·KCS 본문 보기"),
                  self._action_kcsc_search),
                 (None, None, None, None, None),
-                ("present", tr("발표보기"), None, tr("발표 전체화면 보기"), self._open_presentation)):
+                ("present", tr("발표보기"), None, tr("발표 전체화면 보기"), self._open_presentation),
+                # 261211-192(발표 SOT §6.11, 사용자 지시): 발표보기 오른쪽 — 본체는 띄우기/닫기, ▾ 는 발표 띠와 같은 메뉴(아래 install)
+                ("title", tr("타이틀 보기"), None, tr("타이틀을 전체 화면으로 보이기 — 보이는 중이면 닫기"), lambda: None)):
             if _id is None:
                 m_view.addSeparator()
                 continue
@@ -2190,6 +2192,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self._view_acts[_id] = _a           # 260621-P3: API 키 게이팅용
             self._reg_cmd("view." + _id, _a, short=_short, tip=_tip)
         self._view_acts["note"].setVisible(self._notes_on() if hasattr(self, "_prefs") else False)   # 261211-70: 노트 끔이면 숨김 — Ctrl+3 도 아무 일 없음(_view_key)
+        from viewer.widgets import title_view as _title_view
+        _title_view.install(self, self._view_acts["title"])    # 261211-192
         self._split_menu_install(self._view_acts["split"])   # 261116-13(사진 보기 SOT §4.47): 2단 ▾ PDF·PIX·스크린샷
         # 261205-33·-44(디자인 SOT §2.26, 사용자 지시·결정): 보기 탭 '바탕색 ▾' — 자동·흰색·세피아·검은색(기본 동작 없는 메뉴 단추 §2.25 R1)
         from viewer import page_color_ui as _pcui
@@ -2390,7 +2394,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "view.text": ("text", False), "view.study": ("vocab", False), "view.search": ("search", False),
             "view.shot": ("camera_view", True),
             "view.law": ("scale", False), "view.kipo": ("patent", False), "view.kcsc": ("road", False),
-            "view.present": ("present", False), "view.page_color": ("page_color", False),
+            "view.present": ("present", False), "view.title": ("title_card", False), "view.page_color": ("page_color", False),
             "file.save": ("save", True), "file.save_as": ("save_as", True), "file.flatten": ("flatten", False),
             "fav.manage": ("manage", False),
             "tools.online_enrich": ("dict_web", False), "tools.study_and_bookmarks": ("ocr_batch", True),
@@ -10919,16 +10923,22 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return True
 
     # ===== 260609-4 (D): 발표 전체화면 보기 ==============================
-    def _open_presentation(self):
-        """현재 활성 창의 PDF·페이지를 전체화면 발표 창으로 연다(F5)."""
+    def _present_source(self):
+        """발표로 띄울 수 있는 지금 문서 → (경로, 사진 모드인가), 없으면 None."""
         cur = self.main_view.current_file() if self.main_view else None
         # 261104-7(사진 보기 SOT 4.12): 사진 모드면 사진 슬라이드쇼 — 같은 발표 창(사진 문서·사진 목록·자동 넘김)
         # 261211-103 P6(동영상 보기 SOT §4.13): 동영상에서 F5 도 슬라이드쇼 — 그림·동영상(`_is_pix_path`)
         photo = bool(cur) and getattr(self, "_photo_mode", False) and self._is_pix_path(cur) \
             and not getattr(getattr(self.main_view, "_doc", None), "is_broken", False)
-        if not cur or not (str(cur).lower().endswith(".pdf") or photo):
+        return (cur, photo) if cur and (str(cur).lower().endswith(".pdf") or photo) else None
+
+    def _open_presentation(self):
+        """현재 활성 창의 PDF·페이지를 전체화면 발표 창으로 연다(F5)."""
+        src = self._present_source()
+        if src is None:
             QMessageBox.information(self, tr("안내"), tr("먼저 PDF를 표시하세요."))
             return
+        cur, photo = src
         # 260611-2: 편집모드면 '저장 여부 처리(저장/되돌리기/계속편집)' 후 곧바로 전체화면 실행.
         #   (기존: 처리만 하고 종료) — '계속 편집' 으로 취소되면 발표는 띄우지 않음.
         if self.bookmark_tree.is_edit_mode():
@@ -11026,6 +11036,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.widgets import pres_read, pres_title
         pres_read.attach(self, self._present)
         pres_title.attach(self, self._present)   # 261211-175(발표 SOT §6.11): 띠 '타이틀 ▾'·Ctrl+1·우클릭
+        from viewer.widgets import title_view
+        title_view.attach(self, self._present)   # 261211-192: 본 창 하단 안내·단추 깜박임
         # 닫힐 때: 발표 중 이동한 파일·페이지를 메인 뷰에 반영
         self._present.closed.connect(lambda _pg: self._on_presentation_closed())
         # 260609-5: 포인터 선택/설정 영속

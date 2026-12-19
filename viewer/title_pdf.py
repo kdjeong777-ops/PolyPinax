@@ -162,6 +162,35 @@ class PagePainter:
             return False
 
 
+def child_check() -> None:
+    """빌드본 자가 시험(릴리스 SOT §5) — 자식을 실제로 띄워 작은 PDF 한 쪽을 그려 받는다. 안 되면 예외.
+    평소에는 자식이 없어도 물러설 길로 그려져, 빌드에서 빠진 것을 아무도 모른다."""
+    import shutil
+    import tempfile
+
+    import fitz
+    d = tempfile.mkdtemp(prefix="titlepdf_")
+    p = PagePainter(lambda *_a: None)
+    try:
+        f = os.path.join(d, "a.pdf")
+        doc = fitz.open()
+        pg = doc.new_page(width=80, height=60)
+        pg.draw_rect(pg.rect, color=(1, 0, 0), fill=(1, 0, 0))
+        doc.save(f)
+        doc.close()
+        out = p._remote((f, [], 0, 80, 60)) if p._boot() else False
+        if not out or out[2:4] != (80, 60) or out[5][:3] != b"\xff\x00\x00":
+            raise RuntimeError("타이틀 PDF 자식이 쪽을 그려 보내지 않음(%s)" % SERVER_ARG)
+    finally:
+        p.close()
+        if p._proc is not None:
+            try:
+                p._proc.wait(5)                                # 자식이 파일을 놓아야 폴더를 지울 수 있다
+            except subprocess.TimeoutExpired:
+                pass
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def serve(address: str) -> None:
     """자식 쪽 — `main.py` 가 PyQt 를 싣기 전에 부른다. 부모 쪽 연결이 닫히면 끝난다."""
     from multiprocessing.connection import Client

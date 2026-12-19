@@ -5,7 +5,9 @@
 두 번째 누름까지 삼켜 발표로 새지 않게 한다(쪽이 넘어가지 않게)."""
 from __future__ import annotations
 
-from PyQt6.QtCore import QEvent, QObject, Qt, QTimer
+import time
+
+from PyQt6.QtCore import QEvent, QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QApplication, QWidget
 
@@ -16,6 +18,11 @@ _QUIET = {K.Key_Shift, K.Key_Control, K.Key_Alt, K.Key_AltGr, K.Key_Meta, K.Key_
           K.Key_MediaPlay, K.Key_MediaStop, K.Key_MediaPause, K.Key_MediaTogglePlayPause, K.Key_MediaNext, K.Key_MediaPrevious}
 _PRESS = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
 _MOUSE = _PRESS + (QEvent.Type.MouseButtonRelease, QEvent.Type.MouseMove, QEvent.Type.ContextMenu, QEvent.Type.Wheel)
+
+# 261211-191(§6.11·§7): 겹 위 포인터 — 발표 포인터와 같은 모양에 튀지 않는 회색. 테두리(옅은 흰)는 회색 바탕에서 보이게
+GRAY_POINTER = {"fill": "#8c8c8c", "border": "#a0ffffff"}
+MOVE_PX = 12                                                   # 이만큼 옮겨야 '움직임' — 손 떨림·책상 진동은 아니다
+MOVE_GAP_S = 0.5                                               # 이보다 띄엄띄엄이면 처음부터 다시 잰다
 
 
 def is_key(e, key) -> bool:
@@ -76,6 +83,10 @@ class PresCover(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.BlankCursor)
+        self._from, self._moved_at = None, 0.0                 # 움직임을 재는 시작 자리(화면 좌표)·마지막 움직임 때
+        self._ptr_timer = QTimer(self)
+        self._ptr_timer.setSingleShot(True)
+        self._ptr_timer.timeout.connect(lambda: self.setCursor(Qt.CursorShape.BlankCursor))
         self._back = host.focusWidget()
         host.installEventFilter(self)
         self.setGeometry(host.rect())
@@ -128,6 +139,19 @@ class PresCover(QWidget):
         if not e.isAutoRepeat():                               # Ctrl+0 을 누르고 있어도 바로 닫히지 않게
             self.close_cover(key=k)
 
+    def _mouse_moved(self, at) -> None:
+        now = time.monotonic()
+        if self._from is None or now - self._moved_at > MOVE_GAP_S:
+            self._from = at
+        self._moved_at = now
+        if (at - self._from).manhattanLength() < MOVE_PX:
+            return
+        self._from = at
+        from viewer.widgets.presentation import POINTER_HIDE_MS, pointer_cursor
+        if not self._ptr_timer.isActive():
+            self.setCursor(pointer_cursor(GRAY_POINTER))
+        self._ptr_timer.start(POINTER_HIDE_MS)
+
     def event(self, e):
         t = e.type()
         if t == QEvent.Type.ShortcutOverride:
@@ -138,6 +162,8 @@ class PresCover(QWidget):
             return True
         if t in _MOUSE:
             e.accept()
+            if t == QEvent.Type.MouseMove:
+                self._mouse_moved(e.globalPosition())
             if t == QEvent.Type.MouseButtonRelease:            # 놓을 때 닫는다 — 놓음·우클릭 메뉴가 발표로 새지 않게
                 self.close_cover(mouse=True)
             return True
@@ -159,6 +185,7 @@ class PresCover(QWidget):
 
 class CoverControl(QObject):
     """발표 창의 겹 하나를 띄우고, 뜬 동안 멈출 것(동영상·본문 읽기·자동 넘김)을 다룬다."""
+    changed = pyqtSignal()                                     # 겹이 떴다·닫혔다(261211-192 — 본 창 하단 안내)
 
     def __init__(self, pres):
         super().__init__(pres)
@@ -189,6 +216,7 @@ class CoverControl(QObject):
         self._pause()
         self.pres._hide_topbar()
         self.cover = make(host or self.pres, self._closed)
+        self.changed.emit()
 
     def close(self) -> None:
         if self.cover is not None:
@@ -202,11 +230,11 @@ class CoverControl(QObject):
         if pb is not None:                                     # 붙잡기 한 길(동영상 보기 SOT §4.24) — 다른 창에 가려 멈춘 것과 겹쳐도 맞다
             pb.hold("screen")
             self._resume.append(lambda: pb.unhold("screen"))
+        from viewer import video_warm
         from viewer.widgets.media_overlay import MediaOverlay
         for ov in self.pres.findChildren(MediaOverlay):
             p = ov._player
-            if p is not None and p.playbackState() == p.PlaybackState.PlayingState:
-                p.pause()
+            if p is not None and video_warm.hold(p):           # 소리 장치를 기다리던 중이어도(261211-188)
                 self._resume.append(lambda o=ov, q=p: o._player is q and q.play())
         rt = getattr(self.pres, "_read_target", None)
         if rt is not None and rt._mine():
@@ -223,3 +251,4 @@ class CoverControl(QObject):
         self.pres._auto_restart()
         self.pres._apply_pointer()
         self.pres._ptr_timer.start()
+        self.changed.emit()

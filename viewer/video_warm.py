@@ -15,6 +15,7 @@ from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, QObject, QTimer, QUrl
 
 IDLE_S = 60.0
 CHECK_MS = 10_000
+READY_WAIT_S = 3.0      # `play` 가 장치를 기다리는 한도 — 장치가 없거나 안 열려도 재생은 한다
 SILENCE_S = 60          # 되풀이할 때 장치를 놓지 않지만, 이음매를 드물게
 
 _warm = None
@@ -77,3 +78,42 @@ def touch() -> None:
         _warm = _Warm(app)
     _warm.last = time.monotonic()
     _warm.start()
+
+
+def ready() -> bool:
+    """소리 장치가 열려 무음이 흐르고 있나."""
+    return _warm is not None and _warm.player is not None and _warm.player.position() > 0
+
+
+def play(player) -> None:
+    """여는 것과 재생이 한 동작인 곳(타이틀·링크 겹, 261211-188) — 첫 화면으로 세워 두고 장치가 열리면 재생한다.
+    함께 시작하면 깨우는 보람이 없다(둘 다 1.4초 걸려 연다 — 실측 늘어짐 4.5초 그대로). 기다리는 동안 다른 곳이 재생하면 그만둔다."""
+    player.positionChanged.connect(lambda _ms: touch())
+    touch()
+    if ready():
+        player.play()
+        return
+    player.pause()
+    until, t = time.monotonic() + READY_WAIT_S, QTimer(player)
+    t.setObjectName("polyvidAwaitAudio")
+
+    def tick():
+        if player.playbackState() == player.PlaybackState.PlayingState:
+            t.stop()
+        elif ready() or time.monotonic() >= until:
+            t.stop()
+            player.play()
+    t.timeout.connect(tick)
+    t.start(20)
+
+
+def hold(player) -> bool:
+    """재생 중이거나 장치를 기다리던 중이면 멈추고 True, 이미 멈춰 있으면 False."""
+    t = player.findChild(QTimer, "polyvidAwaitAudio")
+    waiting = t is not None and t.isActive()
+    if not waiting and player.playbackState() != player.PlaybackState.PlayingState:
+        return False
+    if waiting:
+        t.stop()
+    player.pause()
+    return True

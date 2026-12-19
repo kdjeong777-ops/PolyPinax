@@ -24,7 +24,7 @@ from pathlib import Path
 app = QApplication.instance() or QApplication(sys.argv[:1])
 QCoreApplication.setApplicationName("polypdf_media_cloud_%d" % os.getpid())
 import modal_guard
-modal_guard.install(label=lambda: "링크 겹 클라우드", echo=False)   # 검사 작성 SOT §14.7.2 의 6
+modal_guard.install(label=lambda: "링크 겹 클라우드", echo=False, watch_ms=8000)   # 검사 작성 SOT §14.7.2 의 6 · 겹은 앱 모달 — 소리 장치를 기다렸다 재생하기(261211-188) 전에 닫지 않게
 fails = []
 
 

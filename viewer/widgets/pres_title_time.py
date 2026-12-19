@@ -7,16 +7,16 @@ from __future__ import annotations
 import time
 from datetime import datetime
 
-from PyQt6.QtCore import QRectF, Qt, QTime, QTimer
+from PyQt6.QtCore import QObject, QRectF, Qt, QTime, QTimer
 from PyQt6.QtGui import QActionGroup, QColor, QFont, QFontMetricsF, QPainter
-from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QSpinBox, QTimeEdit, QWidget, QWidgetAction
+from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QSpinBox, QTimeEdit, QWidget
 
 from viewer import title_styles as TS
 from viewer.i18n import tr
 
 
 def mode_names() -> dict:
-    return {"off": tr("끄기"), "clock": tr("목표 시각까지"), "minutes": tr("분")}
+    return {"off": tr("끄기"), "clock": tr("목표 시각까지"), "minutes": tr("보이는 시간(분)")}
 
 
 def pos_names() -> dict:
@@ -166,31 +166,42 @@ def _choose(menu, names, cur, slot, prefix) -> dict:
     return out
 
 
+class _InRow(QObject):
+    """메뉴 항목 줄의 오른쪽에 입력칸을 얹는다(261211-195) — 체크·글은 보통 항목 그대로라 글 시작이 저절로 맞는다."""
+    GAP, RIGHT = 24, 10
+
+    def __init__(self, menu, pairs):
+        super().__init__(menu)
+        self.menu, self.pairs = menu, pairs
+        fm = menu.fontMetrics()
+        from viewer.widgets.presentation import MENU_TEXT_INDENT, _MENU_INDENT_CACHE
+        x = _MENU_INDENT_CACHE.get("x", MENU_TEXT_INDENT) + 16                 # 체크 칸은 OS 스타일마다 달라 넉넉히
+        menu.setMinimumWidth(max(x + fm.horizontalAdvance(a.text()) + self.GAP + w.width() + self.RIGHT for a, w in pairs))
+        for _a, w in pairs:
+            w.setParent(menu)
+            if menu.styleSheet():                                               # 발표 창의 어두운 메뉴 — 본 창 메뉴는 앱 테마 그대로
+                w.setStyleSheet("color:#f0f0f0;background:#3a3a3d;")
+        menu.aboutToShow.connect(self.place)
+        menu.aboutToShow.connect(lambda: QTimer.singleShot(0, self.place))
+
+    def place(self) -> None:
+        for a, w in self.pairs:
+            r = self.menu.actionGeometry(a)
+            w.setGeometry(r.right() - w.width() - self.RIGHT, r.top() + 2, w.width(), r.height() - 4)
+            w.show()
+            w.raise_()
+
+
 def fill_time_menu(menu, ctl, st) -> None:
-    """`남은 시간 ▸` — 방식 셋, 값 두 줄, 자리·크기."""
-    from viewer.widgets.presentation import MENU_TEXT_INDENT, _MENU_INDENT_CACHE, _align_menu_rows
-    acts, rows, t = {}, [], st.timer()
+    """`남은 시간 ▸` — 방식 셋(값은 그 줄 오른쪽에), 자리·크기."""
+    acts, t = {}, st.timer()
 
     def put(**kv):
         ctl.set_timer(st, **kv)
         acts[st.timer()["mode"]].setChecked(True)
     te, sp = _editors(st, put, "title_time_")
     acts.update(_choose(menu, mode_names(), t["mode"], lambda k: put(**_mode_values(k, te)), "title_time_"))
-    menu.addSeparator()
-    for text, w in ((tr("목표 시각"), te), (tr("분"), sp)):
-        box = QWidget()
-        hb = QHBoxLayout(box)
-        rows.append(hb)
-        hb.setContentsMargins(_MENU_INDENT_CACHE.get("x", MENU_TEXT_INDENT), 3, 14, 3)
-        hb.addWidget(QLabel(text))
-        hb.addStretch(1)
-        hb.addWidget(w)
-        box.setStyleSheet("QWidget{color:#f0f0f0;background:transparent;}")
-        box.setMinimumWidth(box.sizeHint().width() + 24)       # 글 시작을 맞추며 오른쪽으로 밀려도 칸이 잘리지 않게
-        wa = QWidgetAction(menu)
-        wa.setDefaultWidget(box)
-        menu.addAction(wa)
-    menu.aboutToShow.connect(lambda: QTimer.singleShot(0, lambda: _align_menu_rows(menu, acts["off"], rows)))   # 글 시작을 항목과 맞춤(§3.1)
+    _InRow(menu, ((acts["clock"], te), (acts["minutes"], sp)))
     menu.addSeparator()
     for text, names, key in ((tr("자리"), pos_names(), "pos"), (tr("크기"), size_names(), "size")):
         sub = menu.addMenu(text)

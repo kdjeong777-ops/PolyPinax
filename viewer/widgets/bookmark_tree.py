@@ -516,6 +516,22 @@ class BookmarkTree(QWidget):
         if i >= 0:
             self._sort_combo.setCurrentIndex(i)
 
+    def sort_name_once(self) -> None:
+        """261211-193(발표 SOT §6.11): 지금 폴더에서만 이름 순 — 다른 폴더를 열면 종전 정렬로. 사용자가 콤보를 만지면 그 고름이 남는다."""
+        was = self._sort_combo.currentData()
+        if was != self.SORT_NAME:
+            self._sort_back = (str(self._root_dir), was)
+            self.set_sort_mode(self.SORT_NAME)
+
+    def _sort_restore(self, folder) -> None:
+        from viewer.pathutil import norm_key
+        back = self.__dict__.get("_sort_back")
+        if back and norm_key(back[0]) != norm_key(folder):
+            self._sort_back = None
+            self._sort_combo.blockSignals(True)                # 곧 새 목록을 그린다
+            self.set_sort_mode(back[1])
+            self._sort_combo.blockSignals(False)
+
     # ── 261104-2(사진 보기 SOT 4.2·4.3·4.8): 사진 모드 — 같은 목록 길에 확장자만 바꾼다 ──
     def _photo_on(self) -> bool:
         return bool(self.__dict__.get("_photo", False))
@@ -940,6 +956,7 @@ class BookmarkTree(QWidget):
         self._sort_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self._sort_combo.setMinimumWidth(self._sort_combo.sizeHint().width())
         self._sort_combo.currentIndexChanged.connect(lambda _i: self._on_sort_changed(""))
+        self._sort_combo.activated.connect(lambda _i: self.__dict__.pop("_sort_back", None))   # 261211-193: 직접 고른 정렬은 남긴다
         sort_row.addWidget(self._sort_combo)
         # 260611-61: 새로고침(↻) — 외부에서 파일 추가 시 트리 갱신. 261011-4: 정렬 오른쪽(사용자 결정)
         #   261012-3(사용자 지시): 편집 모드에서도 보인다 — 저장 안 한 수정이 있으면 먼저 묻는다(refresh)
@@ -1285,6 +1302,7 @@ class BookmarkTree(QWidget):
         트리가 비어 있을 수 있다. 목록에 의존하는 쪽은 `filesListed` 를 기다린다.
         """
         self._keep_rows()            # 261115-4(§4.7.24): 비우기 전에 지킬 줄
+        self._sort_restore(folder)   # 261211-193: 세미나 폴더에서만 쓰던 이름 순을 되돌린다
         self._root_dir = Path(folder)
         self._view_base, self._view_base_kept = Path(folder), False   # 261120-29(§4.9.4)
         self._reload_fn = lambda f=Path(folder): self.load_folder(f)   # 260611-9: 취소 재로드

@@ -306,7 +306,8 @@ class MediaOverlay(QWidget):
         self._player.durationChanged.connect(self._on_dur)
         self._player.errorOccurred.connect(self._on_err)
         self._player.setSource(QUrl.fromLocalFile(str(path)))
-        self._player.play()
+        from viewer import video_warm
+        video_warm.play(self._player)                          # 261211-188(동영상 보기 SOT §6.1): 소리 장치가 열린 뒤에
         self._btn_play.setIcon(self._ico("pause")); self._update_mute_icon()
 
     def _teardown_player(self):
@@ -319,9 +320,9 @@ class MediaOverlay(QWidget):
     def _toggle_play(self):
         if self._player is None:
             return
-        from PyQt6.QtMultimedia import QMediaPlayer
-        if self._player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
-            self._player.pause(); self._btn_play.setIcon(self._ico("play_line"))
+        from viewer import video_warm
+        if video_warm.hold(self._player):
+            self._btn_play.setIcon(self._ico("play_line"))
         else:
             self._player.play(); self._btn_play.setIcon(self._ico("pause"))
 

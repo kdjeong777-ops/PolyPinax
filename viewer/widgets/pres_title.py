@@ -14,7 +14,7 @@ from PyQt6.QtGui import QColor, QImage, QPainter
 from PyQt6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFrame, QGraphicsScene, QGraphicsView, QHBoxLayout, QInputDialog, QLabel,
                              QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QToolButton, QVBoxLayout)
 
-from viewer import title_styles as TS
+from viewer import title_styles as TS, video_warm
 from viewer.i18n import tr
 from viewer.modal_util import run_modal
 from viewer.widgets.pres_cover import PresCover
@@ -78,7 +78,7 @@ class TitleCover(PresCover):
         cloud = video_io.is_cloud(p)
         if kind == "pdf" and not cloud:                        # 앞 화면을 둔 채 다른 프로세스에서 열고 그린다(261211-185)
             if self._player is not None:
-                self._player.pause()
+                video_warm.hold(self._player); self._player.pause()   # 파일을 읽는 중(아직 재생 상태가 아님)이어도
             self._pdf, self._pages, self._page, self._wait = self.current(), [], page, 0
             self._render_pdf()
             return
@@ -176,13 +176,14 @@ class TitleCover(PresCover):
             self.time.place()
 
     # ── 동영상·음악 ──
-    def _make_player(self, path, muted: bool):
+    def _make_player(self, path, sound: bool = True):
         from PyQt6.QtMultimedia import QMediaPlayer
         from viewer.video_player import audio_output
-        p, a = QMediaPlayer(self), audio_output(self)          # 261211-185: 한 길(동영상 보기 SOT §6.1 — GIL 교착)
-        a.setVolume(self._volume)
-        a.setMuted(muted)
-        p.setAudioOutput(a)
+        p, a = QMediaPlayer(self), None
+        if sound:
+            a = audio_output(self)                             # 261211-185: 한 길(동영상 보기 SOT §6.1 — GIL 교착)
+            a.setVolume(self._volume)
+            p.setAudioOutput(a)
         p.setLoops(QMediaPlayer.Loops.Infinite)
         p.setSource(QUrl.fromLocalFile(str(path)))
         return p, a
@@ -191,7 +192,7 @@ class TitleCover(PresCover):
         from viewer import video_io
         m = self._style.music_path()
         if m is not None and not video_io.is_cloud(m):
-            self._music, self._mout = self._make_player(m, False)
+            self._music, self._mout = self._make_player(m)
             self._music.play()
 
     def _start_video(self, path) -> None:
@@ -213,10 +214,13 @@ class TitleCover(PresCover):
         v.show()
         if self.time is not None:
             self.time.raise_()
-        self._player, self._audio = self._make_player(path, self._style.music_path() is not None)   # 음악이 있으면 동영상 소리는 끈다
+        self._player, self._audio = self._make_player(path, self._style.music_path() is None)   # 음악이 있으면 동영상 소리는 없다
         self._player.setVideoOutput(self._vitem)
         self._player.errorOccurred.connect(lambda *_a: self._video_failed())
-        self._player.play()
+        if self._audio is None:
+            self._player.play()
+        else:
+            video_warm.play(self._player)                      # 261211-188(동영상 보기 SOT §6.1): 소리 장치가 열린 뒤에
 
     def _video_failed(self) -> None:
         if self._view is not None:
@@ -316,6 +320,8 @@ class TitleControl(QObject):
             vol = 0.8
         fam = str((self.pres._timer_cfg.get("font") or {}).get("family") or "")
         self.pres._covers.put(lambda h, done: TitleCover(h, done, st, n, vol, self.runs.start(st), fam, self._time_up), host)
+        from viewer.widgets.title_view import open_seminar
+        open_seminar(self.mw, st)                              # 261211-193: 세미나 폴더를 책갈피창에
 
     def set_timer(self, st: TS.Style, **kv) -> None:
         """남은 시간 값 — 바로 스타일에 저장. 방식·값을 다시 고르면 '분' 은 처음부터."""
@@ -372,6 +378,11 @@ class TitleControl(QObject):
                 a.setCheckable(True)
                 a.setChecked(n == st.name)
                 a.triggered.connect(lambda _=False, n=n: self.pick(n))
+        from viewer.widgets import pres_title_zip
+        sub = menu.addMenu(tr("다른 컴퓨터로"))                  # 261211-194
+        sub.setStyleSheet(menu.styleSheet())
+        sub.setObjectName("pres_title_zip")
+        pres_title_zip.fill(sub, self, st)
         a = menu.addAction(tr("타이틀 관리"))
         a.setObjectName("pres_title_manage")
         a.triggered.connect(lambda _=False: QTimer.singleShot(0, self.manage))
@@ -435,6 +446,28 @@ class _Job(QObject):
         except Exception as e:                                 # noqa: BLE001 — 부른 쪽이 알린다
             self.error = e
         self.finished.emit()
+
+
+def run_job(parent, text: str, fn, title: str, wait_ms: int = 300):
+    """배경에서 `fn(progress, cancelled)` — (결과, 오류). 취소면 오류가 `Cancelled`. 그동안 진행 창이 뜬다."""
+    from viewer.widgets.progress_dialog import ProgressDialog
+    from viewer.workers import run_in_thread
+    pd = ProgressDialog(text, tr("취소"), 0, 1000, parent)
+    pd.setWindowTitle(title)
+    pd.setWindowModality(Qt.WindowModality.WindowModal)
+    pd.setAutoClose(False); pd.setAutoReset(False)
+    pd.setMinimumDuration(wait_ms)
+    job, loop = _Job(fn), QEventLoop(parent)
+    job.moved.connect(pd.setValue)
+    pd.canceled.connect(job.cancel, Qt.ConnectionType.DirectConnection)   # 일 스레드는 바빠 줄 선 호출을 못 받는다
+    job.finished.connect(loop.quit)
+    try:
+        run_in_thread(job, _THREADS)
+        loop.exec()
+    finally:
+        pd.close()
+        pd.deleteLater()
+    return job.result, job.error
 
 
 class TitleManageDialog(QDialog):
@@ -501,6 +534,16 @@ class TitleManageDialog(QDialog):
         v.addLayout(h)
         self.time_row = TimeRow(self._put_time)                # 261211-181
         v.addWidget(self.time_row)
+        h = QHBoxLayout()                                      # 261211-193
+        h.addWidget(QLabel(tr("세미나 폴더")))
+        self.lb_sem = QLabel(); self.lb_sem.setObjectName("title_seminar"); self.lb_sem.setWordWrap(True)
+        self.lb_sem.setTextFormat(Qt.TextFormat.PlainText)
+        self.lb_sem.setToolTip(tr("타이틀을 띄우면 책갈피창에 이 폴더의 파일을 이름 순으로 보입니다. 파일은 복사하지 않습니다."))
+        h.addWidget(self.lb_sem, 1)
+        self.b_sem = btn(tr("고르기"), self.pick_seminar, "title_seminar_pick")
+        self.b_sem_rm = btn(tr("빼기"), lambda: self.put_seminar(None), "title_seminar_remove")
+        h.addWidget(self.b_sem); h.addWidget(self.b_sem_rm)
+        v.addLayout(h)
         h = QHBoxLayout()
         h.addWidget(QLabel(tr("저장 폴더")))
         self.lb_dir = QLabel(); self.lb_dir.setWordWrap(True); self.lb_dir.setObjectName("title_dir")
@@ -554,6 +597,8 @@ class TitleManageDialog(QDialog):
         ed = st is None or not st.read_only
         self.lb_ro.setVisible(not ed)
         self.lb_music.setText((st.music if st is not None and st.music else tr("없음")))
+        sem = st.seminar() if st is not None else None
+        self.lb_sem.setText(str(sem) if sem is not None else tr("없음"))
         n = st.items[r] if st is not None and 0 <= r < len(st.items) else ""
         pdf = bool(n) and TS.kind_of(n) == "pdf"
         self.b_pages.setEnabled(pdf and ed and st.path(n).is_file())
@@ -565,7 +610,8 @@ class TitleManageDialog(QDialog):
         self.lb_item.setText(" · ".join(x for x in info if x))
         for b, on in ((self.b_as, st is not None and ed), (self.b_ren, st is not None and ed), (self.b_del, st is not None),
                       (self.b_add, ed), (self.b_mus, ed), (self.b_rm, ed and r >= 0), (self.b_up, ed and r > 0),
-                      (self.b_dn, ed and 0 <= r < self.ls.count() - 1), (self.b_mus_rm, ed and st is not None and bool(st.music))):
+                      (self.b_dn, ed and 0 <= r < self.ls.count() - 1), (self.b_mus_rm, ed and st is not None and bool(st.music)),
+                      (self.b_sem, ed and st is not None), (self.b_sem_rm, ed and sem is not None)):
             b.setEnabled(bool(on))
 
     def _warn(self, text: str) -> None:
@@ -582,28 +628,13 @@ class TitleManageDialog(QDialog):
 
     def _run(self, text: str, fn):
         """배경에서 `fn(progress, cancelled)` — (결과, 오류). 취소면 오류가 `Cancelled`."""
-        from viewer.widgets.progress_dialog import ProgressDialog
-        pd = ProgressDialog(text, tr("취소"), 0, 1000, self)
-        pd.setWindowTitle(tr("타이틀 관리"))
-        pd.setWindowModality(Qt.WindowModality.WindowModal)
-        pd.setAutoClose(False); pd.setAutoReset(False)
-        pd.setMinimumDuration(300)
-        from viewer.workers import run_in_thread
-        job, loop = _Job(fn), QEventLoop(self)
-        job.moved.connect(pd.setValue)
-        pd.canceled.connect(job.cancel, Qt.ConnectionType.DirectConnection)   # 일 스레드는 바빠 줄 선 호출을 못 받는다
-        job.finished.connect(loop.quit)
         self._busy = True
         self.setEnabled(False)                                 # 진행 창이 뜨기 전 0.3초에도 다른 단추를 누르지 못하게
         try:
-            run_in_thread(job, _THREADS)
-            loop.exec()
+            return run_job(self, text, fn, tr("타이틀 관리"))
         finally:
             self._busy = False
             self.setEnabled(True)
-            pd.close()
-            pd.deleteLater()
-        return job.result, job.error
 
     def reject(self):
         if not self._busy:
@@ -723,6 +754,17 @@ class TitleManageDialog(QDialog):
             for n in new:
                 if TS.kind_of(n) == "pdf" and n in self.st.items:
                     self._ask_pages(n, False)
+
+    # ── 세미나 폴더(261211-193) ──
+    def pick_seminar(self) -> None:
+        d = QFileDialog.getExistingDirectory(self, tr("세미나 폴더"), str(self.st.seminar() or self.ctl.mw._dialog_start_dir()))
+        if d:
+            self.put_seminar(d)
+
+    def put_seminar(self, folder) -> None:
+        self.st.set_seminar(folder)
+        self._save()
+        self._sync()
 
     # ── 보여줄 쪽·이름·남은 시간(261211-180·-181) ──
     def pick_pages(self) -> None:

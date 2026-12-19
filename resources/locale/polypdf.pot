@@ -23260,3 +23260,219 @@ msgstr ""
 #: viewer/widgets/presentation.py
 msgid "화면 숨기기"
 msgstr ""
+
+#: viewer/app.py
+msgid "타이틀 보기"
+msgstr ""
+
+#: viewer/app.py
+msgid "타이틀을 전체 화면으로 보이기 — 보이는 중이면 닫기"
+msgstr ""
+
+#: viewer/widgets/pres_title.py
+msgid "다른 컴퓨터로"
+msgstr ""
+
+#: viewer/widgets/pres_title.py
+msgid "타이틀을 띄우면 책갈피창에 이 폴더의 파일을 이름 순으로 보입니다. 파일은 복사하지 않습니다."
+msgstr ""
+
+#: viewer/widgets/pres_title.py
+msgid "세미나 폴더"
+msgstr ""
+
+#: viewer/widgets/pres_title_time.py
+msgid "보이는 시간(분)"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "담을 파일을 세는 중"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "zip 으로 묶기"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "묶기"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "zip 으로 묶는 중"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "드라이브를 찾는 중"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "USB·폴더에 저장"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "다른 컴퓨터에서 타이틀 ▾ 의 '다른 컴퓨터로' → 'zip 불러오기' 로 엽니다."
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "이메일로 보내기"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "메일 쓰기 창 열기"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "폴더만 열기"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "zip 불러오기"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "zip 을 읽는 중"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "푸는 중"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "바로 띄우기"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "담는 파일"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "메일 쓰기 창과 zip 이 있는 폴더를 엽니다. 폴더의 zip 을 메일로 끌어 넣고 보내세요."
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "메일 쓰기 창을 열지 못했습니다. 쓰는 메일에서 폴더의 zip 을 첨부하세요."
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "같은 이름의 스타일이 있습니다. 바꾸면 있던 스타일은 휴지통으로 갑니다."
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "불러오기"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+#, python-brace-format
+msgid "타이틀 자료: {n}개"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+#, python-brace-format
+msgid "전체 크기: {size}"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+#, python-brace-format
+msgid "'{name}' 타이틀을 zip 으로 묶을까요?"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "담지 않는 파일"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+#, python-brace-format
+msgid "저장했습니다: {path} ({size})"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+#, python-brace-format
+msgid "zip 을 만들었습니다: {name} ({size})"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+#, python-brace-format
+msgid "저장 폴더: {path}"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+#, python-brace-format
+msgid "'{name}' 타이틀을 불러올까요?"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+#, python-brace-format
+msgid "'{name}' 타이틀을 불러왔습니다."
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "타이틀 zip 이 아니거나 손상되었습니다."
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "더 새 버전에서 만든 zip 입니다. PolyPinax 를 업데이트하세요."
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "zip 이 너무 큽니다."
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "저장 폴더가 있는 드라이브에 빈 자리가 모자랍니다."
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+#, python-brace-format
+msgid "불러오지 못했습니다: {error}"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+#, python-brace-format
+msgid "세미나 폴더를 찾을 수 없어 담지 않습니다: {path}"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+#, python-brace-format
+msgid "담지 않는 파일: {n}개 — 숨긴 파일, 문서·사진·동영상이 아닌 파일, 클라우드에만 있는 파일"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+msgid "20MB 가 넘어 첨부가 거절될 수 있습니다. 클라우드 드라이브에 올려 링크로 보내거나 USB 로 옮기세요."
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+#, python-brace-format
+msgid "세미나 파일: {n}개 — '{name}' 폴더에 풉니다"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+#, python-brace-format
+msgid "풀지 않는 파일: {n}개 — 문서·사진·동영상이 아닙니다"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+#, python-brace-format
+msgid "'{name}' 로 불러오기"
+msgstr ""
+
+#: viewer/widgets/pres_title_zip.py
+#, python-brace-format
+msgid "세미나 폴더의 파일: {n}개 ({path})"
+msgstr ""
+
+#: viewer/widgets/title_view.py
+#, python-brace-format
+msgid "세미나 폴더를 찾을 수 없습니다: {path}"
+msgstr ""
+
+#: viewer/widgets/title_view.py
+msgid "전체 화면: 타이틀"
+msgstr ""
+
+#: viewer/widgets/title_view.py
+msgid "전체 화면: 본 뷰어"
+msgstr ""
+
+#: viewer/widgets/title_view.py
+msgid "전체 화면: 숨김"
+msgstr ""

@@ -917,6 +917,10 @@ class BizcardImportDialog(QDialog):
                 tr("명함 {n}장을 지웁니다 — 원본 파일까지 휴지통으로 보냅니다(원본 {f}개·정리본 {o}개). 인식 기록도 지웁니다.").format(
                     n=len(rows), f=len(files), o=len(outs)), files + outs):
             return 0
+        from viewer.bizcard import people as P
+        if not P.db_ready(st):                      # 사진만 지워지고 명단이 남지 않게(261211-234)
+            QMessageBox.information(self, tr("삭제"), tr("명함 DB 를 다른 작업이 쓰고 있어 하지 않았습니다 — 잠시 뒤 다시 하세요."))
+            return 0
         failed_set = trash_paths(self, self._mw, list(dict.fromkeys(files + outs)))
         gone = []
         for r in rows:                              # 한 파일이라도 못 지운 명함은 기록을 남긴다(일부만 휴지통으로 간 경우)
@@ -1244,6 +1248,9 @@ class BizcardImportDialog(QDialog):
             if c is not None:
                 olds.append(p)
                 files += [x for grp in P.card_files(c)[1:] for x in grp]      # 정리본·인물 사진(원본은 이미 '다중 원본' 으로)
+        if olds and not P.db_ready(st):               # 정리본만 휴지통으로 가고 명단이 남지 않게(261211-234)
+            olds, files = [], []
+            QMessageBox.information(self, tr("다중 명함 나누기"), tr("명함 DB 를 다른 작업이 쓰고 있어, 나누기 전의 명함은 지우지 않았습니다 — 명함찾기에서 지우세요."))
         failed = trash_paths(self, self._mw, files) if files else set()
         for p in olds:
             c = st.card_by_src(p)
@@ -2009,6 +2016,9 @@ class BizcardImportDialog(QDialog):
         todo = [it for it in self.pending_dupes() if it.key in keys and st.card_by_src(it.key) is not None]
         files = [p for it in todo for p in it.edit["merged"].get("files") or [] if os.path.exists(p)]
         files = list(dict.fromkeys(files))
+        from viewer.bizcard import people as P
+        if files and not P.db_ready(st):
+            return                                                # 명함 DB 를 못 쓰는 때 — 사진도 그대로, 다음 [적용] 때(261211-234)
         if files and not ask_trash(self, tr("중복 검사"), tr("중복으로 뺀 명함의 원본 사진 {n}개를 휴지통으로 보냅니다.").format(n=len(files)), files, ask=False,
                                    keep=tr("그대로 두면 사진이 명함 폴더에 남고, 다음 [적용] 때 다시 묻습니다.")):
             return                                                # 못 보낸 것과 같다 — 묶음도 그대로(261211-233)

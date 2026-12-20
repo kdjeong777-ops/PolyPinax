@@ -759,12 +759,20 @@ class RosterDialog(QDialog):
         ids = {int(i) for i in ids}
         before = P.snapshot(st, ids)
         self.fd.move_log, self.fd.hold_on = [], True
+        err = None
         try:
             res = fn()
+        except Exception as e:                  # noqa: BLE001 — 아래에서 되돌리고 알린다(261211-234)
+            res, err = None, e
         finally:
             moves = list(self.fd.move_log or [])
             self.fd.move_log, self.fd.hold_on = None, False
         new_ids = {r[0] for r in st.con.execute("SELECT id FROM cards WHERE id > ?", (top,))}
+        if err is not None:
+            for i in new_ids:
+                before["cards"].setdefault(i, None)
+            self._failed(err, moves, before)
+            return None
         for i in new_ids:
             before["cards"].setdefault(i, None)            # 새로 생긴 명단 — 되돌리면 지움
         after = P.snapshot(st, ids | new_ids)
@@ -772,6 +780,41 @@ class RosterDialog(QDialog):
             self.undo_stack.append({"moves": moves, "before": before, "after": after})
             self.redo_stack.clear()
         return res
+
+    def _failed(self, err, moves, before):
+        """일이 도중에 실패 — 옮긴 파일을 제자리로, 명단을 하기 전 모습으로 돌리고 알린다(사진만 옮겨진 채 남지 않게, 261211-234)."""
+        from viewer.bizcard import movelog
+        st = self.fd._store()
+        st.con.rollback()
+        left = movelog.put_back(moves, lambda a, b: self.fd._rename(a, b, quiet=True))
+        try:
+            now = P.snapshot(st, before["cards"])
+            if now["cards"] != before["cards"] or now["side"] != before["side"]:     # 이미 확정된 몫이 있을 때만
+                P.restore_snapshot(st, before)
+        except Exception:                       # noqa: BLE001 — 명단이 그대로인 채(아직 못 쓰는 DB) — 아래 글로 알림
+            st.con.rollback()
+        text = tr("하지 못했습니다({err}) — 옮긴 사진과 명단을 하기 전으로 돌렸습니다. 잠시 뒤 다시 하세요.").format(err=type(err).__name__)
+        if left:
+            text = tr("하지 못했습니다({err}). 사진 {n}개를 제자리로 돌리지 못했습니다 — 지금 있는 곳:\n{where}").format(
+                err=type(err).__name__, n=len(left), where="\n".join(sorted({os.path.dirname(b) for _a, b in left})))
+        QMessageBox.warning(self, tr("전체 명단 관리"), text)
+        self._refresh_fd()
+        self._after()
+
+    def _step(self, rec, back: bool) -> bool:
+        """되돌리기·다시 실행 하나 — 명단을 먼저, 파일은 그 뒤에(명단을 못 쓰면 아무것도 하지 않는다, 261211-234)."""
+        try:
+            P.restore_snapshot(self.fd._store(), rec["before" if back else "after"])
+        except Exception as e:                  # noqa: BLE001
+            self.fd._store().con.rollback()
+            QMessageBox.warning(self, tr("전체 명단 관리"), tr("명함 DB 를 쓰지 못해 하지 않았습니다({err}) — 잠시 뒤 다시 하세요.").format(err=type(e).__name__))
+            return False
+        self.fd.no_follow = True                # 명단은 방금 그 모습으로 썼다 — 앞·뒷면 이름이 서로 바뀐 일에서 경로가 또 밀리지 않게(261211-235)
+        try:
+            self._replay(rec["moves"], back=back)
+        finally:
+            self.fd.no_follow = False
+        return True
 
     def _replay(self, moves, back: bool):
         for a, b in (reversed(moves) if back else moves):
@@ -787,9 +830,10 @@ class RosterDialog(QDialog):
         """[되돌리기] — 마지막 일: 옮긴 파일을 거꾸로, 관련 명단을 앞 모습으로."""
         if not self.undo_stack:
             return False
-        rec = self.undo_stack.pop()
-        self._replay(rec["moves"], back=True)
-        P.restore_snapshot(self.fd._store(), rec["before"])
+        rec = self.undo_stack[-1]
+        if not self._step(rec, back=True):
+            return False
+        self.undo_stack.pop()
         self.redo_stack.append(rec)
         self._refresh_fd()
         self._after()
@@ -799,9 +843,10 @@ class RosterDialog(QDialog):
         """[다시 실행] — 되돌린 일을 다시: 파일을 다시 옮기고 관련 명단을 뒤 모습으로."""
         if not self.redo_stack:
             return False
-        rec = self.redo_stack.pop()
-        self._replay(rec["moves"], back=False)
-        P.restore_snapshot(self.fd._store(), rec["after"])
+        rec = self.redo_stack[-1]
+        if not self._step(rec, back=False):
+            return False
+        self.redo_stack.pop()
         self.undo_stack.append(rec)
         self._refresh_fd()
         self._after()

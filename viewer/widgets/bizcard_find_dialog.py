@@ -12,6 +12,7 @@ import logging
 from viewer.modal_util import run_modal, run_menu
 import math
 import os
+import sqlite3
 from pathlib import Path
 
 from PyQt6.QtCore import (Qt, QTimer, QSize, QObject, QRectF, QPointF, QDate, pyqtSignal, QAbstractTableModel,
@@ -3093,11 +3094,23 @@ class BizcardFindDialog(QDialog):
 
     def _rename(self, src: str, dst: str, quiet: bool = False) -> bool:
         """앱의 이름 바꾸기 한 길(배경 + `_after_rename` → 태그·색인·명함 DB 가 따라감). 앱 밖이면 그 자리에서."""
+        note = getattr(self, "move_note", None)        # 중복 검토 — 옮기기 **전에** 적는다(movelog, 261211-234)
+        if note is not None:
+            note(src, dst)
         bt = getattr(self._mw, "bookmark_tree", None)
         if bt is not None and hasattr(bt, "_rename_bg"):
             err = bt._rename_bg(src, dst, tr("명함 이름 바꾸기"))
             if err is None:
-                bt._after_rename(None, Path(src), Path(dst))
+                # '병합 보관' 으로 치우는 파일은 명단이 따라가지 않는다(261211-235) — 명단은 부르는 쪽이 지우거나 고친다.
+                # 따라가면 앞면만 지운 명단이 보관 자리를 가리키게 되고, 병합이 실패했을 때 명단도 함께 옮겨졌다
+                still = getattr(self, "no_follow", False) or Path(dst).parent.name == P.HOLD_DIR
+                if still:
+                    self._mw._bizcard_no_follow = True
+                try:
+                    bt._after_rename(None, Path(src), Path(dst))
+                finally:
+                    if still:
+                        self._mw._bizcard_no_follow = False
                 self._log_move(src, dst)
                 return True
         else:
@@ -3118,6 +3131,13 @@ class BizcardFindDialog(QDialog):
         log = getattr(self, "move_log", None)
         if log is not None:
             log.append((str(src), str(dst)))
+
+    def _db_ready(self, title: str) -> bool:
+        """그림을 지우기 전에 — 명함 DB 에 쓸 수 없으면 알리고 False(아무것도 지우지 않는다, 명함 SOT §5.20, 261211-234)."""
+        if P.db_ready(self._store()):
+            return True
+        QMessageBox.information(self, title, tr("명함 DB 를 다른 작업이 쓰고 있어 하지 않았습니다 — 잠시 뒤 다시 하세요."))
+        return False
 
     def _trash(self, paths) -> list:
         """지우는 파일 — 앱 한 길 `trash_paths`(휴지통). 명단 관리가 되돌릴 수 있게 `hold_on` 을 켜 두면 휴지통 대신
@@ -3278,7 +3298,10 @@ class BizcardFindDialog(QDialog):
         c = self._card
         if c is None or c["id"] != self._recent_id:
             return
-        P.recent_add(self._store(), c["id"])
+        try:
+            P.recent_add(self._store(), c["id"])
+        except sqlite3.OperationalError:
+            return                                       # 다른 작업이 명함 DB 를 쓰는 중 — '최근' 한 번은 건너뛴다(알리지 않음, 261211-235)
         if self._fav_gid() == RECENT:
             self._fav_fill()
 
@@ -4303,7 +4326,20 @@ class BizcardFindDialog(QDialog):
                     fields[side] = S._key(dst)
                 made.append(dst)
             if fields:
-                P.update_card(st, card_id, fields)
+                try:
+                    P.update_card(st, card_id, fields)
+                except Exception as e:                     # noqa: BLE001 — 명단에 못 적음: 방금 만든 그림을 치운다(주인 없는 그림이 남지 않게, 261211-234)
+                    st.con.rollback()
+                    _log.warning("[bizcard] card image failed: %s", type(e).__name__)
+                    for side in fields:
+                        dst = next(d for s, d, t in res if s == side and not t)
+                        made.remove(dst)
+                        bad += 1
+                        try:
+                            os.remove(dst)
+                        except OSError:
+                            pass
+                    fields = {}
             new = P.card_by_id(st, card_id) or c
             new_pf = self._photo_front(new)
             if photos and new_pf and os.path.normcase(new_pf) != os.path.normcase(old_pf):
@@ -4783,6 +4819,8 @@ class BizcardFindDialog(QDialog):
     def delete_card_pictures(self, c, picks) -> bool:
         """'명함 사진 삭제'(§5.24.8, 261120-65·-69) — picks = 'front'·'back'·인물 사진 경로. 인물 사진 먼저(남은 것 이름 차례대로),
         앞·뒷면을 모두(또는 뒷면 없는 앞면) 지우면 그림 떼기(원본 스캔까지), 앞면만이면 뒷면을 앞면 이름으로 올림, 뒷면만이면 뒷면 칸을 비움."""
+        if not self._db_ready(tr("명함 사진 삭제")):
+            return False
         st = self._store()
         photos = [p for p in picks if p not in ("front", "back")]
         if photos:
@@ -4824,6 +4862,8 @@ class BizcardFindDialog(QDialog):
             outs += [p for p in P.card_files(c, self._bizcard_folder())[0] if os.path.exists(p) and p not in outs]
         old_pf = self._photo_front(c)
         photos = P.person_photos(old_pf) if old_pf else []
+        if outs and not self._db_ready(tr("명함 그림")):
+            return False
         failed = self._trash(outs) if outs else []
         if failed:
             return False
@@ -4861,6 +4901,8 @@ class BizcardFindDialog(QDialog):
                 self, tr("삭제"),
                 tr("명함 {n}장을 지웁니다 — 원본 파일까지 휴지통으로 보냅니다(원본 {f}개·정리본 {o}개·인물 사진 {p}개). 인식 기록도 지웁니다.").format(
                     n=len(cards), f=n_o, o=n_c, p=n_p), targets):
+            return 0
+        if not self._db_ready(tr("삭제")):
             return 0
         failed = self._trash(targets)
         st = self._store()

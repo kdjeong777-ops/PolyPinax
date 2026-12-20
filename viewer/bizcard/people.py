@@ -12,6 +12,7 @@ import threading
 import time
 from pathlib import Path
 
+from viewer import dbutil
 from viewer.bizcard import recognize as R
 
 PEOPLE_DIR = "인물"            # 인물 사진 폴더 — 정리 폴더 옆(D16 '폴더 통째' 와 같은 자리)
@@ -1755,8 +1756,33 @@ def merge_plan(cards, manual=None) -> dict:
 def merge_db(store, plan, extra: dict = None) -> None:
     """합치기 — 바뀐·지운 명함은 변경 기록에 출처 '합치기' 로(§5.30)."""
     from viewer.bizcard import history as H
-    with H.source(store, "merge"):
+    with dbutil.write_tx(store.con), H.source(store, "merge"):
         _merge_db(store, plan, extra)
+
+
+MOVE_TOKEN_KEY = "dupe_moves_done"        # 파일 옮김 기록(movelog)과 짝인 DB 쓰기가 확정됐다는 표식 — 그 쓰기와 같은 거래에서 적는다
+
+
+def db_ready(store) -> bool:
+    """지금 명함 DB 에 쓸 수 있나 — 파일을 휴지통으로 보내기 **전에** 본다(사진만 지워지고 명단이 남지 않게, 261211-234). 이 연결의 대기 상한만큼만 기다린다."""
+    if store.con.in_transaction:
+        return True
+    try:
+        store.con.execute("BEGIN IMMEDIATE")
+    except sqlite3.OperationalError:
+        return False
+    store.con.rollback()
+    return True
+
+
+HOLD_TOKEN_KEY = "hold_back_done"         # 보관에 남은 명단을 제자리로(261211-235) — 병합의 표식과 따로(되돌리기 기록이 살아 있게)
+
+
+def move_db(store, token: str, fn, key: str = MOVE_TOKEN_KEY) -> None:
+    """파일을 먼저 옮긴 일의 DB 쓰기 — fn(store) 과 표식을 한 거래로(모두 되거나 모두 안 되거나). 배경에서(261211-234, 명함찾기 SOT §5.24.8 '되돌리기')."""
+    with dbutil.write_tx(store.con):
+        fn(store)
+        store.con.execute("INSERT INTO meta(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (key, json.dumps(token)))
 
 
 def _merge_db(store, plan, extra: dict = None) -> None:
@@ -1784,15 +1810,14 @@ def _merge_db(store, plan, extra: dict = None) -> None:
         pass
     from viewer.bizcard import gsync                        # 구글 짝·카톡 표시는 남는 명함으로(§5.29 '명함 합치기와 짝', 261120-46)
     gsync.merge_links(store, kid, plan["drop"])
-    store.con.commit()
     for cid in plan["drop"]:
         r = store.con.execute("SELECT src_key FROM cards WHERE id=?", (cid,)).fetchone()
         if r is None:
             continue
         if r["src_key"]:
-            store.delete_src(r["src_key"])
+            store.delete_src(r["src_key"], commit=False)
         else:
-            store.delete_card(cid)
+            store.delete_card(cid, commit=False)
 
 
 _MERGE_SIDE = ("contact_src", "google_link", "kakao_block", "fav_members", "recent")   # 명함 id 칸이 card_id 인 곁 표
@@ -1814,7 +1839,7 @@ def restore_merge(store, bak_path, ids) -> int:
         live = {r[1] for r in con.execute("PRAGMA main.table_info(cards)")}
         cols = [c for c in cols if c in live]
         n = 0
-        with H.source(store, "restore"):
+        with dbutil.write_tx(con), H.source(store, "restore"):
             rows = con.execute("SELECT %s FROM bak.cards WHERE id IN (%s)" % (", ".join('"%s"' % c for c in cols), q), ids).fetchall()
             con.execute("DELETE FROM main.cards WHERE id IN (%s)" % q, ids)
             con.execute("DELETE FROM main.cards_fts WHERE rowid IN (%s)" % q, ids)
@@ -1883,7 +1908,7 @@ def restore_snapshot(store, snap) -> None:
         return
     q = ",".join("?" * len(ids))
     live = [r[1] for r in con.execute("PRAGMA table_info(cards)")]
-    with H.source(store, "restore"):
+    with dbutil.write_tx(con), H.source(store, "restore"):
         for i in ids:
             con.execute("DELETE FROM cards WHERE id=?", (i,))
             con.execute("DELETE FROM cards_fts WHERE rowid=?", (i,))
@@ -1940,7 +1965,7 @@ def split_card(store, cid: int, phones=(), emails=(), fields=None, image=None) -
     moved_e = [e for e in c.get("emails") or [] if str(e).strip().lower() in take_e]
     srcs = field_srcs(store, cid)
     src_init(store)
-    with H.source(store, "split"):
+    with dbutil.write_tx(store.con), H.source(store, "split"):
         tags = list(dict.fromkeys(tags_for({"name": f["name"].strip(), "company": f.get("company") or "", "langs": []})))
         nid = _insert_contact(store, {"name": f["name"].strip(), "company": f.get("company") or "", "dept": f.get("dept") or "",
                                       "title": f.get("title") or "", "phones": moved_p, "emails": moved_e}, tags)

@@ -118,17 +118,18 @@ def relocate_db(store, src, dst) -> int:
 
     n = 0
     con = store.con
-    for r in con.execute("SELECT id, front, back, src_key, src_pdf FROM cards").fetchall():
-        nv = (sub(r["front"]), sub(r["back"]), sub(r["src_key"]), sub(r["src_pdf"], norm=False))
-        if nv != (r["front"], r["back"], r["src_key"], r["src_pdf"]):
-            con.execute("UPDATE cards SET front=?, back=?, src_key=?, src_pdf=? WHERE id=?", nv + (r["id"],))
-            n += 1
-    for tbl in ("recog", "samples"):
-        for r in con.execute("SELECT src_key FROM %s" % tbl).fetchall():
-            nk = sub(r["src_key"])
-            if nk != r["src_key"]:
-                con.execute("DELETE FROM %s WHERE src_key=?" % tbl, (nk,))
-                con.execute("UPDATE %s SET src_key=? WHERE src_key=?" % tbl, (nk, r["src_key"]))
+    from viewer.dbutil import write_tx
+    with write_tx(con):                                  # 읽은 경로가 쓰기 전에 바뀌지 않게(261211-234)
+        for r in con.execute("SELECT id, front, back, src_key, src_pdf FROM cards").fetchall():
+            nv = (sub(r["front"]), sub(r["back"]), sub(r["src_key"]), sub(r["src_pdf"], norm=False))
+            if nv != (r["front"], r["back"], r["src_key"], r["src_pdf"]):
+                con.execute("UPDATE cards SET front=?, back=?, src_key=?, src_pdf=? WHERE id=?", nv + (r["id"],))
                 n += 1
-    con.commit()
+        for tbl in ("recog", "samples"):
+            for r in con.execute("SELECT src_key FROM %s" % tbl).fetchall():
+                nk = sub(r["src_key"])
+                if nk != r["src_key"]:
+                    con.execute("DELETE FROM %s WHERE src_key=?" % tbl, (nk,))
+                    con.execute("UPDATE %s SET src_key=? WHERE src_key=?" % tbl, (nk, r["src_key"]))
+                    n += 1
     return n

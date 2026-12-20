@@ -20,13 +20,14 @@
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import sqlite3
 import threading
 import time
 from pathlib import Path
 
-__all__ = ["BUSY_MS_UI", "BUSY_MS_BG", "connect", "tune", "is_corrupt_error", "checkpoint_all"]
+__all__ = ["BUSY_MS_UI", "BUSY_MS_BG", "connect", "tune", "write_tx", "copy_db", "is_corrupt_error", "checkpoint_all"]
 
 _WAL_PATHS: set = set()          # 이 프로세스가 쓰기로 연 DB 경로(끝낼 때 비울 것)
 _WAL_LOCK = threading.Lock()
@@ -93,9 +94,32 @@ def tune(conn: sqlite3.Connection, busy_ms: int = BUSY_MS_BG) -> None:
         pass
 
 
+class Con(sqlite3.Connection):
+    """쓰기가 실패하면 그 쓰기가 연 거래를 닫는 연결(261211-235, 응답성 SOT §4 ⑤ '읽고 쓰는 일').
+
+    파이썬은 INSERT·UPDATE·DELETE 앞에 `BEGIN` 을 스스로 넣는데, 잠겨서 실패해도 그 거래는 열린 채 남는다 — 오래 사는 창의 연결이면
+    그 뒤의 조회가 처음 본 내용에 묶여 다른 연결이 바꾼 것을 보지 못하고, 쓰기는 계속 'database is locked' 로 실패한다.
+    이미 열려 있던 거래는 건드리지 않는다(부르는 쪽이 정한다)."""
+
+    def _run(self, fn, *a):
+        was = self.in_transaction
+        try:
+            return fn(*a)
+        except sqlite3.Error:
+            if not was and self.in_transaction:
+                self.rollback()
+            raise
+
+    def execute(self, *a):
+        return self._run(super().execute, *a)
+
+    def executemany(self, *a):
+        return self._run(super().executemany, *a)
+
+
 def connect(db_path, busy_ms: int = BUSY_MS_BG,
             row_factory: bool = True,
-            readonly: bool = False) -> sqlite3.Connection:
+            readonly: bool = False, factory=sqlite3.Connection) -> sqlite3.Connection:
     """표준 연결 — 부모 폴더 생성 + `timeout` + `tune()`.
 
     `busy_ms` 는 `sqlite3.connect(timeout=)` 와 `PRAGMA busy_timeout` 양쪽에 건다
@@ -122,7 +146,7 @@ def connect(db_path, busy_ms: int = BUSY_MS_BG,
         p.parent.mkdir(parents=True, exist_ok=True)
     except Exception:
         pass
-    conn = sqlite3.connect(p, timeout=int(busy_ms) / 1000.0)
+    conn = sqlite3.connect(p, timeout=int(busy_ms) / 1000.0, factory=factory)
     if row_factory:
         conn.row_factory = sqlite3.Row
     tune(conn, busy_ms)
@@ -132,6 +156,42 @@ def connect(db_path, busy_ms: int = BUSY_MS_BG,
     except Exception:
         pass
     return conn
+
+
+@contextlib.contextmanager
+def write_tx(con: sqlite3.Connection):
+    """읽고 나서 쓰는 일을 **쓰기 잠금을 먼저 잡고**(`BEGIN IMMEDIATE`) 한 거래로 — 끝나면 커밋, 예외면 모두 되돌림(261211-234, 응답성 SOT §4 ⑤).
+
+    읽기로 거래를 연 뒤 쓰면, 그 사이 다른 연결이 커밋했을 때 SQLite 는 대기 상한과 상관없이 **곧바로** `SQLITE_BUSY_SNAPSHOT`
+    ("database is locked")을 낸다 — 잠금을 처음에 잡으면 대기 상한만큼 기다린다. 이미 열린 거래 안이면 그 거래에 얹는다(커밋은 바깥이)."""
+    if con.in_transaction:
+        yield con
+        return
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        yield con
+    except BaseException:
+        con.rollback()
+        raise
+    con.commit()
+
+
+def copy_db(src, dst) -> None:
+    """SQLite 온라인 백업 src → dst(자기 연결 — 배경 스레드에서 부른다). 열린 dst 도 바꿔치지 않고 내용을 덮는다.
+
+    파이썬의 `backup` 은 dst 가 잠겨 있으면 **끝없이** 다시 하므로, 대기 상한이 지나면 'database is locked' 로 그만둔다(261211-234)."""
+    end = time.monotonic() + BUSY_MS_BG / 1000.0
+
+    def step(rc, _left, _total):
+        if rc in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() > end:
+            raise sqlite3.OperationalError("database is locked")
+    a = connect(str(src), BUSY_MS_BG, row_factory=False)
+    b = connect(str(dst), BUSY_MS_BG, row_factory=False)
+    try:
+        a.backup(b, progress=step)
+    finally:
+        b.close()
+        a.close()
 
 
 def is_corrupt_error(e: Exception) -> bool:

@@ -140,7 +140,7 @@ try:
         str((fd.archive_result, WARN)))
     # 도중에 멈춤 — 실제 상태대로
     WARN.clear()
-    _cp = AR._copy_db
+    _cp = AR.dbutil.copy_db
     calls = [0]
 
     def boom(a_, b_):
@@ -148,11 +148,11 @@ try:
         if calls[0] >= 2:                                  # 첫째는 백업 내보내기, 둘째(교체)에서 멈춤
             raise OSError("가짜 디스크 오류")
         return _cp(a_, b_)
-    AR._copy_db = boom
+    AR.dbutil.copy_db = boom
     fd.archive_result = None
     fd.import_archive(path=str(out), mode="replace", folder=str(FOLD))
     pump(lambda: not getattr(fd, "archive_busy", False) and WARN, timeout=15)
-    AR._copy_db = _cp
+    AR.dbutil.copy_db = _cp
     chk(WARN and "일부만" in WARN[-1] and "명함 백업_" in WARN[-1] and "그대로입니다" not in WARN[-1], "② 도중에 멈추면 '일부만 + 백업 zip' 으로 알림", str(WARN))
     # ⑥
     fd._face_queue.extend([1, 2, 3])

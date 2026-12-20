@@ -9074,7 +9074,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
     def _bizcard_follow(self, pairs):
         """명함 SOT §5.7·명함찾기 SOT §5.9(P4): 이름 바꾸기·옮기기 뒤 명함 DB 의 앞면·뒷면·원천 경로를 새 경로로 — 배경 스레드.
         명함 DB 가 없으면(명함 기능을 안 쓰는 PC) 아무것도 안 한다. 끝나면 `_bizcard_follow_done` 을 센다(검사)."""
-        if not pairs:
+        if not pairs or getattr(self, "_bizcard_no_follow", False):      # 명함 창이 명함 DB 를 스스로 고치는 옮김(261211-235)
             return
         try:
             from viewer.bizcard.store import db_path
@@ -9083,20 +9083,34 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         except Exception:
             return
         import threading
+        # 261211-234: 옮긴 차례대로 한 일꾼이 — 파일마다 스레드를 띄우면 옮기자마자 되돌린 파일의 경로가 거꾸로 남을 수 있었다
+        lock = self.__dict__.setdefault("_bizcard_follow_lock", threading.Lock())
+        with lock:
+            q = self.__dict__.setdefault("_bizcard_follow_q", [])
+            q.append(pairs)
+            if getattr(self, "_bizcard_follow_on", False):
+                return
+            self._bizcard_follow_on = True
 
         def _job():
-            try:
-                from viewer.bizcard.store import BizcardStore
-                from viewer.bizcard import people
-                st = BizcardStore()
+            while True:
+                with lock:
+                    if not q:
+                        self._bizcard_follow_on = False
+                        return
+                    cur = q.pop(0)
                 try:
-                    people.relocate_cards(st, pairs)
-                finally:
-                    st.close()
-            except Exception as e:                       # 명함 경로는 싣지 않는다(§2.1)
-                from viewer import settings_store   # 261201-31(마스터 §13): print 대신 error.log 한 줄 — 경로는 싣지 않는다
-                settings_store._log_error("[bizcard] follow failed: %s" % type(e).__name__)
-            self._bizcard_follow_done = getattr(self, "_bizcard_follow_done", 0) + 1
+                    from viewer.bizcard.store import BizcardStore
+                    from viewer.bizcard import people
+                    st = BizcardStore()
+                    try:
+                        people.relocate_cards(st, cur)
+                    finally:
+                        st.close()
+                except Exception as e:                       # 명함 경로는 싣지 않는다(§2.1)
+                    from viewer import settings_store   # 261201-31(마스터 §13): print 대신 error.log 한 줄 — 경로는 싣지 않는다
+                    settings_store._log_error("[bizcard] follow failed: %s" % type(e).__name__)
+                self._bizcard_follow_done = getattr(self, "_bizcard_follow_done", 0) + 1
         threading.Thread(target=_job, daemon=True, name="bizcard-follow").start()
 
     # ── 명함 프로그램 (명함 SOT §5.27, D32) ──

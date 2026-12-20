@@ -87,7 +87,7 @@ class BizcardStore:
 
     def __init__(self, path=None, ui: bool = False):
         self.path = Path(path) if path else db_path()
-        self.con = dbutil.connect(self.path, dbutil.BUSY_MS_UI if ui else dbutil.BUSY_MS_BG)
+        self.con = dbutil.connect(self.path, dbutil.BUSY_MS_UI if ui else dbutil.BUSY_MS_BG, factory=dbutil.Con)
         _OPEN.add(self)
         self._init()
 
@@ -289,7 +289,7 @@ class BizcardStore:
     def samples(self) -> list:
         return [json.loads(r["data"]) for r in self.con.execute("SELECT data FROM samples")]
 
-    def delete_src(self, src) -> list:
+    def delete_src(self, src, commit: bool = True) -> list:
         """명함 하나 지우기(261117-19) — 그 원천의 인식 기록·학습 표본·사람 행. 반환 = 지운 사람 행의 정리본 [앞, 뒤]."""
         k = _key(src)
         outs = []
@@ -300,7 +300,8 @@ class BizcardStore:
         self.con.execute("DELETE FROM cards WHERE src_key=?", (k,))
         self.con.execute("DELETE FROM recog WHERE src_key=?", (k,))
         self.con.execute("DELETE FROM samples WHERE src_key=?", (k,))
-        self.con.commit()
+        if commit:
+            self.con.commit()
         return outs
 
     def _forget_fav(self, card_id: int):
@@ -311,12 +312,13 @@ class BizcardStore:
             except sqlite3.OperationalError:
                 pass
 
-    def delete_card(self, card_id: int):
+    def delete_card(self, card_id: int, commit: bool = True):
         """원천이 없는 명함 행 하나 지우기(§5.24) — 원천이 있으면 `delete_src`."""
         self.con.execute("DELETE FROM cards_fts WHERE rowid=?", (card_id,))
         self.con.execute("DELETE FROM cards WHERE id=?", (card_id,))
         self._forget_fav(card_id)
-        self.con.commit()
+        if commit:
+            self.con.commit()
 
     def count(self) -> int:
         return self.con.execute("SELECT COUNT(*) FROM cards").fetchone()[0]

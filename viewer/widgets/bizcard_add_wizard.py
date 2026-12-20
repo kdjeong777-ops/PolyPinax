@@ -1168,6 +1168,8 @@ class CardAddWizard(QDialog):
         """이번 창에서 병합했으면 {지워진 id: 남긴 id} — 중복 검토의 되돌리기 기록(`dupe_undo.json`)에서."""
         if self._log_mtime() <= getattr(self, "_dupe_t0", 0.0):
             return {}
+        if self.dupe is not None and self.dupe.stopped():        # 파일만 옮기고 멈췄다 — 명단은 병합되지 않았다(261211-234)
+            return {}
         try:
             log_ = json.load(open(self.fd._store().path.with_suffix(".dupe_undo.json"), encoding="utf-8"))
         except (OSError, ValueError):

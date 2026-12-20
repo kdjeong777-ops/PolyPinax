@@ -40,16 +40,6 @@ def _norm(p) -> str:
     return os.path.normcase(os.path.abspath(str(p)))
 
 
-def _copy_db(src, dst) -> None:
-    a = dbutil.connect(str(src), row_factory=False)
-    b = dbutil.connect(str(dst), row_factory=False)
-    try:
-        a.backup(b)
-    finally:
-        b.close()
-        a.close()
-
-
 def _arc_for(path: str, folder: str, kind: str) -> str:
     """파일의 zip 안 이름 — 명함 폴더 안이면 상대 경로, 밖이면 '가져온 명함/정리|인물/이름'."""
     if folder:
@@ -90,7 +80,7 @@ def export_zip(db_path, folder: str, out_zip, progress=None) -> dict:
     tmp = Path(tempfile.mkdtemp(prefix="pcx_out_"))
     try:
         dbc = tmp / "bizcard.db"
-        _copy_db(db_path, dbc)
+        dbutil.copy_db(db_path, dbc)
         con = dbutil.connect(str(dbc), row_factory=False)
         try:
             con.executemany("DELETE FROM meta WHERE k=?", [(k,) for k in DROP_META])
@@ -242,7 +232,7 @@ def import_zip(zip_path, db_path, folder: str, mode: str = "replace", backup_dir
                     progress(1, total)
                 try:
                     nf = _extract(z, man, folder, progress=progress, base=1, total=total)
-                    _copy_db(dbp, db_path)                   # 열린 파일을 바꿔치지 않고 백업 API 로 내용을 덮는다
+                    dbutil.copy_db(dbp, db_path)                   # 열린 파일을 바꿔치지 않고 백업 API 로 내용을 덮는다
                 except Exception:
                     raise ArchiveError("partial", backup)     # 도중에 멈춤 — 그림 일부가 바뀌었을 수 있다(백업은 있음)
                 con = dbutil.connect(str(db_path), row_factory=False)

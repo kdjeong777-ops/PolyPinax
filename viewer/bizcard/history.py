@@ -2,7 +2,7 @@
 """명함 변경 기록·되살리기 (명함찾기 SOT §5.30, 261120-64) — Qt 없음.
 
 명함 행이 고쳐지거나 지워지면 SQLite 트리거가 **바뀌기 전 한 장 통째**(JSON)를 `card_history` 에 쓴다 — 고치기·합치기·싱크·
-지우기 어느 길이든 한 곳. 트리거·출처 표는 연결마다 TEMP 로 만든다(연결마다 출처가 섞이지 않게, 스키마를 열 때마다 쓰지 않게).
+지우기 어느 길이든 한 곳. 트리거는 연결마다 TEMP, 출처는 연결마다 함수(`hist_src`)로 만든다(연결마다 출처가 섞이지 않게, 스키마를 열 때마다 쓰지 않게).
 """
 from __future__ import annotations
 
@@ -24,18 +24,19 @@ def _cols(con) -> list:
 
 
 def init(store) -> None:
-    """기록 표(영구)와 이 연결의 TEMP 트리거·출처 표. BizcardStore 를 열 때 부른다."""
+    """기록 표(영구)와 이 연결의 TEMP 트리거·출처 함수. BizcardStore 를 열 때 부른다."""
     con = store.con
     con.execute("CREATE TABLE IF NOT EXISTS card_history(id INTEGER PRIMARY KEY, card_id INTEGER, at REAL, kind TEXT, "
                 "src TEXT, row TEXT)")
     con.execute("CREATE INDEX IF NOT EXISTS card_history_at ON card_history(at)")
     con.execute("CREATE INDEX IF NOT EXISTS card_history_card ON card_history(card_id, at)")
-    con.execute("CREATE TEMP TABLE IF NOT EXISTS hist_ctx(k INTEGER PRIMARY KEY, src TEXT)")
-    con.execute("INSERT OR IGNORE INTO temp.hist_ctx(k, src) VALUES(1, 'edit')")
+    # 출처는 연결마다 함수 하나로(261211-234) — 임시 표에 적으면 거래가 열린 채 남아, 읽고 쓸 때 'database is locked' 가 곧바로 났다
+    ctx = store._hist = {"src": "edit"}
+    con.create_function("hist_src", 0, lambda: ctx["src"])
     cols = _cols(con)
     obj = "json_object(%s)" % ", ".join("'%s', OLD.\"%s\"" % (c, c) for c in cols)
     changed = " OR ".join('OLD."%s" IS NOT NEW."%s"' % (c, c) for c in cols if c not in _IGNORE) or "0"
-    src = "COALESCE((SELECT src FROM temp.hist_ctx WHERE k = 1), 'edit')"
+    src = "hist_src()"
     con.execute("DROP TRIGGER IF EXISTS temp.card_hist_upd")
     con.execute("DROP TRIGGER IF EXISTS temp.card_hist_del")
     con.execute("CREATE TEMP TRIGGER card_hist_upd AFTER UPDATE ON main.cards WHEN %s BEGIN "
@@ -49,9 +50,8 @@ def init(store) -> None:
 
 def note_deleted(store, row: dict) -> None:
     """할 일 기록 [삭제] 직전 — 그 기록 행(+ `_group` 탭 이름)을 변경 기록에 남긴다(되살릴 수 있게, 261120-69). 커밋은 부른 쪽."""
-    src = store.con.execute("SELECT src FROM temp.hist_ctx WHERE k = 1").fetchone()
     store.con.execute("INSERT INTO card_history(card_id, at, kind, src, row) VALUES(?,?,?,?,?)",
-                      (int(row["id"]), time.time(), NOTE, (src[0] if src else "edit") or "edit", json.dumps(row, ensure_ascii=False)))
+                      (int(row["id"]), time.time(), NOTE, store._hist["src"], json.dumps(row, ensure_ascii=False)))
 
 
 def note_newcard(store, row: dict, src: str = "merge") -> None:
@@ -66,11 +66,11 @@ def note_newcard(store, row: dict, src: str = "merge") -> None:
 @contextlib.contextmanager
 def source(store, src: str):
     """이 블록에서 바뀐 명함은 출처 src 로 적는다(§5.30 '출처') — 끝나면 'edit'."""
-    store.con.execute("UPDATE temp.hist_ctx SET src=? WHERE k=1", (src,))
+    store._hist["src"] = src                                 # 거래를 열지 않는다(261211-234)
     try:
         yield
     finally:
-        store.con.execute("UPDATE temp.hist_ctx SET src='edit' WHERE k=1")
+        store._hist["src"] = "edit"
 
 
 def entries(store, since: float, until: float, kinds=None, srcs=None) -> list:

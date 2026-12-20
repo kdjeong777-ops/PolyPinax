@@ -31,6 +31,7 @@ _pending: dict = {}        # 키 → [경로, 글, 쓸 시각, fsync]
 _inflight: dict = {}       # 키 → 쓰고 있는 글
 _thread: threading.Thread | None = None
 on_error = None            # (경로, 까닭) — 배경 스레드에서 불린다
+_flush_hooks: list = []    # 전부 비우기(`flush()`) 직전에 부를 것 — 미뤄 둔 쓰기를 맡길 기회(태그 SOT §6.2 의 9, 261211-253)
 stats = {"writes": 0, "fails": 0}
 
 
@@ -81,8 +82,29 @@ def busy(path=None) -> bool:
         return k in _pending or k in _inflight
 
 
+def add_flush_hook(fn) -> None:
+    """`flush()`(경로 없이 = 앱 종료·재시작 직전) 가 맨 먼저 부를 함수 — 아직 맡기지 못한 쓰기가 있는 쪽이 건다."""
+    with _cv:
+        if fn not in _flush_hooks:
+            _flush_hooks.append(fn)
+
+
+def remove_flush_hook(fn) -> None:
+    with _cv:
+        if fn in _flush_hooks:
+            _flush_hooks.remove(fn)
+
+
 def flush(path=None, timeout: float = FLUSH_TIMEOUT_S) -> bool:
     """맡긴 쓰기(`path` 만 또는 전부)를 지금 쓰고 끝날 때까지 기다린다. 끝나면 True."""
+    if path is None:
+        with _cv:
+            hooks = list(_flush_hooks)
+        for fn in hooks:
+            try:
+                fn()
+            except Exception:
+                pass
     keys = None if path is None else {_key(path)}
     end = time.monotonic() + timeout
     with _cv:

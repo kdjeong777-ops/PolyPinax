@@ -178,6 +178,11 @@ class TagStore:
         self.newer = False       # §6.2 의 4 — 파일 판이 FILE_VERSION 보다 크면 읽기만(쓰지 않는다)
         self._seen_w = None      # §6.2 의 2 — 내가 마지막으로 읽었거나 쓴 표
         self._sync_text = None   # §6.2 의 3 — 그때의 글(합칠 때만 풀어 기준으로)
+        self._unsynced = False   # §6.2 의 9 — 처음 읽기를 못 해 디스크를 모른다(다음 합치기는 표가 같아도 전체를 읽는다)
+        self._bad = None         # §6.2 의 9 — [읽혔지만 풀리지 않은 글, 처음 본 시각, 본 횟수]
+        self._deferred = False   # §6.2 의 9 — 읽지 못해 미룬 쓰기가 있다
+        self._retry_n = 0
+        self._retry_on = False
         self._load()
 
     # ── 로드/저장 ─────────────────────────────────────────────────────────
@@ -191,19 +196,25 @@ class TagStore:
         try:
             text = bg_write.read_text(self._path)                             # 261108-15: 맡겨 둔 쓰기가 있으면 그 글
             d = json.loads(text) or {}
+            if not isinstance(d, dict):
+                raise ValueError("not a dict")
         except FileNotFoundError:
             d = {}
+            self._unsynced = False
         except Exception:
+            self._unsynced = True                                            # 261211-253(§6.2 의 9): 디스크를 모른다 — 덮지 않게
             if self._data:
                 return
-            d = {}
-        if not isinstance(d, dict):
-            d = {}
+            d, text = {}, None
+        else:
+            self._unsynced = False
         meta = d.pop("_meta", None)                                           # 261211-51(§6.2 의 1): 판 칸은 메모리 기록에 넣지 않는다
         self._data = d
         self._sync_text = text
         self._seen_w = meta.get("w") if isinstance(meta, dict) else None
         self._note_version(meta)
+        if text is not None and not self.newer:
+            self._take_unsaved()
 
     def _note_version(self, meta):
         """§6.2 의 4 — 더 큰 판이면 `newer` 를 켜고 error.log 에 한 줄(한 번만)."""
@@ -227,51 +238,190 @@ class TagStore:
         try:
             with open(self._path, encoding="utf-8") as f:
                 head = f.read(_HEAD_CHARS)
+        except FileNotFoundError:
+            return "", None                          # 파일이 없다 — 덮어도 잃을 것이 없다
         except Exception:
-            return None, (lambda: None)
+            return None, None                        # 잠김 등 — 읽지 못함(§6.2 의 9)
         return head, (lambda: Path(self._path).read_text(encoding="utf-8"))
 
-    def _sync_with_disk(self):
-        """§6.2 의 2·3 — 남이 썼으면(머리의 쓴 표가 내 것과 다르면) 디스크 값 위에 내가 바꾼 기록만 덮어 합친다."""
-        head, full = self._disk_head()
-        if head is None:
-            return
-        m = _W_RE.search(head)
-        if (m.group(1) if m else None) == self._seen_w:
-            return
-        try:
-            text = full()
-            d = json.loads(text)
-        except Exception:
-            return                                   # 빈 글·깨진 글·잠김 — 들고 있던 값 그대로
-        if not isinstance(d, dict):
-            return
-        meta = d.pop("_meta", None)
-        self._note_version(meta)
-        if self.newer:
-            return
-        base = {}
+    def _base(self) -> dict:
+        """합치기 기준(내가 마지막으로 읽었거나 쓴 글)을 푼 것."""
         if self._sync_text:
             try:
                 base = json.loads(self._sync_text) or {}
                 if isinstance(base, dict):
                     base.pop("_meta", None)
-                else:
-                    base = {}
+                    return base
             except Exception:
-                base = {}
-        for k in set(base) | set(self._data):
-            mine = self._data.get(k)
-            if mine != base.get(k):
+                pass
+        return {}
+
+    def _apply_mine(self, d: dict, pairs) -> dict:
+        """§6.2 의 3 — 디스크 값 `d` 위에 (열쇠, 기준 기록, 내 기록) 중 내가 바꾼 것만 얹는다."""
+        for k, b, mine in pairs:
+            if mine != b:
                 if mine is None:
                     d.pop(k, None)
-                elif k in d and d[k] != base.get(k) and d[k] != mine:
-                    d[k] = self._merge_rec(base.get(k), mine, d[k])     # 같은 기록을 둘이 바꿨다(261211-244)
+                elif k in d and d[k] != b and d[k] != mine:
+                    d[k] = self._merge_rec(b, mine, d[k])               # 같은 기록을 둘이 바꿨다(261211-244)
                 else:
                     d[k] = mine
-        self._data = d
-        m = _W_RE.search(text[:_HEAD_CHARS])         # 머리와 전체를 읽는 사이 또 쓰였을 수 있다 — 전체 글의 표로
+        return d
+
+    def _sync_with_disk(self) -> bool:
+        """§6.2 의 2·3 — 남이 썼으면(머리의 쓴 표가 내 것과 다르면) 디스크 값 위에 내가 바꾼 기록만 덮어 합친다.
+        261211-253(§6.2 의 9): 합쳤거나 합칠 것이 없으면 True, **읽지 못했으면 False** — 그때 쓰면 남의 기록을 덮는다."""
+        head, full = self._disk_head()
+        if head is None:
+            self._bad = None
+            return False                             # 잠김
+        if full is None:
+            self._unsynced = False                   # 파일 없음
+            return True
+        m = _W_RE.search(head)
+        if not self._unsynced and (m.group(1) if m else None) == self._seen_w:
+            return True
+        try:
+            text = full()
+        except Exception:
+            self._bad = None
+            return False                             # 머리는 읽혔지만 전체는 잠김
+        try:
+            d = json.loads(text)
+            if not isinstance(d, dict):
+                raise ValueError("not a dict")
+        except Exception:
+            if not self._broken(text):
+                return False                         # 빈 글·깨진 글 — 쓰는 중일 수 있다
+            d, text = {}, None                       # 오래 그대로인 깨진 파일 — 사본을 남겼으니 내 값 전부로
+        meta = d.pop("_meta", None)
+        self._note_version(meta)
+        if self.newer:
+            return True
+        base = self._base() if text is not None else {}
+        self._data = self._apply_mine(d, ((k, base.get(k), self._data.get(k)) for k in set(base) | set(self._data)))
+        self._unsynced, self._bad = False, None
+        m = _W_RE.search(text[:_HEAD_CHARS]) if text else None   # 머리와 전체를 읽는 사이 또 쓰였을 수 있다 — 전체 글의 표로
         self._sync_text, self._seen_w = text, (m.group(1) if m else None)
+        return True
+
+    BROKEN_AFTER_S = 10.0        # §6.2 의 9 — 읽히지만 풀리지 않는 같은 글이 이만큼·세 번 넘게 이어지면 깨진 파일
+    RETRY_S = (1, 3, 10, 30)     # §6.2 의 9 — 미룬 쓰기 다시 해 보기(마지막 간격을 되풀이)
+    EXIT_WAIT_S = 1.0            # §6.2 의 9 — 앱 종료 때 다시 해 보는 시간
+
+    def _broken(self, text) -> bool:
+        """읽혔지만 풀리지 않는 글 — 같은 글이 `BROKEN_AFTER_S` 넘게 세 번 이상이면 깨진 파일로 보고 사본을 남긴다(True)."""
+        now = time.monotonic()
+        if self._bad is None or self._bad[0] != text:
+            self._bad = [text, now, 0]
+        self._bad[2] += 1
+        if self._bad[2] < 3 or now - self._bad[1] < self.BROKEN_AFTER_S:
+            return False
+        if text.strip():
+            try:
+                bk = self._path.with_name("file_tags.broken-%s.json" % time.strftime("%Y%m%d-%H%M%S"))
+                bg_write.submit(bk, text, delay=0)
+                from viewer import settings_store
+                settings_store._log_error("[태그] %s 가 깨져 %s 로 남기고 새로 씁니다" % (self._path, bk.name))
+            except Exception:
+                return False
+        self._bad = None
+        return True
+
+    def _unsaved_path(self) -> Path:
+        return self._path.with_name("file_tags.unsaved.json")
+
+    def _defer(self):
+        """§6.2 의 9 — 읽지 못해 쓰기를 미룬다: `_dirty` 그대로, 처음이면 error.log 한 줄, 다시 해 보기·종료 고리."""
+        self._dirty = True
+        if not self._deferred:
+            self._deferred, self._retry_n = True, 0
+            try:
+                from viewer import settings_store
+                settings_store._log_error("[태그] %s 를 읽지 못해 쓰기를 미룸(다른 프로그램이 쥐고 있음)" % self._path)
+            except Exception:
+                pass
+        bg_write.add_flush_hook(self._flush_hook)
+        if self._retry_on or self.__dict__.get("_exiting"):
+            return
+        try:
+            from PyQt6.QtCore import QCoreApplication, QThread, QTimer
+            app = QCoreApplication.instance()
+            if app is None or QThread.currentThread() is not app.thread():
+                return
+            rs = self.RETRY_S or (30,)
+            delay = rs[min(self._retry_n, len(rs) - 1)]
+            self._retry_n += 1
+            self._retry_on = True
+            QTimer.singleShot(int(delay * 1000), self._retry)
+        except Exception:
+            self._retry_on = False
+
+    def _retry(self):
+        self._retry_on = False
+        if self._deferred and self._dirty and self._bulk_depth == 0:
+            self._save()
+
+    def _settled(self):
+        """미룬 쓰기가 끝났다(썼거나 쓸 것이 없어졌다)."""
+        if self._deferred:
+            self._deferred = False
+            bg_write.remove_flush_hook(self._flush_hook)
+
+    def _flush_hook(self):
+        """§6.2 의 9 — 앱 종료 직전(`bg_write.flush()`): `EXIT_WAIT_S` 동안 다시 해 보고, 끝내 못 읽으면 내가 바꾼 기록만 unsaved 파일로."""
+        if not (self._deferred and self._dirty) or self.__dict__.get("newer"):
+            return
+        self._exiting = True
+        try:
+            end = time.monotonic() + self.EXIT_WAIT_S
+            while True:
+                if self._bulk_depth == 0:
+                    self._save()
+                if not self._dirty or self.newer:
+                    return
+                if time.monotonic() >= end:
+                    break
+                time.sleep(0.1)
+            base = self._base()
+            ch = {k: [base.get(k), self._data.get(k)] for k in set(base) | set(self._data) if base.get(k) != self._data.get(k)}
+            if not ch:
+                return
+            try:
+                old = json.loads(Path(self._unsaved_path()).read_text(encoding="utf-8")).get("changes") or {}
+            except Exception:
+                old = {}
+            for k, (b, mine) in ch.items():
+                old[k] = [old[k][0] if k in old else b, mine]    # 앞서 남긴 것이 있으면 그 기준을 둔다
+            bg_write.submit(self._unsaved_path(), json.dumps({"v": FILE_VERSION, "changes": old}, ensure_ascii=False, indent=0), delay=0)
+            try:
+                from viewer import settings_store
+                settings_store._log_error("[태그] 종료 때도 %s 를 읽지 못해 바꾼 %d건을 %s 에 남김(다음 실행에서 얹음)"
+                                          % (self._path, len(ch), self._unsaved_path().name))
+            except Exception:
+                pass
+        finally:
+            self._exiting = False
+
+    def _take_unsaved(self):
+        """§6.2 의 9 — 지난번 종료 때 못 쓴 변경(unsaved 파일)이 있으면 읽은 값 위에 얹어 쓰고 그 파일을 지운다(두 번 얹어도 같다)."""
+        up = self._unsaved_path()
+        if not up.exists():
+            return
+        try:
+            j = json.loads(up.read_text(encoding="utf-8"))
+            if int(j.get("v") or 0) > FILE_VERSION:
+                return                                   # 새 판이 남긴 것 — 건드리지 않는다
+            ch = j.get("changes") or {}
+        except Exception:
+            return
+        self._data = self._apply_mine(self._data, ((k, v[0], v[1]) for k, v in ch.items() if isinstance(v, list) and len(v) == 2))
+        self._save()
+        if not self._dirty:
+            try:
+                up.unlink()
+            except Exception:
+                pass
 
     def pull(self):
         """남이 쓴 것이 있으면 지금 합친다(쓰지는 않는다) — 있는 태그를 보고 정하는 일(`add_manual`·`undo_add`) 직전에.
@@ -346,11 +496,15 @@ class TagStore:
             return
         if self.__dict__.get("newer"):               # 261211-51(§6.2 의 4): 새 판 파일은 쓰지 않는다(판도 덮지 않는다)
             self._dirty = False
+            self._settled()
             return
         try:
-            self._sync_with_disk()                   # 261211-51(§6.2 의 2·3): 남이 썼으면 합치고 쓴다
+            if not self._sync_with_disk():           # 261211-51(§6.2 의 2·3): 남이 썼으면 합치고 쓴다
+                self._defer()                        # 261211-253(§6.2 의 9): 읽지 못했으면 덮지 않고 미룬다
+                return
             if self.newer:
                 self._dirty = False
+                self._settled()
                 return
             w = os.urandom(6).hex()
             out = {"_meta": {"v": FILE_VERSION, "w": w}}
@@ -360,6 +514,7 @@ class TagStore:
             bg_write.submit(self._path, text)
             self._sync_text, self._seen_w = text, w
             self._dirty = False
+            self._settled()
         except Exception:
             pass
 

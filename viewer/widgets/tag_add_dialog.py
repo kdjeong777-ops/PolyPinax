@@ -236,8 +236,8 @@ def _moved(changes: dict, pairs) -> None:
     mv = [(norm(o), str(n)) for o, n in pairs or () if o and n]
     files = {o: n for o, n in mv}
     for p in list(changes):
-        k = norm(p)
-        new = files.get(k) or next((n + str(p)[len(o):] for o, n in mv if k.startswith(o + os.sep)), None)
+        k, tail = norm(p), os.path.normpath(str(p))      # 261211-253: 꼬리는 정규화한 꼴에서 자른다(normcase 는 길이를 안 바꾸지만
+        new = files.get(k) or next((n + tail[len(o):] for o, n in mv if k.startswith(o + os.sep)), None)   # normpath 는 바꾼다 — '\\\\'·'.')
         if new:
             changes[new] = changes.pop(p)
 

@@ -212,6 +212,12 @@ try:
     photo_index.connect = real_con
     con.close()
 
+    # M — 이름 변경·이동 뒤 되돌리기 열쇠: 경로 꼴(겹친 구분자·'.'·'/'·대소문자)이 달라도 꼬리를 바로 자른다(261211-253)
+    for src in (r"C:\Pics\\Old\\sub\a.jpg", r"C:\Pics\.\Old\sub\a.jpg", "C:/Pics/OLD/sub/a.jpg", r"C:\Pics\Old\sub\a.jpg"):
+        ch = {src: 1}
+        TAD._moved(ch, [(r"c:\pics\old", r"D:\New")])
+        chk(list(ch) == [r"D:\New\sub\a.jpg"], "M 옮긴 뒤 되돌리기 열쇠 %r" % src, str(list(ch)))
+
     # S — 속도
     many = [os.path.join(tmp, "docs", "s%04d.jpg" % i) for i in range(3000)]
     p, up, low = pair()

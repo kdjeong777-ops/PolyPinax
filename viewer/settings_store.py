@@ -38,7 +38,7 @@ PERSONAL_PREF_KEYS = {"presentation_title_dir", "presentation_title_pick",   # 2
                       "picture",
                       # 261205-43(점검 261205-14 M1·261205-39): 사람 이름·이 PC 의 폴더·파일별 답 — 배포 기본값에 섞이면
                       #   받는 PC 의 하이라이트 작성자(`/T`)가 배포자 이름이 되고 경로가 샌다, 초기화로 지워져도 안 된다
-                      "annot_author", "startup_path", "shot_save_dir", "patent_save_dir",
+                      "annot_author", "startup_path", "shot_save_dir", "patent_save_dir", "transfer_dirs",   # transfer_dirs 261211-231
                       "folder_batch", "ocr_layer_save", "read_ocr_offer",
                       # 261205-54(열람 이력 SOT §6): 이력 이름(사람 이름)·켬 — 배포 기본값에 섞이지 않고 초기화로 지워지지 않는다
                       "read_history",
@@ -48,6 +48,34 @@ PERSONAL_PREF_KEYS = {"presentation_title_dir", "presentation_title_pick",   # 2
                       "notes"}
 # 261205-43: 묶음 설정 안의 개인 값 — 묶음의 나머지(하위 폴더·건너뛰기 등)는 배포 기본값에 남기고 이 칸만 뺀다/지킨다
 PERSONAL_PREF_SUBKEYS = {"convert_folder": ("dest_dir",)}
+
+# 261211-231(책갈피창·저장 SOT §4.7.14): 폴더·파일 경로를 쥔 설정 — 앱에서 폴더 이름을 바꾸면 `follow_paths` 가 새 자리로 고친다.
+#   ★ 새 경로 설정은 여기에도 넣는다(검사 test_saved_folders_follow_261220.py)
+PATH_PREF_KEYS = ("recording_dir", "shot_save_dir", "patent_save_dir", "glossary_dir", "presentation_title_dir",
+                  "startup_path", "ffmpeg_path")
+PATH_PREF_SUBKEYS = {"convert_folder": ("dest_dir",), "notes": ("export_dir",), "vprinter": ("default_dir",),
+                     "picture": ("bizcard_folder", "warp_backup_dir", "warp_dir", "unzip_dir", "share_dir")}
+PATH_PRESET_KEYS = {"merge_presets": ("cover_template", "toc_template", "divider_template")}   # 다단 스타일의 Word 양식
+
+
+def follow_paths(prefs: dict, to) -> None:
+    """설정(`preferences`) 안의 경로를 `to(경로)`(새 경로 — 해당 없으면 그대로)로 고친다. 빈 값·없는 키는 그대로(261211-231).
+    묶음(dict)은 제자리에서 고치지 않고 바꿔 끼운다 — 열린 환경설정 창이 같은 묶음을 들고 '바뀌었나' 를 견준다."""
+    def fixed(d, keys):
+        got = {k: to(d[k]) for k in keys if isinstance(d.get(k), str) and d[k].strip()}
+        return dict(d, **got) if any(d[k] != v for k, v in got.items()) else d
+    prefs.update({k: v for k, v in fixed(prefs, PATH_PREF_KEYS).items() if k in PATH_PREF_KEYS})
+    for g, keys in PATH_PREF_SUBKEYS.items():
+        if isinstance(prefs.get(g), dict):
+            prefs[g] = fixed(prefs[g], keys)
+    for g, keys in PATH_PRESET_KEYS.items():
+        if prefs.get(g):
+            prefs[g] = [fixed(d, keys) if isinstance(d, dict) else d for d in prefs[g]]
+    if prefs.get("transfer_dirs"):                       # 최근 옮긴 폴더 — PDF 모드·사진 모드 것
+        prefs["transfer_dirs"] = [to(p) for p in prefs["transfer_dirs"]]
+    pic = prefs.get("picture")
+    if isinstance(pic, dict) and pic.get("transfer_dirs"):
+        prefs["picture"] = dict(pic, transfer_dirs=[to(p) for p in pic["transfer_dirs"]])
 
 # 260628(보안감사): API 키 등 **비밀 값** — 마스터 SOT §8.2.0 의 3중 규칙 대상.
 #   ① 저장 시 DPAPI 암호화, ② 마이그레이션 백업에서 제거, ③ 배포용 기본값에서 제외.

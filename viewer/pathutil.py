@@ -50,6 +50,14 @@ def path_in(p, base) -> bool:
         return False
 
 
+def moved_path(p, old, new):
+    """261211-231(책갈피창·저장 SOT §4.7.14): 폴더 `old` 가 `new` 가 됐다 — `p` 가 그 폴더이거나 그 안이면 새 경로, 아니면 None."""
+    a = norm_key(old).rstrip("\\/")
+    s = os.path.normpath(str(p))
+    k = norm_key(s)
+    return os.path.normpath(str(new)) + s[len(a):] if k == a or k.startswith(a + os.sep) else None
+
+
 _REAL_DIRS: dict = {}
 
 

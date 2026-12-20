@@ -50,6 +50,8 @@ def folder_moved(old, new) -> bool:
     기본(`_원본`)은 폴더와 함께 움직인다. 새 자리가 이미 있으면 합치지 않고 그대로 둔다."""
     if not custom_dir():
         return False
+    from viewer.pathutil import moved_path
+    set_custom_dir(moved_path(custom_dir(), old, new) or custom_dir())      # 261211-231: 백업 폴더가 그 폴더 안이면 함께 움직였다
     a, b = (backup_dir_for(Path(str(p)) / "x") for p in (old, new))
     if not a.is_dir() or b.exists():
         return False

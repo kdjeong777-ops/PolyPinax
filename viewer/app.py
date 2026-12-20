@@ -4259,20 +4259,20 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
     def _on_folder_relocated(self, old: str, new: str):
         """261211-204(§4.7.14): 앱 안에서 폴더 이름을 바꾸거나 옮겼다 — 폴더 경로를 기억하는 것들. 파일 쪽은 `_on_files_relocated`."""
+        from viewer.pathutil import moved_path
+        self._saved_paths_follow(lambda p: moved_path(p, old, new), folder=True)
+        link = getattr(self, "_instance_link", None)
+        if link is not None:                                 # 261211-231: 다른 창도 — 안 알리면 그 창이 저장할 때 옛 경로로 덮는다
+            import threading                                 # 배경 — 답하지 않는 창을 메인이 기다리지 않는다(응답성 SOT §4.4)
+            threading.Thread(target=link.broadcast, args=({"op": "folder_moved", "path": str(old), "page": str(new)}, self._PEER_UPDATE_REPLY_MS),
+                             name="folder-moved", daemon=True).start()
         from viewer.widgets.title_view import folder_moved
-        folder_moved(self, old, new)                         # 발표 SOT §6.11: 타이틀의 세미나 폴더(배경)
-        from viewer.pathutil import norm_key
-        a, b = os.path.normpath(str(old)), os.path.normpath(str(new))
-        k = norm_key(a).rstrip("\\/")
+        folder_moved(self, old, new)                         # 발표 SOT §6.11: 타이틀의 세미나 폴더(배경) — 저장 폴더 설정을 고친 뒤에(261211-228)
 
-        def at(p):                                           # 그 폴더이거나 그 안
-            s = os.path.normpath(p)
-            return b + s[len(k):] if norm_key(s) == k or norm_key(s).startswith(k + os.sep) else None
-        self._saved_paths_follow(at, folder=True)
-
-    def _saved_paths_follow(self, at, folder: bool = False) -> None:
+    def _saved_paths_follow(self, at, folder: bool = False, save: bool = True) -> None:
         """261211-205(§4.7.14): 즐겨찾기·최근 폴더·최근 파일이 새 자리를 따라간다 — PDF·사진 두 모드 목록 모두. `at(경로)` = 새 경로(아니면 None).
-        `folder` 면 설정의 명함 폴더·최근 옮긴 폴더도. 바뀐 것이 있을 때만 저장한다."""
+        설정이 쥔 저장·시작 폴더(`settings_store.follow_paths` — 키 표도 거기, 261211-231)·두 모드의 마지막 자리도, 열린 환경설정 창까지.
+        `folder` = 폴더가 바뀜. 바뀐 것이 있을 때만 저장한다 — `save=False` 는 다른 창이 알려 온 것(기억만 고친다)."""
         hit = []
 
         def to(p):
@@ -4299,17 +4299,31 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             for lst in two:
                 if lst:
                     lst[:] = [to(p) for p in lst]
-        if folder:
-            if pic.get("bizcard_folder"):
-                pic["bizcard_folder"] = to(pic["bizcard_folder"])
-            for pr in (self._prefs, pic):
-                if pr.get("transfer_dirs"):
-                    pr["transfer_dirs"] = [to(p) for p in pr["transfer_dirs"]]
+        bak = pic.get("warp_backup_dir")
+        settings_store.follow_paths(self._prefs, to)
+        if self._photo_prefs().get("warp_backup_dir") != bak:
+            self._photo_sync_backup_dir()
+        if folder and not str(self._prefs.get("presentation_title_dir") or "").strip():
+            from viewer.title_styles import default_root     # 261211-228(발표 SOT §6.11): 타이틀 저장 폴더의 처음 자리를 바꿨다
+            if os.path.isdir(at(str(default_root())) or ""):
+                self._prefs["presentation_title_dir"] = to(str(default_root()))
+        for rec in (self.__dict__.get("_photo_mode_last") or {}).values():      # 두 모드의 마지막 자리(사진 보기 SOT §6.1)
+            for d, k in (((rec or {}).get("last_open"), "path"), ((rec or {}).get("last_main"), "file_path"), (rec, "last_folder")):
+                if isinstance(d, dict) and d.get(k):
+                    d[k] = to(d[k])
+        self._tag_export_last = to(self.__dict__.get("_tag_export_last") or "")
+        dlg = self.__dict__.get("_settings_dialog")
+        if dlg is not None:
+            try:
+                dlg.follow_paths(at)
+            except (RuntimeError, AttributeError):           # 이미 닫아 지운 창
+                pass
         if hit:
             self._refresh_favorites_menu()
             self._refresh_recent_menu()
             self._refresh_recent_files_menu()
-            self._save_settings_now()
+            if save:
+                self._save_settings_now()
 
     def _on_files_relocated(self, pairs: list):
         """260901-2: 책갈피 트리에서 파일을 복사/이동한 뒤 처리.
@@ -6201,6 +6215,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return {"ok": True}
         if op == "update_quit":                        # 261113-2: 다른 창이 업데이트하려고 곧 닫는다(릴리스 SOT §14.5 U25)
             return self._on_peer_update_quit()
+        if op == "folder_moved":                       # 261211-231(§4.7.14): 다른 창이 폴더 이름을 바꿨다 — 이 창의 기억만 고친다
+            from viewer.pathutil import moved_path
+            self._saved_paths_follow(lambda p: moved_path(p, path, page), folder=True, save=False)
+            return {"ok": True}
         return {"error": tr('알 수 없는 요청: {op}').format(op=op)}
 
     def _ask_peer_release(self, name: str, holders: list) -> str:
@@ -12907,6 +12925,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "mp3_save": dict(prefs.get("mp3_save", old.get("mp3_save", {})) or {}),
             # 261112-22(스크린샷 SOT §4.1): 컷 [💾 새 파일로 저장] 이 마지막에 쓴 폴더 — 허용목록에 없으면 [확인] 뒤 사라졌다
             "shot_save_dir": str(prefs.get("shot_save_dir", old.get("shot_save_dir", "")) or ""),
+            "transfer_dirs": list(prefs.get("transfer_dirs", old.get("transfer_dirs")) or []),   # 261211-231: 허용목록에 없어 설정 적용·다시 시작 때마다 사라졌다(책갈피창·저장 SOT '최근 폴더')
             # 261113-4(사진 보기 SOT §4.46 '창 배치·기억'): 변환·다듬기 창 — 바탕 지우기 마지막 값(bg_photo·bg_shot)·가리기 색 막대(mask_bar)
             "image_tune": dict(prefs.get("image_tune", old.get("image_tune", {})) or {}),
             # 261117-5(형식 변환 SOT §2.3.1): 변환 창 이미지 — 마지막 형식·화질·크기(fmt·quality·dpi)

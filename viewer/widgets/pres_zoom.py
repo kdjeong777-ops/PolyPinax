@@ -203,6 +203,8 @@ class PresZoom(QObject):
         if z == self.z:
             self._show_hint()
             return
+        if not self.active:
+            self.hand = True                                   # 확대 전에 고른 펜·지우개는 세지 않는다 — 늘 옮기기로 시작(261211-228)
         k = z / self.z
         self.tx, self.ty = pos.x() - (pos.x() - self.tx) * k, pos.y() - (pos.y() - self.ty) * k
         self.z = z

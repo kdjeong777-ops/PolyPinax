@@ -4,6 +4,7 @@
   L 담기 상한 = 불러오기 상한 — 경계(꼭 맞으면 불러와진다, 하나 넘으면 묶지 않고 알린다), 크기·설정 글도, 거절될 긴 이름은 빼고 나머지는 불러와진다
   D '자세히' — 담지 않는 파일이 먼저, 잘리면 '외 N개'
   F 앱 안 폴더 이름 변경 — 세미나 폴더 자체·상위 폴더·여러 스타일·저장 폴더 안(rel)·사진만 든 폴더, 남의 폴더·이름이 비슷한 폴더는 그대로, 더 새 판은 안 씀
+  S 타이틀 저장 폴더 자체·상위 폴더 이름 변경 — 설정과 그 안의 세미나 폴더도(261211-228)
   R 배경이 쓰는 동안 — 메인은 서지 않고, 그사이 읽은 스타일은 새 자리, 그사이 저장한 소리 크기는 남는다
 수정 전 코드로 L·D·F 실패."""
 import os, sys, time, json, shutil, tempfile, threading
@@ -175,6 +176,35 @@ try:
     chk(to and (Path(to) / "가짜.png").is_file() and at(s7) == Path(to), "F 명함 폴더 이전도", str((to, at(s7))))
     os.rename(near, near.with_name("밖에서")); pump(timeout=0.2)
     chk(at(s4) == near, "F 앱 밖에서 바꾼 것은 종전대로")
+
+    # ── S ── 타이틀 저장 폴더 자체·상위 폴더(261211-228) — 본 창의 따라가기 길(폴더 이름 변경 신호)로
+    box, tdir = lib / "타이틀 상자", lib / "타이틀 상자" / "내 타이틀"
+    box.mkdir()
+    shutil.copytree(root, tdir)
+    inner2 = tdir / "자료"; inner2.mkdir(); pdf(inner2 / "x.pdf")
+    y = TS.load(tdir / "하나"); y.raw["seminar"] = {"path": str(inner2)}; y.save()       # 절대 경로로 저장 폴더 안을 가리키는 스타일
+    mw._prefs["presentation_title_dir"] = str(tdir)
+    mw._prefs["presentation_title_pick"] = {"style": "하나", "item": "a.png"}
+    ctl = mw._title_main
+    saved, _sn = [], mw._save_settings_now
+    mw._save_settings_now = lambda *a, **k: saved.append(mw._prefs["presentation_title_dir"])
+    t2 = rename(tdir, "내 타이틀 새")
+    st = ctl.style()
+    chk(ctl.root() == t2 and st is not None and st.name == "하나" and saved == [str(t2)], "S 저장 폴더 이름을 바꿔도 스타일을 찾는다(설정 저장)", str((ctl.root(), saved)))
+    chk(st is not None and st.seminar() == t2 / "자료", "S 그 안을 가리키던 세미나 폴더도", str(st and st.seminar()))
+    b2 = rename(box, "상자 새")
+    st = ctl.style()
+    chk(ctl.root() == b2 / t2.name and st is not None and st.seminar() == b2 / t2.name / "자료", "S 상위 폴더 이름도", str((ctl.root(), st and st.seminar())))
+    n = len(saved); rename(up / pics2.name, "관계없는 이름")
+    chk(ctl.root() == b2 / t2.name and len(saved) == n, "S 관계없는 폴더면 그대로", str((ctl.root(), saved)))
+    _dr, home = TS.default_root, lib / "PolyPinax Titles"
+    shutil.copytree(b2 / t2.name, home); TS.default_root = lambda: home                  # 처음 자리(빈 값)
+    mw._prefs["presentation_title_dir"] = ""
+    h2 = rename(home, "옮긴 처음 자리")
+    chk(ctl.root() == h2 and ctl.style() is not None, "S 처음 자리를 바꿔도", str(ctl.root()))
+    TS.default_root = _dr
+    mw._save_settings_now = _sn
+    mw._prefs["presentation_title_dir"] = str(root)
 
     # ── R ──
     if hasattr(TS, "follow_folders"):

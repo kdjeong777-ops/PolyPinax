@@ -1561,6 +1561,24 @@ class SettingsDialog(QDialog):
     def is_dirty(self) -> bool:
         return getattr(self, "_applied", None) != self.result_prefs()
 
+    def follow_paths(self, at) -> None:
+        """261211-231(책갈피창·저장 SOT §4.7.14): 창이 열린 채 폴더 이름이 바뀌었다(명함 폴더 이전·다른 창) — 경로 칸과 들고 있는 설정을
+        새 자리로. 안 하면 [확인] 이 옛 경로로 되돌린다. `at(경로)` = 새 경로 또는 None."""
+        from viewer import settings_store
+        was = self.is_dirty()
+        for ed in self.findChildren(QLineEdit):
+            t = ed.text().strip()
+            n = at(t) if os.path.isabs(t) else None
+            if n and n != t:
+                ed.setText(n)
+        pic = {"picture": self._pic}
+        for d in (self._prefs, pic, getattr(self.rec, "_prefs", {})):
+            settings_store.follow_paths(d, lambda p: at(p) or p)
+        self._pic = pic["picture"]
+        if not was:
+            self._applied = self.result_prefs()
+        self._update_dirty()
+
     def _update_dirty(self) -> None:
         if hasattr(self, "btn_apply"):
             self.btn_apply.setEnabled(self.is_dirty())

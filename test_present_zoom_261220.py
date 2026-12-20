@@ -8,6 +8,7 @@ C. Esc 는 확대 중이면 원래 크기(창 열림), 다시 Esc 는 닫기 · 
 D. 펜을 고르면 끌기는 그리기 — 확대해 그은 선이 저장(정규화)에서 쪽의 그 자리·굵기, 지우개도 그 자리
 E. 밑줄(단어장·읽는 문장) 자리가 확대를 따라감 · 읽기는 확대로 안 보이는 줄 때문에 반쪽을 안 넘김
 F. 배경에서 또렷하게 — 확대한 화면이 그 배율로 바로 그린 쪽과 같은 그림, 부탁하는 동안 메인 정지 짧음
+H. 확대하기 전에 고른 펜·지우개·선 종류는 끌기를 바꾸지 않는다(261211-228) — 도구는 그대로, 확대한 뒤에 고르면 그리기
 G. 상하 2분할(반쪽 안)·좌우 2쪽(함께)·사진·사진 두 장·바탕색 · 동영상·화면 숨기기에서는 안 함 · 자동 넘김은 쉼
 수정 전 코드: Ctrl+휠이 아무 일도 하지 않아 A~G 실패.
 """
@@ -252,6 +253,32 @@ try:
     else:
         chk(False, "D 확대해 그린 선")
     w.close()
+
+    # ---------- H ---------- 확대하기 전에 고른 도구 — 그래도 옮기기로 시작(261211-228)
+    SH = CTRL | Qt.KeyboardModifier.ShiftModifier
+    for name, choose in (("펜(Ctrl+Shift+1)", lambda w: QTest.keyClick(w, Qt.Key.Key_1, SH)), ("지우개", lambda w: w._set_eraser(0)),
+                         ("선 종류", lambda w: w._cycle_line_mode())):
+        w = make(land, pens=[{"color": "#ff0000", "width": 6, "alpha": 100}], line_mode=2)
+        drag(w, (200, 500), (400, 520))                        # 원래 크기에서 그은 선 하나
+        choose(w)
+        tool = (w._tool, w._pen_active, w._line_mode)
+        for _ in range(6):
+            wheel(w, 120, at=at)
+        p0, n0 = at_page(w, at), len(w._strokes.get(0) or [])
+        drag(w, at, (600, 260))
+        chk(n0 == 1 and near(at_page(w, (600, 260)), p0) and len(w._strokes.get(0) or []) == 1 and w._page == 0,
+            "H 확대 전에 고른 %s — 끌면 옮기기" % name, (n0, p0, at_page(w, (600, 260)), len(w._strokes.get(0) or [])))
+        QTest.keyClick(w, Qt.Key.Key_Escape)
+        chk((w._tool, w._pen_active, w._line_mode) == tool, "H 고른 %s 는 그대로" % name, (tool, w._tool))
+        if name.startswith("펜"):
+            drag(w, (200, 600), (400, 620))
+            chk(len(w._strokes.get(0) or []) == 2, "H 원래 크기에서는 앞서 고른 펜으로 그리기")
+            for _ in range(6):
+                wheel(w, 120, at=at)
+            choose(w); drag(w, (500, 300), (700, 380))
+            chk(len(w._strokes.get(0) or []) == 3, "H 확대한 뒤에 고르면 그리기")
+            QTest.keyClick(w, Qt.Key.Key_Escape)
+        w.close(); spin()
 
     # ---------- E ----------
     marks = {"marks": [(200.0, 100.0, 260.0, 112.0, "table", 1)], "tips": {"table": "표"}}

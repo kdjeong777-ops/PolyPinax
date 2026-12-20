@@ -140,38 +140,57 @@ class RulesSaveWorker(QObject):
 
 
 class PhotoTextWorker(QObject):
-    """사진 정보 색인 행의 태그 글(사진 모드 검색)을 새 태그로 — {사진 경로: 태그}. 행이 없는 사진은 건너뛴다."""
+    """사진 정보 색인 행의 태그 글(사진 모드 검색)을 새 태그로 — {사진 경로: 태그}. 행이 없는 사진은 건너뛴다.
+    261211-244: 색인 DB 가 바쁘면(잠김) 쉬었다 다시 하고, 끝내 못 하면 error.log 한 줄 — 종전에는 말없이 넘어가 새 태그가 검색에 안 잡혔다."""
     finished = pyqtSignal()
+    RETRY_S = (1, 3, 10)                     # 실패 뒤 쉬는 시간 — 이만큼 다시 해 보고 그만둔다
 
     def __init__(self, rows: dict):
         super().__init__()
         self.rows = dict(rows)
         self._cancel = False
+        self.done = False
 
     def request_cancel(self):
         self._cancel = True
 
     def run(self):
-        from viewer import pacing, photo_index
+        import time
         try:
-            con = photo_index.connect()
-            try:
-                n = 0
-                for path, tags in self.rows.items():
-                    if self._cancel:
-                        break
-                    photo_index.set_tags(con, os.path.normcase(os.path.abspath(str(path))), tags)
-                    n += 1
-                    if n % 200 == 0:
-                        con.commit()
-                        pacing.pace(self)
-                con.commit()
-            finally:
-                con.close()
-        except Exception:
-            pass
+            for wait in (*self.RETRY_S, None):
+                try:
+                    self._write()
+                    return
+                except Exception as e:
+                    if wait is None:
+                        from viewer import settings_store
+                        settings_store._log_error("[태그] 사진 색인의 태그 글 %d장을 못 고침: %s" % (len(self.rows), type(e).__name__))
+                        return
+                end = time.monotonic() + wait
+                while time.monotonic() < end and not self._cancel:
+                    time.sleep(0.05)
+                if self._cancel:
+                    return
         finally:
+            self.done = True
             self.finished.emit()
+
+    def _write(self):
+        from viewer import pacing, photo_index
+        con = photo_index.connect()
+        try:
+            n = 0
+            for path, tags in self.rows.items():
+                if self._cancel:
+                    break
+                photo_index.set_tags(con, os.path.normcase(os.path.abspath(str(path))), tags)
+                n += 1
+                if n % 200 == 0:
+                    con.commit()
+                    pacing.pace(self)
+            con.commit()
+        finally:
+            con.close()
 
 
 class PhotoMetaRetagWorker(QObject):

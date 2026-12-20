@@ -148,7 +148,7 @@ try:
         except Exception:
             return False
         return bool(r) and word in str(r)
-    chk(pump(lambda: idx("")), "준비 — 사진 정보 색인 줄")      # 색인이 아직이면 태그 글을 맞출 줄이 없다
+    chk(pump(lambda: idx(""), 60), "준비 — 사진 정보 색인 줄")      # 색인이 아직이면 태그 글을 맞출 줄이 없다
 
     # A
     click(J[0]); menu(J[0])
@@ -208,7 +208,7 @@ try:
     chk(sel() == ["1.jpg", "2.jpg", "3.jpg"], "D 고른 것 그대로", str(sel()))
     chk("3장에 해시태그를 추가" in mw.status.currentMessage(), "D 상태 줄", mw.status.currentMessage())
     chk(all(Path(p).read_bytes() == bytes0[p] for p in J), "D 사진 파일은 그대로")
-    chk(pump(lambda: idx("칼라"), 6), "D 사진 정보 색인의 태그 글")
+    chk(pump(lambda: idx("칼라"), 30), "D 사진 정보 색인의 태그 글")
 
     # '이미 있는 사진은 건너뜀' — 같은 것을 다시
     o = drive(lambda d, o: (ime(d.ed, "포장"), QTest.mouseClick(d.btn_add, Qt.MouseButton.LeftButton)))
@@ -227,9 +227,32 @@ try:
     chk(not bak.exists(), "E file_tags.bak.json 은 건드리지 않는다")
     ch = st.add_manual(J[:2], ["새것"])
     st.set(J[0], st.get_manual(J[0]) + ["나중"])
-    st.undo_add(ch, ["새것"])
+    st.undo_add(ch)
     chk(st.get_manual(J[0]) == ["기존", "포장", "나중"] and st.record(J[1]) == rec0[J[1]], "E 그사이 고친 기록이면 더한 태그만 뺀다", str(st.get_manual(J[0])))
     st.put_record(J[0], rec0[J[0]])
+
+    # E2 — 2단의 아래 책갈피창이 든 저장소가 방금 붙인 태그(261211-244) — 메뉴로 더하고 단추로 되돌린다
+    from viewer.tag_store import TagStore
+    low = TagStore()
+    low.set(J[3], low.get_manual(J[3]) + ["아래창"])
+    click(J[3]); click(J[4], M.ControlModifier)
+    r4 = st.record(J[4])
+    o = drive(lambda d, o: (ime(d.ed, "위창"), QTest.mouseClick(d.btn_add, Qt.MouseButton.LeftButton)))
+    menu(J[3], "해시태그 추가 (2장)"); pump(lambda: o.get("done")); pump()
+    chk({"아래창", "위창"} <= set(st.get_manual(J[3])) and "위창" in st.get_manual(J[4]), "E2 아래 창이 방금 붙인 태그가 남는다", str(st.record(J[3])))
+    QTest.mouseClick(mw.__dict__["_tag_add_undo"], Qt.MouseButton.LeftButton); pump()
+    chk("아래창" in st.get_manual(J[3]) and "위창" not in st.get_manual(J[3]) and st.record(J[4]) == r4, "E2 되돌려도 남는다", str(st.record(J[3])))
+
+    # E3 — 추가한 뒤 사진 이름을 바꿔도 되돌리기가 듣는다(261211-244)
+    r3, r4 = st.record(J[3]), st.record(J[4])
+    o = drive(lambda d, o: (ime(d.ed, "이름전"), QTest.mouseClick(d.btn_add, Qt.MouseButton.LeftButton)))
+    menu(J[3], "해시태그 추가 (2장)"); pump(lambda: o.get("done")); pump()
+    new3 = str(Path(J[3]).with_name("새이름.jpg"))
+    os.rename(J[3], new3); bt._after_rename(node(J[3]), Path(J[3]), Path(new3)); pump()
+    chk("이름전" in st.get_manual(new3), "E3 준비 — 이름을 바꾼 사진에 태그가 따라온다", str(st.record(new3)))
+    QTest.mouseClick(mw.__dict__["_tag_add_undo"], Qt.MouseButton.LeftButton); pump()
+    chk(st.record(new3) == r3 and st.record(J[4]) == r4 and st.record(J[3]) is None, "E3 되돌리면 새 이름의 사진에서 빠진다", str((st.record(new3), st.record(J[4]), st.record(J[3]))))
+    os.rename(new3, J[3]); bt._after_rename(node(new3), Path(new3), Path(J[3])); pump()
 
     # F — 썸네일 줄(사진 + 동영상)
     click(J[0])                                           # 책갈피창에서 여럿 고르면 줄은 고른 것만 — 하나로 되돌려 폴더 전체를

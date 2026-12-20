@@ -181,8 +181,7 @@ def add_tags_to(mw, files) -> int:
     if store is None:
         return 0
     if getattr(store, "newer", False):
-        mw.status.showMessage(tr("새 판에서 만든 태그 자료입니다 — 읽기만 합니다"), 5000)
-        return 0
+        return _say_newer(mw)
     known = store.known_tags("photo") + store.known_tags("other")     # 동영상은 'other'(`tag_source`)
     dlg = TagAddDialog(len(files), known, mw)
     ok = run_modal(dlg) == QDialog.DialogCode.Accepted
@@ -192,9 +191,16 @@ def add_tags_to(mw, files) -> int:
     return apply_add(mw, files, dlg.tags()) if ok else 0
 
 
+def _say_newer(mw) -> int:
+    mw.status.showMessage(tr("새 판에서 만든 태그 자료입니다 — 읽기만 합니다"), 5000)
+    return 0
+
+
 def apply_add(mw, files, tags) -> int:
     store = mw.bookmark_tree._tags
     changes = store.add_manual(files, tags)
+    if getattr(store, "newer", False):                       # 창을 띄운 사이 새 판 자료로 바뀌었다 — 아무것도 붙지 않았다
+        return _say_newer(mw)
     n, same = len(changes), len(files) - len(changes)
     if not n:
         mw.status.showMessage(tr("고른 {n}장 모두 이미 그 해시태그가 있습니다.").format(n=len(files)), 5000)
@@ -215,7 +221,25 @@ def _after(mw, store, paths) -> None:
     from viewer.workers import run_in_thread
     mw.__dict__.setdefault("_photo_autotag_dirty", set()).update(os.path.normcase(str(p)) for p in paths)
     mw._photo_autotag_refresh()
-    run_in_thread(PhotoTextWorker({p: store.get(p) for p in paths}), mw.__dict__.setdefault("_photo_keep", []))
+    files, prev = set(paths), mw.__dict__.get("_tag_add_text")
+    if prev is not None and not prev.done:                   # 아직 쓰는 중(바쁜 DB 를 기다리는 중) — 옛 태그가 나중에 덮지 않게 이어받는다
+        prev.request_cancel()
+        files |= set(prev.rows)
+    w = mw._tag_add_text = PhotoTextWorker({p: store.get(p) for p in files})
+    run_in_thread(w, mw.__dict__.setdefault("_photo_keep", []))
+
+
+def _moved(changes: dict, pairs) -> None:
+    """이름 변경·이동(`filesRelocated`, 폴더째도) 뒤 — 되돌리기 열쇠를 새 경로로. 복사(옛 경로 '')는 그대로."""
+    import os
+    norm = lambda p: os.path.normcase(os.path.normpath(str(p)))
+    mv = [(norm(o), str(n)) for o, n in pairs or () if o and n]
+    files = {o: n for o, n in mv}
+    for p in list(changes):
+        k = norm(p)
+        new = files.get(k) or next((n + str(p)[len(o):] for o, n in mv if k.startswith(o + os.sep)), None)
+        if new:
+            changes[new] = changes.pop(p)
 
 
 def _offer_undo(mw, store, changes: dict, tags: list) -> None:
@@ -227,9 +251,17 @@ def _offer_undo(mw, store, changes: dict, tags: list) -> None:
     b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     b.setToolTip(" ".join("#" + t for t in tags))
 
+    trees = [t for t in (mw.bookmark_tree, getattr(mw, "bookmark_tree_right", None)) if t is not None]
+    follow = lambda pairs: _moved(changes, pairs)
+    for t in trees:
+        t.filesRelocated.connect(follow)
+    b._unfollow = lambda: [t.filesRelocated.disconnect(follow) for t in trees]
+
     def undo():
         _drop_undo(mw)
-        n = store.undo_add(changes, tags)
+        n = store.undo_add(changes)
+        if getattr(store, "newer", False):
+            return _say_newer(mw)
         _after(mw, store, changes)
         mw.status.showMessage(tr("{n}장의 해시태그 추가를 되돌렸습니다").format(n=n), 5000)
 
@@ -246,6 +278,10 @@ def _offer_undo(mw, store, changes: dict, tags: list) -> None:
 def _drop_undo(mw) -> None:
     b = mw.__dict__.pop("_tag_add_undo", None)
     if b is not None:
+        try:
+            b._unfollow()
+        except (RuntimeError, TypeError):
+            pass
         try:
             mw.status.removeWidget(b)
             b.deleteLater()

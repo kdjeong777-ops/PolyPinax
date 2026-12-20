@@ -26793,7 +26793,7 @@ msgstr "Tags in use (click, or press Tab to complete):"
 #: viewer/widgets/tag_add_dialog.py
 #, python-brace-format
 msgid "해시태그 추가 ({n}장)"
-msgstr "Add hashtags ({n})"
+msgstr "Add Hashtags ({n})"
 
 #: viewer/widgets/tag_add_dialog.py
 #, python-brace-format

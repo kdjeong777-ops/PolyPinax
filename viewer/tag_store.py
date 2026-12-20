@@ -27,6 +27,7 @@
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -181,11 +182,20 @@ class TagStore:
 
     # ── 로드/저장 ─────────────────────────────────────────────────────────
     def _load(self):
+        """처음 읽기·다시 읽기. 261211-244(§6.2 의 8): 저장 안 한 변경이 있으면 합치고(`pull`), 읽지 못했으면(잠김·빈 글·깨진 글)
+        들고 있던 값을 그대로 둔다 — 종전에는 빈 것으로 바뀌어 다음 저장이 태그를 지울 수 있었다."""
+        if self._dirty:
+            self.pull()
+            return
         text = None
         try:
             text = bg_write.read_text(self._path)                             # 261108-15: 맡겨 둔 쓰기가 있으면 그 글
             d = json.loads(text) or {}
+        except FileNotFoundError:
+            d = {}
         except Exception:
+            if self._data:
+                return
             d = {}
         if not isinstance(d, dict):
             d = {}
@@ -227,13 +237,13 @@ class TagStore:
         if head is None:
             return
         m = _W_RE.search(head)
-        w = m.group(1) if m else None
-        if w == self._seen_w:
+        if (m.group(1) if m else None) == self._seen_w:
             return
         try:
-            d = json.loads(full() or "{}") or {}
+            text = full()
+            d = json.loads(text)
         except Exception:
-            return                                   # 깨진 글 — 내 값으로 쓴다(종전과 같음)
+            return                                   # 빈 글·깨진 글·잠김 — 들고 있던 값 그대로
         if not isinstance(d, dict):
             return
         meta = d.pop("_meta", None)
@@ -255,10 +265,45 @@ class TagStore:
             if mine != base.get(k):
                 if mine is None:
                     d.pop(k, None)
+                elif k in d and d[k] != base.get(k) and d[k] != mine:
+                    d[k] = self._merge_rec(base.get(k), mine, d[k])     # 같은 기록을 둘이 바꿨다(261211-244)
                 else:
                     d[k] = mine
         self._data = d
-        self._seen_w = w
+        m = _W_RE.search(text[:_HEAD_CHARS])         # 머리와 전체를 읽는 사이 또 쓰였을 수 있다 — 전체 글의 표로
+        self._sync_text, self._seen_w = text, (m.group(1) if m else None)
+
+    def pull(self):
+        """남이 쓴 것이 있으면 지금 합친다(쓰지는 않는다) — 있는 태그를 보고 정하는 일(`add_manual`·`undo_add`) 직전에.
+        저장 안 한 내 변경은 남고, 읽지 못하면 아무것도 바뀌지 않는다. 보통은 머리 몇 백 글자만 읽는다."""
+        if not self.__dict__.get("newer"):
+            self._sync_with_disk()
+
+    @classmethod
+    def _merge_rec(cls, base, mine, disk):
+        """§6.2 의 3 — 같은 파일의 기록을 둘이 바꿨을 때: 직접 태그·거절은 디스크 값에 **내가 더하고 뺀 것만** 얹고,
+        자동 칸은 한 덩이로·나머지 칸은 칸마다 내가 바꿨으면 내 것, 아니면 디스크 것."""
+        b, m, o = ({"manual": list(x)} if isinstance(x, list) else dict(x or {}) for x in (base, mine, disk))
+        low = lambda ts: {t.lower() for t in ts or ()}
+        out = {}
+        for f in ("manual", "rejected"):
+            gone, had = low(b.get(f)) - low(m.get(f)), low(b.get(f)) | low(o.get(f))
+            out[f] = [t for t in o.get(f) or () if t.lower() not in gone] + [t for t in m.get(f) or () if t.lower() not in had]
+        pin = low(m.get("manual")) - low(b.get("manual"))            # 내가 방금 붙인 것은 거절이 아니다(붙이기 = 거절 풀기)
+        out["rejected"] = [t for t in out["rejected"] if t.lower() not in pin]
+        src = m if any(m.get(f) != b.get(f) for f in AUTO_FIELDS) else o
+        for f in AUTO_FIELDS:
+            if f in src:
+                out[f] = copy.deepcopy(src[f])
+        for f in (set(b) | set(m) | set(o)) - set(out) - set(AUTO_FIELDS):
+            src = m if m.get(f) != b.get(f) else o
+            if f in src:
+                out[f] = src[f]
+        if not out["rejected"]:
+            out.pop("rejected")
+        if out.get("auto"):
+            cls._drop_auto(out, low(out["manual"]) | low(out.get("rejected")))
+        return out["manual"] if set(out) == {"manual"} and isinstance(mine, list) else out
 
     _gen = 0                     # 고친 세대 — 쓰기는 모두 _save 를 지난다(일괄이면 끝날 때). 전체 태그 목록 캐시 열쇠(§8.7)
 
@@ -669,16 +714,20 @@ class TagStore:
         low = {t.lower() for t in rej}
         rej += [t for t in tags if t.lower() not in low]
         v["rejected"] = rej
-        drop = {t.lower() for t in tags}
+        self._drop_auto(v, {t.lower() for t in tags})
+        self._save()
+
+    @classmethod
+    def _drop_auto(cls, v: dict, drop: set):
+        """자동 칸(부분·확신도 포함)에서 그 태그(소문자)를 뺀다 — 거절·두 저장소 합치기 공용."""
         v["auto"] = [t for t in (v.get("auto") or []) if t.lower() not in drop]
-        self._drop_from_parts(v, drop)
+        cls._drop_from_parts(v, drop)
         if v.get("auto_conf"):
             v["auto_conf"] = {t: c for t, c in v["auto_conf"].items()
                               if t.lower() not in drop}
         if not v["auto"]:
             for f in AUTO_FIELDS:
                 v.pop(f, None)
-        self._save()
 
     def promote(self, path, tags):
         """자동 → 수동 승격(§8.1 📌). 이후 재계산이 건드리지 못한다."""
@@ -1043,6 +1092,7 @@ class TagStore:
         """고른 파일 모두에 직접 태그로 **더하기만**(§8.1.1, 261211-242) — 이미 보이는 태그(직접·자동·사진 기본 정보)면 그 파일은
         건너뛰고, 거절했던 태그면 거절을 푼다. 저장 한 번. 돌려주는 것 = 바뀐 파일 {경로: (전 기록, 후 기록)} — `undo_add` 에 준다."""
         tags, out = normalize_tags(list(tags or [])), {}
+        self.pull()                                      # 261211-244: 다른 창·다른 프로그램이 방금 붙인 것을 보고 더한다
         if not tags or self.__dict__.get("newer"):       # 새 판 태그 파일은 읽기만(§6.2 의 4)
             return out
         with self.bulk():
@@ -1058,23 +1108,40 @@ class TagStore:
                     v["rejected"] = [r for r in v["rejected"] if r.lower() not in low]
                 self.set(p, self.get_manual(p) + add)
                 out[p] = (before, self.record(p))
+        if self.__dict__.get("newer") and out:           # 저장하려는 순간 새 판 파일로 바뀌어 있었다 — 쓰지 않았으니 메모리도 되돌린다
+            with self.bulk():
+                for p, (before, _a) in out.items():
+                    self.put_record(p, before)
+            out = {}
         return out
 
-    def undo_add(self, changes: dict, tags) -> int:
-        """`add_manual` 되돌리기 — 그 뒤 손대지 않은 기록은 전 기록 그대로, 달라졌으면 더한 태그만 뺀다. 되돌린 파일 수."""
-        low, n = {t.lower() for t in normalize_tags(list(tags or []))}, 0
+    def undo_add(self, changes: dict) -> int:
+        """`add_manual` 되돌리기 — 그 뒤 손대지 않은 기록은 전 기록 그대로. 달라졌으면 파일마다 **추가가 붙인 것만** 떼고
+        추가가 푼 거절만 되살린다(261211-244 — 그사이 고정·추가·거절한 것은 그대로). 되돌린 파일 수."""
+        def parts(rec, f):
+            return list(rec if f == "manual" else ()) if isinstance(rec, list) else list((rec or {}).get(f) or ())
+        low = lambda ts: {t.lower() for t in ts}
+        n = 0
+        self.pull()
+        if self.__dict__.get("newer"):
+            return 0
         with self.bulk():
             for p, (before, after) in (changes or {}).items():
-                if self.record(p) == after:
+                now = self.record(p)
+                if now == after:
                     self.put_record(p, before)
-                else:
-                    had = {t.lower() for t in (before if isinstance(before, list) else (before or {}).get("manual") or [])}
-                    man = self.get_manual(p)
-                    keep = [t for t in man if t.lower() not in low or t.lower() in had]
-                    if keep == man:
-                        continue
+                    n += 1
+                    continue
+                added = low(parts(after, "manual")) - low(parts(before, "manual"))
+                freed = [t for t in parts(before, "rejected") if t.lower() not in low(parts(after, "rejected"))]
+                man = self.get_manual(p)
+                keep = [t for t in man if t.lower() not in added]
+                back = [t for t in freed if t.lower() not in low(parts(now, "rejected"))]
+                if keep != man:
                     self.set(p, keep)
-                n += 1
+                if back:
+                    self.reject(p, back)
+                n += bool(keep != man or back)
         return n
 
     def rehome(self, old_path, new_path):

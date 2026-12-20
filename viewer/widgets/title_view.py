@@ -335,6 +335,17 @@ def open_seminar(mw, st) -> None:
     threading.Thread(target=job, name="polypdf-title-seminar", daemon=True).start()
 
 
+def folder_moved(mw, old, new) -> None:
+    """앱 안에서 폴더 이름을 바꿨다(`folderRelocated`, 책갈피창·저장 SOT §4.7.14) — 세미나 폴더도 새 자리로. 쓰기는 배경(261211-204)."""
+    from viewer import title_styles as TS
+    t = mw.__dict__.get("_title_main")
+    if t is None:
+        return
+    root = t.root()
+    TS._MOVED.append((str(old), str(new)))
+    threading.Thread(target=TS.follow_folders, args=(root,), daemon=True, name="title-follow").start()
+
+
 def folder_kind(folder, photo_exts: tuple, limit_s: float = KIND_LIMIT_S) -> str:
     """폴더 내용 — PDF 가 하나라도 있으면 'pdf', 사진·동영상만이면 'photo', 둘 다 없으면 ''. 책갈피창 목록과 같은 길로 훑는다(배경에서 부른다)."""
     from viewer.pathutil import iter_pdfs

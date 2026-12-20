@@ -80,13 +80,25 @@ def _walk(root: Path, cancelled):
 
 def plan(st: TS.Style, progress=lambda done, total: None, cancelled=lambda: False) -> dict:
     """무엇을 담을지 — {"files":[(원본, zip 안 이름, 크기)], "style","seminar","bytes","skipped":[(이름, 까닭)],"missing"}.
-    까닭: 'type'(담지 않는 종류) · 'cloud'(클라우드에만 있음) · 'hidden'. `seminar` 는 담는 세미나 파일 수(폴더를 정하지 않았으면 None)."""
+    까닭: 'type'(담지 않는 종류) · 'cloud'(클라우드에만 있음) · 'hidden' · 'name'(불러올 때 거절될 이름, 261211-203). `seminar` 는 담는 세미나 파일 수(폴더를 정하지 않았으면 None)."""
     from viewer.video_io import is_cloud
-    files, skipped = [], []
+    files, skipped, seen = [], [], set()
+
+    def named(arc: str) -> bool:
+        try:
+            _safe_parts(arc.split("/", 1)[1])
+        except ZipRefused:
+            return False
+        if arc.lower() in seen:                                # 대소문자만 다른 이름(대소문자를 가리는 폴더)
+            return False
+        seen.add(arc.lower())
+        return True
     for n in dict.fromkeys(st.present() + st.musics()):
         p = st.path(n)
         if is_cloud(p):
             skipped.append((n, "cloud"))
+        elif not named("style/" + n):
+            skipped.append((n, "name"))
         else:
             files.append((str(p), "style/" + n, p.stat().st_size))
     style, sem, missing, allow = len(files), st.seminar(), False, _allow()
@@ -101,27 +113,46 @@ def plan(st: TS.Style, progress=lambda done, total: None, cancelled=lambda: Fals
                 skipped.append((rel, "type"))
             elif is_cloud(e.path):
                 skipped.append((rel, "cloud"))
+            elif not named("seminar/" + rel):
+                skipped.append((rel, "name"))
             else:
                 files.append((e.path, "seminar/" + rel, e.stat(follow_symlinks=False).st_size))
                 count += 1
     return {"files": files, "style": style, "seminar": count, "bytes": sum(f[2] for f in files), "skipped": skipped, "missing": missing}
 
 
-def export_zip(st: TS.Style, pl: dict, dst, progress=lambda done, total: None, cancelled=lambda: False) -> int:
-    """`plan` 대로 zip 하나 → 크기. 다 쓴 뒤에만 그 이름이 된다(`.part`)."""
-    dst = Path(dst)
-    part = dst.with_name(dst.name + ".part")
+def _meta(st: TS.Style, pl: dict) -> tuple:
+    """(manifest.json, style.json) 글."""
     raw = {k: v for k, v in st.raw.items() if k != "seminar"}  # 이 PC 의 경로는 담지 않는다
     have = {a for _s, a, _n in pl["files"]}
     items = [dict(st.extra.get(n) or {}, file=n) for n in st.items if "style/" + n in have]
     music = {"file": st.music} if st.music and "style/" + st.music in have else None
     raw.update(kind=TS.KIND, version=max(st.version, TS.VERSION), items=items, music=music)
+    man = {"kind": KIND, "version": VERSION, "name": st.name, "seminar": pl["seminar"] is not None and not pl["missing"]}
+    return json.dumps(man, ensure_ascii=False), json.dumps(raw, ensure_ascii=False, indent=1)
+
+
+def over_limit(st: TS.Style, pl: dict) -> str | None:
+    """`check_zip` 이 'big' 으로 거절할 zip 인가 — 'files' · 'bytes' · 'meta' · None. 상한은 두 쪽이 같은 값을 본다(261211-203)."""
+    if len(pl["files"]) + 2 > MAX_FILES:                       # + manifest.json · style.json
+        return "files"
+    if pl["bytes"] > MAX_BYTES:
+        return "bytes"
+    return "meta" if max(len(t.encode("utf-8")) for t in _meta(st, pl)) > MAX_META else None
+
+
+def export_zip(st: TS.Style, pl: dict, dst, progress=lambda done, total: None, cancelled=lambda: False) -> int:
+    """`plan` 대로 zip 하나 → 크기. 다 쓴 뒤에만 그 이름이 된다(`.part`)."""
+    dst = Path(dst)
+    part = dst.with_name(dst.name + ".part")
+    if over_limit(st, pl):
+        raise ZipRefused("big")
+    man, raw = _meta(st, pl)
     done, total = 0, max(1, pl["bytes"])
     try:
         with zipfile.ZipFile(part, "w", zipfile.ZIP_STORED, allowZip64=True, strict_timestamps=False) as z:   # 사진·PDF·동영상은 이미 압축돼 있다
-            z.writestr(MANIFEST, json.dumps({"kind": KIND, "version": VERSION, "name": st.name, "seminar": pl["seminar"] is not None and not pl["missing"]},
-                                            ensure_ascii=False))
-            z.writestr("style/" + TS.META, json.dumps(raw, ensure_ascii=False, indent=1))
+            z.writestr(MANIFEST, man)
+            z.writestr("style/" + TS.META, raw)
             for src, arc, _n in pl["files"]:
                 zi = zipfile.ZipInfo.from_file(src, arc, strict_timestamps=False)
                 with open(src, "rb") as a, z.open(zi, "w", force_zip64=True) as b:

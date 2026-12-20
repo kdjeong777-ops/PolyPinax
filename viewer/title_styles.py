@@ -10,6 +10,8 @@ import math
 import os
 import re
 import shutil
+import threading
+import time
 from pathlib import Path
 
 META = "style.json"
@@ -211,16 +213,33 @@ class Style:
         else:
             self.raw["seminar"] = {"path": p}
 
-    def save(self) -> None:
+    def follow(self, old, new) -> bool:
+        """세미나 폴더가 `old` 이거나 그 안이면 `new` 쪽으로(261211-204) — 바뀌었으면 True."""
+        from viewer.pathutil import norm_key, path_in
+        p = self.seminar()
+        if p is None or not (path_in(p, old) or norm_key(p) == norm_key(old)):
+            return False
+        rel = os.path.relpath(str(p), str(old))
+        self.set_seminar(new if rel == "." else os.path.join(str(new), rel))
+        return True
+
+    def save(self, only_if: bytes | None = None) -> bool:
+        """`only_if` — 디스크의 글이 그것일 때만 쓴다(배경 쓰기가 그사이의 저장을 덮지 않게). 안 썼으면 False."""
         if self.read_only:
             raise ReadOnlyStyle(self.name)
         self.raw.update(kind=KIND, version=VERSION,
                         items=[dict(self.extra.get(n) or {}, file=n) for n in self.items],
                         music=({"file": self.music} if self.music else None))
         self.folder.mkdir(parents=True, exist_ok=True)
-        tmp = self.folder / (META + ".part")
+        tmp = self.folder / ("%s.%d.part" % (META, threading.get_ident()))   # 메인과 배경이 같은 임시 파일을 쓰지 않게
         tmp.write_text(json.dumps(self.raw, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, self.folder / META)
+        try:
+            if only_if is not None and (self.folder / META).read_bytes() != only_if:
+                return False
+            os.replace(tmp, self.folder / META)
+            return True
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 def _int(v, d: int) -> int:
@@ -282,18 +301,57 @@ def _log_newer(ver: int) -> None:
         pass
 
 
+def _parse(folder, blob: bytes) -> Style | None:
+    try:
+        raw = json.loads(blob.decode("utf-8-sig"))
+    except ValueError:
+        return None
+    return Style(folder, raw) if isinstance(raw, dict) and raw.get("kind") == KIND else None
+
+
 def load(folder) -> Style | None:
     """스타일 폴더를 읽는다 — 우리 것이 아니거나 깨졌으면 None."""
     try:
-        raw = json.loads((Path(folder) / META).read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
+        st = _parse(folder, (Path(folder) / META).read_bytes())
+    except OSError:
         return None
-    if not isinstance(raw, dict) or raw.get("kind") != KIND:
+    if st is None:
         return None
-    st = Style(folder, raw)
     if st.read_only:
         _log_newer(st.version)
+    else:
+        for old, new in list(_MOVED):                          # 배경이 아직 쓰는 중 — 읽은 쪽이 옛 자리를 다시 저장하지 않게
+            st.follow(old, new)
     return st
+
+
+# ── 앱 안에서 바꾼 폴더 이름(261211-204) ──
+_MOVED = []                                                    # 배경이 아직 다 쓰지 않은 (옛 폴더, 새 폴더)
+_FOLLOW = threading.Lock()                                     # 배경 일꾼끼리만 — 메인은 잡지 않는다
+
+
+def follow_folders(root) -> int:
+    """`_MOVED` 의 폴더를 세미나 폴더로 쓰는 스타일을 모두 새 자리로 고쳐 쓴다 → 고친 수. **배경에서** 부른다. 더 새 판은 건드리지 않는다."""
+    n = 0
+    with _FOLLOW:
+        moves = list(_MOVED)
+        try:
+            for name in names(root) if moves else ():
+                for _ in range(5):                             # 그사이 다른 저장이 있었으면 다시 읽는다
+                    f = Path(root) / name
+                    try:
+                        blob = (f / META).read_bytes()
+                        st = _parse(f, blob)
+                        if st is None or st.read_only or not any([st.follow(o, w) for o, w in moves]):
+                            break
+                        if st.save(only_if=blob):
+                            n += 1
+                            break
+                    except OSError:                            # 잠깐 잡힌 파일이면 다시, 읽기 전용 USB 등이면 그 스타일만 그대로
+                        time.sleep(0.1)
+        finally:
+            del _MOVED[:len(moves)]
+    return n
 
 
 def names(root) -> list:

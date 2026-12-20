@@ -3170,6 +3170,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self.bookmark_tree_right.bookmarkActivated.connect(self._on_bookmark_activated_right)
         # 260901-2: 하단 트리의 파일 복사/이동도 같은 처리(인덱스·메인뷰 갱신)
         self.bookmark_tree_right.filesRelocated.connect(self._on_files_relocated)
+        self.bookmark_tree_right.folderRelocated.connect(self._on_folder_relocated)
         self.bookmark_tree_right.filesCopied.connect(self._on_files_copied)   # 261105-8(§4.7.14)
         # 261008-1(§4.7.14): 아래 책갈피창의 이름 변경·삭제도 본문 핸들을 먼저 놓고 다시 연다
         self.bookmark_tree_right.releaseFileRequested.connect(self._on_release_file)
@@ -3403,6 +3404,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self.bookmark_tree.releaseFileRequested.connect(self._on_release_file)
         self.bookmark_tree.fileOpCompleted.connect(self._on_file_op_completed)
         self.bookmark_tree.filesRelocated.connect(self._on_files_relocated)   # 260901-2
+        self.bookmark_tree.folderRelocated.connect(self._on_folder_relocated)   # 261211-204
         self.bookmark_tree.filesCopied.connect(self._on_files_copied)         # 261105-8: 복사본에 작업 결과
         self.bookmark_tree.viewModeChanged.connect(self._on_view_mode_changed)  # 260825
         # 260906-1: 큰 폴더는 목록이 **나중에** 찬다(비동기 스캔) — 다 차면 검색 범위를 다시
@@ -4165,6 +4167,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 dlg.on_finished()
             except Exception:
                 pass
+
+    def _on_folder_relocated(self, old: str, new: str):
+        """261211-204(§4.7.14): 앱 안에서 폴더 이름을 바꾸거나 옮겼다 — 폴더 경로를 기억하는 것들. 파일 쪽은 `_on_files_relocated`."""
+        from viewer.widgets.title_view import folder_moved
+        folder_moved(self, old, new)                         # 발표 SOT §6.11: 타이틀의 세미나 폴더(배경)
 
     def _on_files_relocated(self, pairs: list):
         """260901-2: 책갈피 트리에서 파일을 복사/이동한 뒤 처리.
@@ -9087,6 +9094,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self._prefs["picture"] = pic
             self._save_settings_now()
             try:
+                bt.folderRelocated.emit(str(src), str(dst))            # 261211-204: 폴더 자리를 기억하는 것(타이틀 세미나 폴더)
                 bt.filesRelocated.emit([[o, nw] for o, nw in pairs])   # 색인·보던 파일(§4.7.14 한 길)
                 bt._sync_after_transfer(_P(dst))
             except Exception:

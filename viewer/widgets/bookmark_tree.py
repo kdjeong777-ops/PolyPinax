@@ -458,6 +458,7 @@ class BookmarkTree(QWidget):
     copyPaneRequested = pyqtSignal()         # 260618-27: 이 책갈피창 기준 반대 창으로 복사
     viewModeChanged = pyqtSignal(bool, str)  # 260825: (is_folder, 폴더|파일 경로) — 파일↔폴더 전환
     filesRelocated = pyqtSignal(list)        # 260901-2: [[old, new], ...] 파일 복사/이동 완료
+    folderRelocated = pyqtSignal(str, str)   # 261211-204(§4.7.14): (옛 폴더, 새 폴더) — 안에 PDF 가 없어도
     filesCopied = pyqtSignal(list)           # 261105-8: [[원본, 사본], ...] 복사 완료 — 사본에 작업 결과(마스터 §4.7.14)
     viewListModeChanged = pyqtSignal(bool)   # 260901-3: 사용자가 목록 보기를 바꿈(True=트리)
     filesListed = pyqtSignal()               # 260906-1: 폴더 목록 채우기 완료(비동기 스캔 후)
@@ -5152,6 +5153,7 @@ class BookmarkTree(QWidget):
             for p in inside:                  # 261201-35(§4.7.14): 놓았으면 실패에도 끝 신호 — 원본 다시 열기
                 self.fileOpCompleted.emit(str(p), str(p))
             return
+        self.folderRelocated.emit(str(folder), str(new))
         pairs = []
         for old_p in inside:
             new_p = new / old_p.relative_to(folder)

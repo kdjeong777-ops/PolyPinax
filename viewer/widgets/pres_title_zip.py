@@ -18,6 +18,9 @@ from viewer.modal_util import run_modal
 MAIL_DIR = "_zip"                                              # 저장 폴더 아래 — 메일로 보낼 zip 을 두는 자리(같은 이름은 새로 쓴다)
 
 
+DETAIL_MAX = 2000                                              # '자세히' 목록의 줄 수
+
+
 def size_text(n: int) -> str:
     return QLocale().formattedDataSize(int(n), 1, QLocale.DataSizeFormat.DataSizeTraditionalFormat)
 
@@ -31,12 +34,44 @@ def _run(ctl, text: str, fn):
     return run_job(ctl.pres, text, fn, tr("타이틀"))
 
 
+def _detail(pl) -> str:
+    """'자세히' — 담지 않는 파일을 먼저, 잘리면 '외 N개'(261211-203)."""
+    out, room = [], DETAIL_MAX
+    for head, names in ((tr("담지 않는 파일"), [n for n, _w in pl["skipped"]]), (tr("담는 파일"), [a.split("/", 1)[1] for _s, a, _n in pl["files"]])):
+        if not names:
+            continue
+        take = names[:room]
+        room -= len(take)
+        out += ([""] if out else []) + [head] + ["  " + n for n in take]
+        if len(take) < len(names):
+            out.append("  " + tr("외 {n}개").format(n=len(names) - len(take)))
+    return "\n".join(out)
+
+
+def _too_big(st, pl) -> str:
+    """불러올 때의 상한을 넘으면 알릴 글, 아니면 빈 글."""
+    w = TZ.over_limit(st, pl)
+    if w is None:
+        return ""
+    if w == "files":
+        text = tr("파일이 너무 많아 zip 으로 묶지 않습니다: {n}개 (최대 {max}개)").format(n=len(pl["files"]), max=TZ.MAX_FILES - 2)
+    elif w == "bytes":
+        text = tr("너무 커서 zip 으로 묶지 않습니다: {size} (최대 {max})").format(size=size_text(pl["bytes"]), max=size_text(TZ.MAX_BYTES))
+    else:
+        return tr("zip 이 너무 큽니다.")
+    return text + ("\n" + tr("타이틀 관리에서 세미나 폴더를 더 작은 폴더로 정하세요.") if pl["seminar"] else "")
+
+
 def _plan(ctl, st):
     """담을 것을 배경에서 세고 확인을 받는다 — 그만두면 None."""
     pl, err = _run(ctl, tr("담을 파일을 세는 중"), lambda pr, c: TZ.plan(st, pr, c))
     if pl is None:
         if not isinstance(err, TS.Cancelled):
             _warn(ctl, tr("저장하지 못했습니다: {error}").format(error=err))
+        return None
+    big = _too_big(st, pl)
+    if big:
+        _warn(ctl, big)
         return None
     lines = [tr("타이틀 자료: {n}개").format(n=pl["style"])]
     if pl["missing"]:
@@ -45,14 +80,11 @@ def _plan(ctl, st):
         lines.append(tr("세미나 폴더의 파일: {n}개 ({path})").format(n=pl["seminar"], path=st.seminar()))
     lines.append(tr("전체 크기: {size}").format(size=size_text(pl["bytes"])))
     if pl["skipped"]:
-        lines.append(tr("담지 않는 파일: {n}개 — 숨긴 파일, 문서·사진·동영상이 아닌 파일, 클라우드에만 있는 파일").format(n=len(pl["skipped"])))
+        lines.append(tr("담지 않는 파일: {n}개 — 숨긴 파일, 문서·사진·동영상이 아닌 파일, 클라우드에만 있는 파일, 이름이 너무 길거나 쓸 수 없는 파일").format(n=len(pl["skipped"])))
     box = QMessageBox(QMessageBox.Icon.Question, tr("zip 으로 묶기"), tr("'{name}' 타이틀을 zip 으로 묶을까요?").format(name=st.name), parent=ctl.pres)
     box.setObjectName("title_zip_confirm")
     box.setInformativeText("\n".join(lines))
-    det = [tr("담는 파일")] + ["  " + a.split("/", 1)[1] for _s, a, _n in pl["files"]]
-    if pl["skipped"]:
-        det += ["", tr("담지 않는 파일")] + ["  " + n for n, _w in pl["skipped"]]
-    box.setDetailedText("\n".join(det[:2000]))
+    box.setDetailedText(_detail(pl))
     yes = box.addButton(tr("묶기"), QMessageBox.ButtonRole.AcceptRole)
     box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(yes)

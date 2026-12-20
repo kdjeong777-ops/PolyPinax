@@ -779,6 +779,233 @@ def to_srgb(im, icc: bytes | None = None):
         return im
 
 
+# ── 아이폰 사진(HEIC) 안의 작은 그림 (사진 보기 SOT §4.9, 261211-236·-237) ───────────────────
+# 원본(5712×4284)을 푸는 데 한 장 1~2초가 든다. 폰은 같은 파일 안에 긴 변 416(옛 기기 320) 작은 그림(`thmb`)을 함께 넣는다.
+# 해독기(pi-heif)에는 그것만 푸는 길이 없어, 파일에서 **앞 머리(meta)와 작은 그림·EXIF 바이트만** 읽어 작은 그림 한 장짜리
+# HEIC 를 메모리에 짓고 그것을 연다. 파일에는 쓰지 않는다. 조금이라도 다르면 None — 부르는 쪽은 종전대로 원본을 푼다.
+_HEIF_META_MAX, _HEIF_ITEM_MAX = 4 << 20, 4 << 20            # 깨진 길이에 메모리를 내주지 않게
+_HEIF_CUTS = (b"clap", b"iscl", b"rloc")                     # 보이는 자리·크기를 바꾸는 성질(자르기 등) — 있으면 원본에서
+_HEIF_TURNS = (b"irot", b"imir")                             # 돌림·뒤집음 — 작은 그림과 원본이 같아야 한다
+
+
+class _HeifOdd(Exception):
+    """모르는 짜임 — 원본을 푼다."""
+
+
+def _bmff(b, s: int, e: int):
+    """ISO BMFF 상자들 (이름, 본문 시작, 끝). 길이가 밖을 가리키면 `_HeifOdd`."""
+    while s + 8 <= e:
+        n, t = struct.unpack_from(">I4s", b, s)
+        h = 8
+        if n == 1:
+            if s + 16 > e:
+                raise _HeifOdd("box")
+            n, h = struct.unpack_from(">Q", b, s + 8)[0], 16
+        elif n == 0:
+            n = e - s
+        if n < h or s + n > e:
+            raise _HeifOdd("box")
+        yield t, s + h, s + n
+        s += n
+
+
+def _box(t: bytes, *parts) -> bytes:
+    body = b"".join(parts)
+    return struct.pack(">I4s", len(body) + 8, t) + body
+
+
+def _heif_meta(fh, size: int) -> bytes:
+    """맨 앞 `ftyp` 다음의 `meta` 본문 — 그 부분만 읽는다(64비트 길이 포함). 다른 상자는 건너뛴다."""
+    at = 0
+    for _ in range(64):
+        fh.seek(at)
+        head = fh.read(16)
+        if len(head) < 8:
+            break
+        n, t = struct.unpack_from(">I4s", head, 0)
+        h = 8
+        if n == 1 and len(head) == 16:
+            n, h = struct.unpack_from(">Q", head, 8)[0], 16
+        elif n == 0:
+            n = size - at
+        if n < h or at + n > size:
+            break
+        if t == b"meta":
+            if n - h > _HEIF_META_MAX:
+                break
+            fh.seek(at + h)
+            b = fh.read(n - h)
+            if len(b) == n - h:
+                return b
+            break
+        at += n
+    raise _HeifOdd("meta")
+
+
+def _heif_parse(b: bytes) -> dict:
+    """`meta` 본문 → 대표 그림 번호, 항목 종류, 작은 그림·EXIF 번호, 성질, 자리. 범위를 벗어나면 예외(struct.error·IndexError·_HeifOdd)."""
+    sub = {}
+    for t, s, e in _bmff(b, 4, len(b)):
+        sub.setdefault(t, (s, e))
+    s = sub[b"pitm"][0]
+    prim = struct.unpack_from(">H" if b[s] == 0 else ">I", b, s + 4)[0]
+    kinds = {}                                               # 번호 → (종류, infe 상자 바이트)
+    s, e = sub[b"iinf"]
+    for t, x, y in _bmff(b, s + (6 if b[s] == 0 else 8), e):
+        if t == b"infe" and b[x] in (2, 3):
+            w = 2 if b[x] == 2 else 4
+            kinds[int.from_bytes(b[x + 4:x + 4 + w], "big")] = (b[x + 6 + w:x + 10 + w], _box(b"infe", b[x:y]))
+    s, e = sub[b"iref"]
+    w = 2 if b[s] == 0 else 4
+    small, exif = [], None
+    for t, x, y in _bmff(b, s + 4, e):
+        frm = int.from_bytes(b[x:x + w], "big")
+        n = struct.unpack_from(">H", b, x + w)[0]
+        if x + w + 2 + n * w > y:
+            raise _HeifOdd("iref")
+        if prim in (int.from_bytes(b[k:k + w], "big") for k in range(x + w + 2, x + w + 2 + n * w, w)):
+            if t == b"thmb":
+                small.append(frm)
+            elif t == b"cdsc" and kinds.get(frm, (b"",))[0] == b"Exif":
+                exif = frm
+    props, links = [], {}                                    # 성질 [(종류, 본문)], 번호 → ([성질 번호], ipma 줄 바이트)
+    s, e = sub[b"iprp"]
+    ipco = ipma = None
+    for t, x, y in _bmff(b, s, e):
+        if t == b"ipco":
+            ipco = _box(t, b[x:y])
+            props = [(k, b[p:q]) for k, p, q in _bmff(b, x, y)]
+        elif t == b"ipma":
+            if ipma is not None:
+                raise _HeifOdd("ipma")                       # 둘 이상 — 쓰는 기기를 본 적 없다
+            ipma = b[x:x + 4]
+            wi, wp = (2 if b[x] < 1 else 4), (2 if b[x + 3] & 1 else 1)
+            q = x + 8
+            for _ in range(struct.unpack_from(">I", b, x + 4)[0]):
+                n = b[q + wi]
+                end = q + wi + 1 + n * wp
+                if end > y:
+                    raise _HeifOdd("ipma")
+                nos = [int.from_bytes(b[k:k + wp], "big") & (0x7FFF if wp == 2 else 0x7F) for k in range(q + wi + 1, end, wp)]
+                links[int.from_bytes(b[q:q + wi], "big")] = (nos, b[q:end])
+                q = end
+    return dict(sub=sub, prim=prim, kinds=kinds, small=small, exif=exif, props=props, links=links, ipco=ipco, ipma=ipma)
+
+
+def _heif_where(b: bytes, s: int, e: int, want) -> dict:
+    """`iloc` 에서 `want` 번호들의 자리 {번호: [(파일 안 자리, 길이)…]} — 파일에서 바로 읽는 것만."""
+    v, a, c = b[s], b[s + 4], b[s + 5]
+    if v > 2:
+        raise _HeifOdd("iloc")
+    so, sl, sb, si = a >> 4, a & 15, c >> 4, (c & 15 if v else 0)
+    w = 2 if v < 2 else 4
+    q = s + 6
+    count = int.from_bytes(b[q:q + w], "big")
+    q += w
+    out = {}
+
+    def num(k):
+        nonlocal q
+        if q + k > e:
+            raise _HeifOdd("iloc")
+        q += k
+        return int.from_bytes(b[q - k:q], "big")
+    for _ in range(count):
+        i = num(w)
+        how = num(2) & 15 if v else 0
+        dref, base = num(2), num(sb)
+        ext = []
+        for _ in range(num(2)):
+            num(si)
+            off = num(so)
+            ext.append((base + off, num(sl)))
+        if i in want:
+            if how or dref or not ext or sum(n for _o, n in ext) > _HEIF_ITEM_MAX or any(n <= 0 for _o, n in ext):
+                raise _HeifOdd("iloc")
+            out[i] = ext
+    return out
+
+
+def _heif_small_bytes(path, need: int):
+    """(작은 그림 한 장짜리 HEIC 바이트, 원본의 보이는 폭, 높이) — 쓸 수 없으면 예외. `need` = 작은 그림 긴 변의 하한."""
+    size = os.path.getsize(str(path))
+    with open(str(path), "rb") as fh:
+        b = _heif_meta(fh, size)
+        m = _heif_parse(b)
+
+        def look(i):
+            nos = m["links"][i][0]
+            if any(not 0 <= k <= len(m["props"]) for k in nos):
+                raise _HeifOdd("prop")
+            ps = [m["props"][k - 1] for k in nos if k]
+            if any(t in _HEIF_CUTS for t, _v in ps):
+                raise _HeifOdd("cut")
+            wh = [struct.unpack_from(">II", v, 4) for t, v in ps if t == b"ispe"]
+            if len(wh) != 1 or not all(wh[0]):
+                raise _HeifOdd("ispe")
+            return wh[0], [(t, v) for t, v in ps if t in _HEIF_TURNS], [v for t, v in ps if t == b"colr"]
+        (w, h), turns, colour = look(m["prim"])
+        if m["kinds"][m["prim"]][0] not in (b"grid", b"hvc1"):
+            raise _HeifOdd("kind")
+        best = None
+        for i in m["small"]:
+            (tw, th), t2, c2 = look(i)
+            # 비율이 다르면 검은 띠·잘린 그림, 돌림이 다르면 방향이 어긋난 그림, 색 정보(프로파일)가 다르면 색이 달라 보인다 — 원본에서
+            if m["kinds"][i][0] == b"hvc1" and t2 == turns and c2 == colour and need <= max(tw, th) <= 2048 \
+                    and abs(tw * h - th * w) <= 2 * max(w, h) and (best is None or tw < best[1]):
+                best = (i, tw)
+        if best is None:
+            raise _HeifOdd("small")
+        ids = [best[0]] + ([m["exif"]] if m["exif"] is not None else [])
+        where = _heif_where(b, *m["sub"][b"iloc"], set(ids))
+        data = []
+        for i in ids:
+            part = b""
+            for off, n in where[i]:
+                if off + n > size:
+                    raise _HeifOdd("iloc")
+                fh.seek(off)
+                part += fh.read(n)
+            data.append(part)
+    wide = max(ids) > 0xFFFF
+    no = (lambda i: struct.pack(">I" if wide else ">H", i))
+    full = (lambda v: struct.pack(">I", v << 24))
+    x, y = m["sub"][b"hdlr"]
+    head = _box(b"ftyp", b"heic", bytes(4), b"mif1heic")
+
+    def meta(at):
+        iloc, off = [], at
+        for i, d in zip(ids, data):
+            iloc.append(no(i) + struct.pack(">HHHII", 0, 0, 1, off, len(d)))
+            off += len(d)
+        ref = [_box(b"iref", full(int(wide)), _box(b"cdsc", no(ids[1]), struct.pack(">H", 1), no(ids[0])))] if len(ids) > 1 else []
+        return _box(b"meta", full(0), _box(b"hdlr", b[x:y]), _box(b"pitm", full(int(wide)), no(ids[0])),
+                    _box(b"iloc", full(2 if wide else 1), b"\x44\x00", struct.pack(">I" if wide else ">H", len(ids)), *iloc),
+                    _box(b"iinf", full(0), struct.pack(">H", len(ids)), *(m["kinds"][i][1] for i in ids)), *ref,
+                    _box(b"iprp", m["ipco"], _box(b"ipma", m["ipma"], struct.pack(">I", 1), m["links"][ids[0]][1])))
+    body = meta(len(head) + len(meta(0)) + 8)
+    if sum(v[0] & 1 for t, v in turns if t == b"irot") & 1:          # irot 본문 = 1바이트(90° 단위)
+        w, h = h, w
+    return head + body + _box(b"mdat", *data), int(w), int(h)
+
+
+def heif_small(path, need: int = 256):
+    """HEIC 안의 작은 그림 → (Pillow 그림 — 바로 선 것, 원본의 보이는 폭, 높이). 원본을 풀지 않는다(EXIF 도 이 그림에서 읽는다).
+    작은 그림이 없거나 긴 변이 `need` 보다 작거나, 원본과 비율·돌림이 다르거나, 짜임을 모르거나 풀지 못하면 None. 배경에서."""
+    try:
+        if not is_heif(path) or not heif_ready():
+            return None
+        data, w, h = _heif_small_bytes(path, need)
+        from PIL import Image
+        im = Image.open(io.BytesIO(data))
+        im.load()
+    except Exception:
+        return None
+    if (im.width > im.height) != (w > h) and abs(im.width - im.height) > 2:
+        return None                                          # 세운 방향이 어긋남 — 믿지 않는다
+    return im, w, h
+
+
 # ── 화면용 줄여 읽기(배경 스레드) ───────────────────────────────────
 def read_scaled(path: str, box: int, auto_transform: bool = False):
     """그림을 **긴 변 `box` 안으로 줄여 읽는다** → (QImage, 원래 폭, 원래 높이). `auto_transform` 이면 EXIF 방향을 적용하고
@@ -789,6 +1016,9 @@ def read_scaled(path: str, box: int, auto_transform: bool = False):
     Pillow 가 모르는 형식만 Qt 로."""
     _prep(path)
     try:
+        small = heif_small(path, box) if auto_transform and is_heif(path) else None      # 261211-237: 안의 작은 그림이 `box` 이상이면 그것으로
+        if small is not None:
+            return _scaled_qimage(small[0], box, small[0].info.get("icc_profile")), small[1], small[2]
         return _read_scaled_pil(path, box, auto_transform)
     except Exception:
         pass
@@ -809,7 +1039,6 @@ def read_scaled(path: str, box: int, auto_transform: bool = False):
 
 def _read_scaled_pil(path: str, box: int, auto_transform: bool):
     from PIL import Image, ImageOps
-    from PyQt6.QtGui import QImage
     with Image.open(str(path)) as im:
         w, h = im.size
         icc = im.info.get("icc_profile")
@@ -817,11 +1046,15 @@ def _read_scaled_pil(path: str, box: int, auto_transform: bool):
             w, h = h, w
         im.draft("RGB", (box, box))                      # JPEG: 디코드 단계에서 줄인다
         im = ImageOps.exif_transpose(im) if auto_transform else im
-        im.thumbnail((box, box))
-        if auto_transform:
-            im = to_srgb(im, icc)                        # 화면용(방향을 세우는 길)이면 색 관리(F2) — 썸네일·본문·이미지→PDF 창 미리보기
-        im = im.convert("RGBA" if "A" in im.getbands() else "RGB")
-        fmt = QImage.Format.Format_RGBA8888 if im.mode == "RGBA" else QImage.Format.Format_RGB888
-        data = im.tobytes()
-        qi = QImage(data, im.width, im.height, im.width * len(im.mode), fmt).copy()
-    return qi, w, h
+        return _scaled_qimage(im, box, icc, auto_transform), w, h
+
+
+def _scaled_qimage(im, box: int, icc, srgb: bool = True):
+    from PyQt6.QtGui import QImage
+    im.thumbnail((box, box))
+    if srgb:
+        im = to_srgb(im, icc)                            # 화면용(방향을 세우는 길)이면 색 관리(F2) — 썸네일·본문·이미지→PDF 창 미리보기
+    im = im.convert("RGBA" if "A" in im.getbands() else "RGB")
+    fmt = QImage.Format.Format_RGBA8888 if im.mode == "RGBA" else QImage.Format.Format_RGB888
+    data = im.tobytes()
+    return QImage(data, im.width, im.height, im.width * len(im.mode), fmt).copy()

@@ -20,7 +20,7 @@ from viewer.i18n import tr
 
 DB_NAME = "photo_similar.db"
 SCHEMA = 1
-FP_VER = 2                        # 지문 규칙의 판 — 만드는 법을 바꾸면 올린다(옛 행은 다시 만든다, 정한 묶음은 photo_similar_marks.carry 가 옮긴다). 2 = HEIC 도 원본에서(261211-226)
+FP_VER = 3                        # 지문 규칙의 판 — 만드는 법을 바꾸면 올린다(옛 행은 다시 만든다, 정한 묶음은 photo_similar_marks.carry 가 옮긴다). 2 = HEIC 도 원본에서(261211-226), 3 = HEIC 는 파일 안의 작은 그림에서(261211-236)
 FP_THREADS = min(4, max(2, (os.cpu_count() or 4) // 2))
 FP_DUTY = 0.85                    # 지문 스레드가 일하는 비율 — 사용자가 시켜 기다리는 일이라 배경 색인보다 높다
 
@@ -95,10 +95,14 @@ def hash_of(im) -> tuple:
 
 
 def fingerprint(path) -> tuple:
-    """(해시, 색 판, 보이는 폭, 높이, 촬영 시각 초). 못 읽으면 예외. HEIC 도 **원본에서** — 썸네일 캐시는 JPEG 로 다시 눌려 있어,
-    캐시가 있고 없음에 따라 지문(사람이 정한 묶음의 열쇠)이 달라진다(261211-226)."""
+    """(해시, 색 판, 보이는 폭, 높이, 촬영 시각 초). 못 읽으면 예외. HEIC 는 파일 안의 작은 그림에서(없거나 원본과
+    다르면 원본, 261211-236) — 썸네일 캐시는 쓰지 않는다: JPEG 로 다시 눌려 있어 캐시가 있고 없음에 따라 지문이 달라진다(261211-226)."""
     from PIL import Image, ImageOps
-    from viewer.photo_io import ORIENT_TAG, _exif_when, _prep
+    from viewer.photo_io import ORIENT_TAG, _exif_when, _prep, heif_small
+    small = heif_small(path)
+    if small is not None:
+        im, w, h = small
+        return hash_of(im.convert("RGB")) + (w, h, float(_exif_when(im)[1] or 0))
     _prep(path)
     with Image.open(str(path)) as im:
         w, h = im.size
@@ -235,11 +239,11 @@ class _Cache:
                 pass
 
     def get(self, path, size, mtime_ns, old=False):
-        """지금 규칙의 지문. `old` 면 옛 규칙(판 1)의 것도 — 열 수 없는 클라우드 사진, 정한 묶음 옮기기."""
+        """지금 규칙의 지문. `old` 면 옛 규칙(판 1·2)의 것도 — 열 수 없는 클라우드 사진, 정한 묶음 옮기기."""
         from viewer.photo_io import is_heif
         r = self.rows.get(_key(path))
         if r and r[1] == size and r[2] == mtime_ns and len(r[7] or b"") == 16 and len(r[8] or b"") == 768 \
-                and (r[3] == FP_VER or r[3] == 1 and (old or not is_heif(path))):      # 판 1 은 HEIC 만 만드는 법이 달랐다
+                and (r[3] == FP_VER or r[3] in (1, 2) and (old or not is_heif(path))):      # 판 1·2 는 HEIC 만 만드는 법이 달랐다
             return r[7], r[8], r[4], r[5], r[6] or 0.0, r[9] or ""
         return None
 
@@ -579,7 +583,8 @@ def find(folder, sub: bool = True, progress=None) -> Result:
         # 똑같은 파일 — 크기와 지문이 같은 것끼리만 내용을 읽는다
         twins: dict = {}
         for g in got:
-            twins.setdefault((g[0].size, g[1]), []).append(g[0])
+            heic = g[0].path.lower().endswith((".heic", ".heif"))   # 클라우드에만 있는 것은 옛 규칙의 지문이라 몇 칸 다를 수 있다 — 크기만(261211-236)
+            twins.setdefault((g[0].size, b"" if heic else g[1]), []).append(g[0])
         need = [i for v in twins.values() if len(v) > 1 for i in v if not i.sha and not i.cloud]
         new = []
         for k, i in enumerate(need):

@@ -255,7 +255,7 @@ class PhotoMixin:
     def _photo_leave_guard(self) -> bool:
         """모드를 바꾸기 전 — 편집 모드의 저장 안 한 꾸밈·쪽 편집은 파일을 옮길 때와 같은 확인 창. 취소면 False(모드를 바꾸지 않는다).
         261211-214: 폴더를 바꿀 때와 한 길(`_leave_edit_guard`, 책갈피창·저장 SOT §4.7.33)."""
-        return self._leave_edit_guard(since_open=False)
+        return self._leave_edit_guard(since_open=False) and self._leave_right_guard()      # 261211-225: 아래 책갈피창도
 
     def _photo_mode_folder(self, on: bool):
         """바꿀 모드에서 열 폴더(6.1, 261105-24 사용자 지시·결정) — 모드마다 마지막 자리(`_photo_mode_last`)의 대상.

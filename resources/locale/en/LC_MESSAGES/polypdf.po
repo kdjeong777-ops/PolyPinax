@@ -6139,6 +6139,14 @@ msgstr "Black"
 msgid "원본에 놓을 준비"
 msgstr "Preparing to place in original"
 
+#: viewer/page_edit_build.py
+msgid ""
+"원본의 책갈피를 읽지 못했습니다 — 그대로 덮어쓰면 책갈피가 모두 사라지므로 저장하지 않았습니다.\n"
+"편집은 그대로 남아 있습니다. 책갈피 없이라도 남기려면 '다른 이름으로 저장' 을 하세요."
+msgstr ""
+"The bookmarks in the original could not be read, so the file was not saved — overwriting it would have removed all of them.\n"
+"Your edits are still here. To keep a copy without the bookmarks, use 'Save As'."
+
 #: viewer/page_edit_build.py viewer/toc_page.py
 msgid "쪽 복사 중"
 msgstr "Copying pages"
@@ -16518,6 +16526,10 @@ msgstr "This is an XFA form and can't be filled here — use Adobe Acrobat."
 #: viewer/widgets/form_editor.py
 msgid "비밀번호 칸은 값을 PDF 에 남기지 않는 칸이라 채우지 않습니다."
 msgstr "Password fields aren't filled — their values are never stored in the PDF."
+
+#: viewer/widgets/form_editor.py
+msgid "파일을 고르는 칸이라 여기서 채울 수 없습니다 — Adobe Acrobat 에서 고르세요."
+msgstr "This field is for choosing a file and can't be filled here — choose the file in Adobe Acrobat."
 
 #: viewer/widgets/form_editor.py
 msgid "읽기 전용 칸이라 채울 수 없습니다."

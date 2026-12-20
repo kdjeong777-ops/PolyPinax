@@ -178,14 +178,15 @@ def apply_to_pdf(input_pdf, output_pdf, bookmarks) -> Path:
     잘 열리는 파일이다 → 쪽 편집 저장과 같은 `page_edit_build.apply_toc` 로 쓰고(모양 같음), 읽기·쓰기를 한 엔진으로."""
     import fitz
     from viewer.page_edit_build import apply_toc
-    bms = [(str(b.title), int(b.page), int(b.level)) for b in bookmarks]
+    bms = [(str(b.title), int(b.page), int(b.level)) for b in bookmarks or []]
     doc = fitz.open(str(input_pdf))
     try:
         n = doc.page_count
         for t, p, _l in bms:
             if p < 1 or p > n:
                 raise ValueError(tr("책갈피 페이지 {p} 가 PDF 범위(1~{n})를 벗어남: {t}").format(p=p, n=n, t=t))
-        apply_toc(doc, bms)
+        if bookmarks is not None:                 # 261211-224: None = 책갈피는 그대로(다시 쓰지 않는다)
+            apply_toc(doc, bms)
         doc.save(str(output_pdf), garbage=1, deflate=True)
     finally:
         doc.close()

@@ -5979,6 +5979,12 @@ msgstr ""
 msgid "원본에 놓을 준비"
 msgstr ""
 
+#: viewer/page_edit_build.py
+msgid ""
+"원본의 책갈피를 읽지 못했습니다 — 그대로 덮어쓰면 책갈피가 모두 사라지므로 저장하지 않았습니다.\n"
+"편집은 그대로 남아 있습니다. 책갈피 없이라도 남기려면 '다른 이름으로 저장' 을 하세요."
+msgstr ""
+
 #: viewer/page_edit_build.py viewer/toc_page.py
 msgid "쪽 복사 중"
 msgstr ""
@@ -16177,6 +16183,10 @@ msgstr ""
 
 #: viewer/widgets/form_editor.py
 msgid "비밀번호 칸은 값을 PDF 에 남기지 않는 칸이라 채우지 않습니다."
+msgstr ""
+
+#: viewer/widgets/form_editor.py
+msgid "파일을 고르는 칸이라 여기서 채울 수 없습니다 — Adobe Acrobat 에서 고르세요."
 msgstr ""
 
 #: viewer/widgets/form_editor.py

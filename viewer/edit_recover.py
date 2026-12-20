@@ -165,6 +165,12 @@ class Session:
     def write(self, blob: bytes) -> bool:
         """`blob` = 메인이 pickle 한 모음(`{"files": {키: 기록}, …}`). 남길 것이 없으면 지운다. 남겼으면 True."""
         data = pickle.loads(blob)
+        for what, a, b in data.get("notes") or ():   # 일어난 차례대로: 앱이 저장함(새 지문) · 이름이 바뀜(지문은 그대로)
+            if a in self._sigs:
+                if what == "saved":
+                    self._sigs[a] = b
+                else:
+                    self._sigs[b] = self._sigs.pop(a)
         files = {}
         for k, r in data.get("files", {}).items():
             r = self._trim(dict(r))
@@ -284,6 +290,21 @@ class Left:
             return False
 
 
+_NEWER_LOGGED: set = set()
+
+
+def _log_newer(ver: int) -> None:
+    """더 새 판이 남긴 자료 — error.log 에 한 줄(판마다 프로세스에 한 번, 이름·경로 없이). 릴리스 SOT §2.4 ③."""
+    if ver in _NEWER_LOGGED:
+        return
+    _NEWER_LOGGED.add(ver)
+    try:
+        from viewer import settings_store
+        settings_store._log_error("[recover] newer state version %d > %d — left as is" % (ver, VERSION))
+    except Exception:                              # noqa: BLE001 — 기록은 못 해도 묻기는 된다
+        pass
+
+
 def scan(base: Path | None = None):
     """(가장 최근에 비정상 종료한 창의 자료 `Left` 또는 None, 더 남은 수). 살아 있는 창의 것은 잠겨 있어 건너뛴다."""
     base = Path(base) if base is not None else root()
@@ -305,6 +326,8 @@ def scan(base: Path | None = None):
         except Exception:
             lf.close()                             # 못 읽는다(다른 계정 등) — 지우지 않는다
             continue
+        if int(data.get("version", 0)) > VERSION:
+            _log_newer(int(data["version"]))
         if int(data.get("version", 0)) > VERSION or not data.get("files"):
             lf.close()
             continue

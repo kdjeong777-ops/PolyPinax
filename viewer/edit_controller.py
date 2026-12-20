@@ -1542,13 +1542,13 @@ class EditMixin:
         if choice == "cancel":
             return False
         if choice == "save":
-            if bm and (bt._op_save() is False or bt._dirty):
-                return False
             if page and cur and self._page_edits_dirty(since_open=since_open) and self._save_page_edits_for(cur) is False:
                 return False                             # 저장하지 못했다 — 편집을 잃지 않게 그대로 둔다
             if meta:
                 self._commit_edit()
                 self._edit_dirty = False
+            if bm and bt._dirty and not bt.save_edited():   # 261211-225: 고친 파일 모두(본문 파일 것은 위 쪽 편집과 함께 들어갔다)
+                return False
             if kept and not self._save_page_paths(kept):
                 return False
         else:
@@ -1564,6 +1564,20 @@ class EditMixin:
         self._edit_snap = None
         self._snapshot_edit()                            # 여기부터가 새 기준(폴더가 바뀌면 `_edit_snap_rebase`)
         return True
+
+    def _leave_right_guard(self) -> bool:
+        """261211-225(책갈피창·저장 SOT §4.7.33): 아래(2창) 책갈피창의 목록을 바꾸기 **전** — 저장 안 한 책갈피 고침이 있으면 같은 확인 창."""
+        rt = getattr(self, "bookmark_tree_right", None)
+        if rt is None or not (rt.is_edit_mode() and rt._dirty):
+            return True
+        choice = self._confirm_edit_save(switching=True)
+        if choice == "save":
+            return bool(rt.save_edited())
+        if choice == "discard":
+            rt._dirty = False                            # 목록은 곧 다시 읽는다
+            rt.bookmarksReverted.emit()
+            return True
+        return False
 
     # ---- 2단: 옆 창 파일의 저장 전 쪽 편집(261211-214, 책갈피창·저장 SOT §4.7.33) ----
     def _thumbs_show(self, path) -> None:
@@ -1581,6 +1595,37 @@ class EditMixin:
         pt.load_document(path)
         self._hist_pages_baseline()                      # 261012-10(§4.6.8): 쪽 편집 되돌리기 기준
         self._pages_put_back(path)
+
+    def _pages_keep(self, path) -> None:
+        """파일 작업 때문에 본문을 잠깐 닫기 **전** — 썸네일창이 그 파일의 저장 전 쪽 편집을 싣고 있으면 보관한다(261211-227)."""
+        from viewer.pathutil import norm_key
+        pt = self.page_thumbs
+        doc = getattr(pt, "_doc", None)
+        if doc is not None and norm_key(str(doc.path)) == norm_key(str(path)) and pt.is_page_dirty():
+            self._pages_drop_kept(path)
+            self.__dict__.setdefault("_pages_kept", {})[norm_key(str(path))] = (str(path), pt.take_edits())
+
+    def _pages_follow(self, pairs) -> None:
+        from viewer.pathutil import norm_key
+        kept = self.__dict__.get("_pages_kept") or {}
+        if kept:
+            for old, new in pairs:
+                got = kept.pop(norm_key(str(old)), None)
+                if got is not None:
+                    kept[norm_key(str(new))] = (str(new), got[1])
+
+    def _edits_relocated(self, pairs) -> None:
+        """261211-227(책갈피창·저장 SOT §4.7.14·§4.7.32): 이름 변경·이동 뒤 저장 안 한 편집의 기억을 새 경로로 — 보관한 쪽 편집, 두 책갈피창의
+        고침, 이번 편집에서 고친 파일, 되살리기 사본의 원본 지문. 꾸밈·링크·회전·크롭·문서 정보·양식은 각 저장소가 같은 한 길에서 옮긴다."""
+        from viewer.pathutil import norm_key
+        self._pages_follow(pairs)
+        for b in self._bm_trees():
+            b.follow_moved(pairs)
+        ed = getattr(self, "_edit_files", None)
+        if ed:
+            moved = {norm_key(str(o)): str(n) for o, n in pairs}
+            self._edit_files = {moved.get(norm_key(p), p) for p in ed}
+        self._recover_moved(pairs)
 
     def _pages_put_back(self, path) -> None:
         from viewer.pathutil import norm_key

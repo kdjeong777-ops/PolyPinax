@@ -6,6 +6,7 @@ U. 저장 모듈 — 평문이 남지 않음, DPAPI 를 못 쓰면 암호 문서
 K. 편집 종류마다 고친 뒤 프로세스를 **강제 종료** → 원본 그대로, 사본이 남음. 살아 있는 동안 켠 다른 앱은 묻지 않음
 R. 다시 띄움 → 확인 창(바뀐 파일은 체크 꺼짐) → [되살리기] → 종류마다 되살아나고 원본은 그대로 → [저장] → PDF·사이드카에 들어감
 Q. 정상 종료 뒤에는 사본이 없고 다시 켜도 묻지 않음
+N. (261211-227) 이름을 바꾸거나 저장 직후 또 고치고 강제 종료 — 사본이 새 이름·새 원본을 따라간다, 더 새 판 자료는 error.log 한 줄
 """
 import hashlib, json, os, sys, tempfile, time, traceback
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -120,7 +121,32 @@ def child(mode: str, docs: str, out: str) -> None:
         want = wait(win, lambda: line_still(win), 15)
         wait(win, lambda: False, 2 * win.RECOVER_TICK_MS / 1000.0 + 0.5)       # 마지막 편집까지 남도록 두 번
         res["kept"] = want and line_still(win)
-        res["state"] = dump(win)
+        if mode == "rename":                           # 책갈피창 줄 '파일명 변경' — 저장은 하지 않았다
+            import viewer.widgets.bookmark_tree as BT
+            from PyQt6.QtWidgets import QDialog, QLineEdit
+            BT.run_modal = lambda d, *x, **k: (d.findChildren(QLineEdit)[0].setText("c"), QDialog.DialogCode.Accepted)[1]
+            bt._edit_file_node(unit(win, a))
+            wait(win, lambda: False, 2 * win.RECOVER_TICK_MS / 1000.0 + 1.0)
+            res["renamed"] = not os.path.exists(a)
+        elif mode == "resave":                         # [저장] 이 끝나자마자(다음 점검 전) 또 고친다
+            QMessageBox.question = staticmethod(lambda *a_, **k: QMessageBox.StandardButton.Yes)
+            QMessageBox.information = staticmethod(lambda *a_, **k: QMessageBox.StandardButton.Ok)
+            s0 = sha(a)
+            tick, win._recover_tick = win._recover_tick, lambda: None     # 점검과 점검 사이를 재현(간격 3초)
+            win._rcv_timer.timeout.disconnect()
+            bt.tree.setCurrentItem(unit(win, a)); bt.btn_save.click()
+            wait(win, lambda: sha(a) != s0 and not getattr(win, "_merge_busy", 0), 40)
+            res["resaved"] = sha(a) != s0
+            u = unit(win, a)
+            u.setExpanded(True); wait(win, lambda: u.childCount() and u.data(0, bt.DATA_TOC_LOADED), 10)
+            bt.tree.setCurrentItem(u.child(0)); u.child(0).setText(0, "저장 뒤 고침"); bt._mark_dirty()
+            del win._recover_tick
+            win._rcv_timer.timeout.connect(tick); tick()
+            wait(win, lambda: False, win.RECOVER_TICK_MS / 1000.0 + 1.0)
+        if mode == "edit":
+            res["state"] = dump(win)
+        else:
+            res["state"] = True
         put()
         while True:                                    # 부모가 강제 종료한다
             QApplication.processEvents(); time.sleep(0.05)
@@ -178,7 +204,7 @@ def child(mode: str, docs: str, out: str) -> None:
         if not hasattr(win, "_recover_start"):
             res["missing"] = True
         try:
-            {"edit": edit, "restore": restore, "none": none}[mode](win)
+            {"edit": edit, "rename": edit, "resave": edit, "restore": restore, "none": none}[mode](win)
         except Exception:
             res["error"] = traceback.format_exc()
             put()
@@ -299,6 +325,18 @@ try:
     s = er.Session(base)
     kept = s.write(pickle.dumps({"files": {"u": rec}}))
     er.can_protect = real
+    import viewer.settings_store as ss
+    real_dir, ss.settings_dir = ss.settings_dir, lambda: tmp
+    elog, n0 = tmp / "error.log", 0
+    d9 = base / "9-9-9"; d9.mkdir(parents=True)
+    er._put(d9 / er.STATE, er._pack(json.dumps({"version": er.VERSION + 1, "files": {"u": rec}}).encode("utf-8")))
+    got = [er.scan(base), er.scan(base)]
+    txt = elog.read_text(encoding="utf-8") if elog.exists() else ""
+    chk(got == [(None, 0)] * 2 and (d9 / er.STATE).exists() and txt.count("newer state version") == n0 + 1 and "u.pdf" not in txt,
+        "N5 더 새 판 자료는 묻지 않고 남겨 두고 error.log 에 한 줄(한 번, 경로 없이)", (got, txt[-300:]))
+    ss.settings_dir = real_dir
+    import shutil as _sh
+    _sh.rmtree(d9)
     chk(not kept and not list(base.iterdir()), "U7 보호할 수 없으면 암호 문서의 편집은 남기지 않는다")
 
     # ── K. 강제 종료
@@ -357,11 +395,44 @@ try:
     p, out = spawn("none", "again")
     r = wait_json(p, out, "asked")
     chk(r.get("asked") is False, "Q2 정상 종료 뒤에는 묻지 않는다", r)
+
+    # ── N. 이름 변경·저장 직후 재편집 뒤 강제 종료(261211-227)
+    def killed(mode):
+        for x in procs:                                  # 앞 자식이 다 끝나 파일을 놓은 뒤
+            x.wait(30)
+        for x in docs.iterdir():
+            _sh.rmtree(x) if x.is_dir() else x.unlink()
+        make_docs()
+        p, out = spawn(mode, mode)
+        r = wait_json(p, out, "state")
+        p.kill(); p.wait(10)
+        left, t = None, time.monotonic()
+        while left is None and time.monotonic() - t < 15:    # venv 실행기 뒤의 진짜 프로세스가 잠금을 놓을 때까지
+            time.sleep(0.3)
+            left, _n = er.scan(prof / "recover")
+        got = {Path(f["path"]).name: f for f in left.files()} if left is not None else {}
+        return r, left, got
+    r, left, got = killed("rename")
+    kinds = {n: sorted(k for k in er.KINDS if f.get(k)) for n, f in got.items()}
+    chk(r.get("renamed") and set(kinds) == {"c.pdf", "b.pdf"}, "N1 이름을 바꾸면 사본도 새 이름만(옛 이름이 남지 않는다)", (r, kinds))
+    chk(set(kinds.get("c.pdf", [])) == set(er.KINDS), "N2 책갈피·쪽 편집까지 모든 종류가 따라간다", kinds)
+    chk(got.get("c.pdf", {}).get("state") == "ok", "N3 이름만 바뀐 원본은 '그대로' 로 본다", got.get("c.pdf", {}).get("state"))
+    left.drop() if left is not None else None
+    r, left, got = killed("resave")
+    f = got.get("a.pdf", {})
+    chk(r.get("resaved") and any(t[0] == "저장 뒤 고침" for t in f.get("bookmarks") or []) and f.get("state") == "ok",
+        "N4 저장 직후 또 고친 사본 — '그사이 원본이 바뀌었습니다' 가 아니다", (r, f.get("state"), f.get("bookmarks")))
+    if left is not None:
+        left.release()
+        os.utime(docs / "a.pdf", ns=(1, 1_700_000_000_000_000_000))
+        left, _n = er.scan(prof / "recover")
+        chk({Path(f["path"]).name: f["state"] for f in left.files()}["a.pdf"] == "changed", "N4 그 뒤 밖에서 바뀌면 여전히 'changed'")
+        left.drop()
 except Exception:
     traceback.print_exc()
     fails.append("예외")
 finally:
-    for t in ("edit", "restore", "alive", "again"):
+    for t in ("edit", "restore", "alive", "again", "rename", "resave"):
         lg = tmp / (t + ".log")
         if fails and lg.exists():
             print("---", t, lg.read_text(encoding="utf-8", errors="replace")[-1500:])

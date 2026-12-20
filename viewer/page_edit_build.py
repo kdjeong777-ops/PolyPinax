@@ -14,6 +14,7 @@ Qt 를 쓰지 않는다(위젯·대화상자 금지). 원본에는 손대지 않
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from viewer.i18n import tr
 
@@ -65,6 +66,107 @@ def apply_toc(doc, bms) -> int:
         if typ == "int" and val.startswith("-"):
             doc.xref_set_key(xr, "Count", val[1:])
     return len(toc)
+
+
+class TocUnreadable(RuntimeError):
+    """원본에 책갈피가 있는데 읽지 못했다 — '없음' 으로 저장하면 모두 사라진다(261211-224)."""
+
+
+def toc_rows(toc) -> list:
+    """`get_toc` 값 → 책갈피창 저장 값과 같은 꼴 [(제목, 쪽 1-based, 레벨 0-based)] — 둘을 견줄 때."""
+    return [((e[1] or "").strip() or tr("(제목 없음)"), max(1, int(e[2])), int(e[0]) - 1) for e in toc]
+
+
+def read_toc(doc, simple: bool = False) -> list:
+    """문서의 책갈피 전부(`get_toc`, `simple` = 견주기만 할 때 — 빠르다). 책갈피 뿌리가 있는데 하나도 읽지 못했으면 `TocUnreadable`."""
+    try:
+        def real(e):
+            if (e[1] or "").strip() or int(e[2]) >= 1:
+                return True
+            try:
+                return doc.xref_get_key(int(e[3]["xref"]), "Title")[0] != "null"
+            except Exception:
+                return False
+
+        got = doc.get_toc(simple=simple) or []
+        if simple and any(not (e[1] or "").strip() and int(e[2]) < 1 for e in got):
+            got = doc.get_toc(simple=False) or []
+        # 깨진 항목은 빈 제목·쪽 없음으로 나온다(제목 키가 없다) — 책갈피가 아니다. 그것뿐이면 읽지 못한 것이다
+        toc = [e for e in got if real(e)]
+        if not toc:
+            t, v = doc.xref_get_key(doc.pdf_catalog(), "Outlines")
+            if t == "xref" and doc.xref_get_key(int(v.split()[0]), "First")[0] == "xref":
+                raise ValueError("outline")
+        return toc
+    except Exception:
+        raise TocUnreadable(tr("원본의 책갈피를 읽지 못했습니다 — 그대로 덮어쓰면 책갈피가 모두 사라지므로 저장하지 않았습니다.\n"
+                               "편집은 그대로 남아 있습니다. 책갈피 없이라도 남기려면 '다른 이름으로 저장' 을 하세요."))
+
+
+_TAIL = re.compile(r"^\[\s*(?:\d+\s+\d+\s+R|\d+)\s*(/(?:XYZ|Fit[A-Z]*)[\s\d.+\-nul]*)\]$")
+
+
+def _dest_tail(sdoc, xref, names) -> str:
+    """책갈피 목적지의 쪽 뒤 부분(`/XYZ 30 700 0`)을 글자 그대로 — 회전·크롭과 상관없는 PDF 좌표다. 모르면 ''."""
+    for key in ("Dest", "A/D"):
+        t, v = sdoc.xref_get_key(xref, key)
+        if t == "null":
+            continue
+        if t == "xref":
+            v = sdoc.xref_object(int(v.split()[0]), compressed=True)
+            t = "array" if v.startswith("[") else t
+        if t == "array":
+            m = _TAIL.match(v.strip())
+            return m.group(1).strip() if m else ""
+        if t in ("string", "name"):                      # 이름 목적지 — 새 문서에는 이름표가 없으니 풀어서 쓴다
+            if not names:
+                names.update(sdoc.resolve_names() or {"": {}})
+            d = names.get(v.lstrip("/")) or {}
+            if d.get("to"):
+                return "/XYZ %g %g %g" % (d["to"][0], d["to"][1], d.get("zoom") or 0)
+            return str(d.get("dest") or "").strip()
+    return ""
+
+
+def carry_toc(sdoc, odoc, toc, posmap) -> int:
+    """261211-224(§4.7.9): **고치지 않은** 책갈피를 새 쪽 번호로 그대로 옮긴다 — 쪽 안 위치·확대·색·굵게·기울임·펼침·웹 주소 동작까지.
+    지운 쪽의 책갈피는 버리고(하위는 윗 항목 +1 단계로), 쪽이 없는 것(웹 주소·끊긴 것)은 남긴다. 옮긴 개수."""
+    import fitz
+    rows, srcs, prev = [], [], 0
+    for lv, title, page, d in toc:
+        d = dict(d or {})
+        sx = d.pop("xref", None)
+        goto = d.get("kind") in (fitz.LINK_GOTO, fitz.LINK_NAMED) and int(page) >= 1
+        if goto:
+            if int(page) - 1 not in posmap:
+                continue
+            page = posmap[int(page) - 1] + 1
+            d.update(kind=fitz.LINK_GOTO, page=page - 1)
+        else:
+            page = -1
+            if d.get("kind") in (fitz.LINK_GOTO, fitz.LINK_NAMED):
+                d = {k: v for k, v in d.items() if k in ("color", "bold", "italic")} | {"kind": fitz.LINK_NONE}
+        lv = 1 if not rows else max(1, min(int(lv), prev + 1))
+        rows.append([lv, title, page, d])
+        srcs.append((sx, goto))
+        prev = lv
+    if not rows:
+        return 0
+    odoc.set_toc(rows)
+    names: dict = {}
+    for ox, row, (sx, goto) in zip(odoc.get_outline_xrefs(), rows, srcs):
+        if not sx:
+            continue
+        if goto:
+            tail = _dest_tail(sdoc, sx, names)
+            if tail:
+                odoc.xref_set_key(ox, "A", "<</S/GoTo/D[%d 0 R%s]>>" % (odoc.page_xref(row[2] - 1), tail))
+        t, v = odoc.xref_get_key(ox, "Count")             # 펼침 = 양수, 접힘 = 음수
+        if t == "int":
+            st, sv = sdoc.xref_get_key(sx, "Count")
+            n = v.lstrip("-")
+            odoc.xref_set_key(ox, "Count", "-" + n if st == "int" and sv.startswith("-") else n)
+    return len(rows)
 
 
 def copy_info(sdoc, odoc) -> int:
@@ -155,11 +257,14 @@ def carry_links(sdoc, odoc, ownpos) -> int:
     return n
 
 
-def build(src, plan, bookmarks_raw, recon, book_tmp, progress=None, crops=None, rotations=None, alias=None) -> dict:
+def build(src, plan, bookmarks_raw, recon, book_tmp, progress=None, crops=None, rotations=None, alias=None,
+          lost_ok: bool = False) -> dict:
     """새 PDF 를 만들고 {"path": 만든 임시 파일, "pages": 쪽수, "calls": insert_pdf 호출 수} 를 돌려준다.
 
     `progress(done, total, label) -> bool` 이 False 면 `Cancelled` (임시 파일은 지운다).
     책갈피는 남은 원본 쪽만 새 번호로 옮기고 지운 쪽 책갈피는 버린다(종전과 같다).
+    `bookmarks_raw` = 책갈피창에서 **고친** 값(`[]` = 모두 지움). **None = 고치지 않았거나 모름** — 원본에서 읽어 그대로 옮긴다(261211-224).
+    읽지 못하면 `TocUnreadable`(`lost_ok` — 새 이름으로 저장이라 원본이 남을 때만 책갈피 없이 간다).
     `crops` = 저장 전 크롭 {원본 쪽: 보이는 방향 여백 % 또는 None(해제)} — 새 순서의 그 쪽에 CropBox 로(261010-13, §4.7.15).
     `alias` = {(붙여넣기 경로, 쪽): 원본 쪽} — 쪽 나누기 조각(§4.7.15)처럼 원본 쪽을 **대신하는** 붙인 쪽. 그 원본 쪽의
     책갈피만 그 자리로 옮긴다(크롭·회전은 조각에 이미 들어 있어 건드리지 않는다, 261012-2)."""
@@ -173,6 +278,13 @@ def build(src, plan, bookmarks_raw, recon, book_tmp, progress=None, crops=None, 
     total = max(1, len(plan))
     try:
         sdoc = fitz.open(str(src))
+        orig_toc = None
+        try:
+            orig_toc = read_toc(sdoc)
+        except TocUnreadable:
+            if bookmarks_raw is None and not lost_ok:
+                sdoc.close()
+                raise
         ext = {}
         odoc = fitz.open()
         ownpos, outc, calls = {}, 0, 0
@@ -216,9 +328,15 @@ def build(src, plan, bookmarks_raw, recon, book_tmp, progress=None, crops=None, 
             # 책갈피: 지운 쪽 것은 버리고 남은 원본 쪽은 새 번호로 — 저장 **전에** 같은 문서에(한 번에 쓴다)
             posmap = dict(bmpos)                          # 나눈 쪽 → 첫 조각, 남은 원본 쪽이 있으면 그쪽이 먼저
             posmap.update(ownpos)
-            bms = [(t, posmap[p1 - 1] + 1, lv) for (t, p1, lv) in (bookmarks_raw or []) if (p1 - 1) in posmap]
-            if bms:
-                apply_toc(odoc, bms)
+            if bookmarks_raw and [tuple(x) for x in bookmarks_raw] == toc_rows(orig_toc or []):
+                bookmarks_raw = None                      # 고친 것이 없다 — 원본 모양 그대로
+            if bookmarks_raw is None:
+                n_bm = carry_toc(sdoc, odoc, orig_toc or [], posmap)
+            else:
+                bms = [(t, posmap[p1 - 1] + 1, lv) for (t, p1, lv) in bookmarks_raw if (p1 - 1) in posmap]
+                n_bm = len(bms)
+                if bms:
+                    apply_toc(odoc, bms)
             copy_info(sdoc, odoc)                         # 261107-35(§4.7.9): 원본 정보·XMP 를 그대로
             from viewer.toc_page import carry_marks       # 261116-15(§4.7.29): 목차 쪽 표식도 새 자리로(insert_pdf 는 옮기지 않는다)
             carry_marks(sdoc, odoc, ownpos)
@@ -234,7 +352,7 @@ def build(src, plan, bookmarks_raw, recon, book_tmp, progress=None, crops=None, 
                         pass
             sdoc.close()
         tick(total, total, tr("원본에 놓을 준비"))
-        return {"path": str(recon), "pages": outc, "calls": calls, "bookmarks": len(bms)}
+        return {"path": str(recon), "pages": outc, "calls": calls, "bookmarks": n_bm}
     except BaseException:
         for t in (recon, book_tmp):
             try:

@@ -239,6 +239,8 @@ class SplitKindMixin:
             return                                       # 보기 종류 'PDF 전용' — ▾ 의 PIX 는 꺼져 있다
         if self._mix_on_now():
             return
+        if not self._leave_right_guard():                # 261211-225(책갈피창·저장 SOT §4.7.33): 아래 목록이 바뀐다
+            return
         folder, fpath, page = target or self._mix_target(photo)
         rt = self.bookmark_tree_right
         try:

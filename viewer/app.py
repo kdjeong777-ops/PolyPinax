@@ -1301,7 +1301,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         right_empty = (self._mv[1].current_file() is None)
         if right_empty:
             # 2창 비어 있음 → 1창의 책갈피·화면을 우측에 복사
-            if getattr(self, "_folder", None):
+            if getattr(self, "_folder", None) and not self.bookmark_tree_right._dirty:    # 261211-225: 저장 안 한 고침이 남은 목록은 그대로
                 self._set_pane_folder(1, self._folder)
             self._set_active_pane(1)
             if lf:
@@ -1351,6 +1351,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         pg = smv.current_page() if f else 0
         folder = self._folder if src == 0 else self._folder_right
         if dst == 0 and folder and not self._leave_edit_guard(folder):     # 261211-214(§4.7.33): 왼쪽 폴더가 바뀐다
+            return
+        if dst == 1 and folder and not self._leave_right_guard():          # 261211-225: 오른쪽(아래) 목록이 바뀐다
             return
         if folder:
             self._set_pane_folder(dst, folder)   # dst 책갈피창(상/하단)=src 폴더
@@ -3373,6 +3375,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             _bt._page_edit_here = self._page_edit_here     # 261211-214(§4.7.33): 옆 창 파일의 [저장] — 보관한 쪽 편집까지
             if _bt is self.bookmark_tree:
                 _bt._leave_guard = lambda folder: self._leave_edit_guard(folder, keep_doc=True)   # 261211-214(§4.7.33): 파일 ↔ 폴더 모드
+            else:
+                _bt._leave_guard = lambda folder: self._leave_right_guard()      # 261211-225
             # 261115-4(책갈피창·저장 SOT §4.7.24): 목록을 다시 만들면 **그 창** 본문 파일 줄을 다시 고른다
             _bt.set_shown_file_getter(lambda b=_bt: self._mv[getattr(b, "_pane_idx", 0)].current_file())
         # 260611-9: 편집 취소 → 숨김/회전/선긋기/하이퍼링크도 스냅샷으로 되돌리기
@@ -3556,6 +3560,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return
         if not (getattr(self, "_split_on", False) and self._active_pane == 1) and not self._leave_edit_guard():
             return                           # 261211-214(§4.7.33): 폴더가 그 파일의 폴더로 바뀐다 — 저장 안 한 편집이면 [계속 편집]
+        if getattr(self, "_split_on", False) and self._active_pane == 1 and not self._leave_right_guard():
+            return                           # 261211-225
         if getattr(self, "_photo_mode", False):
             self._set_photo_mode(False, load_last=False)   # 261104-2(사진 보기 SOT D1): PDF 를 열면 PDF 모드로(끌어 놓기·최근·가상 프린터) — 그 PDF 만 연다(261104-20)
         self._touch_recent_files([pdf_path])
@@ -3609,6 +3615,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             return
         if not (getattr(self, "_split_on", False) and self._active_pane == 1) and not self._leave_edit_guard():
             return                           # 261211-214(§4.7.33)
+        if getattr(self, "_split_on", False) and self._active_pane == 1 and not self._leave_right_guard():
+            return                           # 261211-225
         if getattr(self, "_photo_mode", False):
             self._set_photo_mode(False, load_last=False)   # 261104-2(사진 보기 SOT D1): PDF 를 열면 PDF 모드로 — 고른 것만(261104-20)
         self._touch_recent_files(files)
@@ -4035,6 +4043,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 f = mv.current_file()
                 if f and norm_key(str(f)) == tk:
                     self._released_state = (str(path), int(mv.current_page()), i)
+                    self._pages_keep(path)          # 261211-227: 저장 전 쪽 편집은 보관했다 다시 열 때 되넣는다
                     self._close_main_view_doc()
                     QApplication.processEvents()
                     break
@@ -4052,6 +4061,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if not new:
             from viewer import video_resume
             video_resume.forget(old)                 # 261211-179(동영상 보기 SOT §4.25): 지운 동영상의 이어 보기 자리
+            self._pages_drop_kept(old)
+        else:
+            self._pages_follow([(old, new)])         # 261211-227: 바로 아래에서 새 이름으로 연다
         rel = self._released_state
         if not rel:
             return
@@ -4092,15 +4104,18 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
         `bookmark_tree._op_save()` 는 트리의 선택 파일을 대상으로 하는데, 이 시점엔 선택이
         이미 새 파일로 옮겨져 있어 쓰면 **엉뚱한 파일에 저장**된다 → 경로를 명시해 호출."""
-        raw = []
-        try:
-            for node in self.bookmark_tree._iter_file_nodes():
-                if str(node.data(0, self.bookmark_tree.DATA_FILE)) == str(cur_file):
-                    self.bookmark_tree._walk_collect(node, 0, raw)
-                    break
-        except Exception:
-            raw = []
-        return self._page_edit_save(str(cur_file), raw)      # 261211-214: 저장하지 못했으면 False
+        # 261211-224(§4.7.13): 책갈피를 **고친** 창(위·아래)의 값만 넘긴다. 나머지는 None — 저장이 원본 책갈피를 읽어 옮긴다.
+        #   종전에는 왼쪽 창 줄에서만 모아, 접혀 있거나 그 목록에 없는 파일이면 빈 목록으로 원본 책갈피를 모두 지웠다
+        bt = next((b for b in self._bm_trees() if b.is_edited(cur_file)), None)
+        rows = bt.toc_rows_for_save(cur_file) if bt is not None else None
+        return self._page_edit_save(str(cur_file), rows)      # 261211-214: 저장하지 못했으면 False
+
+    def _bm_trees(self) -> list:
+        return [b for b in (self.bookmark_tree, getattr(self, "bookmark_tree_right", None)) if b is not None]
+
+    def _bm_dirty_trees(self) -> list:
+        """261211-225(§4.7.33): 저장 안 한 책갈피 고침이 있는 책갈피창 — 그 창의 편집 모드로 센다(아래 창만 편집 모드여도)."""
+        return [b for b in self._bm_trees() if b.is_edit_mode() and b._dirty]
 
     def _discard_page_edits(self, cur_file: str):
         """260902-6: 페이지 편집을 버린다 — 썸네일을 디스크 상태로 다시 읽는다.
@@ -4307,12 +4322,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._trail_relocated(pairs)           # 261211-207(입력 SOT §3.2.8): 보던 자리도 새 경로로
         self._rh_relocated(pairs)              # 261205-54(열람 이력 SOT §4.2): 열린 세션·본 위치 캐시도 새 경로로
         self._notes_relocated(pairs)           # 261211-57(노트 SOT §4.3): 열린 노트창도 새 경로로
-        kept = self.__dict__.get("_pages_kept")
-        if kept:                               # 261211-214(§4.7.33): 보관한 저장 전 쪽 편집도 새 경로로
-            for old, new in pairs:
-                got = kept.pop(self._norm_path(old), None) if old else None
-                if got is not None:
-                    kept[self._norm_path(new)] = (str(new), got[1])
+        self._edits_relocated([(o, n) for o, n in pairs if o])       # 261211-227(§4.7.14): 저장 안 한 편집이 새 경로를 따라가는 한 길
         from viewer import video_resume
         video_resume.relocated(pairs)          # 261211-179(동영상 보기 SOT §4.25): 이어 보기 자리도 새 경로로
         # 261008-1(§4.7.14): 이동·이름 변경은 본문이 그대로다 → 색인은 **경로만** 고친다.
@@ -5644,8 +5654,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 260913-4(SOT §5.2.1): 저장 안 한 **쪽 편집**은 쪽 번호를 바꾸고, 반영 뒤 다시 읽기는
         #   **책갈피 편집**을 덮는다 — 먼저 저장하거나 취소하게 한다.
         in_edit = self._in_edit()
-        tree_dirty = in_edit and bool(getattr(self.bookmark_tree, "_dirty", False))
-        if in_edit and (self._page_edits_dirty() or tree_dirty):
+        if (in_edit and self._page_edits_dirty()) or self._bm_dirty_trees():      # 261211-225: 아래 책갈피창도
             QMessageBox.information(
                 self, tr("PDF 내부 저장"),
                 tr("편집모드에서 저장하지 않은 쪽 편집·책갈피 편집이 있습니다.\n\n"
@@ -6124,8 +6133,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if not panes:
                 return {"open": False}
             dirty = bool(self._in_edit() and (
-                getattr(self, "_edit_dirty", False) or self._page_edits_dirty() or self._page_edit_paths()
-                or getattr(self.bookmark_tree, "_dirty", False)))
+                getattr(self, "_edit_dirty", False) or self._page_edits_dirty() or self._page_edit_paths())
+                or self._bm_dirty_trees())                   # 261211-225: 아래 책갈피창의 고침도
             return {"open": True, "dirty": dirty, "title": self.windowTitle()}
         if op == "release":
             if not panes:
@@ -6259,7 +6268,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._save_keep_page = (os.path.normcase(str(final)), keep_page) if keep_page is not None else None
         # 261102-4(응답성 SOT §6, 사용자 보고 '저장한 후 빈 화면이 표시되고 응답 없음이었다가 돌아왔다'): 놓은 파일을
         #   메인이 다시 열기 전에(책갈피창 새로 고침·본문) 배경에서 한 번 훑어 백신 검사를 먼저 치른다 — `_warm_read`
-        self._file_op_bg(lambda p=str(final): _warm_read(p), tr("저장 중: {name}").format(name=Path(str(final)).name))
+        sig = []
+
+        def _warm(p=str(final)):
+            from viewer import edit_recover
+            sig.append(edit_recover.file_sig(p))        # 261211-227(§4.7.32): 앱이 저장한 것 — '밖에서 바뀐 원본' 과 가른다
+            _warm_read(p)
+        self._file_op_bg(_warm, tr("저장 중: {name}").format(name=Path(str(final)).name))
+        self._recover_saved(final, sig[0] if sig else None)
         if pw:
             try:
                 from viewer import secure_store
@@ -6662,7 +6678,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer import page_edit_build as _peb
         from viewer.twoup import MergeCancelled
         built = {}
-        raw_bm = list(bookmarks_raw or [])
+        raw_bm = None if bookmarks_raw is None else list(bookmarks_raw)   # None = 고치지 않음·모름 — 원본 책갈피를 옮긴다(261211-224)
         plan = list(plan)
         from viewer import page_crop as _pcr
         crops = _pcr.pending(src)                  # 261010-13: 저장 전 크롭도 같은 파일에
@@ -6691,7 +6707,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         def _job(progress):
             try:
                 built.update(_peb.build(src, plan, raw_bm, recon, book_tmp, progress, crops=crops, rotations=rots,
-                                        alias=alias))
+                                        alias=alias, lost_ok=shift))
             except _peb.Cancelled:
                 raise MergeCancelled()
             if meta_fields:
@@ -6752,7 +6768,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._mirror_to_pdf(final, reopen=False)
         try:
             # 260915-1(§4.7.5): 새 이름으로 저장됐으면 원본 아래에 넣고 그 파일로 옮긴다
-            self.bookmark_tree.add_or_refresh_file(final, after=str(src))
+            # 261211-224: 그 파일 줄이 있는 책갈피창에(아래 창에만 있으면 아래) — 다른 창도 저장한 것으로 다시 읽는다(쪽 번호가 바뀌었다)
+            bt = next((b for b in self._bm_trees() if b.has_file(str(src))), self.bookmark_tree)
+            for b in self._bm_trees():
+                b.forget_edited(src)
+                if b is not bt:
+                    b.reload_mirrored([str(src), str(final)])
+            bt.add_or_refresh_file(final, after=str(src))
             self._open_saved_file(final, new_page)  # 색인 먼저 걸고 연다 — 260915-10
         except Exception:
             pass
@@ -8735,6 +8757,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             pane = self._active_pane if getattr(self, "_split_on", False) else 0
         if not (pane == 1 and getattr(self, "_split_on", False)) and not self._leave_edit_guard():
             return False                              # 261211-214(§4.7.33): 저장 안 한 편집 — [계속 편집]
+        if pane == 1 and getattr(self, "_split_on", False) and not self._leave_right_guard():
+            return False                              # 261211-225: 아래 책갈피창의 저장 안 한 고침
         self._cancel_active_indexing()
         QApplication.setOverrideCursor(QCursor(Qt.CursorShape.BusyCursor))
         try:
@@ -9982,10 +10006,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
         261014-1(§4.7.5): `page` 를 주지 않으면 `_finalize_save` 가 기억한 **저장 전 쪽**으로 연다 —
         종전에는 늘 1쪽으로 돌아갔다(사용자 보고 '저장 시 현재 페이지에서 이동하지 않도록')."""
-        try:
-            self.bookmark_tree._pending_nav = None
-        except Exception:
-            pass
+        for b in self._bm_trees():                   # 261211-224: 아래 책갈피창이 그 줄을 골랐으면 그 창의 예약도
+            b._pending_nav = None
         kept, self._save_keep_page = getattr(self, "_save_keep_page", None), None
         if page is None:
             page = kept[1] if (kept and kept[0] == os.path.normcase(str(path))) else 0
@@ -14287,11 +14309,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """261211-214(책갈피창·저장 SOT §4.7.33): 편집 모드에 저장 안 한 것 — 갈래마다. 종료 확인·본문 닫기가 **함께** 쓰는 하나뿐인 판정
         (종전에는 종료 확인이 따로 세다가 쪽 편집을 빠뜨려 묻지 않고 닫혔다). 새 편집 종류는 여기에 넣는다.
         `pages` = 저장 전 쪽 편집이 있는 파일들(`_page_edit_paths` — 옆 창·숨은 창 것도)."""
+        bm = bool(self._bm_dirty_trees())                # 261211-225: 위·아래 두 책갈피창
         if not self._in_edit():
-            return {}
+            return {"bookmarks": True} if bm else {}
         from viewer import doc_meta as _dm               # 261107-31(§4.12): 저장 안 한 문서 정보 고침도 센다
         from viewer import form_fill as _ff              # 261128-13(편집 꾸밈 SOT §4.6.14): 서식 체크박스도
-        return {"meta": bool(self._edit_dirty), "bookmarks": bool(getattr(self.bookmark_tree, "_dirty", False)),
+        return {"meta": bool(self._edit_dirty), "bookmarks": bm,
                 "info": bool(_dm.has_pending() or _ff.has_pending()), "pages": self._page_edit_paths()}
 
     def _edit_unsaved(self) -> bool:
@@ -14302,13 +14325,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """261211-214(책갈피창·저장 SOT §4.7.33): '저장 후 종료' — 남은 편집을 모두 저장한다. 하나라도 저장하지 못했으면(실패·취소) False."""
         bt = self.bookmark_tree
         try:
-            if self._edit_unsaved_parts().get("bookmarks") and (bt._op_save() is False or bt._dirty):
-                return False                             # 책갈피(본문 파일이면 쪽 편집도 같은 저장에)
             if self._edit_dirty:                         # 쪽 편집 저장이 다른 파일을 여는 사이 또 묻지 않게 먼저
                 self._commit_edit()                      # page_meta/하이퍼링크 디스크 저장
                 self._edit_dirty = False
-            if not self._save_page_paths(self._page_edit_paths()):
-                return False
+            if not self._save_page_paths(self._page_edit_paths() if self._in_edit() else []):
+                return False                             # 그 파일의 책갈피 고침도 같은 저장에
+            for b in self._bm_dirty_trees():             # 261211-225: 남은 책갈피 — 두 창의 고친 파일 모두
+                if b._dirty and not b.save_edited():      # 앞 창의 저장이 이 창도 다시 읽었으면 끝났다
+                    return False
             if self._edit_unsaved_parts().get("info") and not bt.save_doc_meta_pending():
                 return False                             # 남은 문서 정보·서식 고침 — 파일마다 [저장] 길
         except Exception as e:

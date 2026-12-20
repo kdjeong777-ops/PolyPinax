@@ -58,6 +58,8 @@ class FormEditor(QObject):
             return tr("XFA 양식이라 여기서 채울 수 없습니다 — Adobe Acrobat 에서 채우세요.")
         if why == "password":
             return tr("비밀번호 칸은 값을 PDF 에 남기지 않는 칸이라 채우지 않습니다.")
+        if why == "file":
+            return tr("파일을 고르는 칸이라 여기서 채울 수 없습니다 — Adobe Acrobat 에서 고르세요.")
         if why:
             return tr("읽기 전용 칸이라 채울 수 없습니다.")
         if sign_core.doc_is_signed(doc):

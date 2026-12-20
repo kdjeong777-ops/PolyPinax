@@ -106,11 +106,8 @@ class RecoverMixin:
             return
         line = self._rcv_line = _RecoverLine(self)
         self._rcv_last = None
-        self._rcv_bm: set = set()
         line.scanned.connect(self._recover_found)
         line.failed.connect(lambda e: self._recover_log(e))
-        for i, bt in enumerate((self.bookmark_tree, self.bookmark_tree_right)):
-            bt.bookmarksChanged.connect(lambda p, n=i: self._rcv_bm.add((n, str(p))))
         t = self._rcv_timer = QTimer(self)
         t.setTimerType(Qt.TimerType.CoarseTimer)
         t.setInterval(self.RECOVER_TICK_MS)
@@ -139,10 +136,23 @@ class RecoverMixin:
         except Exception as e:
             self._recover_log("collect %s: %s" % (type(e).__name__, e))
             return
-        if blob == self._rcv_last:
+        notes = self.__dict__.pop("_rcv_notes", None) or []
+        if blob == self._rcv_last and not notes:
             return
         self._rcv_last = blob
+        if blob is not None and notes:
+            blob = pickle.dumps(dict(data, notes=notes), pickle.HIGHEST_PROTOCOL)
         self._rcv_line.write(blob if blob is not None else pickle.dumps({"files": {}}))
+
+    def _recover_saved(self, path, sig) -> None:
+        """앱이 이 파일을 저장했다(`_finalize_save`) — 다음 점검 전에 또 고치면 편집이 '비어 있던' 때가 없어 옛 지문이 남는다(261211-227)."""
+        if self.__dict__.get("_rcv_line") is not None and sig:
+            self.__dict__.setdefault("_rcv_notes", []).append(["saved", _k(path), sig])
+
+    def _recover_moved(self, pairs) -> None:
+        """이름 변경·이동 — 지문은 새 경로로(새로 재면 그 전에 밖에서 바뀐 것을 놓친다)."""
+        if self.__dict__.get("_rcv_line") is not None and self._rcv_last is not None:
+            self.__dict__.setdefault("_rcv_notes", []).extend(["moved", _k(o), _k(n)] for o, n in pairs)
 
     def _recover_collect(self) -> dict:
         """저장 안 한 편집 전부 — {"ctx": 보던 것, "files": {키: 기록}}. 값은 참조 그대로(부른 쪽이 곧바로 pickle)."""
@@ -191,14 +201,11 @@ class RecoverMixin:
             v = ff.recover_values(p)
             if v:
                 rec(p)["form"] = v
-        trees = (self.bookmark_tree, self.bookmark_tree_right)
-        for n, bt in enumerate(trees):
-            if not (in_edit and bt._dirty):
-                self._rcv_bm = {x for x in self._rcv_bm if x[0] != n}
-        for n, p in sorted(self._rcv_bm):
-            got = trees[n].bookmarks_of(p)
-            if got is not None:
-                rec(p)["bookmarks"] = got
+        for bt in (self.bookmark_tree, self.bookmark_tree_right):
+            for p in bt.edited_paths() if bt.is_edit_mode() else ():      # 261211-225: 그 창의 편집 모드로 · -227: 줄이 든 지금 경로로
+                got = bt.bookmarks_of(p)
+                if got is not None:
+                    rec(p)["bookmarks"] = got
         pt = self.page_thumbs
         if getattr(pt, "_doc", None) is not None and pt.is_page_dirty():
             temps = set(pt._staged_tmp)
@@ -423,16 +430,19 @@ class RecoverMixin:
 
     def _recover_bookmarks(self, left, todo, bad, wait_ms: int) -> None:
         """책갈피창에 그 파일 줄이 있으면 넣는다 — 폴더 목록은 조금씩 채워지므로 나타날 때까지 기다린다(상한)."""
-        bt, rest = self.bookmark_tree, []
+        trees, rest = (self.bookmark_tree, self.bookmark_tree_right), []
         for r in todo:
-            if bt.put_bookmarks(r["path"], r["bookmarks"]):
-                self._rcv_bm.add((0, r["path"]))
-            else:
+            # 261211-225: 아래 창에만 있는 파일이면 아래 창에(그 창의 편집 모드를 켜고)
+            n = next((i for i, b in enumerate(trees) if (i == 0 or not b.isHidden()) and b.has_file(r["path"])), None)
+            if n is not None and not trees[n].is_edit_mode():
+                trees[n].btn_edit.setChecked(True)
+            if not (n is not None and trees[n].is_edit_mode() and trees[n].put_bookmarks(r["path"], r["bookmarks"])):
                 rest.append(r)
         if rest and wait_ms > 0:
             QTimer.singleShot(200, lambda: self._recover_bookmarks(left, rest, bad, wait_ms - 200))
             return
-        bt.bm_reset_history()
+        for b in trees:
+            b.bm_reset_history()
         self._recover_done(left, bad + [Path(r["path"]).name for r in rest])
 
     def _recover_done(self, left, bad: list) -> None:

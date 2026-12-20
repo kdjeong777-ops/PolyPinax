@@ -548,7 +548,7 @@ class PhotoSimilarDialog(QDialog):
         self.btn_all = self._btn(tr("모든 묶음 체크"), self._check_all, tr("묶음마다 남길 사진만 빼고 체크합니다. 체크만 하고 지우지 않습니다."))
         self.btn_none = self._btn(tr("체크 모두 해제"), self._uncheck_all)
         self.btn_skip = self._btn(tr("적용 제외"), self.toggle_skip)
-        self.btn_whole = self._btn(tr("묶음째 지우기…"), self.delete_groups,
+        self.btn_whole = self._btn(tr("묶음째 지우기"), self.delete_groups,
                                    tr("고른 묶음의 사진을 남길 사진까지 모두 휴지통으로 보냅니다. 지우기 전에 묻습니다."))
         self.lbl_sel = QLabel()
         self.btn_del = self._btn(tr("체크한 사진 지우기"), self.delete_checked, tr("휴지통으로 보냅니다. 지우기 전에 한 번 더 묻습니다."))
@@ -1214,7 +1214,7 @@ class PhotoSimilarDialog(QDialog):
             m.group("edit")
             a = m.addAction(self.mw._kt(tr("묶음 체크") if on else tr("묶음 체크 해제"), KEY_GROUP if gs == self._chosen() else ""))
             a.triggered.connect(lambda _c=False: self._check(todo, on) if self._still(todo) else None)
-            a = m.addAction(tr("묶음째 지우기…"))
+            a = m.addAction(tr("묶음째 지우기"))
             a.setToolTip(self.btn_whole.toolTip())
             a.setEnabled(self.btn_whole.isEnabled())
             a.triggered.connect(lambda _c=False: self.delete_groups(todo) if self._still(todo) else None)

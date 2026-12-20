@@ -18486,8 +18486,8 @@ msgid "적용 제외"
 msgstr "Excluded"
 
 #: viewer/widgets/photo_similar_dialog.py
-msgid "묶음째 지우기…"
-msgstr "Delete Whole Group…"
+msgid "묶음째 지우기"
+msgstr "Delete Whole Group"
 
 #: viewer/widgets/photo_similar_dialog.py
 msgid "고른 묶음의 사진을 남길 사진까지 모두 휴지통으로 보냅니다. 지우기 전에 묻습니다."

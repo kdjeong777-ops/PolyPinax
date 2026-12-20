@@ -18090,7 +18090,7 @@ msgid "적용 제외"
 msgstr ""
 
 #: viewer/widgets/photo_similar_dialog.py
-msgid "묶음째 지우기…"
+msgid "묶음째 지우기"
 msgstr ""
 
 #: viewer/widgets/photo_similar_dialog.py

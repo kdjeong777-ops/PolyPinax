@@ -301,7 +301,7 @@ try:
         t = np.clip(tiles[k % 400].reshape(16, 16, 3) * rr.uniform(.2, 1.3) + np.asarray(Image.fromarray((rr.rand(4, 4, 3) * 255).astype("uint8")).resize((16, 16), 3), int) * rr.uniform(0, 1), 0, 255).astype("uint8")
         fake["C:\\없는자리\\%05d.jpg" % k] = ps.hash_of(Image.fromarray(t)) + (4000, 3000, 1.7e9 + k // 3)
     _ls, _fp2 = ps.list_photos, ps.fingerprint
-    ps.list_photos = lambda folder, sub=True, tick=None: ([(p, 1000 + i, i) for i, p in enumerate(fake)], [])
+    ps.list_photos = lambda folder, sub=True, tick=None, *_a: ([(p, 1000 + i, i) for i, p in enumerate(fake)], [])
     ps.fingerprint = lambda p: fake[p]
     gap, last = [0.0], [time.perf_counter()]
 

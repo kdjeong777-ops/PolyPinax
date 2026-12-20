@@ -135,15 +135,20 @@ def carry(marks, olds) -> dict:
     return out
 
 
+def settled(marks, keys) -> bool:
+    """사진들(같은 그림이면 여러 번)이 통째로 이미 정한 한 묶음의 것인가 — 하나라도 안 정했거나 다른 묶음이거나 적어 둔 장수보다 많으면 아니다."""
+    c = Counter(keys)
+    ms = [marks.get(k) for k in c]
+    return bool(ms) and all(ms) and len({m[1] for m in ms}) == 1 and all(n <= m[2] for n, m in zip(c.values(), ms))
+
+
 def split(items, groups, marks) -> tuple:
     """지금 있는 닮은 묶음 → (미처리, 정리함, 적용 제외). 정한 묶음은 닮은 정도와 상관없이 적어 둔 번호로 모은다(1장이어도)."""
     if not marks:
         return list(groups), [], []
     todo, used = [], set()
     for g in groups:
-        c = Counter(items[i].key for i in g)
-        ms = [marks.get(k) for k in c]
-        if any(m is None for m in ms) or len({m[1] for m in ms}) > 1 or any(n > m[2] for n, m in zip(c.values(), ms)):
+        if not settled(marks, [items[i].key for i in g]):
             todo.append(g)
             used.update(g)
     by: dict = {}

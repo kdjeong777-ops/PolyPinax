@@ -1152,7 +1152,7 @@ class PhotoSimilarDialog(QDialog):
         """`g` 의 남길 사진을 `ids` 로(`add` 면 지금 것에 더해) — 나머지는 저절로 체크한다."""
         new = set(ids) & set(g)
         if add:
-            new |= set(self.keepers(g))
+            new |= set(self.keepers(g)) - self.checked             # 손으로 체크한 제안 사진은 지우려는 것이다(261211-248)
         if not new:
             return
         self.kept.difference_update(g)
@@ -1381,11 +1381,20 @@ class PhotoSimilarDialog(QDialog):
 
     # ── 지우기 ────────────────────────────────────────
     def _drop_changed(self, ids) -> int:
-        """`ids` 가운데 창을 띄운 뒤 바뀌거나 없어진 사진을 빼고 체크도 푼다 → 그 장수. stat 은 배경에서(네트워크 폴더)."""
+        """`ids` 가운데 창을 띄운 뒤 바뀌거나 없어진 사진을 빼고 체크도 푼다 → 그 장수. stat 은 배경에서(네트워크 폴더).
+        같은 묶음에 남길 사진이 없어졌는지도 본다 — 없어졌으면 지우려는 것이 마지막 한 장일 수 있다(261211-248)."""
         want = [(i, self.res.items[i].path, self.res.items[i].size, self.res.items[i].mtime_ns) for i in ids]
+        rest = [(i, self.res.items[i].path) for g in self.todo if not ids.isdisjoint(g) for i in g if i not in ids]
         bad, gone = [], []
 
         def job():
+            for i, p in rest:
+                try:
+                    os.stat(p)
+                except FileNotFoundError:
+                    gone.append(i)
+                except OSError:
+                    pass
             for i, p, size, mt in want:
                 try:
                     st = os.stat(p)
@@ -1438,6 +1447,8 @@ class PhotoSimilarDialog(QDialog):
             QMessageBox.information(self, self.windowTitle(),
                                     (tr("찾은 뒤에 바뀌었거나 없어진 사진 {n}장은 지우지 않습니다. [다시 찾기] 로 다시 견줄 수 있습니다.") if whole else
                                      tr("찾은 뒤에 바뀌었거나 없어진 사진 {n}장은 체크를 풀었습니다. [다시 찾기] 로 다시 견줄 수 있습니다.")).format(n=n))
+            if not whole:
+                ids &= self.checked                                # 묶음에서 혼자 남아 체크가 풀린 사진은 지우지 않는다 — 화면에 없는 것을 지우고 '0묶음' 이라 물었다(261211-248)
             if not ids:
                 return
         full = 0 if whole else sum(1 for g in self.todo if all(i in ids for i in g))
@@ -1483,7 +1494,7 @@ class PhotoSimilarDialog(QDialog):
         """디스크에서 정말 없어진 것만 빼고 → 목록·썸네일·크게 보기를 새로 → 그다음 결과를 알린다. `was` = {경로 열쇠: 번호}, `aim` = 지우려던 번호들."""
         from viewer.doc_info import fmt_bytes
         from viewer.pathutil import norm_key
-        from viewer.photo_similar_marks import DONE, rows_for
+        from viewer.photo_similar_marks import DONE, rows_for, settled
         from viewer.widgets.bookmark_tree import _trash_fail_text
         items, gone = self.res.items, []
         freed = rep.get("freed")
@@ -1510,6 +1521,8 @@ class PhotoSimilarDialog(QDialog):
         put = {}
         for g in groups:
             rest = g - set(gone)
+            if rest and settled(self.res.marks, [items[i].key for i in rest]):     # 이미 정한 묶음의 사진만 남았다 — 적용 제외를 정리함으로 덮지 않는다(261211-248)
+                continue
             if rest and rest != g and not rest & aim and (len(rest) == 1 or rest <= kept):
                 put.update(rows_for(DONE, [items[i].key for i in rest]))
         if put:

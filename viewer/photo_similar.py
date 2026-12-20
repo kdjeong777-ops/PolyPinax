@@ -138,8 +138,8 @@ def file_hash(path) -> str:
 
 
 # ── 폴더 훑기 ────────────────────────────────────────────
-def list_photos(folder, sub: bool = True, tick=None) -> tuple:
-    """(사진 [(경로, 크기, mtime_ns)], 클라우드에만 있는 사진 [같은 꼴]). 빼는 폴더는 사진 색인과 같다(사진 보기 SOT §4.24·§4.49)."""
+def list_photos(folder, sub: bool = True, tick=None, unread=None) -> tuple:
+    """(사진 [(경로, 크기, mtime_ns)], 클라우드에만 있는 사진 [같은 꼴]). `unread` 목록을 주면 읽지 못한 폴더·파일을 담는다. 빼는 폴더는 사진 색인과 같다(사진 보기 SOT §4.24·§4.49)."""
     from viewer.image_page import PHOTO_EXTS
     from viewer.pathutil import is_note_related_dir
     from viewer.photo_backup import is_backup_path
@@ -167,9 +167,11 @@ def list_photos(folder, sub: bool = True, tick=None) -> tuple:
                             else:
                                 out.append((e.path, int(st.st_size), int(st.st_mtime_ns)))
                     except OSError:
-                        continue
+                        if unread is not None:
+                            unread.append(e.path)
         except OSError:
-            continue
+            if unread is not None:
+                unread.append(cur)
     return out, cloud
 
 
@@ -306,13 +308,15 @@ class _Cache:
         self.flush()
         self._write("UPDATE fp SET sha=? WHERE key=? AND size=? AND mtime_ns=?", [(s, _key(p), z, m) for p, z, m, s in rows])
 
-    def prune(self, seen, sub: bool):
-        """훑은 범위에서 없어진 사진의 줄을 지운다 — 고른 사진만 봤으면 나머지가 없어진 것이 아니다."""
+    def prune(self, seen, sub: bool, unread=()):
+        """훑은 범위에서 없어진 사진의 줄을 지운다 — 고른 사진만 봤으면 나머지가 없어진 것이 아니다. `unread`(잠깐 못 읽은 폴더·파일) 안의 줄은 둔다(261211-248)."""
         if self.part:
             return
         seen = {_key(p) for p in seen}
         n = len(self.lo)
-        self._write("DELETE FROM fp WHERE key=?", [(k,) for k in self.rows if k not in seen and (sub or os.sep not in k[n:])])
+        un = tuple(_key(p).rstrip("\\/") + os.sep for p in unread)
+        self._write("DELETE FROM fp WHERE key=?", [(k,) for k in self.rows if k not in seen and (sub or os.sep not in k[n:])
+                                                   and not (un and (k + os.sep).startswith(un))])
 
     def close(self):
         self.flush()
@@ -535,10 +539,10 @@ def find(folder, sub: bool = True, progress=None, only=None) -> Result:
         if progress(int(d), max(1, int(t)), label) is False:
             raise MergeCancelled()
 
-    res, t0 = Result(folder), time.monotonic()
+    res, t0, unread = Result(folder), time.monotonic(), []
     look = lambda k: say(0, 1, tr("사진을 찾는 중"))     # noqa: E731
     if only is None:
-        files, cloud = list_photos(folder, sub, look)
+        files, cloud = list_photos(folder, sub, look, unread)
     else:
         files, cloud, res.other = pick_photos(only, look)
     res.total, res.cloud = len(files) + len(cloud), len(cloud)
@@ -582,7 +586,8 @@ def find(folder, sub: bool = True, progress=None, only=None) -> Result:
         label, done = tr("사진을 살피는 중"), len(files) - len(todo)
         from viewer import photo_similar_marks as pm
         olds, late = {}, []                                         # 지문 규칙이 바뀐 사진 — 정한 묶음을 옮긴 뒤에 캐시에 적는다
-        marks0 = pm.load()[0] if any(cache.get(*f, old=True) for f in todo) else {}
+        marks0, st0 = pm.load() if any(cache.get(*f, old=True) for f in todo) else ({}, pm.OK)
+        blind = st0 == pm.OFF                                       # 정한 묶음을 지금 못 읽는다(잠김) — 새 지문만 적으면 옛 결정을 옮길 길이 없어진다(261211-248)
         ex = ThreadPoolExecutor(FP_THREADS, thread_name_prefix="similar")
         try:
             it, live = iter(todo), set()
@@ -601,9 +606,9 @@ def find(folder, sub: bool = True, progress=None, only=None) -> Result:
                     if fp is None:
                         res.bad += 1
                         continue
-                    was = cache.get(*f, old=True) if marks0 else None
+                    was = cache.get(*f, old=True) if marks0 or blind else None
                     k0 = pm.key_of(was[0], was[1]) if was else None
-                    if k0 in marks0:
+                    if k0 in marks0 or blind and was:
                         olds.setdefault(pm.key_of(fp[0], fp[1]), set()).add(k0)
                         late.append((f, fp))
                     else:
@@ -613,7 +618,7 @@ def find(folder, sub: bool = True, progress=None, only=None) -> Result:
         finally:
             stop.set()
             ex.shutdown(wait=True, cancel_futures=True)
-        if late and only is not None:                              # 일부만 봐서는 같은 그림이 몇 장인지 모른다 — 기록도 캐시도 옛것 그대로 두고 이번만 새 열쇠로
+        if late and (only is not None or blind):                   # 일부만 봐서는 같은 그림이 몇 장인지 모른다 — 기록도 캐시도 옛것 그대로 두고 이번만 새 열쇠로
             res.olds = olds
         elif late:
             try:
@@ -626,8 +631,9 @@ def find(folder, sub: bool = True, progress=None, only=None) -> Result:
         t0 = time.monotonic()
         # 똑같은 파일 — 크기와 지문이 같은 것끼리만 내용을 읽는다
         twins: dict = {}
+        far = {g[0].size for g in got if g[0].cloud}                # 이름이 .JPG 인 HEIC 도 — 클라우드 파일은 열어 볼 수 없으니 크기로(261211-248)
         for g in got:
-            heic = g[0].path.lower().endswith((".heic", ".heif"))   # 클라우드에만 있는 것은 옛 규칙의 지문이라 몇 칸 다를 수 있다 — 크기만(261211-236)
+            heic = g[0].path.lower().endswith((".heic", ".heif")) or g[0].size in far      # 클라우드에만 있는 것은 옛 규칙의 지문이라 몇 칸 다를 수 있다 — 크기만(261211-236)
             twins.setdefault((g[0].size, b"" if heic else g[1]), []).append(g[0])
         need = [i for v in twins.values() if len(v) > 1 for i in v if not i.sha and not i.cloud]
         new = []
@@ -639,7 +645,7 @@ def find(folder, sub: bool = True, progress=None, only=None) -> Result:
             except OSError:
                 pass
         cache.set_sha(new)
-        cache.prune([f[0] for f in files + cloud], sub)
+        cache.prune([f[0] for f in files + cloud], sub, unread)
         res.times["same"] = time.monotonic() - t0
     finally:
         cache.close()
@@ -649,7 +655,7 @@ def find(folder, sub: bool = True, progress=None, only=None) -> Result:
     for it, h, tile in got:
         it.key = pm.key_of(h, tile)
     res.marks, res.marks_state = pm.load()
-    for k, m in pm.carry(marks0, res.olds).items():
+    for k, m in pm.carry(marks0 or res.marks, res.olds).items():
         res.marks.setdefault(k, m)
     lab = tr("사진을 견주는 중")
     r = group(res.items, [g[1] for g in got], [g[2] for g in got], lambda d, t: say(d, t, lab))

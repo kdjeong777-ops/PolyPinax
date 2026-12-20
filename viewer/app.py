@@ -2080,7 +2080,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                  "tools.ocr": "ocr_read", "tools.settings": "settings",
                  "view.single": "view_single", "view.split": "toggle_split", "view.note": "view_note", "view.text": "view_text",
                  "view.study": "view_study", "view.search": "view_search", "view.shot": "view_shot",
-                 "view.law": "view_law", "view.kipo": "view_kipo", "view.kcsc": "view_kcsc", "view.present": "present"}
+                 "view.law": "view_law", "view.kipo": "view_kipo", "view.kcsc": "view_kcsc", "view.present": "present",
+                 "view.back": "nav_back", "view.forward": "nav_forward"}
 
     def _reg_cmd(self, cid, a, short=None, tip=None):
         """261024-1(디자인 SOT §2.9): 탭 세부 줄·`모음` 에 보일 명령 — id·짧은 단추 이름·툴팁(긴 메뉴 이름)."""
@@ -2241,7 +2242,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._reg_cmd("view.page_color", _pc_act,
                       tip=tr("화면에 보이는 PDF 쪽의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 인쇄·저장·캡처는 그대로"))
 
-        # 261211-207(입력 SOT §3.2.8·디자인 SOT §2.9.5, 사용자 지시): 보던 자리 — 뒤로·앞으로. 키는 액션에(갈 곳이 없으면 함께 꺼진다)
+        # 261211-207(입력 SOT §3.2.8·디자인 SOT §2.9.5, 사용자 지시): 보던 자리 — 뒤로·앞으로. 키는 창 단축키에(261211-229)
         m_view.addSeparator()
         for _cid, _label, _tip, _step in (
                 ("view.back", tr("뒤로"), tr("보던 자리로 돌아가기 — 링크·책갈피·검색 결과로 건너뛰기 전의 쪽"), -1),
@@ -2250,7 +2251,6 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             _a.triggered.connect(lambda _=False, st=_step: self._trail_go(st))
             _a.setProperty("ribbonIconAlone", True)          # 그림만 — 이름·단축키는 툴팁
             m_view.addAction(_a)
-            self.addAction(_a)
             self._reg_cmd(_cid, _a, tip=_tip)
             _a.setEnabled(False)
 
@@ -2597,8 +2597,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "present": ("action", self.act_present),
             "search_focus": ("func", self._focus_search),
             "goto_page": ("func", self._goto_page_focus),
-            "nav_back": ("action", self._cmds["view.back"]),        # 261211-207: 꺼진 액션이면 키도 아무 일 없다
-            "nav_forward": ("action", self._cmds["view.forward"]),
+            "nav_back": ("func", lambda: self._trail_key("view.back")),   # 261211-229(입력 SOT §3.2.8): 꺼진 액션에 건 키는 초점 칸으로 샌다
+            "nav_forward": ("func", lambda: self._trail_key("view.forward")),
             "command_find": ("func", self.action_command_find),
             "close_file": ("func", self._close_active_file),       # 261204-26
             "help": ("func", self._show_usage),

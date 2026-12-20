@@ -33,11 +33,20 @@ class NavTrailMixin:
         for t in getattr(self, "_trails", None) or []:
             t.relocate(pairs)
 
-    def _trail_refresh(self) -> None:
-        """단추·키 — 갈 곳이 있을 때만. 사진 모드·섞은 사진 칸에서는 끈다(숨김은 `PHOTO_OFF_CMDS`)."""
-        t = self._trail()
-        off = t is None or bool(getattr(self, "_photo_mode", False)) or (
+    def _trail_off(self) -> bool:
+        """사진 모드·섞은 사진 칸이 활성 — 단추·키·마우스 옆 단추가 함께 쉰다(261211-229)."""
+        return self._trail() is None or bool(getattr(self, "_photo_mode", False)) or (
             hasattr(self, "_mix_grey_now") and self._mix_grey_now())
+
+    def _trail_key(self, cid: str) -> None:
+        """단축키 — 늘 받아서 초점 칸으로 새지 않게 하고, 단추가 흐리거나 숨었으면 아무 일도 하지 않는다(261211-229)."""
+        a = self._cmds.get(cid)
+        if a is not None and a.isVisible() and a.isEnabled():
+            a.trigger()
+
+    def _trail_refresh(self) -> None:
+        """단추 — 갈 곳이 있을 때만(숨김은 `PHOTO_OFF_CMDS`)."""
+        t, off = self._trail(), self._trail_off()
         for cid, step in (("view.back", -1), ("view.forward", 1)):
             a = (getattr(self, "_cmds", None) or {}).get(cid)
             if a is not None:
@@ -48,7 +57,7 @@ class NavTrailMixin:
         from viewer.history import HistoryItem
         t = self._trail()
         pane = self._active_pane if self._active_pane in (0, 1) else 0
-        if t is None or getattr(self, "_photo_mode", False) or pane in (self.__dict__.get("_cold_pending") or {}):
+        if self._trail_off() or pane in (self.__dict__.get("_cold_pending") or {}):
             return False                               # 여는 중에 또 누른 것은 흘린다
         mv = self._mv[pane]
         here = mv.place()

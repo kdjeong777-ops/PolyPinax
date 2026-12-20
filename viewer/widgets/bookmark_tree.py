@@ -577,6 +577,7 @@ class BookmarkTree(QWidget):
 
     # ── 261106-5(사진 보기 SOT §4.24.1): zip 줄 — 풀기·PDF 모드에서 펼쳐 보기 ──
     DATA_TOC_UNREAD = Qt.ItemDataRole.UserRole + 13   # 261211-224: 목차를 읽지 못했다 — 줄이 비어도 '책갈피 없음' 이 아니라 '모름'
+    DATA_TOC_READ = Qt.ItemDataRole.UserRole + 14     # 261211-246: 파일에서 읽은 때의 책갈피(repr) — 고치지 않은 낡은 줄을 가른다
     DATA_ZIP_MEMBER = Qt.ItemDataRole.UserRole + 12   # PDF 모드 zip 줄 아래 PDF 행: (zip 경로, zip 안 이름)
 
     @staticmethod
@@ -780,6 +781,8 @@ class BookmarkTree(QWidget):
         # 260611-18(A4): 저장 버튼이 page_meta(숨김/회전/선긋기/이미지/하이퍼링크)도 저장
         self._meta_is_dirty = None                   # () -> bool
         self._meta_commit = None                     # () -> None (디스크 저장 + 썸네일 반영)
+        self._peer_tree = None                       # 261211-246: 2단의 다른 책갈피창(앱이 넣는다)
+        self._moved_out = None                       # 261211-246: (옛 경로) -> bool — 본문 파일이 목록 밖으로(앱이 넣는다, §4.7.24)
         self._leave_guard = None                     # 261211-214(§4.7.33): (폴더) -> bool — 목록을 다른 폴더로 바꾸기 전에(앱이 넣는다)
         self._flush_hook = None                      # 261211-216: () — 본문에서 쓰는 중인 칸 확정 `MainWindow._flush_inputs`(앱이 넣는다)
         self._page_edit_here = None                  # 261211-214(§4.7.33): (경로) — 옆 창에 보관한 쪽 편집이 있으면 그 창으로(앱이 넣는다)
@@ -3116,6 +3119,7 @@ class BookmarkTree(QWidget):
         item.takeChild(ph_idx)
         item.setData(0, self.DATA_TOC_LOADED, True)
         item.setData(0, self.DATA_TOC_UNREAD, not read)
+        item.setData(0, self.DATA_TOC_READ, repr([]) if read else None)
 
         if not toc:
             # 내부 책갈피 없음 → 펼침 표시 숨김 (자식이 없어지므로 자동)
@@ -3138,6 +3142,7 @@ class BookmarkTree(QWidget):
             stack[-1].addChild(child)
             stack.append(child)
             levels.append(level)
+        item.setData(0, self.DATA_TOC_READ, repr(self._toc_rows_of(item)))
 
     def _leaf_icon(self):
         """260902-5(사용자 요청): 파일 행 앞 문서 아이콘 — 파일과 그 아래 책갈피를 한눈에 구분.
@@ -3690,11 +3695,27 @@ class BookmarkTree(QWidget):
         k = norm_key(str(path))
         return bool(self.__dict__.get("_dirty_any")) or any(norm_key(p) == k for p in self.edited_paths())
 
+    def toc_changed(self, path) -> bool:
+        """이 창에서 그 파일의 책갈피를 고쳤나(261211-246). '저장 안 됨' 표시(`is_edited`) · 고친 창을 따라간 줄 · 파일에서 읽은 때와 달라진 줄
+        (표시를 빠뜨린 길이 있어도 고침을 잃지 않게). **디스크와 다르다는 것만으로는 고친 것이 아니다** — 그사이 다른 곳에서 고쳤을 수 있다."""
+        if self.is_edited(path):
+            return True
+        unit = self._unit_for_path(path)
+        if unit is None:
+            return False
+        if str(unit.data(0, self.DATA_FILE)) in self.__dict__.get("_mirror_paths", ()):
+            return True
+        rows, was = self._toc_rows_of(unit), unit.data(0, self.DATA_TOC_READ)
+        return rows is not None and was is not None and repr(rows) != was
+
     def forget_edited(self, path) -> None:
         """그 파일의 고침이 파일에 들어갔다(또는 디스크로 다시 읽었다)."""
         from viewer.pathutil import norm_key
         k = norm_key(str(path))
         self.__dict__["_dirty_any"] = False
+        unit = self._unit_for_path(path)
+        if unit is not None and unit.data(0, self.DATA_TOC_READ) is not None:
+            unit.setData(0, self.DATA_TOC_READ, repr(self._toc_rows_of(unit)))       # 261211-246: 지금 줄이 곧 파일의 것
         self.__dict__["_edited"] = [it for it in self._edited_rows() if norm_key(str(it.data(0, self.DATA_FILE))) != k]
         (self.__dict__.get("_edit_hold") or {}).pop(k, None)
 
@@ -5649,13 +5670,14 @@ class BookmarkTree(QWidget):
                     tr('{n}개 파일을 아래 폴더로 이동할까요?\n\n{dst}\n\n디스크상 파일이 실제로 옮겨집니다.').format(n=len(paths), dst=dst)) != QMessageBox.StandardButton.Yes:
                 return
             # 261211-227: 이 목록 밖으로 나가는 파일의 저장 안 한 책갈피 고침은 따라갈 줄이 없다 — 먼저 묻는다(§4.7.33 과 같은 확인 창)
-            out = [p for p in paths if self.is_edited(p)]
-            if out and not (self._mode == "flat" and self._root_dir and _path_in(dst, self._root_dir)):
-                if self._leave_guard is not None and not self._leave_guard(str(dst)):
+            # 261211-246: 다른 책갈피창에서만 고친 파일도 — 고침이 든 창마다, 그 창의 목록 밖으로 나가면 묻는다
+            for t in filter(None, (self, self._peer_tree)):
+                if not any(t.is_edited(p) for p in paths) or (t._mode == "flat" and t._root_dir and _path_in(dst, t._root_dir)):
+                    continue
+                was = t.edited_paths()
+                if t._leave_guard is not None and not t._leave_guard(str(dst)):
                     return
-                with self._quiet_tree():
-                    for u in filter(None, map(self._unit_for_path, out)):
-                        self._refresh_file_toc(u)        # 버렸으면 파일 값으로
+                t.reload_mirrored(was)                   # 버렸으면 파일 값으로 — [버리기] 는 고친 파일 **모두**를 버린다
         done, pairs, errors = 0, [], []
         copied = []                            # 261105-8: [원본, 사본]
         for src in paths:
@@ -5694,6 +5716,9 @@ class BookmarkTree(QWidget):
             self.follow_moved(pairs)          # 261211-227: 저장 안 한 책갈피 고침 — 목록을 다시 그리기 전에
             self._sync_after_transfer(dst)
             self.filesRelocated.emit(pairs)
+            for o, n in pairs:
+                if o and not (self._moved_out is not None and self._unit_for_path(n) is None and self._moved_out(o)):
+                    self.fileOpCompleted.emit(o, n)   # 261211-246(§4.7.14): 놓은 파일을 새 자리에서, 함께 닫힌 옆 창도 다시 연다(이름 변경과 같게)
         if copied:
             self.filesCopied.emit(copied)
         msg = tr('{done}개 파일을 {dst} 로 {word}했습니다.').format(done=done, dst=dst, word=word)
@@ -6234,6 +6259,8 @@ class BookmarkTree(QWidget):
         if self.is_collapse_all_mode() and not was:
             return
         item.setExpanded(True)        # itemExpanded → _on_item_expanded 가 lazy load
+        if self.tree.signalsBlocked():
+            self._on_item_expanded(item)          # 261211-246: 신호를 막고 부른 길(다른 창 저장 뒤 다시 읽기)은 '…' 만 남았다
 
     def add_or_refresh_file(self, file_path: str, after: str = None):
         """기존 트리 목록을 유지한 채 해당 파일 노드를 추가하거나 책갈피를 갱신.
@@ -6575,7 +6602,10 @@ class BookmarkTree(QWidget):
             self.forget_edited(src)
             self._commit_meta()
             return
-        bookmarks_raw = self._toc_rows_of(target)   # [(title, page_1based, level)] · None = 아직/못 읽음(모름)
+        # 261211-246: 위·아래 책갈피창 가운데 **고친** 창의 값만 [(title, page_1based, level)] · 아무도 고치지 않았으면 None(원본 그대로) —
+        #   종전에는 원본과 다르기만 하면 이 창의 줄을 써, 펼쳐 둔 뒤 다른 곳에서 더한 책갈피를 지웠다
+        ask = getattr(self, "_edited_toc", None)
+        bookmarks_raw = ask(str(src)) if callable(ask) else (self._toc_rows_of(target) if self.toc_changed(str(src)) else None)
         # 260606-13: 원본 PDF의 현재 책갈피(TOC)와 비교해 '실제 변경 여부'로 메시지 결정
         orig = self._read_orig_toc(src)
         # 261008-1(§4.7.13): 아직 펼쳐 읽지 않은 파일은 트리에 책갈피가 **없을 뿐** 지운 것이 아니다.
@@ -6632,6 +6662,10 @@ class BookmarkTree(QWidget):
         form_fields = _ff.pending(src)  # 261128-13(편집 꾸밈 SOT §4.6.14): 서식 체크박스도 — 있으면 책갈피가 그대로여도 쓴다
         if bookmarks_raw is None and not save_as and layer is None and not info_fields and not form_fields:
             self.forget_edited(src)
+            node = self._file_node_for_path(str(src))
+            if orig is not None and node is not None and self._toc_rows_of(node) not in (None, orig):
+                with self._quiet_tree():
+                    self._refresh_file_toc(node)          # 261211-246: 낡은 줄 — 원본의 것으로 다시 보인다
             self._commit_meta()          # 개체/주석 등 page_meta 변경은 저장
             mirrored = self._run_after_save(str(src))
             studied = self._commit_study(src)    # 261019-1: 책갈피는 그대로여도 OCR·단어장은 확정

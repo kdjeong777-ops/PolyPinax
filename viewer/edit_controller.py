@@ -1589,21 +1589,21 @@ class EditMixin:
         if doc is not None:
             if norm_key(str(doc.path)) == norm_key(str(path)):
                 return
-            if pt.is_page_dirty():
-                self._pages_drop_kept(doc.path)
-                self.__dict__.setdefault("_pages_kept", {})[norm_key(str(doc.path))] = (str(doc.path), pt.take_edits())
+            self._pages_keep_loaded()
         pt.load_document(path)
         self._hist_pages_baseline()                      # 261012-10(§4.6.8): 쪽 편집 되돌리기 기준
         self._pages_put_back(path)
 
-    def _pages_keep(self, path) -> None:
-        """파일 작업 때문에 본문을 잠깐 닫기 **전** — 썸네일창이 그 파일의 저장 전 쪽 편집을 싣고 있으면 보관한다(261211-227)."""
+    def _pages_keep_loaded(self, but=None) -> None:
+        """썸네일창을 비우거나 다른 파일을 싣기 **전** — 지금 **실린 파일**의 저장 전 쪽 편집을 보관한다(261211-227·-246). 파일 작업·저장의 대상이
+        어느 파일인지는 보지 않는다(옆 창 파일을 저장·이름 변경해도 본문 파일의 편집이 남게). `but` = 이 파일이 실려 있으면 그대로."""
         from viewer.pathutil import norm_key
         pt = self.page_thumbs
         doc = getattr(pt, "_doc", None)
-        if doc is not None and norm_key(str(doc.path)) == norm_key(str(path)) and pt.is_page_dirty():
-            self._pages_drop_kept(path)
-            self.__dict__.setdefault("_pages_kept", {})[norm_key(str(path))] = (str(path), pt.take_edits())
+        if doc is None or (but is not None and norm_key(str(doc.path)) == norm_key(str(but))) or not pt.is_page_dirty():
+            return
+        self._pages_drop_kept(doc.path)
+        self.__dict__.setdefault("_pages_kept", {})[norm_key(str(doc.path))] = (str(doc.path), pt.take_edits())
 
     def _pages_follow(self, pairs) -> None:
         from viewer.pathutil import norm_key
@@ -1619,6 +1619,10 @@ class EditMixin:
         고침, 이번 편집에서 고친 파일, 되살리기 사본의 원본 지문. 꾸밈·링크·회전·크롭·문서 정보·양식은 각 저장소가 같은 한 길에서 옮긴다."""
         from viewer.pathutil import norm_key
         self._pages_follow(pairs)
+        closed = getattr(self, "_closed_panes", None)
+        if closed:                                       # 261211-246: 파일 작업이 잠깐 닫은 창이 다시 열 파일도
+            to = {norm_key(str(o)): str(n) for o, n in pairs}
+            self._closed_panes = {i: (to.get(norm_key(f), f), pg) for i, (f, pg) in closed.items()}
         for b in self._bm_trees():
             b.follow_moved(pairs)
         ed = getattr(self, "_edit_files", None)

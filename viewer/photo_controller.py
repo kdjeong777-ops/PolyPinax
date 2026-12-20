@@ -4410,6 +4410,8 @@ class PhotoMixin:
         new_cur = next((nw for o, nw in done if cur and o not in keep and norm_key(o) == norm_key(str(cur))), None)
         if move and new_cur and not inside(new_cur) and nxt:
             self._on_bookmark_activated(nxt, 0)                      # 보던 사진이 연 폴더 밖으로 — 다음(없으면 앞) 사진(§4.25 와 같다)
+        elif move and cur_in and not new_cur and os.path.exists(str(cur)):
+            self._on_bookmark_activated(str(cur), 0)                 # 261211-246: 일부만 옮기고 멈춤(실패·취소) — 놓았던 본문을 되살린다
         k = len(done)
         if paste:
             self.status.showMessage(tr("사진 {n}장을 붙여넣었습니다: {name}").format(n=k, name=Path(done[-1][1]).name), 6000)

@@ -52,6 +52,14 @@ def spin(s):
         app.processEvents(); time.sleep(0.005)
 
 
+def _gone(p):                                  # 배경 읽기(썸네일·색인)가 잠깐 잡고 있으면 다시(261211-246 — 부하 때 실패)
+    try:
+        os.remove(p)
+        return True
+    except PermissionError:
+        return False
+
+
 def until(f, sec=15):
     t = time.monotonic()
     while time.monotonic() - t < sec:
@@ -195,7 +203,7 @@ try:
 
     # ── D
     top, a = fresh(); edit(a)
-    bt.releaseFileRequested.emit(a); os.remove(a); bt.fileOpCompleted.emit(a, ""); spin(0.2)
+    bt.releaseFileRequested.emit(a); until(lambda: _gone(a)); bt.fileOpCompleted.emit(a, ""); spin(0.2)
     chk(not mw._pages_kept_paths() and not mw.__dict__.get("_pages_kept"), "D 지운 파일의 쪽 편집은 버린다", mw.__dict__.get("_pages_kept"))
 
     # ── F

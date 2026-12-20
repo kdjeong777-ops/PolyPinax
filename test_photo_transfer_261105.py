@@ -6,6 +6,7 @@ B. 복사(연 폴더 밖) — 바이트 그대로, 원본 남음, 대상 폴더 
 C. 같은 이름 — '이름 (2).확장자'(덮어쓰지 않는다)
 D. 이동(연 폴더 밖, 보던 사진) — 원본 없어짐, 연 폴더 사이드카 옛 키 지움·대상 사이드카에, 색인 행 옮김(옛 키 없음), 태그 따라옴, 다음 사진을 연다
 E. 이동(연 폴더 안 하위 폴더) — 사이드카 키가 새 경로로(마스터 §4.7.14 한 길)
+G. 여러 장 이동이 보던 사진에 닿기 전에 실패 — 놓았던 본문이 다시 열린다(261211-246)
 F. 파일 작업은 메인 스레드가 아니다(응답성 SOT) · zip·휴대 장치 캐시 사진은 이동 거절
 실제 설정 폴더를 쓰지 않는다(마스터 §14.7.2 의 3).
 """
@@ -167,6 +168,27 @@ try:
         st = win._ensure_page_meta_store()
         chk(nb.exists() and not B.exists() and st.photo_crop(str(nb)) == (0.0, 0.0, 0.5, 0.5) and st.photo_crop(str(B)) is None,
             "E 연 폴더 안 — 사이드카 키가 새 경로로(한 길)", str(r))
+
+        # G. 여러 장 이동 — 앞의 것만 옮기고 보던 사진에서 실패
+        for nm in ("x1.jpg", "x2.jpg"):
+            Image.new("RGB", (64, 48), (9, 9, 9)).save(pix / nm, "JPEG")
+        X1, X2 = pix / "x1.jpg", pix / "x2.jpg"
+        win._on_bookmark_activated(str(X2), 0)
+        spin(0.8)
+        from viewer import pathutil
+        _rn = pathutil.rename_when_free
+
+        def broken(src, tgt, **k):
+            if Path(src).name == "x2.jpg":
+                raise OSError("가짜 실패")
+            return _rn(src, tgt, **k)
+        pathutil.rename_when_free = broken
+        r = win._photo_transfer([str(X1), str(X2)], str(out), True)
+        pathutil.rename_when_free = _rn
+        spin(1)
+        mv = win.main_view
+        chk(not X1.exists() and X2.exists() and len(r) == 1, "G 준비 — 하나만 옮기고 실패", str(r))
+        chk(mv._doc is not None and mv.current_file() and Path(mv.current_file()) == X2, "G 도중에 실패해도 보던 사진이 다시 열린다", str((mv._doc, mv.current_file())))
         QMessageBox.question = _q
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

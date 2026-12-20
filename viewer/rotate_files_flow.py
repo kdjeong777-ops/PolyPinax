@@ -158,6 +158,10 @@ def run(mw, paths, delta: int) -> list:
             mw._open_saved_file(reopen)                  # `_finalize_save` 가 기억한 그 쪽으로
         except Exception:
             pass
+    elif done and cur:                                   # 261211-246: 본문 파일은 돌리지 않았다 — 저장이 닫은 본문을 그대로 다시
+        for b in mw._bm_trees():
+            b._pending_nav = None
+        mw._reopen_closed_panes()
     msg = tr("{n}개 파일을 {dir} 돌려 저장했습니다.").format(n=len(done), dir=dir_label(delta))
     if skipped:
         # 261211-10(점검 261211-7 K5): 건너뛴 파일은 모아 끝에 한 번만 — 파일마다 창을 띄우지 않는다

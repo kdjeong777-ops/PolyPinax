@@ -232,6 +232,8 @@ class StudyFolderMixin:
                     self._reload_after_text_apply(back, cur_page, src=cur)
                 except Exception:                       # noqa: BLE001
                     pass
+            else:
+                self._reopen_closed_panes()             # 261211-246: 본문 파일은 저장 대상이 아니었다 — 저장이 닫은 본문을 다시
         lines = [tr("책갈피를 넣어 저장한 파일: {n}개").format(n=len(tally["bm"])),
                  tr("책갈피가 있어 그대로 둔 파일: {n}개").format(n=len(tally["kept"])),
                  tr("책갈피를 찾지 못한 파일: {n}개").format(n=len(tally["none"])),

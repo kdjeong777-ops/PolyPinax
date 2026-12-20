@@ -3366,6 +3366,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             #   쪽 편집은 본문(활성 창) 파일일 때만 — 책갈피창이 `_is_main_file` 로 가른다
             _bt.set_page_edit_hooks(self._page_edits_dirty, self._page_edit_save,
                                     self._finalize_save)
+            _bt._edited_toc = self._edited_toc_rows   # 261211-246(§4.7.13): 두 책갈피창 가운데 고친 창의 값
             _bt._after_save = self._mirror_to_pdf     # 261011-2(§4.7.16): 저장 뒤 다른 뷰어용 사본
             _bt._is_save_as = lambda: bool(getattr(self, "_force_save_as", False))
             # 260822: 폴더 모드 → 파일 모드 전환 시 대상 = 현재 본문 파일
@@ -3387,6 +3388,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 261019-3(마스터 §4.7.21, 사용자 지시): 두 책갈피창 모두 — 만든 책갈피는 **그 창**에, 같은 파일이면 다른 창도 따라간다
         for _bt in (self.bookmark_tree, self.bookmark_tree_right):
             _other = self.bookmark_tree_right if _bt is self.bookmark_tree else self.bookmark_tree
+            _bt._peer_tree = _other
+            _bt._moved_out = self._moved_out_of_list
             _bt.createBookmarksRequested.connect(
                 lambda f, b=_bt: self.action_open_bookmarker(default_file=f, bt=b))
             _bt.createStudyBookmarksRequested.connect(
@@ -3973,9 +3976,28 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             other.reload_mirrored([src, dst])
         except Exception:
             pass
+        if self._body_elsewhere(src):               # 261211-246(§4.7.13): 본문이 보던 것은 다른 파일 — 본문은 그대로 둔다
+            for b in self._bm_trees():
+                b._pending_nav = None
+            self._save_keep_page = None
+            self._index_single_file(Path(dst))
+            self._reopen_closed_panes()
+            return
         if bt is self.bookmark_tree_right and len(self._mv) > 1 and self.act_split.isChecked():
             self._set_active_pane(1)
         self._open_saved_file(dst)                  # 색인(검색 포함) 먼저 걸고 연다 — 260915-10
+
+    def _body_elsewhere(self, src) -> bool:
+        """본문(보이는 창)이 `src` 아닌 파일을 보고 있(었)나 — 저장이 잠깐 닫은 창(`_closed_panes`)도 센다. 빈 본문이면 False."""
+        from viewer.pathutil import norm_key
+        rec = getattr(self, "_closed_panes", None) or {}
+        shown = set()
+        for i in ((0, 1) if getattr(self, "_split_on", False) else (0,)):
+            mv = self._mv[i]
+            f = mv.current_file() if getattr(mv, "_doc", None) is not None else (rec.get(i) or (None,))[0]
+            if f:
+                shown.add(norm_key(str(f)))
+        return bool(shown) and norm_key(str(src)) not in shown
 
     # --- v1.6.21: 파일 작업 핸드셰이크 ----------------------------------
     def _close_main_view_doc(self):
@@ -3985,7 +4007,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         따로 부르게 두면 빠뜨린 경로에서 원본이 잠긴다(텍스트 창 SOT §5.2).
         261016-2(마스터 §4.7.20, 사용자 보고 '1창에서 저장하면 2창의 내용이 없어짐'): 비우기 전에 창마다 (파일, 쪽)을
         적어 둔다(`_closed_panes`) — 다시 연 뒤 `_restore_other_panes` 가 다른 창을 되살린다. 한 저장에서 여러 번 불려도
-        빈 창으로 덮어쓰지 않는다."""
+        빈 창으로 덮어쓰지 않는다.
+        261211-246(§4.7.13·§4.7.14): 썸네일창의 저장 전 쪽 편집도 여기 한 곳에서 보관한다 — 부르는 길이 제 파일만 챙기면 옆 파일 것을
+        잃는다. 저장에 들어간 편집은 저장한 쪽(`_page_edit_save`)이 버린다."""
         rec = dict(getattr(self, "_closed_panes", None) or {})
         for i, mv in enumerate(getattr(self, "_mv", [])):
             try:
@@ -4020,6 +4044,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             except Exception:
                 pass
         try:
+            self._pages_keep_loaded()               # 261211-246: 저장 전 쪽 편집은 **실린 파일 이름으로** 보관했다 다시 열 때 되넣는다
             # 260901: 붙여넣기 스테이징 캐시(_ext_docs)까지 함께 닫아야 파일 잠금이 완전히 풀린다.
             self.page_thumbs.clear_document()
         except Exception:
@@ -4043,7 +4068,6 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 f = mv.current_file()
                 if f and norm_key(str(f)) == tk:
                     self._released_state = (str(path), int(mv.current_page()), i)
-                    self._pages_keep(path)          # 261211-227: 저장 전 쪽 편집은 보관했다 다시 열 때 되넣는다
                     self._close_main_view_doc()
                     QApplication.processEvents()
                     break
@@ -4083,7 +4107,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 if (pane is not None and getattr(self, "_split_on", False)
                         and pane != self._active_pane):
                     self._set_active_pane(pane)          # 261008-1: 닫았던 그 창에 다시 연다
-                self._load_main(HistoryItem(target, int(page), "", "bookmark"))
+                if getattr(self.main_view, "_doc", None) is None or norm_key(str(self.main_view.current_file() or "")) != norm_key(str(target)):
+                    self._load_main(HistoryItem(target, int(page), "", "bookmark"))      # 261211-246: 이동은 앞 신호가 이미 열었을 수 있다
         except Exception:
             pass
         self._restore_other_panes(old, new)          # 261016-2(§4.7.20): 다른 창도(같은 파일이면 새 이름으로)
@@ -4104,11 +4129,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
         `bookmark_tree._op_save()` 는 트리의 선택 파일을 대상으로 하는데, 이 시점엔 선택이
         이미 새 파일로 옮겨져 있어 쓰면 **엉뚱한 파일에 저장**된다 → 경로를 명시해 호출."""
-        # 261211-224(§4.7.13): 책갈피를 **고친** 창(위·아래)의 값만 넘긴다. 나머지는 None — 저장이 원본 책갈피를 읽어 옮긴다.
-        #   종전에는 왼쪽 창 줄에서만 모아, 접혀 있거나 그 목록에 없는 파일이면 빈 목록으로 원본 책갈피를 모두 지웠다
-        bt = next((b for b in self._bm_trees() if b.is_edited(cur_file)), None)
-        rows = bt.toc_rows_for_save(cur_file) if bt is not None else None
-        return self._page_edit_save(str(cur_file), rows)      # 261211-214: 저장하지 못했으면 False
+        return self._page_edit_save(str(cur_file), self._edited_toc_rows(cur_file))      # 261211-214: 저장하지 못했으면 False
+
+    def _edited_toc_rows(self, path):
+        """261211-224·-246(§4.7.13): 저장에 쓸 책갈피 — **고친** 창(위·아래)의 값만. 어느 창도 고치지 않았으면 None: 저장이 원본 책갈피를
+        그대로 옮긴다(접힌 줄·낡은 줄이 원본을 덮지 않는다). 책갈피창 [저장]·쪽 편집 저장이 모두 이 한 곳에 묻는다."""
+        trees = self._bm_trees()
+        bt = next((b for b in trees if b.is_edited(path)), None) or next((b for b in trees if b.toc_changed(path)), None)
+        return bt.toc_rows_for_save(path) if bt is not None else None
 
     def _bm_trees(self) -> list:
         return [b for b in (self.bookmark_tree, getattr(self, "bookmark_tree_right", None)) if b is not None]
@@ -4387,6 +4415,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self._relocate_dict_file_sel(pdf_pairs)
         except Exception:
             pass
+        # 261211-246: '이 파일은 다시 묻지 않음' 답(텍스트 창 SOT §5.4.1 글자층 넣기 · 영상·음성 SOT §1.11 읽기 전 OCR)도
+        from viewer.pathutil import norm_key as _nk
+        for memo in filter(None, (self._prefs.get(k) for k in ("ocr_layer_save", "read_ocr_offer"))):
+            for old, new in pdf_pairs:
+                if old and _nk(old) in memo:
+                    memo[_nk(new)] = memo.pop(_nk(old))
         moved = {os.path.normcase(os.path.normpath(str(o))): str(n) for o, n in pairs if o}
         if moved:                                # 261211-205: 즐겨찾기·최근 파일도
             self._saved_paths_follow(lambda p: moved.get(os.path.normcase(os.path.normpath(p))))
@@ -6276,7 +6310,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         except Exception:
             pass
         keep_page = self._page_to_keep(src)                 # 261014-1(§4.7.5): 바꿔치기가 본문을 닫기 **전에**
-        final = self._finalize_save_place(src, produced, shift)
+        try:
+            final = self._finalize_save_place(src, produced, shift)
+        except Exception:
+            self._reopen_closed_panes()                     # 261211-246(§4.7.5): 저장하지 못했다 — 닫은 본문과 보관한 쪽 편집을 되살린다
+            raise
         if final and os.path.normcase(str(final)) != os.path.normcase(str(src)):
             self._carry_tags([(src, final)])                # 261111-10(태그 SOT §6.1-⑥): 다른 이름으로·잠겨 새 이름으로 저장 — 태그도
             if carry and str(src).lower().endswith(".pdf"):
@@ -6659,6 +6697,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
     def _pdf_drop_page_records(self, path: str) -> None:
         """되돌린 PDF 의 쪽 구조에 묶인 앱 기록 — 꾸밈·숨김(`page_meta`)·하이퍼링크 사이드카, 저장 전 크롭·회전 — 을 지운다(처음 원본에는 없던 것)."""
+        self._pages_drop_kept(path)                   # 261211-246: 보관한 저장 전 쪽 편집도 — 처음 원본에 되넣지 않는다
         for get in (getattr(self, "_ensure_page_meta_store", None), getattr(self, "_ensure_hyperlink_store", None)):
             try:
                 st = get() if get is not None else None
@@ -6765,6 +6804,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             QMessageBox.warning(self, tr("페이지 편집 저장 실패"), str(e))
             return False
         QApplication.restoreOverrideCursor()
+        self._pages_drop_kept(src)                 # 261211-246: 닫으며 보관한 이 파일의 쪽 편집은 방금 들어갔다 — 다시 열 때 또 적용하지 않게
         _pcr.clear_pending(src)                    # 썼으니 덧입히기 끝(새 이름이면 원본은 그대로 남는다)
         if meta_fields:
             _dm.clear_pending(src)                 # 261107-31: 문서 정보 고침도 들어갔다
@@ -10082,6 +10122,37 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if moved:
             self._set_active_pane(act)
 
+    def _moved_out_of_list(self, old) -> bool:
+        """261211-246(§4.7.24): 활성 창이 보던 파일을 **목록 밖으로** 옮겼다 — 본문은 목록이 고른 다음 파일을 연다(따라가지 않는다).
+        함께 닫힌 옆 창만 다시 연다. 그 밖(옆 창 파일 등)이면 False — 부른 쪽이 종전 끝 신호로 새 자리에서 연다."""
+        from viewer.pathutil import norm_key
+        rel = getattr(self, "_released_state", None)
+        act = self._active_pane if getattr(self, "_split_on", False) else 0
+        if not rel or norm_key(str(rel[0])) != norm_key(str(old)) or rel[2] != act:
+            return False
+        self._released_state = None
+        self._closed_panes = {i: v for i, v in (getattr(self, "_closed_panes", None) or {}).items() if i != act}
+        self._reopen_closed_panes()
+        return True
+
+    def _reopen_closed_panes(self) -> None:
+        """261211-246(책갈피창·저장 SOT §4.7.13): `_close_main_view_doc` 가 비운 보이는 창을 **활성 창까지** 적어 둔 파일·쪽으로 다시 연다 —
+        본문 파일이 아닌 것을 저장했거나 저장하지 못했을 때. 보관한 쪽 편집은 여는 길(`_pages_put_back`)이 되넣는다."""
+        rec, self._closed_panes = dict(getattr(self, "_closed_panes", None) or {}), {}
+        act = self._active_pane if getattr(self, "_split_on", False) else 0
+        for i in ((1 - act, act) if getattr(self, "_split_on", False) else (0,)):
+            f, pg = rec.get(i) or (None, 0)
+            if not f or getattr(self._mv[i], "_doc", None) is not None or not os.path.exists(f):
+                continue
+            try:
+                if self._active_pane != i:
+                    self._set_active_pane(i)
+                self._load_main(HistoryItem(str(f), int(pg), "", "bookmark"))
+            except Exception:
+                pass
+        if getattr(self, "_split_on", False) and self._active_pane != act:
+            self._set_active_pane(act)
+
     def _index_single_file(self, path) -> None:
         """260606-4: 새로 만든/편집한 PDF 1개를 백그라운드 인덱싱 → 검색에 포함."""
         try:
@@ -10838,6 +10909,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                     self.page_thumbs.hold_render()             # 261114-5: 썸네일은 옮김이 멈춘 뒤(`_quick_thumbs_fire`)
                 elif self.page_thumbs.is_render_held():
                     self.page_thumbs.release_render(False)
+                self._pages_keep_loaded(but=path)      # 261211-246: 다른 파일이 실려 있으면(2단에서 늦게 연 옆 창) 그 쪽 편집을 보관하고
                 self.page_thumbs.load_document(path)
                 # 261114-5·-11: 본문이 막 그린 쪽은 썸네일이 다시 그리지 않는다(작은 그림 수만 개로 깐 쪽은 한 번 그리기 0.9초 — TRB9.pdf)
                 self.page_thumbs.seed_page(self.main_view.current_page(), self.main_view.current_page_pixmap())
@@ -10883,6 +10955,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 self.main_view.load_image(path)
                 # 260901: 리스트만 비우면 '같은 파일' 가드에 걸려, 원본 PDF 로 돌아왔을 때
                 #   썸네일이 영영 비어 있었다 → 상태까지 초기화(핸들도 해제).
+                self._pages_keep_loaded()              # 261211-246: 2단 옆 창의 저장 전 쪽 편집
                 self.page_thumbs.clear_document()
             self._current_main = item
             self._doc_info_refresh(self._active_pane)          # 261107-3: 그림 보기(load_image)는 쪽 신호가 없다

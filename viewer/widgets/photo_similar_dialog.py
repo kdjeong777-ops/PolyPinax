@@ -1,0 +1,1288 @@
+# -*- coding: utf-8 -*-
+"""비슷한 사진 찾기 창 (사진 보기 SOT §4.49, 261211-212·-217·-219~-221).
+
+찾기는 `viewer/photo_similar.find`(배경 일감), 지우기는 앱의 사진 지우기 한 길(`PhotoMixin._photo_delete`) — 이 창은 고르기만 한다.
+저절로 지우지 않고 처음에는 아무것도 체크하지 않는다. 남길 사진은 프로그램의 제안이고 사람이 우클릭으로 바꾼다 —
+바꾼 묶음만 나머지가 저절로 체크된다. 남길 사진으로 표시된 사진은 체크되지 않는다.
+묶음은 미처리·정리함·적용 제외로 나뉜다(`photo_similar_marks`). 정한 묶음(뒤의 둘)은 체크하지도 지우지도 않는다 — 미처리로 되돌린 뒤에.
+"""
+from __future__ import annotations
+
+import os
+import threading
+import time
+from collections import OrderedDict, deque
+
+from PyQt6.QtCore import QAbstractListModel, QEvent, QEventLoop, QModelIndex, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap, QShortcut
+from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem,
+                             QMessageBox, QPushButton, QSizePolicy, QSplitter, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QVBoxLayout, QWidget)
+
+from viewer.i18n import tr
+from viewer.wheel_latch import wheel_dy
+from viewer.wheel_step import FitPageWheel
+
+SAME = -1                         # 닮은 정도 '똑같은 파일만'
+THUMB_PX = 112
+VIEW_BOX = 2400                   # 나란히 보기의 긴 변 — 더 확대해도 흐려질 뿐 멈추지 않게
+ZOOM_MAX = 16.0
+ZOOM_STEP = 1.15                  # Ctrl+휠 한 칸(본문과 같다, 입력 장치 SOT §2.3 규칙 7)
+ZOOM_TAIL_MS = 300                # Ctrl 을 뗀 뒤 이만큼은 남은 휠로 사진을 넘기지 않는다
+BIG_KEEP = 4                      # 읽어 둔 큰 그림 수(한 장 20MB 안팎)
+MARK = Qt.ItemDataRole.UserRole + 1   # 사진 줄의 남길 표시 — 0 없음 · 1 제안 · 2 사람이 정함
+TODO, TIDY, SKIPPED, ALL = range(4)    # 보기 — 미처리 · 정리함 · 적용 제외 · 전체
+# 고른 보기가 다크에서도 드러나게(눌린 모양만으로는 구별되지 않았다) — 색은 모두 팔레트에서
+VIEW_CSS = ("QPushButton{background:palette(button);color:palette(button-text);border:1px solid palette(mid);border-radius:3px;padding:3px 12px;}"
+            "QPushButton:hover,QPushButton:focus{border-color:palette(highlight);}"
+            "QPushButton:checked{background:palette(highlight);color:palette(highlighted-text);border-color:palette(highlight);}")
+
+# 이 창의 고정 키(입력 장치 SOT §3.2.10) — 새로 고침·확대·축소·기본 크기는 앱의 단축키 설정을 따른다
+KEY_ALL, KEY_NONE, KEY_DEL = "Ctrl+Shift+A", "Ctrl+Shift+D", "Del"
+KEY_GROUP, KEY_SKIP, KEY_KEEP = "Ctrl+Shift+G", "Ctrl+Shift+H", "Ctrl+Shift+K"
+
+
+def level_items() -> list:
+    return [(tr("똑같은 파일만"), SAME), (tr("거의 같은 것만"), 0), (tr("비슷한 것"), 1), (tr("느슨하게"), 2)]
+
+
+def _key_map(items) -> dict:
+    from viewer.pathutil import norm_key
+    return {norm_key(it.path): i for i, it in enumerate(items)}
+
+
+class SimilarViewWorker(QObject):
+    """나란히 보기의 큰 그림을 배경에서 읽는다 — 묶음·줄을 바꾸면 앞의 것은 취소, 늦은 결과는 세대로 버린다."""
+    done = pyqtSignal(int, str, QImage)
+    finished = pyqtSignal()
+
+    def __init__(self, gen: int, paths):
+        super().__init__()
+        self.gen, self.paths, self._cancel = gen, list(paths), False
+
+    def request_cancel(self):
+        self._cancel = True
+
+    def run(self):
+        from viewer.photo_io import cloud_only, read_scaled
+        try:
+            for p in self.paths:
+                if self._cancel:
+                    break
+                try:
+                    img = QImage() if cloud_only(os.stat(p)) else read_scaled(p, VIEW_BOX, True)[0]
+                except Exception:
+                    img = QImage()
+                self.done.emit(self.gen, p, img)
+        finally:
+            self.finished.emit()
+
+
+class SimilarMarkWorker(QObject):
+    """정리함·적용 제외를 파일에 적는다 — 적을 것은 한 줄로 서서 차례대로(창을 닫아도 남은 것을 마저 적는다)."""
+    failed = pyqtSignal()
+    finished = pyqtSignal()
+    _queue: deque = deque()
+    _lock = threading.Lock()
+
+    def request_cancel(self):
+        pass                                                       # 짧은 쓰기 — 끝까지 적는다
+
+    def run(self):
+        from viewer import photo_similar_marks
+        try:
+            with self._lock:
+                while self._queue:
+                    photo_similar_marks.save(*self._queue.popleft())
+        except Exception:
+            self.failed.emit()
+        finally:
+            self.finished.emit()
+
+
+class PairView(QWidget):
+    """두 사진을 같은 배율·같은 자리로 나란히. 휠 = 앞·뒤 사진(`stepAsked`), Ctrl+휠 = 확대, 끌기 = 이동, 두 번 누르기 = 맞춤."""
+    stepAsked = pyqtSignal(int)                # +1 아래 사진 · -1 위 사진
+    menuAsked = pyqtSignal(int, QPoint)        # (0 왼쪽 · 1 오른쪽, 화면 자리)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._p = ["", ""]
+        self._img = [QImage(), QImage()]
+        self._low = [None, None]               # 큰 그림이 올 때까지 보일 썸네일
+        self._mark = [False, False]            # 남길 사진 — 테두리로 표시
+        self._cap = ["", ""]
+        self._wheel = FitPageWheel(self.stepAsked.emit)
+        self._zoom_ms = -1e18
+        self.zoom = 1.0
+        self.center = QPointF(0.5, 0.5)
+        self._drag = None
+        self.setMinimumSize(320, 220)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)            # 누른 뒤에도 키(↑↓·Space)가 듣게
+        self.setToolTip(tr("휠로 위·아래 사진을 보고, Ctrl+휠로 확대합니다. 끌면 두 사진이 함께 움직이고, 두 번 누르면 창에 맞춥니다.\n우클릭하면 남길 사진으로 정할 수 있습니다."))
+
+    def set_pair(self, left, right, caps, marks=(False, False), low=(None, None)):
+        if self._p != [left, right]:
+            keep = dict(zip(self._p, self._img))
+            self._img = [keep.get(left, QImage()), keep.get(right, QImage())]
+            if self._p[0] != left:
+                self.reset_view()
+            self._p = [left, right]
+        self._cap, self._mark, self._low = list(caps), list(marks), list(low)
+        self.update()
+
+    def _pic(self, k):
+        """그릴 그림 — 큰 그림, 아직이면 썸네일, 둘 다 없으면 None."""
+        if not self._img[k].isNull():
+            return self._img[k]
+        lo = self._low[k]
+        return lo if lo is not None and not lo.isNull() else None
+
+    def missing(self) -> list:
+        return [p for p, i in zip(self._p, self._img) if p and i.isNull()]
+
+    def set_image(self, path, img):
+        for k in (0, 1):
+            if self._p[k] == path:
+                self._img[k] = img
+        self.update()
+
+    def reset_view(self):
+        self.zoom, self.center = 1.0, QPointF(0.5, 0.5)
+        self.update()
+
+    def _cells(self):
+        h = self.fontMetrics().height() * 3 + 8
+        w = (self.width() - 6) / 2
+        return [QRectF(0, 0, w, self.height() - h), QRectF(w + 6, 0, w, self.height() - h)], h
+
+    def _scale(self, img, cell) -> float:
+        return min(cell.width() / img.width(), cell.height() / img.height()) * self.zoom
+
+    def _clamp(self):
+        cells, _ = self._cells()
+        lo = [1.0, 1.0]
+        for k, c in enumerate(cells):
+            img = self._pic(k)
+            if img is not None:
+                s = self._scale(img, c)
+                lo[0] = min(lo[0], c.width() / max(1e-6, img.width() * s) / 2)
+                lo[1] = min(lo[1], c.height() / max(1e-6, img.height() * s) / 2)
+        x, y = (0.5 if m >= 0.5 else min(1 - m, max(m, v)) for m, v in zip(lo, (self.center.x(), self.center.y())))
+        self.center = QPointF(x, y)
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        pal = self.palette()
+        cells, h = self._cells()
+        for k, c in enumerate(cells):
+            p.fillRect(c, pal.base())
+            img = self._pic(k)
+            if img is not None:
+                s = self._scale(img, c)
+                w2, h2 = img.width() * s, img.height() * s
+                p.save()
+                p.setClipRect(c)
+                to = QRectF(c.center().x() - self.center.x() * w2, c.center().y() - self.center.y() * h2, w2, h2)
+                if isinstance(img, QPixmap):
+                    p.drawPixmap(to, img, QRectF(img.rect()))
+                else:
+                    p.drawImage(to, img)
+                p.restore()
+            if self._mark[k]:                                      # 남길 사진
+                p.setPen(QPen(pal.highlight().color(), 3))
+                p.drawRect(c.adjusted(1.5, 1.5, -1.5, -1.5))
+            p.setPen(pal.windowText().color())
+            fm, y = self.fontMetrics(), c.bottom() + 4
+            for ln in self._cap[k].split("\n")[:3]:
+                p.drawText(QRectF(c.left(), y, c.width(), fm.height()), int(Qt.AlignmentFlag.AlignHCenter),
+                           fm.elidedText(ln, Qt.TextElideMode.ElideMiddle, int(c.width())))
+                y += fm.height()
+
+    def wheelEvent(self, ev):
+        now = time.monotonic() * 1000.0
+        if ev.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self._zoom_ms, self._wheel.edge_sum = now, 0
+            self._zoom_at(ev.position(), ZOOM_STEP ** (wheel_dy(ev) / 120.0))
+        elif now - self._zoom_ms > ZOOM_TAIL_MS:                   # 확대하고 남은 휠은 버린다 — 시각을 늘리지 않으므로 스스로 풀린다
+            self._wheel.feed(ev)                                   # 한 칸 = 한 장, 터치패드는 한 손짓 = 한 장(입력 장치 SOT §2.13 갈래 A)
+        ev.accept()
+
+    def _zoom_at(self, pos, f):
+        """마우스 밑의 자리를 그대로 두고 `f` 배."""
+        z = min(ZOOM_MAX, max(1.0, self.zoom * f))
+        if z == self.zoom:
+            return
+        cells, _ = self._cells()
+        k = self._side(pos)
+        img, c = self._pic(k), cells[k]
+        if img is not None:
+            s0 = self._scale(img, c)
+            s1, off = s0 * z / self.zoom, pos - c.center()
+            self.center += QPointF(off.x() / img.width() * (1 / s0 - 1 / s1), off.y() / img.height() * (1 / s0 - 1 / s1))
+        self.zoom = z
+        self._clamp()
+        self.update()
+
+    def zoom_by(self, f):
+        """키로 확대·축소 — 보이는 자리의 가운데를 두고."""
+        self._zoom_at(self._cells()[0][1].center(), f)
+
+    def _side(self, pos) -> int:
+        return 1 if pos.x() > self._cells()[0][1].left() else 0
+
+    def contextMenuEvent(self, ev):
+        self.menuAsked.emit(self._side(ev.pos()), ev.globalPos())
+
+    def mousePressEvent(self, ev):
+        if ev.button() == Qt.MouseButton.LeftButton:
+            self._drag = ev.position()
+
+    def mouseMoveEvent(self, ev):
+        if self._drag is None:
+            return
+        cells, _ = self._cells()
+        k = self._side(self._drag)
+        img = self._pic(k) or self._pic(1 - k)
+        if img is not None:
+            s, d = self._scale(img, cells[k]), ev.position() - self._drag
+            self.center -= QPointF(d.x() / (img.width() * s), d.y() / (img.height() * s))
+            self._clamp()
+            self.update()
+        self._drag = ev.position()
+
+    def mouseReleaseEvent(self, _ev):
+        self._drag = None
+
+    def mouseDoubleClickEvent(self, _ev):
+        self.reset_view()
+
+
+class _GroupModel(QAbstractListModel):
+    """묶음 목록 — 수천 묶음도 줄을 만들지 않는다. 줄 앞 체크 = 남길 사진을 뺀 나머지 모두(일부면 반 체크)."""
+
+    def __init__(self, dlg):
+        super().__init__(dlg)
+        self.dlg = dlg
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.dlg.groups)
+
+    def data(self, ix, role=Qt.ItemDataRole.DisplayRole):
+        if not ix.isValid() or ix.row() >= len(self.dlg.groups):
+            return None
+        g = self.dlg.groups[ix.row()]
+        if role == Qt.ItemDataRole.CheckStateRole:
+            return None if g[0] in self.dlg.decided else self.dlg.group_state(g)
+        if role == Qt.ItemDataRole.DisplayRole:
+            n = sum(1 for i in g if i in self.dlg.checked)
+            name = os.path.basename(self.dlg.res.items[self.dlg.keepers(g)[0]].path)
+            txt = tr("{name}\n사진 {n}장").format(name=name, n=len(g))
+            st = self.dlg.decided.get(g[0])
+            if st and self.dlg.view == ALL:
+                return txt + " · " + self.dlg.state_name(st)
+            return txt + (" · " + tr("체크 {n}장").format(n=n) if n else "")
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return self.dlg.res.items[self.dlg.keepers(g)[0]].path
+        if role == Qt.ItemDataRole.SizeHintRole:
+            return QSize(0, self.dlg.fontMetrics().height() * 2 + 10)
+        return None
+
+    def flags(self, ix):
+        f = super().flags(ix)
+        g = self.dlg.groups[ix.row()] if ix.isValid() and ix.row() < len(self.dlg.groups) else None
+        return f | Qt.ItemFlag.ItemIsUserCheckable if g and g[0] not in self.dlg.decided else f
+
+    def setData(self, ix, value, role=Qt.ItemDataRole.EditRole):
+        if role != Qt.ItemDataRole.CheckStateRole or not ix.isValid():
+            return False
+        self.dlg.check_group(self.dlg.groups[ix.row()], Qt.CheckState(value) == Qt.CheckState.Checked)
+        self.dataChanged.emit(ix, ix)
+        return True
+
+
+class _CheckEdge(QStyledItemDelegate):
+    """체크 칸의 테두리를 글자색으로 한 번 더 — 다크에서 꺼진 칸이 바탕에 묻혀 체크할 자리가 보이지 않았다. 남길 사진은 왼쪽에 굵은 띠."""
+
+    def paint(self, p, opt, ix):
+        super().paint(p, opt, ix)
+        if ix.data(Qt.ItemDataRole.CheckStateRole) is None:        # 정한 묶음 — 체크할 것이 없다
+            return
+        o = QStyleOptionViewItem(opt)
+        self.initStyleOption(o, ix)
+        st = o.widget.style() if o.widget is not None else QApplication.style()
+        r = st.subElementRect(QStyle.SubElement.SE_ItemViewItemCheckIndicator, o, o.widget)
+        c = o.palette.highlightedText().color() if o.state & QStyle.StateFlag.State_Selected else o.palette.text().color()
+        c.setAlpha(170)
+        p.save()
+        p.setPen(c)
+        p.drawRect(r.adjusted(0, 0, -1, -1))
+        if ix.data(MARK):
+            on = o.state & QStyle.StateFlag.State_Selected
+            p.fillRect(QRect(opt.rect.left(), opt.rect.top() + 1, 4, opt.rect.height() - 2),
+                       o.palette.highlightedText() if on else o.palette.highlight())
+        p.restore()
+
+
+class PhotoSimilarDialog(QDialog):
+    """`mw` = 앱 창(`PhotoMixin`)."""
+
+    def __init__(self, mw):
+        super().__init__(mw)
+        self.mw = mw
+        self.setWindowTitle(tr("비슷한 사진 찾기"))
+        self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
+        self.folder, self.res, self.groups = "", None, []
+        self.todo, self.tidy, self.skips = [], [], []              # 묶음 셋(photo_similar_marks.split)
+        self.decided: dict = {}                                    # 정한 묶음의 사진 번호 → DONE·SKIP
+        self.view = TODO
+        self.checked: set = set()
+        self.kept: set = set()                                     # 사람이 정한 남길 사진 — 한 장이라도 있는 묶음은 제안을 쓰지 않는다
+        self._big: OrderedDict = OrderedDict()                     # 읽어 둔 큰 그림(경로 → QImage)
+        self._pair_gen = 0
+        self._want = None                                          # 지금 읽는 큰 그림들
+        self._closed = self._busy = False
+        self._gen = 0                                              # 썸네일·큰 그림의 세대
+        self._works: list = []
+        self._wired: list = []
+        self._thumbs: dict = {}
+        self._shown = None                                         # 지금 보이는 묶음의 기준 번호
+        self._keys: dict = {}                                      # 경로 → 번호(`norm_key`)
+        self._pending = False
+        pic = mw._photo_prefs()
+
+        self.lbl_folder = QLabel()
+        self.lbl_folder.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.lbl_folder.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)   # 긴 경로가 창을 넓히지 않게
+        self.chk_sub = QCheckBox(tr("하위 폴더 포함"))
+        self.chk_sub.setChecked(bool(pic.get("similar_sub", True)))
+        self.chk_sub.toggled.connect(self._sub_changed)
+        self.cmb_level = QComboBox()
+        for t, v in level_items():
+            self.cmb_level.addItem(t, v)
+        self.cmb_level.setCurrentIndex(max(0, self.cmb_level.findData(pic.get("similar_level", 1))))
+        self.cmb_level.setToolTip(tr("바꾸면 바로 다시 묶습니다. 사진을 다시 읽지 않습니다."))
+        self.cmb_level.currentIndexChanged.connect(self._level_changed)
+        self.btn_again = self._btn(tr("다시 찾기"), lambda: self.start(self.folder))
+        top = QHBoxLayout()
+        top.addWidget(self.lbl_folder, 1)
+        top.addWidget(self.chk_sub)
+        top.addWidget(QLabel(tr("닮은 정도")))
+        top.addWidget(self.cmb_level)
+        top.addWidget(self.btn_again)
+        self.lbl_info = QLabel()
+        self.lbl_info.setWordWrap(True)
+
+        self.views = QButtonGroup(self)
+        vrow = QHBoxLayout()
+        for k, tip in ((TODO, tr("아직 정리하지 않은 묶음입니다.")),
+                       (TIDY, tr("이 창에서 지워 정리한 묶음에 남은 사진입니다. 다시 찾아도 미처리에 나오지 않습니다.")),
+                       (SKIPPED, tr("비슷한 사진 찾기를 적용하지 않기로 한 묶음입니다. 모든 묶음 체크와 지우기에서 빠집니다.")),
+                       (ALL, tr("세 가지를 모두 봅니다. 지운 사진은 없습니다."))):
+            b = self._btn("", lambda _k=k: self.set_view(_k), tip)
+            b.setCheckable(True)
+            b.setStyleSheet(VIEW_CSS)
+            b.setChecked(k == TODO)
+            self.views.addButton(b, k)
+            vrow.addWidget(b)
+        vrow.addStretch(1)
+
+        self.model = _GroupModel(self)
+        self.lst_groups = QListView()
+        self.lst_groups.setModel(self.model)
+        self.lst_groups.setUniformItemSizes(True)
+        self.lst_groups.setAlternatingRowColors(True)
+        self.lst_groups.setItemDelegate(_CheckEdge(self.lst_groups))
+        self.lst_groups.setToolTip(tr("앞의 칸을 켜면 남길 사진만 빼고 그 묶음을 모두 체크합니다.") + "\n"
+                                   + tr("적용 제외는 우클릭하거나 [적용 제외]를 누릅니다."))
+        self.lst_groups.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)   # 여러 묶음을 한꺼번에 제외
+        self.lst_groups.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.lst_groups.customContextMenuRequested.connect(self._groups_menu)
+        self.lst_groups.selectionModel().selectionChanged.connect(lambda *_a: self._sync_skip())
+        self.lst_groups.selectionModel().currentChanged.connect(lambda *_a: self._show_group())
+        self.lst_photos = QListWidget()
+        self.lst_photos.setIconSize(QSize(THUMB_PX, THUMB_PX))
+        self.lst_photos.setUniformItemSizes(True)
+        self.lst_photos.setItemDelegate(_CheckEdge(self.lst_photos))
+        self.lst_photos.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.lst_photos.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)   # 남길 사진을 여러 장 한꺼번에
+        self.lst_photos.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.lst_photos.customContextMenuRequested.connect(self._list_menu)
+        self.lst_photos.itemChanged.connect(self._item_changed)
+        self.lst_photos.currentRowChanged.connect(lambda _r: self._show_pair())
+        self.pair = PairView()
+        self.pair.stepAsked.connect(self.step)
+        self.pair.menuAsked.connect(self._pair_menu)
+        self.split = sp = QSplitter(Qt.Orientation.Horizontal)
+        for w in (self.lst_groups, self.lst_photos, self.pair):
+            sp.addWidget(w)
+        sp.setStretchFactor(0, 0)
+        sp.setStretchFactor(1, 0)
+        sp.setStretchFactor(2, 1)
+        sp.setSizes([210, 360, 560])
+        sp.setChildrenCollapsible(False)
+
+        self.btn_all = self._btn(tr("모든 묶음 체크"), self._check_all, tr("묶음마다 남길 사진만 빼고 체크합니다. 체크만 하고 지우지 않습니다."))
+        self.btn_none = self._btn(tr("체크 모두 해제"), self._uncheck_all)
+        self.btn_skip = self._btn(tr("적용 제외"), self.toggle_skip)
+        self.lbl_sel = QLabel()
+        self.btn_del = self._btn(tr("체크한 사진 지우기"), self.delete_checked, tr("휴지통으로 보냅니다. 지우기 전에 한 번 더 묻습니다."))
+        self.btn_close = self._btn(tr("닫기"), self.close)
+        bot = QHBoxLayout()
+        for w in (self.btn_all, self.btn_none, self.btn_skip):
+            bot.addWidget(w)
+        bot.addStretch(1)
+        for w in (self.lbl_sel, self.btn_del, self.btn_close):
+            bot.addWidget(w)
+
+        lay = QVBoxLayout(self)
+        lay.addLayout(top)
+        lay.addWidget(self.lbl_info)
+        lay.addLayout(vrow)
+        lay.addWidget(sp, 1)
+        lay.addLayout(bot)
+        self.resize(1160, 680)
+        scr = mw.screen()
+        if scr is not None:
+            a = scr.availableGeometry()
+            self.resize(min(1160, a.width() - 40), min(680, a.height() - 60))
+        self._keys_on()
+        self._regroup()
+
+    @staticmethod
+    def _btn(text, fn, tip=""):
+        b = QPushButton(text)
+        b.setAutoDefault(False)                                    # Enter 로 지우기·닫기가 눌리지 않게(디자인 SOT §2.7)
+        b.setDefault(False)
+        b.setToolTip(tip)
+        b.clicked.connect(lambda _c=False: fn())
+        return b
+
+    # ── 키 ──────────────────────────────────────────
+    def _keys_on(self):
+        """이 창 안에서만 듣는 키(입력 장치 SOT §3.2.10). 단추가 있는 일은 단추를 누른다 — 꺼진 단추의 키는 아무 일도 하지 않는다."""
+        from viewer.widgets import key_hints
+        win, area, me = (Qt.ShortcutContext.WindowShortcut, Qt.ShortcutContext.WidgetWithChildrenShortcut, Qt.ShortcutContext.WidgetShortcut)
+        taken = []
+
+        def on(keys, fn, ctx=win, host=self, again=False):
+            ks = [k for k in (QKeySequence(x) for x in keys) if not k.isEmpty() and (host is not self or k not in taken)]
+            if host is self:
+                taken.extend(ks)
+            if ks:
+                s = QShortcut(host)
+                s.setKeys(ks)
+                s.setContext(ctx)
+                s.setAutoRepeat(again)
+                s.activated.connect(fn)
+            return bool(ks)
+
+        for b, k in ((self.btn_all, KEY_ALL), (self.btn_none, KEY_NONE), (self.btn_del, KEY_DEL), (self.btn_skip, KEY_SKIP)):
+            on([k], b.click)
+            key_hints.bind(b, fixed=k)
+        on([KEY_GROUP], self.toggle_group)
+        on([KEY_KEEP], self.keep_key)
+        on(["Ctrl+PgUp"], lambda: self.step_group(-1), again=True)
+        on(["Ctrl+PgDown"], lambda: self.step_group(1), again=True)
+        sc = getattr(self.mw, "_sc_key", lambda _s: "")            # 같은 뜻의 앱 키 — 사용자가 바꾼 키도 따른다
+
+        def app(sid, fn, again=False):
+            return on(self.mw._sc_with_alt(sid, QKeySequence(sc(sid))) if sc(sid) else [], fn, again=again)
+
+        if app("refresh", self.btn_again.click):
+            key_hints.bind(self.btn_again, "refresh")
+        app("zoom_in", lambda: self.pair.zoom_by(ZOOM_STEP), True)
+        app("zoom_out", lambda: self.pair.zoom_by(1 / ZOOM_STEP), True)
+        app("zoom_reset", self.pair.reset_view)
+        # 목록·크게 보기에 초점이 있을 때만 — 콤보·체크 칸·단추의 화살표와 Space 는 그대로 둔다
+        on(["Left"], lambda: self.step(-1), area, self.split, True)
+        on(["Right"], lambda: self.step(1), area, self.split, True)
+        on(["Up"], lambda: self.step(-1), me, self.pair, True)
+        on(["Down"], lambda: self.step(1), me, self.pair, True)
+        on(["Space"], self._toggle_right, me, self.pair)
+
+    def _targets(self) -> list:
+        """키가 가리키는 사진 — 사진 줄에 초점이 있으면 고른 것들, 아니면 크게 보기의 오른쪽."""
+        g = self._current_group()
+        if not g:
+            return []
+        sel = [x.data(Qt.ItemDataRole.UserRole) for x in self.lst_photos.selectedItems()] if self.lst_photos.hasFocus() else []
+        return sel or [self._right(g)]
+
+    def _open_group(self) -> list:
+        """지금 묶음 — 정한 묶음이면 빈 것(체크·남길 사진을 바꾸지 않는다)."""
+        g = self._current_group()
+        return [] if not g or g[0] in self.decided else g
+
+    def keep_key(self):
+        if self._open_group():
+            self.set_keep(self._open_group(), self._targets())
+
+    def toggle_group(self):
+        g = self._open_group()
+        if g:
+            self.check_group(g, self.group_state(g) != Qt.CheckState.Checked)
+
+    def _toggle_right(self):
+        g = self._open_group()
+        if g:
+            w = self.lst_photos.item(g.index(self._right(g)))
+            w.setCheckState(Qt.CheckState.Unchecked if w.checkState() == Qt.CheckState.Checked else Qt.CheckState.Checked)
+
+    def step_group(self, d):
+        r = self.lst_groups.currentIndex().row() + d
+        if 0 <= r < len(self.groups):
+            self.lst_groups.setCurrentIndex(self.model.index(r))
+
+    # ── 찾기 ─────────────────────────────────────────
+    def start(self, folder):
+        """`folder` 의 비슷한 사진을 찾는다 — 진행창([취소]·[아래로])이 끝날 때까지 돌아오지 않는다(화면은 살아 있다)."""
+        if self._busy or self._closed or not folder:
+            return
+        from viewer import photo_similar
+        self._wire()
+        self.folder = str(folder)
+        sub, box = self.chk_sub.isChecked(), {}
+        self._busy = True
+        self._set_result(None)
+        self._say(tr("사진을 견주는 중입니다."))
+
+        def job(progress):
+            r = photo_similar.find(self.folder, sub, lambda d, t, s: (not self._closed) and progress(d, t, s))
+            box["k"] = _key_map(r.items)
+            box["r"] = r
+
+        try:
+            out = self.mw._run_merge_job(job, tr("비슷한 사진 찾기"), lower=True)
+        finally:
+            self._busy = False
+        if self._closed:
+            self.deleteLater()
+            return
+        if box.get("r") is not None and out.get("ok"):
+            self._set_result(box["r"], box["k"])
+            self.lst_groups.setFocus()                             # 곧바로 ↑↓ 묶음 · ←→ 사진
+            return
+        self._sync()
+        if out.get("busy"):
+            self._say(tr("다른 작업이 돌고 있습니다. 끝난 뒤에 [다시 찾기] 를 누르세요."))
+        elif out.get("cancelled"):
+            self._say(tr("찾기를 멈췄습니다. [다시 찾기] 를 누르면 살핀 사진 다음부터 이어집니다."))
+        else:
+            self._say(tr("찾지 못했습니다: {err}").format(err=out.get("err") or ""))
+
+    def _set_result(self, res, keys=None):
+        self.res, self._keys = res, keys or {}
+        self.checked.clear()
+        self.kept.clear()
+        self._thumbs.clear()
+        self._big.clear()
+        self._pair_gen += 1
+        self._want = None
+        self._regroup()
+
+    def _level(self) -> int:
+        v = self.cmb_level.currentData()
+        return 1 if v is None else int(v)
+
+    def _regroup(self, stay=False):
+        """닮은 정도·지운 사진에 맞춰 묶음을 다시 — 사진을 읽지 않는다. `stay` = 보던 묶음에 머문다(없어졌으면 바로 아래, 아래가 없으면 위)."""
+        from viewer import photo_similar_marks as pm
+        res, g = self.res, []
+        r = max(0, self.lst_groups.currentIndex().row())
+        near = self.groups[r:] + self.groups[:r][::-1] if stay else []
+        if res is not None:
+            lv = self._level()
+            for x in (res.same if lv == SAME else res.groups[lv]):
+                y = [i for i in x if not res.items[i].gone]
+                if len(y) > 1:
+                    g.append(y)
+            self.todo, self.tidy, self.skips = pm.split(res.items, g, res.marks)
+        else:
+            self.todo, self.tidy, self.skips = [], [], []
+        self.decided = {i: st for st, gs in ((pm.DONE, self.tidy), (pm.SKIP, self.skips)) for x in gs for i in x}
+        g = self._view_groups(self.view)
+        self.model.beginResetModel()
+        self.groups = g
+        self.model.endResetModel()
+        self._shown = None
+        if res is not None:
+            self.kept = {i for i in self.kept if not res.items[i].gone}
+        self.checked &= {i for x in self.todo for i in x}          # 묶음에서 빠진 사진의 체크는 남기지 않는다 — 모르는 사이 지워지지 않게
+        at = {i: k for k, x in enumerate(g) for i in x} if near else {}
+        row = next((at[i] for x in near for i in x if i in at), 0)
+        if g:
+            self.lst_groups.setCurrentIndex(self.model.index(row))
+        self._show_group()
+        self._info()
+        self._sync()
+
+    def _view_groups(self, v) -> list:
+        return {TODO: self.todo, TIDY: self.tidy, SKIPPED: self.skips}.get(v) if v != ALL else self.todo + self.tidy + self.skips
+
+    @staticmethod
+    def state_name(st) -> str:
+        from viewer.photo_similar_marks import DONE
+        return tr("정리함") if st == DONE else tr("적용 제외")
+
+    def set_view(self, v):
+        """보기 나누기 — 체크는 그대로 둔다(미처리가 보이는 보기에서만 지울 수 있다)."""
+        self.views.button(v).setChecked(True)
+        if v != self.view:
+            self.view = v
+            self._regroup(True)
+
+    def _info(self):
+        r = self.res
+        self.lbl_folder.setText(self.folder)
+        self.lbl_folder.setToolTip(self.folder)
+        if r is None:
+            return
+        n = sum(len(g) for g in self.todo)
+        gone = sum(1 for i in r.items if i.gone)
+        t = (tr("사진 {total}장에서 {g}묶음, {n}장을 찾았습니다.").format(total=r.total - gone, g=len(self.todo), n=n) if self.todo
+             else tr("정리할 묶음이 더 없습니다.") if gone or self.tidy or self.skips
+             else tr("사진 {total}장에서 비슷한 사진을 찾지 못했습니다.").format(total=r.total))
+        if r.cloud:
+            t += " " + tr("클라우드에만 있는 사진 {n}장은 내려받지 않고 건너뛰었습니다.").format(n=r.cloud)
+        if r.bad:
+            t += " " + tr("읽지 못한 사진 {n}장은 뺐습니다.").format(n=r.bad)
+        if r.capped:
+            t += " " + tr("닮은 사진이 너무 많아 일부만 묶었습니다. 하위 폴더를 빼고 나눠서 찾아 보세요.")
+        if r.marks_state == 1:
+            t += " " + tr("정리함·적용 제외 기록이 손상되어 새로 시작했습니다. 옛 기록은 .bad 파일로 남겼습니다.")
+        elif r.marks_state:
+            t += " " + tr("정리함·적용 제외 기록을 쓸 수 없습니다. 지금 정한 것은 창을 닫으면 사라집니다.")
+        self._say(t)
+
+    def _say(self, text):
+        self.lbl_info.setText(text)
+        self._fit_info()
+
+    def _fit_info(self):
+        """줄바꿈 라벨의 높이를 지금 폭에 맞춘다(디자인 SOT §2.15 — 최상위 창은 스스로 맞추지 않는다)."""
+        w = self.lbl_info.width()
+        self.lbl_info.setMinimumHeight(max(self.fontMetrics().height(), self.lbl_info.heightForWidth(w)) + 4)
+
+    def changeEvent(self, ev):
+        super().changeEvent(ev)
+        if ev.type() == QEvent.Type.PaletteChange and "views" in self.__dict__:   # 창을 연 채 테마를 바꿨다 — palette() 색은 스타일을 다시 넣어야 바뀐다
+            for b in self.views.buttons():
+                b.setStyleSheet("")
+                b.setStyleSheet(VIEW_CSS)
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        QTimer.singleShot(0, lambda: None if self._closed else self._fit_info())
+
+    def _sub_changed(self, on):
+        self.mw._photo_prefs()["similar_sub"] = bool(on)
+        if self.res is not None or self.folder:
+            self.start(self.folder)
+
+    def _level_changed(self, _i):
+        self.mw._photo_prefs()["similar_level"] = self._level()
+        self._regroup(True)
+
+    # ── 보이기 ────────────────────────────────────────
+    def _current_group(self) -> list:
+        r = self.lst_groups.currentIndex().row()
+        return self.groups[r] if 0 <= r < len(self.groups) else []
+
+    def suggest(self, g) -> int:
+        """프로그램이 제안하는 남길 사진."""
+        return g[0]
+
+    def keepers(self, g) -> list:
+        """남길 사진 번호들(목록 차례) — 사람이 정한 것, 없으면 제안 한 장. 첫째가 크게 보기의 왼쪽."""
+        return [i for i in g if i in self.kept] or [self.suggest(g)]
+
+    def _mark(self, i, kp) -> int:
+        """0 없음 · 1 제안 · 2 사람이 정함. `kp` = 그 묶음의 `keepers`. 체크한 사진은 남길 사진이 아니다."""
+        return 0 if i in self.decided or i in self.checked or i not in kp else 2 if i in self.kept else 1
+
+    def _text(self, i, kp) -> str:
+        from viewer.doc_info import fmt_bytes
+        it = self.res.items[i]
+        when = (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(it.taken)) if it.taken
+                else tr("파일 날짜 {d}").format(d=time.strftime("%Y-%m-%d", time.localtime(it.mtime_ns / 1e9))))
+        ln = [os.path.basename(it.path), "%d × %d · %s" % (it.w, it.h, fmt_bytes(it.size)), when]
+        try:
+            rel = os.path.relpath(os.path.dirname(it.path), self.folder)
+        except ValueError:
+            rel = os.path.dirname(it.path)
+        if rel != ".":
+            ln.append(rel)
+        m, b = self._mark(i, kp), self.res.items[kp[0]]
+        if i in self.decided:
+            ln.insert(0, self.state_name(self.decided[i]))
+        elif m:
+            ln.insert(0, tr("남길 사진") if m == 2 else tr("남길 사진 제안"))
+        elif it is not b and it.sha and it.sha == b.sha:
+            ln.insert(0, tr("똑같은 파일"))
+        else:
+            ln.insert(0, tr("비슷한 사진"))
+        return "\n".join(ln)
+
+    def _show_group(self):
+        g = self._current_group()
+        if g and self._shown == g[0] and self.lst_photos.count() == len(g):
+            self._sync_skip()
+            return
+        self._gen += 1
+        self._cancel_works()
+        self.lst_photos.blockSignals(True)
+        self.lst_photos.clear()
+        blank = QPixmap(THUMB_PX, THUMB_PX)
+        blank.fill(Qt.GlobalColor.transparent)
+        hint = QSize(0, max(THUMB_PX + 10, self.fontMetrics().height() * 5 + 10))
+        kp = self.keepers(g) if g else []
+        for i in g:
+            w = QListWidgetItem(QIcon(self._thumbs.get(i) or blank), "")
+            w.setData(Qt.ItemDataRole.UserRole, i)
+            fl, chk = w.flags(), Qt.ItemFlag.ItemIsUserCheckable
+            w.setFlags(fl & ~chk if i in self.decided else fl | chk)
+            self._fill_row(w, kp)
+            w.setToolTip(self.res.items[i].path)
+            w.setSizeHint(hint)
+            self.lst_photos.addItem(w)
+        self._shown = g[0] if g else None
+        self.lst_photos.setCurrentRow(g.index(self._others(g)[0]) if len(g) > 1 else len(g) - 1)   # 남길 사진 옆에 그다음 사진부터 견준다
+        self.lst_photos.blockSignals(False)
+        need = [self.res.items[i].path for i in g if i not in self._thumbs]
+        if need:
+            from viewer.widgets.photo_strip import PhotoThumbWorker
+            w = PhotoThumbWorker(self._gen, need)
+            w.done.connect(self._thumb_got)
+            self._run(w)
+        self._show_pair()
+        self._sync()
+
+    def _fill_row(self, w, kp):
+        i = w.data(Qt.ItemDataRole.UserRole)
+        m = self._mark(i, kp)
+        w.setText(self._text(i, kp))
+        w.setData(MARK, m)
+        f = w.font()
+        f.setBold(bool(m))
+        w.setFont(f)
+        if i not in self.decided:
+            w.setCheckState(Qt.CheckState.Checked if i in self.checked else Qt.CheckState.Unchecked)
+
+    def _others(self, g) -> list:
+        """크게 보기의 오른쪽에 차례로 올 사진 — 왼쪽(첫 남길 사진)을 뺀 나머지."""
+        k = self.keepers(g)[0]
+        return [i for i in g if i != k]
+
+    def _thumb_got(self, gen, path, img, *_a):
+        if self._closed or gen != self._gen or img.isNull():
+            return
+        for r in range(self.lst_photos.count()):
+            w = self.lst_photos.item(r)
+            i = w.data(Qt.ItemDataRole.UserRole)
+            if self.res.items[i].path == path:
+                pm = QPixmap.fromImage(img.scaled(THUMB_PX * 2, THUMB_PX * 2, Qt.AspectRatioMode.KeepAspectRatio,
+                                                  Qt.TransformationMode.SmoothTransformation))
+                if len(self._thumbs) > 2000:
+                    self._thumbs.clear()
+                self._thumbs[i] = pm
+                self.lst_photos.blockSignals(True)
+                w.setIcon(QIcon(pm))
+                self.lst_photos.blockSignals(False)
+                self._show_pair()
+                return
+
+    def _right(self, g) -> int:
+        r, o = self.lst_photos.currentRow(), self._others(g)
+        return g[r] if 0 <= r < len(g) and g[r] in o else o[0] if o else g[0]
+
+    def _show_pair(self):
+        g = self._current_group()
+        if not g:
+            self.pair.set_pair("", "", ("", ""))
+            return
+        o, kp = self._others(g), self.keepers(g)
+        two = (kp[0], self._right(g)) if o else (kp[0],)           # 정리함에는 한 장만 남은 묶음도 있다
+
+        def cap(i):
+            a = self._text(i, kp).split("\n")
+            if i in self.checked:
+                a[0] += " · " + tr("체크함")
+            if self.res.items[i].cloud:                            # 큰 그림 대신 작은 그림이 보이는 까닭
+                a[0] += " · " + tr("클라우드에만 있음")
+            return "\n".join(a[:3])
+
+        it = self.res.items
+        paths, none = [it[i].path for i in two], 2 - len(two)
+        self.pair.set_pair(*paths, *[""] * none, [cap(i) for i in two] + [""] * none, [bool(self._mark(i, kp)) for i in two] + [False] * none,
+                           [self._thumbs.get(i) for i in two] + [None] * none)
+        for p in self.pair.missing():
+            if p in self._big:
+                self._big.move_to_end(p)
+                self.pair.set_image(p, self._big[p])
+        want = self.pair.missing()
+        k = o.index(two[1]) + 1 if o else 0
+        if k < len(o) and it[o[k]].path not in self._big:          # 휠로 이어 볼 다음 사진을 미리
+            want.append(it[o[k]].path)
+        if want and want != self._want:                            # 같은 것을 읽는 중이면 그대로 둔다
+            self._want = want
+            self._cancel_works(SimilarViewWorker)
+            w = SimilarViewWorker(self._pair_gen, want)
+            w.done.connect(self._image_got)
+            w.finished.connect(lambda _w=want: setattr(self, "_want", None) if self._want is _w else None)
+            self._run(w)
+
+    def _image_got(self, gen, path, img):
+        if self._closed or gen != self._pair_gen:
+            return
+        self._big[path] = img
+        while len(self._big) > BIG_KEEP:
+            self._big.popitem(last=False)
+        self.pair.set_image(path, img)
+
+    def step(self, d):
+        """크게 보기에서 휠 — 오른쪽을 목록의 위·아래 사진으로, 묶음의 끝에서 더 굴리면 앞·뒤 묶음으로."""
+        g = self._current_group()
+        if not g:
+            return
+        o = self._others(g)
+        k = o.index(self._right(g)) + d if o else d
+        if 0 <= k < len(o):
+            self.lst_photos.setCurrentRow(g.index(o[k]))
+            return
+        r = self.lst_groups.currentIndex().row() + d
+        if 0 <= r < len(self.groups):
+            self.lst_groups.setCurrentIndex(self.model.index(r))
+            g = self.groups[r]
+            if d < 0 and len(g) > 1:
+                self.lst_photos.setCurrentRow(g.index(self._others(g)[-1]))
+
+    def _run(self, w):
+        from viewer.workers import run_in_thread
+        self._works.append(w)
+        w.finished.connect(lambda _w=w: self._works.remove(_w) if _w in self._works else None)
+        run_in_thread(w, self.mw.__dict__.setdefault("_photo_keep", []))   # 앱을 닫을 때 `_photo_close_workers` 가 함께 멈춘다
+
+    def _cancel_works(self, kind=QObject):
+        for w in list(self._works):
+            if isinstance(w, kind):
+                w.request_cancel()
+
+    # ── 남길 사진 ──────────────────────────────────────
+    def set_keep(self, g, ids, add=False):
+        """`g` 의 남길 사진을 `ids` 로(`add` 면 지금 것에 더해) — 나머지는 저절로 체크한다."""
+        new = set(ids) & set(g)
+        if add:
+            new |= set(self.keepers(g))
+        if not new:
+            return
+        self.kept.difference_update(g)
+        self.kept |= new
+        self.checked |= set(g) - new
+        self.checked -= new
+        self._checks_to_rows()
+
+    def drop_keep(self, g, ids):
+        """남길 사진에서 뺀다(뺀 사진은 체크) — 마지막 한 장은 빼지 않는다."""
+        self.set_keep(g, set(self.keepers(g)) - set(ids))
+
+    def reset_keep(self, g):
+        """제안으로 되돌린다 — 손대지 않은 묶음처럼 체크도 모두 푼다."""
+        self.kept.difference_update(g)
+        self.checked.difference_update(g)
+        self._checks_to_rows()
+
+    def keep_menu(self, ids):
+        """사진 `ids` 의 우클릭 메뉴."""
+        from viewer.widgets.ctx_menu import CtxMenu
+        g, ids = self._open_group(), list(ids)
+        m = CtxMenu(self)
+        m.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        m.group("edit")
+        kp = set(self.keepers(g)) - self.checked if g else set()
+
+        def act(text, fn, on, tip, key=""):
+            a = m.addAction(self.mw._kt(text, key))
+            a.setEnabled(bool(g and ids and on))
+            a.setToolTip(tip)
+            # 메뉴를 연 사이 묶음이 바뀌었으면 하지 않는다
+            a.triggered.connect(lambda _c=False: fn() if self._open_group() is g and not self._closed else None)
+
+        mine = set(ids)
+        act(tr("남길 사진으로"), lambda: self.set_keep(g, ids), mine != {i for i in g if i in self.kept},
+            tr("이 사진을 남기고 묶음의 나머지는 모두 체크합니다."), KEY_KEEP if ids and set(ids) == set(self._targets()) else "")
+        act(tr("남길 사진에 더하기"), lambda: self.set_keep(g, ids, add=True), mine - kp, tr("지금 남길 사진에 이 사진도 더합니다."))
+        act(tr("남길 사진에서 빼기"), lambda: self.drop_keep(g, ids), (mine & kp) and (kp - mine), tr("이 사진을 지울 사진으로 체크합니다."))
+        act(tr("제안으로 되돌리기"), lambda: self.reset_keep(g), any(i in self.kept for i in g),
+            tr("바꾼 남길 사진을 버리고 이 묶음의 체크를 모두 풉니다."))
+        self._skip_act(m, [self._current_group()])
+        return m
+
+    def _skip_act(self, m, gs):
+        """우클릭 메뉴의 '적용 제외'·'미처리로 되돌리기' 한 줄."""
+        m.group("tool")
+        back = self._decided_all(gs)
+        a = m.addAction(self.mw._kt(tr("미처리로 되돌리기") if back else tr("적용 제외"), KEY_SKIP))
+        a.setToolTip(self._skip_tip(back))
+        a.triggered.connect(lambda _c=False: None if self._closed or any(all(x is not g for g in self.groups) for x in gs) else self.set_skip(gs, not back))
+
+    def _groups_menu(self, pos):
+        ix = self.lst_groups.indexAt(pos)
+        if not ix.isValid():
+            return
+        from viewer.widgets.ctx_menu import CtxMenu
+        gs = self._selected_groups()
+        if not any(g is self.groups[ix.row()] for g in gs):
+            gs = [self.groups[ix.row()]]
+        m = CtxMenu(self)
+        m.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        todo = [g for g in gs if g[0] not in self.decided]
+        if todo:
+            on = any(self.group_state(g) != Qt.CheckState.Checked for g in todo)
+            m.group("edit")
+            a = m.addAction(self.mw._kt(tr("묶음 체크") if on else tr("묶음 체크 해제"), KEY_GROUP if len(gs) == 1 else ""))
+            a.triggered.connect(lambda _c=False: None if self._closed or any(all(x is not g for g in self.groups) for x in todo) else self._check(todo, on))
+        self._skip_act(m, gs)
+        m.popup(self.lst_groups.viewport().mapToGlobal(pos))
+
+    # ── 적용 제외·정리함 (photo_similar_marks) ───────────────────
+    def _selected_groups(self) -> list:
+        rows = sorted(ix.row() for ix in self.lst_groups.selectionModel().selectedRows())
+        return [self.groups[r] for r in rows if r < len(self.groups)] or ([self._current_group()] if self._current_group() else [])
+
+    def _decided_all(self, gs) -> bool:
+        return bool(gs) and all(g and g[0] in self.decided for g in gs)
+
+    @staticmethod
+    def _skip_tip(back) -> str:
+        return (tr("정리함·적용 제외에서 꺼내 다시 미처리로 보냅니다. 닮은 사진이 없으면 목록에서 빠집니다.") if back
+                else tr("이 묶음에는 비슷한 사진 찾기를 적용하지 않습니다. 다시 찾아도 미처리에 나오지 않습니다."))
+
+    def toggle_skip(self):
+        gs = self._selected_groups()
+        if gs:
+            self.set_skip(gs, not self._decided_all(gs))
+
+    def set_skip(self, gs, on):
+        """묶음들을 적용 제외로(`on`) 또는 미처리로 되돌린다 — 체크와 남길 사진은 푼다. 사진 파일은 건드리지 않는다."""
+        from viewer.photo_similar_marks import SKIP, rows_for
+        put, drop = {}, set()
+        for g in gs:
+            self.checked.difference_update(g)
+            self.kept.difference_update(g)
+            ks = [self.res.items[i].key for i in g]
+            if on:
+                put.update(rows_for(SKIP, ks))
+            else:
+                drop.update(ks)
+        self._save_marks(put, drop)
+
+    def _save_marks(self, put, drop=()):
+        """정한 것을 바로 화면에 쓰고 파일에는 배경에서 적는다 — 못 적으면 알린다."""
+        from viewer import photo_similar_marks as pm
+        for k in drop:
+            self.res.marks.pop(k, None)
+        self.res.marks.update(put)
+        self._regroup(True)
+        if self.res.marks_state == pm.OFF:
+            return                                                 # 쓸 수 없는 기록 — 안내 줄에 이미 적었다
+        SimilarMarkWorker._queue.append((put, set(drop)))
+        w = SimilarMarkWorker()
+        w.failed.connect(self._save_failed)
+        self._run(w)
+
+    def _save_failed(self):
+        from viewer import photo_similar_marks as pm
+        if not self._closed and self.res is not None:
+            self.res.marks_state = pm.OFF
+            self._info()
+
+    def _sync_skip(self):
+        gs = self._selected_groups()
+        back = self._decided_all(gs)
+        self.btn_skip.setText(tr("미처리로 되돌리기") if back else tr("적용 제외"))
+        self.btn_skip.setToolTip(self._skip_tip(back))
+        self.btn_skip.setEnabled(bool(gs) and not self._busy)
+
+    def _list_menu(self, pos):
+        w = self.lst_photos.itemAt(pos)
+        if w is None:
+            return
+        sel = self.lst_photos.selectedItems()
+        ids = [x.data(Qt.ItemDataRole.UserRole) for x in (sel if any(x is w for x in sel) else [w])]
+        self.keep_menu(ids).popup(self.lst_photos.viewport().mapToGlobal(pos))
+
+    def _pair_menu(self, side, gpos):
+        g = self._current_group()
+        if g:
+            self.keep_menu([self._right(g) if side else self.keepers(g)[0]]).popup(gpos)
+
+    # ── 체크 ─────────────────────────────────────────
+    def _item_changed(self, w):
+        i = w.data(Qt.ItemDataRole.UserRole)
+        if w.checkState() == Qt.CheckState.Checked:
+            self.checked.add(i)
+            self.kept.discard(i)                                   # 지울 사진으로 바꿨다 — 남길 사진이 아니다
+        else:
+            self.checked.discard(i)
+        self._checks_to_rows()
+
+    def group_state(self, g):
+        n = sum(1 for i in g if i in self.checked)
+        return (Qt.CheckState.Unchecked if not n else
+                Qt.CheckState.Checked if n >= len(g) - len(self.keepers(g)) else Qt.CheckState.PartiallyChecked)
+
+    def check_group(self, g, on):
+        """묶음 줄의 체크 — 켜면 남길 사진을 뺀 나머지 모두(남길 사진은 체크하지 않는다), 끄면 모두 해제."""
+        self._check([g], on)
+
+    def _check_all(self):
+        self._check(self.todo, True)
+
+    def _check(self, groups, on):
+        for g in groups:
+            self.checked.difference_update(g)
+            if on and g[0] not in self.decided:
+                self.checked.update(g)
+                self.checked.difference_update(self.keepers(g))
+        self._checks_to_rows()
+
+    def _uncheck_all(self):
+        self.checked.clear()
+        self._checks_to_rows()
+
+    def _checks_to_rows(self):
+        g = self._current_group()
+        kp = self.keepers(g) if g else []
+        self.lst_photos.blockSignals(True)
+        for r in range(self.lst_photos.count()):
+            self._fill_row(self.lst_photos.item(r), kp)
+        self.lst_photos.blockSignals(False)
+        self.lst_photos.viewport().update()                        # 신호를 막은 동안의 바뀜도 그린다
+        self._show_pair()
+        self._sync()
+
+    def _sync(self):
+        from viewer.doc_info import fmt_bytes
+        n, here = len(self.checked), self.view in (TODO, ALL)      # 체크가 보이지 않는 보기에서는 지우지 않는다
+        for v, name in ((TODO, tr("미처리")), (TIDY, tr("정리함")), (SKIPPED, tr("적용 제외")), (ALL, tr("전체"))):
+            self.views.button(v).setText("%s %d" % (name, len(self._view_groups(v))))
+        size = sum(self.res.items[i].size for i in self.checked) if self.res else 0
+        self.lbl_sel.setText(tr("체크한 사진 {n}장 · {size}").format(n=n, size=fmt_bytes(size)) if n else tr("체크한 사진이 없습니다."))
+        self.btn_del.setEnabled(n > 0 and here and not self._busy)
+        self.btn_none.setEnabled(n > 0 and here)
+        self.btn_all.setEnabled(bool(self.todo) and here)
+        for w in (self.chk_sub, self.btn_again):
+            w.setEnabled(not self._busy)
+        self.lst_groups.viewport().update()
+        self._sync_skip()
+
+    # ── 지우기 ────────────────────────────────────────
+    def _drop_changed(self) -> int:
+        """창을 띄운 뒤 바뀌거나 없어진 사진은 체크를 푼다 → 그 장수. stat 은 배경에서(네트워크 폴더)."""
+        want = [(i, self.res.items[i].path, self.res.items[i].size, self.res.items[i].mtime_ns) for i in self.checked]
+        bad, gone = [], []
+
+        def job():
+            for i, p, size, mt in want:
+                try:
+                    st = os.stat(p)
+                    if int(st.st_size) != size or int(st.st_mtime_ns) != mt:
+                        bad.append(i)
+                except FileNotFoundError:
+                    gone.append(i)
+                except OSError:
+                    bad.append(i)
+
+        err = self.mw._file_op_bg(job, tr("사진을 확인하는 중"), tr("비슷한 사진 찾기"))
+        if err is not None:                                        # 확인하지 못했으면 지우지 않는다
+            bad[:] = [w[0] for w in want]
+        for i in gone:
+            self.res.items[i].gone = True
+        self.checked.difference_update(bad, gone)
+        return len(bad) + len(gone)
+
+    def delete_checked(self):
+        """체크한 사진만 휴지통으로 — 앱의 사진 지우기 한 길."""
+        from viewer.pathutil import norm_key
+        if not self.checked or self._busy or self.res is None:
+            return
+        res, skipped = self.res, 0
+        n = self._drop_changed()
+        if self._closed or self.res is not res:
+            return
+        if n:
+            self._regroup(True)
+            QMessageBox.information(self, self.windowTitle(),
+                                    tr("찾은 뒤에 바뀌었거나 없어진 사진 {n}장은 체크를 풀었습니다. [다시 찾기] 로 다시 견줄 수 있습니다.").format(n=n))
+            if not self.checked:
+                return
+        whole = sum(1 for g in self.todo if all(i in self.checked for i in g))
+        if whole:
+            yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+            if QMessageBox.warning(self, self.windowTitle(),
+                                   tr("{n}묶음은 사진을 모두 체크했습니다. 지우면 그 사진은 한 장도 남지 않습니다.\n그래도 지울까요?").format(n=whole),
+                                   yes | no, no) != yes:
+                return
+        bt = self.mw.bookmark_tree
+        paths = [res.items[i].path for i in sorted(self.checked)]
+        have = {norm_key(str(it.data(0, bt.DATA_FILE))) for it in bt._iter_file_nodes()}
+        out = [p for p in paths if norm_key(p) not in have]
+        if out:
+            lost, skipped = set(out), len(out)
+            paths = [p for p in paths if p not in lost]
+            if not paths:
+                QMessageBox.information(self, self.windowTitle(), self._skip_text(skipped))
+                return
+        if not bt.ensure_edit_mode(tr("사진 지우기")):
+            return
+        todo = set(paths)
+        n = sum(1 for g in self.todo if any(i in self.checked and res.items[i].path in todo for i in g))
+        was = {norm_key(res.items[i].path): i for i in self.checked if res.items[i].path in todo}
+        rep: dict = {}
+        try:
+            self.mw._photo_delete(paths, permanent=False, note=tr("비슷한 사진 {n}묶음에서 체크한 사진입니다.").format(n=n), report=rep)
+        finally:                                                   # 도중에 무엇이 잘못돼도 지운 것은 목록에서 뺀다(261211-220)
+            if not self._closed and self.res is res:
+                self._after_delete(was, rep, skipped)
+
+    @staticmethod
+    def _skip_text(n) -> str:
+        return tr("사진 {n}장은 지금 책갈피창 목록에 없어 지우지 않았습니다. 사진 모드에서 그 폴더를 열고 다시 지우세요.").format(n=n)
+
+    def _after_delete(self, was, rep, skipped):
+        """디스크에서 정말 없어진 것만 빼고 → 목록·썸네일·크게 보기를 새로 → 그다음 결과를 알린다. `was` = {경로 열쇠: 번호}."""
+        from viewer.doc_info import fmt_bytes
+        from viewer.pathutil import norm_key
+        from viewer.photo_similar_marks import DONE, rows_for
+        from viewer.widgets.bookmark_tree import _trash_fail_text
+        items, gone = self.res.items, []
+        freed = rep.get("freed")
+        if freed is not None:                                      # 'PC 공간만 비우기'(261211-222) — 사진은 iCloud 에 그대로라 정리함으로 보내지 않는다
+            from viewer import icloud_photos
+            done = {norm_key(p) for p, (why, _b) in freed.items() if why in (icloud_photos.FREED, icloud_photos.ALREADY)}
+            for k, i in was.items():
+                items[i].cloud = items[i].cloud or k in done
+            self._show_pair()
+            QMessageBox.information(self, self.windowTitle(), "\n\n".join(
+                [icloud_photos.result_text(freed)] + ([self._skip_text(skipped)] if skipped else [])))
+            return
+        groups, kept = [set(g) for g in self.todo], set(self.kept)
+
+        def look():
+            gone.extend(i for i in was.values() if not os.path.lexists(items[i].path))
+
+        self.mw._file_op_bg(look, tr("사진을 확인하는 중"), tr("비슷한 사진 찾기"))
+        if self._closed or not gone and not rep:                   # 확인 창에서 [아니요]
+            return
+        for i in gone:
+            items[i].gone = True
+        # 남은 것이 한 장이거나 모두 사람이 남기기로 한 사진이면 정리한 묶음이다(다른 닮은 사진이 남았으면 미처리에 그대로)
+        put = {}
+        for g in groups:
+            rest = g - set(gone)
+            if rest and rest != g and (len(rest) == 1 and not rest & self.checked or rest <= kept):
+                put.update(rows_for(DONE, [items[i].key for i in rest]))
+        if put:
+            self._save_marks(put)
+            if self._closed or self.res is None:
+                return
+        else:
+            self._regroup(True)
+        QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)   # 새 목록을 먼저 그린 뒤에 알린다
+        if self._closed:
+            return
+        ln, hit = [], set(gone)
+        if gone:
+            ln.append(tr("{g}묶음에서 사진 {n}장({size})을 휴지통으로 보냈습니다.").format(
+                g=sum(1 for g in groups if g & hit), n=len(gone), size=fmt_bytes(sum(items[i].size for i in gone))))
+        failed = rep.get("failed") or []
+        if failed:
+            ln.append(_trash_fail_text(failed))
+        if skipped:
+            ln.append(self._skip_text(skipped))
+        if ln:
+            (QMessageBox.warning if failed or not gone else QMessageBox.information)(self, self.windowTitle(), "\n\n".join(ln))
+
+    # ── 창을 연 동안의 파일 바뀜 ────────────────────────────
+    def _wire(self):
+        for bt in (self.mw.bookmark_tree, getattr(self.mw, "bookmark_tree_right", None)):
+            if bt is not None and not any(bt is b for b in self._wired):
+                self._wired.append(bt)
+                bt.fileOpCompleted.connect(self._file_op)
+                bt.filesRelocated.connect(self._relocated)
+                bt.folderRelocated.connect(self._folder_moved)
+
+    def _file_op(self, old, new):
+        if not self._closed and self.res is not None and old and new != old:
+            self._apply({old: new})
+
+    def _relocated(self, pairs):
+        if not self._closed and self.res is not None:
+            self._apply({str(a): str(b or "") for a, b in (pairs or []) if a and a != b})
+
+    def _folder_moved(self, old, new):
+        if self._closed or not old or not new:
+            return
+        pre = os.path.normcase(os.path.normpath(old))
+
+        def moved(p):
+            q = os.path.normcase(os.path.normpath(p))
+            return os.path.normpath(p)[len(pre):] if q == pre or q.startswith(pre.rstrip(os.sep) + os.sep) else None
+
+        rest = moved(self.folder)
+        if rest is not None:
+            self.folder = os.path.normpath(new) + rest
+        if self.res is not None:
+            for it in self.res.items:
+                rest = moved(it.path)
+                if rest is not None:
+                    it.path = os.path.normpath(new) + rest
+            self._keys = _key_map(self.res.items)
+            self._later()
+
+    def _apply(self, moves):
+        """{옛 경로: 새 경로(빈 글 = 지움)}"""
+        from viewer.pathutil import norm_key
+        hit = False
+        for a, b in moves.items():
+            i = self._keys.pop(norm_key(a), None)
+            if i is None or self.res.items[i].gone:
+                continue
+            hit = True
+            if b:
+                self.res.items[i].path = b
+                self._keys[norm_key(b)] = i
+            else:
+                self.res.items[i].gone = True
+        if hit:
+            self._later()
+
+    def _later(self):
+        """여러 장을 지우면 신호가 장마다 온다 — 다시 묶기는 한 번만."""
+        if not self._pending:
+            self._pending = True
+            QTimer.singleShot(0, self._refresh)
+
+    def _refresh(self):
+        self._pending = False
+        if not self._closed:
+            self._regroup(True)
+
+    # ── 닫기 ─────────────────────────────────────────
+    def done(self, r):                                             # Esc·[닫기]·제목줄 ✕ 모두 이 길
+        if not self._closed:
+            self._closed = True
+            self._cancel_works()
+            for bt in self._wired:
+                for sig, fn in ((bt.fileOpCompleted, self._file_op), (bt.filesRelocated, self._relocated),
+                                (bt.folderRelocated, self._folder_moved)):
+                    try:
+                        sig.disconnect(fn)
+                    except (TypeError, RuntimeError):
+                        pass
+            if self.mw.__dict__.get("_photo_similar") is self:
+                self.mw._photo_similar = None
+            if not self._busy:                                     # 찾는 중이면 `start` 가 끝나며 지운다
+                self.deleteLater()
+        super().done(r)

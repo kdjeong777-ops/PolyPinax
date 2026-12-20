@@ -678,6 +678,9 @@ class PhotoMixin:
         folder = str(getattr(self, "_folder", "") or "")
         if not folder or not getattr(self, "_photo_mode", False):
             return
+        if getattr(self, "_file_op_depth", 0) > 0:       # 261211-220: 앱이 파일을 지우거나 옮기는 중 — 끝난 뒤에
+            self._photo_watch_timer.start()
+            return
         from viewer.workers import run_in_thread
         w = PhotoWatchScanWorker(folder)
         w.done.connect(lambda f, sig, q=quiet: self._photo_watch_scanned(f, sig, q))
@@ -685,6 +688,9 @@ class PhotoMixin:
 
     def _photo_watch_scanned(self, folder: str, sig, quiet: bool):
         if not getattr(self, "_photo_mode", False) or os.path.normcase(folder) != os.path.normcase(str(getattr(self, "_folder", "") or "")):
+            return
+        if not quiet and getattr(self, "_file_op_depth", 0) > 0:   # 261211-220: 재는 사이 파일 작업이 시작됐다 — 목록을 다시 만들면 지우던 줄이 죽는다
+            self._photo_watch_timer.start()
             return
         old = self.__dict__.get("_photo_watch_sig")
         self._photo_watch_sig = sig
@@ -697,6 +703,13 @@ class PhotoMixin:
         bt.refresh()                                     # 다시 읽기(폴더 열기 3단 — 배경 훑기)
         self._photo_index_start()                        # 사진 색인도 바뀐 것만
         self.status.showMessage(tr("폴더가 바뀌어 사진 목록을 새로 읽었습니다."), 3000)
+
+    def _photo_watch_resync(self):
+        """앱이 스스로 바꾼 뒤(사진 지우기) — 지금 지문을 새 기준으로 삼는다(뒤따르는 감시 알림은 '같다' 로 끝난다). 감시 중이 아니면 아무 일 없음."""
+        w = self.__dict__.get("_photo_watcher")
+        if w is not None and w.directories():
+            self._photo_watch_sig = None
+            self._photo_watch_fire(quiet=True)
 
     # ── 2분할 비교 — 함께 움직이기 (4.28, 261104-7 B3, §5.1 F3) ─────────────────
     def _photo_pair_set(self, on: bool):
@@ -880,6 +893,23 @@ class PhotoMixin:
             tree.scrollToItem(found[0])
         finally:
             tree.blockSignals(False)
+
+    # ── 비슷한 사진 찾기 (4.49, 261211-212) ─────────────────
+    def _photo_similar_dialog(self):
+        """지금 연 폴더의 똑같은·비슷한 사진 창 — 앱에 하나. 이미 떠 있으면 앞으로 나오며 지금 폴더로 다시 찾는다."""
+        from PyQt6.QtCore import QTimer
+        folder = str(self._folder) if getattr(self, "_folder", None) else ""
+        if not folder:
+            return
+        d = self.__dict__.get("_photo_similar")
+        if d is None:
+            from viewer.widgets.photo_similar_dialog import PhotoSimilarDialog
+            d = self._photo_similar = PhotoSimilarDialog(self)
+        d.show()
+        d.raise_()
+        d.activateWindow()
+        if d.folder != folder or d.res is None:
+            QTimer.singleShot(0, lambda: d.start(folder))
 
     # ── 일괄 작업 (4.30, 261104-7 B5, §5.1 F7) ─────────────────
     def _photo_batch_dialog(self, paths):
@@ -3184,6 +3214,8 @@ class PhotoMixin:
                 self._photo_action("map", ps), gps_ok and ok or many,
                 None if gps_ok else tr("이 사진에는 위치 정보가 없습니다."))
             act(tr("일괄 작업"), lambda ps=list(photos): self._photo_batch_dialog(ps), not cached)
+            act(tr("비슷한 사진 찾기"), self._photo_similar_dialog, not cached and bool(self.__dict__.get("_folder")),
+                tr("고른 사진이 아니라 지금 연 폴더의 모든 사진을 견줍니다. 저절로 지우지 않습니다."))      # 261211-212(§4.49)
             # 261204-29(사용자 결정 'PDF·사진·폴더 줄'): 즐겨찾기에 추가 — PDF 의 서명 밑 자리(해시태그 편집 바로 위), 한 장일 때 그 사진
             fav_ok = bool(one) and not cached
             act(self._kt(tr("즐겨찾기에 추가"), "fav_add_file") if fav_ok else tr("즐겨찾기에 추가"),
@@ -4075,9 +4107,19 @@ class PhotoMixin:
                                                        else tr("휴지통으로 보내지 못했습니다")))
         return out
 
-    def _photo_delete(self, paths, permanent=None):
+    def _free_bg(self, paths) -> dict:
+        """261211-222(사진 보기 SOT §4.25.2): iCloud 사진의 내려받은 내용만 비우기 — 배경에서(열린 동영상은 `_file_op_bg` 가 먼저 놓는다)."""
+        from viewer import icloud_photos
+        out = {}
+        self._file_op_bg(lambda: out.update(icloud_photos.free_many(paths)), tr("PC 공간을 비우는 중: {n}개").format(n=len(paths)), tr("PC 공간만 비우기"))
+        for p in paths:
+            out.setdefault(str(p), (icloud_photos.FAILED, 0))
+        self._photo_watch_resync()
+        return out
+
+    def _photo_delete(self, paths, permanent=None, note="", report=None):
         """사진 지우기(4.25, 사용자 지시) — 편집 모드에서만. 사진은 쪽이 하나라 **파일을 휴지통으로**.
-        책갈피창의 삭제 한 길(`_op_delete` — 확인 창·핸들 놓기·목록에서 빼기)을 그대로 쓰고, 지운 사진이 보던 것이면 다음 사진을 연다."""
+        책갈피창의 삭제 한 길(`_op_delete` — 확인 창·핸들 놓기·목록에서 빼기)을 그대로 쓰고, 지운 사진이 보던 것이면 다음 사진을 연다. `note` = 확인 창 첫 줄에 더할 글, `report` = 결과를 받을 사전(비슷한 사진 찾기, 261211-217·-220)."""
         paths = [str(p) for p in (paths or []) if p and self._is_pix_path(p)]
         if not paths:
             return
@@ -4114,11 +4156,12 @@ class PhotoMixin:
         bt._pending_nav = None
         if permanent is None:                              # 261211-98: Shift+Del = 완전 삭제(키 이벤트가 알려 주지 않은 길 — 메뉴 등)
             permanent = bool(QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier)
-        bt._op_delete(keep_mode=False, permanent=permanent)
+        bt._op_delete(keep_mode=False, permanent=permanent, note=note, report=report)
         bt._pending_nav = None                             # 줄을 지우며 바뀐 '지금 줄' 이 예약한 이동은 버린다 — 다음 사진은 아래에서
         gone = [p for p in paths if not Path(p).exists()]
         if not gone:
             return                                         # 취소했거나 지우지 못했다
+        self._photo_watch_resync()                         # 우리가 지운 것 — 목록에서는 이미 뺐으니 감시가 통째로 다시 읽지 않게
         gk = {norm_key(p) for p in gone}
         found = self.__dict__.get("_photo_search_paths")
         if found:

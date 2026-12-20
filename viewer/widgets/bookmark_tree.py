@@ -814,6 +814,7 @@ class BookmarkTree(QWidget):
         self.photo_menu_fill = None   # 앱이 주입: (메뉴, 사진 경로들, 'tree', 책갈피창 줄) — 사진 세 메뉴 한 함수(사진 보기 SOT §4.20, 261107-2)
         self.view_only = None           # 앱이 주입: () -> True 면 보기만(섞은 2단의 아래 창, 사진 보기 SOT §4.47, 261116-19) — 우클릭·Del·이름 변경 막음
         self.view_only_menu = None      # 앱이 주입: (파일 경로|None, 전역 좌표) — 보기만일 때의 우클릭 메뉴('그 모드로 보기')
+        self.free_runner = None         # 앱이 주입: ([경로]) -> {경로: (결과, 바이트)} — iCloud 사진 'PC 공간만 비우기' 를 배경에서(사진 보기 SOT §4.25.2, 261211-222)
         self.trash_runner = None        # 앱이 주입: ([경로]) -> {경로: None|예외} — 사진 휴지통 보내기를 배경·다시 시도로(사진 보기 SOT §4.25.1, 261117-4)
         self.xfer_quick = None          # 앱이 주입: (하위 메뉴, run(폴더)) -> bool — 폴더로 복사·이동 맨 위 즐겨찾기·최근 폴더(261112-18)
         self.xfer_done = None           # 앱이 주입: (대상 폴더) — 복사·이동이 되면 최근 폴더 맨 앞에(261112-18)
@@ -4939,12 +4940,13 @@ class BookmarkTree(QWidget):
         except Exception:
             return False
 
-    def _op_delete(self, keep_mode=None, permanent=None):
+    def _op_delete(self, keep_mode=None, permanent=None, note="", report=None):
         """v1.6.20 K3: 파일 노드는 휴지통, 책갈피 노드는 트리에서 제거(혼합 허용).
         261011-4(마스터 §4.7.17): **Shift + 삭제**(Shift + Del)이고 고른 것이 한 파일 안의 책갈피뿐이면
         고른 책갈피만 남기고 그 파일의 나머지 책갈피를 지운다(확인 창).
         261211-98(책갈피창·저장 SOT §4.7.17.2): 파일 줄이 있는 Shift + 삭제는 파일을 **완전 삭제**(휴지통 아님, 확인 창 기본 [아니요]).
-        `permanent` 가 None 이면 누른 그 순간의 Shift 로 정한다."""
+        `permanent` 가 None 이면 누른 그 순간의 Shift 로 정한다. `note` = 확인 창 첫 줄에 더할 글(261211-217).
+        `report` = 결과를 받을 사전(261211-220) — 주면 지우기 실패 창을 띄우지 않고 부른 쪽이 알린다."""
         sel = [it for it in self.tree.selectedItems()
                if not it.data(0, self.DATA_IS_TOC_PLACEHOLDER)]
         if not sel:
@@ -4982,7 +4984,7 @@ class BookmarkTree(QWidget):
             return
 
         # 확인 메시지 구성
-        msg_parts = []
+        msg_parts = [note] if note else []
         permanent = bool(permanent and files)
         if permanent:
             msg_parts.append((tr('사진 {n}장을 완전히 삭제합니다 — 휴지통으로 보내지 않아 되돌릴 수 없습니다.') if self._photo_on()
@@ -5001,7 +5003,17 @@ class BookmarkTree(QWidget):
             msg_parts.append(tr('라이브 포토 동영상 {n}개도 함께 지웁니다.').format(n=_live_n))
         if bookmarks:
             msg_parts.append(tr('책갈피 {n}개를 트리에서 제거합니다.').format(n=len(bookmarks)))
-        if permanent:
+        from viewer import icloud_photos
+        _paths = [str(it.data(0, self.DATA_FILE)) for it in files]
+        _all = _paths + (self.live_partners(_paths) if files and self._photo_on() else [])
+        _cloud = icloud_photos.pick(_all) if files else []
+        if _cloud:                                   # 261211-222(사진 보기 SOT §4.25.2): iCloud 사진 — 아이폰에서도 지워진다
+            ans = self._ask_icloud(msg_parts, len(_cloud), len(_all), permanent)
+            if ans == "free":
+                self._free_files(_cloud, report)
+            if ans != "delete":
+                return
+        elif permanent:
             _Y, _N = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
             if QMessageBox.warning(self, tr("완전 삭제 확인"), tr('{join}\n계속할까요?').format(join='\n'.join(msg_parts)),
                                    _Y | _N, _N) != _Y:       # 기본 [아니요] — Enter 로 바로 지우지 않게
@@ -5020,7 +5032,35 @@ class BookmarkTree(QWidget):
             self._mark_dirty()
 
         if files:
-            self._trash_files(files, permanent=permanent)
+            self._trash_files(files, permanent=permanent, report=report)
+
+    def _ask_icloud(self, parts, n, total, permanent) -> str:
+        """261211-222(사진 보기 SOT §4.25.2): iCloud 사진이 든 지우기 확인 — 'delete'|'free'|''. 기본 단추는 [취소]."""
+        from viewer import icloud_photos
+        box = QMessageBox(self)
+        box.setObjectName("icloudDeleteAsk")
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(tr("완전 삭제 확인") if permanent else tr("삭제 확인"))
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText("\n".join(parts) + "\n\n" + icloud_photos.warn_text(n, total))
+        b_del = box.addButton(tr("iCloud 에서도 지우기"), QMessageBox.ButtonRole.DestructiveRole)
+        b_free = box.addButton(tr("PC 공간만 비우기"), QMessageBox.ButtonRole.ActionRole)
+        b_no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(b_no)
+        box.setEscapeButton(b_no)
+        from viewer.modal_util import run_modal
+        run_modal(box)
+        hit = box.clickedButton()
+        return "delete" if hit is b_del else "free" if hit is b_free else ""
+
+    def _free_files(self, paths, report=None) -> None:
+        """261211-222: 이 PC 에 내려받은 내용만 비운다 — 파일은 목록·디스크에 그대로. `report` 를 주면 `freed` 에 담고 알림은 부른 쪽이."""
+        from viewer import icloud_photos
+        res = (self.free_runner if callable(self.free_runner) else icloud_photos.free_many)(paths)
+        if report is not None:
+            report["freed"] = res
+            return
+        QMessageBox.information(self, tr("PC 공간만 비우기"), icloud_photos.result_text(res))
 
     def _open_file_now(self):
         """이 책갈피창의 창 본문에 열린 파일(없으면 앱의 지금 본문 파일) — 없으면 None."""
@@ -5033,19 +5073,22 @@ class BookmarkTree(QWidget):
                 return str(cur)
         return None
 
-    def _trash_files(self, files, permanent: bool = False) -> None:
+    def _trash_files(self, files, permanent: bool = False, report=None) -> None:
         """261117-4(사진 보기 SOT §4.25.1) · 261117-6(§4.7.17.1, PDF 도 같은 길): 파일 휴지통 보내기 한 길 — 앱의
         `trash_runner`(배경 `_file_op_bg`·잠깐 잡히면 다시 `trash_when_free`)로 한 번에. 못 지운 파일은 목록에 남기고 창 하나로
         이름·까닭(셸 오류 문자열을 그대로 보이지 않는다). 지운 것은 줄 빼기 → `fileOpCompleted(경로, "")`.
         - **PDF** 는 본문이 열면 파일을 잡는다 → 보내기 **전에** 본문에 열린 그 파일만 놓는다(v1.6.21 핸드셰이크 — 앱의 놓음 기억이 하나라
           연 파일 하나만), 못 지웠으면 다시 연다(`fileOpCompleted(경로, 경로)`).
-        - **사진** 은 파일을 잡지 않는다 → 칸 비우기는 **지운 뒤** 지운 사진에만(못 지운 사진은 보던 그대로)."""
+        - **사진** 은 파일을 잡지 않는다 → 칸 비우기는 **지운 뒤** 지운 사진에만(못 지운 사진은 보던 그대로).
+        - 보내는 동안 목록이 새로 만들어졌을 수 있다(폴더 감시 등) — 들고 있던 줄이 죽었으면 **경로로 다시 찾는다**(261211-220, §4.7.14).
+        `report` 를 주면 `trashed`(지운 경로)·`failed`([(경로, 예외)], 짝 동영상까지)를 담고 실패 창은 띄우지 않는다."""
+        from PyQt6 import sip
+        from viewer.pathutil import norm_key
         photo = self._photo_on()
         paths = [str(it.data(0, self.DATA_FILE)) for it in files]
         partners = self.live_partners(paths) if photo else []   # 261211-103(동영상 보기 SOT §4.8) P3: 묶인 짝 동영상도 함께
         released = []
         if not photo:
-            from viewer.pathutil import norm_key
             cur = self._open_file_now()
             for p in paths:
                 if cur and norm_key(p) == norm_key(cur):
@@ -5068,6 +5111,11 @@ class BookmarkTree(QWidget):
             except TypeError:
                 res = runner(paths + partners) or {}  # 옛 꼴 주입(검사 등)
         trashed, failed = 0, []
+        alive = not any(sip.isdeleted(it) for it in files)
+        rows = {} if alive else {norm_key(str(n.data(0, self.DATA_FILE))): n for n in self._iter_file_nodes()}
+        if self._mode == "flat":                          # 한 번에 뺀다 — 파일마다 전체 목록을 다시 만들면 수천 장에서 멈춘다
+            gone = {p for p in paths if res.get(p, 1) is None}
+            self._pdfs_flat = [q for q in self._pdfs_flat if str(q) not in gone]
         for it, p in zip(files, paths):
             err = res.get(p, RuntimeError("?"))
             if err is not None:
@@ -5078,14 +5126,18 @@ class BookmarkTree(QWidget):
             if photo:
                 self.releaseFileRequested.emit(p)
             trashed += 1
-            self._take_node(it)                       # 260901-2: 트리 보기(폴더 자식)도
-            if self._mode == "flat":
-                self._pdfs_flat = [q for q in self._pdfs_flat if str(q) != p]
+            if not alive:
+                it = rows.pop(norm_key(p), None)
+            if it is not None and not sip.isdeleted(it):
+                self._take_node(it)                   # 260901-2: 트리 보기(폴더 자식)도
             self.fileOpCompleted.emit(p, "")          # 삭제 — 메인 비움 유지
         if trashed:
             self._notice((tr('파일 {trashed}개 완전히 삭제됨') if permanent
                           else tr('파일 {trashed}개 휴지통으로 이동됨')).format(trashed=trashed))
-        if failed:
+        if report is not None:
+            report["trashed"] = [p for p in paths if res.get(p, 1) is None]
+            report["failed"] = failed + [(p, res[p]) for p in partners if res.get(p) is not None]
+        elif failed:
             QMessageBox.warning(self, tr("삭제 실패") if permanent else tr("휴지통 이동 실패"), _trash_fail_text(failed, photo=photo, permanent=permanent))
 
     @staticmethod

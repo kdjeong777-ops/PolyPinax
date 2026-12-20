@@ -83,6 +83,7 @@ try:
 
     # C — 정적: 사진 모듈의 워커 분류. 폴더·여러 장을 스스로 여는 워커는 cloud_only 를 거친다(§4.37)
     BULK = {"PhotoIndexWorker", "PhotoKindWorker", "PhotoDateWorker", "PhotoMapWorker", "PhotoMetaRetagWorker",
+            "SimilarViewWorker",                       # 261211-212: 비슷한 사진 찾기의 크게 보기(사진 보기 SOT §4.49)
             "PhotoPeopleWorker",                       # 261122-15: 인물(얼굴) — people_todo·stat 로 건너뜀
             "PhotoThumbWorker",                        # 261201-10: 보이는 칸도 고른 것이 아니다 — 셸 썸네일 캐시만(§4.37)
             "PhotoAutoTagPathsWorker"}                 # 261205-97: [태그 자동 부여] — 고른 것이라도 목록 전체일 수 있다 → cloud_only 로 건너뜀(261205-5)
@@ -93,6 +94,7 @@ try:
         "PhotoOcrBatchWorker",                         # 261107-6: 고른 사진 여러 장 OCR(사진 보기 SOT §4.44)
         "PhotoDeviceListWorker", "PhotoDeviceWorker", "PhotoDeviceScanWorker",   # 휴대 장치(클라우드 아님)
         "PhotoWatchScanWorker",                        # stat 만(열지 않는다)
+        "SimilarMarkWorker",                           # 261211-221: 사진을 열지 않는다(정한 묶음을 DB 에 적기만)
         "RulesSaveWorker", "PhotoTextWorker",          # 사진을 열지 않는다(규칙 파일·색인 글만, 261107-10)
         "PhotoAddressWorker",                          # 261112-2: 고른 사진 한 장의 좌표만(파일을 열지 않는다) — 온라인 주소 찾기(사진 보기 SOT §4.18)
     }

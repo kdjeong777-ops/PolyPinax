@@ -412,7 +412,7 @@
     view (Split View · Presentation — in split view Single View · Open in Other Pane, and when both panes show photos <b>Move both panes together</b>) →
     edit (Rename (F2) · Delete (edit mode)) →
     shape (Rotate 90° left · Rotate 90° right · Rotate 180° · Original Orientation · Crop · Remove Crop · Restore original) →
-    tools (Read with OCR · Photo Info · Show Location on Map · Batch · Add to Favorites (one photo) · Edit Hashtags).
+    tools (Read with OCR · Photo Info · Show Location on Map · Batch · Find Similar Photos · Add to Favorites (one photo) · Edit Hashtags).
     <b>View settings</b> at the end of the bookmark panel and thumbnail strip menus chooses the list view.
     Ctrl/Shift+click in the thumbnail strip to choose several photos; the menu then works on all of them.</li>
   <li><b>Rotate</b> (Ctrl+] / Ctrl+[): rotates the view only; the original is unchanged. For a JPEG, <b>Save ▸ Save</b> (save orientation) changes only the orientation tag of the original (the image is not recompressed).</li>
@@ -433,6 +433,15 @@
   <li><b>Show Location on Map</b>: shows the photos that have a GPS position on a map (OpenStreetMap) in your default browser — nearby photos are grouped with their count and dates,
     and [Select in PolyPinax] selects those photos in the app. Before map images are fetched you are told that the rough location of the visible area is sent to the map server.</li>
   <li><b>Batch</b>: rename the chosen photos (<code>new name_001</code> …) · reduce size · change format — size and format make new files; the originals are unchanged.</li>
+  <li><b>Find Similar Photos</b>: groups identical files, burst shots and resized copies in the open folder. Changing <b>Similarity</b> regroups at once,
+    and the photo <b>suggested to keep</b> is shown large next to another one — wheel = photo above or below, Ctrl+wheel = zoom, drag = move.
+    Right-click a photo and choose <b>Keep This Photo</b> to keep it and check the rest of the group (<b>Add to Photos to Keep</b> keeps several).
+    The box in front of a group checks everything except the photos to keep. Nothing is deleted automatically; only the photos you check go to the Recycle Bin, after you confirm.
+    Groups you have cleaned up move to <b>Done</b>. Send a group you want to leave alone to <b>Excluded</b> and it no longer comes up in later searches (until a new similar photo appears).
+    Keys: ↑↓ group, ←→ photo, Space check, Ctrl+Shift+A check all groups, Ctrl+Shift+D uncheck all, Ctrl+Shift+G check group, Ctrl+Shift+K keep this photo, Ctrl+Shift+H exclude, Del delete, Ctrl+PageUp/PageDown previous/next group.
+    Cloud-only photos are skipped without being downloaded (photos examined before are still compared).</li>
+  <li><b>Deleting iCloud photos</b>: a photo deleted from the iCloud for Windows photo folder is <b>also deleted from your iPhone and iCloud</b> (you can recover it from Recently Deleted in iCloud Photos within 30 days).
+    You are warned before deleting, and if you only need space on this PC you can choose <b>Free Up PC Space Only</b> — the photo stays in the list and on your iPhone, and downloads again when you open it. Photos that have not finished syncing are not freed.</li>
   <li><b>Hashtags</b>: <b>automatic photo hashtags</b> in Settings 'General › Hashtags' (on by default) add date-taken, region, device and screenshot tags, <b>photo kinds</b> adds receipt · business card · document,
     and <b>#person when there are people</b> adds <code>#person</code> to photos with faces (and <code>#person1</code> for one person).
     Filter with <b>#</b> in the bookmark panel (also by the start, like <code>#2026</code> or <code>#2026-11</code>).</li>

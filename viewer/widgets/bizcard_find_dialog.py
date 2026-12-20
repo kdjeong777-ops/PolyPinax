@@ -4266,6 +4266,11 @@ class BizcardFindDialog(QDialog):
                 side = self._ask_card_side()
                 if side:
                     plan.append((s, side, True))
+        old = list(dict.fromkeys(P._real(c[side]) for _s, side, swap in plan if swap and c.get(side)))
+        if old:                                                # 261211-233(명함 SOT §5.20): 옛 그림이 iCloud 사진이면 쓰기 전에 묻는다
+            from viewer.widgets.bizcard_import_dialog import ask_trash
+            if not ask_trash(self, tr("명함 그림"), tr("바꾸기 전의 명함 그림 {n}개를 휴지통으로 보냅니다.").format(n=len(old)), old, ask=False):
+                plan = [x for x in plan if not x[2]]
         if not plan:
             return False
         from viewer.workers import run_in_thread

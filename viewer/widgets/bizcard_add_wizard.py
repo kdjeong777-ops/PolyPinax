@@ -353,6 +353,13 @@ class CardAddWizard(QDialog):
         target = self._prev_of(self.page) if target is None else target
         if target is None or self.locked(target):
             return False
+        if self.page >= P_TRIM > target and self.cut:      # 자른 조각을 지우는 되감기 — iCloud 사진이면 먼저 묻고, 취소면 그 자리(261211-233)
+            from viewer.widgets.bizcard_import_dialog import ask_trash
+            pieces = [p for p in self._piece_files() if os.path.exists(p)]
+            if not ask_trash(self, tr("새 명함 추가"), tr("앞 단계로 돌아가면 자른 명함 사진 {n}개를 지우고 원본을 제자리로 돌립니다.").format(n=len(pieces)),
+                             pieces, ask=False):
+                self.steps.setCurrentRow(ROW_OF[self.page])
+                return False
         self._unwind(target)
         return True
 
@@ -1053,8 +1060,10 @@ class CardAddWizard(QDialog):
         self.applied = True
         drop = [p for p in self._images() if not self.checks.get(p, True) and os.path.exists(p)]
         if drop:
-            from viewer.widgets.bizcard_import_dialog import trash_paths
-            failed = trash_paths(self, self._mw, drop)
+            from viewer.widgets.bizcard_import_dialog import ask_trash, trash_paths
+            go = ask_trash(self, tr("새 명함 추가"), tr("명함이 아니라고 한 사진 {n}개를 휴지통으로 보냅니다.").format(n=len(drop)), drop, ask=False,
+                           keep=tr("그대로 두면 사진이 명함 폴더에 남습니다."))          # 261211-233
+            failed = trash_paths(self, self._mw, drop) if go else set(drop)
             self.files = [p for p in self.files if p not in drop or p in failed]
         return self._enter_dupe()
 

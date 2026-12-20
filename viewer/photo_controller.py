@@ -4294,7 +4294,6 @@ class PhotoMixin:
                 keep = cloud if how == "copy" else keep
             elif QMessageBox.question(self, tr("사진 이동"), ask) != QMessageBox.StandardButton.Yes:
                 return []
-        paths = paths + self.bookmark_tree.live_partners(paths)   # 261211-103 P3(동영상 보기 SOT §4.8, 사용자 결정 '늘 함께'): 라이브 포토 짝 동영상도
         mv = self.main_view
         cur = mv.current_file() if mv else None
         want = {norm_key(p) for p in paths if p not in keep}

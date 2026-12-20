@@ -11617,6 +11617,10 @@ msgid "파일을 바꾸지 못했습니다 — 다른 프로그램이 열고 있
 msgstr "Could not change the file — check whether another program has it open."
 
 #: viewer/widgets/bizcard_add_wizard.py
+msgid "그대로 두면 사진이 명함 폴더에 남습니다."
+msgstr "If you keep them, the photos stay in the business card folder."
+
+#: viewer/widgets/bizcard_add_wizard.py
 #, python-brace-format
 msgid "같은 사람으로 보이는 묶음 {n}개 — 합칠 것을 체크하고 [중복 명단 병합] 을 누릅니다(합치지 않으면 그대로 [다음])."
 msgstr "{n} group(s) appear to be the same person — check the ones to merge and press [Merge Duplicates] (or just press [Next] to skip)."
@@ -11662,6 +11666,11 @@ msgstr "Reading text — {d} / {n} card(s) · {t}"
 msgid "다 읽음 {n}장 — 표에서 고친 뒤 [다음]"
 msgstr "Read {n} card(s) — fix them in the table, then [Next]"
 
+#: viewer/widgets/bizcard_add_wizard.py
+#, python-brace-format
+msgid "명함이 아니라고 한 사진 {n}개를 휴지통으로 보냅니다."
+msgstr "{n} photos marked as not a business card will go to the Recycle Bin."
+
 #: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
 msgid "고른 {n}명의 메모 맨 위에 같은 글을 넣습니다 — 만난 일시와 내용."
@@ -11671,6 +11680,11 @@ msgstr "Adds the same text at the top of the memo of the {n} selected people —
 #, python-brace-format
 msgid "이번에 넣은 명함 {n}장 모두의 메모 맨 위에 같은 글을 넣습니다 — 만난 일시와 내용."
 msgstr "Adds the same text at the top of the memo of all {n} card(s) just added — when you met and what about."
+
+#: viewer/widgets/bizcard_add_wizard.py
+#, python-brace-format
+msgid "앞 단계로 돌아가면 자른 명함 사진 {n}개를 지우고 원본을 제자리로 돌립니다."
+msgstr "Going back deletes {n} cropped card photos and puts the originals back."
 
 #: viewer/widgets/bizcard_add_wizard.py viewer/widgets/bizcard_new_dialog.py
 #, python-brace-format
@@ -11976,6 +11990,11 @@ msgid "파일 {n}개를 옮기지 못했습니다 — 다른 프로그램이 열
 msgstr "Could not move {n} file(s) — check whether another program has them open."
 
 #: viewer/widgets/bizcard_dupe_dialog.py
+#: viewer/widgets/bizcard_roster_dialog.py
+msgid "그대로 두면 사진이 '병합 보관' 폴더에 남습니다."
+msgstr "If you keep them, the photos stay in the folder for merged cards."
+
+#: viewer/widgets/bizcard_dupe_dialog.py
 #, python-brace-format
 msgid "명함 DB 를 쓰지 못했습니다({err})."
 msgstr "Could not write the business card database ({err})."
@@ -12020,6 +12039,11 @@ msgstr "Sends {n} selected pictures to the Recycle Bin."
 #, python-brace-format
 msgid "다중 명함 찾는 중 {d} / {t}"
 msgstr "Looking for multi-card photos {d} / {t}"
+
+#: viewer/widgets/bizcard_dupe_dialog.py
+#, python-brace-format
+msgid "앞서 합칠 때 '병합 보관' 폴더로 옮긴 사진 {n}개를 휴지통으로 보냅니다."
+msgstr "{n} photos set aside by the previous merge will go to the Recycle Bin."
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 #, python-brace-format
@@ -12991,6 +13015,11 @@ msgstr "Copied {n} photo(s) to '{name}'"
 
 #: viewer/widgets/bizcard_find_dialog.py
 #, python-brace-format
+msgid "바꾸기 전의 명함 그림 {n}개를 휴지통으로 보냅니다."
+msgstr "{n} replaced card images will go to the Recycle Bin."
+
+#: viewer/widgets/bizcard_find_dialog.py
+#, python-brace-format
 msgid "인물 사진 {n}개를 휴지통으로 보냅니다."
 msgstr "Move {n} person photos to the Recycle Bin?"
 
@@ -13496,6 +13525,10 @@ msgstr "To-do record"
 msgid "명함 위를 끌어 이름·회사 등의 자리를 지정하면 그 자리만 다시 읽어 칸을 채우고, 같은 회사 명함에 기억합니다"
 msgstr "Drag over the card to mark where the name, company, etc. are — only that area is read again to fill the field, and the position is remembered for cards from the same company"
 
+#: viewer/widgets/bizcard_import_dialog.py
+msgid "그대로 두기"
+msgstr "Keep"
+
 #: viewer/widgets/bizcard_import_dialog.py viewer/widgets/bookmark_tree.py
 msgid "휴지통 이동 실패"
 msgstr "Failed to move to Recycle Bin"
@@ -13782,6 +13815,10 @@ msgstr ""
 "{path}"
 
 #: viewer/widgets/bizcard_import_dialog.py
+msgid "그대로 두면 사진이 명함 폴더에 남고, 다음 [적용] 때 다시 묻습니다."
+msgstr "If you keep them, the photos stay in the business card folder and you will be asked again at the next [Apply]."
+
+#: viewer/widgets/bizcard_import_dialog.py
 #, python-brace-format
 msgid "같은 휴대폰·메일의 명함이 {n}장 있습니다 — 명함찾기의 [중복 검토]에서 합칠 수 있습니다."
 msgstr "{n} card(s) have the same mobile number or email — you can merge them with [Review Duplicates] in Find Business Card."
@@ -13803,6 +13840,11 @@ msgstr "{k} cards not yet applied were left out."
 
 #: viewer/widgets/bizcard_import_dialog.py
 #, python-brace-format
+msgid "나누면 예전 명함의 정리본·인물 사진 {n}개를 휴지통으로 보냅니다. 취소하면 나누지 않습니다."
+msgstr "Splitting sends {n} processed images and person photos of the old cards to the Recycle Bin. If you cancel, nothing is split."
+
+#: viewer/widgets/bizcard_import_dialog.py
+#, python-brace-format
 msgid "HEIC {n}장은 이 PC 에서 열 수 없습니다(HEIC 해독기 없음)"
 msgstr "{n} HEIC image(s) cannot be opened on this PC (no HEIC decoder)"
 
@@ -13810,6 +13852,11 @@ msgstr "{n} HEIC image(s) cannot be opened on this PC (no HEIC decoder)"
 #, python-brace-format
 msgid "[적용] 하지 않은 중복 정리 {n}묶음을 되돌립니다 — 뺀 줄과 대표 줄을 원래대로 둡니다."
 msgstr "Undo {n} duplicate cleanup groups not yet applied — the removed rows and main rows go back as they were."
+
+#: viewer/widgets/bizcard_import_dialog.py
+#, python-brace-format
+msgid "중복으로 뺀 명함의 원본 사진 {n}개를 휴지통으로 보냅니다."
+msgstr "{n} original photos of cards removed as duplicates will go to the Recycle Bin."
 
 #: viewer/widgets/bizcard_import_dialog.py
 msgid "[적용] 때 넣을 메모:"
@@ -14317,6 +14364,11 @@ msgstr "{n} vcf people · {d} resolved"
 #, python-brace-format
 msgid "명단 {n}명"
 msgstr "{n} entries"
+
+#: viewer/widgets/bizcard_roster_dialog.py
+#, python-brace-format
+msgid "이 창에서 지운 사진 {n}개를 '병합 보관' 폴더에서 휴지통으로 보냅니다."
+msgstr "{n} photos deleted in this window will go to the Recycle Bin."
 
 #: viewer/widgets/bizcard_roster_dialog.py
 msgid "vcf"

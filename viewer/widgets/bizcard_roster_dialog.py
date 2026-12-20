@@ -819,8 +819,10 @@ class RosterDialog(QDialog):
     def done(self, r):
         held = self.held_files()
         if held:
-            from viewer.widgets.bizcard_import_dialog import trash_paths
-            trash_paths(self, self.fd._mw, held)
+            from viewer.widgets.bizcard_import_dialog import ask_trash, trash_paths
+            if ask_trash(self, tr("전체 명단 관리"), tr("이 창에서 지운 사진 {n}개를 '병합 보관' 폴더에서 휴지통으로 보냅니다.").format(n=len(held)), held, ask=False,
+                         keep=tr("그대로 두면 사진이 '병합 보관' 폴더에 남습니다.")):      # 261211-233
+                trash_paths(self, self.fd._mw, held)
         self.undo_stack.clear()
         self.redo_stack.clear()
         super().done(r)

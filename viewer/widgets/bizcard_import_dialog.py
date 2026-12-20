@@ -200,9 +200,10 @@ def _first(phones, kinds):
     return ""
 
 
-def ask_trash(parent, title, text, paths, ask: bool = True) -> bool:
+def ask_trash(parent, title, text, paths, ask: bool = True, keep: str = "") -> bool:
     """사람이 시킨 지우기의 확인 한 곳(§5.20, 261211-230) — 지울 파일에 iCloud 사진이 있으면 사진 모드와 같은 판단·같은 글로 경고한다
-    (지우면 아이폰에서도 지워진다, 기본·Esc = [취소]). 없으면 종전 확인 창(`ask=False` 면 묻지 않던 길 — 그대로)."""
+    (지우면 아이폰에서도 지워진다, 기본·Esc = [취소]). 없으면 종전 확인 창(`ask=False` 면 묻지 않던 길 — 그대로).
+    `keep` = 이미 끝난 일의 뒤처리(261211-233) — 안 지우면 어떻게 되는지 한 줄, 단추는 [취소] 대신 [그대로 두기]."""
     from viewer import icloud_photos
     paths = list(dict.fromkeys(str(p) for p in paths))
     hit = icloud_photos.pick(paths) if paths else []
@@ -213,9 +214,9 @@ def ask_trash(parent, title, text, paths, ask: bool = True) -> bool:
     box.setIcon(QMessageBox.Icon.Warning)
     box.setWindowTitle(title)
     box.setTextFormat(Qt.TextFormat.PlainText)
-    box.setText(text + "\n\n" + icloud_photos.warn_text(len(hit), len(paths), free=False))
+    box.setText(text + "\n\n" + icloud_photos.warn_text(len(hit), len(paths), free=False) + ("\n\n" + keep if keep else ""))
     b_del = box.addButton(tr("iCloud 에서도 지우기"), QMessageBox.ButtonRole.DestructiveRole)
-    b_no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
+    b_no = box.addButton(tr("그대로 두기") if keep else tr("취소"), QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(b_no)
     box.setEscapeButton(b_no)
     from viewer.modal_util import run_modal
@@ -1206,6 +1207,14 @@ class BizcardImportDialog(QDialog):
         if not dlg.jobs:
             after()
             return
+        # 261211-233(§5.20): 나누면 예전 명함의 정리본·인물 사진을 지운다(`_split_done`) — iCloud 사진이면 자르기 **전에** 묻고, 취소면 나누지 않는다
+        from viewer.bizcard import people as P
+        olds = [c for c in (st.card_by_src(j[0]) for j in dlg.jobs) if c is not None]
+        files = [x for c in olds for grp in P.card_files(c)[1:] for x in grp if os.path.exists(x)]
+        if files and not ask_trash(self, tr("다중 명함 찾기"), tr("나누면 예전 명함의 정리본·인물 사진 {n}개를 휴지통으로 보냅니다. 취소하면 나누지 않습니다.").format(
+                n=len(files)), files, ask=False):
+            after()
+            return
         from viewer.bizcard.importer import SplitWorker
         from viewer.workers import run_in_thread
         self._split_busy = True
@@ -1999,7 +2008,11 @@ class BizcardImportDialog(QDialog):
         keys = {v["key"] for v in rows}
         todo = [it for it in self.pending_dupes() if it.key in keys and st.card_by_src(it.key) is not None]
         files = [p for it in todo for p in it.edit["merged"].get("files") or [] if os.path.exists(p)]
-        failed = trash_paths(self, self._mw, list(dict.fromkeys(files))) if files else set()
+        files = list(dict.fromkeys(files))
+        if files and not ask_trash(self, tr("중복 검사"), tr("중복으로 뺀 명함의 원본 사진 {n}개를 휴지통으로 보냅니다.").format(n=len(files)), files, ask=False,
+                                   keep=tr("그대로 두면 사진이 명함 폴더에 남고, 다음 [적용] 때 다시 묻습니다.")):
+            return                                                # 못 보낸 것과 같다 — 묶음도 그대로(261211-233)
+        failed = trash_paths(self, self._mw, files) if files else set()
         for it in todo:
             mg = dict(it.edit["merged"])
             if any(p in failed for p in mg.get("files") or []):

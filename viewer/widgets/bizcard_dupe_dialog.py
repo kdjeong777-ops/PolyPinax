@@ -1218,8 +1218,10 @@ class BizcardDupeDialog(QDialog):
                 moves = []
             held = [b for _a, b in moves if os.path.exists(b) and Path(b).parent.name == P.HOLD_DIR]
             if held:
-                from viewer.widgets.bizcard_import_dialog import trash_paths
-                trash_paths(self, self.fd._mw, held)
+                from viewer.widgets.bizcard_import_dialog import ask_trash, trash_paths
+                if ask_trash(self, tr("중복 검토"), tr("앞서 합칠 때 '병합 보관' 폴더로 옮긴 사진 {n}개를 휴지통으로 보냅니다.").format(n=len(held)), held, ask=False,
+                             keep=tr("그대로 두면 사진이 '병합 보관' 폴더에 남습니다.")):      # 261211-233
+                    trash_paths(self, self.fd._mw, held)
         for f in (self.log_path, self.bak):
             try:
                 f.unlink()
@@ -1229,17 +1231,17 @@ class BizcardDupeDialog(QDialog):
     def undo(self, ask: bool = True) -> bool:
         if self.working or not self.can_undo():
             return False
-        if ask and QMessageBox.question(self, tr("중복 검토"), tr("마지막 병합을 되돌립니다 — 옮긴 파일을 제자리로, 명함 DB 를 병합 전으로.")) \
-                != QMessageBox.StandardButton.Yes:
-            return False
         try:
             log_ = json.load(open(self.log_path, encoding="utf-8"))
         except (OSError, ValueError):
             log_ = {}
         moves = log_.get("moves") or []
         made = [x for x in (log_.get("made") or []) if os.path.exists(x)]
+        from viewer.widgets.bizcard_import_dialog import ask_trash, trash_paths
+        text = tr("마지막 병합을 되돌립니다 — 옮긴 파일을 제자리로, 명함 DB 를 병합 전으로.")
+        if not ask_trash(self, tr("중복 검토"), text, made, ask=ask):      # 나눈 그림이 iCloud 사진이면 경고 — 취소면 되돌리지 않는다(261211-233)
+            return False
         if made:                                          # 다중 명함 나누기(§5.26)로 만든 그림은 휴지통으로
-            from viewer.widgets.bizcard_import_dialog import trash_paths
             trash_paths(self, self.fd._mw, made)
         for a, b in reversed(moves):
             if os.path.exists(b) and not os.path.exists(a):

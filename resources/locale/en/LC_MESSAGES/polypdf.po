@@ -18720,6 +18720,11 @@ msgstr "{n} photo(s) checked · {size}"
 
 #: viewer/widgets/photo_similar_dialog.py
 #, python-brace-format
+msgid "지울 묶음: {name}"
+msgstr "Group to delete: {name}"
+
+#: viewer/widgets/photo_similar_dialog.py
+#, python-brace-format
 msgid "찾은 뒤에 바뀌었거나 없어진 사진 {n}장은 체크를 풀었습니다. [다시 찾기] 로 다시 견줄 수 있습니다."
 msgstr "Unchecked {n} photo(s) that changed or disappeared after the search. Use [Search Again] to compare them again."
 
@@ -18746,6 +18751,11 @@ msgid ""
 msgstr ""
 "Every photo is checked in {n} group(s). If you delete them, no copy of those photos will remain.\n"
 "Delete them anyway?"
+
+#: viewer/widgets/photo_similar_dialog.py
+#, python-brace-format
+msgid "{name} 외 {n}묶음"
+msgstr "{name} and {n} more group(s)"
 
 #: viewer/widgets/photo_similar_dialog.py
 #, python-brace-format

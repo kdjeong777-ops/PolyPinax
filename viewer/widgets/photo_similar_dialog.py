@@ -13,7 +13,7 @@ import threading
 import time
 from collections import OrderedDict, deque
 
-from PyQt6.QtCore import QAbstractListModel, QEvent, QEventLoop, QModelIndex, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QAbstractListModel, QEvent, QEventLoop, QItemSelectionModel, QModelIndex, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem,
                              QMessageBox, QPushButton, QSizePolicy, QSplitter, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QVBoxLayout, QWidget)
@@ -391,7 +391,7 @@ class _GroupCell(_CheckEdge):
             st.drawPrimitive(QStyle.PrimitiveElement.PE_IndicatorItemViewItemCheck, b, p, o.widget)
             p.setPen(o.palette.text().color())
             p.drawRect(b.rect.adjusted(-2, -2, 1, 1))
-        if on and ix == self.dlg.lst_groups.currentIndex() and len(self.dlg.lst_groups.selectionModel().selectedIndexes()) > 1:
+        if on and g[0] == self.dlg._shown and len(self.dlg.lst_groups.selectionModel().selectedIndexes()) > 1:
             p.setPen(QPen(fg, 2))                                  # 여럿 고른 가운데 크게 보는 묶음
             p.drawRect(o.rect.adjusted(3, 3, -4, -4))
         p.restore()
@@ -497,7 +497,7 @@ class PhotoSimilarDialog(QDialog):
         self.lst_groups.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)   # 여러 묶음을 한꺼번에 제외
         self.lst_groups.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.lst_groups.customContextMenuRequested.connect(self._groups_menu)
-        self.lst_groups.selectionModel().selectionChanged.connect(lambda *_a: self._sync_skip())
+        self.lst_groups.selectionModel().selectionChanged.connect(lambda *_a: self._show_group())   # 강조가 바뀌면 보이는 것도 따라간다(261211-245)
         self._grid_timer = QTimer(self)                            # 스크롤·폭이 멈추면 보이는 칸의 그림만
         self._grid_timer.setSingleShot(True)
         self._grid_timer.setInterval(60)
@@ -645,14 +645,9 @@ class PhotoSimilarDialog(QDialog):
         if self._open_group():
             self.set_keep(self._open_group(), self._targets())
 
-    def _chosen(self) -> list:
-        """단추·키가 다룰 묶음들 — 여럿 골랐으면 그것, 아니면 지금 보는 묶음."""
-        gs = self._selected_groups()
-        return gs if len(gs) > 1 else [g for g in [self._current_group()] if g]
-
     def _open_chosen(self) -> list:
-        """`_chosen` 가운데 아직 정하지 않은 묶음(체크·지우기를 할 수 있는 것)."""
-        return [g for g in self._chosen() if g[0] not in self.decided]
+        """강조된 묶음 가운데 아직 정하지 않은 것(체크·지우기를 할 수 있는 것)."""
+        return [g for g in self._selected_groups() if g[0] not in self.decided]
 
     def toggle_group(self):
         """[이 묶음 체크] 단추·Ctrl+Shift+G·묶음 목록의 Space — 남길 사진만 빼고 체크, 모두 체크돼 있으면 해제(261211-239)."""
@@ -666,10 +661,17 @@ class PhotoSimilarDialog(QDialog):
             w = self.lst_photos.item(g.index(self._right(g)))
             w.setCheckState(Qt.CheckState.Unchecked if w.checkState() == Qt.CheckState.Checked else Qt.CheckState.Checked)
 
+    def _go(self, r):
+        """`r` 번째 묶음 하나만 강조하고 그리로 간다 — Qt 의 `setCurrentIndex` 는 Ctrl 을 누른 채면 강조를 더하거나 뺀다(261211-245)."""
+        ix = self.model.index(r)
+        self.lst_groups.setCurrentIndex(ix)                        # Shift 로 이어 고르는 시작 자리도 옮긴다
+        self.lst_groups.selectionModel().setCurrentIndex(ix, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+
     def step_group(self, d):
-        r = self.lst_groups.currentIndex().row() + d
+        k = self._row()
+        r = (self.lst_groups.currentIndex().row() if k < 0 else k) + d
         if 0 <= r < len(self.groups):
-            self.lst_groups.setCurrentIndex(self.model.index(r))
+            self._go(r)
 
     # ── 묶음 목록의 보기 (261211-240) ──────────────────────────
     def set_look(self, v):
@@ -853,7 +855,8 @@ class PhotoSimilarDialog(QDialog):
         """닮은 정도·지운 사진에 맞춰 묶음을 다시 — 사진을 읽지 않는다. `stay` = 보던 묶음에 머문다(없어졌으면 바로 아래, 아래가 없으면 위)."""
         from viewer import photo_similar_marks as pm
         res, g = self.res, []
-        r = max(0, self.lst_groups.currentIndex().row())
+        k = self._row()
+        r = max(0, self.lst_groups.currentIndex().row() if k < 0 else k)
         near = self.groups[r:] + self.groups[:r][::-1] if stay else []
         if res is not None:
             lv = self._level()
@@ -876,7 +879,7 @@ class PhotoSimilarDialog(QDialog):
         at = {i: k for k, x in enumerate(g) for i in x} if near else {}
         row = next((at[i] for x in near for i in x if i in at), 0)
         if g:
-            self.lst_groups.setCurrentIndex(self.model.index(row))
+            self._go(row)
         self._grid_timer.start()
         self._show_group()
         self._info()
@@ -954,9 +957,18 @@ class PhotoSimilarDialog(QDialog):
         self._regroup(True)
 
     # ── 보이기 ────────────────────────────────────────
+    def _row(self) -> int:
+        """크게 보기·사진 줄에 보이는 묶음의 줄 — **강조된 것 가운데서만**: Qt 의 지금 줄, 그 줄이 강조에서 빠졌으면 보던 것, 아니면 가장 가까운 것. 없으면 -1.
+        지금 줄은 Ctrl+클릭으로 빼거나 Ctrl+방향키로 옮기면 강조되지 않은 줄일 수 있다(261211-245)."""
+        v, sm, n = self.lst_groups.currentIndex(), self.lst_groups.selectionModel(), len(self.groups)
+        if v.isValid() and v.row() < n and sm.isSelected(v):
+            return v.row()
+        rows = self._selected_rows()
+        return next((r for r in rows if self.groups[r][0] == self._shown), min(rows, key=lambda r: abs(r - v.row()), default=-1))
+
     def _current_group(self) -> list:
-        r = self.lst_groups.currentIndex().row()
-        return self.groups[r] if 0 <= r < len(self.groups) else []
+        r = self._row()
+        return self.groups[r] if r >= 0 else []
 
     def suggest(self, g) -> int:
         """프로그램이 제안하는 남길 사진."""
@@ -1115,9 +1127,9 @@ class PhotoSimilarDialog(QDialog):
         if 0 <= k < len(o):
             self.lst_photos.setCurrentRow(g.index(o[k]))
             return
-        r = self.lst_groups.currentIndex().row() + d
+        r = self._row() + d
         if 0 <= r < len(self.groups):
-            self.lst_groups.setCurrentIndex(self.model.index(r))
+            self._go(r)
             g = self.groups[r]
             if d < 0 and len(g) > 1:
                 self.lst_photos.setCurrentRow(g.index(self._others(g)[-1]))
@@ -1203,16 +1215,16 @@ class PhotoSimilarDialog(QDialog):
         if not ix.isValid():
             return
         from viewer.widgets.ctx_menu import CtxMenu
+        if not self.lst_groups.selectionModel().isSelected(ix):    # Ctrl+우클릭 — 메뉴가 다룰 묶음을 먼저 강조한다
+            self._go(ix.row())
         gs = self._selected_groups()
-        if not any(g is self.groups[ix.row()] for g in gs):
-            gs = [self.groups[ix.row()]]
         m = CtxMenu(self)
         m.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         todo = [g for g in gs if g[0] not in self.decided]
         if todo:
             on = any(self.group_state(g) != Qt.CheckState.Checked for g in todo)
             m.group("edit")
-            a = m.addAction(self.mw._kt(tr("묶음 체크") if on else tr("묶음 체크 해제"), KEY_GROUP if gs == self._chosen() else ""))
+            a = m.addAction(self.mw._kt(tr("묶음 체크") if on else tr("묶음 체크 해제"), KEY_GROUP))
             a.triggered.connect(lambda _c=False: self._check(todo, on) if self._still(todo) else None)
             a = m.addAction(tr("묶음째 지우기"))
             a.setToolTip(self.btn_whole.toolTip())
@@ -1222,9 +1234,12 @@ class PhotoSimilarDialog(QDialog):
         m.popup(self.lst_groups.viewport().mapToGlobal(pos))
 
     # ── 적용 제외·정리함 (photo_similar_marks) ───────────────────
+    def _selected_rows(self) -> list:
+        return sorted(r for r in (ix.row() for ix in self.lst_groups.selectionModel().selectedRows()) if r < len(self.groups))
+
     def _selected_groups(self) -> list:
-        rows = sorted(ix.row() for ix in self.lst_groups.selectionModel().selectedRows())
-        return [self.groups[r] for r in rows if r < len(self.groups)] or ([self._current_group()] if self._current_group() else [])
+        """단추·키·메뉴가 다룰 묶음 — **화면에 강조된 것 그대로**. 없으면 빈 것이다(지금 줄로 넘어가지 않는다, 261211-245)."""
+        return [self.groups[r] for r in self._selected_rows()]
 
     def _decided_all(self, gs) -> bool:
         return bool(gs) and all(g and g[0] in self.decided for g in gs)
@@ -1414,7 +1429,7 @@ class PhotoSimilarDialog(QDialog):
     def _delete_now(self, ids, whole):
         """`ids` 를 지운다. `whole` = 묶음째 지우는 묶음 수(0 이면 체크한 사진)."""
         from viewer.pathutil import norm_key
-        res, skipped = self.res, 0
+        res, skipped, src = self.res, 0, list(self.todo)           # 묶음째면 처음 고른 묶음으로 센다 — 한 장만 남아 목록에서 빠져도
         n = self._drop_changed(ids)
         if self._closed or self.res is not res:
             return
@@ -1445,12 +1460,17 @@ class PhotoSimilarDialog(QDialog):
         if not bt.ensure_edit_mode(tr("사진 지우기")):
             return
         todo = set(paths)
-        n = sum(1 for g in self.todo if any(i in ids and res.items[i].path in todo for i in g))
+        hit = [[i for i in (self.keepers(g) + g) if i in ids and res.items[i].path in todo] for g in (src if whole else self.todo)]
+        hit = [x for x in hit if x]
+        n, what = len(hit), ""
+        if whole and hit:                                          # 무엇을 지우는지 확인 창에서 알아보게(261211-245)
+            name = os.path.basename(res.items[hit[0][0]].path)
+            what = "\n" + tr("지울 묶음: {name}").format(name=name if n == 1 else tr("{name} 외 {n}묶음").format(name=name, n=n - 1))
         was = {norm_key(res.items[i].path): i for i in ids if res.items[i].path in todo}
         rep: dict = {}
         try:
             self.mw._photo_delete(paths, permanent=False, report=rep, careful=bool(whole), note=(
-                tr("비슷한 사진 {n}묶음을 남길 사진까지 모두 지웁니다.") if whole else tr("비슷한 사진 {n}묶음에서 체크한 사진입니다.")).format(n=n))
+                tr("비슷한 사진 {n}묶음을 남길 사진까지 모두 지웁니다.") if whole else tr("비슷한 사진 {n}묶음에서 체크한 사진입니다.")).format(n=n) + what)
         finally:                                                   # 도중에 무엇이 잘못돼도 지운 것은 목록에서 뺀다(261211-220)
             if not self._closed and self.res is res:
                 self._after_delete(was, rep, skipped, ids)

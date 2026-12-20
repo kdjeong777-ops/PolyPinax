@@ -18322,6 +18322,11 @@ msgstr ""
 
 #: viewer/widgets/photo_similar_dialog.py
 #, python-brace-format
+msgid "지울 묶음: {name}"
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+#, python-brace-format
 msgid "찾은 뒤에 바뀌었거나 없어진 사진 {n}장은 체크를 풀었습니다. [다시 찾기] 로 다시 견줄 수 있습니다."
 msgstr ""
 
@@ -18345,6 +18350,11 @@ msgstr ""
 msgid ""
 "{n}묶음은 사진을 모두 체크했습니다. 지우면 그 사진은 한 장도 남지 않습니다.\n"
 "그래도 지울까요?"
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+#, python-brace-format
+msgid "{name} 외 {n}묶음"
 msgstr ""
 
 #: viewer/widgets/photo_similar_dialog.py

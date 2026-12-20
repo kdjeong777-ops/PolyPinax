@@ -198,7 +198,7 @@ try:
     ticked = lambda: sorted(name(i)[:2] for i in dlg.checked)
     cur = lambda: name(dlg._current_group()[0])[0]
     key = lambda k, m=M.NoModifier: (QTest.keyClick(app.focusWidget() or dlg, k, m), pump())
-    go = lambda s: (dlg.lst_groups.setCurrentIndex(dlg.model.index(next(r for r, g in enumerate(dlg.groups) if name(g[0])[0] == s))), pump())
+    go = lambda s: (dlg._go(next(r for r, g in enumerate(dlg.groups) if name(g[0])[0] == s)), pump())
     count = lambda: [int(dlg.views.button(v).text().split()[-1]) for v in range(4)]
     click = lambda b: (QTest.mouseClick(b, Qt.MouseButton.LeftButton), pump())
     chk(count() == [4, 0, 0, 4] and dlg.lst_groups.hasFocus(), "준비 — 미처리 4, 묶음 목록에 초점", "%s %s" % (count(), app.focusWidget()))

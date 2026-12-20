@@ -4210,19 +4210,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._trail_relocated(pairs)           # 261211-207(입력 SOT §3.2.8): 보던 자리도 새 경로로
         self._rh_relocated(pairs)              # 261205-54(열람 이력 SOT §4.2): 열린 세션·본 위치 캐시도 새 경로로
         self._notes_relocated(pairs)           # 261211-57(노트 SOT §4.3): 열린 노트창도 새 경로로
-        kept = self.__dict__.get("_pages_kept")
-        if kept:                               # 261211-214(§4.7.33): 보관한 저장 전 쪽 편집도 새 경로로
-            for old, new in pairs:
-                got = kept.pop(self._norm_path(old), None) if old else None
-                if got is not None:
-                    kept[self._norm_path(new)] = (str(new), got[1])
         from viewer import video_resume
         video_resume.relocated(pairs)          # 261211-179(동영상 보기 SOT §4.25): 이어 보기 자리도 새 경로로
         # 261008-1(§4.7.14): 이동·이름 변경은 본문이 그대로다 → 색인은 **경로만** 고친다.
         #   종전에는 옛 행을 지우고 새로 색인했다 — 그 사이 검색에서 빠지고, 새 색인 작업이 진행 중인
         #   다른 색인(방금 더한 파일들)을 취소했다(한 번에 하나). 색인에 없던 파일만 새로 색인한다.
-        # 261211-205: PDF 만의 것(본문 색인·기억 암호·저장 전 크롭 등)에는 PDF 짝만 — 사진 폴더는 짝이 수만 개다
-        pdf_pairs = [(o, n) for o, n in pairs if str(n).lower().endswith(".pdf")]
         to_index = []
         try:
             # 261008-1: 종전 `Indexer` 는 **없는 이름**이라 ImportError 를 except 가 삼켜, 이동 뒤 옛 행이

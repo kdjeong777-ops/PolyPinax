@@ -6,7 +6,7 @@
 
 실제 MainWindow 의 리본 줄(RibbonRow) 단추로 본다.
 A 파일 탭 다섯 단추 = TextBesideIcon, 글자 = 명령 이름, 그림 있음
-B 모음을 뺀 모든 탭 줄에 그림만(IconOnly) 단추가 없다 · 모음 줄의 같은 단추(기본: 폴더 열기·파일 열기·인쇄)는 그림만
+B 모음을 뺀 모든 탭 줄에 그림만(IconOnly) 단추가 없다(예외 = 액션 속성 `ribbonIconAlone`, §2.9.5 — 그림과 툴팁의 이름은 있어야 한다, 261211-250) · 모음 줄의 같은 단추(기본: 폴더 열기·파일 열기·인쇄)는 그림만
 C 다크로 바꿔도 그대로 그림 + 글자(테마 바꿈이 그림만으로 되돌리지 않는다)
 """
 import os, sys
@@ -51,7 +51,7 @@ def check_all(tag):
             continue
         chk(w.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon and w.text() == name and not a.icon().isNull(),
             "%s A %s = 그림 + '%s'" % (tag, cid, name), "%s %r" % (w.toolButtonStyle(), w.text()))
-    only = []
+    only, alone, bad = [], [], []
     for key in rb._order:
         rb.select(key); app.processEvents()
         r = rb._rows[key]
@@ -62,8 +62,15 @@ def check_all(tag):
             if key == COLLECTION:
                 continue
             if w.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly or not w.text().strip():
-                only.append("%s:%s" % (key, a.text()))
-    chk(not only, "%s B 모음을 뺀 메뉴 탭에 그림만 단추가 없다" % tag, str(only))
+                name = "%s:%s" % (key, a.text())
+                if not a.property("ribbonIconAlone"):
+                    only.append(name)
+                    continue
+                alone.append(name)                       # 일부러 그림만(§2.9.5) — 이름은 툴팁이 알린다
+                if a.icon().isNull() or not a.text().strip() or a.text() not in w.toolTip():
+                    bad.append("%s 툴팁 %r" % (name, w.toolTip()))
+    chk(not only, "%s B 모음을 뺀 메뉴 탭에 그림만 단추가 없다(`ribbonIconAlone` 은 뺌)" % tag, str(only))
+    chk(alone and not bad, "%s B `ribbonIconAlone` 단추는 그림이 있고 툴팁에 이름이 있다" % tag, "본 것 %s · 어긋남 %s" % (alone, bad))
     rb.select(COLLECTION); app.processEvents()
     cr = rb._rows[COLLECTION]
     seen = []

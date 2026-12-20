@@ -2247,8 +2247,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 261211-207(입력 SOT §3.2.8·디자인 SOT §2.9.5, 사용자 지시): 보던 자리 — 뒤로·앞으로. 키는 창 단축키에(261211-229)
         m_view.addSeparator()
         for _cid, _label, _tip, _step in (
-                ("view.back", tr("뒤로"), tr("보던 자리로 돌아가기 — 링크·책갈피·검색 결과로 건너뛰기 전의 쪽"), -1),
-                ("view.forward", tr("앞으로"), tr("돌아오기 전 자리로 다시 가기"), 1)):
+                ("view.back", tr("뒤로"), tr("뒤로 — 링크·책갈피·검색 결과로 건너뛰기 전에 보던 쪽으로"), -1),
+                ("view.forward", tr("앞으로"), tr("앞으로 — 돌아오기 전 자리로 다시 가기"), 1)):
             _a = QAction(_label, self)
             _a.triggered.connect(lambda _=False, st=_step: self._trail_go(st))
             _a.setProperty("ribbonIconAlone", True)          # 그림만 — 이름·단축키는 툴팁

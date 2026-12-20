@@ -1204,16 +1204,16 @@ msgid "뒤로"
 msgstr "Back"
 
 #: viewer/app.py
-msgid "보던 자리로 돌아가기 — 링크·책갈피·검색 결과로 건너뛰기 전의 쪽"
-msgstr "Return to where you were — the page before you jumped with a link, bookmark or search result"
+msgid "뒤로 — 링크·책갈피·검색 결과로 건너뛰기 전에 보던 쪽으로"
+msgstr "Back — to the page you were on before you jumped with a link, bookmark or search result"
 
 #: viewer/app.py
 msgid "앞으로"
 msgstr "Forward"
 
 #: viewer/app.py
-msgid "돌아오기 전 자리로 다시 가기"
-msgstr "Go forward again to where you were before going back"
+msgid "앞으로 — 돌아오기 전 자리로 다시 가기"
+msgstr "Forward — to where you were before going back"
 
 #: viewer/app.py
 msgid "일괄 OCR (OCR·단어장·책갈피)"

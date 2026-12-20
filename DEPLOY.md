@@ -6,9 +6,9 @@
 
 이 저장소에는 이미 **GitHub Actions 워크플로**가 있어, **버전 태그를 push 하면
 자동으로 Windows 빌드 → zip → Release 업로드**까지 됩니다.
-- `.github/workflows/release.yml` : 태그 `v*` push 시 빌드 후 **두 자산 + 각 해시** 업로드 —
+- `.github/workflows/release.yml` : 태그 `v*` push 시 빌드 후 자산 업로드 —
   `PolyPinax-<tag>-win64.zip`(전체=첫 설치용)과 `PolyPinax-<tag>-win64-update.zip`(업데이트용, 무거운
-  불변부 제외), 그리고 **`<각 zip>.sha256`**. v2.26.0부터 **ffmpeg·Tesseract 재동봉**(다운로드+은밀실행을 Defender 가 차단하던 문제 회피).
+  불변부 제외), 휴대용 zip, 설치본 `PolyPinax-Setup-<tag>.exe`(빌드된 경우), 업데이트 manifest, 그리고 **각 zip·설치본의 `.sha256`**. v2.26.0부터 **ffmpeg·Tesseract 재동봉**(다운로드+은밀실행을 Defender 가 차단하던 문제 회피).
 - **★ `.sha256` 자산은 보안 필수(260628)**: 앱이 이 파일로 ① 다운로드 직후, ② **압축 해제 직전(관리자 승격 인스턴스에서 다시)** 무결성을 검증한다. ②가 UAC 승인 대기 중 zip 바꿔치기(권한상승)를 막는 핵심이다. **해시 자산을 빠뜨리면 앱은 검증 없이 설치**하므로(구 릴리스 하위호환), 수동 릴리스에서도 반드시 함께 올릴 것 — `scripts/make_release_zip.ps1` 이 자동 생성하고 업로드 명령을 출력한다. 또한 자산 URL 이 **github.com 계열이 아니면 업데이트를 아예 하지 않는다**(안전한 실패).
 - `.github/workflows/ci.yml` : push/PR 마다 오프스크린 GUI 회귀 테스트.
 
@@ -30,7 +30,7 @@
   `#### 그 밖의 고침` 은 없으면 도구가 `feat`·`fix`·`perf` 커밋 제목을 한 줄씩 붙인다. 제목은 `####` 부터, HTML·접기는
   쓰지 않는다(앱 창이 글자 그대로 보인다). 태그 전에 `python scripts\release_notes.py --check release_notes\<태그>.md`.
 - **업데이트가 가벼운 이유**: `update` zip 은 안 바뀌는 무거운 부분(ffmpeg·Tesseract·한국어
-  모델·NLTK·자연 음성 `voices\`·번역 모델 `mt\`·수식 OCR 모델 `mathocr\`)을 제외 → 덮어쓰기 시 기존 설치분이 **그대로 보존**되어 다시 받지 않음.
+  모델·NLTK·자연 음성 `voices\`·번역 모델 `mt\`·수식 OCR 모델 `mathocr\`·음성 인식 모델 `asr\`)을 제외 → 덮어쓰기 시 기존 설치분이 **그대로 보존**되어 다시 받지 않음.
   그 모델이 아직 없던 옛 휴대용 판에서 올라오면 앱의 도구 › 구성요소 설치(또는 새 휴대용 zip)로 받는다.
 - 저장소는 앱 기본값 `kdjeong777-ops/PolyPinax` 고정(설정 `update_repo` 로 변경 가능). 이름·자산 이름은 `viewer/branding.py` 한 곳에서 온다.
 - **이사 판(1.1.0-beta.14, 옛 이름 PolyPDF → PolyPinax)**: 깔린 옛 판은 옛 저장소 `kdjeong777-ops/PolyPDF` 만 보므로, 같은 태그를 옛 저장소에도 push 해
@@ -73,11 +73,13 @@ cd C:\My\PolyPDF\public
 ```
 `release.ps1` 이 `viewer\__init__.py` 의 `__version__` 변경 + 커밋 + 태그 `v2.26.0` + push 까지
 수행하고, GitHub Actions(release.yml)가 빌드해 릴리스를 만듭니다. (잘못된 버전·중복 태그는 자동 차단)
+`release.ps1` 은 `X.Y.Z` 만 받고(베타 번호 `-beta.N` 은 거부), `git add -A` 로 작업트리 전체를 커밋하므로
+여러 작업이 한 작업트리에 섞여 있으면 쓰지 않습니다 — 아래 수동 방법으로 합니다.
 
 수동으로 하려면:
 ```powershell
-# viewer\__init__.py 의 __version__ 수정 후
-git add -A; git commit -m "v2.26.0"; git tag v2.26.0; git push; git push origin v2.26.0
+# viewer\__init__.py 의 __version__ 만 고쳐 그 파일만 커밋한 뒤
+git commit -m "v2.26.0" viewer\__init__.py; git tag -a v2.26.0 -m "PolyPinax v2.26.0"; git push; git push origin v2.26.0
 ```
 
 GitHub Actions(release.yml)가 Windows 에서 빌드하고
@@ -159,9 +161,9 @@ gh release create components ffmpeg.exe tesseract.zip --title "Components (ffmpe
 - **채널 구분 = 태그 접미사**(GitHub `prerelease` 플래그가 아님 — 플래그는 표시용일 뿐 업데이터가 무시):
   - 정식: `v2.41.0`
   - 베타/나이트리: `v2.41.0-beta.1`, `v2.41.0-rc.2`, `v2.41.0-beta.20260620` 등 (`X.Y.Z-` 뒤에 식별자)
-- **앱 설정**: 도움말 → **'베타(테스트) 버전도 받기'**(기본 꺼짐 = `update_channel: stable`).
+- **앱 설정**: 업데이트 확인 창 아래 **'베타(테스트) 버전도 받기'**(기본 꺼짐 = `update_channel: stable`. 1.0.0·1.0.1 은 도움말 탭의 체크였다).
   - **260628-6**: 기본값이 `stable` 이다. 다만 **1.0 이전(major 0)에는 저장값과 무관하게 항상 beta**
-    로 강제되고 메뉴도 체크+비활성이다(`update_controller`) — 지금 전원이 베타를 받는 이유.
+    로 강제되었다(`update_controller`).
   - 사용자가 메뉴로 직접 고르면 **`update_channel_explicit=True`** 가 남고, **1.0 진입 시** 그
     표시가 없는 사용자만 1회 `stable` 로 되돌린다 → *설정을 만진 적 없는 사람이 1.0 이후에도
     계속 베타를 받는 고착*을 막는다. (이 플래그는 저장 페이로드가 허용목록 방식이라
@@ -173,9 +175,9 @@ gh release create components ffmpeg.exe tesseract.zip --title "Components (ffmpe
   - 정식 릴리스만 단조 증가 SemVer(MAJOR=호환깨짐/스키마, MINOR=기능, PATCH=수정).
   - 베타는 다음 정식 번호에 `-beta.N`/`-rc.N`. 정식 확정 시 같은 X.Y.Z 의 접미사 없는 태그를 올림.
   - 예: `v2.42.0-beta.1` → `v2.42.0-beta.2` → `v2.42.0`(정식).
-  - **★ 정식을 낸 뒤의 베타는 반드시 다음 마이너로 올린다** — `0.45.0` 정식 후에 다시
-    `0.45.0-beta.102` 를 내면 **정식보다 낮아 아무도 받지 못한다**(프리릴리즈 < 같은 X.Y.Z 정식).
-    → `0.46.0-beta.1` 부터. 회귀 테스트 `test_update_channel.py` 가 이 우선순위를 검사한다.
+  - **★ 정식을 낸 뒤의 베타는 그 변경이 나갈 정식 번호를 쓴다** — `1.0.0` 정식 후에 다시
+    `1.0.0-beta.N` 을 내면 **정식보다 낮아 아무도 받지 못한다**(프리릴리즈 < 같은 X.Y.Z 정식).
+    → 버그 수정이면 `1.0.1-beta.1`, 기능 묶음이면 `1.1.0-beta.1` 부터. 회귀 테스트 `test_update_channel.py` 가 이 우선순위를 검사한다.
 
 ```powershell
 # 베타(나이트리) 올리기 — 프리릴리즈 태그로 push (CI 가 zip+설치본 생성)
@@ -185,13 +187,12 @@ cd C:\My\PolyPDF\public; git tag -a v2.42.0-beta.1 -m "PolyPinax v2.42.0-beta.1"
 ```
 > 정식만 쓰는 일반 사용자는 `-beta`/`-rc` 태그를 절대 받지 않으므로, 베타를 자유롭게 올려도 안전합니다.
 
-### ★ 릴리스 보존 규칙 (260628-6)
+### ★ 릴리스 보존 규칙 (260628-6 → 260913 개정)
 
-**릴리스를 지우지 않는다. 최소 직전 1~2개는 남긴다.**
+**버전 릴리스는 최근 10개만 둔다(가장 새 정식판은 10개 밖이어도 남긴다). git 태그는 지우지 않는다.**
 
-실측 시점 원격은 **태그 8개 / 릴리스 1개**(`v0.45.0-beta.79` 만)였다. 자동 삭제 로직은 없으므로
-(`gh release delete` 0건) 과거 릴리스는 수동으로 지워졌거나 게시되지 않은 것이다.
-릴리스가 1개뿐이면 **문제가 생겼을 때 되돌아갈 곳이 없다** — 베타 운영 중에는 특히 위험하다.
+목적은 **되돌아갈 곳을 남기는 것**이다. 260628 에는 릴리스가 1개뿐이라 '지우지 않는다' 로 정했고,
+베타가 쌓이자 260913 에 '최근 10개' 로 바꿨다 — 릴리스를 만든 직후 `scripts/prune_releases.ps1 -Keep 10` 이 정리한다(§3 의 '오래된 릴리스 자동 정리').
 
 - 태그를 밀었으면 **릴리스가 실제로 생겼는지 확인**한다: `gh release list --limit 10`
 - 문제 버전이 나오면 직전 정상 릴리스로 재설치를 안내할 수 있어야 한다.

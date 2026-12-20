@@ -486,7 +486,9 @@ class CardAddWizard(QDialog):
         files = [d[1] for d in (it.data(ROLE) for it in self.lst_in.selectedItems()) if d and d[0] == "file"]
         if not files:
             return 0
-        from viewer.widgets.bizcard_import_dialog import trash_paths
+        from viewer.widgets.bizcard_import_dialog import ask_trash, trash_paths
+        if not ask_trash(self, tr("새 명함 추가"), tr("고른 사진 {n}개를 휴지통으로 보냅니다.").format(n=len(files)), files, ask=False):
+            return 0
         failed = trash_paths(self, self._mw, files)
         gone = [p for p in files if p not in failed]
         self.files = [p for p in self.files if p not in gone]
@@ -923,9 +925,11 @@ class CardAddWizard(QDialog):
         s = self._sel()
         if s is None or self.busy:
             return False
-        from viewer.widgets.bizcard_import_dialog import trash_paths
+        from viewer.widgets.bizcard_import_dialog import ask_trash, trash_paths
         c = self.cards[s[0]]
         p = c[s[1]]
+        if not ask_trash(self, tr("새 명함 추가"), tr("고른 사진 {n}개를 휴지통으로 보냅니다.").format(n=1), [p], ask=False):
+            return False
         if trash_paths(self, self._mw, [p]):
             return False
         if s[1] == "back":
@@ -1269,11 +1273,10 @@ class CardAddWizard(QDialog):
         if not self.applied:
             targets = self._cleanup_targets()
             n = len([p for p in self.files if os.path.exists(p) or p in self.cut])
-            if targets and n and QMessageBox.question(
-                    self, tr("새 명함 추가"), tr("들인 사진 {n}장을 명함 폴더에서 뺄까요? 원본은 그대로입니다.").format(n=n)) \
-                    == QMessageBox.StandardButton.Yes:
+            from viewer.widgets.bizcard_import_dialog import ask_trash, trash_paths
+            if targets and n and ask_trash(
+                    self, tr("새 명함 추가"), tr("들인 사진 {n}장을 명함 폴더에서 뺄까요? 원본은 그대로입니다.").format(n=n), targets):
                 self._drop_ocr()
-                from viewer.widgets.bizcard_import_dialog import trash_paths
                 trash_paths(self, self._mw, targets)
         self._drop_ocr()
         self._drop_dupe()

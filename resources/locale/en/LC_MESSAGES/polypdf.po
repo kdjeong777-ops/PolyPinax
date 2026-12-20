@@ -3252,6 +3252,10 @@ msgstr ""
 "{src}\n"
 "→ {dst}"
 
+#: viewer/app.py viewer/photo_controller.py
+msgid "옮기기"
+msgstr "Move"
+
 #: viewer/app.py
 msgid "명함 옮기는 중"
 msgstr "Moving cards"
@@ -4914,6 +4918,10 @@ msgstr "⚠ These are all iCloud photos. Deleting them also deletes them from yo
 #: viewer/icloud_photos.py
 msgid "iCloud 사진이 아닌 것은 그대로 둡니다."
 msgstr "Items that are not iCloud photos are left as they are."
+
+#: viewer/icloud_photos.py
+msgid "⚠ 모두 iCloud 사진입니다. 옮기면 아이폰과 iCloud 에서는 지워지고 옮긴 폴더에만 남습니다."
+msgstr "⚠ These are all iCloud photos. Moving them deletes them from your iPhone and iCloud; they will exist only in the new folder."
 
 #: viewer/icloud_photos.py
 msgid "비운 것이 없습니다."
@@ -6778,6 +6786,10 @@ msgid "사진 이동"
 msgstr "Move Photos"
 
 #: viewer/photo_controller.py
+msgid "대신 복사"
+msgstr "Copy Instead"
+
+#: viewer/photo_controller.py
 msgid "붙여넣을 폴더가 없습니다."
 msgstr "There is no folder to paste into."
 
@@ -7285,10 +7297,24 @@ msgstr "Permanently deleted {n} photo(s)."
 msgid "사진 {n}장을 휴지통으로 보냈습니다."
 msgstr "Moved {n} photos to the Recycle Bin."
 
+#: viewer/photo_controller.py
+msgid "내려받지 않아 옮기지 않았습니다."
+msgstr "Nothing was moved because the download did not finish."
+
 #: viewer/photo_controller.py viewer/widgets/bookmark_tree.py
 #, python-brace-format
 msgid "대상 폴더가 없습니다: {dst}"
 msgstr "Destination folder does not exist: {dst}"
+
+#: viewer/photo_controller.py
+#, python-brace-format
+msgid "iCloud 사진 {m}개를 복사했습니다: {dst}"
+msgstr "Copied {m} iCloud photos: {dst}"
+
+#: viewer/photo_controller.py
+#, python-brace-format
+msgid "{n}개를 옮기고 iCloud 사진 {m}개는 복사했습니다: {dst}"
+msgstr "Moved {n} and copied {m} iCloud photos: {dst}"
 
 #: viewer/photo_controller.py
 msgid "붙여넣은 사진"
@@ -14769,9 +14795,23 @@ msgid "비우지 못했습니다"
 msgstr "Could not be freed up"
 
 #: viewer/icloud_photos.py
+msgid "'대신 복사' 는 iCloud 사진을 그대로 두고 사본을 만듭니다."
+msgstr "'Copy Instead' leaves the iCloud photos in place and makes copies."
+
+#: viewer/icloud_photos.py
 #, python-brace-format
 msgid "⚠ 이 가운데 {n}개는 iCloud 사진입니다. 지우면 아이폰과 iCloud 에서도 지워집니다. 나머지 {m}개는 iCloud 사진이 아닙니다."
 msgstr "⚠ {n} of these are iCloud photos. Deleting them also deletes them from your iPhone and iCloud. The other {m} are not iCloud photos."
+
+#: viewer/icloud_photos.py
+#, python-brace-format
+msgid "⚠ 이 가운데 {n}개는 iCloud 사진입니다. 옮기면 아이폰과 iCloud 에서는 지워지고 옮긴 폴더에만 남습니다. 나머지 {m}개는 iCloud 사진이 아닙니다."
+msgstr "⚠ {n} of these are iCloud photos. Moving them deletes them from your iPhone and iCloud; they will exist only in the new folder. The other {m} are not iCloud photos."
+
+#: viewer/icloud_photos.py
+#, python-brace-format
+msgid "{n}개({size})는 아직 이 PC 에 받지 않아 먼저 내려받습니다."
+msgstr "{n} item(s) ({size}) are not on this PC yet and will be downloaded first."
 
 #: viewer/icloud_photos.py
 #, python-brace-format
@@ -14791,6 +14831,15 @@ msgstr "{why}: {n}"
 #: viewer/icloud_photos.py
 msgid "건너뛴 것 — 파일은 그대로입니다."
 msgstr "Skipped — the files are unchanged."
+
+#: viewer/icloud_photos.py
+msgid "iCloud 사진이 아닌 것은 옮깁니다."
+msgstr "Items that are not iCloud photos are moved."
+
+#: viewer/icloud_photos.py
+#, python-brace-format
+msgid "iCloud 사진이 아닌 {m}개는 되살릴 수 없습니다."
+msgstr "The {m} item(s) that are not iCloud photos cannot be recovered."
 
 #: viewer/widgets/bookmark_tree.py
 msgid "권한이 없습니다(읽기 전용·보호된 폴더)"
@@ -15091,6 +15140,10 @@ msgstr ""
 #: viewer/widgets/bookmark_tree.py viewer/widgets/main_view.py
 msgid "암호가 올바르지 않습니다."
 msgstr "Incorrect password."
+
+#: viewer/widgets/bookmark_tree.py
+msgid "iCloud 사진은 끌어서 복사만 됩니다 — 옮기려면 우클릭 '폴더로 이동' 을 쓰세요(아이폰에서도 지워집니다)."
+msgstr "iCloud photos can only be copied by dragging — to move them, right-click and use 'Move to Folder' (this also deletes them from your iPhone)."
 
 #: viewer/widgets/bookmark_tree.py
 msgid "편집 모드"
@@ -15676,6 +15729,16 @@ msgstr "{n} photo(s) will be permanently deleted — they will not go to the Rec
 #, python-brace-format
 msgid "PDF 파일 {n}개를 완전히 삭제합니다 — 휴지통으로 보내지 않아 되돌릴 수 없습니다."
 msgstr "{n} PDF file(s) will be permanently deleted — they will not go to the Recycle Bin and cannot be restored."
+
+#: viewer/widgets/bookmark_tree.py
+#, python-brace-format
+msgid "사진 {n}장을 완전히 삭제합니다 — 이 PC 의 휴지통에는 남지 않습니다."
+msgstr "{n} photo(s) will be permanently deleted — they will not go to the Recycle Bin on this PC."
+
+#: viewer/widgets/bookmark_tree.py
+#, python-brace-format
+msgid "PDF 파일 {n}개를 완전히 삭제합니다 — 이 PC 의 휴지통에는 남지 않습니다."
+msgstr "{n} PDF file(s) will be permanently deleted — they will not go to the Recycle Bin on this PC."
 
 #: viewer/widgets/bookmark_tree.py
 #, python-brace-format

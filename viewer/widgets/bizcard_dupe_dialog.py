@@ -772,8 +772,8 @@ class BizcardDupeDialog(QDialog):
             why = tr("명함 뒷면입니다.")
         else:
             why = tr("인물 사진입니다.")
-        if ask and QMessageBox.question(self, tr("중복 검토"), tr("고른 그림을 휴지통으로 보냅니다 — {why}").format(why=why)) \
-                != QMessageBox.StandardButton.Yes:
+        from viewer.widgets.bizcard_import_dialog import ask_trash
+        if ask and not ask_trash(self, tr("중복 검토"), tr("고른 그림을 휴지통으로 보냅니다 — {why}").format(why=why), self.fd.picture_files(c, [key])):
             return False
         ok = self.fd.delete_card_pictures(c, [key])
         self.reload()
@@ -925,8 +925,8 @@ class BizcardDupeDialog(QDialog):
         picks = dlg.picks()
         if not picks:
             return False
-        if ask and QMessageBox.question(self, tr("중복 검토"), tr("고른 사진 {n}개를 휴지통으로 보냅니다.").format(n=len(picks))) \
-                != QMessageBox.StandardButton.Yes:
+        from viewer.widgets.bizcard_import_dialog import ask_trash
+        if ask and not ask_trash(self, tr("중복 검토"), tr("고른 사진 {n}개를 휴지통으로 보냅니다.").format(n=len(picks)), self.fd.picture_files(c, picks)):
             return False
         ok = self.fd.delete_card_pictures(c, picks)
         self.reload()

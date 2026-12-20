@@ -896,7 +896,7 @@ class PhotoMixin:
 
     # ── 비슷한 사진 찾기 (4.49, 261211-212) ─────────────────
     def _photo_similar_dialog(self):
-        """지금 연 폴더의 똑같은·비슷한 사진 창 — 앱에 하나. 이미 떠 있으면 앞으로 나오며 지금 폴더로 다시 찾는다."""
+        """지금 연 폴더의 똑같은·비슷한 사진 창 — 앱에 하나. 이미 떠 있으면 앞으로 나오고, 폴더가 다르거나 아직 결과가 없을 때만 찾는다."""
         from PyQt6.QtCore import QTimer
         folder = str(self._folder) if getattr(self, "_folder", None) else ""
         if not folder:
@@ -3352,7 +3352,9 @@ class PhotoMixin:
     def _photo_any_cached(self, paths) -> bool:
         """zip 에서 꺼낸 사진·휴대 장치에서 복사한 사진(읽기 전용 — 4.24·4.33)."""
         from viewer import photo_device, photo_zip
-        return any(photo_zip.is_cached(p) or photo_device.is_cached(p) for p in paths or [])
+        # 261211-226(응답성 SOT §5): 답은 폴더에만 달려 있다 — 폴더마다 한 장만(판정이 매번 설정 폴더를 만들어 봐 300장에 1.2초 멈췄다)
+        one = {os.path.dirname(str(p)): p for p in paths or []}
+        return any(photo_zip.is_cached(p) or photo_device.is_cached(p) for p in one.values())
 
     def _photo_drag_out(self, paths) -> None:
         """썸네일 줄 → 파일 탐색기 등(261117-7, 4.3) — 책갈피창 파일 줄과 한 길(`BookmarkTree.drag_out`: 그냥 = 복사·
@@ -4222,6 +4224,40 @@ class PhotoMixin:
         d = QFileDialog.getExistingDirectory(self, tr("옮길 폴더") if move else tr("복사할 폴더"), start)
         return d or None
 
+    def _icloud_move_ask(self, ask: str, cloud: list, total: int) -> str:
+        """261211-232(사진 보기 SOT §4.41.1): iCloud 사진 폴더 밖으로 옮기기 확인 — 'move'|'copy'|''. 기본 단추는 [취소].
+        아직 받지 않은 것은 여기서 함께 알리고(따로 묻지 않는다) 먼저 내려받는다 — 못 받거나 취소하면 ''(아무것도 옮기지 않는다)."""
+        from viewer import icloud_photos, video_fetch, video_io
+        from viewer.modal_util import run_modal
+        far = [p for p in cloud if video_io.is_cloud(p)]
+        try:
+            size = sum(os.stat(p).st_size for p in far)
+        except OSError:
+            size = 0
+        box = QMessageBox(self)
+        box.setObjectName("icloudMoveAsk")
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(tr("사진 이동"))
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(ask + "\n\n" + icloud_photos.move_text(len(cloud), total, len(far), size))
+        b_copy = box.addButton(tr("대신 복사"), QMessageBox.ButtonRole.ActionRole)
+        b_move = box.addButton(tr("옮기기"), QMessageBox.ButtonRole.DestructiveRole)
+        b_no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(b_no)
+        box.setEscapeButton(b_no)
+        run_modal(box)
+        hit = box.clickedButton()
+        how = "copy" if hit is b_copy else "move" if hit is b_move else ""
+        if how and far:
+            res = self._run_merge_job(lambda progress: video_fetch.fetch(far, progress), tr("파일 내려받기"), counts=False)
+            if res.get("err") is not None or res.get("cancelled") or res.get("busy") or not res.get("ok", True) or any(video_io.is_cloud(p) for p in far):
+                if res.get("err") is not None and not res.get("cancelled"):
+                    QMessageBox.warning(self, tr("사진 이동"), tr("내려받지 못했습니다: {e}").format(e=res["err"]))
+                else:
+                    self.status.showMessage(tr("내려받지 않아 옮기지 않았습니다."), 6000)
+                return ""
+        return how
+
     def _photo_transfer(self, paths, dst, move: bool, paste: bool = False) -> list:
         """사진을 폴더로 복사·이동(4.41) — 파일 작업은 배경 진행 창, 이동 뒤는 이름 변경·이동과 같은 한 길(마스터 §4.7.14). [(원본, 새 경로)].
         `paste`(261211-99, §4.20 '사진 붙여넣기'): 같은 이름이면 `(1)` 부터, 최근 폴더 기억·'새 창에서 열기' 묻기는 하지 않는다."""
@@ -4244,13 +4280,24 @@ class PhotoMixin:
             if not paths:
                 self.status.showMessage(tr("이미 그 폴더에 있는 사진입니다."), 4000)
                 return []
-            if QMessageBox.question(self, tr("사진 이동"), tr('사진 {n}장을 아래 폴더로 옮길까요?\n\n{dst}').format(n=len(paths), dst=dst)) \
-                    != QMessageBox.StandardButton.Yes:
+        n_pick = len(paths)
+        paths = paths + self.bookmark_tree.live_partners(paths)   # 261211-103 P3(동영상 보기 SOT §4.8, 사용자 결정 '늘 함께'): 라이브 포토 짝 동영상도
+        cloud, keep = set(), set()                                 # 261211-232(4.41.1): iCloud 사진 폴더를 벗어나는 것 · 그 가운데 복사만 할 것
+        if move:
+            from viewer import icloud_photos
+            cloud = set(icloud_photos.leaving(paths, dst))
+            ask = tr('사진 {n}장을 아래 폴더로 옮길까요?\n\n{dst}').format(n=n_pick, dst=dst)
+            if cloud:
+                how = self._icloud_move_ask(ask, [p for p in paths if p in cloud], len(paths))
+                if not how:
+                    return []
+                keep = cloud if how == "copy" else keep
+            elif QMessageBox.question(self, tr("사진 이동"), ask) != QMessageBox.StandardButton.Yes:
                 return []
         paths = paths + self.bookmark_tree.live_partners(paths)   # 261211-103 P3(동영상 보기 SOT §4.8, 사용자 결정 '늘 함께'): 라이브 포토 짝 동영상도
         mv = self.main_view
         cur = mv.current_file() if mv else None
-        want = {norm_key(p) for p in paths}
+        want = {norm_key(p) for p in paths if p not in keep}
         cur_in = bool(cur) and norm_key(str(cur)) in want
         if move and cur_in and not self._photo_leave_guard():
             return []
@@ -4284,7 +4331,7 @@ class PhotoMixin:
                 try:
                     with con:
                         for o, nw in done:
-                            photo_index.relocate(con, o, nw, copy=not _move)
+                            photo_index.relocate(con, o, nw, copy=not _move or o in keep)
                 finally:
                     con.close()
             except Exception:
@@ -4300,7 +4347,9 @@ class PhotoMixin:
                         raise MergeCancelled()
                     src = Path(p)
                     tgt = unique_path(Path(_dst) / src.name, first=_first)
-                    if _move:
+                    if _move and p in cloud and p not in keep:
+                        icloud_photos.move_out(src, tgt)               # 다 쓴 것을 확인한 뒤에만 원본을 지운다(4.41.1)
+                    elif _move and p not in keep:
                         rename_when_free(src, tgt, move=True)
                     else:
                         tmp = tgt.with_name("~" + tgt.name + ".polypix-tmp")
@@ -4333,7 +4382,7 @@ class PhotoMixin:
         pairs = []
         with bt._tags_bulk():                                        # 태그 저장은 한 번(261211-205)
             for o, nw in done:
-                if move:
+                if move and o not in keep:
                     bt._after_move(Path(o), Path(nw))                # 태그(태그 SOT §6.1)
                     pairs.append([o, nw])
                 else:
@@ -4343,9 +4392,10 @@ class PhotoMixin:
         except Exception:
             pass
         bt.filesRelocated.emit(pairs)                               # 색인·사이드카(연 폴더 안·밖)·본문(마스터 §4.7.14 한 길)
-        if not move:
-            bt.filesCopied.emit([[o, nw] for o, nw in done])          # 261105-8: 사본에도 OCR 결과·사이드카(마스터 §4.7.14)
-        new_cur = next((nw for o, nw in done if cur and norm_key(o) == norm_key(str(cur))), None)
+        made = [[o, nw] for o, nw in done if not move or o in keep]
+        if made:
+            bt.filesCopied.emit(made)                                 # 261105-8: 사본에도 OCR 결과·사이드카(마스터 §4.7.14)
+        new_cur = next((nw for o, nw in done if cur and o not in keep and norm_key(o) == norm_key(str(cur))), None)
         if move and new_cur and not inside(new_cur) and nxt:
             self._on_bookmark_activated(nxt, 0)                      # 보던 사진이 연 폴더 밖으로 — 다음(없으면 앞) 사진(§4.25 와 같다)
         k = len(done)
@@ -4353,6 +4403,9 @@ class PhotoMixin:
             self.status.showMessage(tr("사진 {n}장을 붙여넣었습니다: {name}").format(n=k, name=Path(done[-1][1]).name), 6000)
             return done
         msg = (tr('사진 {n}장을 옮겼습니다: {dst}') if move else tr('사진 {n}장을 복사했습니다: {dst}')).format(n=k, dst=dst)
+        if move and made:                                             # [대신 복사] — 무엇이 남았는지 분명히
+            msg = (tr('iCloud 사진 {m}개를 복사했습니다: {dst}') if len(made) == k else
+                   tr('{n}개를 옮기고 iCloud 사진 {m}개는 복사했습니다: {dst}')).format(n=k - len(made), m=len(made), dst=dst)
         self.status.showMessage(msg, 6000)
         # 261201-33(4.41 '끝난 뒤 열기'): 새 창(사진 모드)에서 열지 묻는다 — PDF 길과 같은 앱 함수
         offer = getattr(self, "_xfer_open_offer", None)

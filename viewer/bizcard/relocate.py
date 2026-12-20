@@ -50,13 +50,14 @@ def check(src, dst) -> list:
     return rels
 
 
-def move_folder(src, dst, progress=None) -> list:
-    """폴더 통째 옮기기 → [(옛 경로, 새 경로)] 파일 짝. `progress(했음, 전체)` 가 False 면 멈춤(옮긴 것은 남는다)."""
+def move_folder(src, dst, progress=None, mover=None) -> list:
+    """폴더 통째 옮기기 → [(옛 경로, 새 경로)] 파일 짝. `progress(했음, 전체)` 가 False 면 멈추고 되돌린다.
+    `mover(원본, 새 자리)` 를 주면 폴더 이름 바꾸기로 한 번에 옮기지 않고 파일마다 그것으로(iCloud 사진 폴더 밖으로 — `icloud_photos.move_out`)."""
     src, dst = Path(src).resolve(), Path(dst).resolve()
     rels = check(src, dst)
     pairs = [(str(src / r), str(dst / r)) for r in rels]
     same_drive = os.path.splitdrive(str(src))[0].lower() == os.path.splitdrive(str(dst))[0].lower()
-    if not dst.exists() and same_drive:
+    if not dst.exists() and same_drive and mover is None:
         dst.parent.mkdir(parents=True, exist_ok=True)
         os.rename(str(src), str(dst))                  # 한 번에(원자적)
         if progress is not None:
@@ -73,7 +74,7 @@ def move_folder(src, dst, progress=None) -> list:
             d.parent.mkdir(parents=True, exist_ok=True)
             if d.exists():                             # 그 사이 생겼으면 건너뛴다(덮어쓰지 않는다)
                 continue
-            shutil.move(str(s), str(d))
+            (mover or shutil.move)(str(s), str(d))
             done.append((str(s), str(d)))
     except BaseException:
         # ★ 중간에 멈추거나 실패하면 옮긴 것을 되돌린다 — 일부만 옮겨진 채(DB·태그는 옛 자리) 남지 않게(전부 아니면 무)

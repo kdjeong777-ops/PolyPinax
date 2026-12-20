@@ -886,8 +886,9 @@ class RosterDialog(QDialog):
 
     def delete_picks(self, c, picks, ask: bool = True) -> bool:
         """고른 사진만 지움(검사도 이 길) — 이 창을 닫기 전에는 [되돌리기] 로 되살린다."""
-        if ask and QMessageBox.question(self, tr("전체 명단 관리"), tr("고른 사진 {n}개를 지웁니다 — 이 창을 닫기 전에는 [되돌리기] 로 "
-                                                                "되살릴 수 있습니다.").format(n=len(picks))) != QMessageBox.StandardButton.Yes:
+        from viewer.widgets.bizcard_import_dialog import ask_trash
+        if ask and not ask_trash(self, tr("전체 명단 관리"), tr("고른 사진 {n}개를 지웁니다 — 이 창을 닫기 전에는 [되돌리기] 로 "
+                                                         "되살릴 수 있습니다.").format(n=len(picks)), self.fd.picture_files(c, picks)):
             return False
         ok = self._record([c["id"]], lambda: self.fd.delete_card_pictures(c, picks))
         self._after()

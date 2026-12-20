@@ -200,6 +200,29 @@ def _first(phones, kinds):
     return ""
 
 
+def ask_trash(parent, title, text, paths, ask: bool = True) -> bool:
+    """사람이 시킨 지우기의 확인 한 곳(§5.20, 261211-230) — 지울 파일에 iCloud 사진이 있으면 사진 모드와 같은 판단·같은 글로 경고한다
+    (지우면 아이폰에서도 지워진다, 기본·Esc = [취소]). 없으면 종전 확인 창(`ask=False` 면 묻지 않던 길 — 그대로)."""
+    from viewer import icloud_photos
+    paths = list(dict.fromkeys(str(p) for p in paths))
+    hit = icloud_photos.pick(paths) if paths else []
+    if not hit:
+        return not ask or QMessageBox.question(parent, title, text) == QMessageBox.StandardButton.Yes
+    box = QMessageBox(parent)
+    box.setObjectName("icloudDeleteAsk")
+    box.setIcon(QMessageBox.Icon.Warning)
+    box.setWindowTitle(title)
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.setText(text + "\n\n" + icloud_photos.warn_text(len(hit), len(paths), free=False))
+    b_del = box.addButton(tr("iCloud 에서도 지우기"), QMessageBox.ButtonRole.DestructiveRole)
+    b_no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(b_no)
+    box.setEscapeButton(b_no)
+    from viewer.modal_util import run_modal
+    run_modal(box)
+    return box.clickedButton() is b_del
+
+
 def trash_paths(parent, mw, targets) -> set:
     """명함 지우기의 파일 쪽 — 한 길(261117-19 §5.20, 261117-4·-6 공용 — 책갈피창 `_trash_files` 와 같은 꼴). 명함 OCR 관리 [삭제]·
     명함찾기 목록 지우기(§5.24 D18)가 함께 쓴다. 열린 PDF 는 먼저 놓고 → 앱 `_trash_bg`(배경·`pathutil.trash_when_free` —
@@ -888,10 +911,10 @@ class BizcardImportDialog(QDialog):
             outs_of[r] = [os.path.realpath(p) for p in ((old or {}).get("front"), (old or {}).get("back")) if p]   # DB 는 소문자 열쇠 — 실제 경로로
         outs = [p for r in rows for p in outs_of[r] if os.path.exists(p)]
         fresh = {r: self._row_values(r) for r in rows if (self._items[r].result or {}) and st.card_by_src(self._items[r].key) is None}   # 적용 전 줄 — 변경 기록용(261129-26)
-        if ask and QMessageBox.question(
+        if ask and not ask_trash(
                 self, tr("삭제"),
                 tr("명함 {n}장을 지웁니다 — 원본 파일까지 휴지통으로 보냅니다(원본 {f}개·정리본 {o}개). 인식 기록도 지웁니다.").format(
-                    n=len(rows), f=len(files), o=len(outs))) != QMessageBox.StandardButton.Yes:
+                    n=len(rows), f=len(files), o=len(outs)), files + outs):
             return 0
         failed_set = trash_paths(self, self._mw, list(dict.fromkeys(files + outs)))
         gone = []

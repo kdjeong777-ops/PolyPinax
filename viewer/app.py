@@ -9196,22 +9196,37 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         par = parent or self
         dst = str(_P(dst) / _P(src).name) if os.path.isdir(dst) and os.listdir(dst) else str(dst)
         try:
-            n = len(RL.check(src, dst))
+            rels = RL.check(src, dst)
+            n = len(rels)
         except RL.RelocateError as e:
             msg = {"same": tr("같은 폴더입니다."), "inside": tr("새 폴더가 지금 명함 폴더 안에 있습니다."),
                    "missing": tr("지금의 명함 폴더가 없습니다."),
                    "exists": tr("새 자리에 같은 이름의 파일이 있어 옮기지 않았습니다 — 아무것도 바꾸지 않았습니다.")}.get(str(e), str(e))
             QMessageBox.warning(par, tr("명함 폴더 이전"), msg)
             return None
-        if QMessageBox.question(par, tr("명함 폴더 이전"),
-                                tr("명함 폴더의 파일 {n}개를 옮깁니다.\n{src}\n→ {dst}").format(n=n, src=src, dst=dst)) \
-                != QMessageBox.StandardButton.Yes:
+        from viewer import icloud_photos                      # 261211-230(명함 SOT §5.12): iCloud 사진 폴더 밖으로 나가면 경고(기본 취소)
+        ask = tr("명함 폴더의 파일 {n}개를 옮깁니다.\n{src}\n→ {dst}").format(n=n, src=src, dst=dst)
+        cloud = icloud_photos.leaving([os.path.join(str(src), str(r)) for r in rels], dst)
+        if cloud:
+            qb = QMessageBox(QMessageBox.Icon.Warning, tr("명함 폴더 이전"), ask + "\n\n" + icloud_photos.move_text(len(cloud), n, copy=False), parent=par)
+            qb.setObjectName("icloudMoveAsk")
+            qb.setTextFormat(Qt.TextFormat.PlainText)
+            b_go = qb.addButton(tr("옮기기"), QMessageBox.ButtonRole.DestructiveRole)
+            b_no = qb.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)
+            qb.setDefaultButton(b_no)
+            qb.setEscapeButton(b_no)
+            from viewer.modal_util import run_modal
+            run_modal(qb)
+            if qb.clickedButton() is not b_go:
+                return None
+        elif QMessageBox.question(par, tr("명함 폴더 이전"), ask) != QMessageBox.StandardButton.Yes:
             return None
         box = {"pairs": []}
 
         def job(progress):
             from viewer.bizcard.store import BizcardStore
-            box["pairs"] = RL.move_folder(src, dst, lambda d, t: progress(d, t, tr("명함 옮기는 중")))
+            box["pairs"] = RL.move_folder(src, dst, lambda d, t: progress(d, t, tr("명함 옮기는 중")),
+                                          mover=icloud_photos.move_out if cloud else None)
             st = BizcardStore()
             try:
                 RL.relocate_db(st, src, dst)

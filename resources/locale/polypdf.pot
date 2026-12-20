@@ -3168,6 +3168,10 @@ msgid ""
 "→ {dst}"
 msgstr ""
 
+#: viewer/app.py viewer/photo_controller.py
+msgid "옮기기"
+msgstr ""
+
 #: viewer/app.py
 msgid "명함 옮기는 중"
 msgstr ""
@@ -4769,6 +4773,10 @@ msgstr ""
 
 #: viewer/icloud_photos.py
 msgid "iCloud 사진이 아닌 것은 그대로 둡니다."
+msgstr ""
+
+#: viewer/icloud_photos.py
+msgid "⚠ 모두 iCloud 사진입니다. 옮기면 아이폰과 iCloud 에서는 지워지고 옮긴 폴더에만 남습니다."
 msgstr ""
 
 #: viewer/icloud_photos.py
@@ -6616,6 +6624,10 @@ msgid "사진 이동"
 msgstr ""
 
 #: viewer/photo_controller.py
+msgid "대신 복사"
+msgstr ""
+
+#: viewer/photo_controller.py
 msgid "붙여넣을 폴더가 없습니다."
 msgstr ""
 
@@ -7115,9 +7127,23 @@ msgstr ""
 msgid "사진 {n}장을 휴지통으로 보냈습니다."
 msgstr ""
 
+#: viewer/photo_controller.py
+msgid "내려받지 않아 옮기지 않았습니다."
+msgstr ""
+
 #: viewer/photo_controller.py viewer/widgets/bookmark_tree.py
 #, python-brace-format
 msgid "대상 폴더가 없습니다: {dst}"
+msgstr ""
+
+#: viewer/photo_controller.py
+#, python-brace-format
+msgid "iCloud 사진 {m}개를 복사했습니다: {dst}"
+msgstr ""
+
+#: viewer/photo_controller.py
+#, python-brace-format
+msgid "{n}개를 옮기고 iCloud 사진 {m}개는 복사했습니다: {dst}"
 msgstr ""
 
 #: viewer/photo_controller.py
@@ -14476,8 +14502,22 @@ msgid "비우지 못했습니다"
 msgstr ""
 
 #: viewer/icloud_photos.py
+msgid "'대신 복사' 는 iCloud 사진을 그대로 두고 사본을 만듭니다."
+msgstr ""
+
+#: viewer/icloud_photos.py
 #, python-brace-format
 msgid "⚠ 이 가운데 {n}개는 iCloud 사진입니다. 지우면 아이폰과 iCloud 에서도 지워집니다. 나머지 {m}개는 iCloud 사진이 아닙니다."
+msgstr ""
+
+#: viewer/icloud_photos.py
+#, python-brace-format
+msgid "⚠ 이 가운데 {n}개는 iCloud 사진입니다. 옮기면 아이폰과 iCloud 에서는 지워지고 옮긴 폴더에만 남습니다. 나머지 {m}개는 iCloud 사진이 아닙니다."
+msgstr ""
+
+#: viewer/icloud_photos.py
+#, python-brace-format
+msgid "{n}개({size})는 아직 이 PC 에 받지 않아 먼저 내려받습니다."
 msgstr ""
 
 #: viewer/icloud_photos.py
@@ -14497,6 +14537,15 @@ msgstr ""
 
 #: viewer/icloud_photos.py
 msgid "건너뛴 것 — 파일은 그대로입니다."
+msgstr ""
+
+#: viewer/icloud_photos.py
+msgid "iCloud 사진이 아닌 것은 옮깁니다."
+msgstr ""
+
+#: viewer/icloud_photos.py
+#, python-brace-format
+msgid "iCloud 사진이 아닌 {m}개는 되살릴 수 없습니다."
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
@@ -14787,6 +14836,10 @@ msgstr ""
 
 #: viewer/widgets/bookmark_tree.py viewer/widgets/main_view.py
 msgid "암호가 올바르지 않습니다."
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
+msgid "iCloud 사진은 끌어서 복사만 됩니다 — 옮기려면 우클릭 '폴더로 이동' 을 쓰세요(아이폰에서도 지워집니다)."
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py
@@ -15346,6 +15399,16 @@ msgstr ""
 #: viewer/widgets/bookmark_tree.py
 #, python-brace-format
 msgid "PDF 파일 {n}개를 완전히 삭제합니다 — 휴지통으로 보내지 않아 되돌릴 수 없습니다."
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
+#, python-brace-format
+msgid "사진 {n}장을 완전히 삭제합니다 — 이 PC 의 휴지통에는 남지 않습니다."
+msgstr ""
+
+#: viewer/widgets/bookmark_tree.py
+#, python-brace-format
+msgid "PDF 파일 {n}개를 완전히 삭제합니다 — 이 PC 의 휴지통에는 남지 않습니다."
 msgstr ""
 
 #: viewer/widgets/bookmark_tree.py

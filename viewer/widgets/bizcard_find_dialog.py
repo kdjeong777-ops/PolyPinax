@@ -4356,8 +4356,8 @@ class BizcardFindDialog(QDialog):
         paths = paths if paths is not None else [it.data(ROLE) for it in self.photos.selectedItems()]
         if not c or not paths or self.photo_busy:
             return 0
-        if ask and QMessageBox.question(self, tr("인물 사진"), tr("인물 사진 {n}개를 휴지통으로 보냅니다.").format(n=len(paths))) \
-                != QMessageBox.StandardButton.Yes:
+        from viewer.widgets.bizcard_import_dialog import ask_trash
+        if ask and not ask_trash(self, tr("인물 사진"), tr("인물 사진 {n}개를 휴지통으로 보냅니다.").format(n=len(paths)), paths):
             return 0
         failed = self._trash(list(paths))
         rest = [p for p in self.photo_paths() if p not in paths or p in failed]
@@ -4762,6 +4762,19 @@ class BizcardFindDialog(QDialog):
         self.add_photos(srcs)
         return True
 
+    def picture_files(self, c, picks) -> list:
+        """'명함 사진 삭제' 로 실제 휴지통에 갈 파일(확인 창이 센다, 261211-230) — `delete_card_pictures` 와 같은 규칙."""
+        out = [p for p in picks if p not in ("front", "back")]
+        f, b = (P._real(c.get(k)) if c.get(k) else "" for k in ("front", "back"))
+        has_b = bool(b) and os.path.exists(b)
+        if "front" in picks:
+            out.append(f)
+        if "back" in picks and has_b:
+            out.append(b)
+        if "front" in picks and ("back" in picks or not has_b):           # 그림 떼기 — 원본 스캔까지
+            out += P.card_files(c, self._bizcard_folder())[0]
+        return [p for p in dict.fromkeys(out) if p and os.path.exists(p)]
+
     def delete_card_pictures(self, c, picks) -> bool:
         """'명함 사진 삭제'(§5.24.8, 261120-65·-69) — picks = 'front'·'back'·인물 사진 경로. 인물 사진 먼저(남은 것 이름 차례대로),
         앞·뒷면을 모두(또는 뒷면 없는 앞면) 지우면 그림 떼기(원본 스캔까지), 앞면만이면 뒷면을 앞면 이름으로 올림, 뒷면만이면 뒷면 칸을 비움."""
@@ -4837,12 +4850,13 @@ class BizcardFindDialog(QDialog):
         n_o = sum(len(f[0]) for f in files.values())
         n_c = sum(len(f[1]) for f in files.values())
         n_p = sum(len(f[2]) for f in files.values())
-        if ask and QMessageBox.question(
+        targets = list(dict.fromkeys(p for f in files.values() for grp in f for p in grp))
+        from viewer.widgets.bizcard_import_dialog import ask_trash
+        if ask and not ask_trash(
                 self, tr("삭제"),
                 tr("명함 {n}장을 지웁니다 — 원본 파일까지 휴지통으로 보냅니다(원본 {f}개·정리본 {o}개·인물 사진 {p}개). 인식 기록도 지웁니다.").format(
-                    n=len(cards), f=n_o, o=n_c, p=n_p)) != QMessageBox.StandardButton.Yes:
+                    n=len(cards), f=n_o, o=n_c, p=n_p), targets):
             return 0
-        targets = list(dict.fromkeys(p for f in files.values() for grp in f for p in grp))
         failed = self._trash(targets)
         st = self._store()
         gone = 0

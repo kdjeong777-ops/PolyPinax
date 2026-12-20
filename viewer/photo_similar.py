@@ -20,7 +20,7 @@ from viewer.i18n import tr
 
 DB_NAME = "photo_similar.db"
 SCHEMA = 1
-FP_VER = 1                        # 지문 규칙의 판 — 만드는 법을 바꾸면 올린다(옛 행은 다시 만든다)
+FP_VER = 2                        # 지문 규칙의 판 — 만드는 법을 바꾸면 올린다(옛 행은 다시 만든다, 정한 묶음은 photo_similar_marks.carry 가 옮긴다). 2 = HEIC 도 원본에서(261211-226)
 FP_THREADS = min(4, max(2, (os.cpu_count() or 4) // 2))
 FP_DUTY = 0.85                    # 지문 스레드가 일하는 비율 — 사용자가 시켜 기다리는 일이라 배경 색인보다 높다
 
@@ -94,33 +94,17 @@ def hash_of(im) -> tuple:
     return np.packbits(bits).tobytes(), tile.tobytes()
 
 
-def _heif_thumb(path):
-    """HEIC 는 통째로 해독해야 해서 느리다(한 장 0.3~0.9초) — 썸네일 줄의 캐시(§6.3, 세운 그림)를 쓰고, 없으면 만들어 남긴다(목록도 빨라진다)."""
-    from PIL import Image
-    from PyQt6.QtGui import QImage
-    from viewer.widgets.photo_strip import load_thumb
-    q = load_thumb(str(path))
-    if q.isNull():
-        return None
-    q = q.convertToFormat(QImage.Format.Format_RGB888)
-    b = q.constBits().asstring(q.sizeInBytes())
-    return Image.frombuffer("RGB", (q.width(), q.height()), b, "raw", "RGB", q.bytesPerLine(), 1)
-
-
 def fingerprint(path) -> tuple:
-    """(해시, 색 판, 보이는 폭, 높이, 촬영 시각 초). 못 읽으면 예외."""
+    """(해시, 색 판, 보이는 폭, 높이, 촬영 시각 초). 못 읽으면 예외. HEIC 도 **원본에서** — 썸네일 캐시는 JPEG 로 다시 눌려 있어,
+    캐시가 있고 없음에 따라 지문(사람이 정한 묶음의 열쇠)이 달라진다(261211-226)."""
     from PIL import Image, ImageOps
-    from viewer.photo_io import ORIENT_TAG, _exif_when, _prep, is_heif
+    from viewer.photo_io import ORIENT_TAG, _exif_when, _prep
     _prep(path)
     with Image.open(str(path)) as im:
         w, h = im.size
         if int(im.getexif().get(ORIENT_TAG, 1) or 1) in (5, 6, 7, 8):
             w, h = h, w
         taken = _exif_when(im)[1]
-        small = _heif_thumb(path) if is_heif(path) else None
-        if small is not None:
-            hsh, tile = hash_of(small)
-            return hsh, tile, int(w), int(h), float(taken or 0)
         im.draft("RGB", (256, 256))                       # JPEG: 해독 단계에서 줄인다
         if max(im.size) > 512:
             im.thumbnail((512, 512), Image.Resampling.BOX)   # 큰 PNG·HEIC — 돌리기·색 바꾸기 전에 줄인다
@@ -250,9 +234,12 @@ class _Cache:
             except sqlite3.Error:
                 pass
 
-    def get(self, path, size, mtime_ns):
+    def get(self, path, size, mtime_ns, old=False):
+        """지금 규칙의 지문. `old` 면 옛 규칙(판 1)의 것도 — 열 수 없는 클라우드 사진, 정한 묶음 옮기기."""
+        from viewer.photo_io import is_heif
         r = self.rows.get(_key(path))
-        if r and r[1] == size and r[2] == mtime_ns and r[3] == FP_VER and len(r[7] or b"") == 16 and len(r[8] or b"") == 768:
+        if r and r[1] == size and r[2] == mtime_ns and len(r[7] or b"") == 16 and len(r[8] or b"") == 768 \
+                and (r[3] == FP_VER or r[3] == 1 and (old or not is_heif(path))):      # 판 1 은 HEIC 만 만드는 법이 달랐다
             return r[7], r[8], r[4], r[5], r[6] or 0.0, r[9] or ""
         return None
 
@@ -539,7 +526,7 @@ def find(folder, sub: bool = True, progress=None) -> Result:
             else:
                 got.append((Item(f[0], f[1], f[2], c[2], c[3], c[4], c[5]), c[0], c[1]))
         for f in cloud:                                             # 'PC 공간만 비우기' 뒤에도 묶음이 남게 — 기억한 지문이 있으면 열지 않고 견준다(261211-222)
-            c = cache.get(*f)
+            c = cache.get(*f, old=True)
             if c is not None:
                 it = Item(f[0], f[1], f[2], c[2], c[3], c[4], c[5])
                 it.cloud = True
@@ -547,6 +534,9 @@ def find(folder, sub: bool = True, progress=None) -> Result:
         res.cloud -= len(got) - (len(files) - len(todo))
         res.reused = len(got)
         label, done = tr("사진을 살피는 중"), len(files) - len(todo)
+        from viewer import photo_similar_marks as pm
+        olds, late = {}, []                                         # 지문 규칙이 바뀐 사진 — 정한 묶음을 옮긴 뒤에 캐시에 적는다
+        marks0 = pm.load()[0] if any(cache.get(*f, old=True) for f in todo) else {}
         ex = ThreadPoolExecutor(FP_THREADS, thread_name_prefix="similar")
         try:
             it, live = iter(todo), set()
@@ -565,12 +555,25 @@ def find(folder, sub: bool = True, progress=None) -> Result:
                     if fp is None:
                         res.bad += 1
                         continue
-                    cache.put(*f, fp)
+                    was = cache.get(*f, old=True) if marks0 else None
+                    k0 = pm.key_of(was[0], was[1]) if was else None
+                    if k0 in marks0:
+                        olds.setdefault(pm.key_of(fp[0], fp[1]), set()).add(k0)
+                        late.append((f, fp))
+                    else:
+                        cache.put(*f, fp)
                     got.append((Item(f[0], f[1], f[2], fp[2], fp[3], fp[4]), fp[0], fp[1]))
                 say(done, len(files), label)
         finally:
             stop.set()
             ex.shutdown(wait=True, cancel_futures=True)
+        if late:
+            try:
+                pm.save(pm.carry(marks0, olds))
+                for f, fp in late:
+                    cache.put(*f, fp)
+            except (sqlite3.Error, OSError):                        # 못 적었으면 옛 지문을 둔다 — 다음에 다시 옮긴다
+                pass
         res.times["fingerprint"] = time.monotonic() - t0
         t0 = time.monotonic()
         # 똑같은 파일 — 크기와 지문이 같은 것끼리만 내용을 읽는다
@@ -594,10 +597,9 @@ def find(folder, sub: bool = True, progress=None) -> Result:
     t0 = time.monotonic()
     got.sort(key=lambda g: keep_key(g[0]))
     res.items = [g[0] for g in got]
-    from viewer import photo_similar_marks
     for it, h, tile in got:
-        it.key = photo_similar_marks.key_of(h, tile)
-    res.marks, res.marks_state = photo_similar_marks.load()
+        it.key = pm.key_of(h, tile)
+    res.marks, res.marks_state = pm.load()
     lab = tr("사진을 견주는 중")
     r = group(res.items, [g[1] for g in got], [g[2] for g in got], lambda d, t: say(d, t, lab))
     for k in (0, 1, 2):

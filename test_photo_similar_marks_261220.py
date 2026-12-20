@@ -6,6 +6,7 @@ B. 키 — 실제 키 이벤트로: 모든 묶음 체크·해제·묶음 체크�
 C. 콤보·체크 칸에 초점이 있으면 화살표·Space 는 그 칸의 것, 본 창의 같은 키는 움직이지 않음
 D. 적용 제외 — 미처리·모든 묶음 체크·지우기에서 빠지고 개수가 맞는다, 되돌리기, 우클릭 메뉴, 체크 칸 없음
 E. 정리함 — 지운 뒤 한 장만 남아도 보인다, 다시 찾아도·창을 닫았다 열어도 남는다, 새 닮은 사진이 생기면 미처리
+G. HEIC 열쇠는 썸네일 캐시가 있든 없든 같다, 옛 지문(판 1)으로 정해 둔 묶음은 새 열쇠로 옮겨진다(261211-226)
 F. 정리함·적용 제외 보기에서는 지울 수 없고, 돌아오면 체크가 그대로
 """
 import os, shutil, sqlite3, sys, tempfile, time
@@ -95,7 +96,73 @@ try:
     con = sqlite3.connect(p); con.execute("PRAGMA user_version=99"); con.commit(); con.close()
     was = p.read_bytes()
     chk(pm.load() == ({}, pm.OFF) and p.read_bytes() == was, "A 더 새 판은 건드리지 않는다")
+    pm.load()
+    from viewer import settings_store
+    lg = settings_store.settings_dir() / settings_store.ERROR_LOG_NAME
+    chk(lg.exists() and lg.read_text(encoding="utf-8").count("[photo_similar_marks] newer schema 99 > 1") == 1, "A 더 새 판이면 error.log 에 한 줄(한 번만)")
     os.remove(p)
+
+    # ── G ── (.heic 이름의 PNG — Pillow 는 내용으로 연다. 이 PC 의 해독기는 HEIC 를 쓰지 못한다)
+    from viewer.widgets.photo_strip import load_thumb
+    h1 = tmp / "폰"
+    h1.mkdir()
+    pics = []
+    for s in range(12):
+        f = h1 / ("h%02d.heic" % s)
+        with open(f, "wb") as fh:
+            scene(40 + s).save(fh, "PNG")
+        pics.append(f)
+    key = lambda f: pm.key_of(*ps.fingerprint(f)[:2])
+    k0 = [key(f) for f in pics]                                   # 썸네일 캐시가 없을 때
+    for f in pics:
+        load_thumb(str(f)); load_thumb(str(f))                    # 목록에서 본 뒤
+    chk([key(f) for f in pics] == k0, "G ★ HEIC 열쇠가 썸네일 캐시가 있든 없든 같다")
+    shutil.copy2(pics[0], h1 / "h00 복사본.heic")
+    two = ps.find(h1)
+    chk(len(two.same) == 1 and len(two.same[0]) == 2, "G ★ 하나만 목록에서 본 똑같은 HEIC 도 '똑같은 파일' 로", two.same)
+    # 옛 판(1) 지문으로 정해 둔 묶음 — 두 파일이 옛 열쇠로는 서로 달랐던 경우까지
+    old = {f: (bytes([9, i]) * 8, bytes([7, i]) * 384) for i, f in enumerate((pics[0], h1 / "h00 복사본.heic"))}
+    j1 = h1 / "j.jpg"; shot(j1, 70, 0)
+    ps.find(h1)
+    con = sqlite3.connect(ps.db_path())
+    for f, (a1, b1) in old.items():
+        con.execute("UPDATE fp SET ver=1, hash=?, tile=? WHERE key=?", (a1, b1, ps._key(f)))
+    con.execute("UPDATE fp SET ver=1 WHERE key=?", (ps._key(j1),)); con.commit(); con.close()
+    ok = [pm.key_of(*v) for v in old.values()]
+    jk = key(j1)
+    pm.save({**pm.rows_for(pm.SKIP, ok), **pm.rows_for(pm.DONE, [jk])})
+    made, _fp = [], ps.fingerprint
+    ps.fingerprint = lambda q: (made.append(Path(q).name), _fp(q))[1]
+    for turn in (1, 2):
+        r = ps.find(h1)
+        t, dn, sk = pm.split(r.items, r.groups[1], r.marks)
+        chk(not t and len(sk) == 1 and sorted(Path(r.items[i].path).name for i in sk[0]) == ["h00 복사본.heic", "h00.heic"] and len(dn) == 1,
+            "G ★ 옛 지문으로 정한 묶음이 풀리지 않는다 %d" % turn, (t, dn, sk))
+    chk(sorted(made) == ["h00 복사본.heic", "h00.heic"], "G 다시 만드는 것은 HEIC 뿐, 한 번만", made)
+    ps.fingerprint = _fp
+    # 옮기기 전에 멈춰도 다음에 옮긴다
+    con = sqlite3.connect(ps.db_path())
+    for f, (a1, b1) in old.items():
+        con.execute("UPDATE fp SET ver=1, hash=?, tile=? WHERE key=?", (a1, b1, ps._key(f)))
+    con.commit(); con.close()
+    pm.save({}, [key(pics[0])])
+    n_go, _ho = [0], ps.hash_of
+    from viewer.twoup import MergeCancelled
+    def stop_say(*a):
+        return not made2
+    made2 = []
+    ps.fingerprint = lambda q: (made2.append(q), time.sleep(.1), _fp(q))[2]
+    try:
+        ps.find(h1, progress=stop_say); cut = False
+    except MergeCancelled:
+        cut = True
+    ps.fingerprint = _fp
+    r = ps.find(h1)
+    chk(cut and len(pm.split(r.items, r.groups[1], r.marks)[2]) == 1, "G 살피다 취소해도 다음에 옮겨진다", (cut, len(r.marks)))
+    for q in (pm.db_path(), ps.db_path()):
+        for s in ("", "-wal", "-shm"):
+            if os.path.exists(str(q) + s):
+                os.remove(str(q) + s)
 
     # ── 준비 ──
     d1 = tmp / "하나"

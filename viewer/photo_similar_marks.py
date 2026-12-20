@@ -23,8 +23,19 @@ DONE, SKIP = 1, 2                 # 정리함 · 적용 제외
 OK, RESET, OFF = 0, 1, 2          # 읽은 결과 — 정상 · 손상이라 새로 시작(옛 파일은 .bad) · 쓸 수 없음(더 새 판·권한)
 
 
+_newer_logged: set = set()
+
+
+def _log_newer(v: int) -> None:
+    """더 새 판의 자료 — error.log 에 한 번만(프로세스마다, 릴리스 SOT §2.4 ③)."""
+    if v not in _newer_logged:
+        _newer_logged.add(v)
+        from viewer import settings_store
+        settings_store._log_error("[photo_similar_marks] newer schema %d > %d — not read, not overwritten" % (v, SCHEMA))
+
+
 def key_of(hsh: bytes, tile: bytes) -> bytes:
-    """지문 → 사진 열쇠. 지문 규칙(`photo_similar.FP_VER`)을 바꾸면 열쇠도 바뀐다 — 올릴 때는 옛 결정을 옮길 길을 함께 만든다."""
+    """지문 → 사진 열쇠. 지문 규칙(`photo_similar.FP_VER`)을 바꾸면 열쇠도 바뀐다 — 옛 결정은 `carry` 로 옮긴다."""
     return hashlib.blake2b(hsh + tile, digest_size=12).digest()
 
 
@@ -46,6 +57,7 @@ def connect(path=None) -> tuple:
             v = int(con.execute("PRAGMA user_version").fetchone()[0])
             if v > SCHEMA:
                 con.close()
+                _log_newer(v)
                 return None, OFF
             if v < SCHEMA:
                 con.execute("CREATE TABLE IF NOT EXISTS mark(key BLOB PRIMARY KEY, state INTEGER NOT NULL, gid INTEGER NOT NULL, "
@@ -109,6 +121,18 @@ def rows_for(state: int, keys) -> dict:
     global _last_gid
     _last_gid = max(_last_gid + 1, time.time_ns())
     return {k: (state, _last_gid, n) for k, n in Counter(keys).items()}
+
+
+def carry(marks, olds) -> dict:
+    """지문 규칙이 바뀐 사진의 정한 상태를 새 열쇠로 — 더 적을 줄들(261211-226). `olds` = {새 열쇠: 옛 열쇠들}.
+    옛 지문으로는 서로 달랐던 똑같은 그림이 한 열쇠로 모이면 장수를 더한다. 옛 줄은 남긴다(다른 폴더·클라우드에만 있는 사본이 아직 쓴다)."""
+    out = {}
+    for new, ks in olds.items():
+        ms = [marks[k] for k in ks if k in marks]
+        if ms and new not in marks:
+            s, g, _n = max(ms, key=lambda m: m[1])
+            out[new] = (s, g, sum(m[2] for m in ms if m[1] == g))
+    return out
 
 
 def split(items, groups, marks) -> tuple:

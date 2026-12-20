@@ -3639,7 +3639,12 @@ class BookmarkTree(QWidget):
             hwnd = int(self.tree.window().winId())
         except Exception:
             hwnd = 0
-        r = shell_drag.drag_files(paths, hwnd, on_move, lambda eff, d=drag: self._fileDragDone.emit(d, int(eff)))
+        from viewer import icloud_photos
+        only = {}
+        if icloud_photos.pick(paths):               # 261211-232(사진 보기 SOT §4.41.1): 놓는 곳은 앱이 묻지 못한다 — iCloud 사진은 복사만 내놓는다
+            only = {"effects": shell_drag.DROPEFFECT_COPY}
+            self._notice(tr("iCloud 사진은 끌어서 복사만 됩니다 — 옮기려면 우클릭 '폴더로 이동' 을 쓰세요(아이폰에서도 지워집니다)."))
+        r = shell_drag.drag_files(paths, hwnd, on_move, lambda eff, d=drag: self._fileDragDone.emit(d, int(eff)), **only)
         drag.update(r)
         if r.get("result") == "drop" and (r.get("shift") or (r.get("effect", 0) & shell_drag.DROPEFFECT_MOVE)):
             self._watch_moved(drag)              # 끝은 배경 확인이 알린다
@@ -5008,6 +5013,9 @@ class BookmarkTree(QWidget):
         _all = _paths + (self.live_partners(_paths) if files and self._photo_on() else [])
         _cloud = icloud_photos.pick(_all) if files else []
         if _cloud:                                   # 261211-222(사진 보기 SOT §4.25.2): iCloud 사진 — 아이폰에서도 지워진다
+            if permanent:                            # 261211-226: iCloud 에서는 30일 안에 되살릴 수 있으니 '되돌릴 수 없습니다' 라고 하지 않는다
+                msg_parts[1 if note else 0] = (tr('사진 {n}장을 완전히 삭제합니다 — 이 PC 의 휴지통에는 남지 않습니다.') if self._photo_on()
+                                               else tr('PDF 파일 {n}개를 완전히 삭제합니다 — 이 PC 의 휴지통에는 남지 않습니다.')).format(n=len(files))
             ans = self._ask_icloud(msg_parts, len(_cloud), len(_all), permanent)
             if ans == "free":
                 self._free_files(_cloud, report)
@@ -5042,7 +5050,7 @@ class BookmarkTree(QWidget):
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(tr("완전 삭제 확인") if permanent else tr("삭제 확인"))
         box.setTextFormat(Qt.TextFormat.PlainText)
-        box.setText("\n".join(parts) + "\n\n" + icloud_photos.warn_text(n, total))
+        box.setText("\n".join(parts) + "\n\n" + icloud_photos.warn_text(n, total, permanent))
         b_del = box.addButton(tr("iCloud 에서도 지우기"), QMessageBox.ButtonRole.DestructiveRole)
         b_free = box.addButton(tr("PC 공간만 비우기"), QMessageBox.ButtonRole.ActionRole)
         b_no = box.addButton(tr("취소"), QMessageBox.ButtonRole.RejectRole)

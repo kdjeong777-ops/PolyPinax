@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import threading
 import time
 
@@ -159,6 +160,44 @@ def pick(paths) -> list:
     return [p for p in paths if norm_key(p).startswith(rs) or (real.get(os.path.dirname(p), "") + os.sep).startswith(rs)]
 
 
+def leaving(paths, dst) -> list:
+    """`paths` 를 폴더 `dst` 로 옮기면 iCloud 사진 폴더를 **벗어나는** 것(261211-232). 안에서 옮기는 것은 넣지 않는다."""
+    out = pick(paths)
+    return out if out and not pick([os.path.join(str(dst), "x")]) else []
+
+
+def move_out(src, dst) -> None:
+    """iCloud 사진 폴더 밖으로 옮기기 — 배경에서. 이름 바꾸기로 끌어내지 않고 **사본을 다 쓰고 확인한 뒤에만** 원본을 지운다
+    (지우면 아이폰에서도 지워진다). 덜 쓰였거나 그 사이 원본이 바뀌었거나 원본을 못 지우면 사본을 거두고 예외 — 원본은 그대로."""
+    src, dst = str(src), str(dst)
+    tmp = os.path.join(os.path.dirname(dst), "~" + os.path.basename(dst) + ".polypix-tmp")
+    a = os.stat(src)
+    try:
+        shutil.copy2(src, tmp)
+        b = os.stat(src)
+        if os.path.getsize(tmp) != a.st_size or (b.st_size, b.st_mtime_ns) != (a.st_size, a.st_mtime_ns):
+            raise OSError("copy mismatch: " + os.path.basename(src))
+        os.replace(tmp, dst)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+    end = time.monotonic() + BUSY_WAIT_S
+    while True:
+        try:
+            os.remove(src)
+            return
+        except FileNotFoundError:
+            return
+        except OSError:
+            if time.monotonic() >= end:
+                os.remove(dst)
+                raise
+        time.sleep(BUSY_STEP_S)
+
+
 # ── 비우기(배경 일에서) ──────────────────────────────────
 def _why(e) -> str:
     code = getattr(e, "code", 0)
@@ -221,14 +260,32 @@ def free_many(paths) -> dict:
 
 
 # ── 글 ──────────────────────────────────────────────────
-def warn_text(n, total) -> str:
-    """지우기 확인 창에 더할 글 — 지울 것 `total` 가운데 iCloud 사진이 `n`."""
+def warn_text(n, total, permanent=False, free=True) -> str:
+    """지우기 확인 창에 더할 글 — 지울 것 `total` 가운데 iCloud 사진이 `n`. `permanent` = Shift+Del(PC 휴지통을 거치지 않는다).
+    `free` = 'PC 공간만 비우기' 단추가 있는 창(명함 창은 없다 — 명함 SOT §5.20)."""
     ln = [(tr("⚠ 모두 iCloud 사진입니다. 지우면 아이폰과 iCloud 에서도 지워집니다.") if n >= total
            else tr("⚠ 이 가운데 {n}개는 iCloud 사진입니다. 지우면 아이폰과 iCloud 에서도 지워집니다. 나머지 {m}개는 iCloud 사진이 아닙니다.").format(n=n, m=total - n)),
           tr("30일 안에 iCloud 사진의 '최근 삭제된 항목' 에서 되살릴 수 있습니다. 공유 보관함의 사진이면 참여한 사람 모두에게서 지워집니다."),
-          "", tr("'PC 공간만 비우기' 는 아이폰과 iCloud 의 사진은 그대로 두고 이 PC 에 내려받은 것만 비웁니다.")]
+          *([tr("iCloud 사진이 아닌 {m}개는 되살릴 수 없습니다.").format(m=total - n)] if permanent and n < total else [])]
+    if not free:
+        return "\n".join(ln)
+    ln += ["", tr("'PC 공간만 비우기' 는 아이폰과 iCloud 의 사진은 그대로 두고 이 PC 에 내려받은 것만 비웁니다.")]
     if n < total:
         ln.append(tr("iCloud 사진이 아닌 것은 그대로 둡니다."))
+    return "\n".join(ln)
+
+
+def move_text(n, total, fetch_n=0, fetch_size=0, copy=True) -> str:
+    """iCloud 사진 폴더 밖으로 옮기기 확인 창에 더할 글(261211-232). `fetch_n` = 아직 받지 않아 먼저 내려받을 수.
+    `copy` = '대신 복사' 단추가 있는 창(명함 폴더 이전에는 없다 — 명함 SOT §5.12)."""
+    from viewer.doc_info import fmt_bytes
+    ln = [(tr("⚠ 모두 iCloud 사진입니다. 옮기면 아이폰과 iCloud 에서는 지워지고 옮긴 폴더에만 남습니다.") if n >= total
+           else tr("⚠ 이 가운데 {n}개는 iCloud 사진입니다. 옮기면 아이폰과 iCloud 에서는 지워지고 옮긴 폴더에만 남습니다. 나머지 {m}개는 iCloud 사진이 아닙니다.").format(n=n, m=total - n)),
+          tr("30일 안에 iCloud 사진의 '최근 삭제된 항목' 에서 되살릴 수 있습니다. 공유 보관함의 사진이면 참여한 사람 모두에게서 지워집니다.")]
+    if copy:
+        ln += ["", tr("'대신 복사' 는 iCloud 사진을 그대로 두고 사본을 만듭니다.") + (" " + tr("iCloud 사진이 아닌 것은 옮깁니다.") if n < total else "")]
+    if fetch_n:
+        ln.append(tr("{n}개({size})는 아직 이 PC 에 받지 않아 먼저 내려받습니다.").format(n=fetch_n, size=fmt_bytes(fetch_size)))
     return "\n".join(ln)
 
 

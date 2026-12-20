@@ -3369,6 +3369,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # 260822: 폴더 모드 → 파일 모드 전환 시 대상 = 현재 본문 파일
             _bt.set_current_file_getter(
                 lambda: (self.main_view.current_file() if self.main_view else None))
+            _bt._flush_hook = self._flush_inputs           # 261211-216: [저장]·편집 모드 끄기 앞에 쓰던 양식 칸 확정
             _bt._page_edit_here = self._page_edit_here     # 261211-214(§4.7.33): 옆 창 파일의 [저장] — 보관한 쪽 편집까지
             if _bt is self.bookmark_tree:
                 _bt._leave_guard = lambda folder: self._leave_edit_guard(folder, keep_doc=True)   # 261211-214(§4.7.33): 파일 ↔ 폴더 모드

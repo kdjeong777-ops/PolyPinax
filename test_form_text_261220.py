@@ -285,6 +285,23 @@ try:
     chk(FF.pending(src) == {("name", FT.TEXT): "남김"}, "E1 되살리기 값 왕복", rows)
     FF.set_pending(src, ("name", FT.TEXT), "저장직전")
     chk(not FF.has_pending(src), "E2 되살린 뒤에도 원래 값으로 돌리면 보류 없음", FF.pending(src))
+
+    # ── F 책갈피창이 MainWindow 밖의 홀로 뜬 창이어도(261211-216: `window()` 로 찾다가 자기 자신을 끝없이 불렀다)
+    from viewer.widgets.bookmark_tree import BookmarkTree
+    alone = BookmarkTree()
+    alone.set_edit_mode(True); alone.set_edit_mode(False)
+    chk(not alone.is_edit_mode(), "F1 앱 없이 홀로 뜬 책갈피창도 편집 모드를 끈다")
+    mv = open_(src)
+    bt = win.bookmark_tree
+    bt.setParent(None); bt.show(); pump()
+    chk(bt.window() is bt, "F2 준비 — 떼어 낸 책갈피창")
+    h1 = Path(src).read_bytes()
+    click(mv, 100, 60)
+    chk(ed(mv) is not None, "F2 준비 — 입력칸")
+    ed(mv).setText("떼어낸창")
+    bt.btn_save.click()
+    pump(lambda: Path(src).read_bytes() != h1 and not FF.has_pending(src), 30)
+    chk(values(src)["name"] == "떼어낸창", "F3 떼어 낸 창의 [저장] 도 쓰던 칸을 확정한다", values(src))
 except Exception:
     traceback.print_exc()
     fails.append("예외")

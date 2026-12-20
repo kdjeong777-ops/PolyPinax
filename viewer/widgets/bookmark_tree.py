@@ -779,6 +779,7 @@ class BookmarkTree(QWidget):
         self._meta_is_dirty = None                   # () -> bool
         self._meta_commit = None                     # () -> None (디스크 저장 + 썸네일 반영)
         self._leave_guard = None                     # 261211-214(§4.7.33): (폴더) -> bool — 목록을 다른 폴더로 바꾸기 전에(앱이 넣는다)
+        self._flush_hook = None                      # 261211-216: () — 본문에서 쓰는 중인 칸 확정 `MainWindow._flush_inputs`(앱이 넣는다)
         self._page_edit_here = None                  # 261211-214(§4.7.33): (경로) — 옆 창에 보관한 쪽 편집이 있으면 그 창으로(앱이 넣는다)
         self._page_edit_dirty = None                 # 260821: () -> bool (썸네일 페이지 삭제/이동)
         self._page_edit_save = None                  # 260821: (src, bookmarks_raw) -> None (앱 재구성 저장)
@@ -4344,10 +4345,10 @@ class BookmarkTree(QWidget):
     def is_edit_mode(self) -> bool:
         return self._edit_mode
 
-    def _flush_inputs(self) -> None:
-        fn = getattr(self.window(), "_flush_inputs", None)       # `MainWindow._flush_inputs`
-        if callable(fn):
-            fn()
+    def _flush_body_inputs(self) -> None:
+        """본문에서 쓰는 중인 양식 칸·글상자를 확정(261211-216: `window()` 로 찾지 않는다 — 홀로 뜬 책갈피창은 그것이 자기 자신이다)."""
+        if self._flush_hook is not None:
+            self._flush_hook()
 
     def set_split_state(self, on: bool) -> None:
         """260618-25: 현재 1단/2단 상태(우클릭 메뉴 라벨 결정용)."""
@@ -4360,7 +4361,7 @@ class BookmarkTree(QWidget):
     def set_edit_mode(self, on: bool):
         on = bool(on)
         if not on and self._edit_mode:
-            self._flush_inputs()          # 261211-211: 쓰던 양식 칸도 센다
+            self._flush_body_inputs()     # 261211-211: 쓰던 양식 칸도 센다
         # 260606-4: 편집 모드를 끌 때 변경분이 있으면 저장 여부 확인
         # 261019-6: 그 파일의 저장 안 한 OCR·단어장도 같은 창에서(편집 모드 [저장] 이 기준)
         pend = self._study_pending_path() if (not on and self._edit_mode) else None
@@ -6186,7 +6187,7 @@ class BookmarkTree(QWidget):
     def _op_save(self, file_path: str = None, quiet: bool = False):
         """💾 저장. `file_path` 를 주면 그 파일(261008-1: 책갈피창 우클릭 '저장' — 옛 '저장(PolyPDF용)').
         `quiet` — 편집 모드를 끌 때의 [저장](바뀐 것이 없어도 알리지 않는다). 사용자가 취소하면 False."""
-        self._flush_inputs()              # 261211-211: 본문 위에서 쓰는 중인 칸을 먼저 확정
+        self._flush_body_inputs()         # 261211-211: 본문 위에서 쓰는 중인 칸을 먼저 확정
         # 260611-18(A4): 책갈피 변경이 없어도 개체/주석(page_meta) 변경이 있으면 저장.
         meta_dirty = bool(self._meta_is_dirty and self._meta_is_dirty())
         target = self._file_node_for_path(file_path) if file_path else self._target_file_item()

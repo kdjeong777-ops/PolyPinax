@@ -3,7 +3,8 @@
 
 선이 많은 도면은 쪽 하나에 1~7초(실측)가 걸리고, MuPDF 는 그동안 GIL 을 쥐어 배경 스레드로 옮겨도 메인이 선다(실측 1.2초).
 - `PagePainter` — 타이틀 겹 하나에 하나. 첫 PDF 에서 자식을 띄우고 겹이 닫히면 끝낸다. 달라는 것은 **가장 새 것 하나**만 기다린다.
-- 자식을 띄울 수 없으면 이 프로세스의 배경 스레드에서 그린다(물러설 길 — 무거운 쪽이면 종전처럼 선다)."""
+- 자식을 띄울 수 없으면 이 프로세스의 배경 스레드에서 그린다(물러설 길 — 무거운 쪽이면 종전처럼 선다).
+- 발표 중 일부분 확대(§4.3, 261211-209)도 이 자식으로 **보이는 곳만** 그린다 — `ask_region`."""
 from __future__ import annotations
 
 import json
@@ -13,6 +14,7 @@ import threading
 
 SERVER_ARG = "--title-pdf-server"
 KEY_ENV = "POLYPDF_TITLE_PDF_KEY"
+REGION = "region"                                              # 부탁의 첫 칸 — '쪽의 한 부분'(경로 자리와 겹치지 않는 말)
 BOOT_WAIT_S = 20.0                                             # 자식이 이만큼 안에 붙지 않으면 물러선다
 
 
@@ -26,12 +28,7 @@ class _Pages:
         """→ (보여줄 쪽 목록(0부터), 그 안의 자리, 너비, 높이, 줄 바이트, RGB). `chosen` 은 고른 쪽(1부터, 빈 것 = 모두) — 없는 쪽은 빼고
         남는 것이 없으면 모든 쪽. `at` 이 음수면 마지막. 열 수 없으면 예외."""
         import fitz
-        if self._key != path:
-            self.close()
-            with open(path, "rb", buffering=0) as f:           # 디스크·백신을 기다리는 동안 GIL 을 쥐지 않게 먼저 훑는다
-                while f.read(4 << 20):
-                    pass
-            self._doc, self._key = fitz.open(path), path
+        self._load(path, path)
         n = self._doc.page_count
         pages = [i - 1 for i in chosen if i <= n] or list(range(n))
         at = len(pages) - 1 if at < 0 else min(at, len(pages) - 1)
@@ -43,10 +40,66 @@ class _Pages:
         except Exception:                                      # noqa: BLE001 — 이 쪽만 깨졌다(너비 0) — 다른 쪽은 넘겨 볼 수 있다
             return pages, at, 0, 0, 0, b"-"
 
+    def _load(self, path: str, key: str) -> bool:
+        """문서를 연다(같은 열쇠면 그대로) → 새로 열었나."""
+        import fitz
+        if self._key == key:
+            return False
+        self.close()
+        with open(path, "rb", buffering=0) as f:               # 디스크·백신을 기다리는 동안 GIL 을 쥐지 않게 먼저 훑는다
+            while f.read(4 << 20):
+                pass
+        self._doc, self._key = fitz.open(path), key
+        return True
+
+    def run(self, *job) -> tuple:
+        return self.region(job[1]) if job[0] == REGION else self.draw(*job)
+
+    def region(self, d: dict) -> tuple:
+        """261211-209(§4.3): 쪽의 한 부분 → (x, y, 너비, 높이, 줄 바이트, RGB) — x·y 는 쪽 왼쪽 위에서 잰 화소(배율 `scale`).
+        `d` 는 발표 창이 연 문서의 값(`region_spec`) — 저장 전 회전·크롭·서식 체크·꺼 둔 레이어·바탕색까지 같은 모양으로."""
+        import fitz
+        if self._load(d["path"], "%s|%s" % (d["path"], d["tag"])):
+            if d.get("pw") and self._doc.needs_pass:
+                self._doc.authenticate(d["pw"])
+            if d.get("hide"):
+                from viewer import pdf_mirror
+                pdf_mirror.hide_for_view(self._doc)
+            if d.get("fields"):
+                from viewer import form_fill
+                form_fill.apply_fields(self._doc, {(a, b): v for a, b, v in d["fields"]})
+        pg = self._doc.load_page(d["page"])
+        if d.get("crop") and self._doc.xref_get_key(pg.xref, "CropBox")[1] != d["crop"]:
+            self._doc.xref_set_key(pg.xref, "CropBox", d["crop"])
+            pg = self._doc.load_page(d["page"])
+        if int(pg.rotation) != int(d["rot"]):
+            pg.set_rotation(int(d["rot"]))
+        mat = fitz.Matrix(d["scale"], d["scale"])
+        pm = pg.get_pixmap(matrix=mat, clip=fitz.Rect(d["clip"]), alpha=False, colorspace=fitz.csRGB)
+        from viewer import page_color
+        page_color.apply(pm, pg, mat, d.get("mode"))
+        return pm.x, pm.y, pm.width, pm.height, pm.stride, bytes(pm.samples)
+
     def close(self) -> None:
         if self._doc is not None:
             self._doc.close()
         self._key = self._doc = None
+
+
+def region_spec(doc, page0: int, clip, scale: float) -> dict:
+    """발표 창이 연 `PdfDocument` 의 지금 모양 그대로 — `_Pages.region` 이 받는 값. 메인 스레드에서 부른다(읽기만, 그리지 않는다)."""
+    from viewer import form_fill, pdf_mirror
+    d, path = doc.doc, str(doc.path)
+    pg = d.load_page(int(page0))
+    kind, box = d.xref_get_key(pg.xref, "CropBox") if d.is_pdf else ("null", "")
+    hide = any(c.get("text") == pdf_mirror.LAYER and not c.get("on") for c in (d.layer_ui_configs() or [])) if d.is_pdf else False
+    pw = None
+    if d.needs_pass:
+        from viewer import secure_store
+        pw = secure_store.get_session(path)
+    return {"path": path, "tag": doc._cache_tag, "page": int(page0), "rot": int(pg.rotation), "crop": box if kind == "array" else "",
+            "clip": [float(v) for v in clip], "scale": float(scale), "mode": doc._pc_mode(), "hide": hide, "pw": pw,
+            "fields": [[a, b, v] for (a, b), v in form_fill.pending(path).items()]}
 
 
 class PagePainter:
@@ -61,6 +114,12 @@ class PagePainter:
     def ask(self, token: int, path, chosen: list, at: int, w: int, h: int) -> None:
         with self._cv:
             self._want = (token, str(path), list(chosen), int(at), int(w), int(h))
+            self._cv.notify()
+
+    def ask_region(self, token: int, spec: dict) -> None:
+        """261211-209(발표 SOT §4.3): 쪽의 한 부분 — `deliver(token, (x, y, w, h, stride, RGB) | None)`."""
+        with self._cv:
+            self._want = (token, REGION, spec)
             self._cv.notify()
 
     def close(self) -> None:
@@ -93,7 +152,7 @@ class PagePainter:
                     here = _Pages()
             if here is not None and not self._stop:
                 try:
-                    out = here.draw(*job[1:])
+                    out = here.run(*job[1:])
                 except Exception:                              # noqa: BLE001 — 깨진 PDF: 겹이 안내 글로
                     out = None
             with self._cv:
@@ -202,7 +261,7 @@ def serve(address: str) -> None:
         except (EOFError, OSError):
             return
         try:
-            *head, px = pages.draw(*job)
+            *head, px = pages.run(*job)
         except Exception:                                      # noqa: BLE001 — 깨진 PDF
             head, px = None, b""
         try:

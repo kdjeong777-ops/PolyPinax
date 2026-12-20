@@ -23759,3 +23759,16 @@ msgstr ""
 #, python-brace-format
 msgid "담지 않는 파일: {n}개 — 숨긴 파일, 문서·사진·동영상이 아닌 파일, 클라우드에만 있는 파일, 이름이 너무 길거나 쓸 수 없는 파일"
 msgstr ""
+
+#: viewer/widgets/pres_zoom.py
+msgid "끌어서 이동"
+msgstr ""
+
+#: viewer/widgets/pres_zoom.py
+msgid "원래 크기로"
+msgstr ""
+
+#: viewer/widgets/pres_zoom.py
+#, python-brace-format
+msgid "{n} % · Esc 원래 크기"
+msgstr ""

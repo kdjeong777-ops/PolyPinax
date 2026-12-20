@@ -75,7 +75,7 @@ def measure(w):
             sw = max(1, w.width() - w._side_reserve())
             w._current_pixmap_fit(sw, w.height())
         finally:
-            QPixmap.copy, QPainter.fillRect = _copy, _fill
+            QPixmap.copy, QPainter.fillRect = (lambda self, *a: _copy(self, *a)), (lambda self, *a: _fill(self, *a))
         out[half] = (cuts[-1], bands[-1] if bands else (0, None))
     (H, a0), b0 = out[0]
     (_, a1), b1 = out[1]
@@ -146,7 +146,7 @@ try:
     try:
         pm_f = w._current_pixmap_fit(sw, w.height())
     finally:
-        QPixmap.copy, QPainter.fillRect = _copy, _fill
+        QPixmap.copy, QPainter.fillRect = (lambda self, *a: _copy(self, *a)), (lambda self, *a: _fill(self, *a))
     chk(pm_f is not None and not bands, "F 띠 없음", (pm_f is not None, len(bands)))
     from PyQt6.QtCore import Qt as _Qt
     from PyQt6.QtTest import QTest as _QT

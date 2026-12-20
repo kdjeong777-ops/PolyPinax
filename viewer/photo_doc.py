@@ -299,6 +299,26 @@ class PhotoDocument:
             self.cache.put(key, out)
         return out
 
+    def render_region(self, clip, scale: float) -> tuple:
+        """261211-209(발표 SOT §4.3): 쪽의 한 부분만 → (x, y, 너비, 높이, 줄 바이트, RGB), x·y 는 쪽 왼쪽 위에서 잰 화소(배율 `scale`).
+        **배경 스레드에서만** — 큰 사진을 원본 화소까지 푼다(Pillow 는 해독 중 GIL 을 놓는다)."""
+        import math
+        from PIL import Image
+        w, h = self.size
+        need = max(1, round(max(w, h) * scale))
+        if self.crop:
+            from viewer.photo_crop import crop_pil, decode_box
+            im = crop_pil(decoded(self.path, decode_box(self.crop, need)), self.crop)
+        else:
+            im = decoded(self.path, need)
+        im = _rotate(im, self.rotation)
+        x0, y0 = max(0, math.floor(clip[0] * scale)), max(0, math.floor(clip[1] * scale))
+        x1, y1 = max(x0 + 1, math.ceil(min(w, clip[2]) * scale)), max(y0 + 1, math.ceil(min(h, clip[3]) * scale))
+        fx, fy = im.width / (w * scale), im.height / (h * scale)                      # 그릴 화소 → 푼 그림 화소
+        box = (x0 * fx, y0 * fy, min(im.width, x1 * fx), min(im.height, y1 * fy))
+        out = im.resize((x1 - x0, y1 - y0), Image.Resampling.LANCZOS if fx > 1 else Image.Resampling.BICUBIC, box=box)
+        return x0, y0, out.width, out.height, out.width * 3, out.tobytes()
+
 
 BROKEN_PAGE_SIZE = (1200, 800)     # 읽을 수 없는 사진 자리의 알림 쪽(사진 보기 SOT 4.18)
 

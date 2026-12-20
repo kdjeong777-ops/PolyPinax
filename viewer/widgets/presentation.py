@@ -484,6 +484,8 @@ class _DrawOverlay(QWidget):
         cur_half = self._owner._split_half
         from PyQt6.QtCore import QRect as _QRect
         from PyQt6.QtCore import QPoint as _QPoint
+        zoom = self._owner._zoom              # 261211-209(§4.3): 선은 맞춤 좌표로 들고 있다 — 확대 중이면 그 변환을 얹어 그린다
+        v = zoom.view() if zoom.active else None
         vis = [st for st in strokes
                if not (split and st.get("half", 0) != cur_half)
                and len(st.get("points", [])) >= 2]
@@ -491,12 +493,15 @@ class _DrawOverlay(QWidget):
         def _band(painter, st, color):
             hh = float(st.get("h", 0.0)); pts = st["points"]
             p0, p1 = pts[0], pts[-1]; yc = p0.y()
+            if v is not None:                 # 확대 중에는 소수 자리까지 — 정수면 배율만큼 튄다
+                painter.fillRect(QRectF(min(p0.x(), p1.x()), yc - hh / 2.0, abs(p1.x() - p0.x()), hh), color)
+                return
             top = _QPoint(min(p0.x(), p1.x()), int(yc - hh / 2.0))
             bot = _QPoint(max(p0.x(), p1.x()), int(yc + hh / 2.0))
             painter.fillRect(_QRect(top, bot).normalized(), color)
 
         def _line(painter, st, color):
-            pen = QPen(color); pen.setWidth(int(st.get("width", 3)))
+            pen = QPen(color); pen.setWidthF(float(st.get("width", 3)))
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
             painter.setPen(pen); painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -518,17 +523,23 @@ class _DrawOverlay(QWidget):
                 layer.setDevicePixelRatio(dpr); layer.fill(0)
                 lp = QPainter(layer); lp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
                 oc = QColor(chex); oc.setAlpha(255)
+                if v is not None:
+                    lp.setTransform(v, True)
                 for kind, st in items:
                     (_band if kind == "band" else _line)(lp, st, oc)
                 lp.end()
                 p.setOpacity(max(0.05, min(1.0, a / 100.0)))
                 p.drawImage(0, 0, layer); p.setOpacity(1.0)
         # 불투명 선은 그 위에 부드럽게
+        p.save()
+        if v is not None:
+            p.setTransform(v, True)
         for st in vis:
             if st.get("hl") or int(st.get("alpha", 100)) < 100:
                 continue
             col = QColor(st.get("color", "#ff3030")); col.setAlpha(255)
             _line(p, st, col)
+        p.restore()
         # 260611-19: 발표시간(준비내용 박스 / 시각 HUD) — 선 위에 표시
         try:
             self._owner._paint_timer(p)
@@ -896,6 +907,8 @@ class PresentationWindow(QWidget):
         self._draw_overlay = _DrawOverlay(self)
         self._draw_overlay.setGeometry(0, 0, max(1, self.width()), max(1, self.height()))
         self._draw_overlay.show()
+        from viewer.widgets.pres_zoom import PresZoom
+        self._zoom = PresZoom(self)           # 261211-209(§4.3): 일부분 확대 — 라벨 < 확대 겹 < 그리기 오버레이
         # 260609-24(I5): 좌측 슬라이드 썸네일 패널
         self._thumb_panel = _PresThumbPanel(self)
         self._thumb_panel.pageSelected.connect(self._on_thumb_panel_select)
@@ -1900,6 +1913,7 @@ class PresentationWindow(QWidget):
 
         260905(§4.2.2): DPI 는 **크롭하고 남는 크기** 기준으로 산정한다. 종전에는 전체
         페이지를 맞춘 뒤 잘라서, 크롭해도 글자가 커지지 않고 검은 여백만 늘었다."""
+        self._pair_fit = None                # 261211-209(§4.3): 사진 두 장의 (경로, 쪽 pt → 맞춤 px, 사각형) — 확대가 두 장 다 다시 그린다
         if self._dual_mode and getattr(self, "_photo", False):
             if not self._is_video_now():
                 return self._photo_pair_fit(sw, sh)     # 261211-116(§4.1 '사진 두 장'): 차례의 사진 두 장
@@ -2165,10 +2179,11 @@ class PresentationWindow(QWidget):
             tot_w, tot_h = wl + wr, max(hl, hr)
             scale = min(max(1, sw - gap) / tot_w, sh / tot_h)
             dpi = max(self._dpi_min, min(400, int(scale * 72.0)))
-            pms = {}
+            pms, metas, pair = {}, {}, []
             for p in sorted(sides, key=lambda x: x == cur):      # 지금 파일을 마지막에 — `_crop_meta[0]` 이 지금 파일 것
                 with self._as_doc(p):
                     pms[p] = self._render_cropped(dpi, 0)
+                    metas[p] = self._crop_meta.get(0)
             pw_l = pms[left].width() if left is not None else int(wl * dpi / 72.0)
             pw_r = pms[right].width() if right is not None else int(wr * dpi / 72.0)
             cw, ch = max(1, pw_l + gap + pw_r), max(1, max(pm.height() for pm in pms.values()))
@@ -2186,6 +2201,8 @@ class PresentationWindow(QWidget):
                 pm = pms[p]
                 y = (ch - pm.height()) // 2
                 painter.drawPixmap(x, y, pm)
+                pair.append((p, metas[p] * QTransform.fromTranslate(x, y) * QTransform.fromScale(sx, sy) * QTransform.fromTranslate(ox, oy),
+                             QRectF(ox + x * sx, oy + y * sy, pm.width() * sx, pm.height() * sy)))
                 if p == cur:
                     self._dual_rects[0] = (ox + x * sx, oy + y * sy, pm.width() * sx, pm.height() * sy)
                     self._record_xf(0, self._crop_meta.get(0), x, y, sx, sy, ox, oy, QRectF(*self._dual_rects[0]))
@@ -2193,6 +2210,7 @@ class PresentationWindow(QWidget):
             if abs(sx - 1.0) > 1e-6 or abs(sy - 1.0) > 1e-6:
                 canvas = canvas.scaled(max(1, int(cw * sx)), max(1, int(ch * sy)),
                                        Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            self._pair_fit = pair
             return canvas
         except Exception:
             self._dual_rects = {}
@@ -2271,6 +2289,8 @@ class PresentationWindow(QWidget):
             else:
                 self._label.setText(tr("페이지를 표시할 수 없습니다."))
                 self._label.setStyleSheet("color:#bbb;font-size:20px;background:#000;")
+        if getattr(self, "_zoom", None) is not None:
+            self._zoom.rebase()               # 261211-209(§4.3): 보이는 것이 바뀌었으면 원래 크기로 — 밑줄·패널이 좌표를 쓰기 전에
         # 새 페이지 도착 시 자동표시 재허용(D3) + 그리기 오버레이 갱신(F3)
         if getattr(self, "_rendered_page", -2) != self._page:
             self._rendered_page = self._page
@@ -2669,7 +2689,9 @@ class PresentationWindow(QWidget):
                 if len(rk) >= 2 and rk[1] and QKeySequence(rk[1]).toString().lower() == pl:
                     self.recordStopRequested.emit(); return
         if k == Qt.Key.Key_Escape:
-            if self._armed:
+            if self._zoom.reset():            # 261211-209(§4.3): 확대 중이면 먼저 원래 크기로
+                pass
+            elif self._armed:
                 self._cancel_arm()
             elif self._numbuf:
                 self._numbuf = ""
@@ -2726,23 +2748,25 @@ class PresentationWindow(QWidget):
         if e.buttons() & Qt.MouseButton.LeftButton:
             sp = self._press_pos
             moved = (sp is not None and (abs(pos.x() - sp.x()) > 4 or abs(pos.y() - sp.y()) > 4))
+            if self._zoom.drag(pos, moved or self._drag_moved):       # 261211-209(§4.3): 확대 중 옮기기
+                self._drag_moved = self._drag_moved or moved
+                super().mouseMoveEvent(e)
+                return
             # 260609-20(I3): 일부분 지우기 드래그
             if self._tool == "erase" and self._erasing:
                 if moved:
                     self._drag_moved = True
-                self._erase_at(pos)
+                self._erase_at(self._zoom.to_fit(pos))
                 super().mouseMoveEvent(e)
                 return
             # 260611-4: 펜 드래그 → 그리기 (3단계: 직선/하이라이트/자유곡선)
             if self._cur_stroke is not None:
-                from PyQt6.QtCore import QPoint
-                if self._cur_stroke.get("hl"):
-                    yc = self._cur_stroke["points"][0].y()
-                    self._cur_stroke["points"] = [QPoint(sp.x(), yc), QPoint(pos.x(), yc)]
-                elif self._line_mode == 0 and sp is not None:
-                    self._cur_stroke["points"] = [sp, QPoint(pos.x(), sp.y())]
+                f0, fp = self._cur_stroke["points"][0], self._zoom.to_fit(pos)    # 261211-209: 선의 점은 맞춤 좌표(§4.3)
+                P = type(f0)                  # 확대 중이면 QPointF, 아니면 종전 QPoint
+                if self._cur_stroke.get("hl") or (self._line_mode == 0 and sp is not None):
+                    self._cur_stroke["points"] = [f0, P(fp.x(), f0.y())]
                 else:
-                    self._cur_stroke["points"].append(pos)
+                    self._cur_stroke["points"].append(fp)
                 if moved:
                     self._drag_moved = True
                 self._draw_overlay.update()
@@ -2800,19 +2824,23 @@ class PresentationWindow(QWidget):
             pos = self._evt_pos(e)
             self._press_pos = pos
             self._drag_moved = False
-            if self._tool == "erase":
+            fpos = self._zoom.to_fit(pos)     # 261211-209(§4.3): 선·지우개는 맞춤 좌표
+            if self._zoom.press(pos):
+                pass                          # 확대 중 옮기기 — 끌지 않고 놓으면 넘김(mouseReleaseEvent)
+            elif self._tool == "erase":
                 self._erasing = True          # 드래그면 지우기, 클릭이면 탐색
             else:
                 pen = self._pens[self._pen_active] if self._pens else DEFAULT_PENS[0]
                 st = {"color": pen.get("color", "#ff3030"),
-                      "width": int(pen.get("width", 3)),
+                      # 확대 중에는 화면에서 펜 굵기 그대로 보이게 배율로 나눠 둔다(§4.3)
+                      "width": int(pen.get("width", 3)) / self._zoom.z if self._zoom.active else int(pen.get("width", 3)),
                       "alpha": int(pen.get("alpha", 100)),
-                      "points": [pos],
+                      "points": [fpos],
                       # 260611-7: 상하2분할일 때 그린 반쪽 기록 → 다른 반쪽엔 안 보이게
                       "half": (self._split_half if self._page_is_split() else 0)}
                 # 260905(§4.1.2): 좌우 2쪽이면 '누른 지점이 속한 쪽'에 귀속하고,
                 #   그릴 당시의 화면 사각형을 함께 저장한다(정규화가 이 값을 쓴다).
-                st["pg"] = self._stroke_page_at(pos)
+                st["pg"] = self._stroke_page_at(fpos)
                 # 261211-26(발표 SOT §5): 렌더가 기록한 '쪽 → 화면' 변환의 역(화면 → 쪽 정규화)을 함께 둔다 —
                 #   핀 고정 패널(줄어든 폭)·상하 2분할 반쪽·크롭을 모두 반영. 종전엔 창 전체 폭·쪽 전체 맞춤으로 되돌려 어긋났다.
                 nxf = self._screen_norm_xf(st["pg"])
@@ -2824,13 +2852,15 @@ class PresentationWindow(QWidget):
                         st["rect"] = tuple(float(v) for v in rect)
                 # 260611-4: 하이라이트 모드 — 누른 위치의 텍스트 줄 높이(화면 px 띠)
                 if self._line_mode == 1:
-                    from PyQt6.QtCore import QPoint
-                    band = self._hl_band_screen(pos)
-                    yc = int((band[0] + band[1]) / 2.0) if band else pos.y()
+                    band = self._hl_band_screen(fpos)
+                    yc = (band[0] + band[1]) / 2.0 if band else fpos.y()
+                    P = type(fpos)
+                    if not self._zoom.active:
+                        yc = int(yc)
                     hh = (band[1] - band[0]) if band else max(8.0, self.height() * 0.02)
                     st["hl"] = True
                     st["h"] = float(hh)
-                    st["points"] = [QPoint(pos.x(), yc), QPoint(pos.x(), yc)]
+                    st["points"] = [P(fpos.x(), yc), P(fpos.x(), yc)]
                 self._cur_stroke = st
         super().mousePressEvent(e)
 
@@ -2915,15 +2945,18 @@ class PresentationWindow(QWidget):
         from PyQt6.QtCore import QPoint
         x0, y0, w, h = rect
         x1, y1 = x0 + w, y0 + h
-        stroke["points"] = [QPoint(int(max(x0, min(x1, p.x()))),
-                                   int(max(y0, min(y1, p.y()))))
+        mk = (lambda x, y: QPoint(int(x), int(y))) if isinstance(stroke["points"][0], QPoint) else QPointF    # 확대 중이면 소수(§4.3)
+        stroke["points"] = [mk(max(x0, min(x1, p.x())), max(y0, min(y1, p.y())))
                             for p in stroke.get("points", [])]
 
     def mouseReleaseEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton:
             moved = self._drag_moved
             x = self._evt_pos(e).x()
-            if self._tool == "erase":
+            if self._zoom.release():          # 261211-209(§4.3)
+                if not moved:
+                    self._click_nav(x)
+            elif self._tool == "erase":
                 self._erasing = False
                 if not moved:                 # 단순 클릭 → 탐색
                     self._click_nav(x)
@@ -2999,7 +3032,8 @@ class PresentationWindow(QWidget):
         if self._zone_preview == "back":
             return QRectF(0, 0, int(self.width() * self._back_zone_frac), self.height())
         if self._zone_preview == "overlap" and self._page_is_split():
-            return self._ov_band_rect
+            r = self._ov_band_rect
+            return self._zoom.view().mapRect(r) if r is not None else None
         return None
 
     def _paint_zone_preview(self, p) -> None:
@@ -3145,9 +3179,14 @@ class PresentationWindow(QWidget):
 
     # ===== 261205-9(발표 SOT §3 휠) =====
     def wheelEvent(self, e):
-        """휠 아래/위 = `↓`/`↑`(다음/이전). 판정은 보통 화면 쪽 맞춤과 같은 `FitPageWheel`(입력 SOT §2.2). Ctrl+휠은 아무 일 없음."""
+        """휠 아래/위 = `↓`/`↑`(다음/이전). 판정은 보통 화면 쪽 맞춤과 같은 `FitPageWheel`(입력 SOT §2.2).
+        Ctrl+휠은 일부분 확대·축소(§4.3, 261211-209) — `FitPageWheel` 에 넣지 않고, Ctrl 을 뗀 뒤 남은 칸도 버린다."""
         self._auto_restart()                  # 261211-94(§6.9)
         if e.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self._zoom.wheel(e)
+            e.accept()
+            return
+        if self._zoom.eat_tail(e):
             e.accept()
             return
         if self._wheel.feed(e):
@@ -3275,7 +3314,7 @@ class PresentationWindow(QWidget):
             return int(self._read_page)       # 261205-73(§6.8): 읽는 중 — 패널도 읽는 쪽
         shown = self._shown_pages()
         if self._dual_mode and self._side_mouse is not None:
-            pg = self._stroke_page_at(self._side_mouse)       # 좌우 2쪽 — 마우스가 있는 쪽
+            pg = self._stroke_page_at(self._zoom.to_fit(self._side_mouse))       # 좌우 2쪽 — 마우스가 있는 쪽
             if pg in shown:
                 return int(pg)
         return int(shown[0]) if shown else int(self._page)
@@ -3587,7 +3626,7 @@ class PresentationWindow(QWidget):
         pg = int(page0)
         if pg != self._page or not self._page_is_split() or self._split_half != 1:
             return True
-        xf = self._page_xf.get(pg)
+        xf = self._zoom.fit_xf(pg)            # 261211-209(§4.3): 반쪽 판정은 확대 전 좌표로
         qs = self._read_qrects(pg, rects or ())
         if xf is None or not qs:
             return True
@@ -3656,7 +3695,7 @@ class PresentationWindow(QWidget):
         qs = self._read_qrects(pg, rects)
         self._read_mark = (pg, qs) if qs else None
         if qs and pg == self._page and self._page_is_split():
-            xf = self._page_xf.get(pg)
+            xf = self._zoom.fit_xf(pg)        # 261211-209(§4.3): 확대로 안 보이는 줄을 '다른 반쪽' 으로 보지 않게
             if xf is not None and self._split_half == 0:
                 # 261205-85(§6.8, 사용자 결정 '위에서 시작, 잘린 줄에서 넘김'): 위 반쪽 몫은 **온전히** 보이는 줄만
                 shown = [self._read_line_shown(xf, q) for q in qs]
@@ -3737,7 +3776,7 @@ class PresentationWindow(QWidget):
         sp.set_current(j)
         r = items[j][1]
         if r is not None and int(key[1]) == self._page and self._page_is_split():
-            xf = self._page_xf.get(int(key[1]))
+            xf = self._zoom.fit_xf(key[1])    # 261211-209(§4.3)
             if xf is not None and not xf[1].contains(xf[0].mapRect(r).center()):
                 self._split_half = 1 - self._split_half
                 self._render()
@@ -3799,7 +3838,7 @@ class PresentationWindow(QWidget):
         if int(page0) not in self._shown_pages():
             self._go(int(page0))
         if r is not None and self._page_is_split() and int(page0) == self._page:
-            xf = self._page_xf.get(int(page0))
+            xf = self._zoom.fit_xf(page0)     # 261211-209(§4.3)
             if xf is not None:
                 t, clip = xf
                 if not clip.contains(t.mapRect(r).center()):
@@ -3956,6 +3995,8 @@ class PresentationWindow(QWidget):
     def _auto_free(self) -> bool:
         """261211-94(§6.9 '자동 넘김' 겹침 규칙): 지금 넘겨도 되나 — 본문 읽기가 쪽을 넘기는 중(읽기가 끝나면 간격을 처음부터)·
         선을 긋는 중(누른 채 끄는 획)·메뉴가 떠 있을 때는 거른다. 우측 패널·그려 둔 선은 막지 않는다(손으로 '다음' 과 같다)."""
+        if self._zoom.active:                 # 261211-209(§4.3): 확대해 보는 중 — 원래 크기로 돌아오면 처음부터
+            return False
         if self._covers.active() or self._stage_cover.covered:   # 261211-174(§6.11): 검은 화면·타이틀이 덮고 있다 · 261211-197: 다른 프로그램의 전체 화면
             return False
         if getattr(self, "_read_page", None) is not None:
@@ -4039,6 +4080,7 @@ class PresentationWindow(QWidget):
         menu = QMenu(self)
         menu.setStyleSheet(_MENU_CSS)        # 260609-10: 가독성(어두운 배경+흰 글씨)
         act_prev = menu.addAction(tr("이전"))
+        self._zoom.fill_menu(menu, act_prev)  # 261211-209(§4.3): 확대 중에만 — '원래 크기로'·'끌어서 이동'
         act_next = menu.addAction(tr("다음"))
         menu.addSeparator()
         # 261211-174·-175(§6.11): 화면 숨기기 · 타이틀 ▸ — 메뉴가 닫힌 뒤 띄운다(포커스가 겹에 남게)
@@ -4149,6 +4191,7 @@ class PresentationWindow(QWidget):
         self._pen_straight = (self._line_mode == 0)   # 호환
         self._update_mode_button()
         if emit:
+            self._zoom.hand = False           # 261211-209(§4.3)
             self.lineModeChanged.emit(self._line_mode)
             self.penStraightChanged.emit(self._pen_straight)
 
@@ -4241,7 +4284,7 @@ class PresentationWindow(QWidget):
     def _screen_norm_xf(self, page0):
         """261211-26(발표 SOT §5): 창 px → 쪽 정규화(0..1, 앱 회전을 마친 표시 쪽 기준 — `_page_norm_rect` 와 같은 기준) 변환의
         9 값. 렌더가 기록한 `_page_xf`(쪽 pt → 창 px)의 역 — 없으면 None(종전 길로)."""
-        rec = (getattr(self, "_page_xf", None) or {}).get(int(page0))
+        rec = self._zoom.fit_xf(page0)        # 261211-209(§4.3): 선의 점이 맞춤 좌표라 변환도 확대 전 것
         if rec is None:
             return None
         inv, ok = rec[0].inverted()
@@ -4279,7 +4322,7 @@ class PresentationWindow(QWidget):
                         q = t.map(QPointF(p))
                         pts.append([max(0.0, min(1.0, q.x())), max(0.0, min(1.0, q.y()))])
                     if len(pts) >= 2:
-                        d = {"color": st.get("color", "#ff3030"), "width": int(st.get("width", 3)),
+                        d = {"color": st.get("color", "#ff3030"), "width": max(1, int(round(st.get("width", 3)))),
                              "alpha": int(st.get("alpha", 100)), "points": pts}
                         if st.get("hl"):
                             p0 = QPointF(st["points"][0])
@@ -4298,7 +4341,7 @@ class PresentationWindow(QWidget):
                        for p in st.get("points", [])]
                 if len(pts) >= 2:
                     d = {"color": st.get("color", "#ff3030"),
-                         "width": int(st.get("width", 3)),
+                         "width": max(1, int(round(st.get("width", 3)))),
                          "alpha": int(st.get("alpha", 100)),
                          "points": pts}
                     if st.get("hl"):     # 260611-4: 하이라이트 띠 높이도 정규화
@@ -4311,6 +4354,7 @@ class PresentationWindow(QWidget):
 
     def _set_pen(self, idx):
         self._tool = "pen"
+        self._zoom.hand = False               # 261211-209(§4.3): 확대 중 펜을 고르면 끌기는 그리기
         self._pen_active = max(0, min(len(self._pens) - 1, int(idx)))
         self.penChanged.emit(self._pen_active)
         if getattr(self, "_topbar", None) is not None:
@@ -4319,6 +4363,7 @@ class PresentationWindow(QWidget):
     def _set_eraser(self, k):
         """260609-20(I3): 일부분 지우기 도구 선택."""
         self._tool = "erase"
+        self._zoom.hand = False               # 261211-209(§4.3)
         self._erase_active = max(0, min(len(self._eraser_widths) - 1, int(k)))
         self._erase_width = self._eraser_widths[self._erase_active]
         if getattr(self, "_topbar", None) is not None:
@@ -4335,7 +4380,7 @@ class PresentationWindow(QWidget):
         pg = self._strokes.get(target)
         if not pg:
             return
-        r = max(8.0, float(self._erase_width))
+        r = max(8.0, float(self._erase_width)) / self._zoom.z      # 261211-209(§4.3): 화면에서 같은 크기
         ex, ey = float(pos.x()), float(pos.y())
         split = self._page_is_split(); cur_half = self._split_half   # 260611-7
 
@@ -4661,6 +4706,7 @@ class PresentationWindow(QWidget):
                     return
         except Exception:
             pass
+        self._zoom.close()                    # 261211-209(§4.3): 다시 그리던 자식을 끝낸다(파일을 놓게)
         self._covers.close()                  # 261211-174(§6.11): 타이틀 재생기·음악을 놓는다
         self._stop_timers()                   # 261211-80 덧(K40): 닫기가 정해졌다 — '계속' 분기 뒤, 녹화 마감 창 전
         self._emit_view_left()                # 261205-31(§6.6): 닫기 — 이 파일 값을 기억

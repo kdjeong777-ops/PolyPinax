@@ -61,7 +61,7 @@ def band_alpha(w, half):
         w._split_half = half
         w._current_pixmap_fit(w.width(), w.height())
     finally:
-        QPainter.fillRect = _fill
+        QPainter.fillRect = lambda self, *a: _fill(self, *a)   # 되돌린 원본을 그대로 두면 다음 호출이 깨진다
     return got[-1].alpha() if got else None
 
 

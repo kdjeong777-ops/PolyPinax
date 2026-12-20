@@ -26,6 +26,8 @@ CACHE_VERSION = 2               # 캐시 그림을 만드는 규칙이 바뀌면
 CACHE_MAX_BYTES = 300 * 1024 * 1024     # D9 용량 상한 — 넘으면 오래 안 쓴 것부터 지운다(썸네일 약 2만 장)
 _PRUNED = {"done": False}
 RESCAN_MS = 150                 # 스크롤이 멈추면 그 자리부터 다시 고른다
+FILL_SLICE_MS = 25              # 칸을 넣는 한 덩이의 시간 상한(응답성 SOT §4 ⑥ — 사진 수만 장을 한 번에 만들면 창이 선다, 261211-215)
+FILL_INTERVAL_MS = 10
 KEY_ACTIVATE_MS = 120           # 키(↑↓·PageUp/Down·Home/End)로 고른 칸을 본문에 — 꾹 누르면 멈춘 칸만(261104-3 사용자 보고)
 _PATH_ROLE = Qt.ItemDataRole.UserRole
 _INFO_ROLE = Qt.ItemDataRole.UserRole + 1         # 칸 글에 쓰는 값(날짜·크기·용량) — 보기설정을 바꾸면 다시 잇는다(4.38)
@@ -233,6 +235,9 @@ class PhotoStrip(QListWidget):
         self._paths: list = []
         self._label_style = None                  # 보기설정(4.38) — None 이면 기본
         self._items: dict = {}
+        self._fill_pos = 0                         # `_paths` 에서 칸을 만든 데까지 — 다 찼으면 len(_paths)
+        self._want_current: str | None = None      # 아직 칸이 없는 '지금 사진' — 칸이 들어올 때 고른다
+        self._user_moved = False                   # 채우는 동안 사용자가 줄을 움직였다 — 자리를 빼앗지 않는다
         self._done: set = set()
         self._iconed: dict = {}                    # 경로 → 칸 — 실제 그림 아이콘을 단 칸(ICON_KEEP_MAX 로 묶는다)
         self._dropped: set = set()                 # 칸 글은 다 됐지만 아이콘을 비운 경로 — 다시 보이면 다시 만든다
@@ -245,6 +250,10 @@ class PhotoStrip(QListWidget):
         self._rescan.setInterval(RESCAN_MS)
         self._rescan.timeout.connect(self._restart_from_visible)
         self.verticalScrollBar().valueChanged.connect(lambda _v: self._rescan.start())
+        self._fill_timer = QTimer(self)            # 칸 나눠 넣기(261211-215, 사진 보기 SOT §4.3)
+        self._fill_timer.setInterval(FILL_INTERVAL_MS)
+        self._fill_timer.timeout.connect(self._fill_tick)
+        self.verticalScrollBar().sliderPressed.connect(self._on_user_move)
         self.itemClicked.connect(self._on_clicked)
         self.rotation_provider = None             # 경로 → 보기 회전(시계 방향 도) — 앱이 넣는다(4.16 의 photo_rot 를 썸네일에도)
         self.crop_provider = None                 # 경로 → 보기 크롭(회전 0 판 쪽 비율 상자 또는 None) — 앱이 넣는다(4.40)
@@ -268,12 +277,19 @@ class PhotoStrip(QListWidget):
         return list(self._paths)
 
     def set_paths(self, paths, current: str | None = None) -> None:
-        """목록을 바꾼다 — 같은 목록이면 지금 사진만 고른다(다시 만들지 않는다)."""
+        """목록을 바꾼다 — 같은 목록이면 지금 사진만 고른다(다시 만들지 않는다).
+        목록(`paths()`)은 바로 바뀌고, 칸은 `FILL_SLICE_MS` 만큼씩 나눠 넣는다 — 첫 덩이는 즉시(작은 폴더는 여기서 끝)."""
         paths = [str(p) for p in paths]
         if paths == self._paths:
             self.set_current(current)
+            if self.filling() and not self._fill_timer.isActive():
+                self._fill_timer.start()         # `stop()` 으로 멈춘 채우기를 잇는다
             return
         self._stop()
+        self._fill_timer.stop()
+        self._fill_pos = 0
+        self._want_current = None
+        self._user_moved = False
         self._paths = paths
         self._items = {}
         self._done = set()
@@ -283,13 +299,50 @@ class PhotoStrip(QListWidget):
         self.blockSignals(True)                  # 다시 채우는 동안 '지금 칸 바뀜' 을 내지 않는다
         try:
             self.clear()
-            for p in paths:
-                self._add_item(p)
         finally:
             self.blockSignals(False)
             self.setUpdatesEnabled(True)
+        self._fill_slice()
         self.set_current(current)
+        if self.filling():
+            self._fill_timer.start()
         self._restart_from_visible()
+
+    def filling(self) -> bool:
+        """칸을 아직 넣는 중인가."""
+        return self._fill_pos < len(self._paths)
+
+    def _fill_slice(self) -> None:
+        import time
+        end = time.monotonic() + FILL_SLICE_MS / 1000.0
+        self.setUpdatesEnabled(False)
+        self.blockSignals(True)
+        try:
+            while self._fill_pos < len(self._paths):
+                p = self._paths[self._fill_pos]
+                self._fill_pos += 1
+                if p not in self._items:
+                    self._add_item(p)
+                if (self._fill_pos & 0x0F) == 0 and time.monotonic() > end:
+                    break
+        finally:
+            self.blockSignals(False)
+            self.setUpdatesEnabled(True)
+
+    def _fill_tick(self) -> None:
+        self._fill_slice()
+        want = self._want_current
+        if want is not None and want in self._items:
+            self._want_current = None
+            if not self.selectedItems():         # 그사이 사용자가 고른 칸이 있으면 그대로 둔다
+                self._pick(self._items[want], scroll=not self._user_moved)
+        if not self.filling():
+            self._fill_timer.stop()
+            self._restart_from_visible()
+
+    def _on_user_move(self) -> None:
+        if self.filling():
+            self._user_moved = True
 
     def set_label_style(self, style) -> None:
         """보기설정 스타일([윗줄, 아랫줄] 구문)로 — 읽어 둔 값으로 칸 글만 다시 잇는다(다시 읽지 않는다)."""
@@ -314,22 +367,39 @@ class PhotoStrip(QListWidget):
 
     def append_paths(self, paths) -> None:
         """끝에 더한다 — 다시 만들지 않는다(휴대 장치에서 한 장씩 받아 오는 동안, 사진 보기 SOT 4.33)."""
-        new = [str(p) for p in paths if str(p) not in self._items]
+        have = set(self._paths) if self.filling() else self._items
+        new = [str(p) for p in paths if str(p) not in have]
         if not new:
+            return
+        if self.filling():
+            self._paths.extend(new)              # 남은 채우기가 이어서 넣는다
             return
         self.blockSignals(True)
         try:
             for p in new:
                 self._paths.append(p)
                 self._add_item(p)
+            self._fill_pos = len(self._paths)
         finally:
             self.blockSignals(False)
         self._restart_from_visible()
 
     def set_current(self, path: str | None) -> None:
         it = self._items.get(str(path)) if path else None
+        self._want_current = None
         if it is None:
+            if path and self.filling():
+                self._want_current = str(path)   # 칸이 들어올 때(`_fill_tick`)
+                self.blockSignals(True)
+                self.setCurrentItem(None)        # 앞 사진 칸이 '지금' 으로 남지 않게
+                self.blockSignals(False)
             return
+        self._pick(it)
+
+    def _pick(self, it, scroll: bool = True) -> None:
+        """그 칸을 '지금 칸' 으로(신호 없이) — `scroll` 이면 가운데로 보이게."""
+        auto = self.hasAutoScroll()
+        self.setAutoScroll(auto and scroll)      # 끄지 않으면 '지금 칸' 을 옮길 때 Qt 가 저절로 그리로 움직인다
         self.blockSignals(True)
         if it.isSelected() and len(self.selectedItems()) > 1:
             # 여러 장 골라 둔 채 그중 하나를 열었다 — 고른 것을 지우지 않고 '지금 칸' 만 옮긴다
@@ -338,7 +408,9 @@ class PhotoStrip(QListWidget):
         else:
             self.setCurrentItem(it)
         self.blockSignals(False)
-        self.scrollToItem(it, QAbstractItemView.ScrollHint.PositionAtCenter)
+        self.setAutoScroll(auto)
+        if scroll:
+            self.scrollToItem(it, QAbstractItemView.ScrollHint.PositionAtCenter)
 
     def selected_paths(self) -> list:
         """고른 칸의 사진 경로 — 줄 차례대로."""
@@ -346,6 +418,7 @@ class PhotoStrip(QListWidget):
         return [p for p in self._paths if id(self._items.get(p)) in sel]
 
     def stop(self) -> None:
+        self._fill_timer.stop()                  # 남은 칸은 같은 목록을 다시 넣을 때 잇는다(`set_paths`)
         self._stop()
 
     def refresh(self, path: str) -> None:
@@ -390,6 +463,8 @@ class PhotoStrip(QListWidget):
         self._drop_far_icons()
         near = self._near_paths() if self._dropped else set()
         todo = [p for p in order if p not in self._done or (p in self._dropped and p in near)]
+        if self.filling():                        # 칸이 있는 것만 — 다 차면 `_fill_tick` 이 다시 부른다
+            todo = [p for p in todo if p in self._items]
         self._stop()
         if not todo:
             return
@@ -515,15 +590,17 @@ class PhotoStrip(QListWidget):
         return sb.value() >= sb.maximum()
 
     def wheelEvent(self, ev):
+        self._on_user_move()
         down = ev.angleDelta().y() < 0
         end = self._at_end()
         super().wheelEvent(ev)
-        if down and (end or self._at_end()) and self._paths:
+        if down and (end or self._at_end()) and self._paths and not self.filling():
             self.nearEnd.emit()
 
     def keyPressEvent(self, ev):
+        self._on_user_move()
         if ev.key() in (Qt.Key.Key_Down, Qt.Key.Key_PageDown, Qt.Key.Key_End) and self.count() \
-                and self.currentRow() >= self.count() - 1:
+                and self.currentRow() >= self.count() - 1 and not self.filling():
             self.nearEnd.emit()                   # 마지막 칸에서 더 내림
         if ev.key() == Qt.Key.Key_Delete:
             ps = self.selected_paths()

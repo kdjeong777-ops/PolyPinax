@@ -622,26 +622,26 @@ def group_live(paths, mode: str = "all"):
       `video`: 동영상만(짝도 따로, 묶지 않는다 — 라이브 표시 없음). zip 줄은 `video` 에서만 뺀다."""
     mode = mode if mode in FILTERS else "all"
     from viewer.image_page import PHOTO_EXTS
-    items = [(p, Path(str(p))) for p in paths]
+    # 261211-215(응답성 SOT §4 ⑥): 글자로만 — 파일마다 Path 를 만들면 1만 장에 0.2~0.5초 섰다
+    items = []                                     # (들어온 것, 확장자를 뺀 경로, 확장자)
+    for p in paths:
+        base, ext = os.path.splitext(str(p))
+        items.append((p, base, ext.lower()))
     if mode == "video":
-        return [p for p, q in items if q.suffix.lower() in VIDEO_EXTS], {}
-    movs = {}
-    for p, q in items:
-        if q.suffix.lower() in LIVE_VIDEO_EXTS:
-            movs[(os.path.normcase(str(q.parent)), q.stem.lower())] = p
+        return [p for p, _b, ext in items if ext in VIDEO_EXTS], {}
+    movs = {os.path.normcase(b): p for p, b, ext in items if ext in LIVE_VIDEO_EXTS}
     order = (".heic", ".heif", ".jpg", ".jpeg")
-    best = {}
-    for p, q in items:
-        ext = q.suffix.lower()
-        if ext in LIVE_PHOTO_EXTS:
-            k = (os.path.normcase(str(q.parent)), q.stem.lower())
-            if k in movs and (k not in best or order.index(ext) < order.index(Path(str(best[k])).suffix.lower())):
-                best[k] = p
-    live = {str(best[k]): str(movs[k]) for k in best}
+    best = {}                                      # 짝 열쇠(폴더·줄기, 대소문자 무시) → (확장자 차례, 사진)
+    if movs:
+        for p, b, ext in items:
+            if ext in LIVE_PHOTO_EXTS:
+                k = os.path.normcase(b)
+                if k in movs and (k not in best or order.index(ext) < best[k][0]):
+                    best[k] = (order.index(ext), p)
+    live = {str(best[k][1]): str(movs[k]) for k in best}
     hide = {str(movs[k]) for k in best}
     keep = []
-    for p, q in items:
-        ext = q.suffix.lower()
+    for p, _b, ext in items:
         if ext in VIDEO_EXTS and (mode == "photo" or str(p) in hide):
             continue
         if mode == "photo" and ext not in PHOTO_EXTS and ext != ".zip":

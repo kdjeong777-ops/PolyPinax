@@ -1349,14 +1349,11 @@ class PhotoMixin:
             return
         bt = self.bookmark_tree
         cache = self.__dict__.setdefault("_photo_date_cache", {})
-        paths = []
-        for it in bt._iter_file_nodes():
-            p = str(it.data(0, bt.DATA_FILE) or "")
-            if p and (self._is_pix_path(p) or p.lower().endswith(".zip")):
-                paths.append(p)
+        rows = self._photo_rows(zips=True)
+        paths = [p for p, _it in rows]
         bt.photo_sort_time = self._photo_sort_time       # '수정일 순' 정렬도 같은 값(§4.37)
         self._photo_label_nodes = None
-        self._photo_labels_apply(None)                   # 지금 아는 값으로 먼저(이름·용량·기억한 날짜)
+        self._photo_labels_apply(None, rows)             # 지금 아는 값으로 먼저(이름·용량·기억한 날짜) — 나눠서
         old = self.__dict__.get("_photo_dater")
         if old is not None:
             old.request_cancel()
@@ -1491,24 +1488,15 @@ class PhotoMixin:
     @staticmethod
     def _photo_tree_out_of_order(bt) -> bool:
         """같은 부모 아래 파일 줄이 정렬 값(`_sort_stat` — 사진은 촬영 시각) 내림차순이 아니면 True. 기억한 값만 쓴다(디스크를 읽지 않는다)."""
-        from PyQt6.QtWidgets import QTreeWidgetItem
-
-        def files_of(children):
-            return [bt._sort_stat(str(c.data(0, bt.DATA_FILE)))[1] for c in children if c.data(0, bt.DATA_FILE)]
-
-        tree = bt.tree
-        parents = [[tree.topLevelItem(i) for i in range(tree.topLevelItemCount())]]
-        stack = list(parents[0])
-        while stack:
-            it: QTreeWidgetItem = stack.pop()
-            if it.childCount():
-                kids = [it.child(i) for i in range(it.childCount())]
-                parents.append(kids)
-                stack.extend(kids)
-        for kids in parents:
-            ks = files_of(kids)
-            if any(a < b for a, b in zip(ks, ks[1:])):
+        # 같은 부모 = 트리 보기에서는 같은 폴더(글자), 단일 보기에서는 모두 맨 위(휴대 장치 줄만 그 장치 밑)
+        tv = bt._view_tree
+        rows = [(os.path.dirname(p) if tv or it.parent() is not None else "", p) for p, it in bt.file_rows()]
+        mt, last = bt._mtimes(p for _k, p in rows), {}
+        for k, p in rows:
+            t = mt[p]
+            if t > last.get(k, t):
                 return True
+            last[k] = t
         return False
 
     def _photo_label_values(self, path) -> dict:
@@ -1525,22 +1513,70 @@ class PhotoMixin:
             nbytes = 0
         return PL.values(path, hit[1] if hit else "", 0, 0, nbytes)
 
-    def _photo_labels_apply(self, only=None):
-        """책갈피창 사진·zip 줄 이름을 지금 스타일로(글 잇기만 — 메인). `only` 는 바꿀 줄(normcase 경로 모음), None 이면 모두."""
+    LABEL_SLICE_MS = 25                                  # 261211-215(응답성 SOT §4 ⑥): 줄 이름 잇기 한 번의 시간 상한
+
+    def _photo_rows(self, zips: bool = False) -> list:
+        """책갈피창에 보이는 차례의 (경로, 줄) — 사진 모드가 보이는 파일(`zips` 면 zip 줄도). 확장자 표는 한 번만 묻는다
+        (파일마다 `_is_pix_path` 를 부르면 Path·설정을 매번 만들어 1만 장에 0.2초씩 — 261211-215)."""
+        from viewer import video_io
+        bt = self.bookmark_tree
+        exts = video_io.pix_exts(video_io.video_on(self._photo_prefs()))
+        if zips:
+            exts = exts | {".zip"}
+        ext_of = os.path.splitext
+        return [(p, it) for p, it in bt.file_rows() if ext_of(p)[1].lower() in exts]
+
+    def _photo_labels_apply(self, only=None, rows=None):
+        """책갈피창 사진·zip 줄 이름을 지금 스타일로(글 잇기만 — 메인). `only` 는 바꿀 줄(normcase 경로 모음), None 이면 모두 —
+        `LABEL_SLICE_MS` 만큼씩 이어서(보이는 줄부터, 사진 보기 SOT §4.3 · 261211-215). `rows` 는 방금 훑은 `_photo_rows(zips=True)`."""
+        bt = self.bookmark_tree
+        nodes = self.__dict__.get("_photo_label_nodes")
+        if only is None or nodes is None:
+            # 경로 → 줄(목록을 다시 채우면 새로) — 알림마다 모든 줄을 훑지 않게
+            nodes = {os.path.normcase(p): it for p, it in (self._photo_rows(zips=True) if rows is None else rows)}
+            self._photo_label_nodes = nodes
+        if only is not None:
+            self._photo_label_rows([nodes[k] for k in only if k in nodes])
+            return
+        try:
+            first = list(bt._visible_file_items())
+        except Exception:
+            first = []
+        self._photo_label_todo = first + list(nodes.values())     # 앞 일은 버린다(목록을 다시 그렸거나 스타일을 바꿨다)
+        self._photo_label_pos = 0
+        self._photo_labels_tick()
+
+    def _photo_labels_tick(self):
+        """줄 이름 잇기의 다음 덩이 — 다 하면 타이머를 멈춘다."""
+        t = self.__dict__.get("_photo_label_timer")
+        todo = self.__dict__.get("_photo_label_todo") or []
+        if todo and getattr(self, "_photo_mode", False):
+            self._photo_label_pos += self._photo_label_rows(todo, self._photo_label_pos, self.LABEL_SLICE_MS)
+            if self._photo_label_pos < len(todo):
+                if t is None:
+                    t = self._photo_label_timer = QTimer(self)
+                    t.setInterval(10)
+                    t.timeout.connect(self._photo_labels_tick)
+                t.start()
+                return
+        self._photo_label_todo = []
+        if t is not None:
+            t.stop()
+
+    def _photo_label_rows(self, items, start: int = 0, slice_ms: int = 0) -> int:
+        """줄들의 이름을 지금 스타일로 — 한 줄 수를 돌려준다. `slice_ms` 를 주면 그 시간만큼만."""
+        import time as _t
         from viewer import photo_label as PL
         bt = self.bookmark_tree
         tpl = PL.current(self._photo_prefs(), "tree")
-        nodes = self.__dict__.get("_photo_label_nodes")
-        if only is None or nodes is None:
-            nodes = {}                                   # 경로 → 줄(목록을 다시 채우면 새로) — 알림마다 모든 줄을 훑지 않게
-            for it in bt._iter_file_nodes():
-                p = str(it.data(0, bt.DATA_FILE) or "")
-                if p and (self._is_pix_path(p) or p.lower().endswith(".zip")):
-                    nodes[os.path.normcase(p)] = it
-            self._photo_label_nodes = nodes
-        todo = nodes.items() if only is None else ((k, nodes[k]) for k in only if k in nodes)
+        end = _t.monotonic() + slice_ms / 1000.0
+        n = 0
         with bt.batch_rows():                            # 한 줄씩 바꾸면 트리가 매번 모든 행을 다시 잰다(행 수의 제곱)
-            for _k, it in todo:
+            for i in range(start, len(items)):
+                it = items[i]
+                n += 1
+                if slice_ms and (n & 0x0F) == 0 and _t.monotonic() > end:
+                    return n - 1                         # 이 줄은 다음 덩이에서
                 try:
                     p = str(it.data(0, bt.DATA_FILE) or "")
                 except RuntimeError:
@@ -1553,6 +1589,7 @@ class PhotoMixin:
                     bt._apply_tag_label(it, p)           # 태그 꼬리는 그대로 다시 붙인다
                 else:
                     it.setText(0, base)
+        return n
 
     def _photo_label_dialog(self, which: str):
         """보기설정(4.38) — 책갈피창(`tree`)·썸네일창(`strip`) 줄 표기 스타일. 적용하면 다시 그린다."""
@@ -2209,13 +2246,7 @@ class PhotoMixin:
 
     def _photo_tree_list(self) -> list:
         """책갈피창에 보이는 차례 그대로의 사진 경로."""
-        bt = self.bookmark_tree
-        out = []
-        for it in bt._iter_file_nodes():
-            p = it.data(0, bt.DATA_FILE)
-            if p and self._is_pix_path(p) and not it.isHidden():
-                out.append(str(p))
-        return out
+        return [p for p, it in self._photo_rows() if not it.isHidden()]
 
     def _photo_edit_default(self) -> None:
         """261116-25(4.48, 사용자 결정 (가) '사진 열 때마다, 설정 존중'): 사진 모드 진입·사진 열기·사진 칸 2단 — 편집 모드를 켠다.
@@ -2249,9 +2280,10 @@ class PhotoMixin:
         strip = self._photo_strip_widget()
         self.page_thumbs.set_alt_view(strip, True)
         strip.set_paths(self._photo_strip_source(), current=str(path))
-        lst = [str(Path(p)) for p in self._photo_list()]
-        if str(Path(path)) in lst:                    # 쪽 칸 = 넘김 원천 안의 순번(4.12) — 사진은 늘 1쪽이라 '1 / 1' 은 뜻이 없다
-            self.main_view.set_photo_position(lst.index(str(Path(path))), len(lst))
+        lst = self._photo_list()
+        at = self._photo_index_in(lst, path)
+        if at >= 0:                                   # 쪽 칸 = 넘김 원천 안의 순번(4.12) — 사진은 늘 1쪽이라 '1 / 1' 은 뜻이 없다
+            self.main_view.set_photo_position(at, len(lst))
         self._photo_preload_neighbors(str(path))
         self._photo_deco_gate(not self._photo_is_broken() and not self._photo_is_video())   # 261211-103: 동영상은 꾸미지 않는다
         self._photo_info_request(path)
@@ -2272,11 +2304,8 @@ class PhotoMixin:
             return list(zipped)
         bt = self.bookmark_tree
         sel = []
-        for it in bt._iter_file_nodes():
-            if it.isSelected():
-                p = it.data(0, bt.DATA_FILE)
-                if p and self._is_pix_path(p):
-                    sel.append(str(p))
+        if len(bt.tree.selectedItems()) > 1:             # 261211-215: 여럿 고른 때만 목록을 훑는다(줄 차례로)
+            sel = [p for p, it in self._photo_rows() if it.isSelected()]
         if len(sel) > 1:
             return sel
         found = self.__dict__.get("_photo_search_paths")
@@ -2284,16 +2313,27 @@ class PhotoMixin:
             return list(found)                       # 사진 검색 결과(4.24) — 넘김·썸네일 줄이 결과 안에서
         return self._photo_tree_list()
 
+    @staticmethod
+    def _photo_index_in(lst, path) -> int:
+        """목록 안 그 파일의 순번(없으면 -1) — 글자가 같으면 바로, 아닐 때만 경로를 다듬어 견준다(사진마다 Path 를 만들지 않게, 261211-215)."""
+        s = str(Path(path))
+        try:
+            return lst.index(s)
+        except ValueError:
+            pass
+        try:
+            return [str(Path(p)) for p in lst].index(s)
+        except ValueError:
+            return -1
+
     def _photo_step(self, direction: int):
         """다음·이전 사진(4.12) — 묻는 창 없이, 원천은 책갈피창 차례 하나. 목록 끝이면 상태 표시줄 알림만(처음으로 돌지 않는다)."""
         cur = self.main_view.current_file() if self.main_view else None
         lst = self._photo_list()
         if not cur or not lst:
             return
-        norm = [str(Path(p)) for p in lst]
-        try:
-            i = norm.index(str(Path(cur)))
-        except ValueError:
+        i = self._photo_index_in(lst, cur)
+        if i < 0:
             return
         j = i + (1 if direction > 0 else -1)
         if j < 0 or j >= len(lst):
@@ -3236,7 +3276,7 @@ class PhotoMixin:
             if not target:
                 return
         key = norm_key(target)
-        node = next((it for it in bt._iter_file_nodes() if norm_key(str(it.data(0, bt.DATA_FILE))) == key), None)
+        node = bt._find_file_row(key)                    # 채울 때 만든 표 먼저(261211-215)
         if node is None:
             return
         tree = bt.tree

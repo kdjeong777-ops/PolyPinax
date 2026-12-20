@@ -489,6 +489,7 @@ class BookmarkTree(QWidget):
     # 260906-1(응답성 SOT §4.1 '폴더 열기 3단 규칙'):
     SCAN_BUDGET_MS = 150     # 메인 스레드에서 목록을 훑어 볼 예산. 넘기면 워커로 넘긴다.
     FILL_CHUNK = 400         # 한 틱의 행 수 상한(시간 상한에 먼저 걸리는 것이 보통)
+    PREP_SLICE_MS = 100      # 261211-215: 그리기 준비가 이만큼 썼으면 다음 단계는 다음 틱에(작은 목록은 종전처럼 바로 다 들어간다)
     FILL_SLICE_MS = 25       # ★ 한 틱이 쓰는 시간 상한 — 개수로 끊으면 느린 드라이브에서
                              #   한 틱이 수백 ms 로 늘어 창이 멈춘 느낌이 난다(실측)
     FILL_INTERVAL_MS = 10    # ★ 0 금지 — Windows WM_TIMER 가 굶는다(§5)
@@ -850,6 +851,9 @@ class BookmarkTree(QWidget):
         # 261115-4(책갈피창·저장 SOT §4.7.24): 목록을 다시 만들어도 본문 파일 줄을 고른다 — 한 곳(_keep_rows/_restore_rows)
         self._shown_file_fn = None   # 앱: 이 책갈피창의 창 본문에 열린 파일
         self._row_keep = None        # (지킬 경로, 본문 파일인가, 줄 차례, 목록 출처)
+        self._rows_filled: list = [] # 261211-215: 채우는 동안 넣은 (경로, 줄) 차례대로 — 다 차면 `file_rows` 의 기억이 된다
+        self._mt_map: dict = {}      # 261211-215: 이번 그리기의 정렬 시각(경로 → 초) — 한 번만 구한다
+        self._row_by_path: dict = {} # 261211-215: 채울 때 만든 표(normcase 경로 → 파일 줄) — `_row_at` 이 살아 있는지 본 뒤 쓴다
         self._order_shown: list = [] # 평탄 목록에 마지막으로 늘어놓은 차례(Path) — 없어진 파일의 '다음'
         self._fill_timer = QTimer(self)
         self._fill_timer.setInterval(self.FILL_INTERVAL_MS)
@@ -1089,6 +1093,11 @@ class BookmarkTree(QWidget):
         layout.addWidget(self.edit_ops)
 
         self.tree = _EditableTree()
+        self._rows_cache = None                      # 261211-215: `file_rows` — 줄이 들고 나거나 파일이 바뀌면 버린다
+        _m = self.tree.model()
+        for _sg in (_m.rowsInserted, _m.rowsRemoved, _m.rowsMoved, _m.modelReset):
+            _sg.connect(self._drop_rows_cache)
+        _m.dataChanged.connect(self._rows_data_changed)
         self.tree.setHeaderHidden(True)
         # 260902-1(사용자 요청, 디자인 §2.8): 계층 들여쓰기 20→12px — 폴더>파일>책갈피 3단이
         #   쌓이면 좁은 패널에서 글자가 거의 안 보였다. 긴 이름은 '…' 로 자르지 않고 열 폭을
@@ -1454,15 +1463,38 @@ class BookmarkTree(QWidget):
         for i in range(self.tree.topLevelItemCount()):
             yield from self._iter_folder_files(self.tree.topLevelItem(i), _self_ok=True)
 
+    def _drop_rows_cache(self, *_a) -> None:
+        self._rows_cache = None
+
+    def _rows_data_changed(self, _a, _b, roles=()) -> None:
+        if self._rows_cache is not None and (not roles or self.DATA_FILE in roles or self.DATA_IS_FOLDER in roles):
+            self._rows_cache = None
+
+    def file_rows(self) -> list:
+        """[(경로, 파일 줄)] 모두, 보이는 차례 — `_iter_file_nodes` 와 같은 줄을 **바뀔 때까지 기억한다**(채우기가 끝나면 넣은 것 그대로).
+        목록을 받은 쪽마다·사진을 넘길 때마다 수만 줄을 다시 훑지 않게(응답성 SOT §4 ⑥, 261211-215). 받은 목록은 고치지 않는다."""
+        if self._rows_cache is None:
+            F = self.DATA_FILE
+            self._rows_cache = [(str(it.data(0, F) or ""), it) for it in self._iter_file_nodes()]
+        return self._rows_cache
+
     def _iter_folder_files(self, node, _self_ok=False):
         """node 아래(또는 node 자신)의 파일 노드. 파일 노드 아래(책갈피)로는 내려가지 않는다."""
-        if _self_ok and self._is_file_node(node):
-            yield node
-            return
         if node.data(0, self.DATA_FILE):          # 파일/책갈피 — 그 아래는 책갈피뿐
+            if _self_ok and self._is_file_node(node):
+                yield node
             return
+        # 261211-215(응답성 SOT §4 ⑥): 여기 아래는 부모가 파일이 아님을 이미 안다 — 줄마다 되묻지 않는다(1만 줄 0.25초 → 0.03초)
+        F, D = self.DATA_FILE, self.DATA_IS_FOLDER
         for i in range(node.childCount()):
-            yield from self._iter_folder_files(node.child(i), _self_ok=True)
+            ch = node.child(i)
+            if ch is None:
+                continue
+            if ch.data(0, F):
+                if not ch.data(0, D):
+                    yield ch
+            elif ch.childCount():
+                yield from self._iter_folder_files(ch, _self_ok=True)
 
     def _file_node_of(self, it):
         """임의 행 → 소속 파일 노드(자기 자신 포함). 폴더 행이면 None."""
@@ -1594,27 +1626,36 @@ class BookmarkTree(QWidget):
         self._reset_probe_queue()
         self._cancel_fill()
         self._fill_after = after
+        self._row_by_path = {}
+        self._rows_filled = []
+        self._mt_map = {}
         self.tree.clear()
         self.__dict__["_bm_cache"] = {}     # 261012-10: 다시 읽으면 되돌리기 기준도 새로
-        pdfs = self._sorted_flat()
         self.__dict__["_live"] = {}
         self.__dict__.pop("_live_keys", None)
+        # 261211-215: 준비(정렬 → 거름 → 차례)도 단계 사이에 이벤트 루프로 돌아간다 — 다 합치면 사진 3만 장에서 1초였다.
+        #   작은 목록은 여기서 모두 끝나고 첫 덩이까지 바로 들어간다(종전과 같다)
+        self._fill_prep = self._prepare_fill()
+        self._fill_tick()
+        if self._fill_prep is not None or self._fill_plan:
+            self._fill_timer.start()
+
+    def _prepare_fill(self):
+        """채울 계획 만들기 — 한 단계마다 `yield`(`_fill_tick` 이 `PREP_SLICE_MS` 를 넘겼으면 거기서 쉰다)."""
+        pdfs = self._sorted_flat()
+        yield
         if self._photo_on():                      # 261211-103(동영상 보기 SOT §4.1·§4.8) P3: 거름·라이브 포토 묶기(이름만 — 파일을 열지 않음)
             from viewer.video_io import group_live
             pdfs, self.__dict__["_live"] = group_live(pdfs, self._vfilter())
+            yield
         # 260618-27: '(bookmarks.json 없음)' 표기 삭제 · 261106-5(§4.24.1): PDF 수에 zip 줄은 세지 않는다
         n_pdf = len(pdfs) if self._photo_on() else sum(1 for p in pdfs if not self._is_zip_path(p))
         self._set_count((tr('{n}장') if self._photo_on() else tr('{n}개 PDF')).format(n=n_pdf))
         self._fill_plan = self._build_fill_plan(pdfs)
+        self._mt_map = {}
         self._order_shown = [p for _parts, p in self._fill_plan]   # 261115-4: 없어진 파일의 '다음' 을 찾을 차례
         self._fill_pos = 0
         self._fill_folders = {}
-        if not self._fill_plan:                   # 빈 폴더도 '다 채웠다'로 알린다
-            self._finish_fill()
-            return
-        self._fill_tick()                         # 첫 덩이는 즉시(작은 폴더는 여기서 끝)
-        if self._fill_plan:
-            self._fill_timer.start()
 
     def _build_fill_plan(self, pdfs: list) -> list:
         """260906-1: 넣을 순서를 **위젯 없이** 먼저 정한다 — [(rel_parts|None, pdf), ...].
@@ -1633,13 +1674,18 @@ class BookmarkTree(QWidget):
             rootstr += _os.sep
         rlen = len(rootstr)
         groups: dict = {}
+        by_dir: dict = {}           # 261211-215: 폴더 글자 → 그 묶음 — 파일마다 부모 Path 를 만들지 않는다
         for pdf in pdfs:
-            d = str(pdf.parent)
-            if rootstr and d.startswith(rootstr):
-                parts = tuple(x for x in d[rlen:].split(_os.sep) if x)
-            else:
-                parts = ()          # 루트 자신 또는 루트 밖(방어) — 루트 직속으로
-            groups.setdefault(parts, []).append(pdf)
+            s = str(pdf)
+            d = s[:s.rfind(_os.sep) + 1]
+            lst = by_dir.get(d)
+            if lst is None:
+                if rootstr and d.startswith(rootstr):
+                    parts = tuple(x for x in d[rlen:].split(_os.sep) if x)
+                else:
+                    parts = ()      # 루트 밖(방어) — 루트 직속으로
+                lst = by_dir[d] = groups.setdefault(parts, [])
+            lst.append(pdf)
         if self._sort_combo.currentData() == self.SORT_MTIME:
             return self._mtime_fill_plan(groups)
         plan: list = []
@@ -1667,17 +1713,20 @@ class BookmarkTree(QWidget):
             node["files"].extend(lst)
 
         def newest(node) -> float:
-            m = max((self._sort_stat(p)[1] for p in node["files"]), default=0.0)
+            m = max((mt[str(p)] for p in node["files"]), default=0.0)
             for sub in node["dirs"].values():
                 m = max(m, newest(sub))
             node["m"] = m
             return m
 
+        mt = self._mt_map                                # 정렬 때 구한 값(261211-215) — 파일마다 다시 묻지 않는다
+        if not mt:
+            mt = self._mtimes(p for lst in groups.values() for p in lst)
         newest(tree)
         plan: list = []
 
         def walk(node, parts: tuple):
-            rows = [(self._sort_stat(p)[1], 0, p) for p in node["files"]]
+            rows = [(mt[str(p)], 0, p) for p in node["files"]]
             rows += [(sub["m"], 1, name) for name, sub in node["dirs"].items()]
             rows.sort(key=lambda r: r[0], reverse=True)       # 안정 정렬 — 같은 시각이면 들어온 순
             for _m, is_dir, v in rows:
@@ -1707,11 +1756,23 @@ class BookmarkTree(QWidget):
 
     def _fill_tick(self):
         """계획의 다음 덩이를 트리에 넣는다. 다 넣으면 타이머를 멈추고 알린다."""
+        import time
+        t0 = time.monotonic()
+        prep = self._fill_prep
+        while prep is not None:
+            try:
+                next(prep)
+            except StopIteration:
+                self._fill_prep = prep = None
+                if not self._fill_plan:           # 빈 폴더도 '다 채웠다'로 알린다
+                    self._finish_fill()
+                    return
+            if time.monotonic() > t0 + self.PREP_SLICE_MS / 1000.0:
+                return                            # 다음 단계·첫 덩이는 다음 틱에
         plan = self._fill_plan
         if not plan:
             self._fill_timer.stop()
             return
-        import time
         deadline = time.monotonic() + self.FILL_SLICE_MS / 1000.0
         end = min(len(plan), self._fill_pos + self.FILL_CHUNK)
         pos = self._fill_pos
@@ -1720,6 +1781,9 @@ class BookmarkTree(QWidget):
             while pos < end:
                 parts, pdf = plan[pos]
                 node = self._make_file_node(pdf)
+                s = str(pdf)
+                self._row_by_path[os.path.normcase(s)] = node
+                self._rows_filled.append((s, node))
                 if parts is None:
                     self.tree.addTopLevelItem(node)
                 else:
@@ -1741,6 +1805,7 @@ class BookmarkTree(QWidget):
         self._fill_timer.stop()
         self._fill_plan = []
         self._fill_folders = {}
+        self._rows_cache, self._rows_filled = self._rows_filled, []      # 261211-215: 방금 넣은 것이 곧 지금 목록
         # 채우는 동안 들어온 행에도 현재 검색어를 적용한다(빈 검색어면 전부 보임 = 기본).
         if (self.search_edit.text() or "").strip():
             self._on_filter(self.search_edit.text())
@@ -1754,9 +1819,12 @@ class BookmarkTree(QWidget):
         self._queue_visible_probes()
         self.filesListed.emit()
 
+    _fill_prep = None                             # 그리기 준비가 남아 있으면 그 생성기(`_prepare_fill`)
+
     def _cancel_fill(self):
         """진행 중인 점진 채우기 중단(트리를 다시 그리기 전에 반드시)."""
         self._fill_timer.stop()
+        self._fill_prep = None
         self._fill_plan = []
         self._fill_pos = 0
         self._fill_folders = {}
@@ -1809,7 +1877,8 @@ class BookmarkTree(QWidget):
             # JSON 없는 평탄 모드에서 '책갈피 순'은 의미가 없으므로 이름 순 폴백
             lst.sort(key=lambda p: p.stem.lower())
         elif mode == self.SORT_MTIME:
-            lst.sort(key=lambda p: self._sort_stat(p)[1], reverse=True)
+            mt = self._mt_map = self._mtimes(lst)
+            lst.sort(key=lambda p: mt[str(p)], reverse=True)
         elif mode == self.SORT_SIZE:
             lst.sort(key=lambda p: self._sort_stat(p)[0], reverse=True)
         elif mode == self.SORT_EXT:
@@ -1817,6 +1886,19 @@ class BookmarkTree(QWidget):
             from viewer.widgets.icons import file_kind
             lst.sort(key=lambda p: ((file_kind(p) or p.suffix.upper()), p.stem.lower()))
         return lst
+
+    def _mtimes(self, files) -> dict:
+        """경로 → 정렬 시각 — `_sort_stat(p)[1]` 과 같은 값을 한 번에(261211-215: 1만 장에 정렬·폴더 시각·늘어놓기로 세 번 묻던 것)."""
+        when = self.photo_sort_time if self._photo_on() else None
+        stats, out = self._scan_stats, {}
+        for p in files:
+            s = str(p)
+            t = when(s) if when is not None else None
+            if not t:
+                v = stats.get(s)
+                t = v[1] if v is not None else _stat(p).st_mtime
+            out[s] = t
+        return out
 
     def _sort_stat(self, p) -> tuple:
         """정렬 키용 (크기, 수정시각). 260906-1: 스캔할 때 `os.scandir` 가 이미 준 값을 쓴다.
@@ -1982,11 +2064,26 @@ class BookmarkTree(QWidget):
         except RuntimeError:
             self._row_keep = None
 
+    def _row_at(self, path):
+        """채울 때 만든 표에서 그 파일 줄(261211-215) — 지워졌거나(목록 다시 그림·줄 빼기) 경로가 바뀐 줄이면 None."""
+        it = self._row_by_path.get(os.path.normcase(str(path)))
+        if it is None:
+            return None
+        try:
+            if it.treeWidget() is self.tree and os.path.normcase(str(it.data(0, self.DATA_FILE) or "")) == os.path.normcase(str(path)):
+                return it
+        except RuntimeError:
+            pass
+        return None
+
     def _find_file_row(self, path):
-        """파일 줄을 경로로 — 이름 끝을 먼저 견줘(문자열) 큰 목록에서도 가볍다."""
+        """파일 줄을 경로로 — 채울 때 만든 표를 먼저, 없으면 훑는다(이름 끝을 먼저 견줘 큰 목록에서도 가볍다)."""
         from viewer.pathutil import norm_key
         import os as _os
         key = norm_key(path)
+        hit = self._row_at(key)
+        if hit is not None:
+            return hit
         tail = _os.path.basename(str(path)).lower()
         n = len(tail)
         for it in self._iter_file_nodes():
@@ -2012,17 +2109,20 @@ class BookmarkTree(QWidget):
                     return                               # 다른 폴더·파일을 열었다 — 앱이 고른 것이 이긴다
                 from viewer.pathutil import norm_key
                 k = norm_key(path)
-                keys = [norm_key(p) for p in order]      # 없어졌을 때만 만든다
+                flat = self._mode == "flat" and bool(self._row_by_path)      # 261211-215: 방금 채운 표가 곧 '지금 줄' — 다시 훑지 않는다
+                kf = os.path.normcase if flat else norm_key
+                keys = [kf(str(p)) for p in order]       # 없어졌을 때만 만든다
                 if k not in keys:
                     return                               # 원래 목록에 없던 파일 — 고를 '다음' 이 없다
                 i = keys.index(k)
                 now = {}
-                for it in self._iter_file_nodes():
-                    d = it.data(0, self.DATA_FILE)
-                    if d:
-                        now.setdefault(norm_key(d), it)
+                if not flat:
+                    for it in self._iter_file_nodes():
+                        d = it.data(0, self.DATA_FILE)
+                        if d:
+                            now.setdefault(norm_key(d), it)
                 for ck in keys[i + 1:] + keys[:i][::-1]:
-                    target = now.get(ck)
+                    target = self._row_at(ck) if flat else now.get(ck)
                     if target is not None:
                         break
                 if target is None:
@@ -6389,6 +6489,8 @@ class BookmarkTree(QWidget):
         """260606-15: 트리의 최상위 파일 노드 경로 목록(PDF 병합 좌측 리스트용).
         261103-20(사진 보기 SOT 4.12): 같은 이름의 앞 정의(260616-3, 검색 범위용)는 이 정의에 덮여 죽은 코드였다 — 지웠다(동작 그대로)."""
         out = []
+        if self._photo_on():                        # 261211-215: 사진 모드 목록에는 PDF 가 없다 — 수만 줄을 훑지 않는다
+            return out
         for it in self._iter_file_nodes():          # 260901-2: 트리 보기 포함
             d = it.data(0, self.DATA_FILE)
             if d and str(d).lower().endswith(".pdf"):

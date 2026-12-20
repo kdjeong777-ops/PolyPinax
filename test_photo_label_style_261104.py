@@ -166,8 +166,9 @@ try:
     PL.select(pic, "tree", "상세")
     t0 = time.perf_counter()
     mw._photo_labels_apply(None)
-    dt = time.perf_counter() - t0
-    print("   F 1,500장 다시 그리기 %.3f초" % dt)
+    dt = time.perf_counter() - t0                          # 한 덩이(메인이 서는 시간) — 나머지는 나눠 잇는다(사진 보기 SOT §4.3, 261211-215)
+    pump(lambda: not mw.__dict__.get("_photo_label_todo"), timeout=10)
+    print("   F 1,500장 다시 그리기 %.3f초(끝까지 %.3f초)" % (dt, time.perf_counter() - t0))
     chk(dt < 0.5 and all("640×480" in it.text(0) for it in bt._iter_file_nodes()), "F 1,500장 스타일 바꿔 다시 그리기 0.5초 안", "%.3f" % dt)
     mw.close()
 except Exception:

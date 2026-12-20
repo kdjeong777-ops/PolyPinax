@@ -47,6 +47,14 @@ def file_key_for(path: str | Path) -> str:
     return k
 
 
+def moved_key_for(path) -> str:
+    """261211-205: **이미 옮겨 없는** 파일의 `file_key_for` — 같은 키. 폴더만 한 번 풀고 이름을 붙인다(파일마다 `resolve` 는 1ms 라 만 장이면 10초)."""
+    import os
+    from viewer.pathutil import real_dir
+    h, t = os.path.split(os.path.abspath(str(path)))
+    return hashlib.sha1(os.path.join(real_dir(h), t).lower().encode("utf-8")).hexdigest()[:16]
+
+
 def path_for_key(file_key: str) -> str:
     return _KEY_PATHS.get(file_key, "")
 
@@ -471,6 +479,13 @@ class StudyStore:
     # --- 이름 변경·이동·복사 (261105-8, 마스터 §4.7.14 · 단어학습 SOT §14.23) -------------------
     _CARRY_TABLES = ("ocr_page", "ocr_word", "vocab", "vocab_page", "study_meta")
 
+    def has_file(self, key: str) -> bool:
+        """그 파일 키의 기록이 있나 — 저장본·보류(261211-205)."""
+        tabs = [("main", t) for t in self._CARRY_TABLES]
+        if self._pend:
+            tabs += [("p", t) for t in self._CARRY_TABLES + ("vocab_files", "cleared")]
+        return any(self.conn.execute(f"SELECT 1 FROM {s}.{t} WHERE file_key=? LIMIT 1", (key,)).fetchone() for s, t in tabs)
+
     def carry_file(self, src_key: str, dst_key: str, new_path: str = "", copy: bool = False) -> bool:
         """파일 키(경로 해시)가 바뀐 뒤 그 파일의 OCR 쪽·낱말·어휘를 **새 키로** — 이동·이름 변경은 옮기고, 복사는 사본 키에 한 벌 더.
 
@@ -484,9 +499,7 @@ class StudyStore:
         plan = [("main", self._CARRY_TABLES)]
         if self._pend:
             plan.append(("p", self._CARRY_TABLES + ("vocab_files", "cleared")))
-        has = any(c.execute(f"SELECT 1 FROM {s}.{t} WHERE file_key=? LIMIT 1", (src_key,)).fetchone()
-                  for s, tabs in plan for t in tabs)
-        if not has:
+        if not self.has_file(src_key):
             return False
         with c:
             for s, tabs in plan:
@@ -854,12 +867,15 @@ class UserStore:
             "SELECT DISTINCT date FROM sel_event WHERE file_key=? ORDER BY date DESC",
             (file_key,))]
 
+    def has_file(self, key: str) -> bool:
+        return bool(self.conn.execute("SELECT 1 FROM sel_event WHERE file_key=? LIMIT 1", (key,)).fetchone())
+
     def carry_file(self, src_key: str, dst_key: str, copy: bool = False) -> bool:
         """261105-8: 고른·지운 낱말 기록을 새 파일 키로(이동·이름 변경은 옮기고, 복사는 한 벌 더). 옮긴 것이 있으면 True."""
         if not src_key or not dst_key or src_key == dst_key:
             return False
         c = self.conn
-        if not c.execute("SELECT 1 FROM sel_event WHERE file_key=? LIMIT 1", (src_key,)).fetchone():
+        if not self.has_file(src_key):
             return False
         with c:
             c.execute("DELETE FROM sel_event WHERE file_key=?", (dst_key,))

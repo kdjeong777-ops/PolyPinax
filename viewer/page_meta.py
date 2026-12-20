@@ -134,6 +134,13 @@ class PageMetaStore:
         files[kn] = files.pop(ko)
         return True
 
+    def rename_many(self, pairs) -> tuple:
+        """261211-205: `rename_file` 을 한꺼번에 — (바꾼 수, 연 폴더 밖으로 간 짝). `pathutil.rename_keys`."""
+        from viewer.pathutil import rename_keys
+        if not self.base:
+            return 0, list(pairs)
+        return rename_keys(self.base, [self._data["files"]] + [self._data[k] for k in PHOTO_VIEW_KEYS if self._data.get(k)], pairs)
+
     # --- 261105-5(사진 보기 SOT §4.41): 사진을 **연 폴더 밖으로** 복사·이동할 때 그 사진의 기록을 다른 사이드카로 ---
     def export_entry(self, file_path):
         """그 파일의 기록(파일 기록·사진 보기 회전·크롭)을 떼어 낼 수 있는 dict 로 — 없으면 None. 이 저장소는 바꾸지 않는다."""

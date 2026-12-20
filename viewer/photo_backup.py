@@ -45,6 +45,19 @@ def backup_dir_for(src) -> Path:
     return Path(base).joinpath(drive, *parts)
 
 
+def folder_moved(old, new) -> bool:
+    """261211-205(책갈피창·저장 SOT §4.7.14): 폴더 이름이 바뀌었다 — **따로 정한** 백업 폴더 안의 같은 자리도 새 이름으로(배경).
+    기본(`_원본`)은 폴더와 함께 움직인다. 새 자리가 이미 있으면 합치지 않고 그대로 둔다."""
+    if not custom_dir():
+        return False
+    a, b = (backup_dir_for(Path(str(p)) / "x") for p in (old, new))
+    if not a.is_dir() or b.exists():
+        return False
+    b.parent.mkdir(parents=True, exist_ok=True)
+    os.rename(str(a), str(b))
+    return True
+
+
 def is_backup_path(path) -> bool:
     """백업 자리의 파일인가 — 사진 목록·썸네일 줄·사진 정보 색인에서 뺀다."""
     p = os.path.normcase(os.path.abspath(str(path)))

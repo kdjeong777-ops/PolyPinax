@@ -21,7 +21,7 @@ import re
 import shutil
 from typing import Optional as _Opt
 import fitz
-from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QObject
+from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QObject, QEventLoop
 from PyQt6.QtWidgets import (
     QTreeWidget,
     QTreeWidgetItem,
@@ -5260,7 +5260,7 @@ class BookmarkTree(QWidget):
         return d
 
     def _rename_folder(self, folder: Path):
-        """260901-3: 폴더 이름 변경 — 안에 든 PDF 의 태그도 새 경로로 함께 옮긴다.
+        """260901-3: 폴더 이름 변경 — 안에 든 PDF·사진·동영상(261211-205)의 태그도 새 경로로 함께 옮긴다.
 
         폴더를 통째로 rename 하면 그 아래 모든 파일의 경로가 바뀌므로, 태그 저장소의
         키(경로)도 같이 갱신해야 태그가 끊기지 않는다(태그 SOT §6.1)."""
@@ -5282,12 +5282,27 @@ class BookmarkTree(QWidget):
             return
         # 260906-9(응답성 SOT §6): `rglob` 금지 — 끝까지 돌아야 첫 결과가 나오고 취소가
         #   안 된다. 표준 수집기는 대소문자도 무시한다(`.PDF` 도 핸들 해제·태그 승계 대상).
-        from viewer.pathutil import iter_pdfs
-        inside = sorted(iter_pdfs(folder, skip_related=False))   # 261211-81 K30: 노트 관련자료 안 PDF 도 함께 따라간다
+        # 261211-205(§4.7.14): 사진·동영상도 — 종전에는 PDF 만이라 그 기록이 옛 이름에 남았다. 모으기는 배경에서(수만 장)
+        from viewer import file_carry
+        from viewer.pathutil import rename_when_free
+        label = tr('이름 바꾸는 중: {name}').format(name=folder.name)
+        op, inside = self._file_op, []
+        if op is None:
+            inside = file_carry.folder_files(folder)
+        else:
+            op(lambda: inside.extend(file_carry.folder_files(folder)), label)
+        cut = len(str(folder))
+        pairs = [[str(p), str(new) + str(p)[cut:]] for p in inside]
         for p in inside:                      # 열려 있으면 핸들 해제(v1.6.21 규약)
             self.releaseFileRequested.emit(str(p))
         QApplication.processEvents()
-        e = self._rename_bg(folder, new, tr('이름 바꾸는 중: {name}').format(name=folder.name))
+        if op is None:
+            e = self._rename_bg(folder, new, label)
+        else:
+            def _job():
+                rename_when_free(folder, new)
+                file_carry.after_folder_rename(folder, new, pairs)
+            e = op(_job, label)
         if e is not None:
             QMessageBox.warning(self, tr("이름 변경 실패"),
                                 tr('{name}: {e}\n다른 프로그램이 폴더 안 파일을 잡고 있을 수 있습니다.').format(name=folder.name, e=e))
@@ -5295,12 +5310,18 @@ class BookmarkTree(QWidget):
                 self.fileOpCompleted.emit(str(p), str(p))
             return
         self.folderRelocated.emit(str(folder), str(new))
-        pairs = []
-        for old_p in inside:
-            new_p = new / old_p.relative_to(folder)
-            self._after_move(old_p, new_p)    # 태그 승계
-            pairs.append([str(old_p), str(new_p)])
+        with self._tags_bulk():               # 저장은 한 번(261211-205)
+            for o, n in pairs:
+                self._after_move(o, n)        # 태그 승계
+
+        def _breathe():                       # 짝이 수만 개면 단계 사이에 화면을 그린다 — 사용자 입력은 받지 않는다(응답성 SOT §5)
+            if len(pairs) > 2000:
+                QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+        _breathe()
+        for o, n in pairs:                    # 놓은 본문을 새 자리에서 다시 연다 — 파일 이름 변경과 같은 차례(261211-205)
+            self.fileOpCompleted.emit(o, n)
         self._sync_after_transfer(new)
+        _breathe()
         if pairs:
             self.filesRelocated.emit(pairs)   # 인덱스·메인뷰 갱신
         self._notice(tr('폴더 이름 변경: {name} → {name1}').format(name=folder.name, name1=name))
@@ -5445,6 +5466,11 @@ class BookmarkTree(QWidget):
                 tr('{word} 완료').format(word=word), msg, [n for _o, n in pairs], False):
             return
         QMessageBox.information(self, tr('{word} 완료').format(word=word), msg)
+
+    def _tags_bulk(self):
+        """여러 파일의 태그를 옮길 때 — 저장을 한 번으로(`TagStore.bulk`)."""
+        from contextlib import nullcontext
+        return self._tags.bulk() if self._tags is not None else nullcontext()
 
     def _after_move(self, src: Path, dst: Path):
         """이동한 파일의 해시태그·키워드를 새 경로로 승계(태그 SOT §6.1)."""

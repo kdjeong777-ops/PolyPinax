@@ -84,6 +84,44 @@ def rel_key(base, file_path, known=None):
     return key
 
 
+def rename_keys(base, dicts, pairs) -> tuple:
+    """261211-205(책갈피창·저장 SOT §4.7.14): 사이드카 키를 한꺼번에 — `dicts`(키 → 기록, 여러 개) 에서 `pairs` [(옛, 새)] 의 키를 바꾼다.
+    하나씩 `rel_key(known=…)` 로 하면 짝 × 기록 수라 수천 장 폴더에서 메인이 선다. 기록이 없는 짝은 건너뛴다.
+    반환 (바꾼 수, 새 경로가 `base` 밖이라 두고 온 짝 — 기록이 있는 것만)."""
+    low = {k.lower(): k for d in dicts for k in d}
+    if not low:
+        return 0, []
+    b = os.path.normcase(real_dir(base)).rstrip("\\/") + os.sep
+
+    dirs = {}                                  # 폴더 → 키 앞부분(밖이면 None) — 폴더마다 한 번
+
+    def rel(p):
+        h, t = os.path.split(str(p))
+        if h not in dirs:
+            f = os.path.join(real_dir(os.path.abspath(h)), "")
+            dirs[h] = f[len(b):].replace("\\", "/") if os.path.normcase(f).startswith(b) else None
+        return None if dirs[h] is None else dirs[h] + t
+    n, rest = 0, []
+    for old, new in pairs:
+        ko = low.get((rel(old) or "").lower())
+        if ko is None:
+            continue
+        kn = rel(new)
+        if kn is None:
+            rest.append((old, new))
+            continue
+        kn = low.get(kn.lower(), kn)
+        if kn == ko:
+            continue
+        for d in dicts:
+            if ko in d:
+                d[kn] = d.pop(ko)
+        low.pop(ko.lower(), None)
+        low[kn.lower()] = kn
+        n += 1
+    return n, rest
+
+
 def unique_path(target, first: int = 1) -> Path:
     """`target` 이 이미 있으면 'name (1).ext', 'name (2).ext' … 로 회피(Windows 방식).
 

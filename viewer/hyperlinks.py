@@ -209,6 +209,11 @@ class HyperlinkStore:
         links[kn] = links.pop(ko)
         return True
 
+    def rename_many(self, pairs) -> tuple:
+        """261211-205: `rename_file` 을 한꺼번에 — (바꾼 수, 연 폴더 밖으로 간 짝). `pathutil.rename_keys`."""
+        from viewer.pathutil import rename_keys
+        return rename_keys(self.base, [self._data["links"]], pairs) if self.base else (0, list(pairs))
+
     def copy_file(self, src_path, dst_path) -> bool:
         """261017-15(마스터 §4.7.9): 쪽이 그대로인 채 새 이름으로 저장했으면 링크를 새 파일 키에 복사(원본 것은 둔다)."""
         import copy

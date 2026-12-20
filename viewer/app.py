@@ -4245,6 +4245,55 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         """261211-204(§4.7.14): 앱 안에서 폴더 이름을 바꾸거나 옮겼다 — 폴더 경로를 기억하는 것들. 파일 쪽은 `_on_files_relocated`."""
         from viewer.widgets.title_view import folder_moved
         folder_moved(self, old, new)                         # 발표 SOT §6.11: 타이틀의 세미나 폴더(배경)
+        from viewer.pathutil import norm_key
+        a, b = os.path.normpath(str(old)), os.path.normpath(str(new))
+        k = norm_key(a).rstrip("\\/")
+
+        def at(p):                                           # 그 폴더이거나 그 안
+            s = os.path.normpath(p)
+            return b + s[len(k):] if norm_key(s) == k or norm_key(s).startswith(k + os.sep) else None
+        self._saved_paths_follow(at, folder=True)
+
+    def _saved_paths_follow(self, at, folder: bool = False) -> None:
+        """261211-205(§4.7.14): 즐겨찾기·최근 폴더·최근 파일이 새 자리를 따라간다 — PDF·사진 두 모드 목록 모두. `at(경로)` = 새 경로(아니면 None).
+        `folder` 면 설정의 명함 폴더·최근 옮긴 폴더도. 바뀐 것이 있을 때만 저장한다."""
+        hit = []
+
+        def to(p):
+            n = at(str(p)) if p else None
+            if n is None or n == p:
+                return p
+            hit.append(n)
+            return n
+        pic = self._photo_prefs()
+        other = getattr(self, "_photo_pdf_lists", None) if getattr(self, "_photo_mode", False) else None
+        lists = [(getattr(self, "_" + k, None), (other or {}).get("_" + k) if other is not None else pic.get(k))
+                 for k in ("favorites", "recent_folders", "recent_files")]
+        for fav in [f for two in lists[0] for f in (two or []) if isinstance(f, dict)]:
+            n0 = len(hit)
+            was = fav.get("file")
+            for k in ("file", "folder"):
+                if fav.get(k):
+                    fav[k] = to(fav[k])
+            if fav.get("kind") == "file" and was and fav["file"] != was:
+                fav["folder"] = str(Path(fav["file"]).parent)
+            if len(hit) > n0 and fav.get("rel"):
+                fav["rel"] = self._fav_rel(fav["file"] if fav.get("kind") == "file" else fav["folder"])
+        for two in lists[1:]:
+            for lst in two:
+                if lst:
+                    lst[:] = [to(p) for p in lst]
+        if folder:
+            if pic.get("bizcard_folder"):
+                pic["bizcard_folder"] = to(pic["bizcard_folder"])
+            for pr in (self._prefs, pic):
+                if pr.get("transfer_dirs"):
+                    pr["transfer_dirs"] = [to(p) for p in pr["transfer_dirs"]]
+        if hit:
+            self._refresh_favorites_menu()
+            self._refresh_recent_menu()
+            self._refresh_recent_files_menu()
+            self._save_settings_now()
 
     def _on_files_relocated(self, pairs: list):
         """260901-2: 책갈피 트리에서 파일을 복사/이동한 뒤 처리.
@@ -4268,6 +4317,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 261008-1(§4.7.14): 이동·이름 변경은 본문이 그대로다 → 색인은 **경로만** 고친다.
         #   종전에는 옛 행을 지우고 새로 색인했다 — 그 사이 검색에서 빠지고, 새 색인 작업이 진행 중인
         #   다른 색인(방금 더한 파일들)을 취소했다(한 번에 하나). 색인에 없던 파일만 새로 색인한다.
+        # 261211-205: PDF 만의 것(본문 색인·기억 암호·저장 전 크롭 등)에는 PDF 짝만 — 사진 폴더는 짝이 수만 개다
+        pdf_pairs = [(o, n) for o, n in pairs if str(n).lower().endswith(".pdf")]
         to_index = []
         try:
             # 261008-1: 종전 `Indexer` 는 **없는 이름**이라 ImportError 를 except 가 삼켜, 이동 뒤 옛 행이
@@ -4276,13 +4327,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             from viewer.indexer import PdfIndex
             idx = PdfIndex(self._db_path, busy_ms=PdfIndex.BUSY_MS_UI)
             try:
-                for old, new in pairs:
+                for old, new in pdf_pairs:
                     if not old or not idx.rename_file(Path(old), Path(new)):
                         to_index.append(new)
             finally:
                 idx.close()
         except Exception:
-            to_index = [n for _o, n in pairs]
+            to_index = [n for _o, n in pdf_pairs]
         # 261012-13(검색 SOT §3): 색인이 도는 중(방금 연 폴더)이면 **끝난 뒤에** 색인한다 — 새 작업을 바로 걸면
         #   진행 중인 폴더 색인을 취소해(한 번에 하나) 나머지 파일이 검색에서 빠졌다(열자마자 이름 변경, 실측).
         if to_index and getattr(self, "_index_workers", None):
@@ -4293,6 +4344,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 self._index_single_file(Path(new))
             except Exception:
                 pass
+        if len(pairs) > 2000:                    # 261211-205: 짝이 수만 개면 여기서 화면을 한 번 — 사용자 입력은 받지 않는다
+            from PyQt6.QtCore import QEventLoop as _EL
+            QApplication.processEvents(_EL.ProcessEventsFlag.ExcludeUserInputEvents)
         # 261008-1(§4.7.14): 꾸밈·사진·하이퍼링크 사이드카 키(상대경로)도 새 이름으로
         self._rehome_sidecars([(o, n) for o, n in pairs if o])
         # 261105-8(§4.7.14): 경로 키 기록(OCR·고른 낱말·고친 글·하이라이트)도 새 이름으로 — 배경
@@ -4300,16 +4354,19 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._bizcard_follow([(o, n) for o, n in pairs if o])   # 명함 SOT §5.7·명함찾기 SOT §5.9(P4): 명함 DB 의 정리본 경로도 — 배경
         try:
             from viewer import sign_drafts             # 보안 SOT §3.10 — 서명 자리 기록도 새 경로로
-            sign_drafts.relocate([(o, n) for o, n in pairs if o])
+            sign_drafts.relocate([(o, n) for o, n in pdf_pairs if o])
         except Exception:
             pass
         # 261103-2(단어장 SOT §11.1): 이 PDF 의 사전 선택(`dict_file_off`, norm_key)도 새 이름으로
         try:
-            self._relocate_dict_file_sel(pairs)
+            self._relocate_dict_file_sel(pdf_pairs)
         except Exception:
             pass
+        moved = {os.path.normcase(os.path.normpath(str(o))): str(n) for o, n in pairs if o}
+        if moved:                                # 261211-205: 즐겨찾기·최근 파일도
+            self._saved_paths_follow(lambda p: moved.get(os.path.normcase(os.path.normpath(p))))
         # 261017-15(§4.7.14, 점검): 기억 암호(경로+크기 키)와 저장 전 크롭(경로 키)도 새 이름으로
-        for old, new in pairs:
+        for old, new in pdf_pairs:
             if not old:
                 continue
             try:

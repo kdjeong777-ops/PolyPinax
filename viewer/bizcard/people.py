@@ -2022,12 +2022,17 @@ def relocate_cards(store, pairs) -> int:
     paths = set()
     for r in store.con.execute("SELECT front, back, src_key FROM cards").fetchall():
         paths.update(x for x in (r["front"], r["back"], r["src_key"]) if x)
+    for p in list(paths):                                 # 상위 폴더들도 — 짝마다 모든 경로를 훑지 않게(261211-205, 사진 수만 장 폴더)
+        d = os.path.dirname(p)
+        while d and d not in paths:
+            paths.add(d)
+            d = os.path.dirname(d)
     n = 0
     for old, new in pairs:
         if not old or not new:
             continue
         o = _nk(old)
-        if o in paths or any(p.startswith(o + os.sep) for p in paths):
+        if o in paths:
             relocate_db(store, old, new)
             n += 1
     return n

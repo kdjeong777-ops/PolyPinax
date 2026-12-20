@@ -257,6 +257,39 @@ def relocate(con, old: str, new: str, copy: bool = False) -> bool:
     return True
 
 
+def relocate_many(pairs, path: Path | None = None) -> int:
+    """261211-205(책갈피창·저장 SOT §4.7.14): 이름 변경·이동한 파일들의 행을 새 경로로 — 배경에서. 색인이 없으면 만들지 않는다. 옮긴 수.
+    `photo_fts` 의 key 는 색인이 없어 하나씩 지우면 짝 × 행 수라, 여럿이면 행 번호를 한 번에 받아 둔다."""
+    p = Path(path) if path else db_path()
+    if not p.exists():
+        return 0
+    nk = lambda x: os.path.normcase(os.path.abspath(str(x)))          # noqa: E731
+    con = connect(p)
+    try:
+        have = {r[0] for r in con.execute("SELECT key FROM photos")}
+        todo = [(str(o), str(n)) for o, n in pairs if o and n and nk(o) in have and nk(o) != nk(n)]
+        if len(todo) <= 4:
+            with con:
+                return sum(1 for o, n in todo if relocate(con, o, n))
+        rows = {}
+        for rid, k in con.execute("SELECT rowid, key FROM photo_fts"):
+            rows.setdefault(k, []).append(rid)
+        with con:
+            for o, n in todo:
+                ko, kn = nk(o), nk(n)
+                q = Path(n)
+                con.execute("DELETE FROM photos WHERE key=?", (kn,))
+                con.execute("UPDATE photos SET key=?, path=?, folder=?, name=?, ext=? WHERE key=?",
+                            (kn, n, norm_folder(q.parent), q.name, q.suffix.lower(), ko))
+                r = con.execute("SELECT name, taken, camera, tags, ocr FROM photos WHERE key=?", (kn,)).fetchone()
+                con.executemany("DELETE FROM photo_fts WHERE rowid=?", [(i,) for i in rows.pop(ko, []) + rows.pop(kn, [])])
+                if r:
+                    rows[kn] = [con.execute("INSERT INTO photo_fts(key, body) VALUES(?, ?)", (kn, _body(*r))).lastrowid]
+        return len(todo)
+    finally:
+        con.close()
+
+
 def remove(con, keys) -> None:
     for k in keys:
         con.execute("DELETE FROM photos WHERE key=?", (k,))

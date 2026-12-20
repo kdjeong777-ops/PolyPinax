@@ -4288,12 +4288,13 @@ class PhotoMixin:
             self._photo_xfer_remember(dst)
         bt = self.bookmark_tree
         pairs = []
-        for o, nw in done:
-            if move:
-                bt._after_move(Path(o), Path(nw))                    # 태그(태그 SOT §6.1)
-                pairs.append([o, nw])
-            else:
-                pairs.append(["", nw])
+        with bt._tags_bulk():                                        # 태그 저장은 한 번(261211-205)
+            for o, nw in done:
+                if move:
+                    bt._after_move(Path(o), Path(nw))                # 태그(태그 SOT §6.1)
+                    pairs.append([o, nw])
+                else:
+                    pairs.append(["", nw])
         try:
             bt._sync_after_transfer(dst)
         except Exception:

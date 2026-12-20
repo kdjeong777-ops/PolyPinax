@@ -895,11 +895,15 @@ class PhotoMixin:
             tree.blockSignals(False)
 
     # ── 비슷한 사진 찾기 (4.49, 261211-212) ─────────────────
-    def _photo_similar_dialog(self):
-        """지금 연 폴더의 똑같은·비슷한 사진 창 — 앱에 하나. 이미 떠 있으면 앞으로 나오고, 폴더가 다르거나 아직 결과가 없을 때만 찾는다."""
+    def _photo_similar_dialog(self, paths=None):
+        """똑같은·비슷한 사진 창 — 앱에 하나. `paths` 에 사진이 두 장 이상이면 그 사진들끼리(261211-241), 아니면 지금 연 폴더 전체.
+        이미 떠 있으면 앞으로 나오고, 찾을 범위가 다르거나 아직 결과가 없을 때만 새로 찾는다."""
         from PyQt6.QtCore import QTimer
         folder = str(self._folder) if getattr(self, "_folder", None) else ""
-        if not folder:
+        only = [str(p) for p in paths or [] if p]
+        if sum(1 for p in only if self._is_photo_path(p)) < 2:
+            only = None
+        if not folder and not only:
             return
         d = self.__dict__.get("_photo_similar")
         if d is None:
@@ -908,8 +912,8 @@ class PhotoMixin:
         d.show()
         d.raise_()
         d.activateWindow()
-        if d.folder != folder or d.res is None:
-            QTimer.singleShot(0, lambda: d.start(folder))
+        if d.wants(folder, only):
+            QTimer.singleShot(0, lambda: d.start(folder, only))
 
     # ── 일괄 작업 (4.30, 261104-7 B5, §5.1 F7) ─────────────────
     def _photo_batch_dialog(self, paths):
@@ -3214,8 +3218,15 @@ class PhotoMixin:
                 self._photo_action("map", ps), gps_ok and ok or many,
                 None if gps_ok else tr("이 사진에는 위치 정보가 없습니다."))
             act(tr("일괄 작업"), lambda ps=list(photos): self._photo_batch_dialog(ps), not cached)
-            act(tr("비슷한 사진 찾기"), self._photo_similar_dialog, not cached and bool(self.__dict__.get("_folder")),
-                tr("고른 사진이 아니라 지금 연 폴더의 모든 사진을 견줍니다. 저절로 지우지 않습니다."))      # 261211-212(§4.49)
+            free = n
+            if cached and many:                          # zip·휴대 장치 안의 사진이 섞였다 — 나머지가 두 장 이상이면 그것끼리
+                ins = {d for d, p in {os.path.dirname(p): p for p in photos}.items() if self._photo_any_cached([p])}
+                free = sum(1 for p in photos if os.path.dirname(p) not in ins)
+            act(tr("비슷한 사진 찾기 ({n}장)").format(n=n) if many else tr("비슷한 사진 찾기"),          # 261211-212·-241(§4.49)
+                lambda ps=[str(p) for p in (paths or []) if p] if many else None: self._photo_similar_dialog(ps),
+                free > 1 if many else not cached and bool(self.__dict__.get("_folder")),
+                tr("고른 사진끼리만 견줍니다. 저절로 지우지 않습니다.") if many
+                else tr("지금 연 폴더의 모든 사진을 견줍니다. 여러 장을 고르면 고른 사진끼리만 견줍니다. 저절로 지우지 않습니다."))
             # 261204-29(사용자 결정 'PDF·사진·폴더 줄'): 즐겨찾기에 추가 — PDF 의 서명 밑 자리(해시태그 편집 바로 위), 한 장일 때 그 사진
             fav_ok = bool(one) and not cached
             act(self._kt(tr("즐겨찾기에 추가"), "fav_add_file") if fav_ok else tr("즐겨찾기에 추가"),
@@ -4121,9 +4132,9 @@ class PhotoMixin:
         self._photo_watch_resync()
         return out
 
-    def _photo_delete(self, paths, permanent=None, note="", report=None):
+    def _photo_delete(self, paths, permanent=None, note="", report=None, careful=False):
         """사진 지우기(4.25, 사용자 지시) — 편집 모드에서만. 사진은 쪽이 하나라 **파일을 휴지통으로**.
-        책갈피창의 삭제 한 길(`_op_delete` — 확인 창·핸들 놓기·목록에서 빼기)을 그대로 쓰고, 지운 사진이 보던 것이면 다음 사진을 연다. `note` = 확인 창 첫 줄에 더할 글, `report` = 결과를 받을 사전(비슷한 사진 찾기, 261211-217·-220)."""
+        책갈피창의 삭제 한 길(`_op_delete` — 확인 창·핸들 놓기·목록에서 빼기)을 그대로 쓰고, 지운 사진이 보던 것이면 다음 사진을 연다. `note` = 확인 창 첫 줄에 더할 글, `report` = 결과를 받을 사전(비슷한 사진 찾기, 261211-217·-220), `careful` = 확인 창 기본 [아니요](261211-240)."""
         paths = [str(p) for p in (paths or []) if p and self._is_pix_path(p)]
         if not paths:
             return
@@ -4160,7 +4171,7 @@ class PhotoMixin:
         bt._pending_nav = None
         if permanent is None:                              # 261211-98: Shift+Del = 완전 삭제(키 이벤트가 알려 주지 않은 길 — 메뉴 등)
             permanent = bool(QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier)
-        bt._op_delete(keep_mode=False, permanent=permanent, note=note, report=report)
+        bt._op_delete(keep_mode=False, permanent=permanent, note=note, report=report, careful=careful)
         bt._pending_nav = None                             # 줄을 지우며 바뀐 '지금 줄' 이 예약한 이동은 버린다 — 다음 사진은 아래에서
         gone = [p for p in paths if not Path(p).exists()]
         if not gone:

@@ -5108,13 +5108,14 @@ class BookmarkTree(QWidget):
         except Exception:
             return False
 
-    def _op_delete(self, keep_mode=None, permanent=None, note="", report=None):
+    def _op_delete(self, keep_mode=None, permanent=None, note="", report=None, careful=False):
         """v1.6.20 K3: 파일 노드는 휴지통, 책갈피 노드는 트리에서 제거(혼합 허용).
         261011-4(마스터 §4.7.17): **Shift + 삭제**(Shift + Del)이고 고른 것이 한 파일 안의 책갈피뿐이면
         고른 책갈피만 남기고 그 파일의 나머지 책갈피를 지운다(확인 창).
         261211-98(책갈피창·저장 SOT §4.7.17.2): 파일 줄이 있는 Shift + 삭제는 파일을 **완전 삭제**(휴지통 아님, 확인 창 기본 [아니요]).
         `permanent` 가 None 이면 누른 그 순간의 Shift 로 정한다. `note` = 확인 창 첫 줄에 더할 글(261211-217).
-        `report` = 결과를 받을 사전(261211-220) — 주면 지우기 실패 창을 띄우지 않고 부른 쪽이 알린다."""
+        `report` = 결과를 받을 사전(261211-220) — 주면 지우기 실패 창을 띄우지 않고 부른 쪽이 알린다.
+        `careful` = 경고 그림에 기본 [아니요](261211-240, 남길 사진까지 묶음째 지우기)."""
         sel = [it for it in self.tree.selectedItems()
                if not it.data(0, self.DATA_IS_TOC_PLACEHOLDER)]
         if not sel:
@@ -5188,6 +5189,10 @@ class BookmarkTree(QWidget):
             _Y, _N = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
             if QMessageBox.warning(self, tr("완전 삭제 확인"), tr('{join}\n계속할까요?').format(join='\n'.join(msg_parts)),
                                    _Y | _N, _N) != _Y:       # 기본 [아니요] — Enter 로 바로 지우지 않게
+                return
+        elif careful:
+            _Y, _N = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+            if QMessageBox.warning(self, tr("삭제 확인"), tr('{join}\n계속할까요?').format(join='\n'.join(msg_parts)), _Y | _N, _N) != _Y:
                 return
         elif QMessageBox.question(
             self, tr("삭제 확인"), tr('{join}\n계속할까요?').format(join='\n'.join(msg_parts))

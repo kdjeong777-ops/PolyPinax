@@ -6500,7 +6500,11 @@ msgid "비슷한 사진 찾기"
 msgstr ""
 
 #: viewer/photo_controller.py
-msgid "고른 사진이 아니라 지금 연 폴더의 모든 사진을 견줍니다. 저절로 지우지 않습니다."
+msgid "고른 사진끼리만 견줍니다. 저절로 지우지 않습니다."
+msgstr ""
+
+#: viewer/photo_controller.py
+msgid "지금 연 폴더의 모든 사진을 견줍니다. 여러 장을 고르면 고른 사진끼리만 견줍니다. 저절로 지우지 않습니다."
 msgstr ""
 
 #: viewer/photo_controller.py viewer/widgets/bookmark_tree.py
@@ -7249,6 +7253,11 @@ msgstr ""
 #: viewer/photo_controller.py viewer/video_menu.py
 #, python-brace-format
 msgid "지도에서 위치 보기 ({n}장)"
+msgstr ""
+
+#: viewer/photo_controller.py
+#, python-brace-format
+msgid "비슷한 사진 찾기 ({n}장)"
 msgstr ""
 
 #: viewer/photo_controller.py
@@ -18049,6 +18058,22 @@ msgid "바꾸면 바로 다시 묶습니다. 사진을 다시 읽지 않습니�
 msgstr ""
 
 #: viewer/widgets/photo_similar_dialog.py
+msgid "폴더 전체에서 찾기"
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+msgid "고른 사진만이 아니라 지금 연 폴더의 모든 사진을 견줍니다."
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+msgid "이 묶음 체크"
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+msgid "지금 보는 묶음에서 남길 사진만 빼고 체크합니다. 이미 모두 체크했으면 풉니다. 체크만 하고 지우지 않습니다."
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
 msgid "모든 묶음 체크"
 msgstr ""
 
@@ -18062,6 +18087,14 @@ msgstr ""
 
 #: viewer/widgets/photo_similar_dialog.py
 msgid "적용 제외"
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+msgid "묶음째 지우기…"
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+msgid "고른 묶음의 사진을 남길 사진까지 모두 휴지통으로 보냅니다. 지우기 전에 묻습니다."
 msgstr ""
 
 #: viewer/widgets/photo_similar_dialog.py
@@ -18149,6 +18182,18 @@ msgid "적용 제외는 우클릭하거나 [적용 제외]를 누릅니다."
 msgstr ""
 
 #: viewer/widgets/photo_similar_dialog.py
+msgid "목록"
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+msgid "묶음을 이름 목록으로 봅니다."
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+msgid "묶음을 남길 사진의 썸네일로 봅니다."
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
 msgid "다른 작업이 돌고 있습니다. 끝난 뒤에 [다시 찾기] 를 누르세요."
 msgstr ""
 
@@ -18215,8 +18260,25 @@ msgid "체크함"
 msgstr ""
 
 #: viewer/widgets/photo_similar_dialog.py
+msgid "고른 묶음 체크 해제"
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+msgid "고른 묶음 체크"
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+msgid "이 묶음 체크 해제"
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
 #, python-brace-format
 msgid "사진 {total}장에서 비슷한 사진을 찾지 못했습니다."
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+#, python-brace-format
+msgid "찾은 뒤에 바뀌었거나 없어진 사진 {n}장은 지우지 않습니다. [다시 찾기] 로 다시 견줄 수 있습니다."
 msgstr ""
 
 #: viewer/widgets/photo_similar_dialog.py
@@ -18275,9 +18337,19 @@ msgstr ""
 
 #: viewer/widgets/photo_similar_dialog.py
 #, python-brace-format
+msgid "고른 사진 {total}장 가운데 비슷한 사진이 없습니다."
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+#, python-brace-format
 msgid ""
 "{n}묶음은 사진을 모두 체크했습니다. 지우면 그 사진은 한 장도 남지 않습니다.\n"
 "그래도 지울까요?"
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+#, python-brace-format
+msgid "비슷한 사진 {n}묶음을 남길 사진까지 모두 지웁니다."
 msgstr ""
 
 #: viewer/widgets/photo_similar_dialog.py
@@ -18288,6 +18360,16 @@ msgstr ""
 #: viewer/widgets/photo_similar_dialog.py
 #, python-brace-format
 msgid "체크 {n}장"
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+#, python-brace-format
+msgid "고른 사진 {n}장"
+msgstr ""
+
+#: viewer/widgets/photo_similar_dialog.py
+#, python-brace-format
+msgid "고른 것 가운데 {n}개는 견주지 않았습니다(사진이 아니거나 zip·휴대 장치 안의 사진)."
 msgstr ""
 
 #: viewer/widgets/photo_strip.py

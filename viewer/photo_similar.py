@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+import stat
 import threading
 import time
 from pathlib import Path
@@ -63,6 +64,8 @@ class Result:
         self.groups = {0: [], 1: [], 2: []}
         self.same: list = []
         self.total = self.cloud = self.bad = self.reused = 0
+        self.other = 0                         # 고른 것 가운데 사진이 아니거나 zip·휴대 장치 안이라 뺀 수(261211-241)
+        self.olds: dict = {}                   # 고른 사진만 볼 때 새 열쇠 → 옛 열쇠들 — 옮기는 것은 폴더 전체를 볼 때
         self.marks, self.marks_state = {}, 0   # 정리함·적용 제외(photo_similar_marks)
         self.capped = False
         self.times: dict = {}
@@ -171,6 +174,35 @@ def list_photos(folder, sub: bool = True, tick=None) -> tuple:
 
 
 # ── 캐시 ────────────────────────────────────────────────
+def pick_photos(paths, tick=None) -> tuple:
+    """고른 사진만(261211-241) — (사진, 클라우드에만 있는 사진, 견주지 않는 파일 수). 없어진 파일은 세지 않는다. 사람이 고른 것이라 폴더로 거르지 않는다."""
+    from viewer.image_page import PHOTO_EXTS
+    from viewer.photo_io import cloud_only
+    from viewer import photo_device, photo_zip
+    exts, seen, inside = tuple(PHOTO_EXTS), set(), {}
+    out, cloud, other = [], [], 0
+    for p in paths:
+        p = str(p)
+        k = _key(p)
+        if k in seen:
+            continue
+        seen.add(k)
+        if tick is not None:
+            tick(len(seen))
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        d = os.path.dirname(p)
+        if d not in inside:                                         # zip·휴대 장치에서 꺼내 둔 사본(읽기 전용)
+            inside[d] = photo_zip.is_cached(p) or photo_device.is_cached(p)
+        if inside[d] or not p.lower().endswith(exts) or stat.S_ISDIR(st.st_mode):
+            other += 1
+        else:
+            (cloud if cloud_only(st) else out).append((p, int(st.st_size), int(st.st_mtime_ns)))
+    return out, cloud, other
+
+
 def db_path() -> Path:
     from viewer.settings_store import settings_dir
     return Path(settings_dir()) / DB_NAME
@@ -215,8 +247,9 @@ def _key(path) -> str:
 class _Cache:
     """지문 캐시 한 판 — 일감 스레드에서만 쓴다. 쓰기가 실패해도 찾기는 계속한다."""
 
-    def __init__(self, folder):
-        self.con = connect()
+    def __init__(self, folder, only=None):
+        """`only` = 고른 사진 경로들 — 그 줄만 읽고(여러 폴더에 걸쳐도) `prune` 은 아무것도 지우지 않는다(261211-241)."""
+        self.con, self.part = connect(), only is not None
         self.buf: list = []
         self.t = time.monotonic()
         pre = _key(folder).rstrip("\\/") + os.sep
@@ -224,9 +257,12 @@ class _Cache:
         self.rows: dict = {}
         if self.con is not None:
             try:
-                for r in self.con.execute("SELECT key,size,mtime_ns,ver,w,h,taken,hash,tile,sha FROM fp WHERE key>=? AND key<?",
-                                          (self.lo, self.hi)):
-                    self.rows[r[0]] = r
+                sql = "SELECT key,size,mtime_ns,ver,w,h,taken,hash,tile,sha FROM fp WHERE "
+                ks = [_key(p) for p in only or ()]
+                for w, v in ([("key IN (%s)" % ",".join("?" * len(ks[i:i + 500])), ks[i:i + 500]) for i in range(0, len(ks), 500)]
+                             if self.part else [("key>=? AND key<?", (self.lo, self.hi))]):
+                    for r in self.con.execute(sql + w, v):
+                        self.rows[r[0]] = r
             except sqlite3.Error:
                 self._drop()
 
@@ -271,7 +307,9 @@ class _Cache:
         self._write("UPDATE fp SET sha=? WHERE key=? AND size=? AND mtime_ns=?", [(s, _key(p), z, m) for p, z, m, s in rows])
 
     def prune(self, seen, sub: bool):
-        """훑은 범위에서 없어진 사진의 줄을 지운다."""
+        """훑은 범위에서 없어진 사진의 줄을 지운다 — 고른 사진만 봤으면 나머지가 없어진 것이 아니다."""
+        if self.part:
+            return
         seen = {_key(p) for p in seen}
         n = len(self.lo)
         self._write("DELETE FROM fp WHERE key=?", [(k,) for k in self.rows if k not in seen and (sub or os.sep not in k[n:])])
@@ -482,8 +520,8 @@ def _by_saving(items, groups) -> list:
 
 
 # ── 한 번에 ─────────────────────────────────────────────
-def find(folder, sub: bool = True, progress=None) -> Result:
-    """지금 폴더의 비슷한 사진 — **배경 일감**에서 부른다. `progress(했음, 전체, 글)` 이 False 면 멈춘다(`MergeCancelled`)."""
+def find(folder, sub: bool = True, progress=None, only=None) -> Result:
+    """지금 폴더(`only` 를 주면 그 사진들끼리만)의 비슷한 사진 — **배경 일감**에서 부른다. `progress(했음, 전체, 글)` 이 False 면 멈춘다(`MergeCancelled`)."""
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
     from viewer.pacing import Pacer
     from viewer.twoup import MergeCancelled
@@ -498,11 +536,15 @@ def find(folder, sub: bool = True, progress=None) -> Result:
             raise MergeCancelled()
 
     res, t0 = Result(folder), time.monotonic()
-    files, cloud = list_photos(folder, sub, lambda k: say(0, 1, tr("사진을 찾는 중")))
+    look = lambda k: say(0, 1, tr("사진을 찾는 중"))     # noqa: E731
+    if only is None:
+        files, cloud = list_photos(folder, sub, look)
+    else:
+        files, cloud, res.other = pick_photos(only, look)
     res.total, res.cloud = len(files) + len(cloud), len(cloud)
     res.times["list"] = time.monotonic() - t0
     t0 = time.monotonic()
-    cache = _Cache(folder)
+    cache = _Cache(folder, None if only is None else [f[0] for f in files + cloud])
     got: list = []                                                  # (Item, 해시, 색 판)
     stop = threading.Event()
     local = threading.local()
@@ -571,7 +613,9 @@ def find(folder, sub: bool = True, progress=None) -> Result:
         finally:
             stop.set()
             ex.shutdown(wait=True, cancel_futures=True)
-        if late:
+        if late and only is not None:                              # 일부만 봐서는 같은 그림이 몇 장인지 모른다 — 기록도 캐시도 옛것 그대로 두고 이번만 새 열쇠로
+            res.olds = olds
+        elif late:
             try:
                 pm.save(pm.carry(marks0, olds))
                 for f, fp in late:
@@ -605,6 +649,8 @@ def find(folder, sub: bool = True, progress=None) -> Result:
     for it, h, tile in got:
         it.key = pm.key_of(h, tile)
     res.marks, res.marks_state = pm.load()
+    for k, m in pm.carry(marks0, res.olds).items():
+        res.marks.setdefault(k, m)
     lab = tr("사진을 견주는 중")
     r = group(res.items, [g[1] for g in got], [g[2] for g in got], lambda d, t: say(d, t, lab))
     for k in (0, 1, 2):

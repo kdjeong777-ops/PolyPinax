@@ -266,7 +266,10 @@ class RibbonRow(QToolBar):
                 # 261204-46(§2.9.4): '그림만 보기' 면 그림 있는 단추 모두 — 그림 없는 명령은 글자로 남는다
                 coll_icon = self.collection and bool(a.property("ribbonCollectionIconOnly")
                                                      or (self.icon_only_all and not a.icon().isNull()))
-                if a.property("ribbonIconText") and not coll_icon:
+                if a.property("ribbonIconAlone"):           # 그림은 뒤에 `_set_fav_icons` 가 넣는다
+                    # 261211-207(§2.9.5): 뒤로·앞으로 — 글자 줄에서도 그림만(1600px 창에서 » 로 밀리지 않게, 이름은 툴팁)
+                    w.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+                elif a.property("ribbonIconText") and not coll_icon:
                     # 261204-8(디자인 SOT §4.5): 글자만인 줄(도구 탭)에서도 그림을 글자 왼쪽에 — OCR·단어장·책갈피
                     w.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
                 elif ((a.property("ribbonIconOnly") or coll_icon)

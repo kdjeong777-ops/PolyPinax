@@ -1191,6 +1191,22 @@ msgid "화면에 보이는 PDF 쪽의 바탕색 — 자동(앱이 다크면 검�
 msgstr "Background color of PDF pages on screen — Auto (black when the app is dark) · White · Sepia · Black. Photos and images keep their colors; printing, saving and captures are unchanged"
 
 #: viewer/app.py
+msgid "뒤로"
+msgstr "Back"
+
+#: viewer/app.py
+msgid "보던 자리로 돌아가기 — 링크·책갈피·검색 결과로 건너뛰기 전의 쪽"
+msgstr "Return to where you were — the page before you jumped with a link, bookmark or search result"
+
+#: viewer/app.py
+msgid "앞으로"
+msgstr "Forward"
+
+#: viewer/app.py
+msgid "돌아오기 전 자리로 다시 가기"
+msgstr "Go forward again to where you were before going back"
+
+#: viewer/app.py
 msgid "일괄 OCR (OCR·단어장·책갈피)"
 msgstr "Batch OCR (OCR · vocabulary · bookmarks)"
 
@@ -2697,6 +2713,14 @@ msgstr "Navigation"
 #: viewer/app.py
 msgid "쪽 번호로 가기"
 msgstr "Go to Page"
+
+#: viewer/app.py
+msgid "뒤로 (보던 자리)"
+msgstr "Back (where you were)"
+
+#: viewer/app.py
+msgid "앞으로 (보던 자리)"
+msgstr "Forward (where you were)"
 
 #: viewer/app.py
 msgid "다음 매치"
@@ -5078,6 +5102,10 @@ msgstr "To keep page turning smooth, the page-turn animation is off, pages in be
 msgid "{why} 쪽이 부드럽게 넘어가도록 '가벼운 넘김' 으로 바꿨습니다 — 환경설정 '고급 › 세부 조정' 에서 바꿀 수 있습니다."
 msgstr "{why} Switched to 'Light page turning' so pages turn smoothly — you can change this in Settings under 'Advanced › Fine-tuning'."
 
+#: viewer/nav_trail_controller.py
+msgid "돌아갈 자리가 없습니다 — 파일이 지워졌거나 옮겨졌습니다."
+msgstr "Nowhere to go back to — the file was deleted or moved."
+
 #: viewer/notes/cite.py
 msgid "제목 없음"
 msgstr "Untitled"
@@ -6064,6 +6092,14 @@ msgstr "Could not create the compressed file"
 #, python-brace-format
 msgid "{stem}_압축"
 msgstr "{stem}_compressed"
+
+#: viewer/pdf_links.py
+msgid "메일 프로그램으로 엽니다."
+msgstr "Opens in your mail program."
+
+#: viewer/pdf_links.py
+msgid "이 문서의 링크를 웹 브라우저로 엽니다."
+msgstr "Opens this document's link in your web browser."
 
 #: viewer/photo_controller.py
 msgid "정상"
@@ -15746,6 +15782,22 @@ msgstr "Pick a color…"
 #, python-brace-format
 msgid "{name} — 끌어서 차례를 바꿉니다"
 msgstr "{name} — drag to reorder"
+
+#: viewer/widgets/command_finder.py
+msgid "명령 이름 — 일부나 초성(ㅎㄱㅅㅈ)"
+msgstr "Command name — type any part of it"
+
+#: viewer/widgets/command_finder.py
+msgid "맞는 명령이 없습니다."
+msgstr "No matching commands."
+
+#: viewer/widgets/command_finder.py
+msgid "지금은 쓸 수 없는 명령입니다."
+msgstr "This command can't be used right now."
+
+#: viewer/widgets/command_finder.py
+msgid "Enter 실행 · ↑↓ 고르기 · Esc 닫기 — 흐린 명령은 지금 쓸 수 없습니다"
+msgstr "Enter to run · ↑↓ to select · Esc to close — dimmed commands can't be used right now"
 
 #: viewer/widgets/convert_dialog.py
 msgid "폴더 안 PDF 를 한 번에 변환합니다 — 하위 폴더까지."

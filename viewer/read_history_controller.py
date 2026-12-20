@@ -191,7 +191,7 @@ class ReadHistoryMixin:
         if s is not None and s.key == rh.norm(path):
             return
         self._rh_end(pane)
-        if _is_temp(path):
+        if _is_temp(path) or getattr(item, "trail", False):   # 261211-207: 돌아가기만으로는 행을 만들지 않는다(`_rh_after_trail`)
             return
         known = self._rh_cache.get(rh.norm(path))
         s = self._rh_begin(pane, path, self._mv[pane].current_page())
@@ -199,6 +199,12 @@ class ReadHistoryMixin:
         s.base_at = float(known["at"]) if known else 0.0
         if known is None or (self._rh_drive_on() and rh.drive_root(path)):
             self._rh_lookup(pane, s)
+
+    def _rh_after_trail(self, pane: int) -> None:
+        """261211-207(§2): 뒤로·앞으로로 다른 문서에 닿았다 — 사용자가 스스로 쪽을 넘길 때부터 새 세션."""
+        p = self._rh_pane_pdf(pane) if self._rh_on() else None
+        if p and self._rh_sess[pane] is None:
+            self.__dict__.setdefault("_rh_wait", {})[pane] = rh.norm(p)
 
     def _rh_begin(self, pane, path, page):
         pages = 0
@@ -236,6 +242,10 @@ class ReadHistoryMixin:
     def _rh_page(self, pane: int, pg: int):
         s = self._rh_sess[pane] if 0 <= pane < len(getattr(self, "_rh_sess", [])) else None
         if s is None:
+            wait = self.__dict__.setdefault("_rh_wait", {}).pop(pane, None)
+            p = self._rh_pane_pdf(pane)
+            if wait and p and rh.norm(p) == wait and self._rh_on():
+                self._rh_begin(pane, str(p), int(pg))         # 261211-207: 돌아온 뒤 스스로 넘겼다 — 여기서부터 본 것
             return
         p = self._rh_pane_pdf(pane)
         if not p or rh.norm(p) != s.key:

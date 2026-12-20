@@ -1037,6 +1037,8 @@ class _PdfGraphicsView(QGraphicsView):
             self.fitPageRequested.emit()     # 뷰어 더블클릭 = 쪽 맞춤
             ev.accept()
             return
+        if self._back_forward(ev):           # 261211-207: 옆 단추를 빠르게 두 번 = 두 번 뒤로
+            return
         super().mouseDoubleClickEvent(ev)
 
     def __init__(self, parent=None):
@@ -1230,7 +1232,18 @@ class _PdfGraphicsView(QGraphicsView):
                     return True
         return super().viewportEvent(event)
 
+    def _back_forward(self, event) -> bool:
+        """261211-207(입력 SOT §3.2.8·§4): 마우스 옆 단추 — 보던 자리로 뒤로·앞으로."""
+        step = {Qt.MouseButton.BackButton: -1, Qt.MouseButton.ForwardButton: 1}.get(event.button())
+        if step is None or not hasattr(self._owner, "backForwardRequested"):
+            return False
+        event.accept()
+        self._owner.backForwardRequested.emit(step)
+        return True
+
     def mousePressEvent(self, event):
+        if self._back_forward(event):
+            return
         self._press_pos = event.position().toPoint()
         # 261103-15(텍스트 창 SOT §5.1.5): 텍스트 창이 건 줄 상자의 왼·오른 끝 → 끌어 늘리기(단어 선택보다 우선).
         #   활성화 신호보다 먼저 본다 — 그 신호가 텍스트 창 강조를 지운다(입력 SOT §2.6), 끄는 동안은 지우지 않는다
@@ -1414,10 +1427,23 @@ class _PdfGraphicsView(QGraphicsView):
         try:                                  # 261116-12(입력 SOT §4.2): PDF 링크 위 = 손가락, 벗어나면 그 전 모양
             if not event.buttons() and self._owner is not None and hasattr(self._owner, "link_at"):
                 on = False
+                web = None                    # 261211-206: 웹 주소 위 = 손가락 + 주소 풍선
                 if self._text_sel_ok():
                     z = getattr(self._owner, "_zoom", 1.0) or 1.0
                     sp = self.mapToScene(event.position().toPoint())
                     on = self._owner.link_at(sp.x() / z, sp.y() / z) is not None
+                    if not on and hasattr(self._owner, "web_link_at"):
+                        web = self._owner.web_link_at(sp.x() / z, sp.y() / z)
+                        on = web is not None
+                if web != getattr(self, "_web_tip", None):
+                    self._web_tip = web
+                    from PyQt6.QtWidgets import QToolTip
+                    if web is None:
+                        QToolTip.hideText()
+                    else:
+                        from html import escape
+                        from viewer.pdf_links import tip_text
+                        QToolTip.showText(event.globalPosition().toPoint(), escape(tip_text(web)), self.viewport())
                 if on:
                     if not getattr(self, "_link_hover", False):
                         self._link_hover = True
@@ -2081,6 +2107,9 @@ class MainView(QWidget):
     drawModeChanged = pyqtSignal(int)            # 260611-4: 선 종류 순환(0/1/2) — 공유 동기
     panelRectStretched = pyqtSignal(int, object, object)   # 261103-15(텍스트 창 SOT §5.1.5): 쪽, 줄 상자(전), 끌어 늘린 상자(PDF pt)
     fitShown = pyqtSignal(str)                   # 261031-11: 보이는 맞춤이 바뀜 — 창 아래 맞춤 콤보가 따른다(디자인 SOT §2.9.2)
+    placeJumped = pyqtSignal(str, object, object)   # 261211-207(입력 SOT §3.2.8): 건너뛴 이동 (종류, 떠난 자리, 닿은 자리)
+    backForwardRequested = pyqtSignal(int)       # 261211-207: 마우스 옆 단추 — 뒤로(-1)·앞으로(+1)
+    webLinkRequested = pyqtSignal(str)           # 261211-206(입력 SOT §4.2): PDF 안 웹·메일 주소를 눌렀다
     strokesChanged = pyqtSignal()                # 261204-6(텍스트 창 SOT §6.1): 이 쪽 획을 새로 읽었거나 고쳤다 — 텍스트 창·번역창 하이라이트를 다시
 
     _DOC_U = 1000                                # v1.6.8 F1: doc_scroll 페이지당 단위
@@ -2763,12 +2792,18 @@ class MainView(QWidget):
         cache = getattr(self, "_link_cache", None)
         if cache is not None and cache[0] == key:
             return cache[1]
-        out = []
+        out, webs = [], []
         if not self._is_staged(pg):
             try:
                 import fitz
+                from viewer.pdf_links import web_target
                 n = self._doc.page_count
                 for ln in self._doc.doc.load_page(int(pg)).get_links() or []:
+                    if ln.get("kind") == fitz.LINK_URI and ln.get("from") is not None:
+                        u = web_target(ln.get("uri"))         # 261211-206: 열어도 되는 주소만(그 밖은 링크가 아닌 것처럼)
+                        if u:
+                            webs.append((fitz.Rect(ln["from"]), u))
+                        continue
                     if ln.get("kind") not in (fitz.LINK_GOTO, fitz.LINK_NAMED):
                         continue
                     t = ln.get("page")
@@ -2777,7 +2812,50 @@ class MainView(QWidget):
             except Exception:
                 out = []
         self._link_cache = (key, out)
+        self._web_cache = (key, webs)
         return out
+
+    def web_link_at(self, x: float, y: float):
+        """261211-206(입력 SOT §4.2): 그 자리의 웹·메일 주소(거른 ASCII 글), 없으면 None."""
+        self._goto_links()                       # 한 번 읽을 때 둘 다 담는다
+        c, w = getattr(self, "_link_cache", None), getattr(self, "_web_cache", None)
+        if not self._doc or self._is_image or not c or not w or c[0] != w[0]:
+            return None
+        for r, u in w[1]:
+            if r.x0 <= x <= r.x1 and r.y0 <= y <= r.y1:
+                return u
+        return None
+
+    # ----- 261211-207(입력 SOT §3.2.8): 보던 자리 -----
+    def place(self):
+        """지금 자리(문서·쪽·쪽 안 왼쪽 위 PDF pt) — PDF 만. 사진·그림·끼운 쪽·빈 본문이면 None."""
+        from viewer.nav_trail import Place
+        if not self._doc or self._is_image or self._is_staged(self._current_page):
+            return None
+        f = self.current_file()
+        if not f or not str(f).lower().endswith(".pdf"):
+            return None
+        z = self._zoom or 1.0
+        return Place(str(f), int(self._current_page), self.view.horizontalScrollBar().value() / z,
+                     self.view.verticalScrollBar().value() / z)
+
+    def restore_place(self, p) -> None:
+        """그 쪽의 그 자리로 — 배율이 달라졌으면 같은 글이 왼쪽 위에."""
+        if p.page != self._current_page:
+            self.go_to_page(int(p.page))
+        if p.page != self._current_page:
+            return                               # 거르기(넘김 목록)로 옆 쪽에 닿음 — 그 쪽 맨 위
+        self.view.viewport().updateGeometry()
+        z = self._zoom or 1.0
+        lo, hi = self._page_span()
+        self.view.verticalScrollBar().setValue(max(lo, min(hi, int(round(p.y * z)))))
+        self.view.horizontalScrollBar().setValue(int(round(p.x * z)))
+
+    def jump(self, kind: str, fn) -> None:
+        """건너뛴 이동 — `fn()` 앞뒤의 자리를 `placeJumped` 로 알린다(적을지는 `NavTrail`)."""
+        before = self.place()
+        fn()
+        self.placeJumped.emit(kind, before, self.place())
 
     def link_at(self, x: float, y: float):
         """본문 좌표(장면 ÷ 배율 — 쪽의 화면 좌표)에 있는 링크의 대상 쪽(0-based), 없으면 None."""
@@ -2790,8 +2868,12 @@ class MainView(QWidget):
         """그 자리에 링크가 있으면 그 쪽으로 가고 True."""
         t = self.link_at(x, y)
         if t is None:
-            return False
-        self.go_to_page(int(t))
+            u = self.web_link_at(x, y)           # 261211-206: 웹 주소 — 앱이 확인 창을 띄운다
+            if u is None:
+                return False
+            self.webLinkRequested.emit(u)
+            return True
+        self.jump("link", lambda: self.go_to_page(int(t)))
         return True
 
     def copy_block(self, scene_rect) -> int:
@@ -3279,7 +3361,7 @@ class MainView(QWidget):
             self.imageGotoRequested.emit(v)
         else:
             ids = getattr(self, "_page_no_ids", None)     # 261116-11(§4.7.7): 저장 전 쪽 편집이면 칸의 수 = 목록 순서
-            self.go_to_page(ids[max(0, min(len(ids) - 1, v))] if ids else v)
+            self.jump("page", lambda: self.go_to_page(ids[max(0, min(len(ids) - 1, v))] if ids else v))
 
     # ----- 261116-11(책갈피창·저장 SOT §4.7.7, 사용자 결정 A): 쪽 칸 = 지금 썸네일 목록 순서(저장 뒤 번호) -----
     def set_page_numbers(self, ids) -> None:
@@ -8187,6 +8269,9 @@ class MainView(QWidget):
             pass
 
     def jump_to_search_result(self, page_index: int, query: str):
+        self.jump("search", lambda: self._jump_to_search_result(page_index, query))   # 261211-207
+
+    def _jump_to_search_result(self, page_index: int, query: str):
         """260616-4: 이미 열린 같은 문서에서 재오픈 없이 결과 페이지·매치로 이동.
         검색어가 같으면 매치 재계산도 생략(속도 개선)."""
         if not self._doc:
@@ -8204,6 +8289,9 @@ class MainView(QWidget):
             self._scroll_to_current_match()
 
     def _jump_to_match(self, match_idx: int):
+        self.jump("search", lambda: self._goto_match(match_idx))        # 261211-207
+
+    def _goto_match(self, match_idx: int):
         idx = match_idx
         for hit in self._matches:
             if idx < len(hit.rects):

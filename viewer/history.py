@@ -23,6 +23,8 @@ class HistoryItem:
     quick: bool = False
     # 261205-54(열람 이력 SOT §3): 쪽을 정하지 않은 열기 — 열람 이력이 켜져 있으면 지난번 본 쪽에서. 저장하지 않는다
     resume: bool = False
+    # 261211-207(입력 SOT §3.2.8): 뒤로·앞으로로 여는 것 — 보던 자리·열람 이력에 새로 남기지 않는다. 저장하지 않는다
+    trail: bool = False
 
     def __post_init__(self):
         if not self.label:

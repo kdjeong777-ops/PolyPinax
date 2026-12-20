@@ -28,6 +28,7 @@ MODE_ICON_PX = 20                # 탭 줄 높이 안 — 탭 글자보다 크�
 # 사진 모드에서 끄는 명령(사진 보기 SOT 4.13 표) — 사진에 뜻이 없거나 사진용 동작이 아직 없는 것(평탄화·인쇄는 P2 에서 사진용으로 켠다)
 PHOTO_OFF_CMDS = ("file.save_as",                                    # 인쇄·평탄화는 사진용으로 켠다(261104-3, 4.21) · 변환은 사진 → Word·HWPX·텍스트(261104-10 P4-b, 4.35)
                   "fav.recent_searches", "fav.searches", "fav.add_search",
+                  "view.back", "view.forward",       # 261211-207(입력 SOT §3.2.8): 보던 자리는 PDF 만
                   "view.study", "view.search",       # 발표 = 사진 슬라이드쇼(261104-7, 4.12) · 텍스트 창·도구 OCR = 사진 한 장 OCR(261104-10, 4.34)
                   # online_enrich: 열린 PDF 단어장 작업(261107-13)
                   "tools.build_study", "tools.online_enrich", "tools.bookmarker", "tools.study_and_bookmarks", "tools.autotag",

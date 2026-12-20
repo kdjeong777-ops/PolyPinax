@@ -8,7 +8,7 @@ from typing import Any, Optional
 from PyQt6.QtCore import QStandardPaths
 
 
-CURRENT_SCHEMA = 20
+CURRENT_SCHEMA = 21
 
 # 260611-91: 배포용 기본값 프로파일 — '설정/스타일'만 담고 개인·머신 항목은 제외.
 #   설정 키(이 항목들만 기본값에 포함/초기화 대상):
@@ -540,6 +540,21 @@ def _migrate_v19_to_v20(d: dict) -> dict:
     return d
 
 
+NEW_KEYS_V21 = {"nav_back": "Alt+Left", "nav_forward": "Alt+Right", "command_find": "Ctrl+Shift+P"}
+
+
+def _migrate_v20_to_v21(d: dict) -> dict:
+    """261211-207·-213(입력 SOT §3.2.8·§3.2.9): 뒤로·앞으로·명령 찾기 — 사용자가 이미 다른 id 에 준 키면 새 id 를 비운다(v13 규칙)."""
+    sc = (d.get("preferences") or {}).get("shortcuts")
+    if isinstance(sc, dict):
+        used = {_key_norm(v) for k, v in sc.items() if k not in NEW_KEYS_V21 and v}
+        for sid, key in NEW_KEYS_V21.items():
+            if sid not in sc and _key_norm(key) in used:
+                sc[sid] = ""
+    d["schema_version"] = 21
+    return d
+
+
 def _migrate(d: dict) -> dict:
     try:                                  # 261205-89(점검 261205-86 U2): 손으로 고친 파일의 "17" 같은 글자도
         v = int(d.get("schema_version", 1))
@@ -583,6 +598,8 @@ def _migrate(d: dict) -> dict:
         d = _migrate_v18_to_v19(d)
     if v < 20:
         d = _migrate_v19_to_v20(d)
+    if v < 21:
+        d = _migrate_v20_to_v21(d)
     return d
 
 

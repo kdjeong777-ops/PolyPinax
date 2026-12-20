@@ -118,7 +118,7 @@ try:
     bg_write.flush()
     saved = json.loads(sp.read_text(encoding="utf-8"))
     ssc = (saved.get("preferences") or {}).get("shortcuts") or {}
-    chk(saved.get("schema_version") == ss.CURRENT_SCHEMA == 20, "C4 저장하면 판 20", str(saved.get("schema_version")))
+    chk(saved.get("schema_version") == ss.CURRENT_SCHEMA >= 20, "C4 저장하면 지금 판", str(saved.get("schema_version")))
     chk(ssc.get("view_text") == "Ctrl+4" and ssc.get("view_shot") == "" and ssc.get("view_search") == "Ctrl+6",
         "C4b 파일에 옮긴 단축키", str({k: ssc.get(k) for k in WANT}))
     chk(not ((saved.get("preferences") or {}).get("notes") or {}).get("on"), "C4c 파일에도 노트 끔(칸이 없거나 on 거짓)",

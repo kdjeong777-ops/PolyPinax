@@ -3290,6 +3290,8 @@ class BookmarkTree(QWidget):
         보통 이동(클릭·Enter)은 모아 둔 표지 먼저 옮김을 버린다."""
         if not quick:
             self._quick_cancel()
+            if not getattr(self.tree, "_key_nav", False):
+                self.nav_by_key = False              # 261211-207(입력 SOT §3.2.8): 누른 이동
         self.__dict__["_pending_nav_v"] = (path, int(page or 0), bool(quick), bool(resume))
         if not self._nav_scheduled:
             self._nav_scheduled = True
@@ -3392,6 +3394,7 @@ class BookmarkTree(QWidget):
         if self._is_zip_path(path) and not self._photo_on():
             return                                       # 261106-5(§4.24.1): PDF 모드 zip 줄은 본문에 열지 않는다
         if path and not cur.data(0, self.DATA_IS_TOC_PLACEHOLDER):
+            self.nav_by_key = bool(getattr(self.tree, "_key_nav", False))   # 261211-207: ↑↓ 로 훑기 — 자리 하나만 남긴다
             resume = self._is_file_row(cur)              # 261205-54(열람 이력 SOT §3)
             if self._quick_eligible(cur, path):          # 261114-5(응답성 SOT §4.7 ⑤)
                 self._quick_nav(path, cur.data(0, self.DATA_PAGE) or 0, resume=resume)

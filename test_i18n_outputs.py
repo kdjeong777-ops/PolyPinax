@@ -128,9 +128,13 @@ try:
     src = (Path(HERE) / "viewer" / "app.py").read_text(encoding="utf-8")
     defs = re.findall(r'\("(\w+)",\s*\(tr\("[^"]+"\), "([^"]+)"', src)
     chk(len(defs) >= 15, "F app.py 에서 기본 단축키 표를 읽었다", str(len(defs)))
+    def shown(k):                      # 도움말은 방향키를 화살표 글자로 적는다(261211-207: Alt+Left → Alt+←)
+        for name, ch in (("Left", "←"), ("Right", "→"), ("Up", "↑"), ("Down", "↓")):
+            k = re.sub(r"(^|\+)%s$" % name, lambda m, ch=ch: m.group(1) + ch, k)
+        return k
     for code, html in (("ko", ko_html), ("en", en_html)):
         miss = [k for sid, k in defs
-                if k not in html and not (sid.startswith("draw_pen_") and "Ctrl+Shift+1" in html and "Ctrl+Shift+5" in html)]
+                if shown(k) not in html and not (sid.startswith("draw_pen_") and "Ctrl+Shift+1" in html and "Ctrl+Shift+5" in html)]
         chk(not miss, "F [%s] 도움말 단축키 표에 기본 단축키가 모두 있다" % code, str(miss))
     chk("Ctrl+Shift+2</td>" not in ko_html and "Ctrl+Shift+2</td>" not in en_html,
         "F 2단 보기를 옛 키 Ctrl+Shift+2 로 적지 않는다(261128-14 부터 2단은 Ctrl+2, Ctrl+Shift+2 는 선 2)")

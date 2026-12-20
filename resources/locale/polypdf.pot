@@ -1178,6 +1178,22 @@ msgid "화면에 보이는 PDF 쪽의 바탕색 — 자동(앱이 다크면 검�
 msgstr ""
 
 #: viewer/app.py
+msgid "뒤로"
+msgstr ""
+
+#: viewer/app.py
+msgid "보던 자리로 돌아가기 — 링크·책갈피·검색 결과로 건너뛰기 전의 쪽"
+msgstr ""
+
+#: viewer/app.py
+msgid "앞으로"
+msgstr ""
+
+#: viewer/app.py
+msgid "돌아오기 전 자리로 다시 가기"
+msgstr ""
+
+#: viewer/app.py
 msgid "일괄 OCR (OCR·단어장·책갈피)"
 msgstr ""
 
@@ -2633,6 +2649,14 @@ msgstr ""
 
 #: viewer/app.py
 msgid "쪽 번호로 가기"
+msgstr ""
+
+#: viewer/app.py
+msgid "뒤로 (보던 자리)"
+msgstr ""
+
+#: viewer/app.py
+msgid "앞으로 (보던 자리)"
 msgstr ""
 
 #: viewer/app.py
@@ -4928,6 +4952,10 @@ msgstr ""
 msgid "{why} 쪽이 부드럽게 넘어가도록 '가벼운 넘김' 으로 바꿨습니다 — 환경설정 '고급 › 세부 조정' 에서 바꿀 수 있습니다."
 msgstr ""
 
+#: viewer/nav_trail_controller.py
+msgid "돌아갈 자리가 없습니다 — 파일이 지워졌거나 옮겨졌습니다."
+msgstr ""
+
 #: viewer/notes/cite.py
 msgid "제목 없음"
 msgstr ""
@@ -5903,6 +5931,14 @@ msgstr ""
 #: viewer/pdf_compress.py
 #, python-brace-format
 msgid "{stem}_압축"
+msgstr ""
+
+#: viewer/pdf_links.py
+msgid "메일 프로그램으로 엽니다."
+msgstr ""
+
+#: viewer/pdf_links.py
+msgid "이 문서의 링크를 웹 브라우저로 엽니다."
 msgstr ""
 
 #: viewer/photo_controller.py
@@ -15408,6 +15444,22 @@ msgstr ""
 #: viewer/widgets/color_bar.py
 #, python-brace-format
 msgid "{name} — 끌어서 차례를 바꿉니다"
+msgstr ""
+
+#: viewer/widgets/command_finder.py
+msgid "명령 이름 — 일부나 초성(ㅎㄱㅅㅈ)"
+msgstr ""
+
+#: viewer/widgets/command_finder.py
+msgid "맞는 명령이 없습니다."
+msgstr ""
+
+#: viewer/widgets/command_finder.py
+msgid "지금은 쓸 수 없는 명령입니다."
+msgstr ""
+
+#: viewer/widgets/command_finder.py
+msgid "Enter 실행 · ↑↓ 고르기 · Esc 닫기 — 흐린 명령은 지금 쓸 수 없습니다"
 msgstr ""
 
 #: viewer/widgets/convert_dialog.py

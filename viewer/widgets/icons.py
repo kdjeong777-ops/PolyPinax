@@ -562,6 +562,22 @@ def _undo(p, c):
     p.drawPolyline(QPolygonF([QPointF(6.4, 3.4), QPointF(3.4, 6.4), QPointF(6.4, 9.4)]))
 
 
+def _nav_arrow(p, c, left: bool) -> None:
+    """261211-207(디자인 SOT §4.2 `nav_back`·`nav_fwd`): 곧은 화살표 — 도는 호(`undo`)와 헷갈리지 않게."""
+    _pen(p, c, 1.5)
+    s = 1 if left else -1
+    p.drawLine(QPointF(8 - 5 * s, 8), QPointF(8 + 5.4 * s, 8))
+    p.drawPolyline(QPolygonF([QPointF(8 - 1 * s, 3.8), QPointF(8 - 5.2 * s, 8), QPointF(8 - 1 * s, 12.2)]))
+
+
+def _nav_back(p, c):
+    _nav_arrow(p, c, True)
+
+
+def _nav_fwd(p, c):
+    _nav_arrow(p, c, False)
+
+
 def _rot_arc(p, c, start_deg: float, span_deg: float, cy: float = 8.6) -> None:
     """261210-2(디자인 SOT §4.2 `rotate_*`): 돌아가는 호 + 끝의 화살촉. span < 0 = 시계 방향(Qt 각도는 반시계가 +)."""
     import math
@@ -981,7 +997,7 @@ _DRAW = {
     "play_solid": _play_solid, "seek_back10": _seek_back10, "seek_fwd10": _seek_fwd10,   # 261211-172: 영상 위 둥근 단추
     "play_line": _play_line, "restart": _restart, "volume": _volume, "volume_down": _volume_down,
     "volume_up": _volume_up, "mute": _mute, "eye": _eye, "two_page": _two_page, "present": _present, "page_color": _page_color,
-    "book": _book, "vocab": _vocab, "pin": _pin, "check": _check, "undo": _undo, "redo": _redo,
+    "book": _book, "vocab": _vocab, "pin": _pin, "check": _check, "undo": _undo, "redo": _redo, "nav_back": _nav_back, "nav_fwd": _nav_fwd,
     "scale": _scale, "road": _road, "link": _link,
     "rotate_left": _rotate_left, "rotate_right": _rotate_right, "rotate_180": _rotate_180,   # 261210-2: 본문 툴바 회전
     "check_box": _check_box,                     # 261128-13(편집 꾸밈 SOT §4.6.14): 꾸미기 체크 단추

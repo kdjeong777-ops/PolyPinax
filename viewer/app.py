@@ -69,6 +69,7 @@ from viewer.photo_controller import PhotoMixin          # 261104-2(사진 보기
 from viewer.share_controller import ShareMixin          # 261105-9(마스터 §4.7.23): 전달 묶음
 from viewer.doc_info_controller import DocInfoMixin     # 261107-3(마스터 §4.12): 정보 한 줄·문서 정보 창
 from viewer.read_history_controller import ReadHistoryMixin   # 261205-54(열람 이력 SOT): 본 위치·열람 이력
+from viewer.nav_trail_controller import NavTrailMixin         # 261211-206·-207(입력 SOT §3.2.8·§4.2): 보던 자리·PDF 웹 주소
 from viewer.split_kind_controller import SplitKindMixin  # 261116-13(사진 보기 SOT §4.47): 2단 ▾ PDF·PIX·스크린샷
 from viewer import key_actions as _key_actions           # 261107-26: F5 의 대상(입력 SOT §3.2.3)
 from viewer import settings_store, __version__
@@ -191,7 +192,7 @@ class _UpdateSignals(QObject):
     dl_progress = pyqtSignal(int, int)  # 261008-17(U13): 받는 중 (받은 바이트, 전체)
 
 
-class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, SignMixin, ConvertMixin, OcrBatchMixin, StudyFolderMixin, CompressMixin, RedactMixin, CompareMixin, VPrinterMixin, JobsMixin, LiteMixin, StampMixin, PhotoMixin, ShareMixin, DocInfoMixin, ReadHistoryMixin, SplitKindMixin, QMainWindow):
+class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, SignMixin, ConvertMixin, OcrBatchMixin, StudyFolderMixin, CompressMixin, RedactMixin, CompareMixin, VPrinterMixin, JobsMixin, LiteMixin, StampMixin, PhotoMixin, ShareMixin, DocInfoMixin, ReadHistoryMixin, SplitKindMixin, NavTrailMixin, QMainWindow):
     SETTINGS_FILE = "settings.json"
     bgWriteFailed = pyqtSignal(str, str)     # 261108-15: 배경 쓰기 줄(`bg_write`)의 실패 — 배경 스레드에서 보내 메인에서 알림
     MAX_RECENT_FOLDERS = 10
@@ -520,6 +521,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         from viewer.widgets.page_nav_bar import PageNavHost   # 261105-26(디자인 SOT §2.9.2): 쪽 이동 = 본문 창 가운데 아래
         self.page_nav_host = PageNavHost(self.status, self._mv, self._panes)
         self._doc_info_init()                # 261107-3(디자인 SOT §2.8.6.1): 본문 창 왼쪽 끝 정보 한 줄
+        self._trail_setup()                  # 261211-207(입력 SOT §3.2.8): 창마다 보던 자리 목록
         self._rh_init()                      # 261205-54(열람 이력 SOT): 켜져 있을 때만 기록·본 위치
         self._notes_init()                   # 261211-57(노트 SOT §5.1): 켜져 있을 때만 노트 탭(끄면 노트 패키지를 들여오지 않음)
 
@@ -1210,6 +1212,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         if not self._split_on:
             idx = 0
         self._active_pane = idx
+        self._trail_refresh()                    # 261211-207: 뒤로·앞으로는 활성 창의 목록
         self._sync_fit_combo()                   # 261031-11: 창 아래 맞춤 콤보는 활성 창의 맞춤을 보인다
         self._notes_doc_changed()                # 261211-57(노트 SOT §5.1 '2단'): 노트창은 활성 창의 문서를 따른다
         dual = self._split_on
@@ -2202,6 +2205,19 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._reg_cmd("view.page_color", _pc_act,
                       tip=tr("화면에 보이는 PDF 쪽의 바탕색 — 자동(앱이 다크면 검은색)·흰색·세피아·검은색. 사진·그림은 원래 색, 인쇄·저장·캡처는 그대로"))
 
+        # 261211-207(입력 SOT §3.2.8·디자인 SOT §2.9.5, 사용자 지시): 보던 자리 — 뒤로·앞으로. 키는 액션에(갈 곳이 없으면 함께 꺼진다)
+        m_view.addSeparator()
+        for _cid, _label, _tip, _step in (
+                ("view.back", tr("뒤로"), tr("보던 자리로 돌아가기 — 링크·책갈피·검색 결과로 건너뛰기 전의 쪽"), -1),
+                ("view.forward", tr("앞으로"), tr("돌아오기 전 자리로 다시 가기"), 1)):
+            _a = QAction(_label, self)
+            _a.triggered.connect(lambda _=False, st=_step: self._trail_go(st))
+            _a.setProperty("ribbonIconAlone", True)          # 그림만 — 이름·단축키는 툴팁
+            m_view.addAction(_a)
+            self.addAction(_a)
+            self._reg_cmd(_cid, _a, tip=_tip)
+            _a.setEnabled(False)
+
         # 260825: 뷰어 옵션(우클릭) 메뉴를 단축키로 — 보기 메뉴에 노출(단축키 표시) + 설정 등록
         m_view.addSeparator()
         self._sc_act_option_menu = QAction(tr("옵션 메뉴 (현재 페이지)"), self)
@@ -2395,6 +2411,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "view.shot": ("camera_view", True),
             "view.law": ("scale", False), "view.kipo": ("patent", False), "view.kcsc": ("road", False),
             "view.present": ("present", False), "view.title": ("title_card", False), "view.page_color": ("page_color", False),
+            "view.back": ("nav_back", False), "view.forward": ("nav_fwd", False),
             "file.save": ("save", True), "file.save_as": ("save_as", True), "file.flatten": ("flatten", False),
             "fav.manage": ("manage", False),
             "tools.online_enrich": ("dict_web", False), "tools.study_and_bookmarks": ("ocr_batch", True),
@@ -2464,6 +2481,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             ("merge",         (tr("PDF 병합"), "Ctrl+M", tr("파일"))),
             ("search_focus",  (tr("검색바 포커스"), "Ctrl+F", tr("탐색"))),
             ("goto_page",     (tr("쪽 번호로 가기"), "Ctrl+G", tr("탐색"))),     # 261204-18(입력 SOT §3.2.5): Word 와 같은 키
+            # 261211-207(입력 SOT §3.2.8, 사용자 지시): 보던 자리로 — 브라우저·Acrobat 관례
+            ("nav_back",      (tr("뒤로 (보던 자리)"), "Alt+Left", tr("탐색"))),
+            ("nav_forward",   (tr("앞으로 (보던 자리)"), "Alt+Right", tr("탐색"))),
             ("next_match",    (tr("다음 매치"), "F3", tr("탐색"))),
             ("prev_match",    (tr("이전 매치"), "Shift+F3", tr("탐색"))),
             ("option_menu",   (tr("옵션 메뉴(우클릭)"), "Shift+F10", tr("탐색"))),
@@ -2518,6 +2538,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             ("draw_pan",      (tr("손바닥(끌어서 화면 이동)"), "Ctrl+H", tr("보기"))),   # 261107-36 · 261112-6(입력 SOT §4.1): 두 모드 모두
             ("edit_undo",     (tr("되돌리기"), "Ctrl+Z", tr("편집모드"))),
             ("edit_redo",     (tr("다시실행"), "Ctrl+Y", tr("편집모드"))),
+            ("command_find",  (tr("명령 찾기"), "Ctrl+Shift+P", tr("기타"))),   # 261211-213(입력 SOT §3.2.9): VS Code 관례
             ("help",          (tr("도움말(사용법)"), "F1", tr("기타"))),        # 261204-26: Word F1 — 검색 칸 안 F1 은 칸이 먼저
             ("quit",          (tr("종료"), "Ctrl+Q", tr("기타"))),
         ])
@@ -2540,6 +2561,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             "present": ("action", self.act_present),
             "search_focus": ("func", self._focus_search),
             "goto_page": ("func", self._goto_page_focus),
+            "nav_back": ("action", self._cmds["view.back"]),        # 261211-207: 꺼진 액션이면 키도 아무 일 없다
+            "nav_forward": ("action", self._cmds["view.forward"]),
+            "command_find": ("func", self.action_command_find),
             "close_file": ("func", self._close_active_file),       # 261204-26
             "help": ("func", self._show_usage),
             "next_match": ("func", self._global_next_match),
@@ -3196,7 +3220,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 260915-5(§4.9.2): 놓은 것 전부 — PDF 는 그 창의 목록에 더하고, 폴더면 종전대로 폴더 열기
         self.bookmark_tree.pathsDropped.connect(lambda ps: self._on_paths_dropped(0, ps))
         self.bookmark_tree_right.pathsDropped.connect(lambda ps: self._on_paths_dropped(1, ps))
-        self.page_thumbs.pageActivated.connect(lambda pg: self.main_view.go_to_page(pg))
+        self.page_thumbs.pageActivated.connect(      # 261211-207(입력 SOT §3.2.8): 누른 것만 보던 자리로(↑↓ 한 장은 넘김)
+            lambda pg: self.main_view.go_to_page(pg) if getattr(self.page_thumbs, "by_step", False)
+            else self.main_view.jump("thumb", lambda: self.main_view.go_to_page(pg)))
         # 260930-2(§4.7.12): 본문이 '아직 저장 전인 쪽' 을 그릴 수 있게 썸네일에게 묻는다.
         self.main_view.set_staged_resolver(self.page_thumbs.staged_source)
         self.page_thumbs.pageFilterChanged.connect(                # 260609-26
@@ -4181,13 +4207,22 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         있었다면 새 경로로 다시 연다(핸들은 트리가 이미 풀어 둔 상태)."""
         self._cold_follow([(o, n) for o, n in pairs if o])   # 261201-26: 데우는 중인 열기도 새 경로로(응답성 SOT §4.9)
         self._pres_view_rehome(pairs)          # 261205-31(발표 SOT §6.6): 파일별 발표 보기 기억도 새 경로로
+        self._trail_relocated(pairs)           # 261211-207(입력 SOT §3.2.8): 보던 자리도 새 경로로
         self._rh_relocated(pairs)              # 261205-54(열람 이력 SOT §4.2): 열린 세션·본 위치 캐시도 새 경로로
         self._notes_relocated(pairs)           # 261211-57(노트 SOT §4.3): 열린 노트창도 새 경로로
+        kept = self.__dict__.get("_pages_kept")
+        if kept:                               # 261211-214(§4.7.33): 보관한 저장 전 쪽 편집도 새 경로로
+            for old, new in pairs:
+                got = kept.pop(self._norm_path(old), None) if old else None
+                if got is not None:
+                    kept[self._norm_path(new)] = (str(new), got[1])
         from viewer import video_resume
         video_resume.relocated(pairs)          # 261211-179(동영상 보기 SOT §4.25): 이어 보기 자리도 새 경로로
         # 261008-1(§4.7.14): 이동·이름 변경은 본문이 그대로다 → 색인은 **경로만** 고친다.
         #   종전에는 옛 행을 지우고 새로 색인했다 — 그 사이 검색에서 빠지고, 새 색인 작업이 진행 중인
         #   다른 색인(방금 더한 파일들)을 취소했다(한 번에 하나). 색인에 없던 파일만 새로 색인한다.
+        # 261211-205: PDF 만의 것(본문 색인·기억 암호·저장 전 크롭 등)에는 PDF 짝만 — 사진 폴더는 짝이 수만 개다
+        pdf_pairs = [(o, n) for o, n in pairs if str(n).lower().endswith(".pdf")]
         to_index = []
         try:
             # 261008-1: 종전 `Indexer` 는 **없는 이름**이라 ImportError 를 except 가 삼켜, 이동 뒤 옛 행이
@@ -10398,7 +10433,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if not is_warm(path):
                 self._open_cold(pane, toks[pane], item, then)
                 return
-        self._load_main_now(item)
+        self._trail_mute = bool(sync)                     # 261211-207: 차례로 열고 찍는 일괄 캡처는 보던 자리가 아니다
+        try:
+            self._load_main_now(item)
+        finally:
+            self._trail_mute = False
         if then is not None:
             then()
 
@@ -10546,6 +10585,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
     def _load_main_now(self, item: HistoryItem):
         """메인 뷰어에 항목 로드 (BusyCursor). 261108-22: 직접 부르지 않는다 — `_load_main` 이 데운 PDF·그림·`sync=True` 만 보낸다."""
+        _from = self.main_view.place() if self.main_view else None     # 261211-207(입력 SOT §3.2.8): 떠나는 자리
         # 260609-23(J2): 편집모드 미저장 변경 + 다른 파일 이동 → 저장 확인
         try:
             # 260902-6(사용자 보고): 썸네일 페이지 삭제/이동(page edits)도 미저장 변경이다 —
@@ -10696,6 +10736,11 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if self._active_pane == 1 and getattr(item, "origin", "") != "screenshot":
                 self.bookmark_tree_right.leave_shot_list()   # 261115-27(§4.7.26): 오른쪽 창에 컷이 아닌 것 — 원래 목록으로
             self._sync_right_pane_bookmark()
+            if not item.trail:                         # 261211-207: 다른 문서·책갈피로 건너뜀 — 떠난 자리를 남긴다
+                _bt = self.bookmark_tree_right if self._active_pane == 1 else self.bookmark_tree
+                _kind = ("search" if item.origin == "search" else
+                         "browse" if item.origin == "bookmark" and getattr(_bt, "nav_by_key", False) else "open")
+                self._trail_jumped(self._active_pane, _kind, _from, self.main_view.place())
         finally:
             QApplication.restoreOverrideCursor()
 
@@ -13059,6 +13104,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         # 261104-2(사진 보기 SOT 4.13): 사진 모드가 허용하지 않는 명령도 **이 함수에서** — 따로 두면 설정 적용 때 서로 되돌린다
         if hasattr(self, "_photo_gate_actions"):
             self._photo_gate_actions()
+        self._trail_refresh()                    # 261211-207: 사진 모드에서 되살린 뒤로·앞으로를 갈 곳 있을 때만으로
+
+    def action_command_find(self):
+        """261211-213(입력 SOT §3.2.9): 명령 찾기 — 이름 일부로 탭·메뉴 명령을 찾아 실행."""
+        from viewer.widgets.command_finder import CommandFinder
+        CommandFinder.open_for(self)
 
     def apply_theme(self, mode: str):
         """260606-13: 화면 스타일 적용 — light/dark/auto(시스템). 앱 전체(Fusion+팔레트·set_dark)는 `theme.apply_app` 한 곳

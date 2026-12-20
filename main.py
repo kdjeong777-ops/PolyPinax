@@ -824,6 +824,11 @@ def main():
     if pdf_args or printed or nw_pdf:     # 사진 인자는 사진 모드로(261112-10, D1 의 예외) — `_photo_open_arg` 가 모드를 바꾼다
         win._photo_force_pdf()           # 261104-2(사진 보기 SOT D1): 파일을 지정해 뜬 창은 PDF 모드로 시작
     win.show()
+    try:                                  # 261211-208(책갈피창·저장 SOT §4.7.32): 저장 안 한 편집 남기기·지난 비정상 종료 확인
+        from PyQt6.QtCore import QTimer as _QR
+        _QR.singleShot(1500, win._recover_start)
+    except Exception:
+        pass
     # 261017(가상 프린터 SOT §4.4): 인쇄 받기 — 창이 뜬 뒤에(시작을 늦추지 않게). --printed 로 떴으면 곧바로
     try:
         from PyQt6.QtCore import QTimer as _QT

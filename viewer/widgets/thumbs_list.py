@@ -641,6 +641,30 @@ class PageThumbs(QWidget):
         self._render_timer.start()
         self._schedule_order_changed()
 
+    def take_edits(self) -> dict:
+        """261211-214(책갈피창·저장 SOT §4.7.33): 저장 전 쪽 편집(차례·끼운 쪽·임시 파일)을 떼어 준다 — 다른 문서를 실어도 임시 파일이
+        지워지지 않게 소유도 넘긴다. 되넣기 = `put_edits`, 버리기 = `drop_edits`."""
+        got = {"values": self.plan_values(), "count": int(self._orig_count), "alias": self.split_alias(),
+               "tmp": self._staged_tmp, "dir": self._staged_dir}
+        self._staged_tmp, self._staged_dir, self._split_alias = [], None, {}
+        return got
+
+    def put_edits(self, got: dict) -> bool:
+        """`take_edits` 로 떼어 둔 편집을 지금 문서(같은 파일을 다시 실은 것)에 되넣는다. 쪽 수가 달라졌으면 False."""
+        if self._doc is None or int(got["count"]) != int(self._orig_count):
+            return False
+        self._staged_tmp, self._staged_dir, self._split_alias = got["tmp"], got["dir"], dict(got["alias"])
+        self.restore_plan(got["values"])
+        return True
+
+    @staticmethod
+    def drop_edits(got: dict) -> None:
+        if got.get("dir") is not None:
+            try:
+                got["dir"].cleanup()
+            except Exception:
+                pass
+
     def split_alias(self) -> dict:
         """저장 재구성에 넘길 alias — 지금 목록에 남은 조각만(§4.7.9 `page_edit_build.build(alias=)`)."""
         live = set()

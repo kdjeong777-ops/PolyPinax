@@ -778,6 +778,8 @@ class BookmarkTree(QWidget):
         # 260611-18(A4): 저장 버튼이 page_meta(숨김/회전/선긋기/이미지/하이퍼링크)도 저장
         self._meta_is_dirty = None                   # () -> bool
         self._meta_commit = None                     # () -> None (디스크 저장 + 썸네일 반영)
+        self._leave_guard = None                     # 261211-214(§4.7.33): (폴더) -> bool — 목록을 다른 폴더로 바꾸기 전에(앱이 넣는다)
+        self._page_edit_here = None                  # 261211-214(§4.7.33): (경로) — 옆 창에 보관한 쪽 편집이 있으면 그 창으로(앱이 넣는다)
         self._page_edit_dirty = None                 # 260821: () -> bool (썸네일 페이지 삭제/이동)
         self._page_edit_save = None                  # 260821: (src, bookmarks_raw) -> None (앱 재구성 저장)
         self._finalize_save = None                   # 260822: (src, produced) -> final_path (덮어쓰기/_edited)
@@ -1896,6 +1898,8 @@ class BookmarkTree(QWidget):
             if not folder or not Path(folder).exists():
                 self._notice(tr("폴더를 찾을 수 없습니다."))
                 return
+            if self._leave_guard is not None and not self._leave_guard(str(folder)):
+                return                        # 261211-214(§4.7.33): 저장 안 한 편집 — 계속 편집
             self.load_folder(folder)
             if f:
                 self._select_top_file(f)
@@ -1906,6 +1910,8 @@ class BookmarkTree(QWidget):
             if not f or not f.exists():
                 self._notice(tr("파일 모드로 볼 파일을 먼저 선택하세요."))
                 return
+            if self._leave_guard is not None and not self._leave_guard(str(f.parent)):
+                return                        # 261211-214(§4.7.33)
             self.load_single_pdf(f, keep_base=True)     # 261120-30: 보기 기준 폴더를 기억
             self.viewModeChanged.emit(False, str(f))
 
@@ -3770,6 +3776,30 @@ class BookmarkTree(QWidget):
         if self._edit_mode:
             self._bm_cache_unit(self.tree.currentItem())
 
+    # 261211-208(책갈피창·저장 SOT §4.7.32): 되살리기 — 스냅숏(Qt 직렬화) 대신 읽을 수 있는 값으로 남기고 다시 단다
+    def bookmarks_of(self, path):
+        """그 파일 행의 책갈피 [[제목, 쪽(1부터), 깊이(0부터)], …] — 행이 없거나 아직 읽지 않았으면 None."""
+        unit = self._unit_for_path(path)
+        if unit is None or not unit.data(0, self.DATA_TOC_LOADED):
+            return None
+        out: list = []
+        self._walk_collect(unit, 0, out)
+        return [list(x) for x in out]
+
+    def put_bookmarks(self, path, rows) -> bool:
+        """그 파일 행의 책갈피를 `bookmarks_of` 값으로 바꾸고 저장 안 됨으로 둔다. 행이 아직 없으면 False."""
+        unit = self._unit_for_path(path)
+        if unit is None:
+            return False
+        with self._quiet_tree():
+            unit.takeChildren()
+            unit.addChild(QTreeWidgetItem([""]))          # `_fill_toc` 가 떼는 자리 줄
+            self._fill_toc(unit, 0, unit.data(0, self.DATA_FILE), [(int(d) + 1, t, int(p)) for t, p, d in rows])
+            unit.setExpanded(True)
+        self._dirty = True
+        self._emit_changed(unit)
+        return True
+
     def restore_bookmarks(self, path, snap) -> bool:
         """되돌리기·다시실행 — 그 파일 행의 자식을 스냅숏으로 바꾼다(파일 행은 그대로)."""
         unit = self._bm_find_unit(path)
@@ -4314,6 +4344,11 @@ class BookmarkTree(QWidget):
     def is_edit_mode(self) -> bool:
         return self._edit_mode
 
+    def _flush_inputs(self) -> None:
+        fn = getattr(self.window(), "_flush_inputs", None)       # `MainWindow._flush_inputs`
+        if callable(fn):
+            fn()
+
     def set_split_state(self, on: bool) -> None:
         """260618-25: 현재 1단/2단 상태(우클릭 메뉴 라벨 결정용)."""
         self._split_on = bool(on)
@@ -4324,6 +4359,8 @@ class BookmarkTree(QWidget):
 
     def set_edit_mode(self, on: bool):
         on = bool(on)
+        if not on and self._edit_mode:
+            self._flush_inputs()          # 261211-211: 쓰던 양식 칸도 센다
         # 260606-4: 편집 모드를 끌 때 변경분이 있으면 저장 여부 확인
         # 261019-6: 그 파일의 저장 안 한 OCR·단어장도 같은 창에서(편집 모드 [저장] 이 기준)
         pend = self._study_pending_path() if (not on and self._edit_mode) else None
@@ -6149,6 +6186,7 @@ class BookmarkTree(QWidget):
     def _op_save(self, file_path: str = None, quiet: bool = False):
         """💾 저장. `file_path` 를 주면 그 파일(261008-1: 책갈피창 우클릭 '저장' — 옛 '저장(PolyPDF용)').
         `quiet` — 편집 모드를 끌 때의 [저장](바뀐 것이 없어도 알리지 않는다). 사용자가 취소하면 False."""
+        self._flush_inputs()              # 261211-211: 본문 위에서 쓰는 중인 칸을 먼저 확정
         # 260611-18(A4): 책갈피 변경이 없어도 개체/주석(page_meta) 변경이 있으면 저장.
         meta_dirty = bool(self._meta_is_dirty and self._meta_is_dirty())
         target = self._file_node_for_path(file_path) if file_path else self._target_file_item()
@@ -6181,9 +6219,12 @@ class BookmarkTree(QWidget):
         # 261008-1(마스터 §4.7.13): 쪽 편집은 **본문에 열린 파일**의 것이다. 우클릭은 선택만 바꾸고
         #   본문은 그대로라(260902-3) 다른 파일을 눌러 저장하면 그 편집이 엉뚱한 파일에 들어갈 수
         #   있었다 → 저장 대상이 본문 파일일 때만 쪽 편집 저장으로 간다(아니면 편집은 그대로 남는다).
+        if self._page_edit_here is not None:
+            self._page_edit_here(str(src))
         if (self._page_edit_dirty and self._page_edit_dirty() and self._page_edit_save
                 and self._is_main_file(str(src))):
-            self._page_edit_save(str(src), bookmarks_raw)
+            if self._page_edit_save(str(src), bookmarks_raw) is False:
+                return False                  # 261211-214(§4.7.33): 취소·실패 — 책갈피 고침 표시를 끄지 않는다
             self._dirty = False
             self._commit_meta()
             # 261019-1: 저장 안 한 OCR·단어장도 함께 확정 — 저장이 끝난 **뒤**(확정은 배경 작업이라 이벤트를 돌린다:

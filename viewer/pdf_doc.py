@@ -262,7 +262,7 @@ class PdfDocument:
         — 열 때와 체크 도구로 바꿀 때. 파일은 [저장] 때만(`form_fill.write_fields`)."""
         try:
             from viewer import form_fill as _ff
-            if _ff.has_pending(self.path):
+            if _ff.has_pending(self.path) and self._authed:     # 잠긴 문서는 인증한 뒤에(`authenticate`) — 잠긴 채 고치면 문서가 깨진다
                 _ff.apply_pending(self.doc, self.path)
             self._cache_tag = self._cache_tag.split("|ff")[0] + "|ff%d" % _ff.version(self.path)
         except Exception:
@@ -278,6 +278,7 @@ class PdfDocument:
         try:
             if self.doc.authenticate(password or ""):
                 self._authed = True
+                self.apply_form_pending()            # 261211-211: 열 때는 잠겨 있어 저장 전 서식 값을 덧입히지 못했다
                 return True
         except Exception:
             pass

@@ -929,6 +929,16 @@ def _note(p, c):
         p.drawLine(QPointF(7.0, y), QPointF(11.2, y))
 
 
+def _memo(p, c):
+    """261211-210(텍스트 창 SOT §12, 디자인 SOT §4.8 ①): 우측 '메모' 탭 — 꼬리 달린 말풍선과 글 줄 둘."""
+    p.setPen(QPen(c, 1.5))
+    p.drawPolyline(QPolygonF([QPointF(6.4, 11.2), QPointF(3.8, 14.0), QPointF(3.8, 11.2), QPointF(2.0, 11.2), QPointF(2.0, 2.6),
+                              QPointF(14.0, 2.6), QPointF(14.0, 11.2), QPointF(6.4, 11.2)]))
+    p.setPen(QPen(c, 1.2))
+    for y in (5.6, 8.2):
+        p.drawLine(QPointF(4.8, y), QPointF(11.2, y))
+
+
 def _calendar(p, c):
     """261211-57(노트 SOT §6.1): 노트 도구 줄 '날짜' — 고리 둘 달린 달력."""
     p.setPen(QPen(c, 1.5))
@@ -1010,6 +1020,7 @@ _DRAW = {
     # 261205-3(디자인 SOT §2.25): 글리프·글만 단추 대신
     "plus": _plus, "user": _user, "zoom_in": _zoom_in, "zoom_out": _zoom_out, "zoom_reset": _zoom_reset,
     "line_free": _line_free, "text_box": _text_box, "leader": _leader,
+    "memo": _memo,                              # 261211-210: 우측 '메모' 탭
     "note": _note, "calendar": _calendar,        # 261211-57(노트 SOT §5·§6): 노트 탭·날짜 도구
     "summary_file": _summary_file, "attach": _attach, "related": _related,   # 261211-79(노트 SOT §9.7)
 }

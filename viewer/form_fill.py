@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-"""PDF 서식 체크박스 켜고 끄기 — 보류와 [저장] 때 쓰기 (편집 꾸밈 SOT §4.6.14 '서식 체크박스', 261128-13).
+"""PDF 서식 값 고치기 — 보류와 [저장] 때 쓰기 (편집 꾸밈 SOT §4.6.14 '서식 체크박스', 261128-13).
+
+- 261211-211(§4.6.16): 글자 칸·고르기 칸도 같은 보류에 — 열쇠 (필드 전체 이름, `form_text.TEXT`), 값은 글(목록이면 글 목록).
+  쓰기·겉모습은 `viewer/form_text.py`.
 
 - 꾸미기 체크 도구로 PDF 의 **서식 체크박스·라디오 단추**(Acrobat 서식 필드)를 누르면 표시를 그리지 않고 그 필드의 값을 바꾼다
   (사용자 결정 '그 필드를 켜기' — 다른 뷰어·양식 제출에서도 체크로 보인다).
@@ -13,6 +16,8 @@
 from __future__ import annotations
 
 import threading
+
+from viewer.form_text import TEXT
 
 _PENDING: dict = {}               # norm_key(경로) → {"path": 경로, "fields": {(필드 이름, 켬 상태): bool}}
 _VER: dict = {}                   # norm_key(경로) → 바뀐 횟수(화면 캐시 꼬리표)
@@ -34,15 +39,19 @@ def set_pending(path, fkey, on: bool, original: bool | None = None) -> None:
         ent = _PENDING.setdefault(k, {"path": str(path), "fields": {}})
         orig = _ORIG.setdefault(k, {})
         fk = (str(fkey[0]), str(fkey[1]))
+        text = fk[1] == TEXT
         if original is None:
-            original = orig.setdefault(fk, not bool(on))
-        if on:
+            original = orig.setdefault(fk, "" if text else not bool(on))
+        elif text:
+            original = orig.setdefault(fk, original)     # 둘째 고침의 '지금 값' 은 보류 값 — 처음 본 파일 값을 쓴다
+        if on and not text:
             for other in [o for o in ent["fields"] if o[0] == fk[0] and o != fk]:
                 ent["fields"].pop(other, None)
-        if bool(on) == bool(original):
+        val = on if text else bool(on)
+        if val == (original if text else bool(original)):
             ent["fields"].pop(fk, None)
         else:
-            ent["fields"][fk] = bool(on)
+            ent["fields"][fk] = val
         if not ent["fields"]:
             _PENDING.pop(k, None)
         _VER[k] = _VER.get(k, 0) + 1
@@ -90,6 +99,20 @@ def relocate(old, new) -> None:
             ent["path"] = str(new)
             _PENDING[_key(new)] = ent
             _VER[_key(new)] = _VER.get(_key(new), 0) + 1
+
+
+# ── 되살리기(책갈피창·저장 SOT §4.7.32) ──────────────────────────────────
+def recover_values(path) -> list:
+    """남길 보류 [[이름, 켬 상태, 값, 원래 값], …]."""
+    k = _key(path)
+    with _LOCK:
+        ent, orig = _PENDING.get(k), _ORIG.get(k, {})
+        return [[a, b, v, orig.get((a, b))] for (a, b), v in ent["fields"].items()] if ent else []
+
+
+def set_recovered(path, rows) -> None:
+    for a, b, v, o in rows or []:
+        set_pending(path, (a, b), v, original=(not v) if o is None else o)
 
 
 # ── 찾기·바꾸기 ─────────────────────────────────────────────────────────
@@ -146,11 +169,15 @@ def _set(w, on: bool) -> None:
 
 def apply_fields(doc, fields: dict) -> int:
     """fitz 문서(메모리)에 {(이름, 켬 상태): 켬} 을 덧입힌다 — 바꾼 수. 라디오 단추를 켜면 같은 이름의 다른 단추는 끈다."""
-    want = {(str(a), str(b)): bool(v) for (a, b), v in (fields or {}).items()}
-    if not want:
-        return 0
-    radio_on = {a for (a, _b), v in want.items() if v}
+    want = {(str(a), str(b)): bool(v) for (a, b), v in (fields or {}).items() if b != TEXT}
+    texts = {str(a): v for (a, b), v in (fields or {}).items() if b == TEXT}
     n = 0
+    if texts:
+        from viewer import form_text
+        n = form_text.set_values(doc, texts)
+    if not want:
+        return n
+    radio_on = {a for (a, _b), v in want.items() if v}
     for pg in range(doc.page_count):
         for w in doc[pg].widgets() or []:
             if not _is_toggle(w):
@@ -192,7 +219,7 @@ def write_fields(pdf_path, fields: dict, password: str | None = None, source=Non
                 except Exception:
                     pw = None
             if not (pw and doc.authenticate(pw)):
-                raise RuntimeError("암호를 몰라 서식 체크박스를 쓰지 못했습니다")
+                raise RuntimeError("암호를 몰라 서식 값을 쓰지 못했습니다")
         n = apply_fields(doc, fields)
         if n:
             doc.saveIncr()

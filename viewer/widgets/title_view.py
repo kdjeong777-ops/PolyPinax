@@ -371,6 +371,8 @@ def _show_folder(mw, folder, kind: str = "", moved: bool = False) -> None:
         if bool(mw._photo_mode) != photo:                      # 저장 안 한 편집 — 사용자가 취소했다
             return
     if bt._root_dir is None or bt._is_file_mode() or bt.in_shot_list() or norm_key(bt._root_dir) != norm_key(folder):
+        if not mw._leave_edit_guard(folder, keep_doc=True):    # 저장 안 한 편집 — 계속 편집(책갈피창·저장 SOT §4.7.33, 261211-214)
+            return
         bt.load_folder(folder)                                 # 본문에 연 문서는 그대로(책갈피창만) — 폴더 모드로 바꾸는 길과 같다
         mw._on_view_mode_changed(True, str(folder))
         mw._touch_recent_folder(str(folder))

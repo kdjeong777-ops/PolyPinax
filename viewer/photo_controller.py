@@ -253,30 +253,9 @@ class PhotoMixin:
             self._photo_clear_document()
 
     def _photo_leave_guard(self) -> bool:
-        """모드를 바꾸기 전 — 편집 모드의 저장 안 한 꾸밈·쪽 편집은 파일을 옮길 때와 같은 확인 창(`_confirm_edit_save`). 취소면 False."""
-        try:
-            meta_dirty = self._in_edit() and self._edit_snap is not None and self._edit_dirty
-            page_dirty = self._in_edit() and self._page_edits_dirty()
-        except Exception:
-            return True
-        if not (meta_dirty or page_dirty):
-            return True
-        cur = self.main_view.current_file() if self.main_view else None
-        choice = self._confirm_edit_save(switching=True)
-        if choice == "cancel":
-            return False
-        if choice == "save":
-            if page_dirty and cur:
-                self._save_page_edits_for(cur)
-            if meta_dirty:
-                self._commit_edit()
-        else:
-            if meta_dirty:
-                self._restore_edit()
-            if page_dirty and cur:
-                self._discard_page_edits(cur)
-        self._edit_snap = None
-        return True
+        """모드를 바꾸기 전 — 편집 모드의 저장 안 한 꾸밈·쪽 편집은 파일을 옮길 때와 같은 확인 창. 취소면 False(모드를 바꾸지 않는다).
+        261211-214: 폴더를 바꿀 때와 한 길(`_leave_edit_guard`, 책갈피창·저장 SOT §4.7.33)."""
+        return self._leave_edit_guard(since_open=False)
 
     def _photo_mode_folder(self, on: bool):
         """바꿀 모드에서 열 폴더(6.1, 261105-24 사용자 지시·결정) — 모드마다 마지막 자리(`_photo_mode_last`)의 대상.
@@ -1193,7 +1172,8 @@ class PhotoMixin:
         """사진 하나를 연다(즐겨찾기·최근) — 그 폴더를 책갈피창에 열고 그 사진을 본문에."""
         p = Path(path)
         if self._root_folder_differs(p.parent):
-            self.open_folder(p.parent)
+            if self.open_folder(p.parent) is False:
+                return                                   # 261211-214: 저장 안 한 편집 — 계속 편집
         self._on_bookmark_activated(str(p), 0)
 
     # ── 261112-10(4.45, 사용자 지시·결정): 기본 사진 앱 — 등록·사진 인자 열기·다른 창이 넘긴 사진 ──

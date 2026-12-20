@@ -288,6 +288,10 @@ msgstr ""
 msgid "클립보드로 복사 중..."
 msgstr ""
 
+#: viewer/app.py
+msgid "양식 칸을 채웠습니다 — [저장] 때 PDF 에 들어갑니다."
+msgstr ""
+
 #: viewer/app.py viewer/convert_controller.py viewer/photo_controller.py
 #: viewer/widgets/bookmark_tree.py
 msgid "PDF 저장"
@@ -328,6 +332,11 @@ msgstr ""
 #: viewer/widgets/image_search_dialog.py viewer/widgets/kcsc_search_dialog.py
 #: viewer/widgets/kipo_search_dialog.py
 msgid "검색"
+msgstr ""
+
+#: viewer/app.py viewer/widgets/memo_panel.py
+msgctxt "pdf_memo"
+msgid "메모"
 msgstr ""
 
 #: viewer/app.py
@@ -2591,6 +2600,10 @@ msgid "즐겨찾기에 추가했습니다: {name} — {where}"
 msgstr ""
 
 #: viewer/app.py
+msgid "저장하지 못한 편집이 있어 닫지 않았습니다 — 편집은 그대로 남아 있습니다."
+msgstr ""
+
+#: viewer/app.py
 #, python-brace-format
 msgid "{n}개 페이지 캡처"
 msgstr ""
@@ -4610,6 +4623,11 @@ msgid "다시 했습니다: {what}"
 msgstr ""
 
 #: viewer/edit_controller.py
+#, python-brace-format
+msgid "그사이 쪽 수가 바뀌어 저장 전 쪽 편집을 되살리지 못했습니다: {name}"
+msgstr ""
+
+#: viewer/edit_controller.py
 msgid "다른 파일로 이동하기 전에 어떻게 할까요?"
 msgstr ""
 
@@ -4950,6 +4968,40 @@ msgstr ""
 #: viewer/lite_controller.py
 #, python-brace-format
 msgid "{why} 쪽이 부드럽게 넘어가도록 '가벼운 넘김' 으로 바꿨습니다 — 환경설정 '고급 › 세부 조정' 에서 바꿀 수 있습니다."
+msgstr ""
+
+#: viewer/memo_controller.py
+msgid "메모를 읽는 중…"
+msgstr ""
+
+#: viewer/memo_controller.py
+msgid "메모를 텍스트로 저장"
+msgstr ""
+
+#: viewer/memo_controller.py
+msgid "텍스트 파일 (*.txt)"
+msgstr ""
+
+#: viewer/memo_controller.py
+msgid "메모를 저장하는 중…"
+msgstr ""
+
+#: viewer/memo_controller.py
+msgid "메모를 읽지 못했습니다."
+msgstr ""
+
+#: viewer/memo_controller.py
+msgid "암호로 보호된 PDF 라 메모를 읽지 못했습니다."
+msgstr ""
+
+#: viewer/memo_controller.py
+#, python-brace-format
+msgid "저장했습니다: {name}"
+msgstr ""
+
+#: viewer/memo_controller.py
+#, python-brace-format
+msgid "{name}_메모"
 msgstr ""
 
 #: viewer/nav_trail_controller.py
@@ -7814,6 +7866,31 @@ msgstr ""
 #: viewer/recorder.py
 #, python-brace-format
 msgid "녹화 파일을 저장할 폴더에 쓸 수 없습니다: {d}"
+msgstr ""
+
+#: viewer/recover_controller.py
+msgid "저장하지 않은 편집을 되살렸습니다 — [저장] 을 눌러야 원본에 들어갑니다."
+msgstr ""
+
+#: viewer/recover_controller.py viewer/widgets/recover_dialog.py
+msgid "저장하지 않은 편집 되살리기"
+msgstr ""
+
+#: viewer/recover_controller.py
+msgid "이 창에 저장하지 않은 편집이 있어 되살리지 않았습니다 — 저장한 뒤 새 창을 열면 다시 묻습니다."
+msgstr ""
+
+#: viewer/recover_controller.py
+#, python-brace-format
+msgid "다른 창에서 남은 편집이 더 있습니다({n}) — 새 창을 열면 묻습니다."
+msgstr ""
+
+#: viewer/recover_controller.py
+#, python-brace-format
+msgid ""
+"되살리지 못한 편집이 있습니다 — 남겨 두고 다음에 켤 때 다시 묻습니다.\n"
+"\n"
+"{names}"
 msgstr ""
 
 #: viewer/redact.py
@@ -15938,6 +16015,26 @@ msgstr ""
 msgid "마지막 쪽"
 msgstr ""
 
+#: viewer/widgets/form_editor.py
+msgid "XFA 양식이라 여기서 채울 수 없습니다 — Adobe Acrobat 에서 채우세요."
+msgstr ""
+
+#: viewer/widgets/form_editor.py
+msgid "비밀번호 칸은 값을 PDF 에 남기지 않는 칸이라 채우지 않습니다."
+msgstr ""
+
+#: viewer/widgets/form_editor.py
+msgid "읽기 전용 칸이라 채울 수 없습니다."
+msgstr ""
+
+#: viewer/widgets/form_editor.py
+msgid "서명된 PDF 라 양식 칸을 채우지 않습니다 — 서명이 깨집니다."
+msgstr ""
+
+#: viewer/widgets/form_editor.py
+msgid "양식 칸은 편집 모드에서 채울 수 있습니다."
+msgstr ""
+
 #: viewer/widgets/glossary_edit_dialog.py
 msgid "표에서 용어를 선택하면 본문에서 그 용어가 쓰인 문장을 보여줍니다."
 msgstr ""
@@ -17109,6 +17206,61 @@ msgstr ""
 msgid ""
 "이미지를 열 수 없습니다.\n"
 "{get}"
+msgstr ""
+
+#: viewer/widgets/memo_panel.py
+msgctxt "pdf_memo"
+msgid "표시"
+msgstr ""
+
+#: viewer/widgets/memo_panel.py
+msgid "답글"
+msgstr ""
+
+#: viewer/widgets/memo_panel.py
+msgid "고른 메모(없으면 모두)를 글로 복사합니다"
+msgstr ""
+
+#: viewer/widgets/memo_panel.py
+msgid "텍스트 저장"
+msgstr ""
+
+#: viewer/widgets/memo_panel.py
+msgid "고른 메모(없으면 모두)를 텍스트 파일로 저장합니다"
+msgstr ""
+
+#: viewer/widgets/memo_panel.py
+msgid "모두 선택"
+msgstr ""
+
+#: viewer/widgets/memo_panel.py
+msgid "이 PDF 에는 메모가 없습니다."
+msgstr ""
+
+#: viewer/widgets/memo_panel.py
+msgid "글상자"
+msgstr ""
+
+#: viewer/widgets/memo_panel.py
+msgid "밑줄"
+msgstr ""
+
+#: viewer/widgets/memo_panel.py
+msgid "취소선"
+msgstr ""
+
+#: viewer/widgets/memo_panel.py
+msgid "끼워 넣기"
+msgstr ""
+
+#: viewer/widgets/memo_panel.py
+#, python-brace-format
+msgid "메모 {n}개까지만 보입니다"
+msgstr ""
+
+#: viewer/widgets/memo_panel.py
+#, python-brace-format
+msgid "메모 {n}개"
 msgstr ""
 
 #: viewer/widgets/merge_dialog.py
@@ -18550,6 +18702,33 @@ msgstr ""
 #: viewer/widgets/read_aloud.py
 #, python-brace-format
 msgid "번역하지 못해 원문으로 읽습니다 — {why}"
+msgstr ""
+
+#: viewer/widgets/recover_dialog.py
+msgid "서식 값"
+msgstr ""
+
+#: viewer/widgets/recover_dialog.py
+msgid "남겨 두고 다음에 켤 때 다시 묻습니다."
+msgstr ""
+
+#: viewer/widgets/recover_dialog.py
+msgid "저장하지 않은 편집을 버립니다. 되돌릴 수 없습니다. 버릴까요?"
+msgstr ""
+
+#: viewer/widgets/recover_dialog.py
+#, python-brace-format
+msgid ""
+"지난번에 프로그램이 비정상으로 끝나면서 저장하지 않은 편집이 남아 있습니다({when} 에 남김).\n"
+"되살려도 원본 PDF 는 [저장] 을 누를 때까지 바뀌지 않습니다. 고르지 않은 파일의 편집은 버립니다."
+msgstr ""
+
+#: viewer/widgets/recover_dialog.py
+msgid "⚠ 그사이 원본이 바뀌었습니다 — 되살리면 자리가 어긋날 수 있습니다."
+msgstr ""
+
+#: viewer/widgets/recover_dialog.py
+msgid "원본을 찾을 수 없어 되살릴 수 없습니다."
 msgstr ""
 
 #: viewer/widgets/redact_dialog.py

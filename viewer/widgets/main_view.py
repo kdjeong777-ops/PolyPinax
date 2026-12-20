@@ -1455,6 +1455,21 @@ class _PdfGraphicsView(QGraphicsView):
                                               or Qt.CursorShape.IBeamCursor)
         except Exception:
             pass
+        try:                                  # 261211-210(텍스트 창 SOT §12): 남이 단 메모 위 = 글 풍선(웹 주소 풍선이 먼저)
+            if not event.buttons() and hasattr(self._owner, "memo_at") and getattr(self, "_web_tip", None) is None:
+                z = getattr(self._owner, "_zoom", 1.0) or 1.0
+                sp = self.mapToScene(event.position().toPoint())
+                memo = self._owner.memo_at(sp.x() / z, sp.y() / z) if self._text_sel_ok() else []
+                if memo != getattr(self, "_memo_tip", []):
+                    self._memo_tip = memo
+                    from PyQt6.QtWidgets import QToolTip
+                    if memo:
+                        from viewer.widgets.memo_panel import tip
+                        QToolTip.showText(event.globalPosition().toPoint(), tip(memo), self.viewport())
+                    else:
+                        QToolTip.hideText()
+        except Exception:
+            pass
         super().mouseMoveEvent(event)
 
     # 260914-1(입력 SOT §2.2): 값의 원본은 여기다. 다른 문서는 절을 가리킨다.
@@ -2100,6 +2115,8 @@ class MainView(QWidget):
     stampRegionSelected = pyqtSignal(object)     # 261101-3(마스터 §4.6.11): 등록할 PDF 영역(scene QRectF)
     imageMenuRequested = pyqtSignal(str)         # 261101-3: 이미지 ▾ — "file"·"clip"·"region"·"manage"
     formCheckRequested = pyqtSignal(object, bool)  # 261128-13(편집 꾸밈 SOT §4.6.14): 체크 도구로 서식 체크박스 — (열쇠, 켬)
+    formTextRequested = pyqtSignal(str, str, object, object)   # 261211-211(편집 꾸밈 SOT §4.6.16): 서식 글자·고르기 칸 — (파일, 이름, 새 값, 앞 값)
+    formNotice = pyqtSignal(str)                 # 261211-211: 양식 칸을 채울 수 없는 까닭(상태 표시줄)
     drawSettingsRequested = pyqtSignal(str)      # 261116-8(마스터 §4.6.10): 글쓰기·도형 ▾ 끝 '입력 설정' — "text"·"line"(그 탭으로)
     signPanelRequested = pyqtSignal()            # 261010-21(보안 SOT §5): 검증 띠의 [서명 패널]
     signEditRequested = pyqtSignal()             # 261012-1(보안 SOT §3.10): 검증 띠의 [서명 편집]
@@ -2814,6 +2831,24 @@ class MainView(QWidget):
         self._link_cache = (key, out)
         self._web_cache = (key, webs)
         return out
+
+    def memo_at(self, x: float, y: float) -> list:
+        """261211-210(텍스트 창 SOT §12): 그 자리에 남이 단 메모(답글까지) — 쪽마다 한 번만 읽는다(`_goto_links` 와 같은 열쇠)."""
+        if not self._doc or self._is_image or self._is_staged(self._current_page):
+            return []
+        key = (id(self._doc.doc), getattr(self._doc, "_cache_tag", ""), self._current_page)
+        c = getattr(self, "_memo_cache", None)
+        if c is None or c[0] != key:
+            from viewer import pdf_memo
+            try:
+                rows = pdf_memo.read_page(self._doc.doc, int(self._current_page))
+            except Exception:
+                rows = []
+            c = self._memo_cache = (key, rows)
+        if not c[1]:
+            return []
+        from viewer import pdf_memo
+        return pdf_memo.at(c[1], x, y)
 
     def web_link_at(self, x: float, y: float):
         """261211-206(입력 SOT §4.2): 그 자리의 웹·메일 주소(거른 ASCII 글), 없으면 None."""
@@ -4116,7 +4151,7 @@ class MainView(QWidget):
         """
         if getattr(self, "_edge_state", None):
             return                          # 261103-15(텍스트 창 SOT §5.1.5): 그 상자를 끌어 늘리는 중
-        if getattr(self, "_word_hl_src", None) == "text_panel":
+        if getattr(self, "_word_hl_src", None) in ("text_panel", "memo"):      # 261211-210: 메모 탭이 건 것도
             self.clear_word_highlights()
 
     def clear_word_highlights(self):
@@ -6796,7 +6831,17 @@ class MainView(QWidget):
         if self._draw_overlay is not None:
             self._draw_overlay.update()
 
+    def _form_editor(self):
+        """261211-211(편집 꾸밈 SOT §4.6.16): 서식 글자·고르기 칸 입력칸(처음 쓸 때 만든다)."""
+        fe = self.__dict__.get("_form_ed")
+        if fe is None:
+            from viewer.widgets.form_editor import FormEditor
+            fe = self._form_ed = FormEditor(self)
+        return fe
+
     def _commit_text_editor(self):
+        if self.__dict__.get("_form_ed") is not None:
+            self._form_ed.commit()         # 261211-211: 쓰던 양식 칸도 같은 자리에서 확정
         ed = self._text_editor
         if ed is None:
             return
@@ -7880,6 +7925,21 @@ class MainView(QWidget):
             tool = self._draw_tool
             if tool == ("pan", None):            # 261107-36(입력 SOT §4.1): 손바닥 — 끌기만, 다른 마우스 일은 먹는다
                 return True if self._pan_event(t, ev) else super().eventFilter(obj, ev)
+            # 261211-211(편집 꾸밈 SOT §4.6.16): 그리기 도구가 없거나 체크 도구면 서식 글자·고르기 칸이 먼저(넣은 사진 위는 사진)
+            if (t == QEvent.Type.MouseButtonPress and ev.button() == Qt.MouseButton.LeftButton and not self._is_image
+                    and (tool is None or self._draw_kind == "check") and self._crop_edit is None
+                    and self._draw_kind in (None, "check") and not getattr(self.view, "_block_armed", False)):
+                fpr, fpos = self._page_view_rect(), ev.position().toPoint()
+                if (fpr is not None and not (self._img_edit and self._img_hit(fpos, fpr)[0] >= 0)
+                        and self._form_editor().press(fpos, fpr)):
+                    try:
+                        self.activated.emit()
+                    except Exception:
+                        pass
+                    self._form_swallow = True
+                    return True
+            if t == QEvent.Type.MouseButtonRelease and self.__dict__.pop("_form_swallow", False):
+                return True
             is_pen_erase = (tool is not None and tool[0] in ("pen", "erase"))
             is_select = (tool == ("select", None))
 

@@ -662,11 +662,15 @@ RENAMED = [
 RENAMED_CODE_PENDING = set()                   # 261025-9 보고분(ribbon.py 모음 창 제목)은 261025-5 보완에서 고쳤다
 REN_OK = ("종전", "옛 ", '*"', "개명", "이름이 바뀐", "지시 '", "결정 '")
 REN_NEAR = 80
+# 261211-214: 옛 이름과 글자가 같은 **다른 창의 지금 단추** — 그 창 이름을 적은 줄에서만 넘긴다(다른 곳의 옛 이름은 계속 잡는다)
+REN_OWN = {"[되살리기]": "RecoverDialog"}      # 책갈피창·저장 SOT §4.7.32 비정상 종료 뒤 편집 되살리기 창(261211-208)
 
 
 def _ren_stale(ln, old, new):
     """261201-31: 줄에 경위 표시가 있어도 **그 옛 이름 곁**에 있어야 넘긴다 — 종전에는 '→' 가 줄 어디든 있으면 줄을 통째로 빼
     메뉴 길 화살표('≡ 메뉴 주소록 ▸ → 구글 주소록과 싱크')에 묻힌 옛 이름을 놓쳤다. '→' 는 바로 뒤에 새 이름이 올 때만 개명 표시."""
+    if old in REN_OWN and REN_OWN[old] in ln:
+        return False
     for m in re.finditer(re.escape(old), ln):
         a, b = m.start(), m.end()
         if any(k in ln[max(0, a - REN_NEAR):b + 40] for k in REN_OK):

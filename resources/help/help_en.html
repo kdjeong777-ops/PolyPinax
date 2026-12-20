@@ -133,6 +133,8 @@
     ▾ chooses <b>Side by side (original + translation)</b> · <b>Translation only</b> and the direction <b>Auto · English → Korean · Korean → English</b>.
     Editing a line re-translates just that line, and lines translated once are kept in the <b>translation memory</b> so they show at once next time ([Clear translation memory] in Settings 'Advanced › Maintenance').
     Get the translation models from <b>Install Components</b> (§22). Machine translation can be wrong.</li>
+  <li><b>Comments by others</b>: the <b>Comments</b> tab on the right lists the sticky notes, comments on markups and replies in this PDF, with author, date and page. Click one to go there, or hover over a comment on the page to read it.
+    [Copy] and [Save Text] use the selected comments (all if none are selected). This is view-only: you can't add or delete comments.</li>
 </ul>
 
 <h3>7. OCR — reading text in scanned PDFs</h3>
@@ -236,6 +238,10 @@
     with the text and images in those places <b>actually removed</b>, and hidden data such as document info and attachments is removed too. The original stays.</li>
   <li><b>Original backup · Restore original</b>: anything that overwrites an original (such as adding an OCR text layer) first keeps the untouched original, once, in a backup folder inside that file's folder (change it under 'Original backup' in 'Advanced › Fine-tuning').
     Right-click <b>Restore original</b> in the bookmark panel brings that original back (the current file goes to the Recycle Bin).</li>
+  <li><b>Fill in PDF forms</b>: in edit mode, click a text or choice field and type right there. <b>Enter</b> confirms · <b>Tab</b> next field · <b>Esc</b> cancels; press [Save] to put it into the PDF.
+    Read-only and password fields, signed PDFs and XFA forms can't be filled, and auto-calculated fields are not recalculated.</li>
+  <li><b>Restore unsaved edits</b>: if the program or the computer shuts down while you are editing, the next start lists the edits that were left, file by file, and asks <b>Restore / Later / Discard</b> (the last few seconds may be missing).
+    Restoring does not change the original until you press [Save]. Files whose original has changed since are left unchecked. A text box you were still typing in and unsaved OCR results cannot be restored.</li>
   <li>If <b>another PolyPinax window</b> has the file open when you save, you are asked <b>Close and Save / Save with New Name / Cancel</b>.</li>
 </ul>
 

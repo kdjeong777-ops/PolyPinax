@@ -15,6 +15,7 @@ app.py 분할 4단계(§11.11, 마지막). 담당:
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from viewer.modal_util import run_modal
 
@@ -1033,6 +1034,7 @@ class EditMixin:
         st = self._page_meta
         if st is None or str(getattr(st, "base", "")) != str(self._folder):
             self._page_meta = PageMetaStore(self._folder)
+            self._edit_snap_rebase("pm", self._page_meta)
         return self._page_meta
 
     def _meta_store_for(self, path):
@@ -1328,6 +1330,7 @@ class EditMixin:
                     reload_paths.add(target)
                 elif kind == "pages":
                     pt = self.page_thumbs
+                    self._page_edit_here(target)     # 261211-214: 옆 창 파일의 단계면 그 창으로 가서
                     if getattr(pt, "_doc", None) is not None and str(pt._doc.path) == str(target):
                         pt.restore_plan(value)
                         self._hist_pages = (str(target), tuple(value))
@@ -1506,6 +1509,177 @@ class EditMixin:
             "other": {b: copy.deepcopy(o._data) for b, o in (self.__dict__.get("_page_meta_other") or {}).items()},
         }
 
+    def _edit_snap_rebase(self, key: str, store) -> None:
+        """261211-214(책갈피창·저장 SOT §4.7.33): 편집 중에 폴더가 바뀌어 옆 파일 저장소를 새로 열었다 — [취소] 의 기준도 **그 폴더의 디스크 값**으로.
+        종전에는 앞 폴더의 기준이 남아, 새 폴더에서 [취소] 하면 그 파일의 꾸밈·링크가 지워졌다(같은 이름 파일은 앞 폴더 것으로 바뀌었다)."""
+        snap = getattr(self, "_edit_snap", None)
+        if snap is not None:
+            import copy
+            snap[key] = copy.deepcopy(store._data)
+
+    def _leave_edit_guard(self, folder=None, *, keep_doc: bool = False, since_open: bool = True) -> bool:
+        """261211-214(책갈피창·저장 SOT §4.7.33): 책갈피창의 폴더를 바꾸거나 모드를 바꾸기 **전** — 저장 안 한 편집이 있으면 파일을 옮길 때와 같은
+        확인 창(`_confirm_edit_save`). 계속 편집이거나 저장하지 못했으면 False(바꾸지 않는다).
+        `folder` 를 주면 그 폴더가 지금 폴더와 같고 책갈피 고침이 없을 때 묻지 않는다. `keep_doc` = 본문은 그대로라 쪽 편집은 세지 않는다.
+        `since_open` = 저장 전 크롭·회전은 연 뒤 생긴 것만(§4.7.16, 261115-3)."""
+        if not self._in_edit():
+            return True
+        bt = self.bookmark_tree
+        self._flush_inputs()                             # 쓰던 양식 칸·글 상자도 센다
+        bm = bool(getattr(bt, "_dirty", False))
+        if folder is not None and not bm:
+            from viewer.pathutil import norm_key
+            if self._folder and norm_key(str(folder)) == norm_key(str(self._folder)):
+                return True
+        meta = self._edit_snap is not None and bool(self._edit_dirty)
+        page = not keep_doc and self._page_edits_dirty(since_open=since_open)
+        # 옆 창(숨은 창)에 보관한 쪽 편집 — 2단에서 왼쪽 폴더만 바꾸면 창이 그대로라 남고, 그 밖에는 창이 비워진다
+        kept = [] if keep_doc or (getattr(self, "_split_on", False) and since_open) else self._pages_kept_paths()
+        if not (meta or page or bm or kept):
+            return True
+        cur = self.main_view.current_file() if self.main_view else None
+        choice = self._confirm_edit_save(switching=True)
+        if choice == "cancel":
+            return False
+        if choice == "save":
+            if bm and (bt._op_save() is False or bt._dirty):
+                return False
+            if page and cur and self._page_edits_dirty(since_open=since_open) and self._save_page_edits_for(cur) is False:
+                return False                             # 저장하지 못했다 — 편집을 잃지 않게 그대로 둔다
+            if meta:
+                self._commit_edit()
+                self._edit_dirty = False
+            if kept and not self._save_page_paths(kept):
+                return False
+        else:
+            if meta:
+                self._restore_edit()
+            if page and cur:
+                self._discard_page_edits(cur)
+            for p in kept:
+                self._pages_drop_kept(p)
+            if bm:
+                bt._dirty = False                        # 목록은 곧 다시 읽는다
+                bt.bookmarksReverted.emit()
+        self._edit_snap = None
+        self._snapshot_edit()                            # 여기부터가 새 기준(폴더가 바뀌면 `_edit_snap_rebase`)
+        return True
+
+    # ---- 2단: 옆 창 파일의 저장 전 쪽 편집(261211-214, 책갈피창·저장 SOT §4.7.33) ----
+    def _thumbs_show(self, path) -> None:
+        """썸네일창에 그 파일을 싣는다 — 싣고 있던 파일의 저장 전 쪽 편집은 보관하고(`_pages_kept`), 이 파일의 보관분이 있으면 되넣는다.
+        종전에는 2단에서 다른 창을 누르기만 해도 지운·옮긴·끼운 쪽이 묻지 않고 사라졌다."""
+        from viewer.pathutil import norm_key
+        pt = self.page_thumbs
+        doc = getattr(pt, "_doc", None)
+        if doc is not None:
+            if norm_key(str(doc.path)) == norm_key(str(path)):
+                return
+            if pt.is_page_dirty():
+                self._pages_drop_kept(doc.path)
+                self.__dict__.setdefault("_pages_kept", {})[norm_key(str(doc.path))] = (str(doc.path), pt.take_edits())
+        pt.load_document(path)
+        self._hist_pages_baseline()                      # 261012-10(§4.6.8): 쪽 편집 되돌리기 기준
+        self._pages_put_back(path)
+
+    def _pages_put_back(self, path) -> None:
+        from viewer.pathutil import norm_key
+        got = (self.__dict__.get("_pages_kept") or {}).pop(norm_key(str(path)), None)
+        if got is None:
+            return
+        pt = self.page_thumbs
+        was, self._hist_applying = getattr(self, "_hist_applying", False), True
+        try:
+            ok = pt.put_edits(got[1])
+        finally:
+            self._hist_applying = was
+        if not ok:
+            pt.drop_edits(got[1])
+            self.status.showMessage(tr("그사이 쪽 수가 바뀌어 저장 전 쪽 편집을 되살리지 못했습니다: {name}").format(name=Path(path).name), 8000)
+            return
+        self._hist_pages = (str(pt._doc.path), pt.plan_values())
+        self._push_nav_filter()
+
+    def _pages_drop_kept(self, path=None) -> None:
+        """보관한 쪽 편집을 버린다(`path` 없으면 모두)."""
+        from viewer.pathutil import norm_key
+        kept = self.__dict__.get("_pages_kept") or {}
+        for k in ([norm_key(str(path))] if path is not None else list(kept)):
+            got = kept.pop(k, None)
+            if got is not None:
+                self.page_thumbs.drop_edits(got[1])
+
+    def _pages_kept_paths(self) -> list:
+        return [p for p, _e in (self.__dict__.get("_pages_kept") or {}).values() if os.path.exists(p)]
+
+    def _page_edit_paths(self) -> list:
+        """저장 전 쪽 편집이 있는 파일 모두 — 활성 창(썸네일 삭제·이동·끼움, 크롭·회전), 옆 창의 크롭·회전, 보관한 것. 활성 창 것이 맨 앞."""
+        from viewer import page_crop as _pc, page_rotate as _pr
+        from viewer.pathutil import norm_key
+        out = []
+        pt = self.page_thumbs
+        if getattr(pt, "_doc", None) is not None and pt.is_page_dirty():
+            out.append(str(pt._doc.path))
+        mvs = [self.main_view] + [m for m in self._mv if m is not self.main_view]
+        for mv in mvs:
+            f = mv.current_file() if mv is not None else None
+            if f and str(f).lower().endswith(".pdf") and (_pc.has_pending(f) or _pr.has_pending(f)):
+                out.append(str(f))
+        out += self._pages_kept_paths()
+        return list({norm_key(p): p for p in reversed(out)}.values())[::-1]
+
+    def _pane_of(self, path):
+        """그 파일을 보이는 창(활성 창 먼저) — 없거나 숨은 창이면 None."""
+        from viewer.pathutil import norm_key
+        act = self._active_pane if getattr(self, "_split_on", False) else 0
+        for i in ([act] + [j for j in (0, 1) if j != act] if getattr(self, "_split_on", False) else [0]):
+            f = self._mv[i].current_file()
+            if f and norm_key(str(f)) == norm_key(str(path)):
+                return i
+        return None
+
+    def _with_page_paths(self, paths, one) -> bool:
+        """`paths` 마다 그 파일을 보이는 창(없으면 썸네일창만)에 맞추고 `one(path)` — False 면 거기서 멈춘다. 끝나면 보던 창·파일로 돌아온다."""
+        from viewer.pathutil import norm_key
+        split = getattr(self, "_split_on", False)
+        act, cur, pg = self._active_pane, self.main_view.current_file(), self.main_view.current_page()
+        ok = True
+        for p in paths:
+            i = self._pane_of(p)
+            if i is not None and split and i != self._active_pane:
+                self._set_active_pane(i)
+            self._thumbs_show(p)                         # 저장은 썸네일 차례로 만든다 — 반드시 그 파일의 것이어야 한다
+            if one(p) is False:
+                ok = False
+                break
+        if split and self._active_pane != act:
+            self._set_active_pane(act)
+        now = self.main_view.current_file()
+        if cur and norm_key(str(now or "")) != norm_key(str(cur)) and os.path.exists(str(cur)):
+            from viewer.history import HistoryItem
+            self._load_main(HistoryItem(str(cur), int(pg or 0), "", "bookmark"))
+        return ok
+
+    def _page_edit_here(self, path) -> None:
+        """책갈피창 [저장] ·되돌리기 앞 — 그 파일이 옆 창에 보이면 그 창으로 간다(보관한 쪽 편집까지 저장·되돌려지게)."""
+        from viewer.pathutil import norm_key
+        i = self._pane_of(path)
+        if i is not None and getattr(self, "_split_on", False) and i != self._active_pane:
+            doc = getattr(self.page_thumbs, "_doc", None)
+            if doc is None or norm_key(str(doc.path)) != norm_key(str(path)):
+                self._set_active_pane(i)
+
+    def _save_page_paths(self, paths) -> bool:
+        return self._with_page_paths(paths, self._save_page_edits_for)
+
+    def _discard_page_paths(self, paths) -> None:
+        def one(p):
+            if self._pane_of(p) is None:                 # 숨은 창·닫힌 파일 — 썸네일만 파일대로
+                self._discard_page_edits(p)
+            elif not self._discard_crop(p):
+                self._reload_rotation(p)                 # 다시 열어 썸네일 차례도 파일대로
+        self._with_page_paths(paths, one)
+
     def _restore_edit(self):
         import copy
         snap = self._edit_snap or {}
@@ -1593,6 +1767,7 @@ class EditMixin:
             pass
         self._edit_snap = None
         self._edit_dirty = False
+        self._pages_drop_kept()          # 261211-214: 옆 창의 보관한 쪽 편집도 '모든 수정' 이다
         try:
             self._snapshot_edit()        # 되돌린 상태를 새 기준으로
         except Exception:
@@ -1654,27 +1829,29 @@ class EditMixin:
         else:
             # 종료 시 미저장 변경 처리
             # 261010-13(§4.7.15): 저장 전 크롭도 미저장 변경이다 — 저장하면 쪽 편집 저장 길로 원본에, 버리면 되돌린다
-            from viewer import page_crop as _pc
-            _cur = self.main_view.current_file() if self.main_view else None
-            from viewer import page_rotate as _pr       # 261011-2(§4.7.16): 저장 전 회전도 같은 미저장 변경
-            crop_dirty = bool(_cur and (_pc.has_pending(_cur) or _pr.has_pending(_cur)))
-            if (self._edit_snap is not None and self._edit_dirty) or crop_dirty:
+            # 261211-214(§4.7.33): 썸네일에서 지운·옮긴 쪽도(종전에는 크롭·회전만 세어 묻지 않고 남았다가 파일을 옮기면 사라졌다), 옆 창 것도
+            pages = self._page_edit_paths()
+            meta = self._edit_snap is not None and bool(self._edit_dirty)
+            if meta or pages:
                 choice = self._confirm_edit_save(switching=False)
                 if choice == "cancel":
                     # 편집 유지 — 버튼 다시 켜기(정상 toggled 로 모든 핸들러 복원)
                     self.bookmark_tree.btn_edit.setChecked(True)
                     return
                 if choice == "save":
-                    if self._edit_snap is not None and self._edit_dirty:
+                    if meta:
                         self._commit_edit()
-                    if crop_dirty:
-                        self._save_page_edits_for(_cur)
+                        self._edit_dirty = False
+                    if pages and not self._save_page_paths(pages):
+                        self._edit_snap = None           # 저장하지 못했다 — 편집 모드에 남는다(꾸밈은 위에서 저장됨)
+                        self.bookmark_tree.btn_edit.setChecked(True)
+                        return
                 else:
-                    if self._edit_snap is not None and self._edit_dirty:
+                    if meta:
                         self._restore_edit()
-                    if crop_dirty:
-                        if not self._discard_crop(_cur):
-                            self._reload_rotation(_cur)
+                    self._edit_dirty = False
+                    if pages:
+                        self._discard_page_paths(pages)
             self._edit_snap = None
             self._edit_dirty = False
         for mv in self._mv:

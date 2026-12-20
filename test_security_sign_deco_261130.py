@@ -121,6 +121,7 @@ try:
 
     def sign_with_deco(path, answer, first_check=True):
         """꾸밈 → (서명 단추처럼) 사전 점검 → 자리 → [서명 확정]. first_check=False 면 확정 때 처음 묻는다."""
+        mw._edit_dirty = False                   # 앞 파일 꾸밈은 아래에서 저장소에 바로 썼다 — 남은 표시로 '떠나기 전 저장' 을 묻지 않게(261211-214)
         mw.open_pdfs([str(path)]); spin(0.5)
         _TFX.wait_main_open(mw)
         mv = mw.main_view

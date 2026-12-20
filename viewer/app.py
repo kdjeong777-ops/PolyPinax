@@ -47,7 +47,7 @@ from PyQt6.QtWidgets import (
 )
 
 from viewer import side_panel_host as _sp
-from viewer.i18n import tr, korea_only, korea_only_visible   # 261008: 화면 문구·한국 전용(다국어 SOT §6·§7)
+from viewer.i18n import tr, trp, korea_only, korea_only_visible   # 261008: 화면 문구·한국 전용(다국어 SOT §6·§7)
 from viewer.branding import APP_NAME                          # 261114-6(마스터 §1.1): 보이는 이름
 from viewer.edit_controller import EditMixin
 from viewer.present_controller import PresentMixin
@@ -70,6 +70,8 @@ from viewer.share_controller import ShareMixin          # 261105-9(마스터 §4
 from viewer.doc_info_controller import DocInfoMixin     # 261107-3(마스터 §4.12): 정보 한 줄·문서 정보 창
 from viewer.read_history_controller import ReadHistoryMixin   # 261205-54(열람 이력 SOT): 본 위치·열람 이력
 from viewer.nav_trail_controller import NavTrailMixin         # 261211-206·-207(입력 SOT §3.2.8·§4.2): 보던 자리·PDF 웹 주소
+from viewer.memo_controller import MemoMixin          # 261211-210(텍스트 창 SOT §12): 남이 단 메모 목록
+from viewer.recover_controller import RecoverMixin   # 261211-208(책갈피창·저장 SOT §4.7.32): 비정상 종료 뒤 편집 되살리기
 from viewer.split_kind_controller import SplitKindMixin  # 261116-13(사진 보기 SOT §4.47): 2단 ▾ PDF·PIX·스크린샷
 from viewer import key_actions as _key_actions           # 261107-26: F5 의 대상(입력 SOT §3.2.3)
 from viewer import settings_store, __version__
@@ -192,7 +194,7 @@ class _UpdateSignals(QObject):
     dl_progress = pyqtSignal(int, int)  # 261008-17(U13): 받는 중 (받은 바이트, 전체)
 
 
-class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, SignMixin, ConvertMixin, OcrBatchMixin, StudyFolderMixin, CompressMixin, RedactMixin, CompareMixin, VPrinterMixin, JobsMixin, LiteMixin, StampMixin, PhotoMixin, ShareMixin, DocInfoMixin, ReadHistoryMixin, SplitKindMixin, NavTrailMixin, QMainWindow):
+class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, SignMixin, ConvertMixin, OcrBatchMixin, StudyFolderMixin, CompressMixin, RedactMixin, CompareMixin, VPrinterMixin, JobsMixin, LiteMixin, StampMixin, PhotoMixin, ShareMixin, DocInfoMixin, ReadHistoryMixin, RecoverMixin, MemoMixin, SplitKindMixin, NavTrailMixin, QMainWindow):
     SETTINGS_FILE = "settings.json"
     bgWriteFailed = pyqtSignal(str, str)     # 261108-15: 배경 쓰기 줄(`bg_write`)의 실패 — 배경 스레드에서 보내 메인에서 알림
     MAX_RECENT_FOLDERS = 10
@@ -1229,8 +1231,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 cur = (str(self.page_thumbs._doc.path)
                        if getattr(self.page_thumbs, "_doc", None) else None)
                 if cur != str(f):
-                    self.page_thumbs.load_document(f)
-                    self._hist_pages_baseline()            # 261012-10(§4.6.8): 쪽 편집 되돌리기 기준
+                    self._thumbs_show(f)                   # 261211-214(책갈피창·저장 SOT §4.7.33): 앞 창의 저장 전 쪽 편집은 보관했다 되넣는다
                 self.page_thumbs.select_page(mv.current_page())
                 self._study_pdf = Path(f)
                 if self.search_tabs.currentWidget() is self.study_panel:
@@ -1323,6 +1324,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         rf = right.current_file()
         rpg = right.current_page() if rf else 0
         folder = getattr(self, "_folder_right", None)
+        if rf and folder and not self._leave_edit_guard(folder):     # 261211-214(§4.7.33): 왼쪽 폴더가 바뀐다
+            return
         self._toggle_split(False)
         try:
             self.act_split.setChecked(False)
@@ -1347,6 +1350,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         f = smv.current_file()
         pg = smv.current_page() if f else 0
         folder = self._folder if src == 0 else self._folder_right
+        if dst == 0 and folder and not self._leave_edit_guard(folder):     # 261211-214(§4.7.33): 왼쪽 폴더가 바뀐다
+            return
         if folder:
             self._set_pane_folder(dst, folder)   # dst 책갈피창(상/하단)=src 폴더
         self._set_active_pane(dst)
@@ -1620,7 +1625,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._set_active_pane(idx if getattr(self, "_split_on", False) else 0)
         tgt = self._active_pane
         if p.is_dir():
-            self.open_folder(p, pane=tgt)
+            if self.open_folder(p, pane=tgt) is False:
+                return
             tree = self.bookmark_tree if tgt == 0 else self.bookmark_tree_right
             files = []
             try:
@@ -1676,6 +1682,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         mv.rotateRequested.connect(lambda d, i=idx: self._rotate_button(i, d))       # 261210-2(책갈피창·저장 SOT §4.7.31)
         mv.signRequested.connect(lambda i=idx: (self._set_active_pane(i), self.action_sign_pdf()))      # 보안 SOT §3
         mv.tuneRequested.connect(lambda i=idx: self._photo_tune(self._mv[i]))     # 261207-31(사진 보기 SOT §4.46): 꾸미기 줄 다듬기
+        mv.formTextRequested.connect(self._on_form_text)                          # 261211-211(편집 꾸밈 SOT §4.6.16)
+        mv.formNotice.connect(lambda s: self.status.showMessage(s, 6000))
         mv.formCheckRequested.connect(lambda key, on, i=idx: self._on_form_check(self._mv[i], key, on))   # 261128-13(편집 꾸밈 SOT §4.6.14)
         mv.pageDeleteRequested.connect(lambda i=idx: (self._set_active_pane(i), self._delete_current_page()))   # 261017-1(입력 SOT §3)
         mv.signRegionSelected.connect(lambda r, i=idx: self._on_sign_region(r, view=self._mv[i]))  # 보안 SOT §3.3
@@ -1701,6 +1709,32 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self.search_results = SearchResults()
         v.addWidget(self.search_results, 1)
         return wrap
+
+    def _on_form_text(self, path: str, name: str, value, before) -> None:
+        """261211-211(편집 꾸밈 SOT §4.6.16): 서식 글자·고르기 칸에 쓴 값 — 체크박스와 같은 보류(`form_fill`)에 넣고 그 파일을 보이는
+        창마다 덧입혀 다시 그린다. 막힌 칸·서명된 PDF 는 입력칸이 뜨기 전에 걸렀다(`FormEditor.blocked`)."""
+        from viewer import form_fill, form_text
+        key = (name, form_text.TEXT)
+        form_fill.set_pending(path, key, value, original=before)
+        for mv in self._mv:
+            doc = getattr(mv, "_doc", None)
+            if doc is None or self._norm_path(str(getattr(doc, "path", ""))) != self._norm_path(path):
+                continue
+            form_fill.apply_fields(doc.doc, {key: value})     # 앞 값으로 돌아가 보류가 없어졌어도 화면에
+            doc.apply_form_pending()
+            try:
+                mv._render_current()
+            except Exception:
+                pass
+        self.status.showMessage(tr("양식 칸을 채웠습니다 — [저장] 때 PDF 에 들어갑니다."), 5000)
+
+    def _flush_inputs(self) -> None:
+        """261211-211: 본문 위에서 쓰는 중인 양식 칸·글상자를 확정한다 — [저장]·편집 모드 끄기·종료 앞(단축키는 포커스를 옮기지 않는다)."""
+        for mv in self._mv:
+            try:
+                mv._commit_text_editor()
+            except Exception:
+                pass
 
     def _on_form_check(self, mv, key, on: bool) -> None:
         """261128-13(편집 꾸밈 SOT §4.6.14, 사용자 결정 '그 필드를 켜기'): 체크 도구로 누른 서식 체크박스·라디오 단추 —
@@ -1775,11 +1809,13 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self.search_tabs.addTab(self.text_panel, tr("텍스트"))
         self.search_tabs.addTab(self.study_panel, tr("단어장"))
         self.search_tabs.addTab(self.search_area, tr("검색"))
+        self._memo_init()                          # 261211-210(텍스트 창 SOT §12): 맨 오른쪽 '메모' — 보일 때만 읽는다
+        self.search_tabs.addTab(self.memo_panel, trp("pdf_memo", "메모"))
         # 261128-10(디자인 SOT §4.8 ①): 탭 그림은 라인 파일·책·돋보기(종전 이모지 📄·📖·🔎) — 테마가 바뀌면 다시
         from viewer.widgets.icons import bind_theme_refresh, themed_icon
         bind_theme_refresh(self.search_tabs, lambda: [self.search_tabs.setTabIcon(self.search_tabs.indexOf(w), themed_icon(n, dpr=2.0))
                                                       for w, n in ((self.text_panel, "file"), (self.study_panel, "vocab"),
-                                                                   (self.search_area, "search"))])   # 261204-51: 단어장 = 사전 · 261211-57: 자리 번호 대신 위젯으로(노트 탭이 0번에 들어온다)
+                                                                   (self.search_area, "search"), (self.memo_panel, "memo"))])   # 261204-51: 단어장 = 사전 · 261211-57: 자리 번호 대신 위젯으로(노트 탭이 0번에 들어온다)
 
         self.right_splitter = QSplitter(Qt.Orientation.Vertical)
         self.right_splitter.setHandleWidth(8)      # 261128-35(디자인 SOT §2.4): 2 → 8 — 점 3개가 스크린샷 단추 줄에 붙지 않게(260606-7 의 2)
@@ -2653,7 +2689,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         mv = self.main_view
         if mv is None or (getattr(mv, "_doc", None) is None and not getattr(mv, "_is_image", False)):
             return False
-        if self._edit_unsaved():
+        parts = self._edit_unsaved_parts()
+        here = os.path.normcase(str(mv.current_file() or ""))
+        parts["pages"] = [p for p in parts.get("pages") or [] if os.path.normcase(p) == here]   # 261211-214: 옆 창의 쪽 편집은 남는다
+        if any(parts.values()):
             self.status.showMessage(tr("저장하지 않은 편집이 있어 파일을 닫지 않습니다 — [저장] 하거나 취소한 뒤 닫으세요."), 6000)
             return False
         f = mv.current_file()
@@ -3330,6 +3369,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # 260822: 폴더 모드 → 파일 모드 전환 시 대상 = 현재 본문 파일
             _bt.set_current_file_getter(
                 lambda: (self.main_view.current_file() if self.main_view else None))
+            _bt._page_edit_here = self._page_edit_here     # 261211-214(§4.7.33): 옆 창 파일의 [저장] — 보관한 쪽 편집까지
+            if _bt is self.bookmark_tree:
+                _bt._leave_guard = lambda folder: self._leave_edit_guard(folder, keep_doc=True)   # 261211-214(§4.7.33): 파일 ↔ 폴더 모드
             # 261115-4(책갈피창·저장 SOT §4.7.24): 목록을 다시 만들면 **그 창** 본문 파일 줄을 다시 고른다
             _bt.set_shown_file_getter(lambda b=_bt: self._mv[getattr(b, "_pane_idx", 0)].current_file())
         # 260611-9: 편집 취소 → 숨김/회전/선긋기/하이퍼링크도 스냅샷으로 되돌리기
@@ -3510,6 +3552,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if then is not None:
                 then()                       # 261108-22: 뒤처리(시작 보기 등)는 열지 못해도 한다(종전 차례 그대로)
             return
+        if not (getattr(self, "_split_on", False) and self._active_pane == 1) and not self._leave_edit_guard():
+            return                           # 261211-214(§4.7.33): 폴더가 그 파일의 폴더로 바뀐다 — 저장 안 한 편집이면 [계속 편집]
         if getattr(self, "_photo_mode", False):
             self._set_photo_mode(False, load_last=False)   # 261104-2(사진 보기 SOT D1): PDF 를 열면 PDF 모드로(끌어 놓기·최근·가상 프린터) — 그 PDF 만 연다(261104-20)
         self._touch_recent_files([pdf_path])
@@ -3561,6 +3605,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if files:
                 self.open_pdf(files[0])
             return
+        if not (getattr(self, "_split_on", False) and self._active_pane == 1) and not self._leave_edit_guard():
+            return                           # 261211-214(§4.7.33)
         if getattr(self, "_photo_mode", False):
             self._set_photo_mode(False, load_last=False)   # 261104-2(사진 보기 SOT D1): PDF 를 열면 PDF 모드로 — 고른 것만(261104-20)
         self._touch_recent_files(files)
@@ -4052,7 +4098,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                     break
         except Exception:
             raw = []
-        self._page_edit_save(str(cur_file), raw)
+        return self._page_edit_save(str(cur_file), raw)      # 261211-214: 저장하지 못했으면 False
 
     def _discard_page_edits(self, cur_file: str):
         """260902-6: 페이지 편집을 버린다 — 썸네일을 디스크 상태로 다시 읽는다.
@@ -4210,6 +4256,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         self._trail_relocated(pairs)           # 261211-207(입력 SOT §3.2.8): 보던 자리도 새 경로로
         self._rh_relocated(pairs)              # 261205-54(열람 이력 SOT §4.2): 열린 세션·본 위치 캐시도 새 경로로
         self._notes_relocated(pairs)           # 261211-57(노트 SOT §4.3): 열린 노트창도 새 경로로
+        kept = self.__dict__.get("_pages_kept")
+        if kept:                               # 261211-214(§4.7.33): 보관한 저장 전 쪽 편집도 새 경로로
+            for old, new in pairs:
+                got = kept.pop(self._norm_path(old), None) if old else None
+                if got is not None:
+                    kept[self._norm_path(new)] = (str(new), got[1])
         from viewer import video_resume
         video_resume.relocated(pairs)          # 261211-179(동영상 보기 SOT §4.25): 이어 보기 자리도 새 경로로
         # 261008-1(§4.7.14): 이동·이름 변경은 본문이 그대로다 → 색인은 **경로만** 고친다.
@@ -4834,6 +4886,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             obj.setEnabled(bool(on))
 
     def _notes_doc_changed(self):
+        self._memo_refresh()                     # 261211-210: 같은 때에 메모 탭도(보일 때만)
         c = getattr(self, "_notes_ctl", None)
         if c is not None:
             c.doc_changed()
@@ -6012,7 +6065,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             if not panes:
                 return {"open": False}
             dirty = bool(self._in_edit() and (
-                getattr(self, "_edit_dirty", False) or self._page_edits_dirty()
+                getattr(self, "_edit_dirty", False) or self._page_edits_dirty() or self._page_edit_paths()
                 or getattr(self.bookmark_tree, "_dirty", False)))
             return {"open": True, "dirty": dirty, "title": self.windowTitle()}
         if op == "release":
@@ -6529,14 +6582,15 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
 
     def _page_edit_save(self, src_str: str, bookmarks_raw):
         """260821/260822: 💾 저장 — 썸네일의 페이지 순서/삭제로 PDF 재구성 + 책갈피 remap.
-        기본=원본 덮어쓰기, Shift+저장=`{이름}_edited.pdf`(충돌 시 (k)). 저장 후 로드."""
+        기본=원본 덮어쓰기, Shift+저장=`{이름}_edited.pdf`(충돌 시 (k)). 저장 후 로드.
+        261211-214: 저장했으면 True, 취소·실패면 False(편집은 남아 있다 — 부른 쪽이 '저장됨' 으로 여기지 않게)."""
         from pathlib import Path as _P
         import os as _os
         pt = self.page_thumbs
         plan = pt.current_page_plan()          # ('own',idx) 또는 ('ext',src,page) 목록
         if not plan:
             QMessageBox.warning(self, tr("페이지 편집 저장"), tr("최소 1쪽은 남겨야 합니다."))
-            return
+            return False
         src = _P(src_str)
         # 261017-15(§4.7.13, 점검): 메뉴 '다른 이름으로 저장' 깃발도 본다 — 종전엔 키보드 Shift 만 봐 원본을 덮어썼다
         shift = bool(getattr(self, "_force_save_as", False)) or bool(
@@ -6594,10 +6648,10 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         res = self._run_merge_job(_job, tr("쪽 편집 저장"))
         if res.get("cancelled"):
             self.status.showMessage(tr("쪽 편집 저장을 취소했습니다 — 원본·편집은 그대로입니다."), 5000)
-            return
+            return False
         if not res.get("ok"):
             QMessageBox.warning(self, tr("페이지 편집 저장 실패"), res.get("err") or tr("알 수 없는 오류"))
-            return
+            return False
         produced = _P(built["path"])
         saved_n = int(built.get("pages") or 0)
         QApplication.setOverrideCursor(QCursor(Qt.CursorShape.BusyCursor))
@@ -6614,9 +6668,9 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             from viewer.file_overwrite import SaveCancelled
             if isinstance(e, SaveCancelled):          # 260915-2: 사용자가 취소 — 편집은 그대로 남는다
                 self.status.showMessage(str(e), 5000)
-                return
+                return False
             QMessageBox.warning(self, tr("페이지 편집 저장 실패"), str(e))
-            return
+            return False
         QApplication.restoreOverrideCursor()
         _pcr.clear_pending(src)                    # 썼으니 덧입히기 끝(새 이름이면 원본은 그대로 남는다)
         if meta_fields:
@@ -6643,6 +6697,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self._open_saved_file(final, new_page)  # 색인 먼저 걸고 연다 — 260915-10
         except Exception:
             pass
+        return True
 
     def _remap_closed_pane_pages(self, src, final, meta_keys) -> None:
         """261017-15(마스터 §4.7.20, 점검): 2단에서 다른 창이 **같은 파일**을 보고 있었고 제자리에 저장했으면, 그 창이 다시 열 쪽을
@@ -8619,6 +8674,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         folder = Path(folder)
         if pane is None:
             pane = self._active_pane if getattr(self, "_split_on", False) else 0
+        if not (pane == 1 and getattr(self, "_split_on", False)) and not self._leave_edit_guard():
+            return False                              # 261211-214(§4.7.33): 저장 안 한 편집 — [계속 편집]
         self._cancel_active_indexing()
         QApplication.setOverrideCursor(QCursor(Qt.CursorShape.BusyCursor))
         try:
@@ -10593,8 +10650,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                     if choice == "cancel":
                         return                      # 이동 취소(현재 파일 유지)
                     if choice == "save":
-                        if page_dirty:
-                            self._save_page_edits_for(cur)   # 현재 파일 기준(트리 선택은 이미 새 파일)
+                        if page_dirty and self._save_page_edits_for(cur) is False:   # 현재 파일 기준(트리 선택은 이미 새 파일)
+                            return                  # 261211-214(§4.7.33): 저장하지 못했다 — 옮기면 편집을 잃는다
                         if meta_dirty:
                             self._commit_edit()
                     else:
@@ -10656,6 +10713,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 # 261114-5·-11: 본문이 막 그린 쪽은 썸네일이 다시 그리지 않는다(작은 그림 수만 개로 깐 쪽은 한 번 그리기 0.9초 — TRB9.pdf)
                 self.page_thumbs.seed_page(self.main_view.current_page(), self.main_view.current_page_pixmap())
                 self._hist_pages_baseline()            # 261012-10(§4.6.8): 쪽 편집 되돌리기 기준
+                self._pages_put_back(path)             # 261211-214: 보관한 저장 전 쪽 편집
                 # 260902-6(사용자 보고): 이전 파일로 넘어가면 본문은 마지막 쪽인데 썸네일은
                 #   맨 위(row -1)에 머물렀다 — load_document 의 pageChanged 가 썸네일 재로드
                 #   **전에** 나가 select_page 가 옛 문서에 떨어져 무시된 것. 재로드 뒤 다시 맞춘다.
@@ -11276,6 +11334,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         st = self._hyperlinks
         if st is None or str(getattr(st, "base", "")) != str(self._folder):
             self._hyperlinks = HyperlinkStore(self._folder, url_allowlist=allow)
+            self._edit_snap_rebase("hl", self._hyperlinks)
         else:
             st.url_allowlist = allow or st.url_allowlist
         return self._hyperlinks
@@ -13937,7 +13996,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             # 260615-4: ⑪ 개별 파일 즐겨찾기 → 단일 파일로 열어 책갈피에 그 파일만 표시
             self.open_pdf(Path(target))
             return
-        self.open_folder(Path(target))
+        if self.open_folder(Path(target)) is False:
+            return
         # 260618-28: 폴더를 연 '그 창'(2단이면 활성=드롭/즐겨찾기 대상 창)에 파일을 로드해야 한다.
         #   종전엔 항상 _on_bookmark_activated(=좌측/1창)로 보내서, 2창에서 즐겨찾기로 폴더를
         #   바꾸면 하단 책갈피만 바뀌고 2창 뷰어는 그대로(파일이 1창에 열리는) 버그가 있었음.
@@ -14104,6 +14164,8 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             self._notes_shutdown()               # 261211-57(노트 SOT §6.3): 쓰던 노트 바로 저장·배경 줄 비우기(NOTE_EXIT_FLUSH_S)
         except Exception:
             pass
+        self._memo_close()                       # 261211-210: 읽던 것을 멈춘다
+        self._recover_close()                    # 261211-208(책갈피창·저장 SOT §4.7.32): 정상 종료 — 남겨 둔 편집 사본을 지운다
         # 260611-91: 설정 초기화 재시작 중이면 옛 메모리 상태로 settings.json 을 덮어쓰지 않음
         if not getattr(self, "_skip_save_on_close", False):
             self._save_settings_now()
@@ -14147,39 +14209,44 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
             pass
         super().changeEvent(event)
 
+    def _edit_unsaved_parts(self) -> dict:
+        """261211-214(책갈피창·저장 SOT §4.7.33): 편집 모드에 저장 안 한 것 — 갈래마다. 종료 확인·본문 닫기가 **함께** 쓰는 하나뿐인 판정
+        (종전에는 종료 확인이 따로 세다가 쪽 편집을 빠뜨려 묻지 않고 닫혔다). 새 편집 종류는 여기에 넣는다.
+        `pages` = 저장 전 쪽 편집이 있는 파일들(`_page_edit_paths` — 옆 창·숨은 창 것도)."""
+        if not self._in_edit():
+            return {}
+        from viewer import doc_meta as _dm               # 261107-31(§4.12): 저장 안 한 문서 정보 고침도 센다
+        from viewer import form_fill as _ff              # 261128-13(편집 꾸밈 SOT §4.6.14): 서식 체크박스도
+        return {"meta": bool(self._edit_dirty), "bookmarks": bool(getattr(self.bookmark_tree, "_dirty", False)),
+                "info": bool(_dm.has_pending() or _ff.has_pending()), "pages": self._page_edit_paths()}
+
     def _edit_unsaved(self) -> bool:
         """261204-26: 편집 모드에 저장 안 한 변경(쪽·꾸밈·책갈피·문서 정보·서식)이 있나 — `_confirm_close_edit` 와 같은 판정."""
+        return any(self._edit_unsaved_parts().values())
+
+    def _save_edits_for_close(self) -> bool:
+        """261211-214(책갈피창·저장 SOT §4.7.33): '저장 후 종료' — 남은 편집을 모두 저장한다. 하나라도 저장하지 못했으면(실패·취소) False."""
+        bt = self.bookmark_tree
         try:
-            if not self.bookmark_tree.is_edit_mode():
+            if self._edit_unsaved_parts().get("bookmarks") and (bt._op_save() is False or bt._dirty):
+                return False                             # 책갈피(본문 파일이면 쪽 편집도 같은 저장에)
+            if self._edit_dirty:                         # 쪽 편집 저장이 다른 파일을 여는 사이 또 묻지 않게 먼저
+                self._commit_edit()                      # page_meta/하이퍼링크 디스크 저장
+                self._edit_dirty = False
+            if not self._save_page_paths(self._page_edit_paths()):
                 return False
-        except Exception:
+            if self._edit_unsaved_parts().get("info") and not bt.save_doc_meta_pending():
+                return False                             # 남은 문서 정보·서식 고침 — 파일마다 [저장] 길
+        except Exception as e:
+            QMessageBox.warning(self, tr("저장 실패"), str(e))
             return False
-        try:
-            bm_dirty = bool(self.bookmark_tree._dirty)
-        except Exception:
-            bm_dirty = False
-        from viewer import doc_meta as _dm
-        from viewer import form_fill as _ff
-        return bool(self._edit_dirty) or bm_dirty or _dm.has_pending() or _ff.has_pending()
+        return True
 
     def _confirm_close_edit(self) -> bool:
         """편집모드 + 미저장 변경이 있으면 저장/저장 안 함/취소를 묻는다.
-        반환: True=종료 진행, False=종료 취소(창 유지)."""
-        try:
-            in_edit = self.bookmark_tree.is_edit_mode()
-        except Exception:
-            in_edit = False
-        if not in_edit:
-            return True
-        meta_dirty = bool(self._edit_dirty)
-        try:
-            bm_dirty = bool(self.bookmark_tree._dirty)
-        except Exception:
-            bm_dirty = False
-        from viewer import doc_meta as _dm               # 261107-31(§4.12): 저장 안 한 문서 정보 고침도 센다
-        from viewer import form_fill as _ff
-        info_dirty = _dm.has_pending() or _ff.has_pending()  # 261128-13(편집 꾸밈 SOT §4.6.14): 서식 체크박스도
-        if not (meta_dirty or bm_dirty or info_dirty):
+        반환: True=종료 진행, False=종료 취소(창 유지). 261211-214: 저장하지 못했으면 닫지 않는다(편집·되살리기 사본이 남는다)."""
+        self._flush_inputs()                             # 261211-211: 쓰던 양식 칸도 센다
+        if not self._edit_unsaved():
             return True
 
         box = QMessageBox(self)
@@ -14193,25 +14260,16 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         box.setDefaultButton(b_save)
         run_modal(box)
         c = box.clickedButton()
-        if c is b_cancel:
-            return False                      # 종료 취소 — 편집모드 유지
         if c is b_save:
-            try:
-                if bm_dirty:
-                    self.bookmark_tree._op_save()      # 책갈피 → _edited.pdf
-            except Exception:
-                pass
-            try:
-                if info_dirty:
-                    self.bookmark_tree.save_doc_meta_pending()   # 남은 문서 정보 고침 — 파일마다 [저장] 길
-            except Exception:
-                pass
-            try:
-                if meta_dirty:
-                    self._commit_edit()                # page_meta/하이퍼링크 디스크 저장
-            except Exception:
-                pass
+            if not self._save_edits_for_close():
+                self.status.showMessage(tr("저장하지 못한 편집이 있어 닫지 않았습니다 — 편집은 그대로 남아 있습니다."), 8000)
+                return False
+            return True
+        if c is not b_disc:
+            return False                      # 취소(창의 ✕·Esc 포함) — 편집모드 유지
         # '저장 안 하고 종료' = 보류 중 변경을 커밋하지 않은 채 종료(자동 폐기)
+        from viewer import doc_meta as _dm
+        from viewer import form_fill as _ff
         self._edit_dirty = False
         _dm.clear_pending()
         _ff.clear_pending()

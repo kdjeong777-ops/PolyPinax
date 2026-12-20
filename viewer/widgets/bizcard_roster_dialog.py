@@ -783,14 +783,21 @@ class RosterDialog(QDialog):
 
     def _failed(self, err, moves, before):
         """일이 도중에 실패 — 옮긴 파일을 제자리로, 명단을 하기 전 모습으로 돌리고 알린다(사진만 옮겨진 채 남지 않게, 261211-234)."""
+        from viewer import dbutil
         from viewer.bizcard import movelog
         st = self.fd._store()
         st.con.rollback()
-        left = movelog.put_back(moves, lambda a, b: self.fd._rename(a, b, quiet=True))
+        self._unfollow(moves)
+        self.fd.no_follow = True                # 명단은 아래에서 하기 전 모습으로 — 되돌리는 옮김을 경로가 또 따라가지 않게(261211-247)
         try:
-            now = P.snapshot(st, before["cards"])
-            if now["cards"] != before["cards"] or now["side"] != before["side"]:     # 이미 확정된 몫이 있을 때만
-                P.restore_snapshot(st, before)
+            left = movelog.left(movelog.put_back(moves, lambda a, b: self.fd._rename(a, b, quiet=True)))
+        finally:
+            self.fd.no_follow = False
+        try:
+            with dbutil.write_tx(st.con):       # 따라가기가 막 쓰는 중이면 그 커밋을 기다린 뒤에 견준다
+                now = P.snapshot(st, before["cards"])
+                if now["cards"] != before["cards"] or now["side"] != before["side"]:     # 이미 확정된 몫이 있을 때만
+                    P.restore_snapshot(st, before)
         except Exception:                       # noqa: BLE001 — 명단이 그대로인 채(아직 못 쓰는 DB) — 아래 글로 알림
             st.con.rollback()
         text = tr("하지 못했습니다({err}) — 옮긴 사진과 명단을 하기 전으로 돌렸습니다. 잠시 뒤 다시 하세요.").format(err=type(err).__name__)
@@ -801,8 +808,15 @@ class RosterDialog(QDialog):
         self._refresh_fd()
         self._after()
 
+    def _unfollow(self, moves):
+        """이 옮김들을 따라가려고 앱이 배경에 줄 세운 명함 DB 고치기를 그만둔다 — 명단을 통째로 되쓰기 **전에**(뒤늦게 적용되면 앞·뒷면이 같은 파일을 가리켰다)."""
+        fn = getattr(self.fd._mw, "_bizcard_unfollow", None)
+        if callable(fn):
+            fn(moves)
+
     def _step(self, rec, back: bool) -> bool:
         """되돌리기·다시 실행 하나 — 명단을 먼저, 파일은 그 뒤에(명단을 못 쓰면 아무것도 하지 않는다, 261211-234)."""
+        self._unfollow(rec["moves"])
         try:
             P.restore_snapshot(self.fd._store(), rec["before" if back else "after"])
         except Exception as e:                  # noqa: BLE001

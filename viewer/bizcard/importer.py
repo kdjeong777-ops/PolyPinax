@@ -370,6 +370,7 @@ class SplitWorker(QObject):
         super().__init__()
         self._jobs = list(jobs)             # [(경로, 모서리들)]
         self.moved = []                     # [(원본, 옮긴 곳)] — 되돌리기용
+        self.failed = []                    # 자르지 못한 원본 — 조각은 남기지 않는다(261211-247)
         self.done_event = threading.Event()
 
     def run(self):
@@ -382,6 +383,7 @@ class SplitWorker(QObject):
                     out[p] = M.split_file(p, quads, job[2] if len(job) > 2 else None, self.moved)
                 except Exception:
                     out[p] = []
+                    self.failed.append(p)
         finally:
             self.done.emit(out)
             self.done_event.set()

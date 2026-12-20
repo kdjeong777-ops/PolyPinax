@@ -30,11 +30,12 @@ def _base(name: str) -> str:
 
 
 def _names(d, memo) -> dict:
-    """{소문자 이름: 실제 이름} — 폴더마다 한 번."""
+    """{소문자 이름: 실제 이름} — 폴더마다 한 번. memo["skip"] = 다른 명단의 것이라 빼는 파일들."""
     k = _nk(d)
     if k not in memo:
         try:
-            memo[k] = {n.lower(): n for n in os.listdir(d)}
+            skip = memo.get("skip") or ()
+            memo[k] = {n.lower(): n for n in os.listdir(d) if not skip or _nk(os.path.join(str(d), n)) not in skip}
         except OSError:
             memo[k] = {}
     return memo[k]
@@ -61,9 +62,9 @@ def _rows(store) -> list:
     return store.con.execute("SELECT id, name, company, front, back, src_key, src_pdf FROM cards ORDER BY id").fetchall()
 
 
-def count(store) -> int:
-    """남은 명단 수(단추를 보일지) — 경로와 보관 폴더 이름만 본다. 사진이 하나도 없는 명단은 세지 않는다."""
-    memo, n = {}, 0
+def count(store, skip=()) -> int:
+    """남은 명단 수(단추를 보일지) — 경로와 보관 폴더 이름만 본다. 사진이 하나도 없는 명단은 세지 않는다. skip 은 `find` 와 같다."""
+    memo, n = {"skip": {_nk(p) for p in skip}}, 0
     for r in _rows(store):
         h = _hold_of(r, memo)
         if h and any(os.path.basename(r[c] or "").lower() in _names(h[0], memo) for c in COLS[:3] if r[c]):
@@ -85,13 +86,14 @@ def _before(bak) -> dict:
         return {}
 
 
-def find(store, bak=None) -> list:
+def find(store, bak=None, skip=()) -> list:
     """[{id, name, company, files: [(지금, 돌아갈 자리)], cols: {칸: 돌아갈 자리}, folder, unsure}] — 배경에서 부른다(폴더를 훑음).
     돌아갈 자리 = 병합 전 백업에 적힌 자리, 없으면 정리본은 `정리`·인물 사진은 `인물`·원본은 명함 폴더. 이미 있는 이름은 덮지 않고 ` (2)`.
+    skip = 마지막 병합이 뺀 명단의 사진들 — 이름이 같아도 이 명단의 것이 아니다(261211-247, 엉뚱한 사람에게 가지 않게).
     unsure = 같은 이름의 명단이 둘 이상 남아 누구의 인물 사진인지 모름(그 사진은 두고 나머지만)."""
     from viewer.bizcard.importer import OUT_DIR, PDF_DIR, scan_folder
     from viewer.bizcard.people import HOLD_DIR, people_dir
-    rows, memo = _rows(store), {}
+    rows, memo = _rows(store), {"skip": {_nk(p) for p in skip}}
     claimed = {_nk(r[c]) for r in rows for c in COLS if r[c]}
     taken = set(claimed)
     strays = [(r, (Path(os.path.realpath(h[0])), h[1])) for r in rows for h in [_hold_of(r, memo)] if h]      # 명함 DB 경로는 소문자 — 실제 폴더 이름으로

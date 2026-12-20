@@ -11874,6 +11874,10 @@ msgid "전에 병합이 끝나지 못해 사진이 '병합 보관' 폴더에 남
 msgstr "Shows cards whose photos were left in the folder for merged cards by a merge that did not finish, and puts back only the ones you check."
 
 #: viewer/widgets/bizcard_dupe_dialog.py
+msgid "더 새 판의 프로그램이 남긴 병합 기록이 있어 하지 않았습니다 — 명단과 사진, 그 기록은 그대로입니다. 프로그램을 새 판으로 업데이트한 뒤 다시 하세요."
+msgstr "Not done, because a newer version of the program left a merge record here. Your contacts, photos and that record are unchanged. Update the program to the newer version, then try again."
+
+#: viewer/widgets/bizcard_dupe_dialog.py
 msgid "명함 앞면입니다 — 뒷면이 있으면 뒷면이 앞면이 되고, 없으면 그림 없는 명함이 됩니다(원본 스캔도 휴지통)."
 msgstr "This is the card front — if there is a back, it becomes the front; otherwise the card has no picture (the original scan also goes to the Recycle Bin)."
 
@@ -11965,6 +11969,15 @@ msgstr "Merge {n} groups — {d} non-primary cards will be removed (their image 
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 #, python-brace-format
+msgid ""
+"명단은 되돌렸는데 사진 {n}개를 제자리로 돌리지 못했습니다 — 다른 프로그램이 열고 있으면 닫으세요. 다음에 병합할 때 다시 제자리로 돌립니다. 지금 있는 곳:\n"
+"{where}"
+msgstr ""
+"The list was restored, but {n} photo(s) could not be put back — close any program that has them open. They will be put back the next time you merge. They are now in:\n"
+"{where}"
+
+#: viewer/widgets/bizcard_dupe_dialog.py
+#, python-brace-format
 msgid "{n}개"
 msgstr "{n}"
 
@@ -11980,6 +11993,10 @@ msgid ""
 msgstr ""
 "{n} photo(s) could not be moved — close any program that has them open and try again. They are now in:\n"
 "{where}"
+
+#: viewer/widgets/bizcard_dupe_dialog.py
+msgid "명단은 제자리로 돌렸지만 병합 전 백업은 고치지 못했습니다 — [병합 되돌리기] 를 하면 이 명단의 사진을 찾지 못할 수 있습니다."
+msgstr "The card was put back, but the backup made before the merge could not be updated — if you use [Undo merge], the photos of this card may not be found."
 
 #: viewer/widgets/bizcard_dupe_dialog.py
 msgid "잘못 합쳐짐 의심"
@@ -13826,6 +13843,11 @@ msgstr "Stopped %v / %m"
 #: viewer/widgets/bizcard_import_dialog.py
 msgid "적용할 명함이 없습니다 — 이름이 있고 '적용' 이 체크된 줄만 만듭니다."
 msgstr "No cards to apply — only rows that have a name and are checked in 'Apply' are created."
+
+#: viewer/widgets/bizcard_import_dialog.py
+#, python-brace-format
+msgid "사진 {n}개는 나누지 못했습니다 — 원본은 그대로 있습니다."
+msgstr "Could not split {n} photo(s) — the originals are unchanged."
 
 #: viewer/widgets/bizcard_import_dialog.py
 #, python-brace-format

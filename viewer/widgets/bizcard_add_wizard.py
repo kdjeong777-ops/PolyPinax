@@ -8,7 +8,6 @@
 """
 from __future__ import annotations
 
-import json
 import os
 import threading
 from pathlib import Path
@@ -689,10 +688,11 @@ class CardAddWizard(QDialog):
             QMessageBox.information(self, tr("새 명함 추가"), tr("넣을 명함이 없습니다 — 명함인 사진을 체크하세요."))
             return False
         from viewer.bizcard.importer import SplitWorker
+        from viewer.widgets.bizcard_import_dialog import warn_split_failed as _warn_split
         self._set_busy(True)
         w = SplitWorker(jobs)
         quads = {p: qs for p, qs in jobs}
-        w.done.connect(lambda out: self._cut_done(out, w.moved, quads))
+        w.done.connect(lambda out: (self._cut_done(out, w.moved, quads), _warn_split(self, w)))
         self._run(w)
         return True
 
@@ -1170,10 +1170,8 @@ class CardAddWizard(QDialog):
             return {}
         if self.dupe is not None and self.dupe.stopped():        # 파일만 옮기고 멈췄다 — 명단은 병합되지 않았다(261211-234)
             return {}
-        try:
-            log_ = json.load(open(self.fd._store().path.with_suffix(".dupe_undo.json"), encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
+        from viewer.bizcard.movelog import MoveLog
+        log_ = MoveLog(self.fd._store().path.with_suffix(".dupe_undo.json")).read()    # 없거나 새 판이면 {}
         out = {}
         for k, g in (log_.get("groups") or {}).items():
             for i in g.get("ids") or []:

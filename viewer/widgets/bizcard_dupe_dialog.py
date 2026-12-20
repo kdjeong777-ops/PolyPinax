@@ -6,7 +6,6 @@
 """
 from __future__ import annotations
 
-import json
 import logging
 from viewer.modal_util import run_modal, run_menu
 import os
@@ -530,8 +529,8 @@ class BizcardDupeDialog(QDialog):
     def _show_hold_button(self):
         """전에 실패한 병합이 남긴 명단이 있을 때만. 멈춘 병합이 있으면 그것부터(그 파일은 [병합 되돌리기] 몫이다)."""
         from viewer.bizcard import holdback as HB
-        n = 0 if self.stopped() or self.focus else HB.count(self.fd._store())
-        left = not n and not self.focus and self.jr_hold.stopped(self.fd._store().meta_get(P.HOLD_TOKEN_KEY))
+        n = 0 if self.stopped() or self.focus or self.jr.newer() else HB.count(self.fd._store(), self._merged_away())
+        left = not n and not self.focus and (self.jr_hold.newer() or self.jr_hold.stopped(self.fd._store().meta_get(P.HOLD_TOKEN_KEY)))
         self.btn_hold.setText(tr("보관에 남은 명단 {n}개").format(n=n) if n else tr("보관에 남은 명단"))
         self.btn_hold.setVisible(bool(n or left))
 
@@ -539,21 +538,24 @@ class BizcardDupeDialog(QDialog):
         """찾기는 배경에서(폴더를 훑음), 목록은 지역 루프 없이."""
         if self.working:
             return
+        if self._newer_log(self.jr_hold) or self._newer_log(self.jr):
+            return
         from viewer.bizcard import holdback as HB
         if self.jr_hold.path.exists():                    # 지난번에 제자리로 돌리다 꺼짐 — 명단은 그대로이니 사진부터 처음으로
             if self.jr_hold.stopped(self.fd._store().meta_get(P.HOLD_TOKEN_KEY)):
                 left = self._put_back_held()
                 if left:
-                    self._warn_held(left)
+                    from viewer.bizcard import movelog
+                    self._warn_held(movelog.left(left))
                     return
             self.jr_hold.clear()
-        dbp, bak = self.fd._store().path, self.bak
+        dbp, bak, skip = self.fd._store().path, self.bak, self._merged_away()
 
         def look():
             from viewer.bizcard.store import BizcardStore
             s2 = BizcardStore(dbp)
             try:
-                return HB.find(s2, bak)
+                return HB.find(s2, bak, skip)
             finally:
                 s2.close()
 
@@ -569,7 +571,7 @@ class BizcardDupeDialog(QDialog):
         self._bg(look, show)
 
     def _put_back_held(self) -> list:
-        return self._put_back(self.jr_hold.read().get("moves") or [])
+        return self._put_back(self.jr_hold.read().get("moves") or [], self.jr_hold)
 
     def _warn_held(self, left):
         QMessageBox.warning(self, tr("보관에 남은 명단"), tr("사진 {n}개를 옮기지 못했습니다 — 다른 프로그램이 열고 있으면 닫고 다시 하세요. 지금 있는 곳:\n{where}").format(
@@ -577,9 +579,9 @@ class BizcardDupeDialog(QDialog):
 
     def put_held(self, rows) -> bool:
         """고른 명단의 사진을 제자리로 — 병합과 같은 차례(적기 → 옮기기 → 명함 DB 한 거래). 실패하면 사진을 보관 자리로 되돌린다."""
-        if not rows or self.working:
+        if not rows or self.working or self._newer_log(self.jr_hold):
             return False
-        from viewer.bizcard import holdback as HB
+        from viewer.bizcard import holdback as HB, movelog
         self.working = True
         self.setEnabled(False)
         self.jr_hold.begin()
@@ -605,6 +607,8 @@ class BizcardDupeDialog(QDialog):
         self.jr_hold.finish(moves)
         dbp, bak, token = self.fd._store().path, self.bak, self.jr_hold.token
 
+        bak_bad = []                                      # 백업을 못 고쳤다 — 조용히 넘기지 않는다(261211-247)
+
         def write():
             from viewer.bizcard.store import BizcardStore
             s2 = BizcardStore(dbp)
@@ -618,6 +622,7 @@ class BizcardDupeDialog(QDialog):
                 HB.apply_backup(bak, done)
             except Exception as e:                        # noqa: BLE001 — 값 없이 예외 이름만
                 _log.warning("[bizcard] hold back backup failed: %s", type(e).__name__)
+                bak_bad.append(1)
             return None
 
         def end(err):
@@ -628,14 +633,23 @@ class BizcardDupeDialog(QDialog):
             if err is not None:
                 QMessageBox.warning(self, tr("보관에 남은 명단"), tr("명함 DB 를 쓰지 못해 하지 않았습니다({err}) — 잠시 뒤 다시 하세요.").format(err=type(err).__name__))
             if left or bad:
-                self._warn_held(left or bad)
+                self._warn_held(movelog.left(left) or bad)
+            if bak_bad:
+                QMessageBox.warning(self, tr("보관에 남은 명단"), tr("명단은 제자리로 돌렸지만 병합 전 백업은 고치지 못했습니다 — [병합 되돌리기] 를 하면 이 명단의 사진을 찾지 못할 수 있습니다."))
             self.reload()
         self._bg(write, end)
         return True
 
+    def _newer_log(self, jr) -> bool:
+        """더 새 판이 만든 옮김 기록이면 할 일을 알리고 참 — 기록·백업·보관 사진을 건드리지 않는다(릴리스 SOT §2.4, 261211-247)."""
+        if not jr.newer():
+            return False
+        QMessageBox.warning(self, tr("중복 검토"), tr("더 새 판의 프로그램이 남긴 병합 기록이 있어 하지 않았습니다 — 명단과 사진, 그 기록은 그대로입니다. 프로그램을 새 판으로 업데이트한 뒤 다시 하세요."))
+        return True
+
     def can_undo(self) -> bool:
-        """되돌릴 병합이 있나 — 되돌리기 기록과 DB 백업이 둘 다 있을 때, 또는 멈춘 일이 옮긴 파일이 남았을 때."""
-        return self.log_path.exists() and (self.bak.exists() or self.stopped())
+        """되돌릴 병합이 있나 — 되돌리기 기록과 DB 백업이 둘 다 있을 때, 또는 멈춘 일이 옮긴 파일이 남았을 때. 새 판의 기록이면 눌러서 까닭을 보게 켠다."""
+        return self.log_path.exists() and (self.bak.exists() or self.stopped() or self.jr.newer())
 
     def stopped(self) -> bool:
         """앞 일(병합·다중 명함 나누기)이 파일만 옮기고 멈췄나 — 명단은 바뀌지 않았다(261211-234)."""
@@ -662,6 +676,8 @@ class BizcardDupeDialog(QDialog):
         self.undo()
 
     def _log_clear(self):
+        if self.jr.newer():                                   # 백업도 그 기록의 짝이다
+            return
         self.jr.clear()
         try:
             self.bak.unlink()
@@ -1211,7 +1227,7 @@ class BizcardDupeDialog(QDialog):
             st.meta_set(M.SEEN_KEY, seen)
         if not dlg.jobs:
             return
-        if self.working:
+        if self.working or self._newer_log(self.jr):
             return
         if self.stopped():                              # 멈춘 일부터 — 그 '병합 보관' 을 비우면 안 된다(261211-234)
             self.undo()
@@ -1281,6 +1297,8 @@ class BizcardDupeDialog(QDialog):
         self._moving = None
         self._bg_end()
         self.reload()
+        from viewer.widgets.bizcard_import_dialog import warn_split_failed
+        warn_split_failed(self, getattr(self, "_split_worker", None))
         if folders and self.fd._mw is not None and hasattr(self.fd._mw, "_action_bizcard_import") and (
                 not self._multi_ask or QMessageBox.question(
                     self, tr("다중 명함 찾기"),
@@ -1314,11 +1332,12 @@ class BizcardDupeDialog(QDialog):
                 s2.close()
         return write
 
-    def _put_back(self, moves) -> list:
+    def _put_back(self, moves, jr=None) -> list:
+        """옮긴 파일을 거꾸로 제자리로 — 하나 돌릴 때마다 기록(jr, 기본은 병합 기록)에 적는다. 반환 = 돌리지 못한 옮김들."""
         from viewer.bizcard import movelog
         self.fd.no_follow = True                          # 명단은 이미 제자리 모습(안 바뀌었거나 백업으로 되돌림)
         try:
-            return movelog.put_back(moves, lambda a, b: self.fd._rename(a, b, quiet=True))
+            return movelog.put_back(moves, lambda a, b: self.fd._rename(a, b, quiet=True), (jr or self.jr).back)
         finally:
             self.fd.no_follow = False
 
@@ -1328,6 +1347,7 @@ class BizcardDupeDialog(QDialog):
 
     def _moves_failed(self, err):
         """옮기기나 DB 쓰기가 실패 — 명단은 그대로이니 파일을 모두 제자리로. 못 돌린 것은 어디 있는지 알리고 [병합 되돌리기] 를 남긴다."""
+        from viewer.bizcard import movelog
         job, self.fd.move_note, self.fd.no_follow = self._moving, None, False
         self.jr.close()
         left = self._put_back(self.jr.read().get("moves") or [])
@@ -1343,7 +1363,7 @@ class BizcardDupeDialog(QDialog):
         self.last_error = type(err).__name__
         if left:
             QMessageBox.warning(self, tr("중복 검토"), tr("하지 못했습니다({err}). 명단은 그대로인데 사진 {n}개를 제자리로 돌리지 못했습니다 — 다른 프로그램이 열고 있으면 닫고 [병합 되돌리기] 를 누르세요. 지금 있는 곳:\n{where}").format(
-                err=self.last_error, n=len(left), where=self._where(left)))
+                err=self.last_error, n=len(movelog.left(left)), where=self._where(movelog.left(left))))
         else:
             QMessageBox.warning(self, tr("중복 검토"), job["text"].format(err=self.last_error))
         self.reload()
@@ -1354,6 +1374,8 @@ class BizcardDupeDialog(QDialog):
         confirm = ask if confirm is None else confirm
         plans = [(gi, p) for gi, p in ((gi, self.plan(gi)) for gi in range(len(self.groups))) if p]
         if not plans:
+            return 0
+        if not self.working and self._newer_log(self.jr):
             return 0
         if not self.working and self.stopped():          # 멈춘 일부터 제자리로 — 그 '병합 보관' 을 비우면 안 된다(261211-234)
             self.undo()
@@ -1461,17 +1483,17 @@ class BizcardDupeDialog(QDialog):
         except (OSError, ValueError):
             return False
         groups = log_.get("groups") or {}
-        ids, moves = [], []
+        ids, mine = [], set()
         for k in keepers:
             g = groups.pop(str(k), None)
             if not g:
                 continue
             ids += g.get("ids") or []
-            moves += g.get("moves") or []
+            mine |= {tuple(x) for x in g.get("moves") or []}
         if not ids:
             return False
+        moves = [x for x in log_["moves"] if x in mine]       # 옮긴 차례 그대로 — 묶음을 고른 차례가 아니라
         dbp, bak = self.fd._store().path, self.bak
-        log_["groups"] = groups
 
         def restore():                                        # 백업 행 → 명함 DB — 배경, 자기 연결로
             from viewer.bizcard.store import BizcardStore
@@ -1483,25 +1505,48 @@ class BizcardDupeDialog(QDialog):
 
         def files(_r):                                        # 명단이 돌아온 뒤에 파일(261211-234) — 명단을 못 되돌리면 파일도 그대로
             left = self._put_back(moves)
-            self.jr.update(log_)
+            log2 = self.jr.read()                             # 제자리로 돌린 것이 빠진 기록
+            log2["groups"], log2["stuck"] = groups, left      # 못 돌린 사진은 살아 있는 명단의 것 — 다음 병합이 휴지통으로 보내지 않게(261211-247)
+            self.jr.update(log2)
             self._bg_end()
-            self._warn_left(left)
+            self._warn_left(left, part=True)
             self.reload()
         self._bg(restore, files)
         return True
+
+    def _merged_away(self) -> list:
+        """끝난 병합이 '병합 보관' 에 둔, **이제 어느 명단의 것도 아닌** 사진들 — 다음 병합이 비울 것이고, 보관에 남은 명단의 것도 아니다.
+        명단이 살아 있으면 뺀다: 보관 자리를 가리킴(261211-235) · 제자리를 가리키는데 거기 없음 · 묶음만 되돌렸는데 못 돌린 사진(`stuck`) ·
+        뺀 명단이 DB 에 그대로인 묶음(261211-247)."""
+        from viewer.bizcard import movelog
+        if not self.log_path.exists() or self.stopped():
+            return []
+        log_, nk = self.jr.read(), lambda p: os.path.normcase(os.path.abspath(p))
+        con = self.fd._store().con
+        live = {r[0] for r in con.execute("SELECT front FROM cards UNION SELECT back FROM cards UNION SELECT src_key FROM cards")}
+        ids = {r[0] for r in con.execute("SELECT id FROM cards")}
+        moves = log_.get("moves") or []
+        keep = {nk(b) for _a, b in log_.get("stuck") or []}
+        keep |= {nk(real) for home, real in movelog.left(moves) if nk(home) in live and not os.path.exists(home)}
+        for k, g in (log_.get("groups") or {}).items():
+            if any(i in ids for i in g.get("ids") or [] if str(i) != k):
+                keep |= {nk(b) for _a, b in g.get("moves") or []}
+        return [b for _a, b in moves if Path(b).parent.name == P.HOLD_DIR and os.path.exists(b) and nk(b) not in live and nk(b) not in keep]
 
     def _drop_old_hold(self):
         """앞 합치기의 '병합 보관' 파일은 휴지통으로, 앞 백업·기록은 지운다(되돌리기는 하나만). 멈춘 일의 것은 건드리지 않는다."""
         if self.stopped():
             return
+        if self.jr.newer():
+            return
         if self.log_path.exists():
-            try:
-                moves = json.load(open(self.log_path, encoding="utf-8")).get("moves") or []
-            except (OSError, ValueError):
-                moves = []
-            live = {r[0] for r in self.fd._store().con.execute("SELECT front FROM cards UNION SELECT back FROM cards UNION SELECT src_key FROM cards")}
-            held = [b for _a, b in moves if os.path.exists(b) and Path(b).parent.name == P.HOLD_DIR
-                    and os.path.normcase(os.path.abspath(b)) not in live]      # 보관에 남은 명단의 그림은 살아 있는 명단의 것(261211-235)
+            stuck = [tuple(x) for x in self.jr.read().get("stuck") or []]
+            if stuck:                                         # 묶음만 되돌릴 때 못 돌린 사진 — 이제 되면 제자리로
+                from viewer.bizcard import movelog
+                stuck = movelog.left(self._put_back(stuck))
+                if stuck:
+                    self._warn_held(stuck)
+            held = self._merged_away()
             if held:
                 from viewer.widgets.bizcard_import_dialog import ask_trash, trash_paths
                 if ask_trash(self, tr("중복 검토"), tr("앞서 합칠 때 '병합 보관' 폴더로 옮긴 사진 {n}개를 휴지통으로 보냅니다.").format(n=len(held)), held, ask=False,
@@ -1509,13 +1554,17 @@ class BizcardDupeDialog(QDialog):
                     trash_paths(self, self.fd._mw, held)
         self._log_clear()
 
-    def _warn_left(self, left):
+    def _warn_left(self, left, part=False):
+        """part = 고른 묶음만 되돌림 — 이때 [병합 되돌리기] 는 다른 묶음까지 모두 되돌리므로 권하지 않는다(261211-247)."""
+        from viewer.bizcard import movelog
+        left = movelog.left(left)
         if left:
-            QMessageBox.warning(self, tr("중복 검토"), tr("명단은 되돌렸는데 사진 {n}개를 제자리로 돌리지 못했습니다 — 다른 프로그램이 열고 있으면 닫고 [병합 되돌리기] 를 누르세요. 지금 있는 곳:\n{where}").format(
-                n=len(left), where=self._where(left)))
+            text = (tr("명단은 되돌렸는데 사진 {n}개를 제자리로 돌리지 못했습니다 — 다른 프로그램이 열고 있으면 닫으세요. 다음에 병합할 때 다시 제자리로 돌립니다. 지금 있는 곳:\n{where}") if part else
+                    tr("명단은 되돌렸는데 사진 {n}개를 제자리로 돌리지 못했습니다 — 다른 프로그램이 열고 있으면 닫고 [병합 되돌리기] 를 누르세요. 지금 있는 곳:\n{where}"))
+            QMessageBox.warning(self, tr("중복 검토"), text.format(n=len(left), where=self._where(left)))
 
     def undo(self, ask: bool = True) -> bool:
-        if self.working or not self.can_undo():
+        if self.working or not self.can_undo() or self._newer_log(self.jr):
             return False
         from viewer.bizcard import movelog
         log_ = self.jr.read()

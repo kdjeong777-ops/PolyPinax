@@ -315,16 +315,25 @@ def split_file(path, quads=None, out_dir=None, moved=None) -> list:
     if not quads:
         return []
     made = []
-    for i, q in enumerate(quads, 1):
-        dst = _unique(base / ("%s %s %02d.jpg" % (path.stem, CROP_WORD, i)))
-        tmp = dst.with_name(dst.name + ".part")
-        crop(im, q).save(tmp, "JPEG", quality=95)
-        os.replace(tmp, dst)
-        made.append(str(dst))
-    hold = base / MULTI_DIR
-    hold.mkdir(exist_ok=True)
-    dst = _unique(hold / path.name)
-    os.replace(path, dst)
+    tmp = None
+    try:
+        for i, q in enumerate(quads, 1):
+            dst = _unique(base / ("%s %s %02d.jpg" % (path.stem, CROP_WORD, i)))
+            tmp = dst.with_name(dst.name + ".part")
+            crop(im, q).save(tmp, "JPEG", quality=95)
+            os.replace(tmp, dst)
+            made.append(str(dst))
+        hold = base / MULTI_DIR
+        hold.mkdir(exist_ok=True)
+        dst = _unique(hold / path.name)
+        os.replace(path, dst)
+    except Exception:                                     # 도중에 실패 — 방금 만든 조각만 치운다(원본은 그 자리, 261211-247)
+        for x in made + ([str(tmp)] if tmp is not None else []):
+            try:
+                os.remove(x)
+            except OSError:
+                pass
+        raise
     if moved is not None:
         moved.append((str(path), str(dst)))            # 되돌리기 기록(중복 검토 §5.26 '이미 들어간 명함')
     return made

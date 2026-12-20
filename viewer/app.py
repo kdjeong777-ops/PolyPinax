@@ -9127,7 +9127,7 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
         lock = self.__dict__.setdefault("_bizcard_follow_lock", threading.Lock())
         with lock:
             q = self.__dict__.setdefault("_bizcard_follow_q", [])
-            q.append(pairs)
+            q.append({"pairs": pairs})
             if getattr(self, "_bizcard_follow_on", False):
                 return
             self._bizcard_follow_on = True
@@ -9138,13 +9138,15 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                     if not q:
                         self._bizcard_follow_on = False
                         return
-                    cur = q.pop(0)
+                    cur = self._bizcard_follow_cur = q.pop(0)
                 try:
                     from viewer.bizcard.store import BizcardStore
                     from viewer.bizcard import people
+                    from viewer.dbutil import write_tx
                     st = BizcardStore()
                     try:
-                        people.relocate_cards(st, cur)
+                        with write_tx(st.con):           # 잠금을 잡은 뒤에 본다 — 그 사이 그만두라고 했으면(`_bizcard_unfollow`) 쓰지 않는다
+                            people.relocate_cards(st, cur["pairs"])
                     finally:
                         st.close()
                 except Exception as e:                       # 명함 경로는 싣지 않는다(§2.1)
@@ -9152,6 +9154,17 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                     settings_store._log_error("[bizcard] follow failed: %s" % type(e).__name__)
                 self._bizcard_follow_done = getattr(self, "_bizcard_follow_done", 0) + 1
         threading.Thread(target=_job, daemon=True, name="bizcard-follow").start()
+
+    def _bizcard_unfollow(self, moves):
+        """줄 선(또는 막 시작한) 따라가기에서 이 옮김들을 뺀다 — 명함 창이 옮긴 것을 되돌리고 명단을 통째로 되쓸 때(명함찾기 SOT §5.32, 261211-247).
+        이미 쓰는 중이면 그 쓰기가 먼저 끝나고 되쓰기가 뒤에 온다(같은 DB 의 쓰기 잠금)."""
+        lock = self.__dict__.get("_bizcard_follow_lock")
+        if lock is None:
+            return
+        gone = {(os.path.normcase(str(a)), os.path.normcase(str(b))) for a, b in moves}
+        with lock:
+            for it in list(self.__dict__.get("_bizcard_follow_q", ())) + [self.__dict__.get("_bizcard_follow_cur") or {"pairs": []}]:
+                it["pairs"] = [p for p in it["pairs"] if (os.path.normcase(str(p[0])), os.path.normcase(str(p[1]))) not in gone]
 
     # ── 명함 프로그램 (명함 SOT §5.27, D32) ──
     def _bizcard_btn_init(self):
@@ -9328,6 +9341,12 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 RL.relocate_db(st, src, dst)
             finally:
                 st.close()
+            from viewer.bizcard import movelog
+            from viewer.bizcard.store import db_path
+            try:                                                 # 병합 되돌리기 기록·백업도 새 폴더로(261211-247)
+                movelog.relocate(db_path(), src, dst)
+            except Exception:                                    # noqa: BLE001 — 옛 경로로 되돌리느니 되돌리기를 없앤다
+                movelog.forget(db_path())
         res = self._run_merge_job(job, tr("명함 폴더 이전"))
         pairs = box["pairs"]
         if pairs:

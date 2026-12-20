@@ -233,6 +233,8 @@ def import_zip(zip_path, db_path, folder: str, mode: str = "replace", backup_dir
                 try:
                     nf = _extract(z, man, folder, progress=progress, base=1, total=total)
                     dbutil.copy_db(dbp, db_path)                   # 열린 파일을 바꿔치지 않고 백업 API 로 내용을 덮는다
+                    from viewer.bizcard import movelog
+                    movelog.forget(db_path)                        # 앞 병합의 되돌리기 기록은 바뀌기 전 DB 의 것 — 두면 '멈춘 일' 로 보여 병합이 막혔다(261211-247). 사진은 그대로 둔다
                 except Exception:
                     raise ArchiveError("partial", backup)     # 도중에 멈춤 — 그림 일부가 바뀌었을 수 있다(백업은 있음)
                 con = dbutil.connect(str(db_path), row_factory=False)

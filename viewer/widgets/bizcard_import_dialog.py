@@ -200,6 +200,13 @@ def _first(phones, kinds):
     return ""
 
 
+def warn_split_failed(parent, worker) -> None:
+    """다중 명함 나누기에서 자르지 못한 사진이 있으면 알린다(명함 SOT §5.26, 261211-247) — 세 길(중복 검토·명함 OCR 관리·새 명함 추가) 공용."""
+    n = len(getattr(worker, "failed", ()) or ())
+    if n:
+        QMessageBox.warning(parent, tr("다중 명함 나누기"), tr("사진 {n}개는 나누지 못했습니다 — 원본은 그대로 있습니다.").format(n=n))
+
+
 def ask_trash(parent, title, text, paths, ask: bool = True, keep: str = "") -> bool:
     """사람이 시킨 지우기의 확인 한 곳(§5.20, 261211-230) — 지울 파일에 iCloud 사진이 있으면 사진 모드와 같은 판단·같은 글로 경고한다
     (지우면 아이폰에서도 지워진다, 기본·Esc = [취소]). 없으면 종전 확인 창(`ask=False` 면 묻지 않던 길 — 그대로).
@@ -1264,6 +1271,7 @@ class BizcardImportDialog(QDialog):
         self.table.setRowCount(len(self._items))
         self._fill_empty_rows(0)
         self._applied_keys = None
+        warn_split_failed(self, getattr(self, "_split_worker", None))
         self.lbl_folder.setText(tr("폴더: {path}  ·  명함 {n}장").format(path=str(self._folder), n=len(self._items)))
         self._apply_filter()                           # 261120-31: 다시 훑은 줄에도 거르기(입력한 명함만·새 명함만·확인 필요만)
         self._start()

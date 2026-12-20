@@ -182,8 +182,9 @@ def copy_db(src, dst) -> None:
     파이썬의 `backup` 은 dst 가 잠겨 있으면 **끝없이** 다시 하므로, 대기 상한이 지나면 'database is locked' 로 그만둔다(261211-234)."""
     end = time.monotonic() + BUSY_MS_BG / 1000.0
 
+    # 5·6 = SQLITE_BUSY·SQLITE_LOCKED — 이름은 파이썬 3.11 부터 있다(261211-247)
     def step(rc, _left, _total):
-        if rc in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() > end:
+        if rc in (5, 6) and time.monotonic() > end:
             raise sqlite3.OperationalError("database is locked")
     a = connect(str(src), BUSY_MS_BG, row_factory=False)
     b = connect(str(dst), BUSY_MS_BG, row_factory=False)

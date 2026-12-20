@@ -101,3 +101,5 @@ def fill(mw, menu, videos: list, where: str, extra: dict) -> None:
         None if gps_ok else tr("이 동영상에는 위치 정보가 없습니다."))
     act(mw._kt(tr("즐겨찾기에 추가"), "fav_add_file") if one else tr("즐겨찾기에 추가"),
         (lambda p=one: mw._add_file_favorite(p)) if one else None, bool(one))
+    from viewer.widgets import tag_add_dialog                   # 261211-242(태그 SOT §8.1.1): 동영상만 여럿 골라도
+    tag_add_dialog.menu_line(mw, act, videos, where)

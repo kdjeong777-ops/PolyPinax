@@ -26553,3 +26553,81 @@ msgstr "Back to Normal Size"
 #, python-brace-format
 msgid "{n} % · Esc 원래 크기"
 msgstr "{n} % · Esc: normal size"
+
+#: viewer/widgets/tag_add_dialog.py
+msgid "태그 추가 되돌리기"
+msgstr "Undo adding tags"
+
+#: viewer/widgets/tag_add_dialog.py
+msgid "해시태그 추가"
+msgstr "Add Hashtags"
+
+#: viewer/widgets/tag_add_dialog.py
+msgid "예: 도로 포장, 칼라"
+msgstr "e.g. road pavement, color"
+
+#: viewer/widgets/tag_add_dialog.py
+msgid "해시태그 수정 창 열기"
+msgstr "Open Modify Hashtags"
+
+#: viewer/widgets/tag_add_dialog.py
+msgid "고른 사진에 붙은 태그를 보고 떼거나 고칩니다."
+msgstr "See, remove or change the tags on the selected photos."
+
+#: viewer/widgets/tag_add_dialog.py
+msgid "고른 모두에 해시태그를 더합니다 — 이미 붙은 태그는 그대로 둡니다."
+msgstr "Adds hashtags to everything selected — existing tags stay as they are."
+
+#: viewer/widgets/tag_add_dialog.py
+msgid "zip 안·휴대 장치의 사진에는 붙일 수 없습니다."
+msgstr "Photos inside a zip or on a portable device cannot be tagged."
+
+#: viewer/widgets/tag_add_dialog.py
+#, python-brace-format
+msgid "{n}장에 해시태그를 추가했습니다"
+msgstr "Added hashtags to {n} items"
+
+#: viewer/widgets/tag_add_dialog.py
+msgid "공백/쉼표로 나눕니다(# 생략 가능):"
+msgstr "Separated by spaces or commas (# optional):"
+
+#: viewer/widgets/tag_add_dialog.py
+msgid "붙을 태그:"
+msgstr "Tags to add:"
+
+#: viewer/widgets/tag_add_dialog.py
+msgid "이미 쓰는 태그(누르거나 Tab 으로 완성):"
+msgstr "Tags in use (click, or press Tab to complete):"
+
+#: viewer/widgets/tag_add_dialog.py
+#, python-brace-format
+msgid "해시태그 추가 ({n}장)"
+msgstr "Add hashtags ({n})"
+
+#: viewer/widgets/tag_add_dialog.py
+#, python-brace-format
+msgid "고른 {n}장 모두에 해시태그를 더합니다. 이미 붙은 태그는 그대로 둡니다."
+msgstr "Adds hashtags to all {n} selected items. Existing tags stay as they are."
+
+#: viewer/widgets/tag_add_dialog.py
+msgid "처음 쓰는 태그"
+msgstr "New tag"
+
+#: viewer/widgets/tag_add_dialog.py
+msgid "이미 쓰는 태그"
+msgstr "Tag in use"
+
+#: viewer/widgets/tag_add_dialog.py
+#, python-brace-format
+msgid "고른 {n}장 모두 이미 그 해시태그가 있습니다."
+msgstr "All {n} selected items already have those hashtags."
+
+#: viewer/widgets/tag_add_dialog.py
+#, python-brace-format
+msgid "이미 있던 {n}장은 그대로"
+msgstr "{n} already had them"
+
+#: viewer/widgets/tag_add_dialog.py
+#, python-brace-format
+msgid "{n}장의 해시태그 추가를 되돌렸습니다"
+msgstr "Undid adding hashtags to {n} items"

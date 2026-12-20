@@ -46,10 +46,13 @@ AUTO_FIELDS = ("auto", "auto_conf", "auto_at", "auto_src", "auto_parts")   # 자
 AUTO_PART_ORDER = ("meta", "kind", "people", "ocr")   # §5.7 사진 — `auto` 합집합의 차례(촬영일·지역·장비 → 종류 → 인물 → 확정 OCR 형식, 261122-19)
 
 
+TAG_SEP = r"[\s,]+"        # 친 글에서 태그를 나누는 글자 — 공백·쉼표 모두(사용자 결정 2026-12-20 '띄어쓰기도 나누기', 태그 SOT §8.1.1)
+
+
 def normalize_tags(tags) -> list:
     """문자열('#도로 콘크리트, 지침') 또는 리스트 → 정규화 태그 리스트(앞 '#'·공백 제거, 중복 제거)."""
     if isinstance(tags, str):
-        tags = re.split(r"[\s,]+", tags)
+        tags = re.split(TAG_SEP, tags)
     out, seen = [], set()
     for t in (tags or []):
         t = (t or "").lstrip("#").strip()
@@ -57,6 +60,15 @@ def normalize_tags(tags) -> list:
             seen.add(t.lower())
             out.append(t)
     return out
+
+
+def typed_cut(text: str) -> tuple:
+    """(끝 낱말 앞까지의 글, 치고 있는 끝 낱말) — 자동 완성이 끝 낱말만 바꾼다. 구분 글자로 끝나면 끝 낱말은 ''."""
+    text = str(text or "")
+    end = 0
+    for m in re.finditer(TAG_SEP, text):
+        end = m.end()
+    return text[:end], text[end:]
 
 
 @lru_cache(maxsize=20000)
@@ -1026,6 +1038,44 @@ class TagStore:
         else:
             self._data[k] = _copy.deepcopy(rec)
         self._save()
+
+    def add_manual(self, paths, tags) -> dict:
+        """고른 파일 모두에 직접 태그로 **더하기만**(§8.1.1, 261211-242) — 이미 보이는 태그(직접·자동·사진 기본 정보)면 그 파일은
+        건너뛰고, 거절했던 태그면 거절을 푼다. 저장 한 번. 돌려주는 것 = 바뀐 파일 {경로: (전 기록, 후 기록)} — `undo_add` 에 준다."""
+        tags, out = normalize_tags(list(tags or [])), {}
+        if not tags or self.__dict__.get("newer"):       # 새 판 태그 파일은 읽기만(§6.2 의 4)
+            return out
+        with self.bulk():
+            for p in dict.fromkeys(str(x) for x in paths or ()):
+                have = {t.lower() for t in self.get(p)}
+                add = [t for t in tags if t.lower() not in have]
+                if not add:
+                    continue
+                before = self.record(p)
+                v = self._data.get(self._key(p))
+                if isinstance(v, dict) and v.get("rejected"):
+                    low = {t.lower() for t in add}
+                    v["rejected"] = [r for r in v["rejected"] if r.lower() not in low]
+                self.set(p, self.get_manual(p) + add)
+                out[p] = (before, self.record(p))
+        return out
+
+    def undo_add(self, changes: dict, tags) -> int:
+        """`add_manual` 되돌리기 — 그 뒤 손대지 않은 기록은 전 기록 그대로, 달라졌으면 더한 태그만 뺀다. 되돌린 파일 수."""
+        low, n = {t.lower() for t in normalize_tags(list(tags or []))}, 0
+        with self.bulk():
+            for p, (before, after) in (changes or {}).items():
+                if self.record(p) == after:
+                    self.put_record(p, before)
+                else:
+                    had = {t.lower() for t in (before if isinstance(before, list) else (before or {}).get("manual") or [])}
+                    man = self.get_manual(p)
+                    keep = [t for t in man if t.lower() not in low or t.lower() in had]
+                    if keep == man:
+                        continue
+                    self.set(p, keep)
+                n += 1
+        return n
 
     def rehome(self, old_path, new_path):
         """앱이 직접 옮긴 경우(§8.6 폴더 정리) — 지문 계산 없이 키만 이동."""

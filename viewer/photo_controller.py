@@ -3222,7 +3222,9 @@ class PhotoMixin:
                 (lambda p=one: self._add_file_favorite(p)) if fav_ok else None, fav_ok,
                 None if fav_ok else tr("한 장을 고르면 즐겨찾기에 추가합니다."))
             tags = extra.get("tags") or ((lambda p=photos[0]: self.bookmark_tree._edit_file_tags(p)) if one and not cached else None)
-            act(tr("해시태그 편집"), tags, tags is not None)
+            from viewer.widgets import tag_add_dialog            # 261211-242(태그 SOT §8.1.1): 두 장 이상(동영상이 섞여도)이면 같은 자리가 '추가'
+            if not tag_add_dialog.menu_line(self, act, paths, where):
+                act(tr("해시태그 편집"), tags, tags is not None)
             # 261205-12·261207-32·261207-37(명함 SOT §5.33, D37·D40): 명함 모드면 도구 묶음 맨 끝 두 줄 — 고른 사진 모두 PolyCardex 로(본문 제외)
             if where in ("tree", "strip") and not cached and self._bizcard_mode_on():
                 act(tr("새 명함 추가"), lambda ps=list(photos): self._bizcard_add_files(ps, True), True,

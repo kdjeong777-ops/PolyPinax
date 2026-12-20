@@ -9879,13 +9879,14 @@ class MainWindow(EditMixin, PresentMixin, PrintMixin, StudyMixin, UpdateMixin, S
                 sel.append(str(fn.data(0, bt.DATA_FILE)))
         return paths, sel
 
-    def open_tag_apply(self, candidates: bool = False):
-        """261111-6·261113-9(태그 SOT §8.7): 해시태그 수정 — 넓은 창, 왼쪽 태그·추가·후보, 오른쪽 썸네일 여러 장."""
+    def open_tag_apply(self, candidates: bool = False, files=None):
+        """261111-6·261113-9(태그 SOT §8.7): 해시태그 수정 — 넓은 창, 왼쪽 태그·추가·후보, 오른쪽 썸네일 여러 장.
+        `files` = 이 파일들로 연다(261211-242, §8.1.1 — 썸네일 줄에서 고른 사진은 책갈피창에서 골라져 있지 않다)."""
         store = getattr(self.bookmark_tree, "_tags", None)
         if store is None:
             return None
         from viewer.widgets.tag_apply_dialog import TagApplyDialog
-        paths, sel = self._tag_list_paths()
+        paths, sel = self._tag_list_paths() if not files else ([str(p) for p in files], [str(p) for p in files])
         inlist = {os.path.normcase(p) for p in paths}
         pick = list(dict.fromkeys(p for p in sel if os.path.normcase(p) in inlist))
         if pick and not candidates:

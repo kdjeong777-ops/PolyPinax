@@ -1506,7 +1506,9 @@ class BizcardDupeDialog(QDialog):
         def files(_r):                                        # 명단이 돌아온 뒤에 파일(261211-234) — 명단을 못 되돌리면 파일도 그대로
             left = self._put_back(moves)
             log2 = self.jr.read()                             # 제자리로 돌린 것이 빠진 기록
-            log2["groups"], log2["stuck"] = groups, left      # 못 돌린 사진은 살아 있는 명단의 것 — 다음 병합이 휴지통으로 보내지 않게(261211-247)
+            old = [tuple(x) for x in log2.get("stuck") or []]     # 앞서 묶음을 되돌릴 때 못 돌린 것 — 덮어쓰면 다음 병합이 휴지통으로(261211-252)
+            log2["groups"] = groups
+            log2["stuck"] = list(dict.fromkeys(old + [tuple(x) for x in left]))   # 못 돌린 사진은 살아 있는 명단의 것 — 다음 병합이 휴지통으로 보내지 않게(261211-247)
             self.jr.update(log2)
             self._bg_end()
             self._warn_left(left, part=True)

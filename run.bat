@@ -21,7 +21,7 @@ echo.
 where python >nul 2>&1
 if errorlevel 1 (
     echo [ERROR] Python is not installed or not in PATH.
-    echo         Install Python 3.10+ from https://www.python.org/downloads/
+    echo         Install Python 3.11+ from https://www.python.org/downloads/
     pause
     exit /b 1
 )

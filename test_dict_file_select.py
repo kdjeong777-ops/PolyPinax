@@ -236,7 +236,16 @@ chk(found(pdf_a, "골재시험어zq"), "H2 옛 이름 키는 없어짐(옛 경�
 host._relocate_dict_file_sel([["", str(root / "copy.pdf")]])
 chk(found(str(root / "copy.pdf"), "골재시험어zq"), "H3 복사본은 기본 선택")
 src_app = (Path(__file__).parent / "viewer" / "app.py").read_text(encoding="utf-8")
-chk("self._relocate_dict_file_sel(pairs)" in src_app, "H4 _on_files_relocated 가 부른다")
+# H4: 소스 글자가 아니라 구문 트리로 — 그 함수 안에서 부르고, 넘기는 것이 받은 짝(pairs) 또는 그 PDF 짝(261211-205
+#   `pdf_pairs` — 사전 선택 `dict_file_off` 는 PDF 에만 있다)이어야 한다(261211-254: 글자를 찾던 옛 검사는 이름만 바뀌어도 깨졌다)
+import ast
+_fn = next(n for n in ast.walk(ast.parse(src_app)) if isinstance(n, ast.FunctionDef) and n.name == "_on_files_relocated")
+_calls = [c for c in ast.walk(_fn) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+          and c.func.attr == "_relocate_dict_file_sel" and isinstance(c.func.value, ast.Name) and c.func.value.id == "self"]
+_arg = _calls[0].args[0] if _calls and _calls[0].args else None
+_src = {t.id: ast.unparse(a.value) for a in ast.walk(_fn) if isinstance(a, ast.Assign) for t in a.targets if isinstance(t, ast.Name)}
+_ok = isinstance(_arg, ast.Name) and (_arg.id == "pairs" or ("pairs" in _src.get(_arg.id, "") and ".pdf" in _src.get(_arg.id, "")))
+chk(len(_calls) == 1 and _ok, "H4 _on_files_relocated 가 받은 짝(또는 그 PDF 짝)으로 부른다", ast.unparse(_arg) if _arg is not None else _calls)
 chk("styleChosen" not in src_app and "sourceToggled" not in src_app, "H5 앱이 없어진 패널 메뉴 신호를 잇지 않는다(261107-34)")
 
 # ---- I ----

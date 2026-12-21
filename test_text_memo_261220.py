@@ -163,6 +163,19 @@ try:
     pump()
     c = app.clipboard().text()
     chk(c.startswith("[1쪽 · 메모 · 검토자A") and "둘째 줄" in c and "답글" not in c, "A7 Ctrl+C 는 고른 것만", c)
+    # 261211-255: 클립보드는 한 길 — 다른 프로그램이 쥐고 있어 끝내 못 넣으면 상태 표시줄에 알린다(말없이 빠지지 않는다)
+    from viewer import clipboard_util as CU
+    _put0, _who0 = CU._put, CU.holder_name
+    CU._put = lambda fmts_fn, qt_fill, on_done=None, **k: on_done and on_done(False)
+    CU.holder_name = lambda: "메모장"
+    try:
+        win.status.clearMessage()
+        QTest.keyClick(mp.list, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
+        pump()
+        chk("복사하지 못했습니다" in win.status.currentMessage() and "메모장" in win.status.currentMessage(),
+            "A7b 복사 실패는 상태 표시줄에 쥔 프로그램과 함께", win.status.currentMessage())
+    finally:
+        CU._put, CU.holder_name = _put0, _who0
     out = tmp / "out.txt"
     QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (str(out), ""))
     mp.list.clearSelection()

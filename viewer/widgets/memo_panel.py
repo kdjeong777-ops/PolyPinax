@@ -124,9 +124,27 @@ class MemoPanel(QWidget):
         return [it.data(ROLE) for it in rows if it.isSelected()] or [it.data(ROLE) for it in rows]
 
     def copy(self) -> None:
-        from PyQt6.QtWidgets import QApplication
-        if self.list.count():
-            QApplication.clipboard().setText(as_text(self.chosen()))
+        """클립보드는 한 길(스크린샷 SOT §8.4, 261211-255) — 다른 프로그램이 쥐고 있으면 다시 시도하고, 끝내 못 넣으면
+        창 상태 표시줄에 쥔 프로그램 이름과 함께 알린다(`MainWindow._copy_image_to_clipboard` 와 같은 꼴)."""
+        if not self.list.count():
+            return
+        from viewer import clipboard_util
+
+        def done(ok):
+            if ok:
+                return
+            who = clipboard_util.holder_name()
+            msg = (tr("클립보드에 복사하지 못했습니다 — {name} 프로그램이 클립보드를 쓰고 있습니다.").format(name=who) if who
+                   else tr("클립보드에 복사하지 못했습니다 — 다른 프로그램이 클립보드를 쓰고 있습니다."))
+            try:
+                sb = self.window().statusBar()
+            except Exception:
+                sb = None
+            if sb is not None:
+                sb.showMessage(msg, 6000)
+            else:
+                self.info.setText(msg)
+        clipboard_util.set_text(as_text(self.chosen()), done)
 
     def _go(self, it) -> None:
         self.jumpRequested.emit(it.data(ROLE))

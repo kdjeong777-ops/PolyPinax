@@ -2718,6 +2718,11 @@ JOIN_SIZE_TOL = 0.20     # 글자 크기가 이만큼 안에서 같아야 한다
 #   분철이 아니라 합성어다 — `-` 를 남긴다(`oval-shaped`). `satisfied`·`itself`·`otherwise` 는 모두 이 값보다 높다.
 HYPHEN_PART_ZIPF = 2.0   # 그때 앞뒤 조각이 각각 이만큼 흔한 낱말이어야 한다(`volumetric` 2.6 — 3.0 이면 `volumetriconly` 로 붙었다)
 HYPHEN_KEEP_ZIPF = 2.0  # 표본 조사: `twentysix` 1.19·`wellknown` 1.57 / 분철 `unconsciousness` 2.69 — 1.0 이면 앞의 둘이 붙었다
+# 261211-256(SOT §3.7.3): 줄 끝 붙임표로 보는 글자 — `-` 와 유니코드 하이픈(‐ U+2010·‑ U+2011)·소프트 하이픈(U+00AD).
+#   다른 프로그램이 OCR 해 넣은 글자층은 줄 끝을 소프트 하이픈으로 적곤 하는데, 화면에는 보이지 않아 `-` 만 보던 종전 규칙이
+#   빈칸으로 이어 '하이픈은 지우고 낱말은 띄운'(`pave` `ment`) 것처럼 보였다. 소프트 하이픈은 늘 분철이라 사전을 묻지 않고 뗀다.
+HYPHENS = "-\u2010\u2011\u00ad"
+SOFT_HYPHEN = "\u00ad"
 # 끝까지 찬 한글 줄 뒤의 `다.` — 목록 셋째 표시가 아니라 문장 끝 `…있` + `다.` (`가.`·`나.` 는 목록 그대로, test_text_join)
 _KO_LIST_HEAD = re.compile(r"^\s*다[.,]")
 _CLOSERS ="”\"’')]」』"   # 문장 끝 부호 뒤에 올 수 있는 닫는 따옴표·괄호(SOT §3.7.2 ③)
@@ -2991,7 +2996,7 @@ def _hyphen_keep(a, b) -> bool:
     `oval-` + `shaped` → `ovalshaped` 는 사전에 없고 `oval`·`shaped` 는 각각 낱말이다 → 남긴다.
     `satis-` + `fied` → `satisfied` 는 사전에 있다 → 뗀다. 사전을 못 쓰면 False(종전대로 뗀다)."""
     import re
-    ma = re.search(r"([A-Za-z]+)-$", a)
+    ma = re.search(r"([A-Za-z]+)[" + HYPHENS + "]$", a)
     mb = re.match(r"([a-z]+)", b)
     if not ma or not mb:
         return False
@@ -3038,10 +3043,12 @@ def _join_sep(a_text, b_text, wrapped: bool = False) -> str:
     b = (b_text or '').lstrip()
     if not a or not b:
         return ''
-    if a.endswith('-') and ('a' <= b[0] <= 'z'):
+    if a[-1] == SOFT_HYPHEN and len(a) > 1 and a[-2].isalpha() and b[0].isalpha() and b[0].isascii():
+        return '-drop'                     # 261211-256: 소프트 하이픈은 늘 분철 — 떼고 붙인다(대문자로 이어도)
+    if a[-1] in HYPHENS and ('a' <= b[0] <= 'z'):
         return '' if _hyphen_keep(a, b) else '-drop'
     # 261101-1: `Performance-` + `Based` — 대문자로 이어지면 분철일 수 없다(합성어) — 붙임표를 남기고 붙인다
-    if re.search(r"[A-Za-z]{2,}-$", a) and b[0].isupper() and b[:1].isalpha():
+    if re.search(r"[A-Za-z]{2,}[" + HYPHENS + "]$", a) and b[0].isupper() and b[:1].isalpha():
         return ''
     # 261101-1: 줄 끝에서 끊긴 웹 주소는 빈칸 없이 잇는다(NAPA 10쪽 `https://doi.org/10.1080/` + `14680629.2022…`)
     if re.search(r"(?:https?://|www\.|doi\.org/)\S*$", a) and not b[0].isspace() and a[-1] in "/.-_=?&#":
@@ -3270,7 +3277,7 @@ def join_columns(rows) -> list:
         ok = (ta and tb and ta[-1] not in SENT_END and ta.rstrip(_CLOSERS)[-1:] not in SENT_END
               and right - la[2] <= sb * JOIN_FILL and not _starts_list(tb) and not _is_caption(tb)
               and ' | ' not in tb
-              and (ta.endswith('-') or re.match(r"[a-z]", tb) or (_is_cjk(ta[-1]) and _is_cjk(tb[0]))))
+              and (ta[-1:] in HYPHENS or re.match(r"[a-z]", tb) or (_is_cjk(ta[-1]) and _is_cjk(tb[0]))))
         if not ok:
             i += 1
             continue
@@ -3305,8 +3312,8 @@ def join_hyphens(rows) -> list:
     for a, b in zip(out, out[1:]):
         ta, tb = (a.get('text') or '').rstrip(), (b.get('text') or '').lstrip()
         # 뒷줄이 소문자(분철·합성어) 또는 대문자 합성어(`Performance-` + `Based`)로 시작할 때만
-        if not (ta and tb and re.search(r"[A-Za-z]-$", ta) and re.match(r"[A-Za-z]", tb)
-                and (tb[0].islower() or re.search(r"[A-Za-z]{2,}-$", ta))):
+        if not (ta and tb and re.search(r"[A-Za-z][" + HYPHENS + "]$", ta) and re.match(r"[A-Za-z]", tb)
+                and (tb[0].islower() or ta[-1] == SOFT_HYPHEN or re.search(r"[A-Za-z]{2,}[" + HYPHENS + "]$", ta))):
             continue
         if any(r.get('style') != 'body' or r.get('kind') != 'text' or CELL_SEP in (r.get('text') or '') for r in (a, b)):
             continue
@@ -3597,7 +3604,7 @@ def _can_join(a, b, margin, span: float = 0.0, med_pitch: float = 0.0, para: boo
     #   (내어쓰기). 실측 지침 41쪽: 첫 줄 x=68.0, 이어지는 줄 x=86.8.
     # 261108-31(SOT §3.7.2 ⑤·§3.7.16): 뒷줄이 들여썼어도 **앞 줄이 `-` 로 끝나거나 뒷줄이 라틴 소문자로 시작하면** 이어지는 글이다 —
     #   새 문단은 소문자로 시작하지 않는다. 참고문헌의 내어쓰기(`… porous asphalt pave-` ⏎ `ment, Maruzen …`, cao 5·6쪽)
-    _cont = core.endswith('-') or bool(re.match(r"[a-z]", tb.lstrip()))
+    _cont = core[-1:] in HYPHENS or bool(re.match(r"[a-z]", tb.lstrip()))
     if rb[0] > ra[0] + sa and not (_starts_list(ta) or _HANG_HEAD.match(ta) or _cont):
         return _no(why, '⑤')
     if rb[0] > ra[0] + sa * 4:

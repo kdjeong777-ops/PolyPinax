@@ -326,6 +326,7 @@ def _line_items(page, edges_out=None):
 
     def _lines_of(b):
         for ln in b.get("lines", []):
+            ln = _tight_line(ln)                # 261211-257(SOT §3.6.19): 부푼 수식 글꼴 상자를 기준선 둘레로
             bb = ln.get("bbox") or (0, 0, 0, 0)
             if rule is not None and bb[0] < rule[0] - 1.0 and bb[2] > rule[0] + 1.0 \
                     and rule[1] <= (bb[1] + bb[3]) / 2.0 <= rule[2]:
@@ -336,7 +337,9 @@ def _line_items(page, edges_out=None):
         if b.get("type") != 0:                  # 0=텍스트
             continue
         lines = []
+        tight = False
         for ln in _lines_of(b):
+            tight = tight or bool(ln.get("_tight"))
             spans = ln.get("spans", []) or []
             txt = _line_text(ln, restore)
             if not txt.strip():
@@ -356,6 +359,9 @@ def _line_items(page, edges_out=None):
             lines.append(((x0, y0, x1, y1), txt, size))
         if lines:
             bb = b.get("bbox", (0, 0, 0, 0))
+            if tight:                           # 261211-257(SOT §3.6.19): 줄인 줄 상자로 — 읽기 차례가 부푼 블록 상자를 따르지 않게
+                bb = (min(f[0][0] for f in lines), min(f[0][1] for f in lines),
+                      max(f[0][2] for f in lines), max(f[0][3] for f in lines))
             blocks.append((bb, lines))
     if not blocks:
         return []
@@ -1038,6 +1044,49 @@ def _col_rule_cached(page, image: bool):
     return r
 
 
+# 261211-257(SOT §3.6.19): 글자 크기보다 이만큼 넘게 높은 조각은 글꼴 상자가 부풀었다고 본다 — 기준선 둘레로 줄인다
+TALL_SPAN = 1.8
+TALL_ASC, TALL_DESC = 0.85, 0.25      # 줄인 상자 = 기준선 위 크기×ASC ~ 아래 크기×DESC
+
+
+def _tight_line(ln):
+    """수식 글꼴(STIX Math 등) 조각은 글꼴 상자가 글자 크기의 4배(10pt 글에 40pt)까지 부푼다 (SOT §3.6.19, 261211-257).
+
+    그 줄 상자가 위아래 서너 줄과 겹쳐 '같은 줄끼리 잇기'(§3.6)가 위아래 줄과 **옆 단의 줄까지** 한 줄로 묶었다 —
+    2단 논문에서 `… or frac` + `attractive because …`(왼쪽 단 + 오른쪽 단)가 한 줄이 됐다. 가로쓰기 줄의 부푼 조각만
+    기준선(`origin`) 둘레(`TALL_ASC`·`TALL_DESC`)로 줄이고 줄 상자를 다시 잰다. 가로 자리는 그대로.
+    글자층을 읽는 다른 길(가리기·검색 강조)은 글자 모양 전체를 덮어야 해 바꾸지 않는다 — 텍스트 창 줄 뽑기만."""
+    if int(ln.get("wmode", 0) or 0) != 0:
+        return ln
+    d = ln.get("dir") or (1.0, 0.0)
+    if abs(float(d[1])) > 0.01:
+        return ln
+    spans = ln.get("spans", []) or []
+    out, changed = [], False
+    for sp in spans:
+        bb = sp.get("bbox") or (0, 0, 0, 0)
+        size = float(sp.get("size", 0) or 0)
+        org = sp.get("origin")
+        if org is None:
+            chs = sp.get("chars") or []
+            org = chs[0].get("origin") if chs else None
+        if size > 0 and org is not None and (bb[3] - bb[1]) > size * TALL_SPAN:
+            y0 = max(bb[1], float(org[1]) - size * TALL_ASC)
+            y1 = min(bb[3], float(org[1]) + size * TALL_DESC)
+            if y1 > y0:
+                sp = dict(sp, bbox=(bb[0], y0, bb[2], y1))
+                if sp.get("chars"):
+                    sp["chars"] = [dict(c, bbox=(c["bbox"][0], y0, c["bbox"][2], y1)) for c in sp["chars"]]
+                changed = True
+        out.append(sp)
+    if not changed:
+        return ln
+    l2 = dict(ln, spans=out, _tight=True)
+    bbs = [sp.get("bbox") for sp in out if sp.get("bbox")]
+    l2["bbox"] = (min(b[0] for b in bbs), min(b[1] for b in bbs), max(b[2] for b in bbs), max(b[3] for b in bbs))
+    return l2
+
+
 def _split_line_at(ln, x):
     """글자층 줄(rawdict) 하나를 x 에서 둘로 — 단 사이 괘선을 가로지른 줄(좌·우 단 글을 한 줄로 묶은 것, 261203-1)."""
     parts = ([], [])
@@ -1537,12 +1586,20 @@ def _gutter_below_head(bands, frags, page):
     except ValueError:
         return None
     mid, need = (bx0 + bx1) / 2.0, max(1.0, (bx1 - bx0) * COL_CROSS)
-    k = 1 + max((i for i in range(len(bands) // 2)
-                 if any(f[0][0] < mid - need and f[0][2] > mid + need for f in bands[i]["items"])), default=-1)
-    if k <= 0 or len(bands) - k < 6:
-        return None
-    sub = bands[k:]
-    g = _gutter_x(sub, page)
+    g = None
+    # 261211-257(SOT §3.6.4 ②): 넉넉히(`need`) 가로지르는 띠로 머리를 재 못 찾으면, 가운데를 **글자 크기 넘게** 덮는 띠까지 머리로 보고
+    #   한 번 더 — 2단 논문 맨 위 여러 칸 표의 가운데 칸(179–343, 가운데 299)은 넉넉히 가로지르지 않아 머리에서 빠졌고, 표 행 9개가
+    #   단 사이를 덮어 쪽 전체가 1단이 됐다(왼쪽 단 줄과 오른쪽 단 줄이 한 줄로)
+    for wide in (True, False):
+        k = 1 + max((i for i in range(len(bands) // 2)
+                     if any((f[0][0] < mid - need and f[0][2] > mid + need) if wide
+                            else min(mid - f[0][0], f[0][2] - mid) >= max(2.0, f[2]) for f in bands[i]["items"])), default=-1)
+        if k <= 0 or len(bands) - k < 6:
+            continue
+        sub = bands[k:]
+        g = _gutter_x(sub, page)
+        if g is not None:
+            break
     if g is None:
         return None
     # 본문 글인가는 **줄마다 한쪽 단의 처음~끝**으로 잰다 — OCR 줄은 낱말 사이 빈틈으로 조각이 잘게 갈려 조각 폭으로는 늘 짧다(C11 스캔)
@@ -1903,6 +1960,9 @@ def _tail_band_start(bands):
     return None
 
 
+INNER_CROSS_MAX = 0.3      # 261211-257(SOT §3.6.6): 단 안 경계를 가로지르는 줄이 이 몫 이상이면 한 단이다
+
+
 def _split_inner(frags, page):
     """한쪽 단 안을 한 겹 더 가른다 (SOT §3.6.6). 가를 수 없으면 [그대로].
 
@@ -1915,6 +1975,12 @@ def _split_inner(frags, page):
     x1 = max(f[0][2] for f in frags)
     gx = _gutter_x(_row_bands(frags), page, x0, x1)
     if gx is None:
+        return [frags]
+    # 261211-257(SOT §3.6.6): 단 안 경계를 **가로지르는 줄이 많으면** 가르지 않는다. `_gutter_x` 는 쪽 전체용 규칙대로 그 구간의
+    #   '전폭' 조각(= 단의 보통 본문 줄)을 세지 않아, 남은 수식 줄(왼쪽)·식 번호(오른쪽)만 보고 빈 띠를 찾았다 — 2단 논문 왼쪽 단에서
+    #   짧은 수식 줄만 떼어 단 맨 앞으로 보냈다. 본문 옆 안내 상자(QR)는 본문 줄이 상자 쪽으로 건너가지 않는다
+    cross = sum(1 for f in frags if f[0][0] < gx - 1.0 and f[0][2] > gx + 1.0)
+    if cross >= INNER_CROSS_MAX * len(frags):
         return [frags]
     a = [f for f in frags if (f[0][0] + f[0][2]) / 2.0 < gx]
     b = [f for f in frags if (f[0][0] + f[0][2]) / 2.0 >= gx]
